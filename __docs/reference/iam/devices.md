@@ -23,7 +23,7 @@ The migrated Android shell and matching payload require a one-time installation.
 - Within five minutes, prove both replacement tokens at `POST /trust/commit`. Staging leaves current access intact. A successful commit closes control WebSockets and starts a 30-day lifetime. Confirm acceptance before discarding the old pair.
 - Use `POST /trust/revoke` or the local revoke broadcast to clear trust. An offline device retains authority until expiry or acknowledgment. Server-side station revocation alone cannot invalidate local Android tokens.
 
-Follow the [Android authentication runbook](../android/README.md#authentication) for exact headers, recovery and verification. See the [lifeline handler](../../../_extensions/dayside-android/shell/src/main/java/dev/daysidestation/dayside/shell/ShellServer.java) and [controller tests](../../../__backend/src/1_adapters/devices/DaysideAndroidRestClient.test.mjs).
+Follow the [Android authentication runbook](../android/README.md#authentication) for exact headers, recovery and verification. See the [lifeline handler](../../../__platforms/android/shell/src/main/java/dev/daysidestation/dayside/shell/ShellServer.java) and [controller tests](../../../__backend/src/1_adapters/devices/DaysideAndroidRestClient.test.mjs).
 
 ## The phone before it has a credential
 

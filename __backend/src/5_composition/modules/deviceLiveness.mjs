@@ -8,8 +8,30 @@
  * @module 5_composition/modules/deviceLiveness
  */
 
+import { ConfigMediaScreenCatalog } from '#adapters/devices/ConfigMediaScreenCatalog.mjs';
 import { DeviceLivenessService } from '#apps/devices/services/DeviceLivenessService.mjs';
 import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
+
+// Only the installation's screen registry can merge a browser or a manually
+// added screen. Configured fleet keys are canonical and cannot be merged away.
+export function activityDeviceResolver({dataService,configService,logger}) {
+  const householdId = configService?.getDefaultHouseholdId?.();
+  return id => {
+    if (typeof id !== 'string') return id;
+    let target = id;
+    if (/^(browser|screen):[A-Za-z0-9._-]{1,96}$/.test(id) && dataService && householdId) {
+      try {
+        const registry = dataService.household.readStrictEntry('media/screens',householdId).value;
+        const into = registry?.aliases?.[id]?.into;
+        if (typeof into === 'string' && /^(fleet|browser|screen):[A-Za-z0-9._-]{1,96}$/.test(into)) target = into;
+      } catch {
+        logger?.warn?.('device-activity.registry-unavailable');
+        // An unreadable registry never authorizes a different resource.
+      }
+    }
+    return target.replace(/^fleet:/,'');
+  };
+}
 
 /** @type {DeviceLivenessService | null} */
 let instance = null;
@@ -36,7 +58,13 @@ export function createDeviceLivenessService(config) {
     return { livenessService: instance };
   }
 
+  const householdId = config.configService?.getDefaultHouseholdId?.();
+  const { activityRollout } = config;
+  const screens = config.configService && new ConfigMediaScreenCatalog({configService:config.configService});
   const livenessService = new DeviceLivenessService({
+    acceptsPublisher: id => activityRollout?.canPublish(householdId, id) === true,
+    canonicalize: config.canonicalize ?? activityDeviceResolver(config),
+    capabilitiesFor: id => screens?.list().some(s => s.screenId === id && s.wakeable) ? ['wake'] : [],
     presenceGateway,
     logger,
     clock,

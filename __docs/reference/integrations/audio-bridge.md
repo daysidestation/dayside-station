@@ -250,7 +250,7 @@ On devices without `audio_bridge` config (desktop, phone, other TVs), the hook s
 
 ```bash
 # From repo root — build, install, and restart in one shot:
-cd _extensions/audio-bridge/app \
+cd __platforms/android/audio-bridge/app \
   && JAVA_HOME=/opt/homebrew/opt/openjdk@17 ./gradlew assembleDebug \
   && adb -s $SHIELD_IP:5555 install -r app/build/outputs/apk/debug/app-debug.apk \
   && adb -s $SHIELD_IP:5555 shell am force-stop net.kckern.audiobridge \
@@ -260,7 +260,7 @@ cd _extensions/audio-bridge/app \
 ### Build Step-by-Step
 
 ```bash
-cd _extensions/audio-bridge/app
+cd __platforms/android/audio-bridge/app
 
 # Set JAVA_HOME (macOS Homebrew — java not on PATH is fine)
 export JAVA_HOME=/opt/homebrew/opt/openjdk@17
@@ -454,7 +454,7 @@ the AEC path) and rely on volume ducking only.
 | `frontend/src/lib/audio/SpeexAEC.js` | New | JS wrapper class for the WASM module |
 | `frontend/src/lib/audio/build-speex-aec.sh` | New | Emscripten build script (requires ~/emsdk) |
 
-| `_extensions/audio-bridge/app/` | New | Android Studio project for the bridge APK |
+| `__platforms/android/audio-bridge/app/` | New | Android Studio project for the bridge APK |
 | `data/household/config/devices.yml` | Modified | Added `audio_bridge` config under `livingroom-tv.input` |
 | `frontend/src/modules/Input/hooks/useNativeAudioBridge.js` | New | Hook: config-driven WebSocket client, PCM-to-MediaStream conversion |
 | `frontend/src/modules/Input/VideoCall.jsx` | Modified | Fetches device config, derives bridge enablement, merges streams |

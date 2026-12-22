@@ -1,0 +1,8 @@
+sheets:
+  kitchen-controls:
+    enabled: {{SHEETS_ENABLED}}
+    page:
+      size: {{SHEETS_PAPER}}
+    blocks:
+      - title: Kitchen controls
+        source: nutrition.controls

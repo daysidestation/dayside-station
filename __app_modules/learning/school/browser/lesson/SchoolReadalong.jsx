@@ -19,5 +19,5 @@ function renderReadalong({ title, chapters, chapterPicker, stage, controls, exit
 }
 
 export default function SchoolReadalong(props) {
-  return <ReadalongPlaylistPlayer {...props} renderLayout={renderReadalong} />;
+  return <ReadalongPlaylistPlayer {...props} workId={props.workId ?? props.contentId} renderLayout={renderReadalong} />;
 }

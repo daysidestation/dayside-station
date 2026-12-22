@@ -1018,8 +1018,7 @@ export class HouseholdMediaMemoryService {
       // whether it is Continue listening's (play_on_demand.library_kinds).
       librarySectionID: meta.librarySectionID ?? null,
       librarySectionTitle: meta.librarySectionTitle ?? null,
-      // A kind the item declares itself (a source with no library: Libby parts
-      // are books; media kinds' mediaKind, or the older libraryKind). Wins over the
+      // A kind the item declares itself (a source with no library; media kinds' mediaKind, or the older libraryKind). Wins over the
       // library's; only a string is kept.
       libraryKind: typeof meta.mediaKind === 'string' ? meta.mediaKind
         : (typeof meta.libraryKind === 'string' ? meta.libraryKind : null),

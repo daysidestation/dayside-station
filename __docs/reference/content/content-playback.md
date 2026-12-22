@@ -120,8 +120,8 @@ A library not named is music. A list that mixes a book with songs is not an
 ordered work. A Plex album's tracks take the album's library
 (`PlexAdapter.getList` carries it to the children). An item may also declare
 its kind itself (`metadata.mediaKind`, or the older `metadata.libraryKind`), as a
-source with no library does (Libby parts are `book`, readalong collections
-declare theirs in their manifest); a declared kind, and a Plex `kind:<kind>`
+source with no library does (readalong collections declare theirs in their
+manifest); a declared kind, and a Plex `kind:<kind>`
 label above that, win over the library's. Without `library_kinds` only declared
 items make an ordered work, and every other container keeps the order above.
 
@@ -153,9 +153,8 @@ answers the part to play and `startIndex` is 0 in that window.
 `/play` on an ordered work starts where `/queue` would: the part at
 `startIndex`, at its `resumePosition` (`QueueService.orderedStart`), so a
 finished book plays part 1 from 0 rather than at its old place. The parts are
-resolved once per play (a Libby resolve issues a stream lease per part); when
-that resolve fails, the watchlist pick asks the adapter once more before the
-play fails with the adapter's error. Other containers keep the watchlist pick.
+resolved once per play; when that resolve fails, the watchlist pick asks the adapter
+once more before the play fails with the adapter's error. Other containers keep the watchlist pick.
 
 Logs: `play.ordered_work.start` (debug; `compoundId`, `itemId`, `restarted`)
 names the part an ordered work starts on. `play.ordered_work.check_failed`
@@ -235,7 +234,7 @@ First answer wins:
    in its show's list sees the show's label but not the season's own. Episodes listed by a
    playlist, a collection or a whole library do not read their show's label;
 2. the source's own declaration: a flat-file manifest's `kind:`, an adapter's constant
-   (Libby `book`, Immich `clip`), as `metadata.mediaKind` (older `metadata.libraryKind`);
+   (Immich `clip`), as `metadata.mediaKind` (older `metadata.libraryKind`);
 3. `play_on_demand.library_kinds` (library title or Plex section id → kind);
 4. the Plex type default: show/season/episode → `show`, movie → `film`,
    artist/album/track → `music`;
@@ -293,8 +292,7 @@ A manifest whose `kind` or `terms` is not valid is logged once at startup:
 - `credits`: people, labelled with the kind's role words. A Plex track's makers come
   from its `originalTitle` (split on feat., `&`, `;`), else the album artist. The album
   artist's own name is kept whole, with its id ("Simon & Garfunkel" is one maker). "Various
-  Artists" is never a person. Libby lists authors as makers and narrators as
-  `narrator`. Readalong poems list the poet and the collection's editor.
+  Artists" is never a person. Readalong poems list the poet and the collection's editor.
 - `source`: where play was started from (queue and play answers), absent for a
   direct play.
 

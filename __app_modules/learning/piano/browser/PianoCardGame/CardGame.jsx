@@ -1,10 +1,16 @@
 import { useMemo } from 'react';
+import { PianoGameActivity } from '../PianoGameActivity.jsx';
 import GamingRuntime from "../../../../../__capabilities/gaming/browser/platform/runtime/GamingRuntime.jsx";
 import { GAMING_PRESENTERS } from "../../../../../frontend/src/composition/gaming/presenterRegistry.js";
 import { createPianoChordProvider } from '../challenge/provider/createPianoChordProvider.jsx';
 import { usePianoMidi, usePianoMidiNotes } from '../PianoKiosk/PianoMidiContext.jsx';
 import { resolvePianoPlayerName } from '../game-platform/identity/playerName.js';
 import { resolveCardGameUserId } from './cardGameIdentity.js';
+
+export function CardGameActivity({ session }) {
+  const phase = { active: 'playing', complete: 'result' }[session.status];
+  return <PianoGameActivity gameId="card-game" phase={phase} />;
+}
 
 /** Card Game composition adapter; content-provided content/rules stay in YAML and Piano owns challenge grading. */
 export function CardGame({ currentUser = null, playerName = null, onDeactivate = null }) {
@@ -23,6 +29,7 @@ export function CardGame({ currentUser = null, playerName = null, onDeactivate =
   );
   return (
     <GamingRuntime
+      SessionActivity={CardGameActivity}
       gameId="card-game"
       surfaceId="piano"
       participants={participants}

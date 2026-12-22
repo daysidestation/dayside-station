@@ -20,7 +20,6 @@ import { HttpClient } from '#system/services/HttpClient.mjs';
 import { YouTubeAdapter } from '#adapters/content/media/youtube/YouTubeAdapter.mjs';
 import { YtDlpAdapter } from '../adapters/YtDlpAdapter.mjs';
 import { YouTubeSharedVideoSource, YOUTUBE_PROVIDER } from '#adapters/content/media/youtube/YouTubeSharedVideoSource.mjs';
-import { LibbySharedMediaSource } from '#adapters/content/media/libby/LibbySharedMediaSource.mjs';
 import { ShareFileIndex } from '#adapters/video/ShareFileIndex.mjs';
 import { shareQuery } from '../../../../../shared/contracts/media/shareRef.mjs';
 import { fetchYouTubeOEmbed } from '#adapters/content/media/youtube/YouTubeOEmbed.mjs';
@@ -88,12 +87,9 @@ function fetchServiceUrl(configService, env) {
  * @param {{ load(deviceId, query): Promise<object>, stop(deviceId): Promise, current(deviceId): string|null|Promise }} deps.screens
  * @param {(username: string, message: { title: string, body: string }) => Promise} [deps.notify]
  * @param {object} [deps.env] - process environment (YTDLP_FETCH_URL, SHARE_LOCAL_DIR)
- * @param {{ sync(options?: { signal?: AbortSignal }): Promise<object> }|null} [deps.libbyClient] - the household's
- *   Libby client (the Libby runtime's `client`); when given, a shared Libby link plays the household's loan. null
- *   (Libby not configured): Libby links are not media's, and the router sends them on.
  * @returns {{ handler: PlaySharedMedia, fetchService: YtDlpFetchServiceAdapter|null, stop(): void }}
  */
-export function createMediaShare({ configService, contentRegistry, screens, notify, rootLogger, env = {}, libbyClient = null }) {
+export function createMediaShare({ configService, contentRegistry, screens, notify, rootLogger, env = {} }) {
   const logger = rootLogger.child({ module: 'share-video' });
 
   const serviceUrl = fetchServiceUrl(configService, env);
@@ -130,18 +126,6 @@ export function createMediaShare({ configService, contentRegistry, screens, noti
     const found = contentRegistry.resolve?.(contentId);
     return found?.adapter?.getItem ? found.adapter.getItem(contentId) : null;
   };
-  // A direct share of a container (a Libby book): its own playables, under their own ids (the adapters take the
-  // compound id, as getItem above does).
-  const resolvePlayables = async (contentId) => {
-    const found = contentRegistry.resolve?.(contentId);
-    return found?.adapter?.resolvePlayables ? found.adapter.resolvePlayables(contentId) : [];
-  };
-  // Where those parts keep their place: their own source's progress namespace, never `share`.
-  const storagePath = (contentId) => {
-    const found = contentRegistry.resolve?.(contentId);
-    if (!found?.adapter) return null;
-    return typeof found.adapter.getStoragePath === 'function' ? found.adapter.getStoragePath(contentId) : (found.adapter.source ?? null);
-  };
   // The phone plays a video or an HLS stream; an embed (a web page) it cannot.
   const streamPlayable = async (contentId) => {
     const item = await resolveItem(contentId);
@@ -159,9 +143,6 @@ export function createMediaShare({ configService, contentRegistry, screens, noti
     metadata: { oembed: { get: fetchYouTubeOEmbed }, piped, ytdlp }, logger,
   });
   sources.push(youtube);
-  // A Libby link names a title: played as the household's own loan (direct, nothing fetched). Its cover host
-  // joins the thumbnail allow-list through imageHosts() above.
-  if (libbyClient) sources.push(new LibbySharedMediaSource({ client: libbyClient, logger: logger.child?.({ module: 'share-libby' }) || logger }));
   logger.info('share.sources', { sources: sources.map((s) => s.label ?? s.constructor?.name ?? 'source') });
 
   // `share/config.yml` `quickstart.minDurationSec`: a video at least this long starts from the stream.
@@ -208,7 +189,7 @@ export function createMediaShare({ configService, contentRegistry, screens, noti
   }
 
   contentRegistry.register(
-    new ShareContentSource({ jobs: handler, resolveItem, resolvePlayables, storagePath, mediaPrefix, logger }),
+    new ShareContentSource({ jobs: handler, resolveItem, mediaPrefix, logger }),
     { category: 'media', provider: 'share' },
   );
 

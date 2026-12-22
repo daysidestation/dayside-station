@@ -2,6 +2,9 @@ import express from 'express';
 import { registerHttpSelectors } from '#system/http/inspectableRouterMount.mjs';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 
+// Identity comes from the session. Reject overrides (403) before checking unknown command fields (400).
+const DENIED_IDENTITY_KEYS = ['deviceId', 'userId', 'householdId', 'hid', 'homeId', 'household'];
+
 const contracts = new WeakMap();
 export function bindHouseholdNfc(req, authorize) {
   contracts.set(req, authorize);
@@ -34,7 +37,7 @@ export function createAdminNfcRouter({ manager, authorize = authorizeHouseholdNf
       Object.keys(req.query).length ||
       req.get('x-device-id') ||
       (req.get('x-dayside-device') && !/^(browser|ephemeral):[a-z0-9_-]+$/i.test(req.get('x-dayside-device'))) ||
-      ['deviceId', 'householdId', 'userId', 'hid', 'homeId', 'household'].some((k) => body?.[k] !== undefined)
+      DENIED_IDENTITY_KEYS.some((k) => body?.[k] !== undefined)
     )
       return res.sendStatus(403);
     if (

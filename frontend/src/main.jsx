@@ -1,3 +1,4 @@
+import { RouteActivity } from '../../__capabilities/screen-host/browser/publishers.mjs';
 import { takeShareEntry } from './shareEntry.js';
 import React, { useEffect } from 'react';
 import {SupervisionHost} from '../../__app_modules/household/supervision/browser/index.js';
@@ -96,7 +97,7 @@ const GamePresentationHarness = React.lazy(() => import('./dev/GamePresentationH
 const DsGallery = React.lazy(() => import('./dev/DsGallery/DsGallery.jsx'));
 const DecoderSwatches = React.lazy(() => import('./dev/DecoderSwatches/DecoderSwatches.jsx'));
 const TeacherConsoleRoute = () => (
-  <React.Suspense fallback={<div />}> <TeacherConsole /> </React.Suspense>
+  <React.Suspense fallback={<div />}> <RouteActivity appId="teacher"><TeacherConsole /></RouteActivity> </React.Suspense>
 );
 import { configurePlaybackLogger } from "../../__capabilities/playback/browser/contracts.mjs";
 import { configureDaysideLogger, getDaysideLogger } from './lib/logging/singleton.js';
@@ -163,7 +164,7 @@ const AppDirectRoute = () => {
   const { appId, '*': appPath } = useParams();
   const navigate = useNavigate();
   return (
-    <AppContainer
+    <AppContainer standalone
       open={{ app: appPath ? `${appId}/${appPath}` : appId }}
       clear={() => {
         if (window.history.length > 1) navigate(-1);
@@ -214,21 +215,21 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       <Routes>
         <Route element={<BrowserAppViewport />}>
           <Route path="/" element={<Navigate to="/admin" replace />} />
-          <Route path="/admin/*" element={<AuthGate app="admin"><AdminApp /></AuthGate>} />
-          <Route path="/settings/sessions" element={<AuthGate app="settings" scopedOnly><PersonalSessions /></AuthGate>} />
-          <Route path="/home" element={<PhoneServiceAuth><HomeApp /></PhoneServiceAuth>} />
-          <Route path="/health" element={<PhoneServiceAuth><HealthApp /></PhoneServiceAuth>} />
-          <Route path="/health/*" element={<PhoneServiceAuth><HealthApp /></PhoneServiceAuth>} />
-          <Route path="/scan" element={<PhoneServiceAuth><PhoneScanPage /></PhoneServiceAuth>} />
-          <Route path="/auto" element={<AuthGate app="auto" LegacyBoundary={React.Fragment}><AutoApp /></AuthGate>} />
-          <Route path="/auto/*" element={<AuthGate app="auto" LegacyBoundary={React.Fragment}><AutoApp /></AuthGate>} />
-          <Route path="/notes" element={<PhoneServiceAuth><NotesApp /></PhoneServiceAuth>} />
-          <Route path="/life/*" element={<PhoneServiceAuth><LifeApp /></PhoneServiceAuth>} />
-          <Route path="/feed/*" element={<FeedApp />} />
+          <Route path="/admin/*" element={<AuthGate app="admin"><RouteActivity appId="admin"><AdminApp /></RouteActivity></AuthGate>} />
+          <Route path="/settings/sessions" element={<AuthGate app="settings" scopedOnly><RouteActivity appId="settings"><PersonalSessions /></RouteActivity></AuthGate>} />
+          <Route path="/home" element={<PhoneServiceAuth><RouteActivity appId="home"><HomeApp /></RouteActivity></PhoneServiceAuth>} />
+          <Route path="/health" element={<PhoneServiceAuth><RouteActivity appId="health"><HealthApp /></RouteActivity></PhoneServiceAuth>} />
+          <Route path="/health/*" element={<PhoneServiceAuth><RouteActivity appId="health"><HealthApp /></RouteActivity></PhoneServiceAuth>} />
+          <Route path="/scan" element={<PhoneServiceAuth><RouteActivity appId="scan"><PhoneScanPage /></RouteActivity></PhoneServiceAuth>} />
+          <Route path="/auto" element={<AuthGate app="auto" LegacyBoundary={React.Fragment}><RouteActivity appId="auto"><AutoApp /></RouteActivity></AuthGate>} />
+          <Route path="/auto/*" element={<AuthGate app="auto" LegacyBoundary={React.Fragment}><RouteActivity appId="auto"><AutoApp /></RouteActivity></AuthGate>} />
+          <Route path="/notes" element={<PhoneServiceAuth><RouteActivity appId="notes"><NotesApp /></RouteActivity></PhoneServiceAuth>} />
+          <Route path="/life/*" element={<PhoneServiceAuth><RouteActivity appId="life"><LifeApp /></RouteActivity></PhoneServiceAuth>} />
+          <Route path="/feed/*" element={<RouteActivity appId="feed"><FeedApp /></RouteActivity>} />
           <Route path="/share" element={<PhoneServiceAuth><SharePage takeEntry={takeShareEntry} Notes={NotesApp} /></PhoneServiceAuth>} />
           <Route path="/media" element={<PhoneServiceAuth><MediaApp /></PhoneServiceAuth>} />
-          <Route path="/budget" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><FinanceApp /></AuthGate>} />
-          <Route path="/finances" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><FinanceApp /></AuthGate>} />
+          <Route path="/budget" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><RouteActivity appId="finance"><FinanceApp /></RouteActivity></AuthGate>} />
+          <Route path="/finances" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><RouteActivity appId="finance"><FinanceApp /></RouteActivity></AuthGate>} />
         </Route>
         <Route path="/office" element={<OfficeRedirect />} />
         <Route path="/office/*" element={<OfficeRedirect />} />
@@ -249,11 +250,11 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         <Route path="/app/:appId" element={<AppDirectRoute />} />
         <Route path="/tv/*" element={<TVRedirect />} />
         <Route path="/tv" element={<TVRedirect />} />
-        <Route path="/media/channels/*" element={<LiveStreamApp />} />
+        <Route path="/media/channels/*" element={<RouteActivity appId="channels"><LiveStreamApp /></RouteActivity>} />
         <Route path="/fitness/*" element={<FitnessApp />} />
         {/* /games is reserved for browse. The page asks for sign-in itself when
             the server will not admit it (EmulatorAccessPolicy). */}
-        <Route path="/games/play/:system/:game" element={<PhoneServiceAuth><GamePage /></PhoneServiceAuth>} />
+        <Route path="/games/play/:system/:game" element={<PhoneServiceAuth><RouteActivity appId="games"><GamePage /></RouteActivity></PhoneServiceAuth>} />
         <Route path="/piano/*" element={<PianoApp />} />
         <Route path="/dev/gaming/*" element={developmentRoute(<React.Suspense fallback={null}><GamingApp /></React.Suspense>)} />
         <Route path="/dev/game-presentation-harness" element={developmentRoute(<React.Suspense fallback={null}><GamePresentationHarness /></React.Suspense>)} />
@@ -263,18 +264,18 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         {/* Host companion talks to the singleton wsService directly (auto-connects on
             first subscription) — no WebSocketProvider needed. Commands go out via HTTP. */}
         {/* A child's page on the tablet (a tap on their photo panel): school today and chess. */}
-        <Route path="/tablet/kid/:userId" element={<TabletKidPage />} />
-        <Route path="/learning/host/:roomId" element={<LessonPhone />} />
-        <Route path="/party-games/host/:sessionId" element={<PartyGamesHost />} />
-        <Route path="/party-games/verify/:sessionId" element={<PartyGamesVerifier />} />
-        <Route path="/setup" element={<SetupPage />} />
-        <Route path="/invite/:token" element={<InviteAccept />} />
+        <Route path="/tablet/kid/:userId" element={<RouteActivity appId="tablet"><TabletKidPage /></RouteActivity>} />
+        <Route path="/learning/host/:roomId" element={<RouteActivity appId="lesson"><LessonPhone /></RouteActivity>} />
+        <Route path="/party-games/host/:sessionId" element={<RouteActivity appId="party-games"><PartyGamesHost /></RouteActivity>} />
+        <Route path="/party-games/verify/:sessionId" element={<RouteActivity appId="party-games-verify"><PartyGamesVerifier /></RouteActivity>} />
+        <Route path="/setup" element={<RouteActivity appId="setup"><SetupPage /></RouteActivity>} />
+        <Route path="/invite/:token" element={<RouteActivity appId="invite"><InviteAccept /></RouteActivity>} />
         <Route path="/filter-poc" element={developmentRoute(<FilterPoc />)} />
         {/* Deliberately ungated. Home Line is a tin can: no user provisioning,
             no sign-in, no identification. It is reachable only from the house
             network or over the VPN, and that is the access boundary. Whoever
             picks it up can talk into it. */}
-        <Route path="/call" element={<CallApp />} />
+        <Route path="/call" element={<RouteActivity appId="call"><CallApp /></RouteActivity>} />
         <Route path="*" element={<Blank />} />
       </Routes>
       </SupervisedRoutes>

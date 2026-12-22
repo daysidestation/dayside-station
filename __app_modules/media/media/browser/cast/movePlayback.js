@@ -1,3 +1,5 @@
+import { sourceSession } from '../../../../../shared/contracts/media/effectiveSession.mjs';
+
 // A move is a two-owner transaction. The destination must publish positive
 // adoption evidence before the source is even considered for stopping, and
 // the source identity is checked again at that final boundary.
@@ -18,7 +20,7 @@ export function createMoveRequest({ operationId, destinationId, snapshot, keepSo
     operationId,
     ...identity,
     destinationId,
-    snapshot,
+    snapshot: sourceSession(snapshot),
     keepSource: keepSource === true,
   };
 }

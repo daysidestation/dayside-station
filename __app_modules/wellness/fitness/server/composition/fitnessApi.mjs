@@ -50,6 +50,7 @@ import { ResumeStrategy } from "../application/suggestions/ResumeStrategy.mjs";
 import { BrowseExerciseLibrary } from "../application/usecases/BrowseExerciseLibrary.mjs";
 import { GenerateSessionTimelapse, frameRestMs } from "../application/usecases/GenerateSessionTimelapse.mjs";
 import { LogStrengthRun } from "../application/usecases/LogStrengthRun.mjs";
+import { StarterWorkoutOverlay } from "../adapters/StarterWorkoutOverlay.mjs";
 import { PrepareWorkoutRun } from "../application/usecases/PrepareWorkoutRun.mjs";
 import { QuerySessions } from "../application/usecases/QuerySessions.mjs";
 import { QueryEpisodeHistory } from "../application/usecases/QueryEpisodeHistory.mjs";
@@ -79,8 +80,18 @@ import { makeDeviceColorResolver } from "../domain/strapColors.mjs";
 import { createTimelapseFrameRenderer } from "../rendering/TimelapseFrameRenderer.mjs";
 import { HttpClient } from '#system/services/HttpClient.mjs';
 import path from 'path';
+import { fileURLToPath } from 'node:url';
 import { runtimeLogDirectory } from '#system/boot/runtimePaths.mjs';
 import { createFitnessServices } from "#composition/bootstrap.mjs";
+
+export function createFitnessSimulationService({ fitnessConfig, logger }) {
+  return new FitnessSimulationService({
+    logger,
+    scriptPath: fileURLToPath(new URL('../../services/fitness-controller/simulation.mjs', import.meta.url)),
+    devices: fitnessConfig?.devices,
+    antDevices: fitnessConfig?.ant_devices,
+  });
+}
 
 /**
  * Create fitness API router
@@ -129,6 +140,7 @@ export function createFitnessApiRouter(config) {
     // straight through — this module composes fitness services, and these are already
     // composed by the time they arrive.
     workoutRepository = null,
+    installedLibrary = null,
     saveWorkout = null,
     // The one loaded exercise-library instance (app.mjs). Shared by the write path's
     // slug guard and the browse read path — never constructed twice.
@@ -279,7 +291,7 @@ export function createFitnessApiRouter(config) {
   // module-scope shared state inside the router.
   const sessionLockService = new SessionLockService();
   const liveSessionAuthority = new FitnessLiveSessionAuthority();
-  const simulationService = new FitnessSimulationService({ logger });
+  const simulationService = createFitnessSimulationService({ fitnessConfig, logger });
   const querySessions = new QuerySessions({
     sessionService: fitnessServices.sessionService,
     sessionGroupingService: fitnessServices.sessionGroupingService,
@@ -326,11 +338,17 @@ export function createFitnessApiRouter(config) {
   // the domain at all. Needs BOTH the shelf and the SAME library instance the browse and
   // save paths use — absent either, the run routes report 503 rather than serving a plan
   // with no exercise names on it.
-  const prepareWorkoutRun = workoutRepository && exerciseLibrary
-    ? new PrepareWorkoutRun({ workoutRepository, exerciseLibrary, logger })
+  // An installed Starter Library ride joins the shelf for reading and running only.
+  // It carries its own cues, so it also works on a station without the exercise library.
+  const workoutReader = installedLibrary
+    ? new StarterWorkoutOverlay({ installedLibrary, workoutRepository })
+    : workoutRepository;
+  const exerciseReader = exerciseLibrary ?? (installedLibrary ? { getExercise: () => null } : null);
+  const prepareWorkoutRun = workoutReader && exerciseReader
+    ? new PrepareWorkoutRun({ workoutRepository: workoutReader, exerciseLibrary: exerciseReader, logger })
     : null;
-  const workoutCatalog = workoutRepository
-    ? new WorkoutCatalogService({ workoutRepository })
+  const workoutCatalog = workoutReader
+    ? new WorkoutCatalogService({ workoutRepository, workoutReader })
     : null;
 
   // Filesystem access the router used to do inline now lives behind these
@@ -480,6 +498,7 @@ export function createFitnessApiRouter(config) {
     presenceGate: new PresenceGateService({ gateway: garageHumanActivityGateway, loadConfig: () => fitnessConfig || {}, logger }),
     garageSpeakerHealth: new GarageSpeakerHealthService({
       logger: garageSpeakerLogger,
+      observeSpeaker: config.observeSpeaker,
       liveSessionAuthority,
       // Head of household, through NotificationService (the Android app, else HA).
       sendPush: makePushSender

@@ -1,0 +1,4 @@
+schema: 1
+id: default
+module: native-home
+depends: [capability/device-owner/default]

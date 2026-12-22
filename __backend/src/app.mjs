@@ -1,5 +1,6 @@
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { mountInspectableRouter } from '#system/http/inspectableRouterMount.mjs';
+import { ActivityPublisher } from './3_applications/devices/services/ActivityPublisher.mjs';
 import { createSavedWaypointsReader } from '../../__capabilities/lifelog/server/composition.mjs';
 import { createLocationModule } from '../../__capabilities/location/server/public.mjs';
 import { createSpeechModule } from '../../__capabilities/speech/server/public.mjs';
@@ -119,7 +120,6 @@ import { PlaybackSessionRegistry } from "../../__capabilities/playback/server/pu
 import { ReportPlaybackSession } from "../../__capabilities/playback/server/public.mjs";
 import { createPlexSurfaceIdentityResolver } from '#composition/modules/plexSurfaceIdentity.mjs';
 import { createSpotDevicePolicy } from '#composition/modules/spotDevicePolicy.mjs';
-import { createConfiguredLibbyRuntime } from "../../__capabilities/content-catalog/server/composition/libby.mjs";
 
 // Logging system
 import { getDispatcher } from "./0_system/logging/dispatcher.mjs";
@@ -154,6 +154,8 @@ import { createBooksModule } from "../../__capabilities/book-catalog/server/comp
 import { createFinanceApiRouter } from "../../__app_modules/money/finance/server/composition/financeApi.mjs";
 import { createCostApiRouter } from '#composition/modules/costApi.mjs';
 import { createHomeAutomationApiRouter, createHomeDashboardApiRouter } from "../../__app_modules/household/home/server/composition/homeApi.mjs";
+import { loadDeviceActivityRollout } from '#composition/modules/deviceActivityRollout.mjs';
+import { activityDeviceResolver } from '#composition/modules/deviceLiveness.mjs';
 import { meetingBody } from '#api/v1/routers/device.mjs';
 import { createDeviceApiRouter, createDeviceFleetControlService } from '#composition/modules/deviceApi.mjs';
 import { startHomeActivityWatchdog } from '#composition/modules/homeActivityWatchdog.mjs';
@@ -315,6 +317,9 @@ import { readPrintOutcome } from '#domains/core/utils/printOutcome.mjs';
 import { createFoodScaleRelay } from "../../__app_modules/wellness/health/server/scale-relay.mjs";
 import { createOmrRelay } from '#apps/hardware/omrRelay.mjs';
 import { createOmrReaderLiveness } from '#adapters/hardware/omrReaderLiveness.mjs';
+import { createAppSetup } from '#composition/appSetup.mjs';
+import { createAdminRecheck, createStarterLibraryStation, starterLibrarySettings } from '#composition/starterLibrary.mjs';
+import { createRelayInputPolicy } from '#composition/modules/relayInputs.mjs';
 import { createPressureMatRelay } from '#apps/hardware/pressureMatRelay.mjs';
 import { PressureMatOperations } from '#apps/hardware/PressureMatOperations.mjs';
 import { PressureMatAdapter } from '#adapters/hardware/pressure-mat/index.mjs';
@@ -835,7 +840,13 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   //     householdResolver because it answers the sibling question: that one says
   //     WHICH HOUSEHOLD, this one says WHICH MACHINE. The request logger above
   //     reads both at res 'finish', which is after this has run.
-  app.use('/api/v1', markHttpMiddleware(deviceResolver()));
+  const activityRollout = loadDeviceActivityRollout({configService,dataService,logger:rootLogger});
+  const canonicalActivityDevice = activityDeviceResolver({configService,dataService,logger:rootLogger});
+  app.use('/api/v1', markHttpMiddleware(deviceResolver()), markHttpMiddleware((req,_res,next) => {
+    req.activityRollout = activityRollout;
+    req.canonicalActivityDevice = canonicalActivityDevice;
+    next();
+  }));
 
   // 1. householdResolver sets req.householdId from Host header
   const householdContext = new HouseholdContextService({
@@ -901,6 +912,21 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     jwtSecret, jwtConfig, sessionStore: authSessionStore, scopedSessions: scopedAuthRuntime?.tokenOptions,
   })));
 
+  // Screens never sign in. A declared screen (devices.yml, the Fleet rule
+  // `content_control || fleet === true`) sending its fleet device id over the house
+  // network gets req.screen, never req.user. Only routes that opt in accept it:
+  // screenOrUserViewerFor (__docs/reference/content/participant-launch.md) and
+  // liveBrowserAccess's screen_reads (__docs/reference/iam/browser-policy.md).
+  const identifyScreen = screenIdentityResolver({
+    scoped: req => scopedAuthRuntime?.routes.enabledFor(req),
+    isDeclaredScreen: (id, hid) => {
+      const device = configService.getHouseholdDevices(hid ?? null)?.devices?.[id];
+      return Boolean(device && (device.content_control || device.fleet === true));
+    },
+    logger: rootLogger.child({ module: 'auth' }),
+    observe: accessObservation?.recordStation,
+  });
+
   if (scopedAuthRuntime) {
     const { catalog, accessService, delegation, routes } = scopedAuthRuntime;
     for (const id of ['media.play', 'media.queue', 'media.history', 'media.progress']) {
@@ -957,27 +983,20 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         householdId, accountId: actor.id, sid: session.id,
       })),
     }));
+    app.use('/api/v1', markHttpMiddleware(identifyScreen));
   } else {
+    // Before the policy: it may grant a named screen one read (devices.yml screen_reads).
+    app.use('/api/v1', markHttpMiddleware(identifyScreen));
     const logger = rootLogger.child({ module: 'live-browser-access' });
     app.use('/api/v1', liveBrowserAccess({
       policy: createLiveBrowserPolicy({ dataService, configService, sessionStore: authSessionStore, logger }),
       appRoutes: authConfig?.app_routes, logger,
+      screenMayRead: (id, householdId, grant) => {
+        const reads = configService.getDeviceConfig(id, householdId)?.screen_reads;
+        return Array.isArray(reads) && reads.includes(grant);
+      },
     }));
   }
-
-  // 3b. screenIdentityResolver: screens never sign in. A declared screen (devices.yml,
-  //     the Fleet rule `content_control || fleet === true`) sending its fleet device id
-  //     over the house network gets req.screen — never req.user. Only routes that opt in
-  //     via screenOrUserViewerFor accept it. __docs/reference/content/participant-launch.md
-  app.use('/api/v1', markHttpMiddleware(screenIdentityResolver({
-    scoped: req => scopedAuthRuntime?.routes.enabledFor(req),
-    isDeclaredScreen: (id, hid) => {
-      const device = configService.getHouseholdDevices(hid ?? null)?.devices?.[id];
-      return Boolean(device && (device.content_control || device.fleet === true));
-    },
-    logger: rootLogger.child({ module: 'auth' }),
-    observe: accessObservation?.recordStation,
-  })));
 
   // 4. permissionGate enforces role-based access (auth endpoints are exempt — they're unrestricted in app_routes)
   app.use('/api/v1', markHttpMiddleware(permissionGate({
@@ -1191,7 +1210,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // itself into the event bus so new subscribers get a replayed snapshot.
   const devicePresenceGateway = new EventBusDeviceTransportGateway({ eventBus });
   const { livenessService: deviceLivenessService } = createDeviceLivenessService({
-    eventBus,
+    activityRollout,
+    canonicalize:canonicalActivityDevice,
+    configService, eventBus,
     presenceGateway: devicePresenceGateway,
     logger: rootLogger.child({ module: 'device-liveness' })
   });
@@ -1200,6 +1221,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // into one start status per screen on device-start:<id>, replayed to new
   // subscribers, so every house view sees start progress / last failure.
   const { startStatusService: deviceStartStatusService } = createDeviceStartStatusService({
+    activityService: deviceLivenessService.activityService,
     eventBus,
     logger: rootLogger.child({ module: 'device-start-status' }),
   });
@@ -1209,6 +1231,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // live in the /media Devices (fleet) view. After liveness so the cache is
   // already subscribed to device-state:*.
   createHubFleetBridge({
+    activityService: deviceLivenessService.activityService,
     eventBus,
     logger: rootLogger.child({ module: 'hub-fleet-bridge' })
   });
@@ -1225,7 +1248,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // Food-scale relay — ingests the ESP32 BLE-scale bridge's weight/button
   // stream (source: 'food-scale-relay') and re-broadcasts on the `food-scale`
   // topic; a decoupled subscriber persists settled measurements + button
-  // presses to history/hardware/food-scale/. See _extensions/food-scale-relay.
+  // presses to history/hardware/food-scale/. See __platforms/esp32/targets/kitchen-relay.
   // Relay history roots are resolved HERE, in the composition root, and handed
   // down absolute. The relays used to each carry their own
   // `household/<domain>/log` literal and join it onto dataDir, which put
@@ -1248,10 +1271,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: eventPrefix }),
   });
 
+  const acceptsRelay = createRelayInputPolicy(configService);
   const scalesConfig = configService.getHouseholdAppConfig(householdId, 'scales')
     || configService.reloadHouseholdAppConfig?.(householdId, 'scales')
     || {};
-  createFoodScaleRelay({
+  if (acceptsRelay(scalesConfig)) createFoodScaleRelay({
     relayGateway: new FoodScaleFirmwareGateway({
       eventBus,
       config: scalesConfig,
@@ -1264,17 +1288,17 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // Pressure-mat relay — ingests the TrampleTek Blue's analog voltage,
   // derived occupancy, and press/release events. Voltage is deliberately kept
   // as voltage: the textile response is nonlinear and is not a calibrated
-  // scale. See _extensions/pressure-mat-relay.
+  // scale. See __platforms/esp32/targets/pressure-mat-relay.
   const pressureMatConfig = configService.getHouseholdAppConfig(householdId, 'pressure-mats')
     || configService.reloadHouseholdAppConfig?.(householdId, 'pressure-mats')
     || {};
   const pressureMatAdapter = new PressureMatAdapter({
     eventBus,
-    config: pressureMatConfig,
+    config: acceptsRelay(pressureMatConfig) ? pressureMatConfig : {},
     logger: rootLogger.child({ module: 'pressure-mat-relay' }),
-  }).start();
-  createPressureMatRelay({
-    pressureMatGateway: pressureMatAdapter,
+  });
+  if (acceptsRelay(pressureMatConfig)) createPressureMatRelay({
+    pressureMatGateway: pressureMatAdapter.start(),
     dayLog: relayDayLog(pressureMatConfig, 'hardware/pressure-mats/log', 'pressure_mat'),
     timezone: configService.getHouseholdTimezone?.(householdId),
     logger: rootLogger.child({ module: 'pressure-mat-relay' }),
@@ -1285,11 +1309,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // `omr` topic; a decoupled subscriber persists completed reads to
   // history/omr/<reader-id>/. The relay reports WHICH POSITIONS WERE MARKED and
   // nothing more — scoring is the consuming app's job, since the mapping from
-  // columns to answers is form-specific. See _extensions/omr-relay.
+  // columns to answers is form-specific. See __platforms/esp32/targets/omr-relay.
   const omrReadersConfig = configService.getHouseholdAppConfig(householdId, 'omr-readers')
     || configService.reloadHouseholdAppConfig?.(householdId, 'omr-readers')
     || {};
-  createOmrRelay({
+  if (acceptsRelay(omrReadersConfig)) createOmrRelay({
     relayGateway: new OmrFirmwareGateway({
       eventBus,
       config: omrReadersConfig,
@@ -1323,18 +1347,18 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // Automotive relay — ingests the in-car Freematics device's trip/snapshot
   // stream (source: 'obd-relay') whenever the car is on home WiFi and
   // re-broadcasts on the `automotive` topic; a decoupled persister writes
-  // trips + snapshots to history/automotive/. See _extensions/obd-relay.
+  // trips + snapshots to history/automotive/. See __platforms/esp32/targets/obd-relay.
   const vehiclesRelayConfig = configService.getHouseholdAppConfig(householdId, 'vehicles')
     || configService.reloadHouseholdAppConfig?.(householdId, 'vehicles')
     || {};
-  installAutomotiveRelay({ eventBus, vehiclesRelayConfig, configService, householdId, relayHistoryRoot, relayDayLog, rootLogger });
+  if (acceptsRelay(vehiclesRelayConfig)) installAutomotiveRelay({ eventBus, vehiclesRelayConfig, configService, householdId, relayHistoryRoot, relayDayLog, rootLogger });
 
   // Content barcode input (now produced by the shared food-scale/content-barcode
   // ESP32, source: 'barcode-relay') is wired
   // later, once the trigger pipeline's triggerDispatchService exists, so BLE
   // scans flow through the same queue/play/open → TV-wake path the retired USB
   // scanner used. See the "Barcode ingress" block + the relay wiring next to
-  // createTriggerApiRouter() below. (_extensions/content-barcode-relay)
+  // createTriggerApiRouter() below. (__platforms/esp32/targets/content-barcode-relay)
 
   // Fingerprint unlock service — binds the unlock broker to the live bus so
   // `fitness.unlock.request` broadcasts reach the garage client and inbound
@@ -1430,14 +1454,14 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const prefixAliases = contentPrefixes.aliases || {};
   const storagePaths = contentPrefixes.storagePaths || {};
 
-  const { config: libbyConfig, runtime: libbyRuntime } = createConfiguredLibbyRuntime({
-    configService,
-    householdId,
-    dataPath: dataBasePath,
-    logger: rootLogger.child({ module: 'libby' }),
-  });
+  // Optional signed packs. Null (nothing mounted) unless this station configures or has installed one.
+  const starterLibrary = mediaBasePath ? createStarterLibraryStation({
+    ...starterLibrarySettings(process.env, rootLogger), dataRoot: dataBasePath, mediaRoot: mediaBasePath,
+    logger: rootLogger.child({ module: 'starter-library' }),
+  }) : null;
 
   const { registry: contentRegistry, savedQueryService, sequenceStore } = createContentRegistry({
+    starterLibrary: starterLibrary?.installedLibrary,
     mediaBasePath,
     plex: mediaLibConfig,  // Bootstrap key stays 'plex' for now
     immich: immichConfig,  // Gallery source (photos/videos)
@@ -1456,15 +1480,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       catalogReader: () => dataService.household.read('gaming/retroarch/catalog')
     },
     storagePaths,                // Collection → media_memory filename mapping
-    libby: libbyConfig,
   }, {
     httpClient: axios,
     mediaProgressMemory,
     app,
     configService,
     logger: rootLogger,
-    libbyClient: libbyRuntime?.client,
-    libbyLeaseService: libbyRuntime?.leases,
   });
 
   // Create proxy service for content domain (used for media library passthrough)
@@ -1574,6 +1595,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
   const { routers: contentRouters, services: contentServices } = createApiRouters({
     scopedAuth: scopedAuthRuntime,
+    starterAssetAliases: starterLibrary?.starterAssetAliases,
     playbackRiskMemory,
     registry: contentRegistry,
     viewerForRequest: req => { try { return screenOrUserViewerFor(req,householdId); } catch { return null; } },
@@ -1620,8 +1642,6 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     reportPlaybackSession,
     playLedger,
     isKnownSpotDevice: createSpotDevicePolicy({ configService, householdId, logger: rootLogger.child({ module: 'content' }) }),
-    libbyStreamService: libbyRuntime?.streamService,
-    libbyCoverService: libbyRuntime?.coverService,
     logger: rootLogger.child({ module: 'content' })
   });
   // Search indexes (media file names, sing-along titles) build now, in the
@@ -2427,7 +2447,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: 'static-api' })
   });
 
-  const { artAdapter, artRouter, artService, ambianceService } = await createArtContentRuntime({ configService, immichConfig, axios, imgBasePath, rootLogger, contentRegistry });
+  const { artAdapter, artRouter, artService, ambianceService } = await createArtContentRuntime({ configService, immichConfig, axios, imgBasePath, rootLogger, contentRegistry,
+    installedLibrary: starterLibrary?.installedLibrary ?? null });
   v1Routers.art = artRouter;
 
   // App-wide voice-feedback capture + inbox. Background-transcribes via the shared
@@ -3089,6 +3110,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     moodDecisionGateway: scopedGateway(decisionGateway, { app: 'piano', feature: 'learn-mood' }),
     schoolLearnerDirectory: { listLearners: () => schoolLearnerDirectory.listLearners() },
     onEvidenceChanged: onEarningsEvidenceChanged,
+    installedLibrary: starterLibrary?.installedLibrary ?? null,
     // Key-mash `notify` action: one household push through NotificationService.
     sendMashNotice: createPushSender({ notificationService: notificationStack.notificationService, category: 'household_alert', source: 'piano-mash', recipient: (target) => recipientForNotifyService(target) }),
   });
@@ -3115,7 +3137,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // The authored Catalog is a School capability shared by web, print, and
   // calculator surfaces. It is composed before—and independently of—the
   // optional SchoolCalc device product.
-  const { schoolCatalog, flashcardStudy, flashcardAssets, cardLadderConfig, cardLadderStore, cardLadderTitleFor, cardLadderStudy, cardLadderTest, cardLadderTuning, openCatalogLearningSession, offerCatalogQuizRemediation, issueContinuationCode, schoolSurfaces, getSchoolScreenConfig, schoolCalc, schoolMaterialProgressStore, getMaterialCatalog, getMaterialUnits, getMaterialProgressSummary } = await createSchoolCatalogRuntime({ configService, householdId, schoolLearnerDirectory, exerciseLibrary, rootLogger, schoolService, schoolTeacherGate, schoolFullConfig, dataDir, scopedGateway, get sharedAiGateway() { return sharedAiGateway; }, get decisionGateway() { return decisionGateway; }, schoolDatastore, agentUsageRecorder, notificationStack, server, enableScheduler, schoolLearningLoop, householdDir, getLearningProgress, schoolLearningEvidence, SchoolUserVideoProgressStore, contentRegistry, NodeAsyncScheduler });
+  // The optional installed starter lesson. It reads through the Starter Library's live review gate.
+  const { InstalledLearningCatalogRepository, createInstalledSchoolRuntime } = await import('../../__app_modules/learning/school/server/adapters-installed-school.mjs');
+  const installedSchool = starterLibrary?.installedLibrary ? new InstalledLearningCatalogRepository({
+    library: starterLibrary.installedLibrary, withCurrentPolicy: starterLibrary.reviewUpdates.withCurrentPolicy,
+  }) : null;
+  const { schoolCatalog, flashcardStudy, flashcardAssets, cardLadderConfig, cardLadderStore, cardLadderTitleFor, cardLadderStudy, cardLadderTest, cardLadderTuning, openCatalogLearningSession, offerCatalogQuizRemediation, issueContinuationCode, schoolSurfaces, getSchoolScreenConfig, schoolCalc, schoolMaterialProgressStore, getMaterialCatalog, getMaterialUnits, getMaterialProgressSummary } = await createSchoolCatalogRuntime({ installedSchool, configService, householdId, schoolLearnerDirectory, exerciseLibrary, rootLogger, schoolService, schoolTeacherGate, schoolFullConfig, dataDir, scopedGateway, get sharedAiGateway() { return sharedAiGateway; }, get decisionGateway() { return decisionGateway; }, schoolDatastore, agentUsageRecorder, notificationStack, server, enableScheduler, schoolLearningLoop, householdDir, getLearningProgress, schoolLearningEvidence, SchoolUserVideoProgressStore, contentRegistry, NodeAsyncScheduler });
 
   // Sentence Ladder mounts under School at /api/v1/school/sentence-ladder.
   // /language remains a deprecated compatibility alias. Corpora live in
@@ -3161,7 +3188,15 @@ export async function createApp({ server, logger, configPaths, configExists, ena
 
   // Strava webhook enrichment (provider-agnostic webhook, Strava adapter)
   let fitnessStateGatesProducer = null;
-  const { stravaEnrichmentService, stravaReconciliationService, stravaSyncHealth, adminIntervention, identityRelay: fitnessIdentityRelay } = await createFitnessApiRuntime({ onEvidenceChanged: onEarningsEvidenceChanged, makePushSender: (options) => createPushSender({ notificationService: notificationStack.notificationService, ...options }), peopleDirectory, parentalSupervision:parentalSupervision.enabled?{service:parentalSupervision.service,garageDeviceId:parentalSupervision.configuration.garage_device_id,scopeId:parentalSupervision.configuration.scope_id,verifyScan:parentalSupervision.verifyScan}:null, createSchoolLearnerDirectory, stateGatesModule, get fitnessStateGatesProducer() { return fitnessStateGatesProducer; }, configService, rootLogger, axios, NodeApplicationScheduler, get householdAdapters() { return householdAdapters; }, userService, harvesterServices, v1Routers, eventBus, loadFitnessConfig, householdId, exerciseLibrary, fitnessServices, userDataService, contentRegistry, contentServices, get createFitnessReceiptCanvas() { return createFitnessReceiptCanvas; }, hardwareAdapters, fingerprintProfileWriter, fitnessPlayableModule });
+  // Only bind the observation to the configured garage. Never infer a fleet id from a room name.
+  const garageDevice = parentalSupervision.configuration?.garage_device_id;
+  let garagePublisher;
+  const observeSpeaker = reachable => {
+    if (!garageDevice) return;
+    garagePublisher ??= ActivityPublisher(deviceLivenessService.activityService,{deviceId:garageDevice,slot:'garage-speaker'});
+    garagePublisher.replace([],{speaker:{reachable}});
+  };
+  const { stravaEnrichmentService, stravaReconciliationService, stravaSyncHealth, adminIntervention, identityRelay: fitnessIdentityRelay } = await createFitnessApiRuntime({ observeSpeaker, installedLibrary: starterLibrary?.installedLibrary ?? null, onEvidenceChanged: onEarningsEvidenceChanged, makePushSender: (options) => createPushSender({ notificationService: notificationStack.notificationService, ...options }), peopleDirectory, parentalSupervision:parentalSupervision.enabled?{service:parentalSupervision.service,garageDeviceId:parentalSupervision.configuration.garage_device_id,scopeId:parentalSupervision.configuration.scope_id,verifyScan:parentalSupervision.verifyScan}:null, createSchoolLearnerDirectory, stateGatesModule, get fitnessStateGatesProducer() { return fitnessStateGatesProducer; }, configService, rootLogger, axios, NodeApplicationScheduler, get householdAdapters() { return householdAdapters; }, userService, harvesterServices, v1Routers, eventBus, loadFitnessConfig, householdId, exerciseLibrary, fitnessServices, userDataService, contentRegistry, contentServices, get createFitnessReceiptCanvas() { return createFitnessReceiptCanvas; }, hardwareAdapters, fingerprintProfileWriter, fitnessPlayableModule });
   // Household market (spending side): bind the ports composed after the
   // economy — state gates, printers, users, the garage fingerprint reader —
   // then start its sweeps and feed polling. Inert while `market.mode` is off.
@@ -3362,6 +3397,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // REST call per device per interval — ADB is only consulted once the emulator
   // is actually in front, so an idle house is nearly free.
   const arcadeGameSessionTracking = createArcadeGameSessionTracking({
+    activityService: deviceLivenessService.activityService,
     sendPush: createPushSender({ notificationService: notificationStack.notificationService, category: 'household_alert', source: 'arcade', recipient: (target) => recipientForNotifyService(target) }),
     devicesConfig: devicesConfig.devices || {},
     gamesConfig: configService.getHouseholdAppConfig(householdId, 'games'),
@@ -3623,8 +3659,6 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       contentRegistry,
       rootLogger,
       env: process.env,
-      // The household's Libby account (built earlier in createApp); null when Libby is not configured.
-      libbyClient: libbyRuntime?.client ?? null,
       screens: createShareScreens({ wakeAndLoadService, sessionControlService }),
       notify: (username, { title, body }) => notificationStack.notificationService.send({
         title, body, category: 'household_alert', urgency: 'normal', metadata: { username },
@@ -3699,7 +3733,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // one repository and one resolver.
   const books = createBooksModule({ configService, logger: rootLogger });
 
-  const { schoolStateGatesProducer, bookScans, schoolPrintService, schoolTeacherNotes, presenceHook: schoolPresenceHook, worksheetPlatforms: schoolWorksheetPlatforms } = await createSchoolLifecycleRuntime({ learning, getSpokenClip: speechModule.getSpokenClip, mountReceiptKey: jwtSecret, authorizeKioskAction:authorizeSupervisedAction, nfcLocationsForReachability, gratitudeServices, broadcastGratitude:broadcastEvent, schoolGratitudeGrants, get schoolDebriefGrants() { return schoolDebriefGrants; }, get notificationService() { return notificationStack?.notificationService ?? null; }, scopedGateway, get sharedAiGateway() { return sharedAiGateway; }, get decisionGateway() { return decisionGateway; }, contentTagsForStoryTime, configService, householdId, schoolService, schoolAcademicPeriods, schoolDatastore, economyApi, userService, eventBus, printerRegistry, wakeScreenForBroadcast, get startReadingSession() { return startReadingSession; }, languageStudyService, get schoolStudyGrants() { return schoolStudyGrants; }, languageReelService, get schoolReelGrants() { return schoolReelGrants; }, get schoolLaunchPreviewTokens() { return schoolLaunchPreviewTokens; }, pianoContainer, pianoDayActivity, schoolPianoChallengeCompletionService, fitnessPlayableService, v1Routers, schoolLearningEvidence, get pianoLessonHook() { return pianoLessonHook; }, flashcardStudy, cardLadderStudy, rubiksCubeService, get schoolCubeGrants() { return schoolCubeGrants; }, get schoolBookGrants() { return schoolBookGrants; }, books, get donowModule() { return donowModule; }, get schoolCalc() { return schoolCalc; }, kioskFrictionTracker, schoolLifecycleLogger, getSchoolScreenConfig, get schoolLifecycle() { return schoolLifecycle; }, set schoolLifecycle(value) { schoolLifecycle = value; }, schoolLearnerDirectory, get schoolBookPanelGrants() { return schoolBookPanelGrants; }, stateGatesModule, schoolStateGatesPrincipal, stateGatesProducerScheduler, rootLogger, schoolTeacherGate, schoolSessionResultArtifacts, homeAutomationAdapters, learnerDisplayName, omrReadersConfig, NodeAsyncScheduler, dataDir, get getMaterialProgressSummary() { return getMaterialProgressSummary; }, getLearningProgress, fitnessServices, schoolFullConfig, LaserPrinterAdapter, schoolSurfaces, schoolEnrichmentLog, schoolMilestoneStore, cardLadderTest, get cardLadderTuning() { return cardLadderTuning; }, cardLadderConfig, flashcardAssets, get getMaterialCatalog() { return getMaterialCatalog; }, get getMaterialUnits() { return getMaterialUnits; }, schoolMaterialProgressStore, getInstructionalInsights, schoolCatalog, get issueContinuationCode() { return issueContinuationCode; }, openCatalogLearningSession, recordLearningReflection, schoolLearningLoop, offerCatalogQuizRemediation, mediaBasePath, languageTranscription, createBooksApiRouter });
+  const { schoolStateGatesProducer, bookScans, schoolPrintService, schoolTeacherNotes, presenceHook: schoolPresenceHook, worksheetPlatforms: schoolWorksheetPlatforms } = await createSchoolLifecycleRuntime({ installedSchool, learning, getSpokenClip: speechModule.getSpokenClip, mountReceiptKey: jwtSecret, authorizeKioskAction:authorizeSupervisedAction, nfcLocationsForReachability, gratitudeServices, broadcastGratitude:broadcastEvent, schoolGratitudeGrants, get schoolDebriefGrants() { return schoolDebriefGrants; }, get notificationService() { return notificationStack?.notificationService ?? null; }, scopedGateway, get sharedAiGateway() { return sharedAiGateway; }, get decisionGateway() { return decisionGateway; }, contentTagsForStoryTime, configService, householdId, schoolService, schoolAcademicPeriods, schoolDatastore, economyApi, userService, eventBus, printerRegistry, wakeScreenForBroadcast, get startReadingSession() { return startReadingSession; }, languageStudyService, get schoolStudyGrants() { return schoolStudyGrants; }, languageReelService, get schoolReelGrants() { return schoolReelGrants; }, get schoolLaunchPreviewTokens() { return schoolLaunchPreviewTokens; }, pianoContainer, pianoDayActivity, schoolPianoChallengeCompletionService, fitnessPlayableService, v1Routers, schoolLearningEvidence, get pianoLessonHook() { return pianoLessonHook; }, flashcardStudy, cardLadderStudy, rubiksCubeService, get schoolCubeGrants() { return schoolCubeGrants; }, get schoolBookGrants() { return schoolBookGrants; }, books, get donowModule() { return donowModule; }, get schoolCalc() { return schoolCalc; }, kioskFrictionTracker, schoolLifecycleLogger, getSchoolScreenConfig, get schoolLifecycle() { return schoolLifecycle; }, set schoolLifecycle(value) { schoolLifecycle = value; }, schoolLearnerDirectory, get schoolBookPanelGrants() { return schoolBookPanelGrants; }, stateGatesModule, schoolStateGatesPrincipal, stateGatesProducerScheduler, rootLogger, schoolTeacherGate, schoolSessionResultArtifacts, homeAutomationAdapters, learnerDisplayName, omrReadersConfig, NodeAsyncScheduler, dataDir, get getMaterialProgressSummary() { return getMaterialProgressSummary; }, getLearningProgress, fitnessServices, schoolFullConfig, LaserPrinterAdapter, schoolSurfaces, schoolEnrichmentLog, schoolMilestoneStore, cardLadderTest, get cardLadderTuning() { return cardLadderTuning; }, cardLadderConfig, flashcardAssets, get getMaterialCatalog() { return getMaterialCatalog; }, get getMaterialUnits() { return getMaterialUnits; }, schoolMaterialProgressStore, getInstructionalInsights, schoolCatalog, get issueContinuationCode() { return issueContinuationCode; }, openCatalogLearningSession, recordLearningReflection, schoolLearningLoop, offerCatalogQuizRemediation, mediaBasePath, languageTranscription, createBooksApiRouter });
   // A week of each learner's school work (books, lessons, printed pages, card
   // ladder, piano lessons, sentence ladder) for weekly review's TV cards. Null
   // when School is not wired.
@@ -3733,6 +3767,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: 'playback-hub-session' }),
   }) ?? null;
   v1Routers.device = withRequestContext(createDeviceApiRouter({
+    activityService: deviceLivenessService.activityService,
     householdId, shareTargets,
     otpRegistry: workloads,
     parentUnlocks: householdId === mediaOwner ? stateGatesModule.parentUnlocks : null,
@@ -3873,11 +3908,14 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       const { RecordCheckpointAnswer } = await import("../../__app_modules/learning/school/server/application-usecases-record-checkpoint-answer.mjs");
       const { createMediaLessonRouter } = await import("../../__app_modules/learning/school/server/api-media-lesson.mjs");
 
+      const { bankReader: lessonBankReader } = createInstalledSchoolRuntime({
+        curriculum: schoolLifecycle.stores.curriculum, bankReader: schoolService, installed: installedSchool,
+      });
       v1Routers.school.use('/lesson', createMediaLessonRouter({
         readLessonSnapshot: new ReadLessonSnapshot({
           curriculum: schoolLifecycle.stores.curriculum,
           sessions: schoolLifecycle.stores.sessions,
-          bankReader: schoolService,
+          bankReader: lessonBankReader,
           logger: lessonLogger,
         }),
         // Built HERE rather than in the lifecycle because the lifecycle has no
@@ -3887,7 +3925,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
         recordCheckpointAnswer: new RecordCheckpointAnswer({
           curriculum: schoolLifecycle.stores.curriculum,
           sessions: schoolLifecycle.stores.sessions,
-          bankReader: schoolService,
+          bankReader: lessonBankReader,
           logger: lessonLogger,
         }),
         recordMediaCompletion: schoolLifecycle.useCases.recordMediaCompletion,
@@ -4412,7 +4450,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // Persistence (per-device day-log under the barcode domain) and the relay's
   // own device/gatekeeper config are untouched by everything above — only
   // where a scan goes has ever changed here.
-  createBarcodeRelay({
+  if (acceptsRelay(barcodeRelayConfig)) createBarcodeRelay({
     relayGateway: new BarcodeFirmwareGateway({
       eventBus,
       defaultDevice: 'barcode-relay',
@@ -5016,7 +5054,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // `relay_watchdog.boot` whenever the NVS boot counter moves — that is where a
   // TASK_WDT (loop wedged, watchdog recovered it) or BROWNOUT (bad supply)
   // reset shows up.
-  if (agentsServices.scheduler && notificationStack?.notificationService) {
+  if ((acceptsRelay(scalesConfig) || acceptsRelay(barcodeRelayConfig))
+    && agentsServices.scheduler && notificationStack?.notificationService) {
     const relayWatchdog = createRelayWatchdog({
       relayGateway: new RelayWatchdogFirmwareGateway({ eventBus }),
       sources: {
@@ -5511,6 +5550,10 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     canvasService: null,
     getCanvasImage: createCanvasImageUseCase(canvasBasePath),
   });
+  if (starterLibrary) {
+    v1Routers.canvas = [starterLibrary.starterAssetAliases.canvas, v1Routers.canvas];
+    v1Routers.starterLibrary = starterLibrary.starterLibraryRouter;
+  }
 
   // Screens router for screen configurations
   const screensLogger = rootLogger.child({ module: 'screens-api' });
@@ -5532,6 +5575,11 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       }),
       logger: screensLogger,
       expandScreensaverPreset: createArtScreenPresets({ screensHouseholdDir, screensLogger }),
+      // A device that is told what to show over a topic of its own (content_control provider websocket) hears commands there too.
+      commandTopicFor: (deviceId) => {
+        const control = configService.getHouseholdDevices(householdId)?.devices?.[deviceId]?.content_control;
+        return control?.provider === 'websocket' && typeof control.topic === 'string' && control.topic ? control.topic : null;
+      },
     }),
     logger: screensLogger,
   });
@@ -5596,7 +5644,12 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // Prod container only, so a dev backend on the same data tree neither
   // relaunches the app nor pages anyone a second time.
   if (isDocker && enableScheduler) {
+    let pianoPublisher;
     createPianoBridgeSupervisor({
+      observeSpeaker(deviceId,reachable,intervalMs) {
+        pianoPublisher ??= ActivityPublisher(deviceLivenessService.activityService,{deviceId,slot:'piano-speaker',intervalMs});
+        pianoPublisher.replace([],{speaker:{reachable}});
+      },
       configService,
       haGateway: homeAutomationAdapters.haGateway,
       sendPush: createPushSender({
@@ -5721,12 +5774,19 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // Admin router - combined content, images, and eventbus management
   v1Routers.admin = createAdminRouter({
     nfcManager: phoneNfcTagAdmin.manager,
+    appSetup: createAppSetup({ configService, householdAdminService, logger: adminApiLogger }),
     lessonsRouter: learning.router,
     contentSegmentsRouter,
     shutdownDiagnostics:{householdId,read:()=>shutdownService.diagnostics()},
     kioskCooldowns:kioskCooldownService,
     agendaRouter:participantRuntime.agenda.adminRouter,
     healthCoachAdminRouter,
+    starterLibraryRouter: starterLibrary?.createAdminRouter({
+      checkAuthority: createAdminRecheck({
+        accounts: new DataServiceAuthAccountRepository({ dataService, configService }),
+        sessions: authSessionStore, roles: authConfig?.roles,
+      }),
+    }),
     economyAdminRouter: economyApi.market.adminRouter,
     peopleRouter:participantRuntime.peopleRouter,
     householdContext,

@@ -35,9 +35,9 @@ The release timeout allows a complete 9600-baud install rather than assuming
 memory writes are instantaneous.
 
 ```sh
-node _extensions/ti86-app/tools/ti86-mame-scenario-harness.mjs \
+node __app_modules/learning/school/services/ti86-app/tools/ti86-mame-scenario-harness.mjs \
   --rom /secure/path/calculator-a.rom \
-  --bundle _extensions/ti86-app/dist/install-ti86a-RELEASE \
+  --bundle __app_modules/learning/school/services/ti86-app/dist/install-ti86a-RELEASE \
   --graph-link /path/to/ti86-graph-link
 ```
 
@@ -51,7 +51,7 @@ is maintained in [`cli-test-plan.md`](./cli-test-plan.md).
 
 Release `caacecbbb8b6` has seven retained exact CLI UX cases against the owned
 TI-86 1.4 ROM. The self-contained evidence lives in
-[`testing/cli-cases`](../../../../__app_modules/learning/school/satellites/ti86-app/testing/cli-cases/): each transfers the complete
+[`testing/cli-cases`](../../../../__app_modules/learning/school/services/ti86-app/testing/cli-cases/): each transfers the complete
 23-variable release, launches `ASCHL`, records ordered keypad input, and
 captures the actual 128×64 LCD. It covers first boot, learner-named Progress,
 a seven-page Notes reader through `END`, Math `MARK` receipt extraction,
@@ -148,8 +148,8 @@ into a named regression scenario. `--keys`, `--text`, and `--wait` are kept
 in the order supplied, so a runtime handoff can settle before its next key:
 
 ```sh
-node _extensions/ti86-app/ti86.cli.mjs \
-  --bundle _extensions/ti86-app/dist/install-ti86a-RELEASE \
+node tools/cli/ti86.cli.mjs \
+  --bundle __app_modules/learning/school/services/ti86-app/dist/install-ti86a-RELEASE \
   --rom /secure/path/calculator-a.rom \
   --load ASCHL --wait 1200 \
   --keys UP,ENTER --wait 300 \

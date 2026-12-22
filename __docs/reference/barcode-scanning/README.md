@@ -3,7 +3,7 @@
 How a physical scan reaches the Dayside Station backend and reaches the domain that owns it.
 
 The ingest path is a **Zebra DS2278 bridged over Bluetooth LE by an ESP32**
-(`_extensions/content-barcode-relay`, firmware shared with `_extensions/kitchen-relay`) that streams scans into the **WebSocket event bus**. The previous
+(`__platforms/esp32/targets/content-barcode-relay`, firmware shared with `__platforms/esp32/targets/kitchen-relay`) that streams scans into the **WebSocket event bus**. The previous
 **USB HID → MQTT** path (`_extensions/barcode-scanner` + `scanner.py` + Mosquitto) has been
 **retired** (commit `f9418c018`). The old integration docs are kept but marked superseded:
 [`integrations/barcode-scanner.md`](../integrations/barcode-scanner.md),
@@ -23,7 +23,7 @@ settled to get here: `ops:docs/superpowers/specs/2026-07-28-universal-scan-vocab
 Zebra DS2278  (HID Bluetooth Low Energy, Discoverable)
      │  BLE HID keyboard reports (service 0x1812)
      ▼
-ESP32  M5Stack ATOM Lite  — NimBLE HID *central*        [_extensions/kitchen-relay/firmware]
+ESP32  M5Stack ATOM Lite  — NimBLE HID *central*        [__platforms/esp32/targets/kitchen-relay/firmware]
      │  claims the HID service, bonds, decodes keystrokes, flushes on a 150ms idle gap
      │  WS: { source:'kitchen-relay', type:'scan', device, route:'content|nutribot', code, eventId, ts, delayed_ms? }
      │  ◄── { type:'scan-ack', eventId }   (held in the relay's outbox until then; see Outage queue and replay)
@@ -286,7 +286,7 @@ Persistence records what was scanned, before any routing. It is unaffected by th
 A scan made while the backend is down (a deploy, a crash) or while the relay's WebSocket is
 flapping is **held on the relay and replayed** — it is not lost. Three parts, one per layer.
 
-**Relay outbox** (`_extensions/kitchen-relay/firmware/include/ScanOutbox.h`, host test
+**Relay outbox** (`__app_modules/wellness/health/esp32/kitchen/ScanOutbox.h`, host test
 `firmware/test/scan_outbox.cpp`):
 
 - Every scan goes into a bounded outbox (24 scans; on overflow the **oldest** is dropped and
@@ -369,9 +369,9 @@ total over the routes that can actually arrive.
 
 ## Hardware / firmware
 
-Full detail: [`_extensions/content-barcode-relay/`](../../../_extensions/content-barcode-relay/README.md)
+Full detail: [`__platforms/esp32/targets/content-barcode-relay/`](../../../__platforms/esp32/targets/content-barcode-relay/README.md)
 and its `DEV-STATUS.md`. **The firmware itself lives in
-[`_extensions/kitchen-relay/firmware`](../../../_extensions/kitchen-relay/firmware)** — one
+[`__platforms/esp32/targets/kitchen-relay/firmware`](../../../__platforms/esp32/targets/kitchen-relay/firmware)** — one
 M5Stack ATOM Lite maintains both the scanner's HID link and the kitchen scale's BLE link, because
 both radios are LE and do not contend the way the retired Classic-SPP path did.
 
@@ -416,7 +416,7 @@ both radios are LE and do not contend the way the retired Classic-SPP path did.
 | Content dispatch (screen broadcast, ack, fallback) | `__backend/src/3_applications/trigger/ContentDispatcher.mjs` |
 | Nutrition routing decision | `__backend/src/3_applications/nutribot/lib/routeNutribotScan.mjs` |
 | Event bus | `__backend/src/0_system/eventbus/` |
-| Firmware (shared with the food scale) | `_extensions/kitchen-relay/firmware/src/main.cpp` |
+| Firmware (shared with the food scale) | `__platforms/esp32/targets/kitchen-relay/firmware/src/main.cpp` |
 
 Tests: `tests/unit/domains/scan/ScanCode.test.mjs`,
 `tests/unit/applications/scan/ScanDispatcher.test.mjs`,

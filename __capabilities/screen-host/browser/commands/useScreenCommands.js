@@ -1,11 +1,11 @@
-import { useCallback, useRef } from 'react';
-import { useWebSocketSubscription } from '../../../../frontend/src/hooks/useWebSocket.js';
+import { useCallback, useMemo, useRef } from 'react';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
-import { validateCommandEnvelope } from '@shared-contracts/media/envelopes.mjs';
 import { resolveBriefMode } from '@shared-contracts/media/playerFeatures.mjs';
 import { deliverPress } from '../input/deliverPress.js';
 import { pickMoveParams } from '@shared-contracts/media/move.mjs';
 import { reportActivity } from '../../../../frontend/src/lib/kioskBridge.js';
+import { useDeviceCommandReceiver } from './DeviceCommandReceiver.jsx';
+import { screenHandlerTable } from './screenCapabilities.js';
 
 let _logger;
 function logger() {
@@ -31,6 +31,10 @@ function logger() {
  *   Add only rewrites remote Play into Add, remote pause/stop/replace/move
  *   leave a screen note, and every playback command stamps its origin.
  */
+// The ActionBus event each system action goes to ('reload' is the page itself).
+const SYSTEM_EVENTS = Object.freeze({ reset: 'home', sleep: 'display:sleep', wake: 'display:wake', reload: 'reload' });
+// How long reload waits after answering, so the answer is on the wire before the page goes.
+const SYSTEM_RELOAD_DELAY_MS = 250;
 const SESSION_SETTINGS = new Set(['addOnly', 'endOfQueue', 'stopAfterCurrent']);
 const ORIGINLESS_SETTINGS = new Set(['volume', 'shader', 'playbackRate']);
 
@@ -45,13 +49,11 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
   const screenIdRef = useRef(screenId);
   screenIdRef.current = screenId;
 
-  const handleMessage = useCallback((data) => {
+  // This screen's own addressing: a command naming another device or screen is not for it, and the
+  // screen YAML's guardrails (blocked topics and sources) apply.
+  const accept = useCallback((data) => {
     const g = guardrailsRef.current;
-    const bus = busRef.current;
-    if (!bus) return;
-
-    // Ignore playback_state broadcasts — status updates, not commands.
-    if (data.topic === 'playback_state') return;
+    if (!busRef.current) return false;
 
     // Device targeting — if the envelope names a targetDevice, it must match
     // this screen's configured device.
@@ -61,7 +63,7 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
           targetDevice: data.targetDevice,
           myDevice: g.device || 'none',
         });
-        return;
+        return false;
       }
     }
 
@@ -72,27 +74,27 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
         targetScreen: data.targetScreen,
         myScreen: screenIdRef.current,
       });
-      return;
+      return false;
     }
 
     // Guardrails
     if (data.topic && g.blocked_topics?.includes(data.topic)) {
       logger().debug('commands.blocked-topic', { topic: data.topic });
-      return;
+      return false;
     }
     if (data.source && g.blocked_sources?.includes(data.source)) {
       logger().debug('commands.blocked-source', { source: data.source });
-      return;
+      return false;
     }
+    return true;
+  }, []);
 
-    // Validate the structured envelope — reject anything that isn't a
-    // well-formed CommandEnvelope (§6.2). This explicitly blocks all flat
-    // legacy shapes such as `{ playback: 'play' }` or `{ play: 'plex:1' }`.
-    const validation = validateCommandEnvelope(data);
-    if (!validation.valid) {
-      logger().debug('commands.envelope-invalid', { errors: validation.errors });
-      return;
-    }
+  // One handler for every word of the screen's table (screenCapabilities.js): the envelope, put on the ActionBus.
+  // Acks are CommandAckPublisher's, from the bus, except `system`, which answers through the receiver (its result, or ctx.ack).
+  const handleMessage = useCallback((data, ctx) => {
+    const g = guardrailsRef.current;
+    const bus = busRef.current;
+    if (!bus) return;
 
     const { command, commandId, params = {} } = data;
     const origin = data.origin;
@@ -279,52 +281,57 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
       return;
     }
 
+    // A phone's `system` command is answered by what the screen did (remote-control protocol step 7): ok once the
+    // action is initiated, UNSUPPORTED when nothing on the screen takes it. Reset and reload answer BEFORE they act
+    // (the page may go with them); reload then waits a beat so the answer has left.
     if (command === 'system') {
       const { action } = params;
       logger().info('commands.system', { commandId, params });
-      if (action === 'reset') {
-        // The same unwind as a Home press: Back, level by level, to the root view.
-        bus.emit('home', { reason: 'reset' });
-        return;
+      const event = SYSTEM_EVENTS[action];
+      if (!event) {
+        logger().warn('commands.system-unhandled', { action });
+        return { ok: false, code: 'UNSUPPORTED', error: `This screen does not take the system action "${action}"` };
+      }
+      // A screen with nothing listening for the action cannot take it; a bus that cannot say is believed.
+      if (event !== 'reload' && bus.hasSubscribers && !bus.hasSubscribers(event)) {
+        return { ok: false, code: 'UNSUPPORTED', error: `This screen has nothing that takes "${action}"` };
       }
       if (action === 'reload') {
-        // Terminal — no ActionBus emit.
-        window.location.reload();
-        return;
+        ctx?.ack?.({ ok: true });
+        setTimeout(() => window.location.reload(), SYSTEM_RELOAD_DELAY_MS);
+        return undefined;
       }
-      if (action === 'sleep') {
-        bus.emit('display:sleep', {});
-        return;
+      if (action === 'reset') {
+        ctx?.ack?.({ ok: true });
+        // The same unwind as a Home press: Back, level by level, to the root view.
+        bus.emit('home', { reason: 'reset' });
+        return undefined;
       }
-      if (action === 'wake') {
-        // `display:wake` is not yet in the actionMap. Emit it anyway — if no
-        // one is listening, ActionBus will just have no handlers. Log debug
-        // so we know this path is exercised.
-        logger().debug('commands.system-wake', { commandId });
-        bus.emit('display:wake', {});
-        return;
-      }
-      // Unhandled system action — validator should have caught this, but be
-      // defensive.
-      logger().warn('commands.system-unhandled', { action });
-      return;
+      bus.emit(event, {});
+      return { ok: true };
     }
 
     // Unreachable if validation is correct.
     logger().warn('commands.unhandled-kind', { command });
   }, []);
 
-  // Subscribe with a predicate filter — only accept well-formed
-  // CommandEnvelopes. When disabled, reject everything (we can't pass `null`
-  // because that means wildcard = receive everything).
-  const REJECT_ALL = () => false;
-  const ACCEPT_ENVELOPES = (msg) => {
-    if (!msg || typeof msg !== 'object') return false;
-    if (msg.topic === 'playback_state') return true; // swallow in handler
-    if (msg.type !== 'command') return false;
-    return validateCommandEnvelope(msg).valid;
-  };
-  const filter = enabled ? ACCEPT_ENVELOPES : REJECT_ALL;
-
-  useWebSocketSubscription(filter, handleMessage, [handleMessage]);
+  // Heard on exact topics only, when the screen has commands on: screen:<id> (every command, wake-and-load's load
+  // included; the receiver also still takes a command on homeline:<id> for one release, its compatibility shim) and
+  // the topic the server says this device's content is configured to go to (`websocket.commandTopics`, if it has one).
+  // The handler table is the shared receiver's. Acks and presence are CommandAckPublisher's.
+  const handlers = useMemo(() => screenHandlerTable(handleMessage), [handleMessage]);
+  const deviceId = wsConfig?.guardrails?.device ?? null;
+  const configured = wsConfig?.commandTopics;
+  const topicKey = (Array.isArray(configured) ? configured : [])
+    .filter((t) => typeof t === 'string' && t.length > 0).join('|');
+  const topics = useMemo(() => (topicKey ? topicKey.split('|') : []), [topicKey]);
+  useDeviceCommandReceiver({
+    deviceId,
+    handlers,
+    enabled,
+    topics,
+    announce: false,
+    dedupe: false,
+    accept,
+  });
 }

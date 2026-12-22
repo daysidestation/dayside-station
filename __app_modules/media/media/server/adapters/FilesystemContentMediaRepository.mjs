@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { isPrivateMediaPath } from '#system/utils/privateMediaPath.mjs';
 import {
   createReadStream,
   fileExists,
@@ -46,7 +47,7 @@ function isWithin(rootPath, candidatePath) {
 }
 
 function foundResource(filePath, rootPath) {
-  if (!filePath || !fileExists(filePath)) return { kind: 'not_found' };
+  if (!filePath || isPrivateMediaPath(filePath) || !fileExists(filePath)) return { kind: 'not_found' };
   const realRoot = resolveRealPath(rootPath) || path.resolve(rootPath);
   const realFile = resolveRealPath(filePath);
   if (!realFile || !isWithin(realRoot, realFile)) return { kind: 'forbidden' };

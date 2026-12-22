@@ -7,7 +7,6 @@ The logos identify integrations or providers discussed in the project documentat
 - GeoPulse comes from the [GeoPulse v2.5.1 app icon](https://github.com/tess1o/geopulse/blob/v2.5.1/frontend/public/apple-touch-icon.png).
 - Jamcorder uses the app icon published by [Jamcorder on the App Store](https://apps.apple.com/us/app/jamcorder/id6486307109).
 - Last.fm and Letterboxd use the [Last.fm touch icon](https://www.last.fm/static/images/lastfm_avatar_applemusic.b06eb8ad89be.png) and [Letterboxd three-dot decal](https://letterboxd.com/about/brand/).
-- Libby uses the [Libby web app icon](https://libbyapp.com/icons/libby-icon-android-192.png).
 - Open Food Facts and Open Library use their official site icons. [Open Food Facts](https://world.openfoodfacts.org/images/favicon/off/apple-touch-icon.png) · [Open Library](https://openlibrary.org/static/images/openlibrary-192x192.png)
 - RetroArch uses the [RetroArch project icon](https://github.com/libretro/RetroArch/blob/master/media/retroarch-96x96.png).
 - Withings comes from the [official Withings support site icon](https://support.withings.com/favicon.ico).

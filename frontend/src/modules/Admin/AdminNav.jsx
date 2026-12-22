@@ -88,6 +88,8 @@ export const navSections = [
   {
     label: 'HOUSEHOLD',
     items: [
+      { label: 'App setup', icon: IconAdjustmentsHorizontal, to: '/admin/household/setup' },
+      { label: 'Starter Library', icon: IconBooks, to: '/admin/household/starter-library' },
       { label: 'Members', icon: IconUsers, to: '/admin/household/members' },
       { label: 'Devices', icon: IconDevices, to: '/admin/household/devices' },
       { label: 'NFC tags', icon: IconBroadcast, to: '/admin/household/nfc' },

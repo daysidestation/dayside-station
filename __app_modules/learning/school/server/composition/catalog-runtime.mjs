@@ -23,6 +23,7 @@ import { GetMaterialProgressSummary as GetMaterialProgressSummary } from "../app
 export async function createSchoolCatalogRuntime(dependencies) {
   const { configService, householdId, schoolLearnerDirectory, exerciseLibrary, rootLogger, schoolService, schoolTeacherGate, schoolFullConfig, dataDir, scopedGateway, schoolDatastore, agentUsageRecorder, notificationStack, server, enableScheduler, schoolLearningLoop, householdDir, getLearningProgress, schoolLearningEvidence, SchoolUserVideoProgressStore, contentRegistry, NodeAsyncScheduler } = dependencies;
 const schoolCatalog = createSchoolCatalog({
+    installed: dependencies.installedSchool ?? null,
     configService,
     householdId,
     learnerDirectory: schoolLearnerDirectory,

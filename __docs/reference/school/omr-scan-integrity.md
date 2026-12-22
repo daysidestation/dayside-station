@@ -98,7 +98,7 @@ capture and check its queue before touching the connection.
    of the relay and its delivery queue. Simply disconnecting the relay's Wi-Fi
    does not isolate grading: queued scans are delivered when it reconnects.
 2. Confirm the adapter's actual serial device, then run
-   `python3 _extensions/omr-relay/tools/omr-listen.py <serial-device> <private-capture-directory>`.
+   `python3 __platforms/esp32/targets/omr-relay/tools/omr-listen.py <serial-device> <private-capture-directory>`.
    The existing tool downloads volatile `I00` mode at 9600 7E1 and streams bytes
    to a local file; it has no event-bus publisher. Keep the capture directory
    outside the repository. Wait for the mode acknowledgement before feeding.

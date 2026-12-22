@@ -215,7 +215,7 @@ ble_users:
 - **untagged placeholder cards are non-subjects with a default zone.** The roster entry (`device:<id>`) is `isGuest: true`, so governance never requires or blames it — it cannot lock the video. With a live reading and no zone profile of its own it takes the **household base zone ladder** off its raw heart rate (`ParticipantRoster._buildRosterEntry`, `zoneProgressFallback`; owner ruling 2026-11-06), so it shows a zone and progress bar (no `fitness.zone_progress.lookup_miss`) and its zone **can help satisfy a group challenge** ("2 riders in warm"). It never clears the steady-state base requirement (subjects only). Tag the device if the rider is a household member, so he is counted as himself.
 - **`device_colors` works on un-mapped devices.** You don't need a `devices.heart_rate` entry to set a color — Tier 2 (color-only) is a valid config state and is used intentionally for visitor slots.
 - **The untagged placeholder image is shared with non-fitness apps.** `user.jpg` is the general household fallback avatar — replacing it affects every place a user avatar can fall through to the default (Gratitude, governance overlays, etc.).
-- **BLE silence is real silence.** If you expect a registered user's Apple Watch to show up and it doesn't, the failure mode is "no card at all," not "untagged placeholder card." Check the fitness extension logs (`_extensions/fitness/src/ble.mjs` output) for `BLE HR device ... found but ...` warnings.
+- **BLE silence is real silence.** If you expect a registered user's Apple Watch to show up and it doesn't, the failure mode is "no card at all," not "untagged placeholder card." Check the fitness extension logs (`__app_modules/wellness/fitness/services/fitness-controller/src/ble.mjs` output) for `BLE HR device ... found but ...` warnings.
 - **Apple Watch requires an active Workout** to broadcast HR over BLE. A registered `ble_users` entry won't help if the watch isn't in a workout.
 
 ---
@@ -243,7 +243,7 @@ ble_users:
 | `DeviceManager.js` | Accepts any device ID; registers tracking entry on first reading |
 | `UserManager.js` | `resolveUserForDevice()` returns null for unmapped IDs; `#ensureUserFromAssignment()` creates synthetic users on guest assignment |
 | `DisplayNameResolver.js` | Priority chain that falls through to device ID when nothing else matches |
-| `_extensions/fitness/src/ble.mjs:~415` | The `if (!userId) return;` that drops unmatched BLE data |
+| `__app_modules/wellness/fitness/services/fitness-controller/src/ble.mjs:~415` | The `if (!userId) return;` that drops unmatched BLE data |
 | `data/household/.../media/img/users/user.jpg` | The untagged placeholder image itself |
 | `data/household/config/fitness.yml` | `devices.heart_rate`, `device_colors.heart_rate`, `ble_users`, `users.friends`, `users.family` |
 

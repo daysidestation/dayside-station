@@ -1,3 +1,4 @@
+import { useReadingActivity } from './useReadingActivity.js';
 import { Button } from '../../../../frontend/src/lib/ui/Button.jsx';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import usePlayerController from './usePlayerController.js';
@@ -171,7 +172,7 @@ const seekCeilingFor = ({ saved = {}, reachedSeconds = 0 } = {}) => {
  *   impose one on a companion that was never gated.
  */
 export default function ReadalongPlaylistPlayer({
-  title = 'Read along', parts = [], progress = {}, participation = 'optional', onProgress, onExit, renderLayout,
+  workId, narrator, title = 'Read along', parts = [], progress = {}, participation = 'optional', onProgress, onExit, renderLayout,
 }) {
   const required = participation === 'required';
   const [index, setIndex] = useState(0);
@@ -432,7 +433,7 @@ export default function ReadalongPlaylistPlayer({
 
   const receiveProgress = useCallback((payload) => {
     const next = { currentTime: Number(payload?.currentTime) || 0, duration: Number(payload?.duration) || 0 };
-    setLast(next);
+    setLast({ ...next, sampled: Number.isFinite(payload?.currentTime) });
     if (typeof payload?.paused === 'boolean') setPaused(payload.paused);
     observePlayed(part?.id ?? null, next.currentTime, next.duration);
     // Auto-resume: a child returning mid-chapter should not have to hunt for
@@ -529,6 +530,12 @@ export default function ReadalongPlaylistPlayer({
     return { kind: 'unavailable' }; // `unavailable`, or an `open` with no usable code
   }, [verdict, finishAsked]);
 
+  useReadingActivity({
+    workId: part && (workId ?? parts[0].contentId ?? parts[0].id),
+    contentId: part?.contentId, chapter: part?.chapter ?? index + 1, verse: part?.verse, page: part?.page,
+    narrator: part?.narrator ?? narrator, clock: last.sampled ? last : null,
+    paused, complete: complete && (!required || verdict?.gate === GATE.OPEN),
+  });
   const percent = last.duration ? Math.min(100, last.currentTime / last.duration * 100) : 0;
   const covered = Boolean(card && renderLayout);
   const pause = ctrl.pause;

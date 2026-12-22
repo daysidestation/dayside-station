@@ -1,5 +1,6 @@
 // __backend/src/1_adapters/content/canvas/filesystem/FilesystemCanvasAdapter.mjs
 import path from 'path';
+import { isPrivateMediaPath } from '#system/utils/privateMediaPath.mjs';
 import { DisplayableItem } from "../../../../../../../__capabilities/content-catalog/server/items.mjs";
 import { ListableItem } from "../../../../../../../__capabilities/content-catalog/server/items.mjs";
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
@@ -55,7 +56,7 @@ export class FilesystemCanvasAdapter {
   resolveFilePath(localId) {
     if (!localId) return null;
     const full = path.join(this.#basePath, localId.replace(/^canvas:/, ''));
-    if (!this.#fs.existsSync(full)) return null;
+    if (isPrivateMediaPath(full) || !this.#fs.existsSync(full)) return null;
     return full;
   }
 
@@ -67,7 +68,7 @@ export class FilesystemCanvasAdapter {
    * @returns {string|null}
    */
   localIdForFilePath(filePath) {
-    if (!filePath) return null;
+    if (!filePath || isPrivateMediaPath(filePath)) return null;
     const base = path.resolve(this.#basePath);
     const target = path.resolve(filePath);
     // Require the separator so a sibling dir sharing the prefix doesn't match.
@@ -119,7 +120,8 @@ export class FilesystemCanvasAdapter {
   }
 
   async getItem(id) {
-    let localPath = id.replace(/^canvas:/, '');
+    let localPath = id.replace(/^canvas(?:-filesystem)?:/, '');
+    if (!localPath) return null;
     let fullPath = `${this.#basePath}/${localPath}`;
 
     // Try adding image extensions if exact path not found (best-effort, first wins)
@@ -134,6 +136,8 @@ export class FilesystemCanvasAdapter {
         return null;
       }
     }
+
+    if (isPrivateMediaPath(fullPath)) return null;
 
     // Directory = category container (for sibling browsing)
     if (this.#fs.statSync(fullPath).isDirectory()) {
@@ -164,9 +168,9 @@ export class FilesystemCanvasAdapter {
    * @param {string} id - Category name
    * @returns {Promise<DisplayableItem[]>}
    */
-  async getList(id) {
-    const localPath = id.replace(/^canvas:/, '');
-    return this.list({ categories: [localPath] });
+  async getList(id = '') {
+    const localPath = id.replace(/^canvas(?:-filesystem)?:/, '');
+    return localPath ? this.list({ categories: [localPath] }) : this.list();
   }
 
   /**
@@ -201,22 +205,23 @@ export class FilesystemCanvasAdapter {
   }
 
   #listCategories() {
-    if (!this.#fs.existsSync(this.#basePath)) return [];
+    if (isPrivateMediaPath(this.#basePath) || !this.#fs.existsSync(this.#basePath)) return [];
 
     return this.#fs.readdirSync(this.#basePath)
       .filter(name => {
-        const stat = this.#fs.statSync(`${this.#basePath}/${name}`);
-        return stat.isDirectory() && !name.startsWith('.');
+        const directory = path.join(this.#basePath, name);
+        if (name.startsWith('.') || isPrivateMediaPath(directory)) return false;
+        return this.#fs.statSync(directory).isDirectory();
       });
   }
 
   #listImageFiles(categoryPath) {
-    if (!this.#fs.existsSync(categoryPath)) return [];
+    if (isPrivateMediaPath(categoryPath) || !this.#fs.existsSync(categoryPath)) return [];
 
     return this.#fs.readdirSync(categoryPath)
       .filter(name => {
         const ext = name.substring(name.lastIndexOf('.')).toLowerCase();
-        return IMAGE_EXTENSIONS.includes(ext);
+        return IMAGE_EXTENSIONS.includes(ext) && !isPrivateMediaPath(path.join(categoryPath, name));
       });
   }
 
@@ -300,7 +305,7 @@ export class FilesystemCanvasAdapter {
 
     const category = parts[0];
     const categoryPath = `${this.#basePath}/${category}`;
-    if (!this.#fs.existsSync(categoryPath)) return null;
+    if (isPrivateMediaPath(categoryPath) || !this.#fs.existsSync(categoryPath)) return null;
 
     const files = this.#listImageFiles(categoryPath);
     const items = [];

@@ -43,9 +43,10 @@ export function createMediaBrowseState({ menuMemoryRepository, configService }) 
   return { menuMemory, browseCatalog };
 }
 
-export function createLocalMediaRouter({ localMediaAdapter, getLocalMediaResource, getLocalMediaThumbnail, logger }) {
+export function createLocalMediaRouter({ localMediaAdapter, installedSource, starterAliases, getLocalMediaResource, getLocalMediaThumbnail, logger }) {
   return createLocalRouter({
-        localMediaCatalog: new LocalMediaCatalogService({ source: localMediaAdapter }),
+        localMediaCatalog: new LocalMediaCatalogService({ source: localMediaAdapter, installedSource }),
+        starterAliases,
         getLocalMediaResource,
         getLocalMediaThumbnail,
         logger,

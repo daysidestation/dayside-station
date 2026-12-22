@@ -86,7 +86,7 @@ it('admits only current station cookies with both exact grants for the mounted t
       app.use('/api/v1/device', createDeviceRouter({ audioMix: { router: createMixRouter({ setContentTrim, applyMixCommand }) } }));
       return app;
     } });
-  expect(compileMountedDevices(catalog, mounted).compiled.operations).toHaveLength(52);
+  expect(compileMountedDevices(catalog, mounted).compiled.operations).toHaveLength(56);
   const put = (id = 'screen-a', cookie = good, suffix = '/content-trim') => request(app).put('/api/v1/device/' + id + '/mix' + suffix)
     .set({ Host: 'station.example', 'X-Forwarded-Proto': 'https', Origin: stationOrigin,
       Cookie: cookie, 'X-Dayside-Device': 'fleet:' + id })

@@ -50,15 +50,17 @@ export function planQuiet(verb, { devices = [], getEntry = () => null, localStat
   const missed = [];
   for (const device of devices) {
     if (device.isLocal) continue; // this device is steered locally below
-    const entry = getEntry(device.id);
+    const id = device.sourceId ?? device.id;
+    const name = device.name ?? device.id;
+    const entry = getEntry(id);
     // A resume targets a remembered screen whatever it reports now.
-    if (!wanted(stateOf(device, entry), device.id)) {
+    if (!wanted(stateOf(device, entry), id)) {
       const keptMusic = verb === 'stop' && !!(entry?.snapshot?.controls?.musicBehind ?? device.snapshot?.controls?.musicBehind);
-      if (keptMusic && !unreachable(device, entry)) targets.push({ id: device.id, name: device.name ?? device.id, musicOnly: true });
+      if (keptMusic && !unreachable(device, entry)) targets.push({ id, name, musicOnly: true });
       continue;
     }
-    if (unreachable(device, entry)) missed.push({ id: device.id, name: device.name ?? device.id, reason: 'not reachable' });
-    else targets.push({ id: device.id, name: device.name ?? device.id });
+    if (unreachable(device, entry)) missed.push({ id, name, reason: 'not reachable' });
+    else targets.push({ id, name });
   }
   if (wanted(localState, LOCAL_TARGET)) targets.push({ id: LOCAL_TARGET, name: 'This device' });
   else if (verb === 'stop' && localMusic) targets.push({ id: LOCAL_TARGET, name: 'This device', musicOnly: true });

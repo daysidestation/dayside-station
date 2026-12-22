@@ -1,0 +1,8 @@
+{{#if MEDIA_APP_ENABLED}}
+searchScopes:
+  - key: audio
+    label: {{MEDIA_APP_SEARCH_LABEL}}
+    params: "mediaType=audio"
+{{else}}
+searchScopes: []
+{{/if}}

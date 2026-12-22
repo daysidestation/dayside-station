@@ -205,6 +205,21 @@ describe('HubFleetBridge queue reads', () => {
     expect(r.published.filter((p) => p.deviceId.endsWith('grey'))).toHaveLength(before);
   });
 
+  it.each(['credits', 'words'])('an emptied hub does not publish a speaker again when its %s land', async (late) => {
+    const r = rig();
+    const finish = [];
+    const hold = (value) => new Promise((resolve) => { finish.push(() => resolve(value)); });
+    r.bridge.attachTrackCredits(() => (late === 'credits' ? hold(CREDITS) : CREDITS), () => (late === 'words' ? hold(BLOCK) : BLOCK));
+    r.emit([lane({ trackId: '222' })]);
+    await settle();
+    expect(finish).toHaveLength(1);
+    r.emit([]);
+    const before = r.published.length;
+    finish[0]();
+    await settle();
+    expect(r.published).toHaveLength(before);
+  });
+
   it.each([
     ['empty', []],
     ['with a lane it cannot name', [other, {}]],

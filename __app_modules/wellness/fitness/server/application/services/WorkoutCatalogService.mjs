@@ -1,8 +1,11 @@
 /** Semantic read/delete facade for the household workout shelf. */
 export class WorkoutCatalogService {
-  constructor({ workoutRepository }) { this.workoutRepository = workoutRepository; }
-  list(householdId) { return this.workoutRepository.list(householdId); }
-  get(workoutId, householdId) { return this.workoutRepository.get(workoutId, householdId); }
-  delete(workoutId, householdId) { return this.workoutRepository.delete(workoutId, householdId); }
+  constructor({ workoutRepository, workoutReader = workoutRepository }) {
+    this.workoutRepository = workoutRepository;
+    this.workoutReader = workoutReader;
+  }
+  list(householdId) { return this.workoutReader.list(householdId); }
+  get(workoutId, householdId) { return this.workoutReader.get(workoutId, householdId); }
+  delete(workoutId, householdId) { return this.workoutRepository?.delete(workoutId, householdId) ?? false; }
 }
 export default WorkoutCatalogService;

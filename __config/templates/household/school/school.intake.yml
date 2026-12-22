@@ -1,0 +1,30 @@
+app: school
+title: School
+reload: boot
+opt_in: SCHOOL_ENABLED
+asks:
+  - id: SCHOOL_ENABLED
+    kind: yes-no
+    prompt: Do you want to use School?
+    default: false
+  - id: SCHOOL_LEARNERS
+    kind: people
+    purpose: participation
+    when: SCHOOL_ENABLED
+    prompt: Who will use School as a learner?
+    default: "managed & member"
+    allow_empty: true
+  - id: SCHOOL_LEARNER_GROUP
+    kind: group
+    purpose: participation
+    when: SCHOOL_ENABLED
+    prompt: Use a group instead of individual School learners?
+    default: null
+    allow_empty: true
+  - id: SCHOOL_TEACHERS
+    kind: people
+    purpose: authority
+    eligible_roles: [member]
+    when: SCHOOL_ENABLED
+    prompt: Which adults may teach?
+    default: "school:admin"

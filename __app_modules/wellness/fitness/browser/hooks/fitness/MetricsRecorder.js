@@ -89,6 +89,8 @@ export class MetricsRecorder {
     this._intervalMs = config.intervalMs || 5000;
     
     // Cumulative tracking
+    this._activitySamples = new Map();
+    this._activityOwners = new Map();
     this._cumulativeBeats = new Map();
     this._cumulativeRotations = new Map();
     
@@ -115,10 +117,54 @@ export class MetricsRecorder {
     this._onLog = callback;
   }
 
+  // Capture ownership at ingestion. Never re-label a cached device reading
+  // with the current equipment assignment on a later heartbeat.
+  recordActivitySample(personId, deviceId, packet, assignedAt = 0) {
+    const sampledAt = packet.timestamp;
+    const now = Date.now();
+    const owner = this._activityOwners.get(deviceId);
+    // Returning to a base rider can remove the ledger row entirely. Start
+    // a conservative interval when that switch first becomes observable.
+    if (owner && owner.personId !== personId) {
+      this._activitySamples.delete(deviceId);
+      if (!assignedAt) assignedAt = now;
+    }
+    const since = Math.max(assignedAt, owner?.personId === personId ? owner.since : 0);
+    this._activityOwners.set(deviceId,{personId,since});
+    if (!personId || !Number.isSafeInteger(sampledAt) || sampledAt < since || sampledAt > now) return;
+    const prior = this._activitySamples.get(deviceId);
+    if (prior && prior.sampledAt > sampledAt) return;
+    const sample = {personId,sampledAt};
+    if (Number.isFinite(packet.heartRate)) sample.heartRateBpm = sanitizeHeartRate(packet.heartRate);
+    if (Number.isFinite(packet.cadence)) sample.cadenceRpm = packet.cadence;
+    if ('heartRateBpm' in sample || 'cadenceRpm' in sample) this._activitySamples.set(deviceId,sample);
+  }
+
+  activitySamples(userManager) {
+    const samples = [];
+    for (const [deviceId,sample] of this._activitySamples) {
+      if (userManager) {
+        const owner = userManager.resolveUserForDevice(deviceId)?.id;
+        if (owner !== sample.personId) {
+          this._activityOwners.set(deviceId,{personId:owner,since:Date.now()});
+          this._activitySamples.delete(deviceId);
+          continue;
+        }
+        const ledger = userManager.assignmentLedger;
+        const since = ledger?.assignmentStart?.(deviceId) ?? ledger?.get(String(deviceId))?.updatedAt;
+        if (sample.sampledAt < since) continue;
+      }
+      samples.push(sample);
+    }
+    return samples;
+  }
+
   /**
    * Reset cumulative trackers
    */
   reset() {
+    this._activitySamples.clear();
+    this._activityOwners.clear();
     this._cumulativeBeats.clear();
     this._cumulativeRotations.clear();
     this._equipmentIdByCadence.clear();

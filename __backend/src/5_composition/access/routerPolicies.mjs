@@ -183,6 +183,8 @@ export function policyForHttp(method, path) {
       return policy('household', kind, { action: route ? 'admin.profile' : 'admin.roster',
         authority: read ? 'admin' : 'owner' });
     }
+    // Guided setup writes the same files as app settings.
+    if (group === 'setup') return policy('apps', kind, { action: 'admin.apps', authority: 'admin' });
     if (householdAdmin.has(group)) {
       return policy(group, kind, { action: `admin.${group}`, authority: 'admin', delegated: group === 'household' });
     }

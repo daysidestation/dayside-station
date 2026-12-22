@@ -1,0 +1,4 @@
+schema: 1
+id: share
+module: share
+constraints: { target: extension }

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { DecideQualityStep } from './DecideQualityStep.mjs';
 
 const FIXTURE = fileURLToPath(new URL(
-  '../../../../../_extensions/dayside-android/capabilities/media-service/shell/src/test/resources/delivery/throttle-2x-720.json',
+  '../../../../../__platforms/android/capabilities/media-service/shell/src/test/resources/delivery/throttle-2x-720.json',
   import.meta.url,
 ));
 const run = JSON.parse(readFileSync(FIXTURE, 'utf8'));

@@ -517,6 +517,16 @@ export class QueryAdapter {
       return [{
         ...recording.item,
         ...clip,
+        description: clip.segment.description,
+        clipSource: {
+          contentId: clip.contentId,
+          title: recording.item.title,
+          duration: recording.item.duration,
+          artist: recording.item.artist ?? recording.item.metadata?.artist ?? recording.item.metadata?.grandparentTitle,
+          album: recording.item.album ?? recording.item.metadata?.album ?? recording.item.metadata?.parentTitle,
+          description: recording.item.description ?? recording.item.metadata?.summary ?? recording.item.summary,
+          thumbnail: recording.item.thumbnail,
+        },
         ...(recording.contentTimeline ? { contentTimeline: recording.contentTimeline } : {}),
         resumable: false,
         resumePosition: null,
@@ -770,6 +780,10 @@ export class QueryAdapter {
               ...item,
               id: `${item.id}#seg${i}`,
               duration: end - start,
+              clipSource: {
+                contentId: item.id, duration: item.duration, title: item.title,
+                thumbnail: item.thumbnail, description: item.description,
+              },
               segment: { start, end, index: i, total: segmentCount },
             });
           }

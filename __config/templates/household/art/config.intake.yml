@@ -1,0 +1,14 @@
+app: art
+title: Local artwork collection
+opt_in: ART_ENABLED
+reload: boot
+asks:
+  - id: ART_ENABLED
+    kind: yes-no
+    prompt: Add a collection from the local artwork library?
+    default: false
+  - id: ART_MEDIUM
+    kind: text
+    when: ART_ENABLED
+    prompt: Which medium should the collection look for in artwork metadata?
+    default: painting

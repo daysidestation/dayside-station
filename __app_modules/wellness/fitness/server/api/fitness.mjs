@@ -1743,7 +1743,7 @@ export function createFitnessRouter(config) {
   router.get('/workouts', asyncHandler(async (req, res) => {
     if (!workoutCatalog) return res.status(503).json({ error: 'workouts unavailable' });
     const householdId = req.query.household || defaultHouseholdId;
-    return res.json({ workouts: workoutCatalog.list(householdId) });
+    return res.set('Cache-Control', 'no-store').json({ workouts: await workoutCatalog.list(householdId) });
   }));
 
   /**
@@ -1752,7 +1752,8 @@ export function createFitnessRouter(config) {
   router.get('/workouts/:id', asyncHandler(async (req, res) => {
     if (!workoutCatalog) return res.status(503).json({ error: 'workouts unavailable' });
     const householdId = req.query.household || defaultHouseholdId;
-    const workout = workoutCatalog.get(req.params.id, householdId);
+    res.set('Cache-Control', 'no-store');
+    const workout = await workoutCatalog.get(req.params.id, householdId);
     if (!workout) return res.status(404).json({ error: 'not found' });
     return res.json({ workout });
   }));
@@ -1793,7 +1794,8 @@ export function createFitnessRouter(config) {
   router.get('/workouts/:id/run', asyncHandler(async (req, res) => {
     if (!prepareWorkoutRun) return res.status(503).json({ error: 'workouts unavailable' });
     const householdId = req.query.household || defaultHouseholdId;
-    const result = prepareWorkoutRun.execute({ workoutId: req.params.id, householdId });
+    res.set('Cache-Control', 'no-store');
+    const result = await prepareWorkoutRun.execute({ workoutId: req.params.id, householdId });
     if (!result.ok) {
       return res.status(result.reason === 'unknown_workout' ? 404 : 400)
         .json({ error: result.error, reason: result.reason });
@@ -1820,7 +1822,7 @@ export function createFitnessRouter(config) {
     if (!prepareWorkoutRun) return res.status(503).json({ error: 'workouts unavailable' });
     const householdId = req.query.household || defaultHouseholdId;
     const body = req.body || {};
-    const result = prepareWorkoutRun.execute({ workout: body.workout ?? body, householdId });
+    const result = await prepareWorkoutRun.execute({ workout: body.workout ?? body, householdId });
     if (!result.ok) {
       return res.status(400).json({ error: result.error, reason: result.reason });
     }

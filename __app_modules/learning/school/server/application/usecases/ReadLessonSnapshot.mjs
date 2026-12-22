@@ -153,6 +153,18 @@ export class ReadLessonSnapshot {
    *                     cleared: string[], resumePosition: number|null,
    *                     seekCeiling: number|null, state: string|null, playing: boolean }>}
    */
+  async checkAvailable({ sessionId = null } = {}) {
+    const state = reduceSession(await this.#sessions.readEvents(sessionId));
+    if (!this.#curriculum.isRestrictedUnit?.(state.unitId)) return true;
+    try {
+      const unit = await this.#curriculum.getUnit(state.unitId);
+      const bank = await this.#bank(unit, sessionId);
+      const manifest = unit?.media ? await this.#curriculum.getManifest(unit.media) : null;
+      const current = await this.#curriculum.getUnit(state.unitId);
+      return Boolean(unit && bank && manifest && current && manifest.locator === state.mediaDispatch?.contentId);
+    } catch { return false; }
+  }
+
   async execute({ sessionId = null } = {}) {
     const state = reduceSession(await this.#sessions.readEvents(sessionId));
     if (!state.sessionId) {
@@ -176,7 +188,8 @@ export class ReadLessonSnapshot {
     } catch (err) {
       this.#logger.warn?.('school.lesson.snapshot.unit-unreadable', { sessionId, unitId: state.unitId, error: err.message });
     }
-    const checkpoints = this.#publicCheckpoints(unit, sessionId);
+    if (!unit && this.#curriculum.isRestrictedUnit?.(state.unitId)) return { status: 'unknown_session' };
+    const checkpoints = await this.#publicCheckpoints(unit, sessionId);
     const cleared = [...clearedSetFrom(state.clearedCheckpoints)];
 
     // The title is the media's, not the unit's: it is what the screen puts
@@ -191,6 +204,9 @@ export class ReadLessonSnapshot {
       }
     }
 
+    const restricted = this.#curriculum.isRestrictedUnit?.(state.unitId) === true;
+    if (restricted && (checkpoints.some(cp => cp.items.some(item => typeof item === 'string'))
+      || !await this.checkAvailable({ sessionId }))) return { status: 'unknown_session' };
     const clearedSet = new Set(cleared);
     const reached = checkpoints.filter((cp) => clearedSet.has(cp.id)).map((cp) => cp.at);
 
@@ -211,6 +227,7 @@ export class ReadLessonSnapshot {
       seekCeiling: seekCeilingFor(checkpoints, clearedSet),
       state: state.state ?? null,
       playing: state.state === 'media_dispatched',
+      ...(restricted ? { requiresAvailabilityCheck: true } : {}),
     };
   }
 
@@ -232,9 +249,9 @@ export class ReadLessonSnapshot {
    * before the gate opens, so the child would run out of questions with the
    * video still stopped. A string is what the overlay's fault card is for.
    */
-  #publicCheckpoints(unit, sessionId) {
+  async #publicCheckpoints(unit, sessionId) {
     if (!Array.isArray(unit?.checkpoints)) return [];
-    const bank = this.#bank(unit, sessionId);
+    const bank = await this.#bank(unit, sessionId);
     const byId = new Map((bank?.items ?? []).map((item) => [item?.id, item]));
     return unit.checkpoints.map(({ id, at, items }) => ({
       id,
@@ -248,7 +265,7 @@ export class ReadLessonSnapshot {
    * (the `SchoolService` contract `RecordCheckpointAnswer` also guards), and a
    * catalog problem must not be the reason a lesson will not open.
    */
-  #bank(unit, sessionId) {
+  async #bank(unit, sessionId) {
     if (!unit?.bank || !this.#bankReader) {
       if (unit?.checkpoints?.length) {
         this.#logger.warn?.('school.lesson.snapshot.no-bank', { sessionId, unitId: unit?.unitId ?? null, bank: unit?.bank ?? null });
@@ -256,7 +273,7 @@ export class ReadLessonSnapshot {
       return null;
     }
     try {
-      return this.#bankReader.getBank(unit.bank);
+      return await this.#bankReader.getBank(unit.bank);
     } catch (err) {
       this.#logger.error?.('school.lesson.snapshot.bank-unreadable', { sessionId, bank: unit.bank, error: err.message });
       return null;

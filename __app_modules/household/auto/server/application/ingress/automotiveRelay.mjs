@@ -1,7 +1,7 @@
 // __backend/src/3_applications/hardware/automotiveRelay.mjs
 //
 // Automotive (obd-relay) wiring — the in-car Freematics device (see
-// _extensions/obd-relay) connects to the WS event bus as a device client
+// __platforms/esp32/targets/obd-relay) connects to the WS event bus as a device client
 // whenever the car is on home WiFi, streams live snapshots/events, and uploads
 // trips it buffered to flash while driving. Mirrors foodScaleRelay.mjs:
 //

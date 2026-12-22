@@ -117,160 +117,6 @@ Resolves composite (visual + audio) content.
 
 **Response (200):** `{ visual: ...; audio: ... }`
 
-#### Libby active-loan playback
-
-An explicitly addressed audiobook loan uses these content IDs:
-
-- Book container: `libby:loan/<card-id>/<title-id>`
-- Stable part: `libby:loan/<card-id>/<title-id>/part/<part-key>`
-
-`GET /api/v1/play/libby/loan/<card-id>/<title-id>` verifies that the exact card
-and title pair occurs in the authenticated account's active loans. It returns
-the first audiobook part as a normal audio `PlayableItem`.
-`GET /api/v1/queue/libby/loan/<card-id>/<title-id>` returns the available parts
-in spine order, including the first. Legacy OpenBook may provide the full spine;
-modern browser fulfillment currently provides a bounded contiguous playback
-window at the official player's saved position. Each item has `mediaType: audio`, a part title,
-duration in seconds, and a same-origin cover `thumbnail`. Its public `metadata`
-retains `parentTitle` (book title), `subtitle`, `author`, `narrator`, and the
-zero-based `partIndex`. Book containers also expose subtitle, author, narrator,
-and loan expiry; part playables retain loan expiry internally.
-
-The provider open request derives `website_id` from the matched active loan's
-`websiteId` returned by synchronization. Callers supply only card/title identity;
-missing provider website identity fails closed before opening the audiobook.
-When the response supplies `openbook`, the client uses that legacy path and
-rejects malformed values. When `openbook` is absent, the backend sends exactly
-`{ webUrl, message, operationId }` to DaysideBrowser's private
-`POST /v1/operations/libby.bootstrap-loan` operation. The web URL and message
-come from the authenticated open response; no account token or credential path
-crosses this boundary. A missing/invalid web capability fails closed.
-
-The extension runs the official player bootstrap in a fresh Chromium context
-and returns only normalized book metadata and ordered unencrypted MP3 parts.
-Navigation and possession traffic stay on the authorized shell origin. Three
-version-pinned official static paths bind one exact Libby-controlled static
-origin for that operation. The operation starts official playback once, allows
-normal buffering for a fixed 20-second observation window beginning with the
-first exact capability, and enforces a hard 30-second capture deadline. The
-deadline returns a collected nonempty set and remains a timeout if none arrived.
-The context-wide route remains installed: after original-page CDP Fetch is
-enabled at the Request stage, it atomically flips from bootstrap rules to media
-rules. Only original-page/main-frame GET Media requests to the exact shell or
-exact HTTPS/default-port `audioclips.cdn.overdrive.com` origin continue.
-Before navigation, a context init script replaces `Worker` and `SharedWorker`
-with non-configurable throwing constructors in every page and frame realm;
-this closes target types that Playwright routing and page-scoped CDP do not
-intercept. It also replaces the shared `BaseAudioContext.prototype.audioWorklet`
-getter with a non-configurable facade whose `addModule` always throws, blocking
-both direct and Blob static-import AudioWorklet escapes while leaving
-`HTMLAudioElement` playback intact. Every exposed page worklet loader
-(`CSS.paintWorklet`, `CSS.layoutWorklet`, and `CSS.animationWorklet`, plus
-equivalent global surfaces when present) receives the same sealed facade;
-ordinary CSS/layout APIs remain intact. Service workers remain context-blocked.
-Popup/extra-page initial
-navigation, routable worker traffic, navigation, foreign, malformed,
-non-GET, and non-media requests abort at the context route before egress. CDP
-remains authoritative for every original-page redirect hop and captures each
-CDN capability from its paused request before continuation.
-Each distinct capability is
-checked with a credential-free one-byte range request whose body is canceled
-unread. Its declared total length must uniquely map to the BIF spine, and all
-matches must form a nonempty ordered contiguous window with no gaps. Because
-the official player can resume a saved position, that window may begin after
-original spine index zero. Returned indexes are normalized to zero-based array
-order while the original stable key, title, duration, and length are retained.
-Only that observed window and empty media headers are returned; no browser credential,
-header value, storage value, or media body is read or returned. Authorized
-media bytes may be buffered only by Chromium inside the bounded ephemeral
-context; they are never persisted or retained after teardown. Reporting,
-activity mutations, and browsing are blocked. Cleanup flips the context route
-to block-all, then the media page is closed while
-CDP enforcement remains active. Only after confirmed closure is interception
-disabled/detached and range probing begun. A close failure leaves enforcement
-installed while the pool closes/poisons the context or browser. The context is
-closed on completion, cancellation, and failure.
-The pool's combined operation signal aborts probes on caller disconnect or hard
-deadline, and slot ownership is retained through bounded settlement/cleanup;
-ignored cancellation poisons the pool. Provider URLs remain inside the adapter
-and its process-local leases. Browser metadata fills missing synchronized author and
-subtitle fields, while populated synchronized values retain precedence.
-
-The browser-backed result is an initial playback window at the official player's
-current saved position, not a full-book availability guarantee. Earlier parts
-and later-part continuation are not guaranteed, and no
-uncaptured capability is synthesized or inferred.
-
-Composition wires the application-owned bootstrap port to
-`DaysideBrowserLibbyGateway`. Its base URL is supplied by `browserBaseUrl`, then
-`DAYSIDE_BROWSER_URL`, defaulting to `http://dayside-browser:3000`. Only HTTP
-root URLs using the fixed service name, localhost, or private/loopback IP
-literals are accepted. The gateway bounds requests to 64 KiB, streamed replies
-to 1 MiB, and the full operation to 75 seconds. Replies reject unknown fields,
-nonempty media headers, and parts outside the exact approved audio CDN origin.
-Sidecar outages, policy changes, timeout, or unsupported DRM fail closed. See the
-[DaysideBrowser runbook](../../runbooks/dayside-browser.md) for deployment
-and the sanitized live probe.
-
-Remote playback uses the standard Media screen: dispatch the book container via
-`GET /api/v1/device/<device-id>/load?queue=libby:loan/<card-id>/<title-id>`.
-The target resolves the queue and plays it through the browser AudioPlayer.
-This device endpoint changes playback state. Libby has no Playback Hub
-dependency and is not published to its catalog.
-
-The returned `mediaUrl` has the form
-`/api/v1/proxy/libby/stream/<opaque-handle>`. The handle is a short-lived,
-process-local bearer capability scoped to one loan part. The server stores only
-its digest as the lookup key. Clients MUST treat the URL as opaque and request
-it with ordinary single-byte-range audio semantics.
-
-The stream endpoint supports `GET`, `HEAD`, and one `Range: bytes=...` value.
-Successful responses preserve upstream `200`/`206`, range validators, and media
-length headers and always include `Cache-Control: private, no-store`. Expired or
-returned loans answer `410`; malformed or unsatisfiable ranges answer `416`;
-missing credentials answer `401`; provider failures answer `502`.
-
-Artwork uses `GET /api/v1/proxy/libby/cover/<card-id>/<title-id>`. Each request
-checks the active loan before relaying an image with `Cache-Control: private,
-no-store` and `X-Content-Type-Options: nosniff`. Returned or expired loans answer
-`410`, unavailable credentials `401`, provider failures `502`, and an unwired
-cover service `503`. The adapter owns artwork URL validation and permits only
-configured HTTPS cover hosts on the default port, at most three redirects,
-and `image/*` responses. Its dedicated cover allowlist does not authorize audio
-hosts. Account authorization and provider cookies never enter artwork requests.
-The application maps neutral outcomes; the API streams bytes with backpressure
-and cancels upstream work on disconnect. Provider artwork URLs remain internal.
-
-Libby is disabled unless the normal household app configuration explicitly
-opts in and names the user who owns the credential:
-
-`data/household/media/libby.yml` (or the corresponding selected household
-folder) contains:
-
-```yaml
-enabled: true
-credential_owner: <username>
-```
-
-The same validated owner is injected into both runtime composition and the
-content registry; disabled environments construct neither provider clients nor
-proxy services. Authentication is supplied externally at
-`data/users/{username}/auth/libby.yml`:
-
-```yaml
-token: <current-libby-jwt>
-```
-
-The backend reloads atomic file replacements and retains a previously valid
-token only until its JWT expiry. Tokens, provider cookies, signed media URLs,
-lease handles, and audio bytes are never persisted or logged. Redirects are
-restricted to configured Libby/OverDrive HTTPS origins, and credentials are
-stripped when an allowed redirect changes origin. Browser-derived signed CDN
-capabilities enter the relay with empty headers; the relay adds only the client
-Range request and never replays browser cookies or authorization. Encrypted or
-licensed spine formats fail closed; the integration performs no borrow, renew, return,
-account-browse, or remote-progress operations.
-
 ### 2.2 Search
 
 #### `GET /api/v1/content/query/search`
@@ -380,9 +226,11 @@ fleet session bridge. Unmounting the Player removes its registration so the
 next device heartbeat reports idle rather than the previous title.
 
 The fitness kiosk is also a cast target ("Play on garage"). It is not a
-screen-framework screen, so it carries its own receiver,
-`useFitnessCastReceiver` (fitness `browser/hooks/fitness/`), mounted in
-`FitnessApp` with the kiosk's explicit `FLEET_DEVICE_ID`. The receiver:
+screen-framework screen, so it carries its own handler table,
+`createCastHandlers` / `useFitnessCastReceiver` (fitness `browser/hooks/fitness/`), run by the shared
+`DeviceCommandReceiver` (see "One receiver for every surface" below) and mounted in `FitnessApp` as
+`<FitnessCastReceiver>` with the kiosk's explicit `FLEET_DEVICE_ID`, which mounts the `DeviceStatePublisher` with it.
+The receiver:
 
 - sends `command-handler-presence` heartbeats, so WakeAndLoad takes the
   WS-first path;
@@ -393,7 +241,7 @@ screen-framework screen, so it carries its own receiver,
   one (`fitness.cast.player_remount`; `lib/castReplace.js`): the player seeds its
   current item only when it has none, so before this it stayed on the old item
   and the cast "played" nothing (2026-12-21);
-- announces `FITNESS_CAST_CAPABILITIES` on each presence frame: transport play/pause/stop/seekAbs/seekRel/rate; input navigate/select/escape/home; config volume/mix/fit/fullscreen; load `play-now`; no queue edits. The list is pinned to `interpretCastCommand` by `useFitnessCastReceiver.test.js`;
+- announces `FITNESS_CAST_CAPABILITIES` on each presence frame: transport play/pause/stop/seekAbs/seekRel/rate; input navigate/select/escape/home; config volume/mix/fit/fullscreen; load `play-now`; no queue edits. The list is derived from the handler table's keys and pinned to `interpretCastCommand` by `useFitnessCastReceiver.test.js`;
 - refuses adds, other commands and non-Plex sources with a coded ack.
 
 "Now playing" is confirmed by the `DeviceStatePublisher` above. On the
@@ -778,10 +626,10 @@ Limits, all deliberate or accepted:
 from the server's own lookup of the item, which is keyed by the report's
 `type` (an exact source name first, then a prefix alias). So `type` must name
 the item's real source. The shared AudioPlayer takes it from the item's own
-id (`player/lib/playLogItem.js`): the id's prefix (`plex:`, `libby:`,
+id (`player/lib/playLogItem.js`): the id's prefix (`plex:`,
 `files:` ...), a legacy `plex` field, or `files` for an id with none. It never
 reads `type` or `metadata.type`: a Plex play response has no top-level `type`,
-and a Libby audiobook part says `track` in its metadata. Until 2026-12-01 it
+and an audiobook part says `track` in its metadata. Until 2026-12-01 it
 read the missing `type` and reported every Plex song from a browser as
 `files`; the files source knows no `plex:` id, so those rows have
 `kind: null`, no parents, and the client-built title `Song (Artist -
@@ -964,11 +812,10 @@ audio (the web's Continue). Rules in `domain/continueListening.mjs`.
 - **Long audio only:** a `books` or `talks` library's item (`play_on_demand.library_kinds`),
   an audiobook or podcast; with no library kind known, audio of 20 min or more. Music
   and video never. An item from a source with no library declares its kind itself
-  (`metadata.libraryKind`: a Libby loan's parts are `books`); the declared kind wins
-  over the library's and is kept in the described item, so a Libby part counts as a
-  book here and in carry on. A part names its book (`parentId` `loan/<card>/<title>`),
-  so a loan's parts fold into one row. A book whose parts cannot be listed (a loan
-  that will not open) keeps its row with `partCount` null, and is not asked again for
+  (`metadata.libraryKind`); the declared kind wins over the library's and is kept in the
+  described item, so a part that declares `books` counts as a book here and in carry on.
+  A part names its book (`parentId`), so its parts fold into one row. A book whose parts
+  cannot be listed keeps its row with `partCount` null, and is not asked again for
   30 s.
 - **Listened:** an entry counts at `continue.minListenedMin` (household media config,
   default 5) minutes of `listenedSec` in total across the book's parts. A seek to the
@@ -3621,9 +3468,9 @@ Unknown fields MUST be ignored.
 |---|---|---|---|---|
 | `device-state:<deviceId>` | backend → subscribers | device (via relay) | `DeviceStateBroadcast` | Reactive + heartbeat per §6.4. Replay last snapshot to new subscribers. |
 | `device-ack:<deviceId>` | backend → subscribers | device (via relay) | `CommandAck` | Ack for every command. |
-| `homeline:<deviceId>` | backend → subscribers | backend | `WakeProgressEvent` | Dispatch orchestration steps. |
+| `homeline:<deviceId>` | backend → subscribers | backend | `WakeProgressEvent` | Dispatch orchestration steps (wake-progress) and nothing else since step 6. Receivers still take a *command* here for one release (compatibility shim, see "One topic for every command"). |
 | `device-start:<deviceId>` | backend → subscribers | backend (`DeviceStartStatusService`) | `DeviceStartStatus` (§9.15) | Start progress / last failure per screen; replayed on subscribe (exact and wildcard). |
-| `screen:<deviceId>` | backend → device | backend | `CommandEnvelope` (§6.2) | Only targeted device subscribes. |
+| `screen:<deviceId>` | backend → device | backend | `CommandEnvelope` (§6.2) | The one topic every command to a device goes on (session control and wake-and-load's queue/display alike). Only the targeted device subscribes. |
 | `playback_state` | broadcast | controller app | `PlaybackStateBroadcast` | Local (browser) session heartbeat. |
 | `client-control:<clientId>` | backend → controller app | external systems | `CommandEnvelope` (§6.2) targeted at `clientId` | Inbound commands targeting this browser's local session (C8.4). |
 
@@ -4453,12 +4300,139 @@ is fresh (30 s), else `null`; going offline drops them.
 `ScreenSignalsReader` and `screenRegistry`) returns each screen's `capabilities`, `null` when its receiver sent
 none. The screen framework's receiver (`useCommandAckPublisher`, mounted by `CommandAckPublisher`) advertises
 what `useScreenCommands` handles; the fitness kiosk's `useFitnessCastReceiver` advertises its own narrower table
-(`FITNESS_CAST_CAPABILITIES`, pinned to `interpretCastCommand` by test).
+(`FITNESS_CAST_CAPABILITIES`, derived from its handler table and pinned to `interpretCastCommand` by test).
+
+#### One receiver for every surface (protocol step 5)
+
+`DeviceCommandReceiver` (`__capabilities/screen-host/browser/commands/DeviceCommandReceiver.jsx`, exported from
+`commands.mjs`) is the receiver a surface mounts to be controlled from a phone. It takes a `deviceId` and a handler
+table (`{ transport, queue, config, input, load, other }`, each group a map of word to handler; `other` holds the
+commands the contract does not list: system, session, handoff, adopt-snapshot) and:
+
+- subscribes to the exact topic `screen:<deviceId>`, plus the compatibility shim `homeline:<deviceId>` (below) and
+  `topics` the surface needs (the device's own configured content topic), and never to a wildcard; with no device
+  id it hears nothing;
+- runs a command once per `commandId`, however many topics it arrives on;
+- refuses a command with no handler at once (`UNSUPPORTED`, in the surface's own words if it gives them), never a
+  timeout, and answers a handler that throws `COMMAND_FAILED`;
+- derives the capabilities it announces from the handler table on every presence beat (`deriveCapabilities`), so
+  the list a phone draws and the server enforces cannot drift from what is handled; a table with no words announces
+  none (unknown), never an empty set;
+- gives handlers `ctx.ack(fields)` to answer when they like, and acks what a handler returns or resolves to if it has
+  not answered (step 7 moved the screen framework and the garage onto "the handler's result is the ack", below);
+- as `<DeviceCommandReceiver>`, mounts the state publisher with it, so `device-state` ("online") and the command
+  handler ("controllable") are one mount and cannot diverge.
+
+The fitness kiosk (`FitnessCastReceiver`) is on it. The piano kiosk is not (ticket 14ymvzxfruv, step 5b).
+
+The screen framework is on it too: `useScreenCommands` is the table (`screenHandlerTable` in
+`commands/screenCapabilities.js`: every word of the contract, each through the one handler that puts the envelope on
+the ActionBus) run by `useDeviceCommandReceiver` with `accept` set to the screen's own addressing and guardrails
+(`targetDevice`, `targetScreen`, `blocked_topics`, `blocked_sources`) and no commandId dedupe (as before).
+`SCREEN_COMMAND_CAPABILITIES` is derived from that table. `CommandAckPublisher` / `useCommandAckPublisher`
+answer from ActionBus events (by outcome since step 7, below) and send through the receiver's own `createAckSender` and `announcePresence`, so there is one ack frame builder, one 60 s id window and one
+presence beat in the code base.
+
+**The screen framework has no wildcard.** `useScreenCommands` hears exactly `screen:<id>`, `homeline:<id>` (the step 6
+shim, below) and the topic its device is configured to have content sent to: a device whose `content_control` provider
+is `websocket` has a `topic` of its own, and `WebSocketContentAdapter` broadcasts its loads there. The browser learns
+that topic from the screen config: `GET /api/v1/screens/:id` (`ScreensQueryService.getScreen`, given a
+`commandTopicFor(deviceId)` resolver by `app.mjs`, which reads the household's devices) adds
+`websocket.commandTopics: [<topic>]` to a copy of the screen document when `websocket.guardrails.device` is such a
+device, and nothing otherwise. `screenReceiver.wire.test.jsx` proves a load, transport, volume, input and queue edit
+arrive on each of the three topics and that the client asks the server for exactly those topics (never `*`).
+Consequence: a screen with commands on but no `guardrails.device` hears nothing (before, it ran untargeted envelopes
+from any topic); an ad-hoc screen has its resolved browser id.
+
+**One mount.** The screen renders `ScreenCommandReceiver` (`frontend/src/composition/screens/`), which runs
+`useScreenCommands` and `ScreenSessionPublishers` (acks and handler presence when `commands: true`, device state when
+`publishState: true`) together, from one device id: "online" and "controllable" cannot diverge, and with no device id
+it renders and sends nothing.
 
 The phone (Dayside Android Now playing) draws only what the list says: the D-pad keys, and every Media3 control
 of its remote player (Next, Previous, ±10 s, seek bar, speed, queue tap, queue edits, shuffle, repeat, volume)
 through `ScreenPlayer.commandsFor(..., Capabilities)`; with no list it keeps its guess from the device type
 (see `android/phone.md`, "Advertised capabilities").
+
+#### One topic for every command (protocol step 6)
+
+Every command to device `<id>` goes on `screen:<id>`, wake-and-load's `queue` and `display` included (they went on
+`homeline:<id>` until step 6). `homeline:<id>` carries only `wake-progress` (call signalling is `homeline-call:`).
+`EventBusDeviceTransportGateway.publishScreenCommand` and `deliverQueue` publish on `screen:<id>`;
+`screenSubscriberCount` counts `screen:<id>` subscribers (what wake-and-load's WS-first gate and its brief-subscriber
+wait read); `subscribeWakeProgress` and `publishProgress` stay on `homeline:<id>`.
+
+**One ack wait.** `awaitCommandAck(deviceId, commandId, timeoutMs)` listens on `device-ack:<id>`, the topic
+`sendCommand` (session control) waits on; an inbound device-ack frame is republished there by the client ingress, so
+the old raw-frame wait (`waitForMessage` on the inbound `device-ack`) is gone. Wake-and-load arms the wait BEFORE it
+publishes the command, so a fast answer cannot be missed.
+
+**The capability gate covers loads.** Before wake-and-load sends a load (WS-first or the post-URL fallback), it asks
+`CommandHandlerLivenessService.capabilitiesOf(id)` and `commandAllowed` (step 3). A receiver that advertised what it
+takes and does not take this load is refused at once: the result is `{ ok: false, failedStep: 'load', code:
+'UNSUPPORTED', error: 'This device does not take load "<word>"' }`, nothing is published, the page URL is not loaded
+as a substitute, and `GET /api/v1/device/:id/load` answers 422. A receiver that advertised nothing is unknown and
+nothing is refused. The phone needs no change: `ScreenRemote.load` already hands back any non-ok answer with its `code`
+and `error` (`accepted: false`), and a 422 is not special to it.
+
+**Compatibility shim (remove next release).** A deploy replaces the server and the screens reload at different moments,
+so a screen can run a bundle that predates this change against a server that has it (or the reverse, after a
+rollback). The server now publishes on `screen:<id>`, which every receiver since step 5 hears (and the older wildcard
+screens heard before that), and `DeviceCommandReceiver` still takes a COMMAND on `homeline:<id>` (the constant
+`LEGACY_COMMAND_TOPIC`), so the other direction works too. Wake-progress frames on that topic are not commands and are
+ignored by the receiver (the progress listeners subscribe on their own). Every command that still arrives by the old
+topic is logged `legacy-command-topic` (sampled). Follow-up: once that event has not appeared for a release, delete
+`LEGACY_COMMAND_TOPIC` and its two uses in `DeviceCommandReceiver.jsx`, and the `homeline` block of the shim test.
+Tested in `DeviceCommandReceiver.test.jsx` (compatibility shim), `screenReceiver.wire.test.jsx`,
+`useFitnessCastReceiver.wire.test.jsx`, `EventBusDeviceTransportGateway.test.mjs` and
+`WakeAndLoadService.screenTopic.test.mjs`.
+
+#### Ack by outcome (protocol step 7)
+
+The handler's RESULT is the ack. What a screen-framework screen (`useCommandAckPublisher`, answering for
+`ScreenActionHandler` and the Player) tells a phone, command by command:
+
+| Command | Answered | By |
+|---|---|---|
+| transport play / pause / toggle / stop / skipPrev, skipNext (photo or held movie), seekAbs / seekRel / goLive | when the playback owner has run it | `queueOpRegistry.dispatchForResult`: the owner's settled return value. A throw or rejection (e.g. `play()` refused) is `PLAYBACK_OWNER_ERROR`; an explicit `{ ok: false, code, error }` passes through with its words. Emitted as `media:playback-applied`. |
+| transport rate, retry | when the owner says | as before (`media:session-control-applied`, `media:playback-applied`) |
+| transport / skipNext through a synthetic key | on delivery, only if something is there to hear it | no owner and no media element: `PLAYBACK_OWNER_UNAVAILABLE`; a command with no key: `UNSUPPORTED`. A key has no result channel, so this is the one receipt left among the transports. |
+| transport while an art scene is showing | refused `ART_SCENE_ACTIVE` | was acked ok and ignored |
+| transport / seek / go-live with no owner | refused `PLAYBACK_OWNER_UNAVAILABLE` | before step 7 the arrival ack beat this refusal, which was then dropped as a second answer |
+| config (every setting), session controls, moves, queue edits (add, jump, clear, remove, reorder, item-action, undo) | by outcome | unchanged; an unknown config setting is now `UNSUPPORTED`, a Remove of a row that is not in the held queue `QUEUE_ITEM_NOT_FOUND` (was ok, nothing changed) |
+| input (D-pad, Back, Home) | by where the press went | `deliverPress`: delivered to a subscriber (`bus`) or as a key (`keydown`) is ok; `none` (nothing subscribed and no key to press) is refused `INPUT_NOT_HANDLED`. A key to a page nobody listens on still reads as delivered: a keydown has no result. |
+| play-now / play-next | when the Player has the item | `dispatchForResult` again: the Player's `handleQueueOp` returns `{ ok: true }` once it holds the item (swapped in, queue replaced, on deck, or already the one playing) or `{ ok: false, code: 'CONTENT_RESOLVE_FAILED' }` / `PLAYBACK_CHANGED` / `CONTENT_REQUIRED`. With no Player mounted a fresh one is mounted holding the item and the load is ok; a media element with no registered owner is `PLAYBACK_OWNER_UNAVAILABLE`. Emitted as `media:queue-op-applied` or `command-handler-error`. |
+| system (sleep, wake, reset, reload) | by the receiver, ok once initiated | `useScreenCommands` returns the result (the receiver acks what a handler returns). Reset and reload are answered BEFORE they act (reload then waits 250 ms so the answer leaves before the page does). An action nothing on the screen listens for (`home`, `display:sleep`, `display:wake`) is `UNSUPPORTED`; `wake` is handled by `ScreenActionHandler` (puts a blacked-out screen back, a no-op when awake). |
+
+An owner that has not answered within `OUTCOME_WAIT_MS` (3 s, under wake-and-load's 4 s and the server's 5 s) has
+accepted the command and is still applying it: the sender is answered ok and the late result is dropped, because a
+refusal there would be a lie and a phone would retry a toggle. For play-now that means an item whose resolve takes
+longer than 3 s (a YouTube id is ~5 s) is answered "accepted" rather than "holds it"; a failure after that is on the
+screen and in the log, not on the phone. Entries for `escape`, `display:sleep` and
+`display:wake` are gone from the arrival list: nothing ever emitted them with a commandId.
+
+The fitness receiver (`useFitnessCastReceiver`) answers transport and the D-pad's seek from the same owner result, and
+since the second half of step 7 its load, Home and Back by outcome too (`answerByOutcome`): a load is acked after the
+app's `onPlay` has run (`FitnessApp.handleCastPlay` returns `{ ok: true }`, or, when it replaced a queue, the result of
+fetching the item: `LOAD_NOT_STARTED` when nothing started), refused `LOAD_FAILED` when it throws and `LOAD_UNAVAILABLE`
+when no app is mounted to take it; an `onPlay` still working after `OUTCOME_WAIT_MS` is "accepted" (ok). Home and Back
+are acked after they ran: Back through the open video's own close, Home through `onHome`; with nothing to handle the
+press the answer is `INPUT_NOT_HANDLED`, a callback that throws is `COMMAND_FAILED`, and an explicit `{ ok: false }` from
+the app passes through. A move's card is dropped (`abandonMove`) when its load is refused.
+
+**What is still receipt-like, and why.** (1) A synthetic KEY on the screen framework (`deliverPress` -> `keydown`): a
+`keydown` has no result channel and the page's listeners are not observable, so "nobody listens on this page" cannot be
+told from "a listener took it" without refusing presses that worked. Only `none` (no bus subscriber and no key) is
+refused. A fix needs the listeners to answer (a handled flag on the event), which is a change to every key consumer.
+(2) A play-now whose resolve outlives the 3 s wait (above). (3) A fresh Player mounted for a load is answered when it is
+mounted holding the item, not when its first frame plays. (4) The piano kiosk (step 5b).
+
+**What the phone sees.** A refusal is the same shape the phone already reads for `PLAYBACK_OWNER_UNAVAILABLE`: HTTP
+502 `DEVICE_REFUSED` with the ack's `code` and `error` (`ScreenRemote.command` hands `accepted: false`, `code`,
+`error` back untouched). The new codes are `PLAYBACK_OWNER_ERROR`, `ART_SCENE_ACTIVE`, `INPUT_NOT_HANDLED`,
+`QUEUE_ITEM_NOT_FOUND`, `CONTENT_RESOLVE_FAILED`, `PLAYBACK_CHANGED`, `LOAD_FAILED`, `LOAD_UNAVAILABLE`, `LOAD_NOT_STARTED`
+and `UNSUPPORTED` for an unknown setting, transport or system action; a phone that does not know a code shows
+the backend's own `error` words. Nothing on the phone changed.
 
 ### 12.2 Known error codes
 

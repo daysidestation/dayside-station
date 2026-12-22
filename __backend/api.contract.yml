@@ -508,6 +508,110 @@ operations:
     source: __backend/src/app.mjs
 - surfaceId: "http.device"
   channel: "http"
+  operation: "GET /api/v1/device/activities"
+  variant: ""
+  operationId: "device.activities.get"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Summarize what each permitted device is doing. Signed device workload proof and an exact resource-scoped credential and household grant are required."
+    security: [{"device": []}]
+    parameters: [{"name": "version", "in": "query", "required": true, "schema": {"enum": ["1"]}, "example": "1"}]
+    responses: {"200": {"description": "A summary for each device this caller may view", "content": {"application/json": {"schema": {"type": "object", "properties": {"devices": {"type": "array", "items": {"type": "object", "properties": {"version": {"const": 1}, "deviceId": {"type": "string"}, "revision": {"type": "integer"}, "activities": {"type": "array", "items": {"type": "object"}}, "cursor": {"type": "string"}}, "required": ["deviceId"]}}}, "required": ["devices"]}, "examples": {"sample": {"value": {"devices": [{"version": 1, "deviceId": "screen-a", "revision": 1, "activities": []}]}}}}}}, "400": {"description": "The version, view, cursor or body is not valid", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Bad Request"}}}}}, "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Access refused, or activity reporting is not available", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/:deviceId/activities"
+  variant: ""
+  operationId: "device.deviceId.activities.get"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read what one device is doing. With since, the answer can wait up to five seconds for a change. Signed device workload proof and an exact resource-scoped credential and household grant are required."
+    security: [{"device": []}]
+    parameters: [{"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "screen-a"}, {"name": "version", "in": "query", "required": true, "schema": {"enum": ["1"]}, "example": "1"}, {"name": "view", "in": "query", "required": false, "schema": {"enum": ["summary", "detail", "extended"]}, "example": "summary"}, {"name": "revision", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^(0|[1-9]\\d*)$"}, "example": "1"}, {"name": "cursor", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^(0|[1-9]\\d*)$"}, "example": "0"}, {"name": "since", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^(0|[1-9]\\d*)$"}, "example": "1"}]
+    responses: {"200": {"description": "The device's activities in the requested view", "content": {"application/json": {"schema": {"type": "object", "properties": {"version": {"const": 1}, "deviceId": {"type": "string"}, "revision": {"type": "integer"}, "activities": {"type": "array", "items": {"type": "object"}}, "cursor": {"type": "string"}}, "required": ["deviceId"]}, "examples": {"sample": {"value": {"version": 1, "deviceId": "screen-a", "revision": 1, "activities": []}}}}}}, "400": {"description": "The version, view, cursor or body is not valid", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Bad Request"}}}}}, "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Access refused, or activity reporting is not available", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "409": {"description": "The revision changed; read again", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Conflict"}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/activities"
+  variant: ""
+  operationId: "device.activities.head"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Summarize what each permitted device is doing. Signed device workload proof and an exact resource-scoped credential and household grant are required."
+    security: [{"device": []}]
+    parameters: [{"name": "version", "in": "query", "required": true, "schema": {"enum": ["1"]}, "example": "1"}]
+    responses: {"200": {"description": "A summary for each device this caller may view"}, "400": {"description": "The version, view, cursor or body is not valid"}, "401": {"description": "Current transport proof required"}, "403": {"description": "Access refused, or activity reporting is not available"}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/:deviceId/activities"
+  variant: ""
+  operationId: "device.deviceId.activities.head"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Read what one device is doing. With since, the answer can wait up to five seconds for a change. Signed device workload proof and an exact resource-scoped credential and household grant are required."
+    security: [{"device": []}]
+    parameters: [{"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "screen-a"}, {"name": "version", "in": "query", "required": true, "schema": {"enum": ["1"]}, "example": "1"}, {"name": "view", "in": "query", "required": false, "schema": {"enum": ["summary", "detail", "extended"]}, "example": "summary"}, {"name": "revision", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^(0|[1-9]\\d*)$"}, "example": "1"}, {"name": "cursor", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^(0|[1-9]\\d*)$"}, "example": "0"}, {"name": "since", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^(0|[1-9]\\d*)$"}, "example": "1"}]
+    responses: {"200": {"description": "The device's activities in the requested view"}, "400": {"description": "The version, view, cursor or body is not valid"}, "401": {"description": "Current transport proof required"}, "403": {"description": "Access refused, or activity reporting is not available"}, "409": {"description": "The revision changed; read again"}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "POST /api/v1/device/:deviceId/activities"
+  variant: ""
+  operationId: "device.deviceId.activities.post"
+  action: "device.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.write"}
+  http:
+    description: "Open, replace or close this device's own activity report. A device cannot report for another. Signed device workload proof and an exact resource-scoped credential and household grant are required."
+    security: [{"device": []}]
+    parameters: [{"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "screen-a"}, {"name": "version", "in": "query", "required": true, "schema": {"enum": ["1"]}, "example": "1"}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"protocol": {"const": "device-activities.v1"}, "action": {"enum": ["open", "replace", "close"]}, "slot": {"enum": ["browser", "native", "native-ui"]}, "instanceId": {"type": "string", "maxLength": 128}, "lease": {"type": "string"}, "revision": {"type": "integer"}, "report": {"type": "object"}}, "required": ["protocol", "action"]}, "examples": {"open": {"value": {"protocol": "device-activities.v1", "action": "open", "slot": "browser", "instanceId": "page-1"}}}}}}
+    responses: {"200": {"description": "The opened lease, or the stored revision", "content": {"application/json": {"schema": {"type": "object", "properties": {"lease": {"type": "string"}, "serverTime": {"type": "integer"}, "revision": {"type": "integer"}}}, "examples": {"open": {"value": {"lease": "sample-lease", "serverTime": 1767225600000}}}}}}, "204": {"description": "The report was closed"}, "400": {"description": "The version, view, cursor or body is not valid", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Bad Request"}}}}}, "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Access refused, or the lease now belongs to another connection", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}}, "examples": {"sample": {"value": {"code": "ACTIVITY_LEASE_LOST"}}}}, "text/plain": {"schema": {"type": "string"}}}}}
+- surfaceId: "http.apps"
+  channel: "http"
+  operation: "GET /api/v1/admin/setup"
+  variant: ""
+  operationId: "admin.setup.read.get"
+  action: "admin.apps.read"
+  access: "protected"
+  registeredDispatch: {"owner": "apps", "kind": "data", "projectionId": "admin.apps.read.response"}
+  http:
+    description: "Show the guided setup questions and answers for every app."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Each app's questions, answers and state", "content": {"application/json": {"schema": {"type": "object", "properties": {"people": {"type": "array", "items": {"type": "object"}}, "restartRequired": {"type": "boolean"}, "apps": {"type": "array", "items": {"type": "object"}}}, "required": ["people", "restartRequired", "apps"]}, "examples": {"sample": {"value": {"people": [], "restartRequired": false, "apps": []}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller is not a household administrator or lacks the grant."}, "503": {"description": "The setup files cannot be read", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "store_unreadable", "error": "Setup data needs operator review."}}}}}}}
+- surfaceId: "http.apps"
+  channel: "http"
+  operation: "HEAD /api/v1/admin/setup"
+  variant: ""
+  operationId: "admin.setup.read.head"
+  action: "admin.apps.read"
+  access: "protected"
+  registeredDispatch: {"owner": "apps", "kind": "data", "projectionId": "admin.apps.read.response"}
+  http:
+    description: "Show the guided setup questions and answers for every app."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Each app's questions, answers and state"}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller is not a household administrator or lacks the grant."}, "503": {"description": "The setup files cannot be read"}}
+- surfaceId: "http.apps"
+  channel: "http"
+  operation: "POST /api/v1/admin/setup/:app"
+  variant: ""
+  operationId: "admin.setup.apply.post"
+  action: "admin.apps.write"
+  access: "protected"
+  registeredDispatch: {"owner": "apps", "kind": "command", "effectTarget": "admin.apps.write"}
+  http:
+    description: "Write one app's settings from its setup answers. Settings edited by hand are refused."
+    security: [{"session": []}, {"sessionCookie": []}]
+    parameters: [{"name": "app", "in": "path", "required": true, "description": "App ID.", "schema": {"type": "string"}, "example": "fitness"}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": "string"}, "answers": {"type": "object"}}, "required": ["revision", "answers"]}, "examples": {"sample": {"value": {"revision": "0000000000000000000000000000000000000000000000000000000000000000", "answers": {"FITNESS_ENABLED": true}}}}}}}
+    responses: {"200": {"description": "The settings were written", "content": {"application/json": {"schema": {"type": "object", "properties": {"restartRequired": {"type": "boolean"}}, "required": ["restartRequired"]}, "examples": {"sample": {"value": {"restartRequired": false}}}}}}, "400": {"description": "An answer is missing or invalid", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "invalid_input", "error": "Answer this question."}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller is not a household administrator or lacks the grant."}, "404": {"description": "The app has no setup questions", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "unknown_app", "error": "This app has no setup questions."}}}}}}, "409": {"description": "The answers are stale, or the file was edited by hand", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "stale_revision", "error": "The draft or installed files changed. Reload and preview again."}}}}}}, "503": {"description": "The setup files cannot be read", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "store_unreadable", "error": "Setup data needs operator review."}}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
   operation: "DELETE /api/v1/device/:deviceId/screen/override"
   variant: ""
   operationId: "device.deviceId.screen.override.delete"
@@ -6028,112 +6132,6 @@ operationGroups:
   methods: [HEAD]
   paths:
   - {path: '/api/v1/proxy/komga/composite/:bookId/:page', id: proxy.komga.composite}
-- defaults:
-    surfaceId: http.proxy
-    channel: http
-    variant: ''
-    action: proxy.read
-    access: protected
-    registeredDispatch:
-      owner: proxy
-      kind: data
-      projectionId: proxy.read.response
-    http:
-      description: Relay a library title cover. Uses the existing proxy.read response projection and the independent
-        exact playback target check.
-      parameters:
-      - {$ref: '#/components/parameters/ProxyCard'}
-      - {$ref: '#/components/parameters/ProxyTitle'}
-      responses:
-        '200': {$ref: '#/components/responses/ProxyImage'}
-        default: {$ref: '#/components/responses/ProxyError'}
-      security:
-      - {session: []}
-      - {sessionCookie: []}
-      - {device: []}
-  methods: [GET]
-  paths:
-  - {path: '/api/v1/proxy/libby/cover/:cardId/:titleId', id: proxy.libby.cover}
-- defaults:
-    surfaceId: http.proxy
-    channel: http
-    variant: ''
-    action: proxy.read
-    access: protected
-    registeredDispatch:
-      owner: proxy
-      kind: data
-      projectionId: proxy.read.response
-    http:
-      description: Relay a library title cover. Uses the existing proxy.read response projection and the independent
-        exact playback target check.
-      parameters:
-      - {$ref: '#/components/parameters/ProxyCard'}
-      - {$ref: '#/components/parameters/ProxyTitle'}
-      responses:
-        '200': {$ref: '#/components/responses/ProxyHead'}
-        default: {$ref: '#/components/responses/ProxyHead'}
-      security:
-      - {session: []}
-      - {sessionCookie: []}
-      - {device: []}
-  methods: [HEAD]
-  paths:
-  - {path: '/api/v1/proxy/libby/cover/:cardId/:titleId', id: proxy.libby.cover}
-- defaults:
-    surfaceId: http.proxy
-    channel: http
-    variant: ''
-    action: proxy.read
-    access: protected
-    registeredDispatch:
-      owner: proxy
-      kind: data
-      projectionId: proxy.read.response
-    http:
-      description: Relay a current library stream lease with optional byte range. Uses the existing proxy.read response
-        projection and the independent exact playback target check.
-      parameters:
-      - {$ref: '#/components/parameters/ProxyHandle'}
-      - {$ref: '#/components/parameters/ProxyRange'}
-      responses:
-        '200': {$ref: '#/components/responses/ProxyBytes'}
-        '206': {$ref: '#/components/responses/ProxyBytes'}
-        default: {$ref: '#/components/responses/ProxyError'}
-      security:
-      - {session: []}
-      - {sessionCookie: []}
-      - {device: []}
-  methods: [GET]
-  paths:
-  - {path: '/api/v1/proxy/libby/stream/:handle', id: proxy.libby.stream}
-- defaults:
-    surfaceId: http.proxy
-    channel: http
-    variant: ''
-    action: proxy.read
-    access: protected
-    registeredDispatch:
-      owner: proxy
-      kind: data
-      projectionId: proxy.read.response
-    http:
-      description: Relay a current library stream lease with optional byte range. Uses the existing proxy.read response
-        projection and the independent exact playback target check.
-      parameters:
-      - {$ref: '#/components/parameters/ProxyHandle'}
-      - {$ref: '#/components/parameters/ProxyRange'}
-      responses:
-        '200': {$ref: '#/components/responses/ProxyHead'}
-        '206': {$ref: '#/components/responses/ProxyHead'}
-        default: {$ref: '#/components/responses/ProxyHead'}
-      security:
-      - {session: []}
-      - {sessionCookie: []}
-      - {device: []}
-  methods: [HEAD]
-  paths:
-  - {path: '/api/v1/proxy/libby/stream/:handle', id: proxy.libby.stream}
 - defaults:
     surfaceId: http.proxy
     channel: http

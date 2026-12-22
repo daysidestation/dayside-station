@@ -4,6 +4,7 @@
 // not the whole fleet (N2.1). Devices go stale individually when their
 // heartbeats stop (§7.4 client side); a WS drop marks everything stale at
 // once (C4.4). Offline broadcasts keep the last snapshot visible (C9.6).
+import { sourceSession } from '../../../../../shared/contracts/media/effectiveSession.mjs';
 import { TIMING } from "../constants.js";
 import mediaLog from "../logging/mediaLog.js";
 
@@ -75,7 +76,9 @@ export function createFleetStore({ timing = TIMING, setTimeoutFn = setTimeout, c
       const receivedAt = new Date(Date.now() - age).toISOString();
       const heardAt = lastHeardAt ?? ts ?? receivedAt;
       setEntry(deviceId, {
-        snapshot: snapshot ?? prev.snapshot ?? null,
+        // Mixed-version replay can carry an activity projection. Transport,
+        // positions and seek intents all use recording seconds.
+        snapshot: sourceSession(snapshot) ?? prev.snapshot ?? null,
         identity: identity ?? prev.identity ?? null,
         connected: connected ?? prev.connected ?? !offline,
         reason: reason ?? 'change',

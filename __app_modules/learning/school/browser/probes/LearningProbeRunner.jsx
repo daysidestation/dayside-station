@@ -1,3 +1,4 @@
+import { useLearningActivity } from '../useLearningActivity.js';
 import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -90,6 +91,14 @@ function LearningProbeContent({ module, learning = {}, onExit }) {
     return () => { alive = false; };
   }, [bank, currentUser?.id, identity, learningContext, onExit, status, schoolApi]);
 
+  const total = bank?.items?.length ?? 0;
+  useLearningActivity({
+    run: !sessionLost && !abandoned.current && pinnedIdentity.current === identity && sessionId,
+    courseId: learning?.courseId ?? bank?.id, contentId: bank?.id,
+    learnerId: isGuest ? null : currentUser?.id, phase: done ? 'complete' : 'probe',
+    current: done ? total : Math.min(total, index + Number(Boolean(verdict && !verdict.unrecorded))),
+    total,
+  });
   const item = bank?.items?.[index];
   const ItemComponent = ITEM_COMPONENTS[item?.type];
   const canRetry = Boolean(verdict && !verdict.unrecorded && !verdict.correct

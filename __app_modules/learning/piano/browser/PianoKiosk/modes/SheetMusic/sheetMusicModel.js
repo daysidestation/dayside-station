@@ -11,7 +11,7 @@ const NOTATION_RE = /\.(musicxml|mxl)$/i;
 
 /** True when a content id should open in the engraved (MusicXML) player. */
 export function isNotationId(id) {
-  return NOTATION_RE.test(String(id || ''));
+  return String(id || '').startsWith('starter:score/') || NOTATION_RE.test(String(id || ''));
 }
 
 /**

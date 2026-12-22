@@ -34,15 +34,14 @@ describe('CommandAckPublisher (standalone)', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('mounts the ack publisher and sends device-ack on media:queue-op', () => {
+  it('mounts the ack publisher and sends device-ack when the queue op is applied, not on receipt', () => {
     const bus = makeBus();
     render(<CommandAckPublisher deviceId="livingroom-tv" actionBus={bus} />);
+    const queueOp = { op: 'play-now', contentId: 'plex:620707', commandId: 'cmd-abc' };
 
-    bus.emit('media:queue-op', {
-      op: 'play-now',
-      contentId: 'plex:620707',
-      commandId: 'cmd-abc',
-    });
+    bus.emit('media:queue-op', queueOp);
+    expect(wsService.send.mock.calls.filter(([m]) => m?.topic === 'device-ack')).toHaveLength(0);
+    bus.emit('media:queue-op-applied', queueOp);
 
     const ackCalls = wsService.send.mock.calls.filter(
       ([m]) => m?.topic === 'device-ack',

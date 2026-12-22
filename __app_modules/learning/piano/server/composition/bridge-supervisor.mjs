@@ -40,7 +40,7 @@
  * @module 5_composition/modules/pianoBridgeSupervisor
  */
 
-import { PianoBridgeSupervisorService } from "../application/services/PianoBridgeSupervisorService.mjs";
+import { PianoBridgeSupervisorService, DEFAULT_INTERVAL_MS } from "../application/services/PianoBridgeSupervisorService.mjs";
 import { PianoBridgeHealthProbeAdapter } from "../adapters/bridge/PianoBridgeHealthProbeAdapter.mjs";
 import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
 import { composePianoBridgePush } from "../domain/bridge/pianoBridgePush.mjs";
@@ -81,7 +81,7 @@ let instance = null;
  */
 export function createPianoBridgeSupervisor({
   configService, haGateway = null, sendPush = null, householdId = null, logger = console, eventBus = null,
-  deviceService = null, getScreenOverrideService = null,
+  observeSpeaker = null, deviceService = null, getScreenOverrideService = null,
   speakerActionsFactory = (options) => new PianoBridgeSpeakerActionsAdapter(options),
   probeFactory = (options) => new PianoBridgeHealthProbeAdapter(options),
   scheduler = new NodeApplicationScheduler(),
@@ -221,7 +221,8 @@ export function createPianoBridgeSupervisor({
   const afterReachable = holdSync ? async () => { await holdSync.reconcile(); } : null;
 
   const service = new PianoBridgeSupervisorService({
-    probe: probeFactory({ bridgeUrl: httpBase, headers }),
+    probe: probeFactory({ bridgeUrl: httpBase, headers,
+      ...(observeSpeaker && {observeSpeaker: reachable => observeSpeaker(deviceId,reachable,cfg.interval_ms ?? DEFAULT_INTERVAL_MS)}) }),
     relaunch,
     readPianoPower,
     notify,

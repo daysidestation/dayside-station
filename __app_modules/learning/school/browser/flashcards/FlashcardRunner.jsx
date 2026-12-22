@@ -1,3 +1,4 @@
+import { useLearningActivity } from '../useLearningActivity.js';
 import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { useSchoolApi } from '../runtime/useSchoolApi.js';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
@@ -19,7 +20,7 @@ import { SchoolButton } from '../portal/SchoolButton.jsx';
  *    'ready', with identity pinned at that moment (not at first render) and
  *    guarded by sessionOpenedRef so no path can open a second session.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { schoolLog } from "../schoolLog.js";
 import { useSchoolProfile } from "../identity/SchoolProfileContext.jsx";
@@ -99,6 +100,20 @@ function FlashcardRunnerContent({ bank, learning = null, onExit }) {
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, identityKey, schoolApi]);
+
+  const startedAt = useMemo(() => Date.now(), [sessionId]);
+  const elapsedMs = Date.now() - startedAt;
+  const completed = bank.items.length - queue.length;
+  useLearningActivity({
+    run: !sessionLost && initialIdentity.current === identityKey && !abandonedRef.current && sessionId,
+    courseId: learning?.courseId ?? bank.id, contentId: bank.id,
+    learnerId: isGuest ? null : currentUser?.id, phase: queue.length ? 'flashcards' : 'complete',
+    current: completed, total: bank.items.length,
+    metrics: {
+      ...(elapsedMs > 0 && { cardsPerMinute: cardsSeen * 60000 / elapsedMs }),
+      ...(completed > 0 && { accuracyPercent: 100 * firstTry / completed }),
+    },
+  });
 
   const card = queue[0];
 

@@ -1,0 +1,5 @@
+defaults:
+  mute: {{PARTY_GAMES_MUTE}}
+ai:
+  commentary: {{PARTY_GAMES_COMMENTARY}}
+  advisory_judgment: {{PARTY_GAMES_JUDGMENT}}

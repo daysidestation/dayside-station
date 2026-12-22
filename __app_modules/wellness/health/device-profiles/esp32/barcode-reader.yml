@@ -1,0 +1,7 @@
+schema: 1
+id: barcode-reader
+module: barcode-reader
+constraints:
+  target: kitchen-relay
+  ble: 1
+  driver: scanner

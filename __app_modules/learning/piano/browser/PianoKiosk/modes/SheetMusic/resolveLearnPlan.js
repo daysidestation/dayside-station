@@ -167,7 +167,7 @@ export function learnUserLayer({ user, learners, userId } = {}) {
  * the household `pieces[id]` layer so household config still wins. Arrays (segments, ladder)
  * replace wholesale in `mergeSafe`, so a later layer's segment list never merges by index.
  */
-export function resolveLearnPlan({ defaults = SHEET_MUSIC_DEFAULTS.learn, category, scoreFile, piece, user, userPiece, score = {}, learners, userId, onWarn } = {}) {
+export function resolveLearnPlan({ defaults = SHEET_MUSIC_DEFAULTS.learn, category, scoreFile, piece, user, userPiece, score = {}, learners, userId, onWarn, requiredSegments } = {}) {
   const merged = [defaults, category, scoreFile, piece, user, userPiece].reduce(mergeSafe, {});
   const normalized = resolveSheetMusicConfig({ learn: merged }).learn;
   const authoredLadder = !normalized.configFallback && [
@@ -187,8 +187,11 @@ export function resolveLearnPlan({ defaults = SHEET_MUSIC_DEFAULTS.learn, catego
   };
   const ladder = configuredLadder.filter((rung) => rung.id !== 'test-out');
   const tempo = normalizeTempoMap(score, normalized.tempo.fallbackBpm);
-  const authored = authoredSegments(merged.segments, score, ladder);
-  const segments = (authored ?? generatedSegments(score, normalized.passages, ladder)).map((segment) => ({
+  // Installed passages are bound to the reviewed score and cannot be replaced
+  // by user configuration or by generated fallback passages.
+  const required = requiredSegments !== undefined;
+  const authored = authoredSegments(required ? requiredSegments : merged.segments, score, ladder);
+  const segments = (authored ?? (required ? [] : generatedSegments(score, normalized.passages, ladder))).map((segment) => ({
     ...segment,
     fingerprint: sha256(JSON.stringify(stable({
       id: segment.id, inMeasure: segment.inMeasure, outMeasure: segment.outMeasure,
@@ -223,6 +226,7 @@ export function resolveLearnPlan({ defaults = SHEET_MUSIC_DEFAULTS.learn, catego
     skipping: normalizeSkipping(defaults?.skipping),
     configFallback: normalized.configFallback || (Array.isArray(merged.segments) && authored == null),
     authoredLadder,
+    requiredSegmentsInvalid: required && authored == null,
   });
 }
 

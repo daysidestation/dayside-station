@@ -1,0 +1,22 @@
+app: triage
+title: Triage
+reload: boot
+opt_in: TRIAGE_ENABLED
+asks:
+  - id: TRIAGE_ENABLED
+    kind: yes-no
+    prompt: Do you want to configure triage?
+    default: false
+  - id: TRIAGE_USERS
+    kind: people
+    purpose: participation
+    prompt: Who may use triage?
+    when: TRIAGE_ENABLED
+    default: []
+    allow_empty: true
+  - id: TRIAGE_MODE
+    kind: choice
+    prompt: How should triage run for the selected people?
+    when: TRIAGE_ENABLED
+    values: [off, dryRun]
+    default: off

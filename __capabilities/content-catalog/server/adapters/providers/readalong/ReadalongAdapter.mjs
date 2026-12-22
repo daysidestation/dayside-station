@@ -1,3 +1,4 @@
+import { importHostModule } from '#system/modules/importHostModule.mjs';
 // __backend/src/1_adapters/content/readalong/ReadalongAdapter.mjs
 import path from 'path';
 import { parseFile } from 'music-metadata';
@@ -534,7 +535,7 @@ export class ReadalongAdapter {
   async _loadResolver(name) {
     if (!this.resolvers[name]) {
       try {
-        const module = await import(`./resolvers/${name}.mjs`);
+        const module = await importHostModule(import.meta.resolve(`./resolvers/${name}.mjs`));
         this.resolvers[name] = module.default || module[`${name.charAt(0).toUpperCase() + name.slice(1)}Resolver`];
       } catch {
         return null;

@@ -15,10 +15,12 @@ describe('WakeAndLoadService: a queue begun at an item', () => {
   let svc; let device; let broadcast; let eventBus; let prewarmService; let log;
   beforeEach(() => {
     log = logger();
-    broadcast = vi.fn();
+    // The screen answers every command it is sent on device-ack:<id>, the one ack wait.
+    const ackHandlers = [];
+    broadcast = vi.fn((message) => { if (message?.type === 'command') ackHandlers.forEach((h) => h({ ok: true, commandId: message.commandId })); });
     eventBus = {
       getTopicSubscriberCount: vi.fn().mockReturnValue(1),
-      waitForMessage: vi.fn().mockResolvedValue({ topic: 'device-ack', deviceId: 'tv', commandId: 'd', ok: true }),
+      subscribePattern: vi.fn((_predicate, handler) => { ackHandlers.push(handler); return () => {}; }),
       subscribe: vi.fn().mockReturnValue(() => {}),
     };
     device = {

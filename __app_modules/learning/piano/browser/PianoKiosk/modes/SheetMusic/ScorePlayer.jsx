@@ -1,4 +1,4 @@
-import { useMemo, useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import { useMemo, useState, useRef, useEffect, useLayoutEffect, useCallback, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import sha256 from 'crypto-js/sha256.js';
 import { parseMusicXml } from "../../../../../../../__capabilities/music-notation/browser/parseMusicXml.js";
@@ -6,6 +6,7 @@ import { MusicXmlRenderer } from "../../../../../../../__capabilities/music-nota
 import LiveKeyboard from '../../LiveKeyboard.jsx';
 import { usePianoKioskConfig } from '../../PianoConfig.jsx';
 import { usePianoPreferences } from '../../usePianoPreferences.js';
+import { ScoreRunContext, usePianoPractice } from '../../../PianoActivity.jsx';
 import { usePianoMidi } from '../../PianoMidiContext.jsx';
 import { usePianoPlayback } from '../../usePianoPlayback.js';
 import { usePianoBreadcrumb } from '../../PianoBreadcrumbContext.jsx';
@@ -67,6 +68,7 @@ import { inputTelemetryEnabled, makeInputSender } from '../../../../../../../fro
 import { keyLabel } from './keyLabel.js';
 import ScoreTransportBar from './ScoreTransportBar.jsx';
 import ModeSheet from './ModeSheet.jsx';
+import PianoEmpty from '../../PianoEmpty.jsx';
 import { MODES } from './practiceModes.js';
 import NoteHighlightLayer from './NoteHighlightLayer.jsx';
 import MeasureGradeLayer from './MeasureGradeLayer.jsx';
@@ -199,10 +201,19 @@ const attemptId = () => `attempt-${globalThis.crypto?.randomUUID?.() || `${Date.
  * over the cursor overlay; logs-only timing telemetry flows through
  * {@link useScoreTelemetry}.
  */
-export default function ScorePlayer({ score: scoreMeta }) {
+export default function ScorePlayer({ score, onUnavailable }) {
+  const [drillRunning, setDrillRunning] = useState(false);
+  return <ScoreRunContext.Provider value={setDrillRunning}>
+    <OpenScore score={score} drillRunning={drillRunning} onUnavailable={onUnavailable} />
+  </ScoreRunContext.Provider>;
+}
+
+const noSubscription = () => () => {};
+
+function OpenScore({ score: scoreMeta, drillRunning, onUnavailable }) {
   // Present on the office screen only: no touch, so Learn opens on its own and its buttons become keys.
   const keyOnly = useKeyboardOnly();
-  const { subscribe, subscribeRaw, releaseNote, sendNoteAt, sendNoteOffAt, sendPanic } = usePianoMidi();
+  const { notes: noteStore, subscribe, subscribeRaw, releaseNote, sendNoteAt, sendNoteOffAt, sendPanic } = usePianoMidi();
   const { setPlaying: setGlobalPlaying } = usePianoPlayback();
   const { config } = usePianoKioskConfig();
   const kb = config?.keyboard || { startNote: 21, endNote: 108 };
@@ -872,6 +883,20 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // The run button reads "playing" during the count-in too, so a second tap can
   // abort it (via onScoreClick) and the bar shows ⏸ rather than a dead ▶.
   const running = transport.playing || countIn.active;
+  // The cursor matcher arms before any note is played. A hit starts the
+  // performance and a new lap clears it. Only timed Polish uses the run clock.
+  const [following, setFollowing] = useState(false);
+  // Unguided Perform has no matcher. Subscribe only to changes in whether
+  // any keys are held, so the full score needn't render for each MIDI event.
+  const manual = mode === 'perform' && !performGuided;
+  const isPlaying = useSyncExternalStore(
+    manual && noteStore ? noteStore.subscribe : noSubscription,
+    () => manual && Boolean(noteStore?.getSnapshot().isPlaying),
+  );
+  const performing = followGate ? following
+    : manual ? isPlaying
+    : mode === 'polish' && runActive;
+  usePianoPractice(scoreMeta.id, drillRunning || performing);
 
   // A move between rows of the Learn matrix (wave-3 §B) is never a play request:
   // stop whatever was running, kill any pending count-in/rebuild-resume, and
@@ -1201,6 +1226,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
     [parts, activeParts],
   );
   const beginLearnLap = useCallback(() => {
+    setFollowing(false);
     const previous = learnRuntimeRef.current;
     if (previous?.getSnapshot().status === 'running') previous.abort();
     previous?.dispose();
@@ -1486,7 +1512,11 @@ export default function ScorePlayer({ score: scoreMeta }) {
     step,
     subscribe,
     onStep: onFollowStep,
-    onHit: polishGuided ? onGuidedPolishHit : performGuided ? onGuidedHit : onFollowHit,
+    onHit: note => {
+      setFollowing(true);
+      const hit = polishGuided ? onGuidedPolishHit : performGuided ? onGuidedHit : onFollowHit;
+      hit(note);
+    },
     onWrong: polishGuided ? onGuidedPolishWrong : performGuided ? undefined : onFollowWrong,
     onComplete: polishGuided ? onGuidedPolishComplete : performGuided ? onGuidedComplete : onFollowComplete,
     onWrap: onFollowWrap,
@@ -2591,6 +2621,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
     defaults: config?.sheetmusic?.learn,
     category: config?.sheetmusic?.learn?.categories?.[scoreMeta.category],
     scoreFile,
+    requiredSegments: scoreMeta.requireApprovedPlan ? (learnFileMatches ? learnFileSegments : []) : undefined,
     piece: config?.sheetmusic?.learn?.pieces?.[scoreMeta.id],
     user: learnUserLayer({ user: config?.user?.piano?.learn, learners: config?.sheetmusic?.learners, userId: learnUserId ?? null }),
     userPiece: config?.user?.piano?.learn?.pieces?.[scoreMeta.id],
@@ -2601,7 +2632,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
     learners: config?.sheetmusic?.learners,
     userId: learnUserId ?? null,
     onWarn: (detail) => logger.warn('piano.learn.standards.invalid', detail),
-  }), [config, learnUserId, logger, layout.measures, layout.steps, layout.tempoEntries, parsed?.tempo, scoreFile, scoreMeta.category, scoreMeta.id, sections]);
+  }), [config, learnUserId, logger, layout.measures, layout.steps, layout.tempoEntries, parsed?.tempo, scoreFile, scoreMeta.category, scoreMeta.id, scoreMeta.requireApprovedPlan, learnFileMatches, learnFileSegments, sections]);
   const coachPlan = useMemo(() => createCoachPlan({ scoreId: scoreMeta.id, fingerprint,
     segments: learnPlan.segments, authoredLadder: learnPlan.authoredLadder, tempoMap: learnPlan.tempoMap, certification: learnPlan.certification, goldLadder: learnPlan.goldLadder, freshness: learnPlan.freshness, standards: learnPlan.standards, keyFifths: inkFifths,
     // The key-signature reminder's threshold and cool-off (learnerAssist.js): on the plan, so the server folds the counter alike.
@@ -2971,6 +3002,12 @@ export default function ScorePlayer({ score: scoreMeta }) {
       ? { label: 'Back to practice', onSelect: () => { keyOnlyOpened.current = false; onMode('learn'); } }
       : { label: 'Play it all through', onSelect: () => onMode('perform') },
   } : {});
+
+  // An installed score needs its reviewed passages. Judge them only once this
+  // score is engraved: before that no passage exists to check.
+  const installedPlanInvalid = Boolean(scoreMeta.requireApprovedPlan && layout.musicXml === scoreMeta.musicXml && learnPlan.requiredSegmentsInvalid);
+  useEffect(() => { if (installedPlanInvalid) onUnavailable?.(); }, [installedPlanInvalid, onUnavailable]);
+  if (installedPlanInvalid) return <PianoEmpty message="Could not load this score." />;
 
   if (roadmapLearn && selectedPassage) return <div className="piano-score-player piano-score-player--learn-launchpad">
     <LearnCoach score={learnScore} title={meta.title} plan={coachPlan} segment={selectedPassage} coach={coach} measures={layout.measures} skipping={learnPlan.skipping} assist={learnerAssist} polish={polishAwards}

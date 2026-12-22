@@ -723,6 +723,22 @@
           "owner": "frontend",
           "surfaceId": "admin",
           "channel": "spa",
+          "operation": "/admin/household/setup",
+          "variant": "",
+          "operationId": "browser.admin.household.setup"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/household/starter-library",
+          "variant": "",
+          "operationId": "browser.admin.household.starter.library"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
           "operation": "/admin/playback-hub",
           "variant": "",
           "operationId": "browser.admin.playback.hub"
@@ -1202,34 +1218,6 @@
           "operation": "HEAD /api/v1/proxy/komga/composite/:bookId/:page",
           "variant": "",
           "operationId": "proxy.komga.composite.head"
-        },
-        {
-          "surfaceId": "http.proxy",
-          "channel": "http",
-          "operation": "GET /api/v1/proxy/libby/cover/:cardId/:titleId",
-          "variant": "",
-          "operationId": "proxy.libby.cover.get"
-        },
-        {
-          "surfaceId": "http.proxy",
-          "channel": "http",
-          "operation": "HEAD /api/v1/proxy/libby/cover/:cardId/:titleId",
-          "variant": "",
-          "operationId": "proxy.libby.cover.head"
-        },
-        {
-          "surfaceId": "http.proxy",
-          "channel": "http",
-          "operation": "GET /api/v1/proxy/libby/stream/:handle",
-          "variant": "",
-          "operationId": "proxy.libby.stream.get"
-        },
-        {
-          "surfaceId": "http.proxy",
-          "channel": "http",
-          "operation": "HEAD /api/v1/proxy/libby/stream/:handle",
-          "variant": "",
-          "operationId": "proxy.libby.stream.head"
         },
         {
           "surfaceId": "http.proxy",
@@ -4184,6 +4172,13 @@
       "scope": "household",
       "defaultRoles": [],
       "operations": [
+        {
+          "surfaceId": "http.school",
+          "channel": "http",
+          "operation": "POST /api/v1/school/catalogs/:catalogId/subjects/:subjectId/courses/:courseId/units/:unitId/lessons/:lessonId/start",
+          "variant": "",
+          "operationId": "school.catalogs.catalogId.subjects.subjectId.courses.courseId.units.unitId.lessons.lessonId.start.post"
+        },
         {
           "surfaceId": "http.school",
           "channel": "http",
@@ -7713,6 +7708,34 @@
       "scope": "household",
       "defaultRoles": [],
       "operations": [
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/activities",
+          "variant": "",
+          "operationId": "device.activities.get"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId/activities",
+          "variant": "",
+          "operationId": "device.deviceId.activities.get"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/activities",
+          "variant": "",
+          "operationId": "device.activities.head"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId/activities",
+          "variant": "",
+          "operationId": "device.deviceId.activities.head"
+        },
         {
           "surfaceId": "http.device",
           "channel": "http",
@@ -16556,6 +16579,13 @@
         {
           "surfaceId": "http.device",
           "channel": "http",
+          "operation": "POST /api/v1/device/:deviceId/activities",
+          "variant": "",
+          "operationId": "device.deviceId.activities.post"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
           "operation": "POST /api/v1/device/:deviceId/ambience",
           "variant": "",
           "operationId": "device.deviceId.ambience.post"
@@ -21613,6 +21643,20 @@
         {
           "surfaceId": "http.apps",
           "channel": "http",
+          "operation": "GET /api/v1/admin/setup",
+          "variant": "",
+          "operationId": "admin.setup.read.get"
+        },
+        {
+          "surfaceId": "http.apps",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/setup",
+          "variant": "",
+          "operationId": "admin.setup.read.head"
+        },
+        {
+          "surfaceId": "http.apps",
+          "channel": "http",
           "operation": "GET /api/v1/admin/apps",
           "variant": "",
           "operationId": "admin.apps.list.get"
@@ -21652,6 +21696,13 @@
       "scope": "household",
       "defaultRoles": [],
       "operations": [
+        {
+          "surfaceId": "http.apps",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/setup/:app",
+          "variant": "",
+          "operationId": "admin.setup.apply.post"
+        },
         {
           "surfaceId": "http.apps",
           "channel": "http",

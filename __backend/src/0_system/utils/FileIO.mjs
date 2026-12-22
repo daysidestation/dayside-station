@@ -719,6 +719,28 @@ export function openFileExclusive(filePath) {
   return fs.openSync(filePath, 'wx');
 }
 
+/** Open a file descriptor without following the final symlink or blocking on a replaced FIFO. */
+export function openFileReadOnlyNoFollow(filePath) {
+  return fs.openSync(filePath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+}
+
+/** Inspect an open descriptor with nanosecond-resolution identity metadata. */
+export function getFileDescriptorStats(fd) {
+  return fs.fstatSync(fd, { bigint: true });
+}
+
+/** Measure writable capacity on the filesystem that contains this directory. */
+export function getAvailableBytes(directory) {
+  const { bsize, bavail } = fs.statfsSync(directory, { bigint: true });
+  return bsize * bavail;
+}
+
+/** Persist newly created directory entries on the target filesystem. */
+export function syncDirectory(directory) {
+  const fd = fs.openSync(directory, 'r');
+  try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+}
+
 /** Write a complete chunk to an open synchronous file descriptor. */
 export function writeToFileDescriptor(fd, content) {
   const chunk = Buffer.isBuffer(content) ? content : Buffer.from(content);
@@ -893,6 +915,16 @@ export async function deleteFileStrictAsync(filePath) {
   await fs.promises.unlink(filePath);
 }
 
+/** Rollback may remove only directories it created that are still empty. */
+export function removeEmptyDirectory(dirPath) {
+  try {
+    fs.rmdirSync(dirPath);
+    syncDirectory(path.dirname(dirPath));
+  } catch (error) {
+    if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error;
+  }
+}
+
 /** Asynchronously remove a file, optionally treating absence as success. */
 export async function removeFileAsync(filePath, { force = false } = {}) {
   await fs.promises.rm(filePath, { force });
@@ -1020,9 +1052,18 @@ export async function writeBinaryExclusiveAsync(filePath, buffer) {
  * The caller receives Node's EEXIST error, which is important for immutable
  * artifact stores that distinguish a replay from a newly-created artifact.
  */
-export function writeBinaryExclusive(filePath, buffer, { mode } = {}) {
-  ensureDir(path.dirname(filePath));
-  return fs.writeFileSync(filePath, buffer, { flag: 'wx', ...(mode === undefined ? {} : { mode }) });
+export function writeBinaryExclusive(filePath, buffer, { mode, durable = false } = {}) {
+  const directory = path.dirname(filePath);
+  ensureDir(directory);
+  if (!durable) return fs.writeFileSync(filePath, buffer, { flag: 'wx', ...(mode === undefined ? {} : { mode }) });
+  const descriptor = fs.openSync(filePath, 'wx', mode);
+  try {
+    fs.writeFileSync(descriptor, buffer);
+    fs.fsyncSync(descriptor);
+  } finally {
+    fs.closeSync(descriptor);
+  }
+  syncDirectory(directory);
 }
 
 function atomicStagingPath(filePath) {
@@ -1218,6 +1259,21 @@ async function checkAbsent({ roots = [], paths = [], prefixed = [] }, deadline) 
   ]);
   if (!states.length) throw cannotTell('no candidate to check');
   if (states.includes('present')) throw cannotTell('a candidate exists');
+}
+
+/** Inspect the path itself with exact device and inode numbers, preserving errors. */
+export function getLinkStats(filePath) {
+  return fs.lstatSync(filePath, { bigint: true });
+}
+
+/** Inspect the directory entry itself. Only an absent entry counts as missing. */
+export function getLinkStatsIfPresent(filePath, options) {
+  try {
+    return fs.lstatSync(filePath, options);
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
 }
 
 /** Read filesystem metadata while preserving native filesystem errors. */

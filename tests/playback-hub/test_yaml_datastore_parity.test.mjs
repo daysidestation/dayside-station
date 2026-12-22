@@ -15,7 +15,7 @@
  *   - rejection-direction drift (one accepts what the other rejects)
  *   - normalization drift (one's canonical form differs from the other's)
  *
- * The Python validator file is `_extensions/playback-hub/validate_config.py`.
+ * The Python validator file is `__capabilities/playback/services/playback-hub/validate_config.py`.
  * The JS validator lives inside `YamlHubConfigDatastore.#validate()`.
  */
 

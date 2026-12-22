@@ -136,7 +136,7 @@ export function createApiRouter(config) {
     '/printer': 'printer',
     '/tts': 'tts',
     '/screens': 'screens',
-    '/eink': 'eink',  // Hardware e-paper panels (Seeed reTerminal) — see _extensions/eink-panel
+    '/eink': 'eink',  // Hardware e-paper panels (Seeed reTerminal) — see __platforms/esp32/targets/eink-panel
     '/pressure-mats': 'pressure-mats', // TrampleTek Blue pressure surfaces
     // '/agents' mounted directly by app.mjs via mountAgentHttp() per agent +
     // createAgentMemoryRouter / createAgentMetaRouter (Phase 3 HTTP unification).
@@ -149,6 +149,7 @@ export function createApiRouter(config) {
     '/canvas': 'canvas',
     '/auth': 'auth',
     '/admin': 'admin',
+    '/starter-library': 'starterLibrary',  // Installed Starter Library items and files; absent without a library
     '/stream': 'stream',
     '/queries': 'queries',
     '/test': 'test',  // Test infrastructure (dev/test only)
@@ -171,7 +172,7 @@ export function createApiRouter(config) {
     '/location': 'location',  // Location capability: phone ingest, places, timeline. See __docs/reference/integrations/location.md
     '/speech': 'speech',  // Speech capability: the household voice as cached clips. See __docs/reference/speech/README.md
     '/entitlements': 'entitlements',
-    '/automotive': 'automotive',  // Vehicle record system — see _extensions/obd-relay
+    '/automotive': 'automotive',  // Vehicle record system — see __platforms/esp32/targets/obd-relay
     '/feedback': 'feedback',
     '/gaming': 'gaming',
     '/piano-games': 'piano-games',

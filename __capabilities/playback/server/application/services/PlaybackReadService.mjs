@@ -44,8 +44,7 @@ export class PlaybackReadService {
     if (!resolved) return { kind: 'unknown_source' };
     const { source, localId } = resolved;
 
-    // The container's playables, resolved at most once per play: a Libby resolve
-    // issues a stream lease per part, and the ordered-work check, the ordered start
+    // The container's playables, resolved at most once per play: the ordered-work check, the ordered start
     // and the watchlist pick all read the same list. The promise itself is kept, so a
     // failed resolve fails every reader with the adapter's own error; the watchlist
     // pick clears it for one retry before giving up.

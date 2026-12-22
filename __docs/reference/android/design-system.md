@@ -472,7 +472,7 @@ buttons. It is optional. Only a capability shell half that has a Compose screen 
 3, activity-compose) and depends on `:shell-kit-compose`. No shell release build is minified, so
 a device whose capabilities have no Compose screen gets no Kotlin runtime and no Compose in its
 APK. Today that is the kiosks (piano, Portal, Shield). The phone and the tablet carry
-Compose through `notifications`. Versions are in the [build README](../../../_extensions/dayside-android/README.md#build).
+Compose through `notifications`. Versions are in the [build README](../../../__platforms/android/README.md#build).
 
 The cost, measured on 2026-11-28: the phone's debug APK went from 5.6 to 13.1 MB. The game
 tablet's went from 9.8 to 31.2 MB, because at minSdk 29 its dex is stored uncompressed: about

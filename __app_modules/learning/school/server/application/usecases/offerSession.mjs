@@ -103,6 +103,7 @@ export function nextMove(unit, state, {
       return { kind: 'nothing', tokenClass: 'select_unit', label: 'start this' };
 
     case 'media_completed':
+      if (unit.checkpointAssessment === true) return { kind: 'settle', tokenClass: null, label: 'open the lesson in the catalog to save it' };
       // The reducer says `issue_document` here because it never sees units. A
       // unit whose questions live in a BANK has no sheet to print, and
       // offering one sends the child to a scan that can only answer "there is

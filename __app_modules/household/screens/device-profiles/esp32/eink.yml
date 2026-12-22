@@ -1,0 +1,5 @@
+schema: 1
+id: eink
+module: eink
+constraints:
+  target: eink-panel

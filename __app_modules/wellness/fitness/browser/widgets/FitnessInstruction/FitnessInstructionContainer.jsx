@@ -4,7 +4,7 @@ import { useFitnessSelector } from "../../context/FitnessContext.jsx";
 import WorkoutRunner from "./WorkoutRunner.jsx";
 import ExerciseBrowser from "./ExerciseBrowser.jsx";
 import WorkoutBuilder from "./WorkoutBuilder.jsx";
-import { logStrengthRun } from "./strengthRunLog.js";
+import { logStrengthRun, WORKOUTS_PATH } from "./strengthRunLog.js";
 import { DaysideAPI } from '@/lib/api.mjs';
 import "./FitnessInstructionContainer.scss";
 
@@ -62,6 +62,8 @@ export default function FitnessInstructionContainer({ onMount, logRun = logStren
   const fitnessSessionRef = useRef(fitnessSession);
   fitnessSessionRef.current = fitnessSession;
 
+  const [starterWorkouts, setStarterWorkouts] = useState([]);
+  const [workoutError, setWorkoutError] = useState(null);
   const [view, setView] = useState(INITIAL_STATE); // browse | build | run
   // Exercises the user has picked out of the corpus while browsing. Shape is
   // owned by the browse task; nothing populates it yet.
@@ -95,30 +97,56 @@ export default function FitnessInstructionContainer({ onMount, logRun = logStren
     onMountRef.current?.();
   }, [logger]);
 
-  // A School course may name a saved Fitness workout directly. Prepare it
-  // through the same server-owned expansion used by the normal builder, then
-  // enter Run without manufacturing a second workout-ordering implementation.
+  useEffect(() => {
+    if (view !== 'browse') return undefined;
+    let generation = 0;
+    const check = async () => {
+      const request = ++generation;
+      try {
+        const result = await DaysideAPI(WORKOUTS_PATH);
+        if (request === generation) {
+          setStarterWorkouts((result?.workouts ?? []).filter(workout => workout.starter));
+        }
+      } catch {
+        if (request === generation) setStarterWorkouts([]);
+      }
+    };
+    void check();
+    window.addEventListener('focus', check);
+    return () => { ++generation; window.removeEventListener('focus', check); };
+  }, [view]);
+
+  const startSavedRun = useCallback(async (workoutId, signal, source = 'saved') => {
+    setWorkoutError(null);
+    try {
+      const result = await DaysideAPI(`${WORKOUTS_PATH}/${encodeURIComponent(workoutId)}/run`, {}, 'GET', { signal });
+      if (signal?.aborted || viewRef.current !== 'browse') return;
+      const plan = {
+        ...(result.workout ?? {}), steps: result.steps ?? [],
+        exercises: Object.entries(result.exercises ?? {}).map(([slug, display]) => ({ slug, ...display })),
+      };
+      workoutRef.current = plan;
+      viewRef.current = 'run';
+      runStartedAtRef.current = new Date();
+      setWorkout(plan);
+      setView('run');
+      logger.info(`${source}-workout-run-prepared`, { workoutId, steps: plan.steps.length });
+    } catch (error) {
+      if (signal?.aborted || viewRef.current !== 'browse') return;
+      setStarterWorkouts(items => items.filter(item => item.id !== workoutId));
+      setWorkoutError('This workout is unavailable.');
+      logger.warn(`${source}-workout-run-prepare-failed`, { workoutId, error: error?.message });
+    }
+  }, [logger]);
+
+  // A School course may name a saved workout; it opens through the same run endpoint as the shelf.
   useEffect(() => {
     const workoutId = config?.initialWorkoutId;
     if (!workoutId) return undefined;
-    let active = true;
-    DaysideAPI(`api/v1/fitness/workouts/${workoutId}/run`)
-      .then((result) => {
-        if (!active) return;
-        const plan = {
-          ...(result.workout ?? {}), steps: result.steps ?? [],
-          exercises: Object.entries(result.exercises ?? {}).map(([slug, display]) => ({ slug, ...display })),
-        };
-        workoutRef.current = plan;
-        viewRef.current = 'run';
-        runStartedAtRef.current = new Date();
-        setWorkout(plan);
-        setView('run');
-        logger.info('school-workout-run-prepared', { workoutId, steps: plan.steps.length });
-      })
-      .catch((error) => logger.error('school-workout-run-prepare-failed', { workoutId, error: error?.message }));
-    return () => { active = false; };
-  }, [config?.initialWorkoutId, logger]);
+    const request = new AbortController();
+    void startSavedRun(workoutId, request.signal, 'school');
+    return () => request.abort();
+  }, [config?.initialWorkoutId, startSavedRun]);
 
   const transition = useCallback((to) => {
     const from = viewRef.current;
@@ -243,7 +271,10 @@ export default function FitnessInstructionContainer({ onMount, logRun = logStren
     const map = {};
     (Array.isArray(source) ? source : []).forEach((entry) => {
       const slug = typeof entry?.slug === 'string' ? entry.slug.trim() : '';
-      if (slug) map[slug] = { name: entry.name ?? null, image: entry.image ?? null };
+      if (slug) map[slug] = {
+        name: entry.name ?? null, image: entry.image ?? null,
+        ...(entry.instruction && { instruction: entry.instruction }),
+      };
     });
     return map;
   }, [workout, selectedExercises]);
@@ -265,7 +296,8 @@ export default function FitnessInstructionContainer({ onMount, logRun = logStren
           {/* The browser owns the `fitness-instruction-to-build` target — the
               move to build carries the tray it collected, so the button has to
               live where the tray does. */}
-          <ExerciseBrowser onStartBuild={startBuild} />
+          <ExerciseBrowser onStartBuild={startBuild} starterWorkouts={starterWorkouts}
+            onStartStarterWorkout={startSavedRun} workoutError={workoutError} />
         </section>
       )}
 
@@ -298,7 +330,9 @@ export default function FitnessInstructionContainer({ onMount, logRun = logStren
             exercises={exerciseLookup}
             title={workout?.title ?? null}
             onExit={endRun}
-            onComplete={recordRun}
+            starter={workout?.starter === true}
+            credits={workout?.credits}
+            onComplete={workout?.starter ? null : recordRun}
             logStatus={runLog.status}
             logMessage={runLog.message}
             onRetryLog={recordRun}

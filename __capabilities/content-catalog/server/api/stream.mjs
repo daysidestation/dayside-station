@@ -60,6 +60,7 @@ export function createNeutralStreamRouter({ mintPlaybackStream, releaseStreamSes
   router.get('/:contentId{/*splat}', asyncHandler(async (req, res, next) => {
     if (!CONTENT_ID_HEAD.test(req.params.contentId)) return next();
     const contentId = contentIdOf(req);
+    if (contentId.startsWith('starter:')) res.set('Cache-Control', 'no-store');
     const q = req.query;
     const caps = Object.fromEntries(CAP_KEYS.filter((key) => one(q[key]) !== undefined).map((key) => [key, q[key]]));
     const tracks = parseStreamParams(q);

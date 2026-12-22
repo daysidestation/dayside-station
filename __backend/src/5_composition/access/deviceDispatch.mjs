@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { YamlServiceCredentialStore, NodeServiceCredentialSecrets } from '#adapters/auth/YamlServiceCredentialStore.mjs';
+import { stationActivityVerifier } from '#api/middleware/screenIdentityResolver.mjs';
 import { bindHouseholdNfc } from '#api/v1/routers/admin/nfc.mjs';
 import { hasEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import { authorizePersonal, permitsPersonal } from './personalDispatch.mjs';
@@ -15,7 +16,7 @@ import { verifyStationContentTrim } from '#api/middleware/screenIdentityResolver
 const controls = /^\/api\/v1\/device\/:deviceId\/(?:on|off|toggle|screen\/(?:toggle|override|:state|suppress-wake)|volume(?:\/(?:boost|:level))?|mix(?:\/(?:surface|import))?)$/;
 
 const fleet = new Set([
-  '', 'presence', 'excursion', 'friction-ping', 'start-status', 'input', 'session',
+  '', 'activities', 'presence', 'excursion', 'friction-ping', 'start-status', 'input', 'session',
   ...['transport', 'item-action/:operationId/:action', 'shuffle', 'repeat', 'shader', 'add-only',
     'end-of-queue', 'stop-after-current', 'sleep-timer', 'sleep-timer/cancel', 'sleep-timer/resume',
     'put-back', 'countdown/cancel', 'countdown/start-now', 'tracks', 'brief/close', 'quality',
@@ -41,7 +42,7 @@ export function deviceBinding(path, policy, layer) {
   if (policy.owner !== 'device') return false;
   if (policy.id === 'device.content-trim.write' && path === '/api/v1/device/:deviceId/mix/content-trim') return 'content-trim';
   if (policy.id === 'device.read') {
-    if (path === '/api/v1/device' || path === '/api/v1/device/config' || path === '/api/v1/device/playing') return 'directory';
+    if (['/api/v1/device', '/api/v1/device/config', '/api/v1/device/playing', '/api/v1/device/activities'].includes(path)) return 'directory';
     if (path === '/api/v1/device/self/input') return 'input';
   }
   const handlers = layer?.route?.stack;
@@ -59,7 +60,7 @@ export function deviceBinding(path, policy, layer) {
   if (path === '/api/v1/device/:deviceId/audio/:audioDevice') return 'audio';
   if (controls.test(path)) return policy.id === 'device.control.' + action;
   if (!fleet.has(path) || policy.id !== 'device.' + action) return false;
-  return /\/(?:presence|excursion|friction-ping)$/.test(path) && action === 'write' ? 'self' : 'fleet';
+  return /\/(?:activities|presence|excursion|friction-ping)$/.test(path) && action === 'write' ? 'self' : 'fleet';
 }
 
 export function permitsDevice({ ctx, resource }) {
@@ -86,7 +87,9 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
     if (!req.householdId || req.authIdentity?.session || req.screen) return res.sendStatus(403);
     return invoke();
   }
-  if (!primary || req.householdId !== primary || (req.screen && !stationTrim)) return res.sendStatus(403);
+  const station = req.screen && req.path?.endsWith('/activities') && ['directory','fleet','self'].includes(binding)
+    && stationActivityVerifier(req,rule.action);
+  if (!primary || req.householdId !== primary || (req.screen && !stationTrim && !station)) return res.sendStatus(403);
   if (binding === 'provider') {
     if (req.method === 'POST' && (typeof req.verifyWorkload !== 'function' || typeof req.dispatchVerified !== 'function')) {
       return res.sendStatus(503);
@@ -167,19 +170,23 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
       return res.sendStatus(accessErrorStatus(error) ?? 503);
     }
   }
+  const activityRoute = req.path?.endsWith('/activities');
+  const deviceTarget = () => activityRoute && req.canonicalActivityDevice
+    ? req.canonicalActivityDevice(req.params.deviceId) : req.params.deviceId;
   const targetId = () => binding === 'content-trim' ? primary : binding === 'homebot' ? 'homebot' : binding === 'client-log' ? primary
     : binding === 'camera' ? req.params.id
-    : binding === 'directory' ? primary : binding === 'input' ? /^fleet:([\w.-]+)$/.exec(req.deviceId)?.[1] : req.params.deviceId;
+    : binding === 'directory' ? primary : binding === 'input' ? /^fleet:([\w.-]+)$/.exec(req.deviceId)?.[1] : deviceTarget();
   const id = targetId();
+  if (activityRoute && binding === 'self' && id !== req.params.deviceId) return res.sendStatus(403);
   const type = binding === 'content-trim' ? 'content-trims' : binding === 'homebot' ? 'bot' : binding === 'client-log' ? 'log-sink'
     : binding === 'camera' ? 'camera' : binding === 'directory' ? 'fleet'
     : ['storage', 'ambient', 'media', 'queue', 'handoff', 'audio'].includes(binding) ? 'device-' + binding : 'device';
   const kind = ['camera', 'homebot', 'client-log'].includes(binding) ? 'service' : 'device';
-  if (!stationTrim && !req.verifyWorkload) return res.sendStatus(401);
   const verifyWorkload = stationTrim ? (action, resource) => verifyStationContentTrim(req, action, resource)
-    : (action, resource) => req.verifyWorkload(action, resource);
+    : station || (req.verifyWorkload && ((action, resource) => req.verifyWorkload(action, resource)));
+  if (!verifyWorkload) return res.sendStatus(401);
   if (!primary || req.householdId !== primary || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(id ?? '')
-      || req.authIdentity?.session || (req.screen && !stationTrim) || req.query?.display !== undefined) return res.sendStatus(403);
+      || req.authIdentity?.session || (req.screen && !stationTrim && !station) || req.query?.display !== undefined) return res.sendStatus(403);
   for (const input of [req.query, req.body]) {
     if (!input) continue;
     if (['householdId', 'homeId', 'hid', 'household', 'deviceId'].some(key => input[key] !== undefined)) return res.sendStatus(403);
@@ -246,6 +253,31 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
       const decision = await runtime.accessService.authorize(ctx, action, resource);
       if (decision.effect !== 'allow') return res.sendStatus(decision.effect === 'unavailable' ? 503 : 403);
       return invoke();
+    }
+    if (activityRoute) {
+      // Pin HTTP leases to the authenticated enrollment. Re-resolve policy
+      // after a wait and require an individual device grant even on fleet reads.
+      req.activityAccess = async deviceId => {
+        if (!await revalidate()) return null;
+        const rollout = req.activityRollout;
+        if (deviceId !== undefined && !rollout?.canPublish(primary,deviceId)) return null;
+        if (action === 'device.write' && binding === 'self' && principal.id === deviceId) {
+          return {deviceId,connectionId:JSON.stringify([primary,deviceId,principal.credentialId,
+            principal.version,principal.bindingRevision])};
+        }
+        if (action !== 'device.read' || !rollout?.canRead(primary,principal.id)
+            || (binding !== 'directory' && id !== deviceId)) return null;
+        const target = deviceId ? {type:'device',id:deviceId,householdId:primary} : resource;
+        try {
+          const proof = await verifyWorkload(action,target);
+          if (proof?.kind !== 'device' || proof.householdId !== primary || proof.credentialId !== principal.credentialId || proof.version !== principal.version
+            || proof.id !== principal.id || proof.bindingRevision !== principal.bindingRevision) return null;
+          const data = await runtime.accessService.resolveDataContext({...ctx,credentialGrants:proof.grants},
+            action,target,action+'.response',revalidate);
+          // device.read already covers the whole legacy session queue.
+          return {policyRevision:data.policyRevision,fullQueue:true,canView:(_entry,definition) => definition.privacy === 'household',canViewItem:() => true};
+        } catch { return null; }
+      };
     }
     if (policy.kind === 'data') {
       req.accessData = await runtime.accessService.resolveDataContext(ctx, action, resource, action + '.response', revalidate);

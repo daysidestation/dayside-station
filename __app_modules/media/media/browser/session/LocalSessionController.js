@@ -165,6 +165,17 @@ export function createLocalSessionController({
     meta: { ...restored.meta, revision: canonicalRevision },
   };
   const store = createSessionStore(initial);
+  // Keep the launching container separate from the editable order and cursor.
+  let launch = 0;
+  function sourceOf(snapshot) {
+    const first = snapshot.queue?.items?.[0];
+    return first ? {
+      launchId: ownerInstanceId + '-' + ++launch,
+      id: first.containerContentId || first.relations?.source?.id || first.contentId,
+      title: first.containerTitle || first.relations?.source?.title,
+    } : null;
+  }
+  let queueSource = sourceOf(initial);
   const recoveryIdentity = createRecoveryIdentity({ ownerId: ownerInstanceId });
   let recoveryKey = recoverySessionKey(recoveryIdentity.getTarget());
   recoveryIdentity.subscribe(target => {
@@ -352,6 +363,9 @@ export function createLocalSessionController({
   // are deliberately absent so an enrichment cannot invalidate a move guard.
   store.onTransition((prev, next, action) => {
     canonicalRevision += 1;
+    if (!next.queue?.items?.length) queueSource = null;
+    else if (!queueSource || action?.newProgram || (action?.type === 'ADOPT_SNAPSHOT'
+      && !['manual-quality', 'recovery-quality'].includes(action.reason))) queueSource = sourceOf(next);
     // An explicit per-operation stamp (see above) always wins over the
     // ambient value — it is how a deferred transition survives another
     // command running in between.
@@ -760,7 +774,7 @@ export function createLocalSessionController({
     playNow: (inputs, opts, context, opOrigin) => {
       const next = qOps.playNowMany(snap(), inputs, opts);
       logQueueMutation('playNow', next, context);
-      store.replace(next, { type: 'REPLACE_SNAPSHOT', __opOrigin: opOrigin });
+      store.replace(next, { type: 'REPLACE_SNAPSHOT', __opOrigin: opOrigin, newProgram: true });
       loadCurrent(next, opOrigin);
     },
     playNext: (inputs, _opts, context, opOrigin) => {
@@ -895,6 +909,7 @@ export function createLocalSessionController({
     id: clientId,
     store, // exposed for attachments + provider wiring; not part of the shape
 
+    getQueueSource: () => queueSource,
     getSnapshot: () => store.getSnapshot(),
     subscribe: (fn) => store.subscribe(fn),
     // The origin is attached atomically to the next real state transition.
@@ -1001,11 +1016,14 @@ export function createLocalSessionController({
       seekRel: (delta) => {
         beginAction();
         mediaLog.transportCommand({ action: 'seekRel', value: delta, target: 'local' });
-        const mediaTime = player.getMediaElement?.()?.currentTime;
+        const node = player.getMediaElement?.();
+        const snapshot = snap();
+        const visit = snapshot.queue?.items?.[snapshot.queue.currentIndex];
+        const mediaTime = node && nativeContentPosition(node, snapshot, visit);
         const current = typeof mediaTime === 'number' && Number.isFinite(mediaTime)
           ? mediaTime
-          : (position.get().seconds ?? snap().position ?? 0);
-        controller.transport.seekAbs(sessionTimeline(snap()).step(current, delta));
+          : (position.get().seconds ?? snapshot.position ?? 0);
+        controller.transport.seekAbs(sessionTimeline(snapshot).step(current, delta));
       },
       // STEER.4a/AC3: return a live stream to its live edge. The media element
       // owns the edge (its newest seekable moment), so the move is made there.
@@ -1395,7 +1413,7 @@ export function createLocalSessionController({
     // `record.operationId`) looks up this specific operation's captured
     // origin (see the execute/undo wrappers below) rather than trusting
     // ambient `pendingOrigin`, which item-action fetches can outlive.
-    apply: (snapshot, { playbackChanged, restore, operationId } = {}) => {
+    apply: (snapshot, { playbackChanged, replacesPlayback, restore, operationId } = {}) => {
       const opOrigin = operationId != null ? operationOrigins.get(operationId) : undefined;
       if (operationId != null) operationOrigins.delete(operationId);
       if (restore) {
@@ -1406,7 +1424,7 @@ export function createLocalSessionController({
         position.set(snapshot.position);
         return { ok: true };
       }
-      store.replace(snapshot, { type: 'REPLACE_SNAPSHOT', __opOrigin: opOrigin });
+      store.replace(snapshot, { type: 'REPLACE_SNAPSHOT', __opOrigin: opOrigin, newProgram: replacesPlayback });
       if (playbackChanged) {
         if (snapshot.queue.currentIndex >= 0) loadCurrent(snapshot, opOrigin);
         else { player.pause(); store.dispatch({ type: 'STOP', __opOrigin: opOrigin }); position.set(0); }

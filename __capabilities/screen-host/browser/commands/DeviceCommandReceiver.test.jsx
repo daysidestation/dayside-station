@@ -67,7 +67,7 @@ describe('DeviceCommandReceiver', () => {
   });
 
   describe('what it hears', () => {
-    it('asks the server for the exact topic screen:<id> and nothing wider', () => {
+    it('asks the server for the exact topics screen:<id> and (the shim) homeline:<id>, and nothing wider', () => {
       const sent = [];
       vi.spyOn(wsService, 'sendEphemeral').mockImplementation((frame) => { sent.push(frame); return true; });
       const was = { connected: wsService.connected, ws: wsService.ws, synced: wsService._syncedTopics };
@@ -75,14 +75,15 @@ describe('DeviceCommandReceiver', () => {
       try {
         const { unmount } = mount({ transport: { play: vi.fn() } });
         const topics = sent.filter((f) => f.action === 'subscribe').flatMap((f) => f.topics);
-        expect(topics).toEqual([SCREEN_COMMAND_TOPIC(DEVICE)]);
+        expect(topics.sort()).toEqual([HOMELINE_TOPIC(DEVICE), SCREEN_COMMAND_TOPIC(DEVICE)].sort());
+        expect(topics).not.toContain('*');
         unmount();
       } finally {
         wsService.connected = was.connected; wsService.ws = was.ws; wsService._syncedTopics = was.synced;
       }
     });
 
-    it('hears screen:<id> and any extra topic it is given, and nothing else', () => {
+    it('hears screen:<id>, the homeline shim and any extra topic it is given, and nothing else', () => {
       const play = vi.fn();
       const { unmount } = mount({ transport: { play } }, { topics: [HOMELINE_TOPIC(DEVICE)] });
       wsService._dispatch(onWire(SCREEN_COMMAND_TOPIC(DEVICE), transport('a', 'play')));
@@ -93,11 +94,12 @@ describe('DeviceCommandReceiver', () => {
       unmount();
     });
 
-    it('with a wildcard it also hears an envelope on any topic', () => {
+    it('hears the configured topics it is given, and no other', () => {
       const play = vi.fn();
-      const { unmount } = mount({ transport: { play } }, { wildcard: true });
-      wsService._dispatch(onWire('office', transport('w', 'play')));
-      expect(play).toHaveBeenCalledTimes(1);
+      const { unmount } = mount({ transport: { play } }, { topics: ['screen-topic-x'] });
+      wsService._dispatch(onWire('screen-topic-x', transport('w', 'play')));
+      wsService._dispatch(onWire('other-topic', transport('v', 'play')));
+      expect(play.mock.calls.map(([env]) => env.commandId)).toEqual(['w']);
       unmount();
     });
 
@@ -205,12 +207,12 @@ describe('DeviceCommandReceiver', () => {
       unmount();
     });
 
-    it('with no identity it answers nothing and announces nothing (a screen without a device id)', () => {
+    it('with no identity it answers nothing and announces nothing, and hears nothing (a screen without a device id)', () => {
       const play = vi.fn();
-      const { unmount } = renderHook(() => useDeviceCommandReceiver({ deviceId: null, handlers: { transport: { play } }, wildcard: true }));
+      const { unmount } = renderHook(() => useDeviceCommandReceiver({ deviceId: null, handlers: { transport: { play } } }));
       const { targetDevice: _none, ...untargeted } = onWire('office', transport('n-1', 'play'));
       wsService._dispatch(untargeted);
-      expect(play).toHaveBeenCalledTimes(1);
+      expect(play).not.toHaveBeenCalled();
       expect(send).not.toHaveBeenCalled();
       unmount();
     });
@@ -257,4 +259,40 @@ describe('DeviceCommandReceiver', () => {
       none.unmount();
     });
   });
+
+  // Protocol step 6: every command goes on screen:<id>. Receivers still take a command on homeline:<id> for ONE release
+  // (a screen can reload onto this bundle before the server is replaced, or after a rollback), and ignore the
+  // wake-progress frames that topic carries now. Removing the shim means deleting LEGACY_COMMAND_TOPIC; this block goes with it.
+  describe('compatibility shim: the old command topic (remove next release)', () => {
+    it('takes a load on homeline:<id> exactly as on screen:<id>, and answers it once', () => {
+      const load = vi.fn(() => ({ ok: true }));
+      const { unmount } = mount({ load: { 'play-now': load } });
+      const queue = (commandId) => ({ command: 'queue', commandId, params: { op: 'play-now', contentId: 'plex:1' } });
+      wsService._dispatch(onWire(HOMELINE_TOPIC(DEVICE), queue('old')));
+      wsService._dispatch(onWire(SCREEN_COMMAND_TOPIC(DEVICE), queue('new')));
+      expect(load.mock.calls.map(([env]) => env.commandId)).toEqual(['old', 'new']);
+      expect(acks(send).map((a) => [a.commandId, a.ok])).toEqual([['old', true], ['new', true]]);
+      unmount();
+    });
+
+    it('a command seen on both topics runs once', () => {
+      const load = vi.fn(() => ({ ok: true }));
+      const { unmount } = mount({ load: { 'play-now': load } });
+      const queue = { command: 'queue', commandId: 'both', params: { op: 'play-now', contentId: 'plex:1' } };
+      wsService._dispatch(onWire(HOMELINE_TOPIC(DEVICE), queue));
+      wsService._dispatch(onWire(SCREEN_COMMAND_TOPIC(DEVICE), queue));
+      expect(load).toHaveBeenCalledTimes(1);
+      unmount();
+    });
+
+    it('ignores wake-progress on homeline:<id>: not a command, nothing runs, nothing is answered', () => {
+      const handler = vi.fn(() => ({ ok: true }));
+      const { unmount } = mount({ load: { 'play-now': handler }, transport: { play: handler } });
+      wsService._dispatch({ topic: HOMELINE_TOPIC(DEVICE), type: 'wake-progress', deviceId: DEVICE, dispatchId: 'd-1', step: 'load', status: 'done' });
+      expect(handler).not.toHaveBeenCalled();
+      expect(acks(send)).toHaveLength(0);
+      unmount();
+    });
+  });
+
 });

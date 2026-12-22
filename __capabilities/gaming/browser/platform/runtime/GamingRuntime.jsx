@@ -6,7 +6,7 @@ import { createProviderRegistry } from "./providerRegistry.js";
 
 const EMPTY_PRESENTERS = Object.freeze({});
 
-function SessionRuntime({ gameId, surfaceId, launchDescriptor, participants, providers, presenters, resumeSessionId = null, onClose }) {
+function SessionRuntime({ gameId, surfaceId, launchDescriptor, participants, providers, presenters, resumeSessionId = null, SessionActivity, onClose }) {
   const viewerId = participants[0]?.user_id || participants[0]?.id || 'guest';
   const api = useMemo(() => createGamingApi(), []);
   const storageKey = `gaming:${gameId}:${viewerId}:active-session`;
@@ -48,6 +48,8 @@ function SessionRuntime({ gameId, surfaceId, launchDescriptor, participants, pro
     return <main className="gaming-shell gaming-error"><h1>Unsupported game presenter</h1><p>{launchDescriptor.presenter_id}</p></main>;
   }
   return (
+    <>
+    {SessionActivity && snapshot.session && <SessionActivity key={snapshot.session.session_id} session={snapshot.session} />}
     <Surface
       session={snapshot.session}
       providerRuntime={snapshot.providerRuntime}
@@ -59,10 +61,11 @@ function SessionRuntime({ gameId, surfaceId, launchDescriptor, participants, pro
       onAbort={() => controller.abortChallenge()}
       onClose={() => controller.close().finally(() => onClose?.())}
     />
+    </>
   );
 }
 
-export default function GamingRuntime({ gameId, surfaceId, authorityMode = null, participants = [], providers = [], presenters = EMPTY_PRESENTERS, onClose = null }) {
+export default function GamingRuntime({ gameId, surfaceId, authorityMode = null, participants = [], providers = [], presenters = EMPTY_PRESENTERS, SessionActivity = null, onClose = null }) {
   const api = useMemo(() => createGamingApi(), []);
   const [bootstrap, setBootstrap] = useState({ phase: 'loading', launchDescriptor: null, error: null });
 
@@ -86,5 +89,5 @@ export default function GamingRuntime({ gameId, surfaceId, authorityMode = null,
   if (bootstrap.phase === 'error') {
     return <main className="gaming-shell gaming-error"><h1>Game unavailable</h1><p>{bootstrap.error?.message}</p></main>;
   }
-  return <SessionRuntime gameId={gameId} surfaceId={surfaceId} launchDescriptor={bootstrap.launchDescriptor} participants={participants} providers={providers} presenters={presenters} onClose={onClose} />;
+  return <SessionRuntime SessionActivity={SessionActivity} gameId={gameId} surfaceId={surfaceId} launchDescriptor={bootstrap.launchDescriptor} participants={participants} providers={providers} presenters={presenters} onClose={onClose} />;
 }

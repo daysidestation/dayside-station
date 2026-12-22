@@ -152,7 +152,7 @@ describe('PlaybackReadService — shuffle on a book', () => {
 
 /**
  * PLAY ON A BOOK STARTS WHERE ITS QUEUE WOULD (2026-12-01). The phone starts a
- * shared Libby audiobook through /play. /play picked the watchlist way (the part
+ * audiobook through /play. /play picked the watchlist way (the part
  * in progress with the highest percent) and replayed a finished book's part 1 at
  * its old place near the end; /queue starts at the part heard last, and plays a
  * finished book again from the top. /play now asks the queue's own rule.
@@ -160,12 +160,12 @@ describe('PlaybackReadService — shuffle on a book', () => {
  */
 describe('PlaybackReadService — play on an ordered work', () => {
   const book = [1, 2, 3].map((n) => new PlayableItem({
-    id: `libby:loan-${n}`, localId: `loan-${n}`, source: 'libby', title: `Part ${n}`,
-    mediaType: 'audio', mediaUrl: `/api/v1/proxy/libby/${n}`, duration: 1800, resumable: true,
+    id: `shelf:book-${n}`, localId: `book-${n}`, source: 'shelf', title: `Part ${n}`,
+    mediaType: 'audio', mediaUrl: `/api/v1/proxy/shelf/${n}`, duration: 1800, resumable: true,
     metadata: { libraryKind: 'books' },
   }));
   const row = (n, playhead, lastPlayed) => new MediaProgress({
-    contentId: `libby:loan-${n}`, playhead, duration: 1800, playCount: playhead >= 1790 ? 1 : 0, lastPlayed,
+    contentId: `shelf:book-${n}`, playhead, duration: 1800, playCount: playhead >= 1790 ? 1 : 0, lastPlayed,
   });
 
   function build({ items = book, rows = [], watchlistPick = items[0], resolvePlayables = null } = {}) {
@@ -177,12 +177,12 @@ describe('PlaybackReadService — play on an ordered work', () => {
       findProgress: async (id) => byId.get(id) ?? null,
     };
     const contentCatalog = {
-      getItem: async () => ({ id: 'libby:loan', title: 'A book', itemType: 'container' }),
+      getItem: async () => ({ id: 'shelf:book', title: 'A book', itemType: 'container' }),
       resolvePlayables: async () => {
         calls.resolvePlayables += 1;
         return resolvePlayables ? resolvePlayables() : [...items];
       },
-      progressNamespace: async () => 'libby',
+      progressNamespace: async () => 'shelf',
       describeItem: () => ({}),
     };
     const contentQueryService = {
@@ -196,7 +196,7 @@ describe('PlaybackReadService — play on an ordered work', () => {
     const playResponseService = new PlayResponseService({ mediaProgressMemory, now: () => Date.parse('2026-12-01T12:00:00Z') });
     const { playbackReadService } = createPlaybackReadOperations({
       contentCatalog,
-      contentIdResolver: { resolve: () => ({ source: 'libby', localId: 'loan' }) },
+      contentIdResolver: { resolve: () => ({ source: 'shelf', localId: 'book' }) },
       contentQueryService,
       playResponseService,
       mediaProgressMemory,
@@ -215,9 +215,9 @@ describe('PlaybackReadService — play on an ordered work', () => {
       // The watchlist pick would be part 2 (in progress, highest percent).
       watchlistPick: book[1],
     });
-    const result = await service.resolve({ compoundId: 'libby:loan' });
+    const result = await service.resolve({ compoundId: 'shelf:book' });
     expect(result.kind).toBe('found');
-    expect(result.body).toMatchObject({ id: 'libby:loan-3', resume_position: 300 });
+    expect(result.body).toMatchObject({ id: 'shelf:book-3', resume_position: 300 });
     expect(calls.resolvePlayables).toBe(1);
     expect(calls.query).toBe(0);
   });
@@ -230,8 +230,8 @@ describe('PlaybackReadService — play on an ordered work', () => {
         row(3, 1800, '2026-11-03T10:00:00Z'),
       ],
     });
-    const result = await service.resolve({ compoundId: 'libby:loan' });
-    expect(result.body.id).toBe('libby:loan-1');
+    const result = await service.resolve({ compoundId: 'shelf:book' });
+    expect(result.body.id).toBe('shelf:book-1');
     expect(result.body.resume_position).toBeUndefined();
     expect(calls.resolvePlayables).toBe(1);
   });
@@ -240,8 +240,8 @@ describe('PlaybackReadService — play on an ordered work', () => {
     const { service, calls } = build({
       rows: [row(1, 1800, '2026-11-01T10:00:00Z'), row(2, 600, '2026-11-02T10:00:00Z')],
     });
-    const result = await service.resolve({ compoundId: 'libby:loan', shuffle: true });
-    expect(result.body).toMatchObject({ id: 'libby:loan-2', resume_position: 600 });
+    const result = await service.resolve({ compoundId: 'shelf:book', shuffle: true });
+    expect(result.body).toMatchObject({ id: 'shelf:book-2', resume_position: 600 });
     expect(calls.resolvePlayables).toBe(1);
   });
 
@@ -252,8 +252,8 @@ describe('PlaybackReadService — play on an ordered work', () => {
       rows: [row(1, 1800, '2026-11-01T10:00:00Z'), row(2, 1500, '2026-11-02T10:00:00Z'), row(3, 300, '2026-11-03T10:00:00Z')],
       watchlistPick: album[1],
     });
-    const result = await service.resolve({ compoundId: 'libby:loan' });
-    expect(result.body).toMatchObject({ id: 'libby:loan-2', resume_position: 1500 });
+    const result = await service.resolve({ compoundId: 'shelf:book' });
+    expect(result.body).toMatchObject({ id: 'shelf:book-2', resume_position: 1500 });
     expect(calls.query).toBe(1);
     expect(calls.resolvePlayables).toBe(1);
   });
@@ -262,15 +262,15 @@ describe('PlaybackReadService — play on an ordered work', () => {
     const { service } = build({
       rows: [row(1, 1800, '2026-11-01T10:00:00Z'), row(2, 90, '2026-11-02T10:00:00Z')],
     });
-    const result = await service.resolve({ compoundId: 'libby:loan' });
-    expect(result.body).toMatchObject({ id: 'libby:loan-2', resume_position: 90 });
+    const result = await service.resolve({ compoundId: 'shelf:book' });
+    expect(result.body).toMatchObject({ id: 'shelf:book-2', resume_position: 90 });
   });
 
   it('an adapter that fails to resolve the parts is asked once more, then fails the play with its own error', async () => {
     const { service, calls } = build({
-      resolvePlayables: async () => { throw new Error('libby down'); },
+      resolvePlayables: async () => { throw new Error('shelf down'); },
     });
-    await expect(service.resolve({ compoundId: 'libby:loan' })).rejects.toThrow('libby down');
+    await expect(service.resolve({ compoundId: 'shelf:book' })).rejects.toThrow('shelf down');
     expect(calls.resolvePlayables).toBe(2);
   });
 
@@ -279,7 +279,7 @@ describe('PlaybackReadService — play on an ordered work', () => {
     const { service, calls } = build({
       resolvePlayables: async () => { n += 1; if (n === 1) throw new Error('blip'); return [...book]; },
     });
-    const result = await service.resolve({ compoundId: 'libby:loan' });
+    const result = await service.resolve({ compoundId: 'shelf:book' });
     expect(result.kind).toBe('found');
     expect(calls.resolvePlayables).toBe(2);
   });

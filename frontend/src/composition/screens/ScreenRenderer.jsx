@@ -21,8 +21,7 @@ import { ScreenActionHandler } from './actions/ScreenActionHandler.jsx';
 import { ScreenMoveProgress } from './move/ScreenMoveProgress.jsx';
 import { getWidgetRegistry } from "../../../../__capabilities/screen-host/browser/public.mjs";
 import { useScreenSubscriptions } from "../../../../__capabilities/screen-host/browser/subscriptions.mjs";
-import { useScreenCommands } from "../../../../__capabilities/screen-host/browser/commands.mjs";
-import { ScreenSessionPublishers } from './ScreenSessionPublishers.jsx';
+import { ScreenCommandReceiver } from './ScreenCommandReceiver.jsx';
 import { ScreenScreensaver } from './ScreenScreensaver.jsx';
 import { ScreenExit } from './ScreenExit.jsx';
 import { ScreenPresencePublisher } from "../../../../__capabilities/screen-host/browser/publishers.mjs";
@@ -210,20 +209,6 @@ export function ScreenAutoplay({ routes, layout }) {
   }, [push, subscribeNavigationIntent, ownershipRetry]);
 
   if (ownershipError) return <div role="alert">Unable to check menu ownership. <button onClick={()=>{setOwnershipError(false);setOwnershipRetry(value=>value+1);}}>Retry</button><button onClick={()=>{cancelOwnership.current();window.history.back();}}>Back</button></div>;
-  return null;
-}
-
-/**
- * ScreenCommandHandler - Bridges WS command config to the ActionBus.
- *
- * Reads the websocket block from screen YAML config, subscribes to WS messages
- * that look like remote commands, and emits ActionBus events.
- *
- * This is a renderless component (returns null).
- */
-function ScreenCommandHandler({ wsConfig, screenId, controls }) {
-  const bus = useMemo(() => getActionBus(), []);
-  useScreenCommands(wsConfig, bus, screenId, controls);
   return null;
 }
 
@@ -594,11 +579,10 @@ export function ScreenRenderer({ screenId: propScreenId }) {
                   <ScreenAutoplay routes={config.routes} layout={config.layout} />
                   <ScreenActionHandler actions={config.actions} inputType={config.input?.type} deviceId={config.websocket?.guardrails?.device ?? null} />
                   <ScreenMoveProgress />
-                  <ScreenCommandHandler wsConfig={config.websocket} screenId={screenId} controls={sessionControls} />
+                  <ScreenCommandReceiver wsConfig={config.websocket} screenId={screenId} controls={sessionControls} source={sessionSource} />
                   {sessionControls && sessionSource && (
                     <ScreenSessionControlsHost controls={sessionControls} source={sessionSource} />
                   )}
-                  <ScreenSessionPublishers wsConfig={config.websocket} />
                   <ScreenSubscriptionHandler subscriptions={config.subscriptions} />
                   <ScreenScreensaver config={config.screensaver} />
                   <ScreenExit config={config.exit} />

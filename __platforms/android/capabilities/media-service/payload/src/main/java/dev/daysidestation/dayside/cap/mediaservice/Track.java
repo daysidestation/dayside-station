@@ -1,0 +1,230 @@
+package dev.daysidestation.dayside.cap.mediaservice;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** One playable item (audio or video) with an absolute stream URL on the backend. */
+final class Track {
+    final String id;
+    final String url;
+    final String title;
+    final String artist;
+    final String album;
+    final String artUrl;
+    final String listId;
+    final long durationMs;
+    /** The file behind it at home ("<partId>:<updatedAt>"), when the backend says; "" otherwise. */
+    final String fileVersion;
+    /**
+     * A book's part, a talk or a lecture (home calls it resumable): it keeps a place, and it
+     * never crossfades, however short it is. Music is not.
+     */
+    boolean longForm;
+    /** A film, an episode or a clip: it shows a picture. Never music or spoken. */
+    boolean video;
+    /** The backend's format ("audio", "video", "hls_video"), or "". */
+    String format = "";
+    /** The MIME type the player needs when the URL does not say (HLS), or null. */
+    String mime;
+    /** Home's text kind ("scripture", "talk", "poem", "hymn"): the item has words to read. "" otherwise. */
+    String textKind = "";
+    /** A songbook song played from a preferred recording (home's metadata.recording): its label ("Conference"), else "". */
+    String recording = "";
+    /**
+     * A spoken item with a picture (a conference talk): never {@link #video}, so it is kept,
+     * goes to a car and takes the spoken rules; its stream is an mp4.
+     */
+    boolean picture;
+    /**
+     * When home last heard this track's resume position (its {@code lastPlayedAt}), epoch ms; 0 when it has no
+     * resume position or home did not say. The shell steps back on a start from home's place by the time away
+     * (readalong spec 5.9).
+     */
+    long lastPlayedAtMs;
+    /**
+     * An episode's place in its series ({@link Series}: {title?, season?, episode}), or null for anything
+     * else. The shell's series line is made of it (spec S6).
+     */
+    JSONObject series;
+    /** An episode's show and season ({@link Series#context}: showId, seasonId and their titles), or null. */
+    JSONObject context;
+    /** Home's words, relations and picture shape ({@link MediaBlock}), or null when home sent none. Never changed once set: copies share it. */
+    JSONObject media;
+    /** The quality ids home announced for it, in its order ("auto", "720", …, "audio"); empty when it said none. */
+    java.util.List<String> qualityOptions = java.util.Collections.emptyList();
+    /**
+     * The neutral stream request for this video at quality {@code auto} (StreamUrls.forQuality), when it announced
+     * rungs; the shell swaps its {@code quality} for the one that applies. "" otherwise. Set per play, not copied.
+     */
+    String qualityRequest = "";
+    /** The audio-only stream's format when home offers one ("hls", "mp3"), "" otherwise. */
+    String audioFormat = "";
+
+    Track(String id, String url, String title, String artist, String album, String artUrl, String listId, long durationMs) {
+        this(id, url, title, artist, album, artUrl, listId, durationMs, "");
+    }
+
+    Track(String id, String url, String title, String artist, String album, String artUrl, String listId, long durationMs,
+          String fileVersion) {
+        this.id = id;
+        this.url = url;
+        this.title = title;
+        this.artist = artist;
+        this.album = album;
+        this.artUrl = artUrl;
+        this.listId = listId;
+        this.durationMs = durationMs;
+        this.fileVersion = fileVersion == null ? "" : fileVersion;
+    }
+
+    /** A copy of this track, everything kept (to change a copy's fields, never a shared track's). */
+    Track copy() { return withId(id); }
+
+    /** This track under another content id (a share's own job id over the video's answer), everything else kept. */
+    Track withId(String newId) {
+        Track t = new Track(newId, url, title, artist, album, artUrl, listId, durationMs, fileVersion).longForm(longForm).text(textKind);
+        if (video) t.video(format);
+        if (picture) t.picture();
+        t.mime = mime;
+        t.lastPlayedAtMs = lastPlayedAtMs;
+        t.series = series;
+        t.recording = recording;
+        t.context = context;
+        t.media = media;
+        t.qualityOptions = qualityOptions;
+        t.audioFormat = audioFormat;
+        return t;
+    }
+
+    /**
+     * A talk's sound alone (spec 7.5, 7.6): its picture's address with {@code stream=audio} (home's
+     * {@code .m4a}, the same timeline), not a picture any more, MIME {@code audio/mp4}. A track
+     * with no picture is returned as it is. The shell's {@code TalkStage.renditionUrl} is the same rule.
+     */
+    Track withRendition() {
+        if (!picture) return this;
+        Track t = new Track(id, renditionUrl(url), title, artist, album, artUrl, listId, durationMs, fileVersion)
+                .longForm(longForm).text(textKind);
+        t.mime = "audio/mp4";
+        t.lastPlayedAtMs = lastPlayedAtMs;
+        t.series = series;
+        t.recording = recording;
+        t.context = context;
+        t.media = media;
+        t.qualityOptions = qualityOptions;
+        t.audioFormat = audioFormat;
+        return t;
+    }
+
+    static String renditionUrl(String url) {
+        if (url == null) return "";
+        int hash = url.indexOf('#');
+        String base = hash < 0 ? url : url.substring(0, hash), frag = hash < 0 ? "" : url.substring(hash);
+        int q = base.indexOf('?');
+        if (q >= 0) {
+            for (String pair : base.substring(q + 1).split("&")) if ("stream=audio".equals(pair)) return url;
+            return base + "&stream=audio" + frag;
+        }
+        return base + "?stream=audio" + frag;
+    }
+
+    Track longForm(boolean longForm) {
+        this.longForm = longForm;
+        return this;
+    }
+
+    /** The four text kinds home names; anything else is not a text item. */
+    static boolean isTextKind(String kind) {
+        return "scripture".equals(kind) || "talk".equals(kind) || "poem".equals(kind) || "hymn".equals(kind);
+    }
+
+    /**
+     * Home's text kind, when it is one of the four ("" otherwise). Scripture, a talk and a poem
+     * are spoken: they keep their place and their order however short (a 63 s poem). A hymn is music.
+     */
+    Track text(String kind) {
+        this.textKind = isTextKind(kind) ? kind : "";
+        if ("scripture".equals(textKind) || "talk".equals(textKind) || "poem".equals(textKind)) this.longForm = true;
+        return this;
+    }
+
+    /** A spoken item with a picture: an mp4, long-form, and not a video. */
+    Track picture() {
+        this.picture = true;
+        this.video = false;
+        this.mime = "video/mp4";
+        this.longForm = true;
+        return this;
+    }
+
+    /** What the backend calls this item's format: "video" (progressive) or "hls_video". */
+    Track video(String format) {
+        this.video = true;
+        this.format = format == null ? "" : format;
+        this.mime = mimeOf(this.format, url);
+        return this;
+    }
+
+    /** The MIME type to hand the player for a backend format; null lets it infer from the URL. */
+    static String mimeOf(String format) {
+        return "hls_video".equals(format) ? "application/x-mpegURL" : null;
+    }
+
+    /**
+     * As {@link #mimeOf(String)}, and a stream whose URL path ends in {@code .m3u8} is HLS even
+     * when the backend calls it plain "video" (a streaming share): the player cannot always
+     * infer it from a URL with a token on it.
+     */
+    static String mimeOf(String format, String url) {
+        String known = mimeOf(format);
+        if (known != null || url == null) return known;
+        if (isPlaylist(path(url))) return "application/x-mpegURL";
+        // A proxied stream (/api/v1/proxy/stream?src=<address>) names the real address in its src parameter.
+        int q = url.indexOf('?');
+        if (q >= 0) {
+            for (String pair : url.substring(q + 1).split("&")) {
+                if (!pair.startsWith("src=")) continue;
+                try {
+                    String src = java.net.URLDecoder.decode(pair.substring(4), "UTF-8");
+                    if (isPlaylist(path(src))) return "application/x-mpegURL";
+                } catch (java.io.UnsupportedEncodingException | IllegalArgumentException undecodable) { /* not a playlist */ }
+            }
+        }
+        return null;
+    }
+
+    private static String path(String url) {
+        int cut = url.length();
+        for (char stop : new char[] { '?', '#' }) { int i = url.indexOf(stop); if (i >= 0 && i < cut) cut = i; }
+        return url.substring(0, cut);
+    }
+
+    private static boolean isPlaylist(String path) { return path.toLowerCase(java.util.Locale.ROOT).endsWith(".m3u8"); }
+
+    JSONObject toJson() throws JSONException {
+        JSONObject o = new JSONObject().put("id", id).put("url", url).put("title", title).put("durationMs", durationMs);
+        if (!artist.isEmpty()) o.put("artist", artist);
+        if (!album.isEmpty()) o.put("album", album);
+        if (artUrl != null) o.put("artUrl", artUrl);
+        if (!listId.isEmpty()) o.put("listId", listId);
+        if (!fileVersion.isEmpty()) o.put("fileVersion", fileVersion);
+        if (longForm) o.put("longForm", true);
+        if (video) o.put("video", true);
+        if (!textKind.isEmpty()) o.put("textKind", textKind);
+        if (!recording.isEmpty()) o.put("recording", recording);
+        if (picture) o.put("picture", true);
+        if (!format.isEmpty()) o.put("format", format);
+        if (mime != null) o.put("mime", mime);
+        if (lastPlayedAtMs > 0) o.put("lastPlayedAtMs", lastPlayedAtMs);
+        if (series != null) o.put("series", series);
+        if (context != null) o.put("context", context);
+        if (media != null) o.put("media", media);
+        // A neutral stream request: the shell names a stream session on it and releases it on leave (spec S4).
+        if (StreamUrls.isStreamRequest(url)) o.put("streamRequest", true);
+        if (!qualityRequest.isEmpty()) {
+            o.put("qualityRequest", qualityRequest);
+            o.put("qualityOptions", new org.json.JSONArray(qualityOptions));
+        }
+        return o;
+    }
+}

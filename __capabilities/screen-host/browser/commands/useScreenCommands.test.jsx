@@ -286,10 +286,15 @@ describe('useScreenCommands (structured envelope)', () => {
         writable: true,
         configurable: true,
       });
-      mountOk();
-      act(() => capturedCallback(env('system', { action: 'reload' })));
-      expect(reloadMock).toHaveBeenCalled();
-      expect(actionBus.emit).not.toHaveBeenCalled();
+      vi.useFakeTimers();
+      try {
+        mountOk();
+        act(() => capturedCallback(env('system', { action: 'reload' })));
+        // Answered first; the page goes a beat later (useScreenCommands.system.test.jsx pins the answer).
+        act(() => { vi.advanceTimersByTime(500); });
+        expect(reloadMock).toHaveBeenCalled();
+        expect(actionBus.emit).not.toHaveBeenCalled();
+      } finally { vi.useRealTimers(); }
     });
 
     it('handles system wake (no-op if action not in actionMap — no throw)', () => {
@@ -415,15 +420,16 @@ describe('useScreenCommands (structured envelope)', () => {
       expect(capturedFilter(env('transport', { action: 'play' }))).toBe(false);
     });
 
-    it('filter accepts valid command envelopes when enabled', () => {
-      mountOk();
-      expect(capturedFilter(env('transport', { action: 'play' }))).toBe(true);
+    it('subscribes to exact topics (screen:<id>, homeline:<id>, and the configured ones), never a predicate', () => {
+      mountOk({ commandTopics: ['screen-topic-x'] });
+      expect([...capturedFilter].sort()).toEqual(['homeline:tv-1', 'screen-topic-x', 'screen:tv-1']);
     });
 
-    it('filter rejects flat-shape messages when enabled', () => {
+    it('ignores flat-shape messages when enabled', () => {
       mountOk();
-      expect(capturedFilter({ playback: 'play' })).toBe(false);
-      expect(capturedFilter({ menu: 'scripture' })).toBe(false);
+      act(() => capturedCallback({ playback: 'play' }));
+      act(() => capturedCallback({ menu: 'scripture' }));
+      expect(actionBus.emit).not.toHaveBeenCalled();
     });
   });
 

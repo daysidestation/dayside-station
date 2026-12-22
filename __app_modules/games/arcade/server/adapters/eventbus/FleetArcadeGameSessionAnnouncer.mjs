@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { IArcadeGameSessionAnnouncer } from "../../application/ports/IArcadeGameSessionAnnouncer.mjs";
 import { createEmptyQueueSnapshot } from '#shared/contracts/media/shapes.mjs';
 import { buildDeviceStateBroadcast } from '#shared/contracts/media/envelopes.mjs';
@@ -23,9 +24,13 @@ import { buildDeviceStateBroadcast } from '#shared/contracts/media/envelopes.mjs
 export class FleetArcadeGameSessionAnnouncer extends IArcadeGameSessionAnnouncer {
   #bus; #logger;
 
-  constructor({ eventBus, logger = console }) {
+  #publishGame;
+  #runs = new Map();
+
+  constructor({ eventBus, publishGame, logger = console }) {
     super();
     if (!eventBus?.broadcast) throw new Error('FleetArcadeGameSessionAnnouncer requires an eventBus with broadcast()');
+    this.#publishGame = publishGame;
     this.#bus = eventBus;
     this.#logger = logger;
   }
@@ -37,7 +42,76 @@ export class FleetArcadeGameSessionAnnouncer extends IArcadeGameSessionAnnouncer
     this.#publish(session, state);
   }
 
-  async ended(session) { this.#publish(session, 'idle'); }
+  async ended(session) {
+    this.#publish(session, 'idle');
+    if (this.#runs.get(session.deviceId)?.sessionId === session.id) this.#clear(session.deviceId);
+  }
+
+  #clear(deviceId) {
+    this.#runs.get(deviceId)?.publisher.dispose();
+    this.#runs.delete(deviceId);
+  }
+
+  dispose() {
+    this.#publishGame = null;
+    for (const deviceId of this.#runs.keys()) this.#clear(deviceId);
+  }
+
+  observed({deviceId, surface, userId, observation}, {session}) {
+    if (!this.#publishGame) return;
+    const browser = surface === 'browser-emulator';
+    const {state, loaded, loadId, cpuDelta, observedAt} = observation;
+    const prior = this.#runs.get(deviceId);
+    if (loaded === false) {
+      if (!prior?.sessionId && prior?.loadId === loadId) this.#clear(deviceId);
+      return;
+    }
+    if (session && (session.surface !== surface || Date.parse(session.lastObservedAt) !== Date.parse(observedAt)
+      || session.isEnded())) return;
+    if (!session && !(browser && loaded && loadId && state === 'paused')) return;
+    // The meter tolerates a degraded kiosk-only reading. Activity confirmation
+    // additionally needs the real foreground + CPU evidence for this run.
+    const evidence = browser || Number.isFinite(cpuDelta);
+    if (!browser && prior?.sessionId !== session.id && !(evidence && state === 'playing')) return;
+    const at = Date.parse(observedAt);
+    if (prior && (prior.observedAt > at || (prior.observedAt === at && prior.sessionId === session?.id))) return;
+    const content = session?.content ?? observation.content;
+    if (!content?.contentId) {
+      if (prior && prior.sessionId !== session?.id) this.#clear(deviceId);
+      return;
+    }
+    // A raw browser load key can include the signed-in player's name.
+    const id = browser && loadId
+      ? (prior?.loadId === loadId ? prior.id : 'emulator:' + randomUUID())
+      : session.id;
+    const run = prior ?? {publisher:this.#publishGame(deviceId)};
+    run.observedAt = at;
+    run.id = id;
+    run.sessionId = session?.id;
+    run.loadId = loadId;
+    this.#runs.set(deviceId, run);
+    const emulation = {
+      runtime: browser ? 'EmulatorJS' : 'RetroArch',
+      ...(content.console && {systemId:content.console}),
+      ...(content.consoleLabel && {systemLabel:content.consoleLabel}),
+    };
+    const title = content.title || content.contentId;
+    // A grant holder is not evidence of a player. Only a browser identity
+    // observation or an explicit participant counts.
+    const players = new Set((session?.participants ?? []).filter(id => typeof id === 'string' && id.trim()));
+    if (browser && typeof userId === 'string' && userId.trim()) players.add(userId);
+    const people = [...players].map(id => ({id,role:'player'}));
+    run.publisher.replace([{
+      id, schema:'game.session', version:1, label:title, focused:true, primary:false,
+      payload:{gameId:content.contentId, title, phase:evidence ? state : 'unknown',
+        playSeconds:(session?.playedMs ?? 0) / 1000, ...emulation},
+      ...(people.length && {audience:{activity:'game',people}}),
+      contexts:[
+        {schema:'emulation',version:1,payload:emulation},
+        {schema:'observation',version:1,payload:{method:browser ? 'direct' : 'inferred'}},
+      ],
+    }]);
+  }
 
   #publish(session, state) {
     const contentId = session.content?.contentId ?? null;

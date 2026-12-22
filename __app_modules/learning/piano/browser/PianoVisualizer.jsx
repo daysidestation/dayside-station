@@ -15,6 +15,7 @@ import { useNoteLauncher } from './game-platform/launcher/useNoteLauncher.js';
 import { comboNotesForKeyboard } from './game-platform/launcher/comboForKeyboard.js';
 import { useNotesHeldAtMount } from './game-platform/input/heldAtMount.js';
 import { useLauncherUser } from './game-platform/launcher/useLauncherUser.js';
+import { PianoActivity } from './PianoActivity.jsx';
 import PlayerConfirm from './game-platform/launcher/PlayerConfirm.jsx';
 import { bindNoteSlots, useNoteSelection, SELECTION_NOTES } from './game-platform/input/useNoteSelection.js';
 import NoteLauncher from './game-platform/launcher/NoteLauncher.jsx';
@@ -413,6 +414,8 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   // the mechanism that hid the ambient view while doing nothing at all. What a
   // replace game hides is decided in the JSX below.
   return (
+    <PianoActivity mode={activeIsPractice ? 'sheetmusic' : isFullscreenGame ? 'games' : 'visualizer'}
+      profile={{ id: currentUser, name: currentUserName }}>
     <div className="piano-visualizer">
       {warningVisible && (
         <div className="spam-warning-overlay">
@@ -665,6 +668,7 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
         </div>
       )}
     </div>
+    </PianoActivity>
   );
 }
 

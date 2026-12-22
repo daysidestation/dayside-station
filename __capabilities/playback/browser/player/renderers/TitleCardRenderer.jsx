@@ -18,6 +18,7 @@ const TEMPLATES = {
 
 export function TitleCardRenderer({ media, advance, resilienceBridge }) {
   const timerRef = useRef(null);
+  const startedAt = useRef(null);
   const containerRef = useRef(null);
   const bgRef = useRef(null);
 
@@ -29,6 +30,19 @@ export function TitleCardRenderer({ media, advance, resilienceBridge }) {
 
   const TemplateComponent = TEMPLATES[card.template] || TEMPLATES.centered;
   const themeClass = `titlecard--theme-${card.theme || 'default'}`;
+
+  useEffect(() => {
+    const register = resilienceBridge?.onRegisterMediaAccess;
+    if (!register) return;
+    register({
+      getSlideClock: () => ({
+        contentId: media?.contentId ?? media?.id,
+        position: Math.min(duration, Date.now() - startedAt.current) / 1000,
+        state: 'playing',
+      }),
+    });
+    return () => register({});
+  }, [resilienceBridge, media?.contentId, media?.id, duration]);
 
   // ResilienceBridge mock — title cards aren't real media elements
   useEffect(() => {
@@ -84,6 +98,7 @@ export function TitleCardRenderer({ media, advance, resilienceBridge }) {
       duration: duration / 1000,
     });
 
+    startedAt.current = Date.now();
     timerRef.current = setTimeout(() => {
       logger().debug('titlecard-advance', { id: media?.id });
       advance?.();

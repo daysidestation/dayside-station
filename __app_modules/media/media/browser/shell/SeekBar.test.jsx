@@ -588,6 +588,25 @@ describe('queued clip timeline', () => {
     }
   });
 
+  it.each([
+    {segment:{start:2665,end:2915}},
+    {contentTimeline:{clipStartSeconds:2665,clipEndSeconds:2915}},
+  ])('presents %j and sends recording seconds for restart and 0:30', metadata => {
+    state.snapshot.queue.items = [];
+    Object.assign(state.snapshot.currentItem,metadata);
+    state.position.seconds = 2767;
+    render(<SeekBar target={{deviceId:'tv'}} />);
+    const bar = screen.getByRole('slider');
+    expect(bar).toHaveAttribute('aria-valuetext','1:42 of 4:10');
+    expect(screen.getByTestId('np-seek-remaining')).toHaveTextContent('-2:28');
+    fireEvent.keyDown(bar,{key:'Home'});
+    expect(transport.seekAbs).toHaveBeenLastCalledWith(2665);
+    measureTrack(bar,{width:250});
+    firePointer(bar,'pointerdown',30);
+    firePointer(bar,'pointerup',30);
+    expect(transport.seekAbs).toHaveBeenLastCalledWith(2695);
+  });
+
   it('drops a drag if a different window replaces the same recording', () => {
     const { rerender } = render(<SeekBar target="local" />);
     const bar = screen.getByRole('slider');

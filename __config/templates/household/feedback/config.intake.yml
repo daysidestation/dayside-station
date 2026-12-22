@@ -1,0 +1,14 @@
+app: feedback
+title: Feedback
+reload: boot
+opt_in: FEEDBACK_ENABLED
+asks:
+  - id: FEEDBACK_ENABLED
+    kind: yes-no
+    prompt: Do you want to configure feedback review?
+    default: false
+  - id: FEEDBACK_REVIEW_ENABLED
+    kind: yes-no
+    prompt: Use automated review for spoken feedback?
+    when: FEEDBACK_ENABLED
+    default: false

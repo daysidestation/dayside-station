@@ -329,3 +329,29 @@ $wr-label: 1.4rem;
 @media (prefers-reduced-motion: reduce) {
   .workout-runner__tap:active { transform: none; }
 }
+
+.workout-runner__work--ride {
+  .rest-timer__eyebrow,
+  .rest-timer__unit {
+    font-size: 1.1rem;
+    letter-spacing: 0.08em;
+  }
+
+  .rest-timer__count {
+    font-size: clamp(2.6rem, 11vw, 7rem);
+  }
+}
+
+.workout-runner__instruction {
+  margin: 0;
+  max-width: 28ch;
+  font-size: clamp(1.15rem, 2.4vw, 1.9rem);
+  line-height: 1.4;
+}
+
+.workout-runner__credits {
+  text-align: center;
+  font-size: 0.85rem;
+
+  a { color: inherit; }
+}

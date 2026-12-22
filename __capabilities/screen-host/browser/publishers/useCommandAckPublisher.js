@@ -1,8 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { wsService } from '../../../../frontend/src/services/WebSocketService.js';
-import { buildCommandAck } from '@shared-contracts/media/envelopes.mjs';
-import { COMMAND_HANDLER_PRESENCE_TOPIC } from '@shared-contracts/media/topics.mjs';
 import { SCREEN_COMMAND_CAPABILITIES } from '../commands/screenCapabilities.js';
+import { createAckSender, announcePresence } from '../commands/DeviceCommandReceiver.jsx';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 
 let _logger;
@@ -12,62 +10,39 @@ function logger() {
 }
 
 /**
- * Events emitted by `useScreenCommands` that carry a `commandId` correlator.
- * We listen for these on the ActionBus and ack them as "received by handler".
+ * What this publisher still answers on ARRIVAL. Remote-control protocol step 7 removed the rest: a command is
+ * answered by what its handler did, so only `display:applied` (the widget's own mount) remains.
+ * Answered by OUTCOME: transport, seek, go-live and skip (`media:playback-applied`, from the owner's own result),
+ * every queue op including play-now / play-next (`media:queue-op-applied` or `command-handler-error`: the Player holds
+ * the item, or the typed reason it does not), config, session controls, moves, and a remote input press
+ * (`remote:input-delivered`, refused when it reached nothing). `system` commands are answered by the receiver itself.
  */
-// `media:adopt-snapshot` is deliberately absent: a move is acked by its outcome
-// (media:session-control-applied / command-handler-error from ScreenActionHandler),
-// so a failed adopt reaches the mover at once instead of after the 45 s window.
 const ACKED_COMMAND_EVENTS = Object.freeze([
-  'media:playback',
-  'media:seek-abs',
-  'media:go-live',
-  'media:seek-rel',
-  'media:queue-op',
-  'media:config-set',
-  'escape',
-  'display:sleep',
-  'display:wake',
-  // An `input` press (a phone's D-pad), emitted once it reached the bus or a keydown.
-  'remote:input-delivered',
+  'display:applied',
 ]);
 
-// Queue ops acked the moment they reach the bus (the owner swap/on-deck push
-// has no outcome event yet). Everything else waits for media:queue-op-applied
-// or command-handler-error.
-const RECEIPT_ACKED_QUEUE_OPS = new Set(['play-now', 'play-next']);
 // Queue ops whose success arrives as media:queue-op-applied.
-const OUTCOME_ACKED_QUEUE_OPS = new Set(['add', 'item-action', 'undo', 'reorder', 'clear', 'remove']);
+const OUTCOME_ACKED_QUEUE_OPS = new Set(['play-now', 'play-next', 'add', 'item-action', 'undo', 'reorder', 'clear', 'remove']);
 
 const ERROR_EVENT = 'command-handler-error';
 
-const DEDUPE_TTL_MS = 60_000;
-const PRESENCE_INTERVAL_MS = 10_000;
 
 /**
  * useCommandAckPublisher - emits CommandAck (§6.3) for every dispatched
  * command envelope reaching the ActionBus.
  *
- * v1 contract: an ack is sent the moment a command-dispatch event with a
- * `commandId` is emitted on the ActionBus (i.e. "the command reached a
- * handler"). Downstream handlers do not yet report their own success/failure;
- * Retry instead waits for media:playback-applied (owner admission), and
- * handlers that explicitly fail can emit `command-handler-error` with
- * `{ commandId, error, code? }` to produce an `ok: false` ack.
+ * Contract (step 7): the handler's RESULT is the ack. A command is answered when the handler that ran it says what it
+ * did (`media:playback-applied`, `media:queue-op-applied`, `media:session-control-applied`, `display:applied`) or
+ * refuses it (`command-handler-error` with `{ commandId, error, code? }` produces an `ok: false` ack). The few receipt
+ * acks left are listed at ACKED_COMMAND_EVENTS, each with its reason.
  *
  * Each commandId is acked at most once within a 60s rolling window to keep
  * the channel quiet if the same event is re-emitted on the bus.
- *
- * Future work (out of scope): handlers emit explicit acks after actually
- * applying state changes, replacing this dispatch-time optimism.
  *
  * @param {object} opts
  * @param {string} opts.deviceId   - Required; hook is a no-op when falsy.
  * @param {object} opts.actionBus  - ActionBus with `.subscribe(action, handler)`.
  */
-// Config settings acked by their outcome rather than on receipt (see successHandler).
-const OUTCOME_ACKED_SETTINGS = new Set(['shuffle', 'repeat', 'volume', 'mix', 'fit', 'fullscreen', 'shader']);
-
 export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = null, capabilities = SCREEN_COMMAND_CAPABILITIES } = {}) {
   const deviceIdRef = useRef(deviceId);
   deviceIdRef.current = deviceId;
@@ -79,64 +54,40 @@ export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = 
     const bus = busRef.current;
     if (!bus || typeof bus.subscribe !== 'function') return undefined;
 
-    // commandId -> timestamp of last ack. Used for the 60s dedupe window.
-    const recent = new Map();
-
-    const isStillRecent = (ts) => (Date.now() - ts) < DEDUPE_TTL_MS;
-
-    const pruneExpired = () => {
-      for (const [cid, ts] of recent) {
-        if (!isStillRecent(ts)) recent.delete(cid);
-      }
-    };
-
+    // The receiver's own ack sender: one answer per commandId in a 60 s window, the frame built by the contract.
+    const sender = createAckSender({ deviceId: deviceIdRef.current });
     const publishAck = ({ commandId, ok, error, code, handoff, appliedAs, requestedOp }) => {
-      if (typeof commandId !== 'string' || commandId.length === 0) {
-        logger().debug('ack-skipped-no-commandId', { ok });
-        return;
-      }
-      pruneExpired();
-      if (recent.has(commandId)) {
-        logger().debug('ack-deduped', { commandId });
-        return;
-      }
-      recent.set(commandId, Date.now());
-
-      try {
-        const ack = buildCommandAck({
-          deviceId: deviceIdRef.current,
-          commandId,
-          ok,
-          error,
-          code,
-          handoff,
-          appliedAs,
-          requestedOp,
-          appliedAt: new Date().toISOString(),
-        });
-        wsService.send(ack);
-        logger().debug('ack-sent', { commandId, ok, ...(appliedAs ? { appliedAs } : {}) });
-      } catch (err) {
-        logger().warn('ack-build-failed', { commandId, error: String(err?.message ?? err) });
-      }
+      sender.ack(commandId, { ok, error, code, handoff, appliedAs, requestedOp });
     };
 
     const successHandler = (payload) => {
       const commandId = payload?.commandId;
       if (!commandId) return;
-      // Retry is acknowledged only after the guarded owner admission result.
-      if (payload?.command?.toLowerCase() === 'retry') return;
-      // Add requires a durable queue-owner mutation. Its receipt event is not
-      // success; ScreenActionHandler emits media:queue-op-applied only after the
-      // owning Player exposes the appended item in its post-mutation snapshot.
-      // Only play-now / play-next are still acked on receipt; every other queue op
-      // (add, item actions, reorder, clear, remove, and any op the screen cannot
-      // apply) is acked by its outcome, so a dropped op is never reported applied.
-      if (payload?.op !== undefined && !RECEIPT_ACKED_QUEUE_OPS.has(payload.op)) return;
-      // Shuffle/repeat/volume/mix/fit/fullscreen/shader are acked by their outcome (ScreenActionHandler.handleMediaConfigSet),
-      // so a bad value, a missing owner or a setting the screen does not have reaches the Remote.
-      if (payload?.setting && OUTCOME_ACKED_SETTINGS.has(payload.setting)) return;
       publishAck({ commandId, ok: true });
+    };
+
+    // A remote input press, answered by where it went: delivered to a subscriber or as a key is delivered; a press
+    // that reached no handler at all (nothing subscribed, no key to press) is refused, never acked.
+    const inputDeliveredHandler = (payload) => {
+      const commandId = payload?.commandId;
+      if (!commandId) return;
+      if (payload?.went === 'none') {
+        publishAck({ commandId, ok: false, code: 'INPUT_NOT_HANDLED', error: 'Nothing on the screen took the press' });
+        return;
+      }
+      publishAck({ commandId, ok: true });
+    };
+
+    // Transport, seek, go-live, skip and retry: the playback owner's result (or the screen's refusal), from
+    // ScreenActionHandler.
+    const playbackAppliedHandler = (payload) => {
+      const commandId = payload?.commandId;
+      if (!commandId) return;
+      publishAck({
+        commandId, ok: payload.ok === true,
+        ...(payload.error != null ? { error: String(payload.error) } : {}),
+        ...(payload.code != null ? { code: payload.code } : {}),
+      });
     };
 
     const queueOpAppliedHandler = (payload) => {
@@ -200,46 +151,27 @@ export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = 
     for (const evt of ACKED_COMMAND_EVENTS) {
       unsubs.push(bus.subscribe(evt, successHandler));
     }
-    unsubs.push(bus.subscribe('display:applied', successHandler));
-    unsubs.push(bus.subscribe('media:playback-applied', payload => {
-      if (payload?.command === 'retry') publishAck({ ...payload, ok: payload.ok === true });
-    }));
+    unsubs.push(bus.subscribe('media:playback-applied', playbackAppliedHandler));
+    unsubs.push(bus.subscribe('remote:input-delivered', inputDeliveredHandler));
     unsubs.push(bus.subscribe('media:queue-op-applied', queueOpAppliedHandler));
     unsubs.push(bus.subscribe('media:session-control-applied', sessionControlAppliedHandler));
     unsubs.push(bus.subscribe('media:handoff', handoffUnsupportedHandler));
     unsubs.push(bus.subscribe(ERROR_EVENT, errorHandler));
 
-    const presenceTopic = COMMAND_HANDLER_PRESENCE_TOPIC(deviceId);
-    const sendPresence = (online) => {
-      try {
-        wsService.send({
-          topic: presenceTopic,
-          deviceId,
-          online,
-          ts: new Date().toISOString(),
-          // What this handler takes (the server refuses the rest at once, a phone draws only these). Said while
-          // online; the offline frame names nothing.
-          ...(online && capabilities ? { capabilities } : {}),
-        });
-      } catch (err) {
-        logger().warn('presence-send-failed', { error: String(err?.message ?? err) });
-      }
-    };
-
-    sendPresence(true);
-    const presenceTimer = setInterval(() => sendPresence(true), PRESENCE_INTERVAL_MS);
+    // Says a handler is here, with what it takes (the server refuses the rest at once, a phone draws only these);
+    // the offline frame names nothing.
+    const stopPresence = announcePresence({ deviceId, getCapabilities: () => capabilities ?? null });
 
     logger().info('mounted', { deviceId });
 
     return () => {
-      clearInterval(presenceTimer);
-      sendPresence(false);
+      stopPresence();
       for (const u of unsubs) {
         try { u?.(); } catch (err) {
           logger().warn('unsubscribe-failed', { error: String(err?.message ?? err) });
         }
       }
-      recent.clear();
+      sender.clear();
       logger().info('unmounted', { deviceId });
     };
   }, [deviceId, handoffExecutor, capabilities]);

@@ -51,10 +51,15 @@ describe('useFitnessCastReceiver on the wire', () => {
     vi.restoreAllMocks();
   });
 
-  it('runs a transport command published on screen:<id> and acks it', () => {
+  // Step 7: a transport command is answered by what the Player's owner returns, a microtask after it ran.
+  const settled = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+  it('runs a transport command published on screen:<id> and acks it once the owner has answered', async () => {
     const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
     wsService._dispatch(onWire(SCREEN_COMMAND_TOPIC(DEVICE), { command: 'transport', commandId: 'c-seek', params: { action: 'seekAbs', value: 600 } }));
     expect(ops).toEqual([expect.objectContaining({ op: 'seek-abs', value: 600, commandId: 'c-seek' })]);
+    expect(acks(send)).toEqual([]);
+    await settled();
     expect(acks(send)).toEqual([expect.objectContaining({ deviceId: DEVICE, commandId: 'c-seek', ok: true })]);
     unmount();
   });
@@ -274,13 +279,14 @@ describe('useFitnessCastReceiver on the wire', () => {
       unmount();
     });
 
-    it("the phone's Play on a video the workout has locked is refused and never reaches the player", () => {
+    it("the phone's Play on a video the workout has locked is refused and never reaches the player", async () => {
       player.playIsGoverned = vi.fn(() => true);
       const transport = (commandId, action) => onWire(SCREEN_COMMAND_TOPIC(DEVICE), { command: 'transport', commandId, params: { action } });
       const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
       wsService._dispatch(transport('t-play', 'play'));
       wsService._dispatch(transport('t-pause', 'pause'));
       expect(ops).toEqual([expect.objectContaining({ op: 'pause', commandId: 't-pause' })]);
+      await settled();
       expect(acks(send).map((a) => [a.commandId, a.ok, a.code])).toEqual([
         ['t-play', false, 'GOVERNED'],
         ['t-pause', true, undefined],
@@ -335,11 +341,12 @@ describe('useFitnessCastReceiver on the wire', () => {
       });
     });
 
-    it("the phone's Play on an unlocked video still plays", () => {
+    it("the phone's Play on an unlocked video still plays", async () => {
       player.playIsGoverned = vi.fn(() => false);
       const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
       wsService._dispatch(onWire(SCREEN_COMMAND_TOPIC(DEVICE), { command: 'transport', commandId: 't-play', params: { action: 'play' } }));
       expect(ops).toEqual([expect.objectContaining({ op: 'play', commandId: 't-play' })]);
+      await settled();
       expect(acks(send)).toEqual([expect.objectContaining({ commandId: 't-play', ok: true })]);
       unmount();
     });

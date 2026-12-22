@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { BLE_TYPES } from '../../portable/contracts/bleTypes.mjs';
 import { createBleDeviceWatch, BLE_WATCHED_TYPES } from './BleDeviceWatch.mjs';
 
 const T = Date.parse('2026-12-18T06:05:00Z');
@@ -120,11 +120,8 @@ describe('BleDeviceWatch', () => {
     expect(w.check(T + 80_000)).toEqual([]);
   });
 
-  it('the watched types match the bridge decoder list', () => {
-    const src = readFileSync(new URL('../../satellites/fitness-controller/src/ble.mjs', import.meta.url), 'utf8');
-    const block = src.match(/const DECODER_MAP = \{([^}]*)\}/)[1];
-    const keys = [...block.matchAll(/'([^']+)'\s*:/g)].map((m) => m[1]);
-    expect([...BLE_WATCHED_TYPES].sort()).toEqual(keys.sort());
+  it('watches the types supported by the bridge contract', () => {
+    expect([...BLE_WATCHED_TYPES].sort()).toEqual([...BLE_TYPES].sort());
   });
 
   describe('a monitor that keeps restarting', () => {

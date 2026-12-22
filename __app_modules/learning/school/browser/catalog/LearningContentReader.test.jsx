@@ -23,6 +23,25 @@ it('renders authored note blocks and exposes the lesson continuation', () => {
   expect(onExit).toHaveBeenCalledOnce();
 });
 
+it('shows installed note credits inside the lesson reader', () => {
+  render(<LearningContentReader module={{
+    type: 'lecture_notes',
+    document: {
+      title: 'Count to five', blocks: [{ blockId: 'count', type: 'prose', text: 'Count each counter once.' }],
+      starterCredits: [{
+        assetId: 'count-five-notes', editionId: 'count-five-notes-v1',
+        attribution: 'Synthetic Learning Workshop', license: 'CC-BY-4.0', changes: 'Adapted examples',
+      }],
+    },
+  }} />);
+  fireEvent.click(screen.getByText('Credits'));
+  const credits = within(screen.getByRole('region', { name: 'Lesson credits' }));
+  expect(credits.getByText('Synthetic Learning Workshop')).toBeVisible();
+  expect(credits.getByText('CC-BY-4.0')).toBeVisible();
+  expect(credits.getByText('Edition count-five-notes-v1')).toBeVisible();
+  expect(credits.getByText('Adapted examples')).toBeVisible();
+});
+
 it('keeps each example and its ordered steps together', () => {
   render(<LearningContentReader module={{
     type: 'examples',

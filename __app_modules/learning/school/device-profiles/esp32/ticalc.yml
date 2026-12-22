@@ -1,0 +1,11 @@
+schema: 1
+id: ticalc
+module: ticalc
+constraints:
+  target: ticalc-relay
+  pins:
+    - 32
+    - 25
+    - 33
+    - 26
+    - 27

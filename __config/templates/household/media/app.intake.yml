@@ -1,0 +1,14 @@
+app: media-app
+title: Media search
+opt_in: MEDIA_APP_ENABLED
+reload: live
+asks:
+  - id: MEDIA_APP_ENABLED
+    kind: yes-no
+    prompt: Add a search scope for audio?
+    default: false
+  - id: MEDIA_APP_SEARCH_LABEL
+    kind: text
+    when: MEDIA_APP_ENABLED
+    prompt: What should the search scope be called?
+    default: Music

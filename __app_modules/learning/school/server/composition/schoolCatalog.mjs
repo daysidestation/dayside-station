@@ -13,7 +13,7 @@ import { BuildSchoolCatalog } from "../application/catalog/BuildSchoolCatalog.mj
 
 export function createSchoolCatalog({
   configService, householdId = null, learnerDirectory = null, logger = null,
-  exerciseLibrary = null,
+  exerciseLibrary = null, installed = null,
 } = {}) {
   const projection = new SchoolCatalogConfigProjection({ configService, householdId }).read();
   const authoredCatalogs = projection.enabled
@@ -44,7 +44,7 @@ export function createSchoolCatalog({
     authoredContent,
     assignments: projection.enabled ? new YamlAssignmentStore({ configService }) : null,
     learnerDirectory,
-    exerciseLibrary,
+    exerciseLibrary, installed,
   });
 }
 

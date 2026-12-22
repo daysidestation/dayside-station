@@ -8,8 +8,22 @@ system's share sheet, its service worker receives the form POST and redirects
 locally to the same chooser. A web app manifest cannot change a site's own
 sharing menu.
 
-For Chrome, load [Share to Dayside](../../../_extensions/dayside-share) as an
-unpacked extension. Open `chrome://extensions`, enable Developer mode, choose
+For Chromium, select `platform: chromium` and `variant: extension` in the existing device record.
+Omitting the variant also selects the extension. Use `profiles: [share/share]` for toolbar
+and context menus only, or `profiles: [share/youtube]` to include those features and
+the YouTube panel on www.youtube.com and music.youtube.com. The base extension needs
+activeTab for the current page, contextMenus for right-click sharing and storage for the origin.
+
+Run from the repository root with Node, zip and unzip installed. Set ID to the device ID,
+DEVICES to the private inventory directory and OUT to a private output directory outside Git.
+
+```sh
+node tools/cli/device.cli.mjs build "$ID" --devices "$DEVICES" --out "$OUT"
+```
+
+Use the target's `current.json` under OUT to locate the verified `extension.zip`.
+Compare its SHA-256 with the printed digest. Extract it to an empty folder.
+Open `chrome://extensions`, enable Developer mode, choose
 **Load unpacked**, and select that folder. Enter the HTTPS origin of your station
 in the extension options. Reload any already-open YouTube tab. The toolbar shares
 the current URL. The context menu shares a link, selected text or the page.
@@ -56,9 +70,7 @@ Ordinary content shared from Android arrives
 through one intake. The backend finds the URL in the shared text and hands it to
 the first handler that takes it. A handler belongs to the app that owns that
 kind of thing. Today there is one handler: a **media link**, which plays on a
-screen. Its sources are either **fetched** (a video fetched to a file, below) or
-**direct** (a link that already names something the house plays, with no fetch:
-see "Direct sources").
+screen (a video fetched to a file, below).
 
 A shared video plays as **itself**: the screen is told to play the video's own
 content id (`youtube:<videoId>`, a playlist `youtube:list/<listId>`), and the
@@ -123,7 +135,7 @@ fetch passes them.
 
 ## The fetch service
 
-`_extensions/ytdlp-fetch/` (`server.mjs`, `Dockerfile`, `docker-compose.yml`) is
+`__app_modules/media/media/services/ytdlp-fetch/` (`server.mjs`, `Dockerfile`, `docker-compose.yml`) is
 yt-dlp as a small HTTP service in the `ytdlp` sidecar. The sidecar shares the
 `vpn` container's network namespace, so every fetch leaves through the VPN, with
 PO tokens from `ytdlp-pot`. The video stays in the service's own storage
@@ -185,9 +197,9 @@ devices:
 | `POST /api/v1/share/text` | A share for the default target. The body is the shared text (`text/plain`). It is a [quick-input intake](quick-input.md): same headers, answers, allowance and once-only rule |
 | `POST /api/v1/share/to/<target>/text` | The same, for one configured target, or for `phone` (see below) |
 | `GET /api/v1/share/targets` | `{ defaultTarget, targets: [{ id, label, device }], phone: true }`. `device` is the household device (`devices.yml` id) the target plays on, or `null` when no such device is configured (`shareTargetsView`). `phone: true` says this server takes a share for the phone itself (an older server omits it) |
-| `POST /api/v1/share/link` | A link played from the household site (Media's search). JSON only (`415` otherwise): `{ url, target, from? }`. `target` must be a configured screen target (`phone` is refused, `400 unknown target`), `url` http(s) of at most 2048 characters (`400 bad url`). The same handler as a share: `200 { kind, provider, jobId, target, attached? }`, `422 { error: 'unusable_input' }` for a link nothing handles, or `422 { error: 'declined', reason }` for one a direct source declines (`503` when `reason` is `unavailable`: try again). See "Played from Media's search" |
+| `POST /api/v1/share/link` | A link played from the household site (Media's search). JSON only (`415` otherwise): `{ url, target, from? }`. `target` must be a configured screen target (`phone` is refused, `400 unknown target`), `url` http(s) of at most 2048 characters (`400 bad url`). The same handler as a share: `200 { kind, provider, jobId, target, attached? }`, `422 { error: 'unusable_input' }` for a link nothing handles. See "Played from Media's search" |
 | `POST /api/v1/share/jobs/<job>/retry` | Body `{ target? }` (a configured target or `phone`; none means the job's own). Tries a share again, see Retry below |
-| `GET /api/v1/share/preview?url=<url>` | What a link is, before anything is shared: `{ kind: 'video', provider, title, channel, thumbnail, durationSec }` (a direct link: `kind` is its media kind, and a declined one answers `castable: false, reason`; see "Direct sources"). Any field the source could not find is `null`, except `thumbnail`, which for a YouTube link is always set (see below). A link a handler takes but cannot describe is still `200`; a `200` with `title`, `channel` and `durationSec` all `null` means "no preview" for the client (show the first line of the shared text instead). `404 { error: 'no_handler' }` for a URL nothing handles, `400 { error: 'bad url' }` for a missing, malformed or non-http(s) URL. It never fetches the video and never starts a job |
+| `GET /api/v1/share/preview?url=<url>` | What a link is, before anything is shared: `{ kind: 'video', provider, title, channel, thumbnail, durationSec }`. Any field the source could not find is `null`, except `thumbnail`, which for a YouTube link is always set (see below). A link a handler takes but cannot describe is still `200`; a `200` with `title`, `channel` and `durationSec` all `null` means "no preview" for the client (show the first line of the shared text instead). `404 { error: 'no_handler' }` for a URL nothing handles, `400 { error: 'bad url' }` for a missing, malformed or non-http(s) URL. It never fetches the video and never starts a job |
 | `GET /api/v1/share/jobs/<job>` | `{ id, kind, state: downloading \| ready \| streaming \| failed, progress, title, channel, thumbnail, durationSec, failed, failure, target, stage, provenance: { provider, logo, accent } }`. `404 { state: 'gone' }` for a job nobody holds |
 | `GET /api/v1/share/jobs/<job>/thumbnail` | The job's own thumbnail, relayed (`image/jpeg|png|webp|gif`, `Cache-Control: private, max-age=300`). `404` when the job has none or the fetch failed; `400` for a bad id. See below |
 | `GET /api/v1/share/jobs/<job>/media` | The fetched video, with Range. `404` until it is fetched |
@@ -272,7 +284,7 @@ Only the source adapter names its service: the use case asks `contentIdFor(sourc
 
 **Screens on an older bundle (a known limit until they reload).** An old bundle ignores `shareJob` / `sharePlaylist` and plays the id at once, from the stream while the file downloads, with no share intro. Its session then reports the id with no `currentItem.share`, so the backend cannot tell the screen is showing the share: a second share of the same video does not attach to the running job (it is a new job, which takes the file once it is on disk), the 8 s stop after a fetch failure does not reach the screen, and the quickstart background fetch is not cancelled when the screen moves on (it still ends at its stall deadline or when it finishes). Reload the kiosks after the deploy.
 
-**The queue item.** The Player gives every item a share load produced `share` and `resume: false` (except a load with `shareResume=1`, a direct share such as a book, whose items keep their own resume) (`withItemShares`: a shared video plays from its start, as a share always has, never from the household's playhead of that video; a later menu play of the same id resumes as usual): `{ jobId: '<job>', playlist: null }` for a single share, `{ jobId: null, playlist: { id: '<pl>', index: <i> } }` for a playlist's items, each with `origin` when the load's origin is `kind: 'share'`. A single shared video is NOT resolved when the load arrives (its intro holds the play request; `/play` is asked when it lets go), so nothing picks a stream for a video whose file is coming.
+**The queue item.** The Player gives every item a share load produced `share` and `resume: false` (`withItemShares`: a shared video plays from its start, as a share always has, never from the household's playhead of that video; a later menu play of the same id resumes as usual): `{ jobId: '<job>', playlist: null }` for a single share, `{ jobId: null, playlist: { id: '<pl>', index: <i> } }` for a playlist's items, each with `origin` when the load's origin is `kind: 'share'`. A single shared video is NOT resolved when the load arrives (its intro holds the play request; `/play` is asked when it lets go), so nothing picks a stream for a video whose file is coming.
 
 **The session (`currentItem.share`).** Published whenever the current item has a share, not only while held:
 
@@ -343,8 +355,6 @@ A link a handler casts (a video) goes to a screen. Everything else (a Plex link,
 
 The Journalist destination hands the shared text to the Journalist's existing text quick-input intake as the user's own conversation: that intake's ledger, daily allowance and reply. The same share retried is one entry (the input id is prefixed `sh_`, hashed when it would not fit; the phone's capture time is the entry's recorded time; the text is cut at 16 KiB in bytes, on a character boundary). The text is delivered as shared except that tracking parameters (`utm_*`, `si`, `fbclid`, `gclid`, `igshid`) are removed from its links, which stay usable. A share to a destination has no age limit (a note is as good late as early); only a screen refuses a share older than 10 minutes. A destination's intake has its own ledger kind, so an input id a screen refused (`not-castable`) can still be sent to the journal, in either order. Logged: `share.journal.saved` (`bytes`, `duplicate`), `share.journal.failed` (`reason`); never the text. The device must be bound for shares (`quick_input.share`) AND, for the journal, for the Journalist (`quick_input.journalist`); the destination's `allows(deviceKey, username)` answers the second.
 
-**A declined link is saved to the Journal.** A link a handler recognises but will not play (a direct source's `{ declined }`: a book not on loan, not an audiobook, or a loan that can never play here) sent from the phone, to a screen or to the phone itself, goes to the default destination (`fallback`) exactly as a send to it would: tracking parameters shed, the same `sh_` input id, the same bindings (`allows` is asked with the phone's device key from `X-Dayside-Device`). The phone gets `200 { ok: true, inputId, duplicate, share: { kind: 'journal', ok: true, declined: '<reason>' } }`, which it shows as "Saved to Journal". A source that could not answer (declined `unavailable`: it threw or took more than 8 s) is not a verdict: nothing is saved, and the phone gets `503` and sends the input again. No fallback configured, a phone the Journal does not admit: the plain `422 not-castable`; a Journal that cannot tell yet (early boot) or is not available: `503`; its allowance used: `429`. The plain `422 not-castable` does not carry the decline's reason; the log does: `share.declined` (`kind`, `provider`, `reason`, `fallback`, `outcome`: `saved | refused | retry`; never the URL). A link played from the site (`POST /link`) names nobody to save it for, so a decline there is `422 { error: 'declined', reason }` (`503` when the reason is `unavailable`).
-
 ### Adding a share destination
 
 A destination is an `IShareDestination` (`household/share/server/application/ports/IShareDestination.mjs`): `{ id, label, accepts(shared), preview?(shared), deliver(shared, sharer), allows?(deviceKey, username), maxAgeMs? }` with `shared = { text, url }` and `sharer = { username, inputId, capturedAt }`; `deliver` answers `{ ok: true, ...summary }` or `{ ok: false, reason: 'unavailable' | 'unknown_user' | 'daily_limit', retryAfterSeconds? }`. The `ShareGateway` holds them in priority order. To add a Notebook:
@@ -413,14 +423,14 @@ one exists.
 
 `target` is the screen id or `phone` (`null` for a job adopted after a restart). `stage` is `fetch` while downloading, `play` once ready or streaming, and for a failed job where it failed: `fetch` or `screen` (`play` is not used for failures yet: a screen that fails after taking the video is not reported back). A job adopted after a restart answers `state: ready, target: null, stage: play, failure: null`.
 
-**The `phone` target.** `POST /to/phone/text` (the same intake, once-only rule and allowance) starts the fetch and wakes **no** screen: the phone plays the file (`/jobs/<job>/media`) or the stream itself (a direct job: `share:<job>`, see "Direct sources"), and reads the job's status to know when. `phone` is never a configured target (a configured id of that name is ignored). A failed fetch for the phone stops no screen.
+**The `phone` target.** `POST /to/phone/text` (the same intake, once-only rule and allowance) starts the fetch and wakes **no** screen: the phone plays the file (`/jobs/<job>/media`) or the stream itself, and reads the job's status to know when. `phone` is never a configured target (a configured id of that name is ignored). A failed fetch for the phone stops no screen.
 
 **Retry.** `POST /jobs/<job>/retry { target? }`:
 
 - A job still in play (downloading, ready, streaming) is REUSED, never fetched twice: the same job id moves to the new target (the old screen is stopped, the new one told to play it; `phone` wakes nothing; the same target while downloading changes nothing; the same target once ready replays it). Reply `{ kind, provider, jobId, target, reused: true, previousJobId }` with `jobId === previousJobId`.
 - A failed job is superseded by a NEW job fetched from the stored source URL (the old job stays failed; its fetch is cancelled). Reply `{ kind, provider, jobId, target, reused: false, previousJobId }`.
 - Retrying a failed job a SECOND time answers the same new job (`retriedAs`): one failed job makes one new job however often it is retried. A job takes at most 5 retries, and a person with 5 jobs still downloading cannot start another by retry: both answer `429 { error }`. The body must be `Content-Type: application/json` (`415` otherwise: a cross-site form post is refused). The input the job came from is rewritten in the ledger with the new summary, so a duplicate send of that input follows the retry.
-- `404 { state: 'gone' }` for an unknown job, or a failed one with no stored URL; `404 { state: 'gone', failure: 'stale' }` for a job older than 30 minutes; `400 { error: 'bad job id' }`, `400 { error: 'unknown target' }`, `409 { error: 'not playable on the phone' }` (see below), `400 { error: 'target required' }` (an adopted job with no target and none given), `422 { error: 'declined', reason }` (a failed direct share whose link no longer plays; `503` when the source could not answer).
+- `404 { state: 'gone' }` for an unknown job, or a failed one with no stored URL; `404 { state: 'gone', failure: 'stale' }` for a job older than 30 minutes; `400 { error: 'bad job id' }`, `400 { error: 'unknown target' }`, `409 { error: 'not playable on the phone' }` (see below), `400 { error: 'target required' }` (an adopted job with no target and none given).
 
 **Stopping a screen.** A stop reaches a screen only while its session reports this share (`currentItem.share.jobId` is the job, or `currentItem.share.playlist` is the job's playlist item; the legacy `share:<job>` id too). The same video played from a menu carries no share and is never this share; a screen that has moved on is left alone (`share.video.stop-skipped`). This covers the old screen on a retarget and the 8 s failure backstop (not scheduled for a playlist item: a stop would end the whole queue, and the queue's own abandon handles a failed item). A load still in flight for an earlier target when the job moves on (A to B to C) is ignored if it fails, and its screen is stopped if it succeeded. Jobs over the 30-job cap are evicted failed first, then finished, then downloading.
 
@@ -497,16 +507,13 @@ table in `4_api/v1/routers/api.mjs`.
 
 ## Played from Media's search
 
-Pasting a video link (or a bare 11-character id), or a Libby audiobook link, into
+Pasting a video link (or a bare 11-character id) into
 the Media app's search box plays it on a screen as a share
 (`__docs/reference/media/media-app.md`, "Finding and starting things"). The page
 asks `/preview` what the link is and `/targets` where it can go, and plays with
-`POST /api/v1/share/link`. A preview of `kind: 'video'` or `'audio'` is a card (an
-audio card is a book: title, author, cover, and ▶ prefers the screen books were
-last played on); one with `castable: false` (a Libby title not on loan) shows
-nothing. From there it is the same job, intro, fetch, failover,
-attach-to-the-same-video and newest-wins as a share from the phone (a book has no
-fetch).
+`POST /api/v1/share/link`. A preview of `kind: 'video'` is a card;
+anything else shows nothing. From there it is the same job, intro, fetch, failover,
+attach-to-the-same-video and newest-wins as a share from the phone.
 
 **Why not the quick-input intake.** The `/to/<target>/text` routes are the phone's
 queue: a `fleet:` device bound to a person (`quick_input.share`), once-only per input
@@ -534,112 +541,6 @@ named by `from` (or "Media app").
 **Logs.** The route logs nothing of the link; the handler logs the video id as for any
 share. The page logs `search-link` events with the link's host or the bare id only.
 
-## Direct sources
-
-A source with `resolve` and no `fetch` is **direct** (`isDirectSource`): the link
-names something the house already plays (an audiobook on loan), so nothing is
-fetched. `PlaySharedMedia.accept` answers a Promise for such a link. The same link
-still showing on that screen (its job's `share.jobId` in the session) attaches first,
-without asking the source anything. Otherwise it asks `resolve(sourceId, { signal })`
-with an 8 s deadline (`SHARE_DIRECT_RESOLVE_MS`). The signal is one per call and is
-aborted only when the deadline passes before the answer, so a source must not hand
-it to work other callers share:
-
-| `resolve` answers | What happens |
-|---|---|
-| `{ contentId, load, mediaKind, title, channel, thumbnail, durationSec }` | A job is still created (the phone and a screen's intro follow a share by its job), born `streaming` with `streamContentId = contentId`, `direct: true`, progress 1. A screen is loaded with `{ queue: contentId, clearRest: true }` for a container such as a book (`load: 'queue'`), else `{ play: contentId }`, with `share: { jobId, resume: true }` (`shareJob=<job>&shareResume=1` on the load query). For `phone` no screen is loaded: the phone follows the job and plays `share:<job>` itself (see "`share:<job>` of a direct job" below). `clearRest` matters on an awake screen: the WebSocket load arrives as `op: 'play-now'`, and the Player takes a share with a `jobId` and no `clearRest` for one shared video (one item, its intro holding `/play`); with `clearRest` it reads `GET /api/v1/queue/<contentId>` and queues every item (from the queue's `startIndex`), each carrying `share: { jobId }`. `shareResume=1` keeps each item's own `resume`, so the book plays from its playhead (a fetched video's items get `resume: false` and play from 0, as before). A cold screen's URL (`queue=<contentId>&shareJob=<job>&shareResume=1`) reads the container from `/queue` the same way: `useQueueController` takes a share with a `jobId` for one shared video only for a `play`, or a `play-now` without `clearRest`. The answer is `{ kind: mediaKind, provider, jobId, target, canonicalContentId, direct: true }` |
-| `{ declined: 'not-loaned' \| 'not-audiobook' \| 'not-playable' \| 'unavailable', mediaKind? }` | No job. The answer is `{ declined, kind, provider }` (`kind` is the answer's `mediaKind`, else `'audio'`); logged `share.media.declined` (info) |
-| a throw, no answer in 8 s, or an answer with no `contentId` | Declined `unavailable`; logged `share.media.declined` (warn, the error with its URLs redacted) |
-
-`unavailable` means the source could not answer, and is never a verdict on the link:
-the router saves nothing and the phone gets `503` and sends the same input again. The
-other declines are verdicts (`not-playable`: the item exists but can never play here,
-so asking again will not change it) and go to the Journal (see "A declined link is
-saved to the Journal").
-
-**Newest wins, in the order shares were made.** Each share (and each retry) to a
-screen takes a number for that screen. When a direct share's `resolve` answers after
-a newer share to the same screen was made, it does not load or supersede anything:
-its job is created and ended `superseded` at once (`share.media.superseded`), and the
-answer carries `superseded: true`. A decline would be the wrong answer there: the
-book is playable, and a decline sends the share to the Journal. The phone has no
-order to keep.
-
-A direct job is never touched by anything that follows a fetch: no stall deadline,
-no stream fallback, no quickstart, no file index. Its status says `kind` = its
-`mediaKind`, `canonicalContentId` = its content id; its `item` carries `direct`,
-`load` and `mediaKind`. The same link shared again to a screen still showing its job
-attaches (as for a video). A retry of a live direct job moves it (the old screen is
-stopped, the new one loaded); a retry of a failed one resolves the link again, as a
-new job, and when that is declined answers `{ ok: false, reason: 'declined', declined: <the decline> }`
-without counting a retry; the retry route answers it `422 { error: 'declined', reason }`
-(`503` when the reason is `unavailable`). A failure notification names it in plain words ("the shared
-audiobook" for direct audio). A preview of a direct link resolves it with a 5 s deadline
-(`SHARE_DIRECT_PREVIEW_MS`): `{ kind, provider, title, channel, thumbnail,
-durationSec }`, or `{ kind: 'audio', provider, castable: false, reason }` when it is
-declined (the phone then offers the share destinations instead).
-
-**`share:<job>` of a direct job.** The `share:` content source does not wrap a direct
-job's item as an ephemeral share item; it answers from the job's stream content id:
-
-- A single playable stream: `share:<job>` answers that item unchanged (its own id,
-  resume and metadata). When its source will not list it, `/queue share:<job>` is
-  still that one item.
-- A container (a book): `share:<job>` answers a listable container under the share id,
-  not ephemeral, with `metadata.streamedFrom` (the stream content id) and the stream's
-  `libraryKind`, `type`, `author` and `narrator` copied, so it stays an ordered work.
-  `/queue share:<job>` (and `getList`) is the container's own parts under their own
-  ids, resumable, unwrapped; the parts are listed once per request. `/play share:<job>`
-  answers the part a play of the book would start at (the part heard last, at its
-  place).
-- Progress: `ShareContentSource.getStoragePath` answers a part's own source namespace
-  (that adapter's `getStoragePath`, else its source name), so `/play share:<job>` reads
-  and the play log writes the part's place where its own source keeps it. `share:` ids
-  themselves stay ephemeral and save nothing.
-- The stream no longer resolves (a loan returned): `share:<job>` is a `404`, logged
-  `share.stream.missing { jobId, streamContentId }` (or `share.stream.resolve-failed`
-  when the lookup threw). The phone then falls back to the job's own id and queues
-  the book from it (`__docs/reference/android/phone.md`).
-- The phone's video-or-HLS check (`share.stream.unplayable-on-phone`) applies to
-  fetched jobs only.
-
-### Libby audiobooks
-
-The owner shares a title from the Libby app (share sheet → **Dayside**) and picks a
-screen or the phone. When the title is an audiobook on loan to one of the household's
-cards, it plays that loan (`libby:loan/<cardId>/<titleId>`), with nothing fetched.
-
-| Link | What it names |
-|---|---|
-| `https://share.libbyapp.com/title/<titleId>` (the Libby app's share sheet) | The title, with no card: the first loan on any card holding it |
-| `https://libbyapp.com/open/loan/<cardId>/<titleId>` (a Libby web loan link) | That card's loan of the title |
-
-Only https links with digit ids are taken; anything else is not Libby's and goes on
-as an ordinary non-castable share. The link itself is never logged.
-
-| Decline | When | What happens |
-|---|---|---|
-| `not-loaned` | No loan of the title (on that card), or the loan has expired | Phone: saved to the Journal; site: `422` |
-| `not-audiobook` | The loan is not an audiobook (an ebook) | The same |
-| `not-playable` | The loan has no website identity, which the player needs to open it; asking again will not change that (logged at warn, `reason: 'no-website-id'`); or Libby's credential is missing, expired or refused, which a resend will not mend (warn, `reason: 'credential'`) | The same |
-| `unavailable` | Libby threw, or did not answer in 8 s | Nothing saved: `503`, the phone resends |
-
-The loan list is one `client.sync()`, kept 30 s (`SYNC_MEMO_MS`), so the share
-sheet's preview and the send that follows ask Libby once. A title missing from a
-remembered list is read again before it is declined (a loan just taken out). Covers
-come from `od-cdn.com` (the source's `imageHosts`). Each answer is logged
-`libby.share.resolved { titleId, outcome }` (`played` or the decline).
-
-On a screen the book is queued whole (`queue=libby:loan/…`, `clearRest`) with
-`shareResume=1`, so it starts where the household left it: the part heard last, at
-its place, and each part keeps its progress. On the phone (`phone` target) the phone
-plays `share:<job>`, which queues the book's parts under their own ids
-(`libby:loan/<card>/<title>/part/<key>`), resumable. Either way the parts name their
-book (`parentId`), so Continue listening shows one row for the book, not one per
-part. With Libby not configured (boot passes no Libby client), Libby links are not
-media's and go to the Journal as any other link. Playback itself is
-`__docs/reference/media/integration.md` ("Libby audiobooks").
-
 ## Pieces
 
 | Layer | File | What |
@@ -649,21 +550,20 @@ media's and go to the Journal as any other link. Playback itself is
 | Application | `household/share/server/application/shareQuickInputs.mjs` | One quick-input intake per target (bot `share`, kind text), over one ledger |
 | API | `household/share/server/api/share.mjs` | The routes above (`/link`: the site's way in) |
 | Browser | `media/media/browser/search/link/` | Media's search: `linkCandidate` (what to ask about; screens from targets), `shareLinkApi` (no request logging of the link), `useLinkResult` (the card, its ▶ and ⋯) |
-| Application | `media/media/server/application/share/PlaySharedMedia.mjs` | The media handler (shared videos, and direct links such as a Libby book): job, fetch, stream fallback, stall deadline, screen load, adoption after a restart, failure handling |
-| Application | `media/media/server/application/share/ports/ISharedMediaSource.mjs` | `recognize`, then `fetch` (→ an opaque media resource) for a fetched source or `resolve` (→ a content id, no fetch, or `{ declined: 'not-loaned' \| 'not-audiobook' \| 'not-playable' \| 'unavailable' }`) for a direct one, `stored`, `cancel`, `streamContentId`, `contentIdFor` (the video's own id: what a screen plays), `listContentIdFor` (a playlist's own id, optionally from a video on), `label` (its untitled video's name), `imageHosts` (the only hosts the relay fetches its stills from), optional `playlist` (items name their own `url`: the use case builds no service's link) |
+| Application | `media/media/server/application/share/PlaySharedMedia.mjs` | The media handler: job, fetch, stream fallback, stall deadline, screen load, adoption after a restart, failure handling |
+| Application | `media/media/server/application/share/ports/ISharedMediaSource.mjs` | `recognize`, `fetch` (→ an opaque media resource), `stored`, `cancel`, `streamContentId`, `contentIdFor` (the video's own id: what a screen plays), `listContentIdFor` (a playlist's own id, optionally from a video on), `label` (its untitled video's name), `imageHosts` (the only hosts the relay fetches its stills from), optional `playlist` (items name their own `url`: the use case builds no service's link) |
 | Application | `media/media/server/application/share/ShareJobs.mjs` | Jobs in memory |
 | Application | `media/media/server/application/share/ports/IShareFileIndex.mjs` | Which fetched file holds which video (`record`, `lookup(provider, sourceId)`, `forget`) |
 | Adapter | `__backend/src/1_adapters/video/ShareFileIndex.mjs` | That index: every entry in memory, the durable ones (the fetch service's files) in `household/share/file-index.yml`; 200 at most; swept with the files |
 | Adapter | `__backend/src/1_adapters/content/media/youtube/YouTubeContentSource.mjs` | `youtube:<id>`: the local file first (`localFiles.find`, a lookup only), then Piped, yt-dlp, embed. `youtube:list/<listId>[/<videoId>]`: a container of `youtube:<videoId>` items (`lists.read`) |
 | Contract | `shared/contracts/media/shareRef.mjs` | The share as load query keys (`shareJob`, `sharePlaylist`), as a queue item's `share`, and the `currentItem.share` validator |
 | Adapter | `__backend/src/1_adapters/content/media/youtube/YouTubeSharedVideoSource.mjs` | YouTube links (`watch?v=`, `youtu.be/`, `/shorts/`, `/live/`, `/embed/`) → video id; fetch through the chain from the watch URL rebuilt from the id; stream fallback `youtube:<id>` |
-| Adapter | `__backend/src/1_adapters/content/media/libby/LibbySharedMediaSource.mjs` | Direct. Libby links (`https://share.libbyapp.com/title/<titleId>`, `https://libbyapp.com/open/loan/<cardId>/<titleId>`) → the household's audiobook loan `libby:loan/<cardId>/<titleId>`, read from one `client.sync()` (kept 30 s, read again before a title is declined); `imageHosts` `od-cdn.com`. Registered by `createMediaShare` only when boot passes the Libby runtime's client (`libbyClient`); with Libby not configured a Libby link is not media's and goes to the Journal |
 | Adapter | `__backend/src/1_adapters/video/YtDlpFetchServiceAdapter.mjs` | Client of the fetch service; media streamed from it |
 | Adapter | `__backend/src/1_adapters/video/LocalVideoFetcher.mjs` | The app's own yt-dlp (`YtDlpAdapter.downloadOne`) into `/tmp/dayside-share`; hourly sweep |
 | Adapter | `__backend/src/1_adapters/video/FailoverVideoFetcher.mjs` | Fetchers in order; too large or cancelled is final |
 | Adapter | `media/media/server/adapters/YtDlpAdapter.mjs` `downloadOne` | One video to an exact `.mp4`, progress template, 90 s stall, length and size limits; argv array, never a shell |
-| Adapter | `__backend/src/1_adapters/content/media/share/ShareContentSource.mjs` | The legacy `share:<job>` (and `share:pl-<id>[:<i>]`) ids, kept for screens and phones that still hold them: queueable from the moment of the share; the job's media route, or the stream's item when streaming; `metadata.ephemeral`. A direct job is not wrapped: its stream item as it is, or a container's own resumable parts, with progress kept under the parts' own source (`getStoragePath`; see "`share:<job>` of a direct job"). A failed or forgotten job is no item (a clean 404) |
-| Composition | `media/media/server/composition/share.mjs`, `household/share/server/composition/share.mjs` | Wiring. The only place that names the YouTube and Libby sources and the fetchers |
+| Adapter | `__backend/src/1_adapters/content/media/share/ShareContentSource.mjs` | The legacy `share:<job>` (and `share:pl-<id>[:<i>]`) ids, kept for screens and phones that still hold them: queueable from the moment of the share; the job's media route, or the stream's item when streaming; `metadata.ephemeral`. A failed or forgotten job is no item (a clean 404) |
+| Composition | `media/media/server/composition/share.mjs`, `household/share/server/composition/share.mjs` | Wiring. The only place that names the YouTube source and the fetchers |
 | Browser | `media/media/browser/share/useShareIntro.jsx` | The intro for an item with share metadata (`media.share`, or a legacy `share:` id): polls the job (700 ms), holds the play request, abandons a failed share, lets go of a lost one under its own id |
 | Browser | `media/media/browser/share/upgradeFrameRules.js`, `ShareUpgradeFrame.jsx` / `.scss` | The provisional frame: when it shows (`provisionalFrame`), the backdrop, the "HD" mark and progress, the grow at the swap and its note; handed to the Player as the intro's `frame` |
 | Browser | `media/media/browser/share/shareFileHandoff.js` | The seamless swap's state machine (one `step()` per frame: park, wait, start, settle, show; `revert`, `follow`) |
@@ -673,7 +573,7 @@ media's and go to the Journal as any other link. Playback itself is
 | Screen | `frontend/src/composition/screens/session/shareFileSwap.js` | The quickstart swap: matches the screen by `currentItem.share.jobId`, re-adopts the same id |
 | Browser | `media/media/browser/provenance/ProvenanceHandoff.jsx` | `progress` and `failed` props |
 | Player | `__capabilities/playback/browser/player/components/SinglePlayer.jsx` | `intro.holdRequest` (no play-info fetch while held), `intro.abandon` (advance past the title), `intro.hold` reported through `onRequestHold` (Player `getRequestHold`, read by `playerSessionBridge.js`); `intro.frame` (the frame slot: backdrop, chrome, the video's inset; `frame.provisional` reported through `onProvisional`, Player `getProvisional`) |
-| Service | `_extensions/ytdlp-fetch/` | The fetch service and its image |
+| Service | `__app_modules/media/media/services/ytdlp-fetch/` | The fetch service and its image |
 
 Only the adapters know which service a link is from. The share router, the use
 case and the browser code see a `provider` string, which picks a logo and accent
@@ -687,14 +587,14 @@ another handler in app.mjs's share block.
 ## Logs
 
 `share.ready` (boot: targets, handlers), `share.fetchers` (boot: the chain),
-`share.sources` (boot: the media sources by label, e.g. `Libby audiobook` only when Libby is configured),
+`share.sources` (boot: the media sources by label),
 `share.stale` (`ageS`), `share.routed` (`kind`, `target`), `share.unrouted` (`host`
 only), `share.video.accepted` (`jobId`, `provider`, `sourceId`, `target`),
 `share.video.fetch-attempt` (`fetcher`, `n`), `share.fetch.failed` /
 `share.fetch.unreachable` (`fetcher`, `reason`), `share.video.progress` (debug,
 every 25%), `share.video.ready`, `share.video.streaming` (`reason`),
 `share.video.previewed` (debug), `share.preview.timeout | failed` (`videoId`), `share.preview.unrouted` (debug; `host`, 100 characters at most), `share.preview.ytdlp-busy` (debug), `share.video.stalled`, `share.video.adopted`, `share.video.screen-loaded`,
-`share.video.failed` (`stage: fetch | screen`), `share.video.retried` (`jobId`, `newJobId`, `target`, `reused`), `share.video.reused` (`jobId`, `file`: a second share took the file on disk), `share.media.accepted` (`jobId`, `provider`, `target`: a direct share), `share.media.attached`, `share.media.superseded` (a direct share whose resolve ended after a newer share to its screen), `share.media.declined` (`provider`, `reason`; warn with `error` when `resolve` threw or timed out); after it is accepted a direct job emits the same `share.video.*` lines as a video (`screen-loaded`, `origin-fallback`, `load-superseded`, `failed`, `notify-failed`, `stop-failed`, `stop-skipped`, `retried`), each with `direct: true` (query `"share.video" AND data.direct:true`), `share.declined` (`kind`, `provider`, `reason`, `fallback`: the destination it was sent on to, or `null`; `outcome`: `saved | refused | retry`), `share.stream.missing` (`jobId`, `source`: the stream id's prefix such as `libby`, never the id itself; a direct job's stream no longer resolves) / `share.stream.resolve-failed` (`jobId`, `error`), `libby.share.resolved` (`titleId`, `outcome`: `played` or the decline; warn with `reason: 'no-website-id'` or `'credential'` for `not-playable`), `share.file-index.recorded | stale | write-failed | unreadable`, `share.temp.swept`; the `youtube:` source logs `stream.resolve.selected` with `strategy: 'local-file'` when it plays a fetched file. yt-dlp:
+`share.video.failed` (`stage: fetch | screen`), `share.video.retried` (`jobId`, `newJobId`, `target`, `reused`), `share.video.reused` (`jobId`, `file`: a second share took the file on disk), `share.stream.resolve-failed` (`jobId`, `error`), `share.file-index.recorded | stale | write-failed | unreadable`, `share.temp.swept`; the `youtube:` source logs `stream.resolve.selected` with `strategy: 'local-file'` when it plays a fetched file. yt-dlp:
 `ytdlp.single.start | done | failed`. Screen: component `share-intro`,
 `share-intro.start | ready | streaming | failed | gone | released | abandon`; component `share-frame`:
 `share-frame.shown` (`jobId`, `contentId`, `playlist`, `index`, `progress`; once per job),
@@ -709,6 +609,4 @@ Nothing of the shared text is logged beyond the URL's host on a refusal.
 ## Phone
 
 `ShareActivity` in the `quick-input` capability. See "Sharing from other apps" in
-`__docs/reference/android/phone.md`. A direct share to the phone (a Libby book) plays
-`share:<job>`; the phone's resolver expands any container answer through `/queue`, so
-the book plays as its own parts under their own ids, each marked with the job.
+`__docs/reference/android/phone.md`.

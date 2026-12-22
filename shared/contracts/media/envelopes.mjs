@@ -1,3 +1,4 @@
+import { legacySnapshot } from './effectiveSession.mjs';
 import {
   isCommandKind,
   isTransportAction,
@@ -397,7 +398,7 @@ export function buildDeviceStateBroadcast({
   return {
     topic: 'device-state',
     deviceId,
-    snapshot,
+    snapshot: legacySnapshot(snapshot),
     reason,
     ts: ts ?? nowIso(),
   };

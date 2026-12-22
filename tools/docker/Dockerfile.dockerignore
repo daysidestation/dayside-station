@@ -50,6 +50,8 @@ AGENTS.md
 !__app_modules/wellness/fitness/server/adapters/skylineGlider/**/*.yml
 # School's seed installer reads these examples from its owning module.
 !__app_modules/learning/school/seeds/**/*.yml
+# Setup reads these templates to write a new household's app settings.
+!__config/templates/**/*.yml
 secrets.dev.yaml
 values.dev.yaml
 **/charts
@@ -80,6 +82,34 @@ logs/
 # Dev tools
 tools/scripts/config/
 
-# Extensions (separate build)
-_extensions/
-_extentions/
+# Independent services, device sources and recipes have separate build contexts.
+__platforms/
+tools/device/
+tools/cli/device.cli.mjs
+tools/cli/simulation.mjs
+tools/cli/ti86.cli.mjs
+tools/cli/dayside-acceptance.cli.mjs
+tools/cli/dayside-device.cli.mjs
+__app_modules/*/*/tools/emulator-checkpoint/
+__app_modules/*/*/services/
+# Station starts this one standalone controller command in a separate process.
+!__app_modules/wellness/fitness/services/
+__app_modules/wellness/fitness/services/*
+!__app_modules/wellness/fitness/services/fitness-controller/
+__app_modules/wellness/fitness/services/fitness-controller/*
+!__app_modules/wellness/fitness/services/fitness-controller/simulation.mjs
+__app_modules/*/*/integrations/
+__app_modules/*/*/android/
+__app_modules/*/*/macos/
+__app_modules/*/*/esp32/
+__app_modules/*/*/chromium/
+__app_modules/*/*/device-profiles/
+__capabilities/*/services/
+__capabilities/*/integrations/
+__capabilities/*/android/
+__capabilities/*/macos/
+__capabilities/*/esp32/
+__capabilities/*/chromium/
+__capabilities/*/device-profiles/
+
+.private-device-builds/

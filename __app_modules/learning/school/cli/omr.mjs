@@ -12,14 +12,14 @@
  * `replay` is for the other failure: a card the reader read correctly and the
  * relay NEVER MANAGED TO DELIVER, so nothing was written anywhere and there is
  * no manifest entry for `rebuild` to work from. That is not hypothetical — see
- * the 2026-08-25 half-open-socket incident in _extensions/omr-relay/README.md,
+ * the 2026-08-25 half-open-socket incident in __platforms/esp32/targets/omr-relay/README.md,
  * where four sheets were destroyed while /health reported `ok: true`. Before
  * this command the only recovery was to physically re-feed the card, which is
  * impossible once it has been erased, re-used, or thrown away.
  *
  * REPLAY PUBLISHES ONTO THE LIVE BUS. It does not reimplement any part of the
  * pipeline: it sends the exact message shape the firmware sends
- * (`_extensions/omr-relay/firmware/src/main.cpp`, handleFrame), so the running
+ * (`__platforms/esp32/targets/omr-relay/firmware/src/main.cpp`, handleFrame), so the running
  * backend does the ingest, the persistence AND the grading through the same
  * code path a physical feed takes. There is deliberately no second composition
  * root here — a recovery tool that grades by its own rules is a tool that

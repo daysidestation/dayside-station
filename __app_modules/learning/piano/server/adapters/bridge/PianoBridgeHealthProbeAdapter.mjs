@@ -9,7 +9,7 @@ const DEFAULT_TIMEOUT_MS = 5000;
  * that MIDI OUT works.
  */
 export class PianoBridgeHealthProbeAdapter extends IPianoBridgeHealthProbe {
-  #baseUrl; #fetchImpl; #timeoutMs; #headers;
+  #baseUrl; #fetchImpl; #timeoutMs; #headers; #observeSpeaker;
 
   /**
    * @param {Object} opts
@@ -19,7 +19,7 @@ export class PianoBridgeHealthProbeAdapter extends IPianoBridgeHealthProbe {
    * @param {Object} [opts.headers] - sent on every request; the DaysideStation
    *   Android app's control API needs its token header (see composition/bridge-endpoint.mjs)
    */
-  constructor({ bridgeUrl, fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS, headers = {} } = {}) {
+  constructor({ bridgeUrl, fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS, observeSpeaker, headers = {} } = {}) {
     super();
     if (!bridgeUrl) throw new Error('PianoBridgeHealthProbeAdapter requires bridgeUrl');
     if (typeof fetchImpl !== 'function') throw new Error('PianoBridgeHealthProbeAdapter requires fetchImpl');
@@ -27,6 +27,7 @@ export class PianoBridgeHealthProbeAdapter extends IPianoBridgeHealthProbe {
     this.#fetchImpl = fetchImpl;
     this.#timeoutMs = timeoutMs;
     this.#headers = headers;
+    this.#observeSpeaker = observeSpeaker;
   }
 
   async readHealth() {
@@ -38,6 +39,11 @@ export class PianoBridgeHealthProbeAdapter extends IPianoBridgeHealthProbe {
       if (err?.unauthorized) return { reachable: false, unauthorized: true, ble: null, outVerified: null, speaker: null, error: 'unauthorized' };
       return { reachable: false, ble: null, outVerified: null, speaker: null, error: String(err?.message ?? err) };
     }
+    // Record the reading before waiting for the independent loopback check.
+    const connected = status?.speaker?.connected;
+    if (typeof connected === 'boolean') {
+      try { this.#observeSpeaker?.(connected); } catch { /* reporting cannot affect recovery */ }
+    }
     // Payloads since p19 put the echo verdict on /status; older ones only on /loopback.
     let outVerified = typeof status?.outVerified === 'boolean' ? status.outVerified : null;
     if (outVerified === null) {
@@ -47,7 +53,6 @@ export class PianoBridgeHealthProbeAdapter extends IPianoBridgeHealthProbe {
       } catch { /* status answered; an unreadable loopback is "unknown", not "down" */ }
     }
     const ble = status?.ble?.state ?? null;
-    const connected = status?.speaker?.connected;
     return {
       reachable: true,
       ble: typeof ble === 'string' ? ble : null,

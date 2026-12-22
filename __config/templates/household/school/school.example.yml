@@ -1,0 +1,6 @@
+# The setup interview fills the roster fields. Disabled School stays explicit.
+enabled: {{SCHOOL_ENABLED}}
+learners: {{SCHOOL_LEARNERS}}
+teachers: {{SCHOOL_TEACHERS}}
+preschool: []
+prereaders: []

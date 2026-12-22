@@ -26,6 +26,8 @@ import { SCREEN_APP_DEFINITIONS } from "../../../__capabilities/screen-host/port
 
 
 
+import { registerStarterContentProvider } from '../../../__capabilities/starter-library/server/public.mjs';
+
 export function createContentRegistry(config, deps = {}) {
   const { registry, savedQueryService, sequenceStore, httpClient, mediaProgressMemory, app } = createCatalogSources(config, deps, { curriculumEnrichment: pianoCurriculumEnrichment });
 
@@ -47,6 +49,7 @@ export function createContentRegistry(config, deps = {}) {
     // The household's edition per canon text and volume, set in /admin (spec 2026-12-15).
     editionDefaults: () => deps.configService?.getHouseholdAppConfig?.(null, 'text-editions') ?? null,
   });
+  registerStarterContentProvider(registry, config.starterLibrary);
 
   // Native app content ids (app:webcam, app:weekly-review, ...): the same apps the screens offer.
   const appDefs = SCREEN_APP_DEFINITIONS;

@@ -49,7 +49,7 @@ configured content mounts
   authenticated HTTP translation only
                     │
                     ▼
-_extensions/ticalc-relay → calculator shell
+__platforms/esp32/targets/ticalc-relay → calculator shell
 ```
 
 `__backend/src/5_composition` is the repository's existing composition root. It

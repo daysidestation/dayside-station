@@ -7,7 +7,7 @@ import { createArcadeGameSessionTracking, buildBezelTable, isLoopbackUrl } from 
 const quiet = { info() {}, warn() {}, debug() {}, error() {} };
 const httpClient = { get: async () => ({ status: 200, data: {} }), post: async () => ({ status: 200, data: {} }), delete: async () => ({ status: 200, data: {} }) };
 const configService = {
-  getHouseholdAuth: (ref) => (ref === 'dayside-android' ? { 'livingroom-tv': { token: 't' } } : null),
+  getHouseholdAuth: (ref) => (ref === 'dayside-android' ? { 'livingroom-tv': { token: 't' }, 'den-tv': { token: 'test-den' } } : null),
   getHouseholdPath: (rel) => `/tmp/test-data/${rel}`,
 };
 const gamesConfig = { launch: { package: 'com.example.emulator' } };
@@ -137,7 +137,7 @@ describe('arcade-game-session wiring is opt-in per device', () => {
         gamesCatalog: null,
         configService: {
           getHouseholdPath: (relative) => path.join(root, relative),
-          getHouseholdAuth: () => null,
+          getHouseholdAuth: configService.getHouseholdAuth,
         },
         eventBus: { broadcast: (topic, payload) => events.push([topic, payload]) },
         httpClient: {

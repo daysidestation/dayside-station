@@ -1,0 +1,238 @@
+# DeviceSnapshot v1
+
+A DeviceSnapshot answers “What can this reader see happening on this device now?” Station combines independent observations in memory and filters them for each request. Use the [selected SessionSnapshot](README.md) for playback commands, moves and queue ownership. An activity can take focus without acquiring the player.
+
+[Access](#access) · [Publish](#publish) · [Read](#read) · [Wire fields](#wire-fields) · [Surround Shuffle](#surround-shuffle) · [Activity catalog](#activity-catalog) · [Contexts](#contexts) · [Progress and links](#progress-and-links) · [Worked cases](#worked-cases)
+
+## Access
+
+At startup Station reads `household/hardware/device-activity.yml` for the default household. The [loader](../../../__backend/src/5_composition/modules/deviceActivityRollout.mjs) expects exactly these three keys. Missing or invalid configuration disables both roles.
+
+```yaml
+version: 1
+publishers: []
+readers: []
+```
+
+Add canonical reporting device IDs to `publishers` and verified **caller** device principal IDs to `readers`. Restart to reload. Leases, reports and revision history disappear on restart.
+
+The [dispatcher](../../../__backend/src/5_composition/access/deviceDispatch.mjs) checks enrolled device workloads and grants independently of those lists. Use the canonical target throughout. A paired station can use its existing cookie on the [dedicated HTTPS origin](../../../__backend/src/4_api/middleware/screenIdentityResolver.mjs) with same-origin writes. Neither a selected screen, a fleet declaration, an account session nor room display access establishes these permissions.
+
+| Operation | Required access |
+| --- | --- |
+| Publish | Enabled publisher writing to itself with `device.write`. No alias writes. |
+| Read one | Enabled reader with `device.read` on the enabled publisher. |
+| Discover | Also require `device.read` on the fleet. Each target still needs its own grant. |
+
+**Current HTTP visibility** covers household schemas and their queue items. The dispatcher supplies no personal activity, person, measurement or control permissions. The [projection](../../../__backend/src/3_applications/devices/services/DeviceActivityProjection.mjs) supports narrower item policies and additional grants for other callers. Never infer omitted values from older reports, counts or related activities.
+
+## Publish
+
+Use the existing [browser host](../../../__capabilities/screen-host/browser/publishers/activityStore.js) or native owner where possible. Direct clients POST JSON to `/api/v1/device/:deviceId/activities?version=1`. Every body includes `protocol` set to `device-activities.v1` and an `action`.
+
+1. Send `open` with a nonblank runtime `instanceId` up to 128 characters and `slot` of `browser`, `native` (player) or `native-ui` (window). Keep the returned string `lease` private. Use returned `serverTime` plus elapsed monotonic milliseconds for observations. Opening replaces the prior owner and clears its slot.
+2. Send `replace` with that lease, a strictly increasing nonnegative integer `revision` per lease and the **entire slot**. The reply's `revision` belongs to the device. The synthetic example below assumes an open lease on `demo` and a clock aligned with Station.
+3. Omit ended activities on the next replacement. An empty array clears this slot. Send `close` with the lease to release it (204).
+
+```json
+{
+  "protocol": "device-activities.v1",
+  "action": "replace",
+  "lease": "example",
+  "revision": 1,
+  "report": {
+    "mode": "full",
+    "observedAt": 1800000000000,
+    "activities": [{
+      "id": "run", "schema": "game.session", "version": 1,
+      "label": "Chess", "primary": false, "focused": true,
+      "payload": {"gameId": "chess", "title": "Chess", "phase": "playing"},
+      "progress": [{"key": "round", "kind": "rounds", "unit": "rounds",
+        "direction": "up", "current": 2, "rate": 0, "advancing": false}]
+    }]
+  }
+}
+```
+
+`mode`, `observedAt` and `activities` are required here. Optional `status` uses the fields below. If supplied, report `version` must be 1, `revision` must match the replacement and `deviceId` must resolve to the authenticated device. Keep identity out of the request's top level. Observations must be nondecreasing since opening, never future and less than 15 seconds old. The browser sends initially, debounces changes for 500 ms and heartbeats every 5 seconds. The [service](../../../__backend/src/3_applications/devices/services/DeviceActivityService.mjs) expires ordinary reports 15 seconds after observation. Server speaker probes can have their own cadence.
+
+A 400 indicates malformed protocol or request parameters. Check revisions, report validation and stale ownership on 409. Reopening would clear the last good set. On 403 with `ACTIVITY_LEASE_LOST` reopen and sample afresh. On 401, plain 403, 404 or 405 discard the lease and stop replacements. Browser recovery waits for reconnect and Android retries opening after its one-minute backoff.
+
+## Read
+
+All [routes](../../../__backend/src/4_api/v1/routers/device.mjs) below use GET under `/api/v1/device`. Treat responses as private and uncached.
+
+| Path | Result and UTF-8 JSON budget |
+| --- | --- |
+| `/activities?version=1` | Object with `devices` array of permitted summaries known to Station. No polling cursor or configured-roster guarantee. |
+| `/:deviceId/activities?version=1` | Summary, 8 KiB per device. Append `&since=N` to wait up to five seconds if unchanged. Even a timeout can return the same revision. |
+| Same path plus `&view=detail&revision=N` | Visible activities, primary first, 32 KiB per page. |
+| Same path plus `&view=extended&revision=N` | Visible queue `items` in place of `activities`, 128 KiB per page. Each item includes its `activityId`. |
+
+Start from summary on connect or reconnect. Pin detail and extended to that device revision. Follow each optional decimal string `cursor` by appending `&cursor=VALUE` with the same view and revision. Stop when absent. Assemble all pages before selecting primary. Reject repeated cursors or mismatched devices or revisions. `since` is exclusive to single-device summary without `revision`. Use unsigned decimal integers without leading zeros. On 409 discard partial pages and restart. Station may drop previews and current thumbnails to fit. A row too large for its page can yield 413. Clear cached activity on failure or lost access.
+
+## Wire fields
+
+All examples use synthetic IDs. Text means a nonblank string, count a nonnegative safe integer, ordinal a positive count, time a UTC Unix millisecond count. Keep zero and false. Omit unknown optional fields unless a nullable media field allows null.
+
+| Device field | Type and meaning |
+| --- | --- |
+| `version`, `deviceId` | Required integer 1 and canonical text ID. |
+| `revision` | Required count local to this device and Station process. Contact, launches and expiry can advance it without a new activity. |
+| `activities` | Required array on summary and detail. Summary contains zero or one primary row. |
+| `observedAt` | Time required for nonempty activities. Latest observation can outlive a report. |
+| `lastContactAt` | Optional time of Station receipt. A cached poll can prove contact without refreshing activity. |
+| `contactOnly` | Optional literal true before any report, including an unseen device at revision zero. |
+| `launch` | Optional object with text `updatedAt` and `phase` of starting, delivered, started, queued or failed. Launch state alone cannot establish playback. |
+| `status` | Object emitted even when empty. Every member below is optional. |
+
+`status.reachable` is Station's boolean contact decision. `ready` is a separate boolean. `hub` and `speaker` each carry a boolean `reachable`. Speaker probes alone cannot renew screen contact. `browserId` is text and `capabilities` combines configured and reported text arrays. `display` can contain boolean `power`, text `mode` and percent `brightness`. `audio` can contain text `route`, boolean `muted`, percent `volume` and a [channel ID](../../../shared/contracts/audio-mix/channels.mjs) array `channels`. Percent ranges from 0 to 100. Missing status means unknown.
+
+A browser starts Chess above. Station validates and [merges](../../../shared/contracts/device-activity/merge.mjs) it, filters for a household reader and returns this first detail page assuming immediate receipt and no configured capabilities. In this case summary has the same shape.
+
+```json
+{
+  "version": 1, "deviceId": "demo", "revision": 1,
+  "observedAt": 1800000000000, "lastContactAt": 1800000000000,
+  "status": {"reachable": true},
+  "activities": [{
+    "id": "run", "schema": "game.session", "version": 1,
+    "label": "Chess", "primary": true, "activatedAt": 1800000000000,
+    "payload": {"gameId": "chess", "title": "Chess", "phase": "playing"},
+    "progress": [{"key": "round", "kind": "rounds", "unit": "rounds",
+      "direction": "up", "current": 2, "rate": 0, "advancing": false}]
+  }]
+}
+```
+
+Each input row requires text `id`, `schema` and safe `label`, positive integer `version`, boolean `primary` and object `payload`. Optional `parentId` points to another activity by ID. IDs must be unique across slots. Cycles fail and orphans disappear recursively. Optional `contexts`, `progress` and `links` are arrays. Optional `audience` is an object.
+
+Station preserves `activatedAt` across heartbeats for the same ID, schema and playback session. It caps the initial optional time at observation. Optional booleans `focused` and `foreground` guide selection and disappear on output. After filtering, focused non-app activities and foreground playback rank first, focused or foreground `app.running` second, all others third. Newest activation wins ties, then ascending ID. The input primary flag cannot force a win.
+
+[MediaApp](../../../__app_modules/media/media/browser/fleet/FleetProvider.jsx) can discover devices when configuration is empty, then long-polls summaries and assembles detail. Its [activity view](../../../__app_modules/media/media/browser/fleet/ActivityView.jsx) can show Chess and round progress alongside other rows. [Android](../../../__platforms/android/capabilities/media-service/payload/src/main/java/dev/daysidestation/dayside/cap/mediaservice/ScreenRemote.java) uses fleet labels alongside its separate playing read and fetches detail on demand with one retry on conflict. Its [renderer](../../../__platforms/android/capabilities/media-service/payload/src/main/java/dev/daysidestation/dayside/cap/mediaservice/DeviceActivities.java) can show Chess and its phase, preferred progress in summary and other measures in detail.
+
+Use a safe label for unknown activity versions and omit unsupported optional contexts. The shared `readSnapshot` normalizer drops invalid known rows and strips unknown payloads. Retain page metadata such as `lastContactAt` separately. With no activity response, revision zero or `contactOnly: true`, MediaApp can use separately authorized legacy playback. Respect any other empty set, including filtered, expired or cleared results.
+
+## Surround Shuffle
+
+Use the [effective session helpers](../../../shared/contracts/media/effectiveSession.mjs) for explicit item windows. Preserve the full content ID and match the queue occurrence. A chapter or suffix alone establishes no bounds.
+
+| Surface | Segment [2665, 2915) at recording second 2767 |
+| --- | --- |
+| Owner capture, legacy live and replay, HTTP session | `position` 2767 in the original recording. |
+| Activity summary and detail | `position` 102, `currentItem.duration` 250, `remainingSeconds` 148. At rate 1 while playing, `etaSeconds` 148. |
+| Activity detail | `currentItem.source.positionSeconds` 2767 and `currentItem.segment` with `start` 2665 and `end` 2915. Separate contexts use `startSeconds` and `endSeconds` when published. |
+| Seek bar and commands | Display 1:42 of 4:10 with 2:28 left. Restart at 2665. Selecting 0:30 sends `seekAbs` 2695. The player maps to renderer time once. |
+
+Elapsed time is clamped to the window. Remaining time requires a known positive duration and non-live item. ETA divides remaining by positive playback rate while playing. Preserve recording seconds for moves and recovery.
+
+### Playback payload
+
+Playback input follows [SessionSnapshot](../../../shared/contracts/media/shapes.mjs). The activity validator adds mix and audience checks.
+
+| Required field | Publisher shape |
+| --- | --- |
+| `sessionId`, `state` | Text ID and one of idle, ready, loading, playing, paused, buffering, stalled, ended or error |
+| `currentItem`, `position` | Null or item object with text `contentId` and `format`, plus a separate nonnegative position in seconds |
+| `queue` | Object with `items` array of objects requiring text `contentId` and `queueItemId`, integer `currentIndex` and count `upNextCount` |
+| `config` | Object with boolean `shuffle`, `repeat` of off, one or all, nullable text `shader` and numeric `volume` from 0 through 100. Optional `playbackRate` is a number or null. |
+| `meta` | Object with text `ownerId` and timestamp string `updatedAt` |
+
+| Optional playback field | Publisher shape | Reader projection |
+| --- | --- | --- |
+| `audience` | Non-null object with `activity` of workout, story, lesson, game, video or music and a `people` array. Each person requires text `id` and `role`. Omit guest names. | Only permitted people can appear in detail under the activity row's `audience`. Current HTTP readers receive none. |
+| `controls` | Non-null [session controls](../../../shared/contracts/media/sessionControls.mjs) object. Start with `createDefaultSessionControls()` to include required nullable fields and the notes array. | Only with control permission, detail can return booleans `addOnly` and `stopAfterCurrent` and text `endOfQueue`. Current HTTP readers receive none. |
+| `filter` | Null or object requiring text `contentId`, boolean `on` and `level` of none, machine or parent. Optional `profile` and `part` are strings or null. | Omitted from all activity views. |
+
+A compact heartbeat carries at most the current queue occurrence and two previews limited to 2048 bytes each. Avoid duplicate authoritative playback session IDs. A matching authoritative session takes precedence over legacy activity.
+
+Both reader views serialize `queue` as `{"items":[],"currentIndex":-1,"upNextCount":0}` even with a full queue. Item fields are limited to content and occurrence IDs, format, title, duration, thumbnail and priority. Detail can add capture time, source, segment, mix and permitted `upNext` and `nextFeatured` previews. The latter skips breaks. Extended pages can recover a compact report's queue only from a unique matching legacy selection with matching owner, session, queue revision and occurrence. Never rebuild control state from a preview.
+
+[Playing counts](../../../__backend/src/3_applications/devices/services/DeviceSessionApiService.mjs) deduplicate online legacy sessions in playing or buffering by canonical device. Activity rows add no votes. Keep independent replay and command transport IDs even for the same device. Primary, links and visible session IDs confer no command authority.
+
+## Activity catalog
+
+The [registry](../../../shared/contracts/device-activity/registry.mjs) defines these v1 **publisher payloads**. Fields are text unless indicated. Seconds and rates are nonnegative finite numbers. Percentages are numbers from 0 through 100 inclusive. Counts are nonnegative safe integers and ordinals start at 1. Optional metadata is selective. Most reader rows expose only registered scalars.
+
+| Schema | Required keys | Optional data and lifetime |
+| --- | --- | --- |
+| `call.session` | phase | audio, video booleans during a call attempt. Phase is ringing, negotiating, connected, degraded, reconnecting or ended. |
+| `camera.live` | feedId | deadline (time), returnCondition while mounted |
+| `navigation.browse` | collectionId | depth (ordinal) while visible |
+| `scene.display` | sceneId | rotation, paused (boolean), deadline (time), returnCondition while visible |
+| `learning.session` | courseId, phase | contentId, checkpoint (ordinal), waitingReason, accuracyPercent (percentage), wordsPerMinute and cardsPerMinute (rates) during a lesson |
+| `reading.session` | workId | chapter, verse, page (ordinals), narrator while visible |
+| `supervision.session` | state | remainingSeconds while enabled. State is allowed, blocked, approval-pending or checking. |
+| `media.slideshow` | queryId | runId, title, phase, ordinal and photoOrdinal (ordinals), count and photoCount (counts), cover during a show |
+| `art.display` | None, use an object | artworkId, title, artist, viewMode while visible |
+| `app.running` | appId | mode while mounted |
+| `media.playback` | sessionId, state, currentItem (object or null), position (seconds), queue, config and meta (objects) | hiddenControls, muted, ducked (booleans), volumePercent (percentage), audience and controls (objects), filter (object or null) during playback including pause |
+| `piano.practice` | instrument, performing (boolean) | voice, exercise while open |
+| `piano.studio` | recording (boolean) | elapsedSeconds while mounted |
+| `game.session` | gameId, title, phase | runId, platform, runtime, systemId, playSeconds, round (ordinal), timerSeconds, participants (text array), turn, scores (finite number array) per run |
+| `agenda.session` | agendaId | step while active |
+| `fitness.workout` | sessionId | exercise, riderCount, ringsTotal (counts), participants (object array) while active |
+
+Camera and scene return conditions are `none`, `dismissed`, `timeout-or-dismiss` or `end-or-dismiss`. A game detail can include scores and generic turns such as White or Team 2. Participant arrays from games stay off reader rows.
+
+## Contexts
+
+Context payload fields are text unless marked otherwise. Fields ending in `Seconds` are nonnegative numbers. Each [context](../../../shared/contracts/device-activity/contexts.mjs) has text `schema`, integer `version` 1 and object `payload`. Use once per activity unless marked repeatable. Summary can carry lifecycle. Detail uses the following allowlist for household rows.
+
+| Schema | Required payload | Host and projection |
+| --- | --- | --- |
+| `lifecycle` | state, phase, transitionedAt (time) | Any. States include starting, active, paused, waiting, interrupted, ending, ended, failed and unknown. |
+| `interruption` | activityId, returnTarget, condition | Input only |
+| `sharedSession` | activityId, sessionId, role | Visible activity reference |
+| `producer` | instanceId, authority (nonempty text array), method | Input only |
+| `outputs` | deviceId, kind | Repeatable local audio or display, optional available boolean |
+| `controlTarget` | activityId, actions (text array) | Repeatable playback target. Requires local deviceId, visible target and control permission. |
+| `origin` | kind | local, remote, scheduled or inherited |
+| `observation` | method | direct, inferred or unknown, optional sampledAt time |
+| `attention` | activityId, reason | Repeatable self-reference on learning or supervision for checkpoint, blocked or approval-pending |
+| `completion` | kind | natural, loop, live, indefinite, dismissal, goal or budget |
+| `source` | contentId | Playback recording, optional durationSeconds, positionSeconds, title, artist, art |
+| `segment` | startSeconds, endSeconds | Playback with start strictly before end, optional title |
+| `episode` | showId | Playback, optional seasonId and episode ordinal |
+| `audience` | people (person object array) | Personal. Eligible people appear under row audience only. |
+| `piano.game` | gameId | Game, optional mode |
+| `emulation` | runtime | Game using RetroArch or EmulatorJS, optional systemId and systemLabel |
+| `party` | sessionId | Game input only, optional role |
+
+## Progress and links
+
+Each progress object needs a unique text `key`, `kind`, `unit`, `direction`, nonnegative numeric `rate` in units per second and boolean `advancing`. Advancing requires a positive rate. Optional fields include `sampledAt` (time), `label` (input only) and boolean `preferred` (at most one true). Measured kinds require `current` and allow `total` at least as large.
+
+| Kinds | Unit | Direction | Measure |
+| --- | --- | --- | --- |
+| `elapsed` | seconds | up | number |
+| `sequence` | items | up | ordinal |
+| `pages` | pages | up | ordinal |
+| `tasks` | tasks | up | count |
+| `rounds` | rounds | up | ordinal |
+| `goals` | rings | up | count |
+| `allowance`, `countdown` | seconds | down | number |
+| `indeterminate`, `continuous` | none | none | omit current and total |
+
+Links point outward from the row. Supply `kind`, text `deviceId` and exactly one target. `interrupts`, `resumes`, `supersedes` and `transferredFrom` require `activityId`. `accompanies`, `controls` and `mirrors` also allow `sessionId`. Optional `expiresAt` is an input time. Detail retains only unexpired links to another visible local activity or its declared shared session. Controls require separate permission. A missing or cyclic interruption path cannot restore a target. Observations never issue commands.
+
+## Worked cases
+
+- **Studio, music and a game.** Keep a mounted `piano.studio` reporting recording time alongside an independent `media.playback`. A focused Chess run can become primary while music continues. Attach `piano.game` for a piano game. For native or browser emulation use the same game schema and an `emulation` context with runtime RetroArch or EmulatorJS respectively. End the run independently.
+- **Birthday.** A `media.slideshow` titled Birthday might have item 4 of 12 and photo 3 of 10. Keep ordinals within counts and photo count within item count. The soundtrack owns elapsed seconds. The following optional fields belong on its playback row. Slideshow counts, cover and playback sequence progress require full queue visibility.
+
+```json
+{
+  "contexts": [{"schema":"completion","version":1,"payload":{"kind":"loop"}}],
+  "links": [{"kind":"accompanies","deviceId":"demo","activityId":"birthday"}]
+}
+```
+
+- **Fitness.** Supply row `audience.people` with text `id` and `role` (rider, learner, player or viewer). Optional `guest: true` excludes a name. Workout participants require `personId` and may include `sampledAt` (time), `heartRateBpm` and `cadenceRpm` (rates) and `rings` (count). A sample expires after 10 seconds even during heartbeats. Undated samples drop and future samples fail. Current HTTP readers receive no workout row. With a separate personal policy, summary counts only visible people. Detail needs individual measurement access for non-guests. Guests remain anonymous. Ring totals require complete visible contributions matching the total.
+- **Passive art.** A visible painting can publish `art.display` with title and artist, optionally continuous progress without a duration. Clear it on unmount. Neither this nor game activity establishes playback.
+
+## Extending the contract
+
+Reuse the lifecycle owner. Register a schema and major version, owner, validator, units, lifetime, privacy and safe fallback. Add positive and negative [fixtures](../../../shared/contracts/device-activity/fixtures.json) and update [coverage](../../../shared/contracts/device-activity/coverage.json) with emitter, transport and lifecycle test or receive-only rationale. Review projection allowlists, both clients and unknown-version handling. Schema support alone promises no custom UI.
+
+Run `npm run test:file -- tests/unit/deviceActivity` for contract changes. Exercise the real owner from mount through changes, reconnect, expiry and cleanup. Test filtered primary, guest anonymity, missing grants, revision conflicts, pagination, [queue size budgets](../../../shared/contracts/device-activity/measurements.json), clocks and legacy controls. Verify both clients before release.

@@ -55,7 +55,7 @@ const titleFromPayload = (p) => (p && !Array.isArray(p) ? p.title : null);
  * group — the collection's Plex name, else a positional fallback. A single group
  * renders as a plain grid with no tab bar.
  */
-export default function CourseGrid({ groups = [], onSelect }) {
+export default function CourseGrid({ groups = [], onSelect, sample = null }) {
   // Every distinct collection across all groups is fetched once. Cherry-picked
   // `shows` get their own fetch through the same list endpoint — a standalone
   // show (in no collection) returns itself as a tile, so the pool covers it.
@@ -175,6 +175,7 @@ export default function CourseGrid({ groups = [], onSelect }) {
       {allCollections.map((c) => (
         <CollectionFetcher key={c} collection={c} onData={onData} />
       ))}
+      {sample}
 
       {multi && (
         <div className="piano-course-tabs" role="tablist" aria-label="Course collections">
@@ -199,9 +200,9 @@ export default function CourseGrid({ groups = [], onSelect }) {
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
       >
-        {noGroups && <PianoEmpty message="No video library has been set up yet." />}
+        {noGroups && !sample && <PianoEmpty message="No video library has been set up yet." />}
         {loading && <SkeletonPoster count={8} />}
-        {empty && <PianoEmpty message="No videos found." />}
+        {empty && !sample && <PianoEmpty message="No videos found." />}
         {courses && courses.length > 0 && (
           <ul
             className="piano-video-grid piano-video-grid--posters piano-video-grid--onepage"

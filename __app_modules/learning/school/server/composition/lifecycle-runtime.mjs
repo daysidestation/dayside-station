@@ -1,4 +1,5 @@
 import { createGuidedLessonRuntime } from './guidedLesson.mjs';
+import { StartCatalogMediaLesson } from '../application/usecases/StartCatalogMediaLesson.mjs';
 /** Existing school lifecycle runtime assembly; preserves construction order. */
 import { createGratitudeRuntime } from './gratitude-runtime.mjs';
 import { declaredEntryActions as declaredEntryActions } from "../domain/reachability.mjs";
@@ -91,6 +92,7 @@ try {
     const { createSchoolLifecycle } = await import("./schoolLifecycle.mjs");
     worksheetPlatforms = await buildWorksheetPlatforms({ configService, rootLogger, logger: schoolLifecycleLogger });
     dependencies.schoolLifecycle = await createSchoolLifecycle({
+      installedSchool: dependencies.installedSchool ?? null,
       authorizeKioskAction: dependencies.authorizeKioskAction ?? null,
       mountReceiptKey: dependencies.mountReceiptKey ?? null,
       // The printed-activity program's page sources. Empty when unconfigured:
@@ -922,6 +924,12 @@ try {
     getLearningProgress,
     getInstructionalInsights,
     learningCatalog: schoolCatalog.query,
+    startCatalogMediaLesson: new StartCatalogMediaLesson({
+      catalog: schoolCatalog.query,
+      next: dependencies.schoolLifecycle.useCases?.resolveSubjectNext,
+      dispatch: dependencies.schoolLifecycle.useCases?.dispatchMedia,
+      completion: dependencies.schoolLifecycle.useCases?.recordMediaCompletion,
+    }),
     issueContinuationCode: dependencies.issueContinuationCode,
     openCatalogLearningSession,
     recordLearningReflection,

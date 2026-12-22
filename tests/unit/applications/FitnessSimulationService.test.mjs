@@ -10,14 +10,14 @@ describe('FitnessSimulationService', () => {
     const service = new FitnessSimulationService({
       runDetached,
       terminateProcess,
-      scriptPath: '/workspace/_extensions/fitness/simulation.mjs',
+      scriptPath: '/workspace/controller/simulation.mjs',
       logger: { info() {} },
     });
 
     expect(service.start({ duration: 30, users: 2, rpm: 40 })).toEqual({
       started: true, pid: 4242, config: { duration: 30, users: 2, rpm: 40 },
     });
-    expect(runDetached).toHaveBeenCalledWith('node', ['/workspace/_extensions/fitness/simulation.mjs', '--duration=30', '2', '2', '40']);
+    expect(runDetached).toHaveBeenCalledWith('node', ['/workspace/controller/simulation.mjs', '2', '40', '--duration=30']);
     expect(service.stop()).toEqual({ stopped: true, pid: 4242 });
     expect(terminateProcess).toHaveBeenCalledWith(4242, 'SIGTERM');
     onExit();

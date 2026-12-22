@@ -9,7 +9,7 @@ can carry that weight.
 Code: `__capabilities/device-trust/server/` (domain, application, adapters, api,
 `composition.mjs`, `public.mjs`), the owner's CLI in `__capabilities/device-trust/cli/`
 (run as `tools/cli/device-keys.cli.mjs`), and on the phone the `biometric` capability
-(`_extensions/dayside-android/capabilities/biometric/`) with core's
+(`__platforms/android/capabilities/biometric/`) with core's
 `ProofStatement` and `spi/IdentityConfirmation`.
 
 ## The model

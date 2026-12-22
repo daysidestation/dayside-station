@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process';
+
 /**
  * FitnessSimulationService — process supervision adapter for the fitness simulation.
  *
@@ -6,9 +8,6 @@
  * (`simulationState`). This is legitimately an application-service concern
  * (process supervision), extracted out of the API router so the router carries
  * no module-scope shared state and no direct child_process usage.
- *
- * Behavior is preserved verbatim from the former fitness.mjs handlers:
- * same spawn command, same argument construction, same response shapes.
  */
 export class FitnessSimulationService {
   #logger;
@@ -26,9 +25,21 @@ export class FitnessSimulationService {
   };
 
   constructor({
-    runDetached = (command, args) => spawn(command, args, { detached: true, stdio: 'ignore' }),
+    devices,
+    antDevices,
+    runDetached = (command, args) => spawn(command, args, {
+      detached: true,
+      stdio: 'ignore',
+      env: {
+        ...process.env,
+        FITNESS_SIM_DEVICES: JSON.stringify({
+          devices: { heart_rate: devices?.heart_rate, cadence: devices?.cadence },
+          ant_devices: { hr: antDevices?.hr, cadence: antDevices?.cadence },
+        }),
+      },
+    }),
     terminateProcess = (pid, signal) => process.kill(pid, signal),
-    scriptPath = path.join(process.cwd(), '_extensions/fitness/simulation.mjs'),
+    scriptPath,
     logger = console,
   } = {}) {
     if (typeof runDetached !== 'function' || typeof terminateProcess !== 'function' || !scriptPath) {
@@ -71,9 +82,11 @@ export class FitnessSimulationService {
 
     const { duration = 120, users = 0, rpm = 0 } = opts || {};
 
-    const args = [`--duration=${duration}`];
-    if (users > 0) args.push(String(users));
-    if (rpm > 0) args.push(String(users > 0 ? users : 0), String(rpm));
+    // The CLI reads positional user and cadence counts before named options.
+    const args = [];
+    if (users > 0 || rpm > 0) args.push(String(users > 0 ? users : 0));
+    if (rpm > 0) args.push(String(rpm));
+    args.push(`--duration=${duration}`);
 
     this.#logger.info?.('fitness.simulate.start', { duration, users, rpm, scriptPath: this.#scriptPath });
 
@@ -135,5 +148,3 @@ export class FitnessSimulationService {
 }
 
 export default FitnessSimulationService;
-import { spawn } from 'node:child_process';
-import path from 'node:path';

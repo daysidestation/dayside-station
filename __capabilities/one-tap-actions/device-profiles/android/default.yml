@@ -1,0 +1,4 @@
+schema: 1
+id: default
+module: one-tap-actions
+depends: [capability/notifications/default]

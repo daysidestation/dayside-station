@@ -19,12 +19,11 @@ async function share() {
   // A stand-in for the player: nothing is fetched, woken or played.
   const handler = { kind: 'media', matches: url => url.startsWith('https://video.example/'),
     preview: vi.fn(async () => described),
-    accept: vi.fn(({ url, target }) => url.endsWith('/declined') ? { declined: 'not-loaned', kind: 'audio', provider: 'example' }
-      : url.endsWith('/unavailable') ? { declined: 'unavailable', kind: 'audio', provider: 'example' } : { ...summary, target }),
+    accept: vi.fn(({ target }) => ({ ...summary, target })),
     status: vi.fn(async id => id === job ? { id, state: 'downloading', progress: 0.4, title: 'Garden tour', failure: null } : null),
     retry: vi.fn(async (id, { target }) => {
-      const reason = { s0000000000e1: 'stale', s0000000000e2: 'too_many', s0000000000e3: 'unplayable', s0000000000e4: 'declined', s0000000000e5: 'no_target' }[id];
-      if (reason) return { ok: false, reason, ...(reason === 'declined' ? { declined: 'not-loaned' } : {}) };
+      const reason = { s0000000000e1: 'stale', s0000000000e2: 'too_many', s0000000000e3: 'unplayable', s0000000000e5: 'no_target' }[id];
+      if (reason) return { ok: false, reason };
       return id === job ? { ok: true, summary: { ...summary, target: target ?? 'den-tv', reused: false, previousJobId: id } } : null;
     }),
     thumbnail: vi.fn(picture),
@@ -129,8 +128,8 @@ it('answers refused and unusable shares as declared', async () => {
   const plain = { 'Content-Type': 'text/plain' };
   for (const call of [
     post('/preview', {}, 400), post('/preview', { text: '1' }, 200), { ...post('/preview', 'x', 415), set: plain },
-    post('/link', { url: link, target: 'constructor' }, 400), { ...post('/link', 'x', 415), set: plain }, post('/link', { url: link + '/declined', target: 'den-tv' }, 422), post('/link', { url: link + '/unavailable', target: 'den-tv' }, 503),
-    retry('unknown', 400), retry('s00000000000b', 404), retry('s0000000000e1', 404), retry('s0000000000e2', 429), retry('s0000000000e3', 409), retry('s0000000000e4', 422), retry('s0000000000e5', 400), { ...retry(job, 415, 'x'), set: plain },
+    post('/link', { url: link, target: 'constructor' }, 400), { ...post('/link', 'x', 415), set: plain }, post('/link', { url: 'https://elsewhere.example/a', target: 'den-tv' }, 422),
+    retry('unknown', 400), retry('s00000000000b', 404), retry('s0000000000e1', 404), retry('s0000000000e2', 429), retry('s0000000000e3', 409), retry('s0000000000e5', 400), { ...retry(job, 415, 'x'), set: plain },
     ...['', '/thumbnail', '/media'].flatMap(part => [['unknown', 400], ['s00000000000b', 404]].map(([id, status]) => ({ op: `GET ${root}/jobs/:id${part}`, url: `${root}/jobs/${id}${part}`, status }))),
     { op: `GET ${root}/jobs/:id/media`, url: `${root}/jobs/${job}/media`, set: { Range: 'bytes=2-4' }, status: 206 },
     { op: `GET ${root}/playlists/:pl`, url: root + '/playlists/unknown', status: 400 }, { op: `GET ${root}/playlists/:pl`, url: root + '/playlists/pl-00000000', status: 404 },
@@ -143,8 +142,9 @@ it('answers refused and unusable shares as declared', async () => {
     { ...text('/text', 'x'.repeat(17000)), status: 413 },
     { ...text('/text', '{}', { 'Content-Type': 'application/json' }), status: 415 },
     { ...text('/text', 'No link here'), status: 422 },
-    { ...text('/text', link + '/unavailable'), status: 503 },
   ]) await answer(fixture, call);
+  fixture.notes.deliver.mockResolvedValueOnce({ ok: false, reason: 'unavailable' });
+  await answer(fixture, { ...text('/to/notes/text', 'Water the garden'), status: 503 });
   const twice = text('/text');
   expect((await answer(fixture, twice)).body.duplicate).toBe(false);
   expect((await answer(fixture, twice)).body.duplicate).toBe(true);

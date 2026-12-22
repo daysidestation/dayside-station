@@ -1,4 +1,4 @@
-// __backend/src/1_adapters/content/filesystem/FilesystemDriver.mjs
+import { isPrivateMediaPath } from '#system/utils/privateMediaPath.mjs';
 
 /**
  * FilesystemDriver — Generalized driver for filesystem-based content.
@@ -54,7 +54,7 @@ export class FilesystemDriver {
   /**
    * Build file paths for a given localId.
    * @param {string} localId - Content-local ID (e.g., "hymn/0166-abide-with-me")
-   * @returns {{ dataPath: string, mediaDir: string, mediaPathMap: Object }}
+   * @returns {{ dataPath: string, mediaDir: string, mediaPathMap: Object } | null}
    */
   buildPaths(localId) {
     if (this.#dataPath) {
@@ -63,14 +63,19 @@ export class FilesystemDriver {
       const collection = slashIdx >= 0 ? localId.slice(0, slashIdx) : null;
       const collectionMediaPath = collection ? this.#mediaPathMap[collection] : null;
 
+      const dataPath = `${this.#dataPath}/${localId}`;
+      const mediaDir = collectionMediaPath || this.#mediaPath;
+      if (isPrivateMediaPath(dataPath) || isPrivateMediaPath(mediaDir)) return null;
       return {
-        dataPath: `${this.#dataPath}/${localId}`,
-        mediaDir: collectionMediaPath || this.#mediaPath,
+        dataPath,
+        mediaDir,
         mediaPathMap: this.#mediaPathMap,
       };
     }
+    const dataPath = `${this.#path}/${localId}`;
+    if (isPrivateMediaPath(dataPath) || isPrivateMediaPath(this.#path)) return null;
     return {
-      dataPath: `${this.#path}/${localId}`,
+      dataPath,
       mediaDir: this.#path,
     };
   }

@@ -1,3 +1,4 @@
+import { itemWindow } from '../../../../shared/contracts/media/effectiveSession.mjs';
 import { isRemoteTimeline } from '../player/lib/remoteTimeline.js';
 import { readContentPosition } from '../player/lib/recovery/contentTimeline.js';
 // frontend/src/screen-framework/publishers/playerSessionBridge.js
@@ -149,6 +150,33 @@ function presentedSeries(...sources) {
     if (series) return series;
   }
   return null;
+}
+
+// Legacy full-work owners may omit visit ids. A clip transition needs
+// positive evidence because the same recording can still be mounted.
+function matchesQueueVisit(entry, mounted, items) {
+  if (!entry) return true;
+  if (mounted?.contentId && mounted.contentId !== entry.contentId) return false;
+  // A renderer can assign its own media guid (readalong). It is visit
+  // evidence only when the queue actually issued that id.
+  const mountedId = mounted?.queueItemId ?? (mounted?.guid != null
+    && items.some(item => item.queueItemId === mounted.guid) ? mounted.guid : null);
+  const identified = mountedId != null && entry.queueItemId != null;
+  if (identified && mountedId !== entry.queueItemId) return false;
+
+  const expected = itemWindow(entry);
+  const observed = itemWindow(mounted);
+  if (observed && (observed.start !== expected?.start || observed.end !== expected?.end)) return false;
+  if (identified) return true;
+  if (expected && (!observed || mounted.contentId !== entry.contentId)) return false;
+
+  // Matching bounds cannot disambiguate two occurrences of the same clip.
+  // Preserve legacy repeats of a full work in a queue without clips.
+  return !items.some(other => {
+    if (other === entry || other.contentId !== entry.contentId) return false;
+    const window = itemWindow(other);
+    return expected ? window?.start === expected.start && window.end === expected.end : Boolean(window);
+  });
 }
 
 /**
@@ -572,17 +600,22 @@ export function createPlayerSessionBridge({
       && String(currentEntry.contentId) === String(resolvedContentId));
     let problem = null;
     try { problem = handle.getProblem?.() ?? null; } catch { /* ignore */ }
+    const mounted = readNowPlayingMeta()?.item;
+    const sameVisit = matchesQueueVisit(currentEntry, mounted, queue.items);
+    const clock = handle.getSlideClock?.();
+    const slide = currentEntry && sameVisit && clock && clock.contentId === currentEntry.contentId && !currentEntry.segment
+      && (currentEntry.mediaType === 'image' || ['image','titlecard'].includes(currentEntry.format)) ? clock : null;
     return {
       queue,
       problem,
       issuedIdentity: validIssuedIdentity,
-      currentItem: getCurrentItem(currentEntry),
+      currentItem: getCurrentItem(currentEntry, sameVisit ? mounted : currentEntry),
       config: getConfig(),
-      state: getState(),
+      state: slide?.state ?? getState(),
       // A pending B load may still expose A's accessor node. Never attach
       // A's clock to B's queue identity; the native observation port reports
       // the mismatch explicitly until Player resolves the current content.
-      position: resolvedCurrent ? getPosition() : 0,
+      position: slide?.position ?? (resolvedCurrent && sameVisit ? getPosition() : 0),
     };
   };
 
@@ -668,12 +701,13 @@ export function createPlayerSessionBridge({
   };
 
   // `current`: the captured queue entry when a capture asks (one queue read per capture); undefined reads it.
-  const getCurrentItem = (current = undefined) => {
+  const getCurrentItem = (current = undefined, capturedItem = undefined) => {
     const nowPlaying = readNowPlayingMeta();
     if (nowPlaying?.stopped === true && nowPlaying.item === null) return null;
     // The hint may be the container the player was mounted on, whose words are not this entry's.
-    const hint = current?.qualityOverrides ? { ...withoutMedia(readHint()), ...current } : readHint();
-    const item = normalizePlayableItem(nowPlaying?.item ?? null, hint);
+    const hint = capturedItem && capturedItem === current ? null
+      : current?.qualityOverrides ? { ...withoutMedia(readHint()), ...current } : readHint();
+    const item = normalizePlayableItem(capturedItem ?? nowPlaying?.item ?? null, hint);
     if (!item) return null;
     if (item.duration == null) {
       const d = getDuration();
@@ -685,6 +719,17 @@ export function createPlayerSessionBridge({
     if (entry === undefined) {
       const captured = readQueueSnapshot();
       entry = Number.isInteger(captured?.currentIndex) && captured.currentIndex >= 0 ? captured.items?.[captured.currentIndex] : null;
+    }
+    // The queue occurrence owns the window and title. Resolved metadata can
+    // still describe the previous clip when two visits share a recording.
+    const clip = entry ?? nowPlaying?.item;
+    if (clip?.segment && clip.contentId === item.contentId) {
+      item.segment = clip.segment;
+      if (clip.queueItemId) item.queueItemId = clip.queueItemId;
+      if (clip.clipSource) item.clipSource = clip.clipSource;
+      if (clip.title) item.title = clip.title;
+      if (clip.description) item.description = clip.description;
+      if (clip.duration > 0) item.duration = clip.duration;
     }
     // The queue entry carries the episode's show and season when the media info does not.
     if (entry?.contentId === item.contentId && !item.showId && !item.seasonId) {
@@ -738,6 +783,14 @@ export function createPlayerSessionBridge({
   };
 
   const player = {
+    getActivityHandle: readHandle,
+    getPlayerInstanceId: () => readHandle()?.getPlayerInstanceId?.(),
+    getTransportActions: () => {
+      const handle = readHandle();
+      return ['play','pause'].filter(key => typeof handle?.[key] === 'function')
+        .concat(typeof handle?.advance === 'function' ? ['skipNext','skipPrev'] : []);
+    },
+    getQueueSource: () => readNowPlayingMeta()?.queueSource,
     getRecoveryIdentity: () => readHandle()?.getRecoveryIdentity?.() ?? null,
     getRecoveryTarget: () => readHandle()?.getRecoveryTarget?.() ?? null,
     getState,
@@ -929,7 +982,10 @@ export function createPlayerSessionBridge({
       }
 
       if (!unregister) {
-        unregister = registry.registerPlayerSession({ player, queueController });
+        // The transport target and the visible activity are independent.
+        unregister = registry.registerPlayerSession({ player, queueController,
+          isForeground: () => !readHandle()?.isAuxiliary?.(),
+        });
         lastState = null;
         lastItemKey = null;
       }
@@ -948,7 +1004,7 @@ export function createPlayerSessionBridge({
       // a controller reading the stale rate sent the same step again.
       // Its words can come after it (the /play answer), and are part of it.
       const words = item?.terms ? `${item.terms.unit ?? ''}|${item.terms.ordinal ?? ''}` : '';
-      const itemKey = `${item ? `${item.contentId}|${item.title ?? ''}|${words}|${item.share?.jobId ?? ''}|${item.share?.state ?? ''}|${item.share?.upgrade ? 'upgrade' : ''}` : ''}#${JSON.stringify(getConfig())}`;
+      const itemKey = `${item ? `${item.contentId}|${item.queueItemId ?? ''}|${item.segment?.start ?? ''}|${item.title ?? ''}|${words}|${item.share?.jobId ?? ''}|${item.share?.state ?? ''}|${item.share?.upgrade ? 'upgrade' : ''}` : ''}#${JSON.stringify(getConfig())}`;
       if (itemKey !== lastItemKey) {
         lastItemKey = itemKey;
         emitQueue();

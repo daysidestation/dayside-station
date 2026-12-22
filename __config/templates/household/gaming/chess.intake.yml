@@ -1,0 +1,19 @@
+app: chess
+title: Piano Chess
+opt_in: CHESS_ENABLED
+reload: boot
+asks:
+  - id: CHESS_ENABLED
+    kind: yes-no
+    prompt: Set the household defaults for Piano Chess?
+    default: false
+  - id: CHESS_LABELS
+    kind: yes-no
+    when: CHESS_ENABLED
+    prompt: Show destination labels on the board?
+    default: true
+  - id: CHESS_SOUND
+    kind: yes-no
+    when: CHESS_ENABLED
+    prompt: Play feedback sounds?
+    default: false

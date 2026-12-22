@@ -18,12 +18,20 @@ __backend/node_modules
 !/tools/api.contract.yml
 !/tools/api.contract.test.mjs
 !/__docs/assets/assets.manifest.yml
+!/__docs/reference/core/device-targets.yml
+!/__app_modules/*/*/device-profiles/*/*.yml
+!/__app_modules/*/*/device-profiles/*/*.yaml
+!/__capabilities/*/device-profiles/*/*.yml
+!/__capabilities/*/device-profiles/*/*.yaml
+!/__platforms/**/config.example.yml
+!/__platforms/android/capabilities/*/capability.yml
+!/__platforms/android/devices/_example.yml
+!/__platforms/android/tools/legacy-permissions.yml
 # SchoolCalc GUI source assets are required to reproduce its native build.
-!/__app_modules/learning/school/satellites/ti86-app/gui/icons.yml
-!/__app_modules/learning/school/satellites/ti86-app/gui/design-system.yml
-!/__app_modules/learning/school/satellites/ti86-app/gui/screens.yml
-!/__app_modules/learning/school/satellites/ti86-app/gui/type.yml
-!/__app_modules/learning/school/satellites/ticalc-relay/config.example.yml
+!/__app_modules/learning/school/services/ti86-app/gui/icons.yml
+!/__app_modules/learning/school/services/ti86-app/gui/design-system.yml
+!/__app_modules/learning/school/services/ti86-app/gui/screens.yml
+!/__app_modules/learning/school/services/ti86-app/gui/type.yml
 !/__app_modules/learning/school/seeds/**/*.yml
 !__docs/configuration/*.example.yml
 # Skyline Glider's bundled world (zones + acts) ships with the app; without this
@@ -67,15 +75,15 @@ node_modules/*
 !tools/docker/entrypoint.sh
 !tools/config/render-examples.sh
 !tools/cli/scripts/*.sh
-!_extensions/document-processor/src/post-consume.sh
-!_extensions/playback-hub/*.sh
-!_extensions/playback-hub/tests/*.sh
+!/__platforms/android/tools/*.sh
+!__app_modules/household/documents/services/document-processor/src/post-consume.sh
+!__app_modules/household/documents/services/document-processor/docker-compose.yml
+!__capabilities/playback/services/playback-hub/*.sh
+!__capabilities/playback/services/playback-hub/tests/*.sh
 __pycache__/
 *.pyc
 docker.local.sh
 known_hosts
-/_extentions/fitness/node_modules
-/_extentions/fitness/_reference
 *.dev
 __backend/logs/
 /config
@@ -134,7 +142,6 @@ config.app-local.yml
 .github/copilot-instructions.md
 # Skill local configs
 .claude/skills/*/config.local.json
-/_extentions/piano/node_modules
 /tests/test-results
 /.reports/
 tests/live/flow/**/reports/
@@ -142,27 +149,24 @@ tests/live/flow/**/reports/
 tests/runtime/output/
 tests/runtime/*.log
 .claude/settings.local.json
-/_extensions/fitness/node_modules
-/_extensions/piano/node_modules
+/__app_modules/wellness/fitness/services/fitness-controller/node_modules
+/__app_modules/learning/piano/services/piano/node_modules
 .worktrees
-/_extensions/fitness/config
+/__app_modules/wellness/fitness/services/fitness-controller/config
 .claude/ralph-loop.local.md
 CLAUDE.local.md
 /logs
 /.playwright-mcp
 /coverage
 tests/output/
-/_extensions/audio-bridge/app/app/build
-/_extensions/audio-bridge/app/.gradle
-/_extensions/audio-bridge/app/local.properties
+/__platforms/android/audio-bridge/app/app/build
+/__platforms/android/audio-bridge/app/.gradle
+/__platforms/android/audio-bridge/app/local.properties
 # Speex AEC WASM build
 frontend/src/lib/audio/vendor/
 !frontend/src/lib/audio/build-speex-aec.sh
 .claude/worktrees/
-/_extensions/document-processor/node_modules
-/_extensions/musicozy/__pycache__
-_extensions/musicozy/README.md
-_extensions/musicozy/devices.json
+/__app_modules/household/documents/services/document-processor/node_modules
 .plex-backups/
 
 # Mastra Memory storage (SQLite files — persisted in data volume, not committed)
@@ -187,15 +191,8 @@ dev.log*
 # ESP-IDF fetched dependencies (~165 MB). The component manager refetches these
 # from dependencies.lock, which IS tracked and pins exact versions + hashes, so
 # a fresh clone reproduces the same tree with `idf.py reconfigure`.
-/_extensions/food-scale-relay/firmware/managed_components/
-/_extensions/food-scale-relay/firmware/build/
-
-# Extension config TEMPLATES. These document each extension's schema and are
-# meant to be committed — the global `*.yml` rule at the top was hiding them,
-# which is the whole point of an example file defeated. The REAL configs stay
-# in the household data volume and are still ignored.
-!/_extensions/content-barcode-relay/config.example.yml
-!/_extensions/ir-blaster/config.example.yml
+/__platforms/esp32/targets/kitchen-relay/firmware/managed_components/
+/__platforms/esp32/targets/kitchen-relay/firmware/build/
 
 # Golden-test failure artifacts (regenerated on every failing run, never source)
 tests/isolated/rendering/school/golden/snapshots/*.diff.png
@@ -228,10 +225,10 @@ __app_modules/learning/school/server/application/documents/__proof__/**/*.pdf
 # TI-86 install images are BUILD OUTPUT, regenerable by tools/build-*-install.mjs.
 # 31MB of binaries, and the .86s payloads carry learner identities baked in at
 # build time — neither belongs in a public repo.
-_extensions/ti86-app/dist/
-__app_modules/*/*/satellites/**/dist/
-__app_modules/*/*/satellites/**/build/
-__app_modules/*/*/satellites/**/node_modules/
+**/ti86-app/dist/
+__app_modules/*/*/services/**/dist/
+__app_modules/*/*/services/**/build/
+__app_modules/*/*/services/**/node_modules/
 **/.pio/
 **/.gradle/
 **/.cxx/
@@ -274,12 +271,12 @@ recording-analysis/
 !/__app_modules/wellness/fitness/server/domain/services/__fixtures__/session-20010102100000.yml
 !/__app_modules/wellness/health/server/application/agents/health-coach/playbooks/seed.yml
 !/__app_modules/media/media/cli/brain/media-scenarios.example.yml
-!/__app_modules/learning/piano/satellites/piano/recorder/config.example.yml
-!/__app_modules/learning/piano/satellites/piano/recorder/run.sh
-!/__app_modules/learning/school/satellites/ti86-app/testing/adaptive-journey.yml
-!/__app_modules/learning/school/satellites/ti86-app/testing/mame-scenarios.yml
-!/__app_modules/learning/school/satellites/ti86-app/testing/state-capitals.yml
-!/__app_modules/learning/school/satellites/ticalc-relay/tools/build-ti86-graph-link.sh
+!/__app_modules/learning/piano/services/piano/recorder/config.example.yml
+!/__app_modules/learning/piano/services/piano/recorder/run.sh
+!/__app_modules/learning/school/services/ti86-app/testing/adaptive-journey.yml
+!/__app_modules/learning/school/services/ti86-app/testing/mame-scenarios.yml
+!/__app_modules/learning/school/services/ti86-app/testing/state-capitals.yml
+!/__platforms/esp32/targets/ticalc-relay/tools/build-ti86-graph-link.sh
 
 # Scoped bitmap ignores (replaces the old global `*.png`). Bitmaps are tracked by
 # default so favicons, golden snapshots and doc images can be committed; only
@@ -313,17 +310,21 @@ node_modules/
 /frontend/public/filter-poc/clip.webm
 /__app_modules/learning/school/browser/geography/flags/*.svg
 /__app_modules/learning/piano/browser/ui/icons/svg/generated/
-# Test strip PDF: python3 _extensions/omr-relay/tools/gen-test-strip.py omr1100-test-strip.pdf
-/_extensions/omr-relay/docs/omr1100-test-strip.pdf
+# Test strip PDF: python3 __platforms/esp32/targets/omr-relay/tools/gen-test-strip.py omr1100-test-strip.pdf
+/__platforms/esp32/targets/omr-relay/docs/omr1100-test-strip.pdf
 /__app_modules/learning/school/browser/home/icons/svg/generated/
 
-# Gradle/Android build output inside device extensions: generated, and it
+# Gradle/Android build output inside platform projects: generated, and it
 # embeds absolute paths from the build machine.
-/_extensions/*/*/build/
-/_extensions/*/app/*/build/
-/_extensions/*/shell-api/bin/
-/_extensions/*/app/shell-api/bin/
-/_extensions/portal-keys/app/app/src/main/assets/payload-baked.jar
+/__platforms/**/local.properties
+/__platforms/android/*/app/build/
+/__platforms/android/*/build/
+/__platforms/android/**/shell-api/bin/
+**/dayside-android/*/build/
+**/dayside-android/capabilities/*/*/build/
+**/audio-bridge/app/app/build/
+**/supervision-guard/build/
+**/supervision-guard/app/build/
 
 # Generated brand deliverables (rebuild with __docs/assets/branding/construction and brand-guide/guide.py)
 __docs/assets/branding/brand-guide/*.pdf
@@ -332,3 +333,12 @@ __docs/assets/branding/social/*.png
 __docs/assets/branding/android/res/
 __docs/assets/branding/logo-construction.html
 __docs/assets/branding/brand-guide/guide.html
+
+# Local device platform planning documents
+/__docs/superpowers/plans/2026-12-21-device-platforms.md
+/__docs/superpowers/specs/2026-12-21-device-platforms-design.md
+
+/.private-device-builds/macos/
+# Packaged setup templates: generic examples, no household data.
+!__config/
+!__config/**

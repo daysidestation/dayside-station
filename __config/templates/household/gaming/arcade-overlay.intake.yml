@@ -1,0 +1,20 @@
+app: arcade-overlay
+title: Arcade overlay
+opt_in: ARCADE_OVERLAY_ENABLED
+reload: boot
+asks:
+  - id: ARCADE_OVERLAY_ENABLED
+    kind: yes-no
+    prompt: Show a timer on a configured arcade screen?
+    default: false
+  - id: ARCADE_OVERLAY_CORNER
+    kind: choice
+    when: ARCADE_OVERLAY_ENABLED
+    prompt: Where should the timer appear?
+    values: [top-left, top-right, bottom-left, bottom-right]
+    default: top-left
+  - id: ARCADE_OVERLAY_PLAYER
+    kind: yes-no
+    when: ARCADE_OVERLAY_ENABLED
+    prompt: Also display the current player’s name?
+    default: false

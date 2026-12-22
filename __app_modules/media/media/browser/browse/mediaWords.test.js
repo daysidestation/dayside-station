@@ -238,8 +238,8 @@ describe('the person line and the links', () => {
     expect(goToOf(song).links).toEqual([expect.objectContaining({ contentId: 'singalong:odd', title: 'Odd Songs', role: null })]);
   });
   it('words with no relations keep the one parent the item\'s own fields name', () => {
-    const part = { id: 'libby:loan/1/part/2', type: 'track', title: 'Part 2', terms: { kind: 'book', unit: 'chapter', collection: 'book' }, relations: { tree: [], credits: [] }, metadata: { artistId: 'who/9', artist: 'Tomas Reed' } };
-    expect(goToOf(part).links).toEqual([expect.objectContaining({ contentId: 'libby:who/9', role: 'Author' })]);
+    const part = { id: 'shelf:book/1/part/2', type: 'track', title: 'Part 2', terms: { kind: 'book', unit: 'chapter', collection: 'book' }, relations: { tree: [], credits: [] }, metadata: { artistId: 'who/9', artist: 'Tomas Reed' } };
+    expect(goToOf(part).links).toEqual([expect.objectContaining({ contentId: 'shelf:who/9', role: 'Author' })]);
   });
   it('unsure words are still shown', () => {
     const item = plex(episode, { itemIndex: 3, parentIndex: 1, kindUnread: true });

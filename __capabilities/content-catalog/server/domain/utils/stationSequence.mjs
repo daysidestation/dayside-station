@@ -264,7 +264,9 @@ export async function sequenceQueue({ items, sequence, orderRest, resolveIds, ra
   // ID: left among the songs it would shuffle in beside an inserted ID.
   const poolIds = new Set(sequence.idents ? pool : []);
   const songs = await orderRest(rest.filter((it) => !poolIds.has(idOf(it))));
-  const identItems = pool.flatMap(itemsFor);
+  // A break can be a clip or a full recording. Classify its visit without
+  // changing the underlying catalog item or another use of the same work.
+  const identItems = pool.flatMap(itemsFor).map(item => ({ ...item, queueRole: 'break' }));
   const body = identItems.length
     ? interleaveIdents(songs, sequence.idents, identItems, random)
     : [...songs];

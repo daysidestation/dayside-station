@@ -8,6 +8,7 @@ import { VIEW_MODES, modeIndexByName, nextMode, prevMode, objectFitWindows, fill
 import { layoutTitle } from './titleLayout.js';
 import { useWebSocketSubscription } from '../../../hooks/useWebSocket.js';
 import { luxToDim } from './luxToDim.js';
+import { useDeviceActivity } from '../../../../../__capabilities/screen-host/browser/publishers.mjs';
 import { useScreenAmbient } from "../../../../../__capabilities/screen-host/browser/ambient.mjs";
 import { resolveAmbient } from './resolveAmbient.js';
 import { useScreenAction } from "../../../../../__capabilities/screen-host/browser/input.mjs";
@@ -17,10 +18,13 @@ import { useBackgroundMusic } from "../../../../../__app_modules/media/art/brows
 import MusicPlaque from './MusicPlaque.jsx';
 import ArtLayer from './ArtLayer.jsx';
 import ArtPlacards from './ArtPlacards.jsx';
+import { StarterArtworkCredits, useReviewedArtwork } from '../../../../../__capabilities/starter-library/browser/public.mjs';
 import { resolveAdvance } from './resolveAdvance.js';
 import './ArtMode.css';
 import './ArtModeFonts.css';
 
+// How often to ask again after installed artwork was withdrawn and nothing replaced it.
+const STARTER_RETRY_MS = 30_000;
 const DIM_STEP = 0.1;
 const DIM_MAX = 0.85;
 const EXIT_KEYS = new Set(['Enter', ' ', 'Spacebar', 'Escape', 'Esc']);
@@ -513,6 +517,9 @@ function ArtMode({
     if (!rawKeys) return undefined;
     const onKey = (e) => {
       const k = e.key;
+      // Credits must be reachable: Tab moves to them, and keys inside them are theirs.
+      const credits = stageRef.current?.querySelector('.starter-art-credits');
+      if (credits && (k === 'Tab' || credits.contains(e.target))) return;
       const isCycle = cycleKeySet.has(k);
       if (!(EXIT_KEYS.has(k) || NEXT_KEYS.has(k) || BRIGHTER_KEYS.has(k) || DIMMER_KEYS.has(k) || isCycle)) return;
       e.preventDefault();
@@ -647,15 +654,60 @@ function ArtMode({
   const cropV = fillOn ? (Number(fillCropTopBottom) || 0) / 100 : 0;
   const cropH = fillOn ? (Number(fillCropSides) || 0) / 100 : 0;
   const activeArt = isCrossfade ? topArt : art;
+
+  // Installed Starter Library artwork is rechecked while it is up. Once it is
+  // withdrawn it comes down at once, and the scene asks for something else.
+  const starter = (!failed && activeArt?.starter) || null;
+  const reviewed = useReviewedArtwork(DaysideAPI, starter?.id ?? null, starter && activeArt.panels[0].image);
+  const [starterLost, setStarterLost] = useState(false);
+  useEffect(() => {
+    if (reviewed !== false) return;
+    logger.warn('artmode.starter-withdrawn', { id: starter?.id ?? null });
+    setArt((prev) => (prev?.starter ? null : prev));
+    setLayers((prev) => prev.filter((layer) => !layer.art.starter));
+    setStarterLost(true);
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per withdrawal, not per load() identity
+  }, [reviewed]);
+  const nothingUp = failed || !activeArt?.panels?.length;
+  useEffect(() => {
+    if (!starterLost) return undefined;
+    if (!nothingUp) { setStarterLost(false); return undefined; }
+    const id = setInterval(load, STARTER_RETRY_MS);
+    return () => clearInterval(id);
+  }, [starterLost, nothingUp, load]);
+  // topArt can include a hidden first layer. Curtains can also commit the
+  // next panel before it is revealed. Keep the last painted frame until then.
+  const [painted, setPainted] = useState(null);
+  useEffect(() => {
+    if (isCrossfade ? visibleKeys.size : revealed && imagesReady) setPainted(activeArt);
+    else if (isCrossfade || failed || art?.mode === 'neutral') setPainted(null);
+  }, [isCrossfade, visibleKeys, revealed, imagesReady, activeArt, art, failed]);
+  useDeviceActivity(painted ? {schema:'scene.display',
+    payload:{sceneId:typeof sceneRef === 'string' && sceneRef || sceneVisitId,rotation:effectiveAdvance,paused}} : null);
+  useDeviceActivity(useMemo(() => {
+    if (!painted) return null;
+    const panel = painted.panels?.[0];
+    const payload = { viewMode: mode.name };
+    const artworkId = painted.match?.artId ?? panel?.id ?? panel?.meta?.id;
+    for (const [key, value] of Object.entries({ artworkId, title: panel?.meta?.title, artist: panel?.meta?.artist })) {
+      if (typeof value === 'string' && value.trim()) payload[key] = value;
+    }
+    return { schema: 'art.display', label: 'Art Mode', focused: true, payload };
+  }, [painted, mode.name]));
   useEffect(() => {
     const ps = activeArt?.panels;
     if (!ps?.length) return;
     const ratios = ps.map((p) =>
       (p.meta?.width > 0 && p.meta?.height > 0) ? p.meta.width / p.meta.height : 1);
-    const d = fillDecision({ mode: activeArt.mode, ratios, frame, cropV, cropH, fallback: defaultViewMode, crop: ps[0]?.meta?.crop ?? null });
+    // Starter artwork may carry no dimensions, so it always starts uncropped.
+    const uncropped = activeArt.starter ? modeIndexByName('framed-contain') : null;
+    const d = uncropped != null
+      ? { qualified: false, index: uncropped, winAR: null, axis: null, need: null, budget: 0 }
+      : fillDecision({ mode: activeArt.mode, ratios, frame, cropV, cropH, fallback: defaultViewMode, crop: ps[0]?.meta?.crop ?? null });
     let target, reason;
     if (d.qualified) { target = d.index; reason = 'matless'; }
-    else if (userCycledRef.current) { target = manualModeRef.current ?? d.index; reason = 'sticky'; }
+    else if (userCycledRef.current && uncropped == null) { target = manualModeRef.current ?? d.index; reason = 'sticky'; }
     else { target = d.index; reason = 'default'; }
     setModeIdx(target);
     // Why-it-matted: AR, which axis would crop, how much that needs vs. the budget,
@@ -791,6 +843,8 @@ function ArtMode({
             })}
           </>
         )}
+
+        {starter && <StarterArtworkCredits key={starter.id} item={reviewed || starter} />}
 
         {/* Shared overlays (both transitions). */}
         {music ? <audio ref={musicRef} className="artmode__audio" data-role="artmode-music" data-testid="artmode-music"

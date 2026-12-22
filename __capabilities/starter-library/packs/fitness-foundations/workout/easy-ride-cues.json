@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "cues": [
+    {
+      "slug": "bike-warm-up",
+      "name": "Warm-up",
+      "instruction": "Start seated with light resistance. Pedal gently and let your legs find a comfortable rhythm."
+    },
+    {
+      "slug": "bike-steady-effort",
+      "name": "Steady effort",
+      "instruction": "Keep an even pace. Add a little resistance if it feels comfortable, and keep the effort easy enough to speak a full sentence."
+    },
+    {
+      "slug": "bike-cooldown",
+      "name": "Cooldown",
+      "instruction": "Ease off the resistance and let your pedaling slow. Come to a stop before you step off the bike."
+    }
+  ]
+}

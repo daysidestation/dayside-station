@@ -137,7 +137,7 @@ the left for branding and yielding two cards per form.
 
 ## Printing your own
 
-`_extensions/omr-relay/tools/gen-test-strip.py` generates a spec-conforming
+`__platforms/esp32/targets/omr-relay/tools/gen-test-strip.py` generates a spec-conforming
 strip as PDF, carrying a walking-diagonal mark pattern whose decode is
 self-evident — one mark per column stepping through all twelve rows, then two
 blank columns. This is the only card verified to work on this reader.

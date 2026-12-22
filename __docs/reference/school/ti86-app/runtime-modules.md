@@ -189,7 +189,7 @@ and recovery gates pass.
 Run:
 
 ```sh
-node _extensions/ti86-app/tools/build-schoolcalc-client.mjs
+node __app_modules/learning/school/services/ti86-app/tools/build-schoolcalc-client.mjs
 ```
 
 The build emits:

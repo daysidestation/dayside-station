@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
  * occurrence, content, scope and roster id comes from `portable/OccurrenceId.mjs`
  * and `portable/AgendaContentId.mjs`. On 2026-12-13 three hand-built spellings
  * of one id disagreed and every launch of the evening failed; this keeps a
- * fourth from appearing. The whole repo is scanned, tests, extensions,
+ * fourth from appearing. The whole repo is scanned, tests, platforms,
  * shared code and CLIs included; only installed, built and tool folders
  * (`node_modules`, `dist`, `build`, `coverage`, dot-folders) are skipped.
  */
@@ -156,10 +156,10 @@ describe('the id patterns', () => {
 describe('no agenda id is built by hand', () => {
   const files = sourceFiles(repo, '').map((file) => file.slice(1));
 
-  it('scans the whole repo, tests, extensions, shared code and CLIs included', () => {
+  it('scans the whole repo, tests, platforms, shared code and CLIs included', () => {
     expect(files.length).toBeGreaterThan(1000);
     const folders = new Set(files.map((file) => file.split('/')[0]));
-    for (const folder of ['__app_modules', '__capabilities', '__backend', 'frontend', 'tests', '_extensions', 'shared', 'tools']) {
+    for (const folder of ['__app_modules', '__capabilities', '__backend', 'frontend', 'tests', '__platforms', 'shared', 'tools']) {
       expect(folders).toContain(folder);
     }
     expect(files).toContain('__app_modules/household/agenda/server/adapters/AgendaContentAdapter.mjs');

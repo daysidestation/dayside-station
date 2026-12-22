@@ -162,7 +162,7 @@ the normal or legacy core before reading progress metadata. A ROM/core mismatch
 requires explicit compatible recovery. Unmanaged native load, undo, reset,
 rewind and battery refresh cannot bypass the protected lifecycle. Source pins,
 license files and build instructions are in the
-[protected core integration](../../../_extensions/emulator-checkpoint/README.md).
+[protected core integration](../../../__app_modules/games/emulator/tools/emulator-checkpoint/README.md).
 
 Independent revision seals support recovery even when the current pointer or
 protection marker is damaged. Inspection reports the damage; only an explicit

@@ -1,0 +1,7 @@
+triage:
+  enabled: {{TRIAGE_ENABLED}}
+  defaults:
+    mode: {{TRIAGE_MODE}}
+  users:
+{{#each TRIAGE_USERS}}    {{username}}: {}
+{{/each}}

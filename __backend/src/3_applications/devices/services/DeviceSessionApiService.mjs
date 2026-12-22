@@ -1,3 +1,4 @@
+import { legacySession, nativeLegacySession } from './DeviceActivityProjection.mjs';
 import { validateHandoffParams } from '#shared-contracts/media/handoff.mjs';
 
 /** A session in one of these is playing (or about to): paused, idle and ended are not. */
@@ -7,16 +8,37 @@ const nonEmpty = (value) => typeof value === 'string' && value.length > 0;
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 export class DeviceSessionApiService {
-  #sessions; #logger; #wakeable;
+  #sessions; #activities; #logger; #wakeable;
   /**
    * @param {Object} deps
    * @param {(deviceId: string) => boolean} [deps.wakeable] whether home can turn the screen on
    *   before content loads (a TV's power, a kiosk app's own screen control).
    */
-  constructor({ sessionControl = null, wakeable = () => false, logger = console } = {}) {
+  constructor({ activityService = null, sessionControl = null, wakeable = () => false, logger = console } = {}) {
+    this.#activities = activityService;
     this.#sessions = sessionControl; this.#wakeable = wakeable; this.#logger = logger;
   }
   configured() { return !!this.#sessions; }
+  snapshot(deviceId) {
+    const last = this.#last(deviceId);
+    return last?.snapshot ? { ...last, snapshot: legacySession(last.snapshot,last.snapshot.sessionId) } : last;
+  }
+
+  #last(deviceId) {
+    const last = this.#sessions.getSnapshot(deviceId);
+    const selected = last?.snapshot;
+    const native = this.#activities?.nativePlayback(deviceId);
+    const phone = !selected || selected.meta?.playbackOwner?.ownerInstanceId === 'phone-inbox:'+deviceId
+      || (selected.state === 'idle' && selected.sessionId === 'phone-'+deviceId);
+    if (phone && native && !(Date.parse(selected?.meta?.updatedAt) > native.observedAt)) {
+      const snapshot = native.session ? nativeLegacySession(native.session,selected?.sessionId)
+        : {sessionId:selected?.sessionId ?? 'phone-'+deviceId,state:'idle',currentItem:null,
+          queue:{items:[],currentIndex:-1,upNextCount:0}};
+      return {snapshot,online:true,lastSeenAt:new Date(native.observedAt).toISOString()};
+    }
+    return last;
+  }
+
   /**
    * What an online screen has open (playing, buffering or paused on an item), for "Replace it?".
    * Null when it is idle, asleep, never heard from or the cache cannot say: a load then goes ahead.
@@ -24,14 +46,13 @@ export class DeviceSessionApiService {
    */
   busyWith(deviceId) {
     let last = null;
-    try { last = this.#sessions?.getSnapshot?.(deviceId) ?? null; } catch { return null; }
+    try { last = this.#last(deviceId) ?? null; } catch { return null; }
     const snap = last?.snapshot;
     if (!last || last.online !== true || !snap?.currentItem) return null;
     if (!['playing', 'buffering', 'paused'].includes(snap.state)) return null;
     const item = snap.currentItem;
     return { title: nonEmpty(item.title) ? item.title : null, contentId: nonEmpty(item.contentId) ? item.contentId : null, state: snap.state };
   }
-  snapshot(deviceId) { return this.#sessions.getSnapshot(deviceId); }
   /**
    * The devices playing now, from the last snapshot each sent: online, and playing or
    * buffering. One read of the cache, for a count (the phone's Devices badge) without
@@ -40,10 +61,13 @@ export class DeviceSessionApiService {
    */
   playing() {
     const ids = typeof this.#sessions.knownDeviceIds === 'function' ? this.#sessions.knownDeviceIds() : [];
-    return ids.filter((id) => {
-      const last = this.#sessions.getSnapshot(id);
-      return !!last && last.online === true && PLAYING_STATES.has(last.snapshot?.state);
-    }).sort();
+    const candidates = new Set([...ids,...this.#activities?.knownDeviceIds() ?? []]);
+    const playing = new Set();
+    for (const id of candidates) {
+      const last = this.#last(id);
+      if (last?.online && PLAYING_STATES.has(last.snapshot?.state)) playing.add(this.#activities?.canonicalId(id) ?? id);
+    }
+    return [...playing].sort();
   }
   /** A send wakes it: to the person sending, a sleeping wakeable screen is ready. */
   canWake(deviceId) {

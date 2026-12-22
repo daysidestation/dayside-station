@@ -116,11 +116,16 @@ export class DispatchMedia {
     const state = reduceSession(await this.#sessions.readEvents(sessionId));
 
     if (!state.sessionId) return this.#unavailable(sessionId, 'unknown-session', 'We could not find that work.');
+    if (this.#curriculum.isRestrictedUnit?.(state.unitId) && !await this.#curriculum.getUnit(state.unitId)) {
+      return this.#unavailable(sessionId, 'no-media', 'This lesson is unavailable. Tell a grown-up.');
+    }
 
     if (state.state === 'media_dispatched') {
       // The matrix row: no second dispatch, and a friendly answer either way.
       // The list still comes back: this is the reloaded-screen case, and a gate
       // it cannot see is a gate it cannot stop at.
+      const unit = await this.#curriculum.getUnit(state.unitId);
+      if (!unit && this.#curriculum.isRestrictedUnit?.(state.unitId)) return this.#unavailable(sessionId, 'no-media', 'This lesson is unavailable. Tell a grown-up.');
       return {
         status: 'already_playing',
         sessionId,
@@ -128,7 +133,7 @@ export class DispatchMedia {
         target: state.mediaDispatch?.target ?? null,
         contentId: state.mediaDispatch?.contentId ?? null,
         durationSec: null,
-        checkpoints: publicCheckpoints(await this.#curriculum.getUnit(state.unitId)),
+        checkpoints: publicCheckpoints(unit),
         message: 'It is already playing. Enjoy!',
         document: null,
       };
@@ -176,6 +181,7 @@ export class DispatchMedia {
         sessionId,
         learnerId: state.learnerId,
         durationSec: manifest.durationSec ?? 0,
+        ...(this.#curriculum.isRestrictedUnit?.(state.unitId) ? { deferOpen: true } : {}),
       });
     } catch (err) {
       // A device that will not take the content is a retryable failure: the
@@ -192,6 +198,7 @@ export class DispatchMedia {
     });
     if (errors.length) throw new Error(`DispatchMedia: could not record the dispatch: ${errors.join('; ')}`);
     await this.#sessions.appendEvent(sessionId, event);
+    dispatch.announce?.();
 
     this.#logger.info?.('school.media.dispatched', {
       sessionId, unitId: state.unitId, target: chosen.target.id, dispatchId: dispatch.dispatchId,

@@ -14,15 +14,16 @@ const inert = (reason) => Object.freeze({
 export class BuildSchoolCatalog {
   constructor({ logger = console } = {}) { this.logger = logger; }
 
-  execute({ projection, authoredCatalogs, authoredContent, assignments, learnerDirectory, exerciseLibrary = null }) {
+  execute({ projection, authoredCatalogs, authoredContent, assignments, learnerDirectory, exerciseLibrary = null, installed = null }) {
     if (!projection?.enabled) return inert(projection?.reason || 'School Catalog is disabled');
     try {
       const generated = this.#generated({ exerciseLibrary, config: projection.config });
-      const catalogs = generated.length
-        ? new CompositeLearningCatalogRepository({ sources: [authoredCatalogs, ...generated], logger: this.logger })
+      const extras = [...generated, installed].filter(Boolean);
+      const catalogs = extras.length
+        ? new CompositeLearningCatalogRepository({ sources: [authoredCatalogs, ...extras], logger: this.logger })
         : authoredCatalogs;
-      const content = generated.length
-        ? new CompositeLearningContentRepository({ sources: [authoredContent, ...generated], logger: this.logger })
+      const content = extras.length
+        ? new CompositeLearningContentRepository({ sources: [authoredContent, ...extras], logger: this.logger, privateQuestionBankIds: installed?.privateQuestionBankIds ?? [] })
         : authoredContent;
       const moduleRegistry = createCoreLearningModuleRegistry();
       const lessonBundles = new BuildLearningLesson({ catalogs, content, modules: moduleRegistry });

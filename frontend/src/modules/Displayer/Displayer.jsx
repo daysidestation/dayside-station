@@ -1,5 +1,6 @@
 // frontend/src/modules/Displayer/Displayer.jsx
 import { useState, useEffect, useMemo } from "react";
+import { DaysideAPI } from "../../lib/api.mjs";
 import { useApiResource } from "../../lib/hooks/useApiResource.js";
 import {
   catalogDescriptorOptions, parseCatalogDescriptor, recentCatalogDescriptorOptions,
@@ -7,6 +8,7 @@ import {
 import getLogger from "../../lib/logging/Logger.js";
 import { resolveImageSrc } from "./resolveImageSrc.js";
 import "./Displayer.scss";
+import { StarterArtworkCredits, StarterCredits, useReviewedArtwork } from "../../../../__capabilities/starter-library/browser/public.mjs";
 
 // Mode components (inline for now — extract to modes/ if they grow)
 function DefaultMode({ data, src }) {
@@ -31,7 +33,9 @@ function ArtMode({ data, frame, src }) {
       {showOverlay && (
         <div className="displayer__overlay">
           <h2 className="displayer__overlay-title">{data.title}</h2>
-          {data.artist && <p className="displayer__overlay-artist">{data.artist}</p>}
+          {(data.subtitle || data.artist) && (
+            <p className="displayer__overlay-artist">{data.subtitle || data.artist}</p>
+          )}
           {data.year && <span className="displayer__overlay-year">{data.year}</span>}
         </div>
       )}
@@ -97,7 +101,16 @@ export default function Displayer({ display, onClose, reuseRecentDescriptor = fa
     ...(reuseRecentDescriptor ? recentCatalogDescriptorOptions : catalogDescriptorOptions),
     label: `Display ${displayId || 'item'}`,
   });
-  const data = providedData || resolvedData;
+  const descriptor = providedData || resolvedData;
+  const src = resolveImageSrc(descriptor);
+  const isStarterArtwork = displayId.startsWith('starter:')
+    && (displayId.startsWith('starter:art/') || descriptor?.type === 'artwork' || descriptor?.metadata?.type === 'artwork');
+  const reviewed = useReviewedArtwork(DaysideAPI, isStarterArtwork ? displayId : null, src);
+  const [brokenImage, setBrokenImage] = useState(null);
+  const unavailable = isStarterArtwork && (reviewed === false || (src && brokenImage === src));
+  const data = reviewed ? {
+    ...descriptor, ...reviewed.metadata, metadata: { ...reviewed.metadata, credits: reviewed.credits },
+  } : descriptor;
   const error = !data && (readError?.message || (displayId && !path ? 'Invalid display content ID' : null));
   const logger = useMemo(() => getLogger().child({ component: 'displayer' }), []);
 
@@ -121,15 +134,17 @@ export default function Displayer({ display, onClose, reuseRecentDescriptor = fa
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
+  if (unavailable) {
+    return <div className="displayer displayer--error" role="alert">Artwork unavailable</div>;
+  }
   if (error) {
     return <div className="displayer displayer--error" role="alert">{error}</div>;
   }
-  if (!data) return <div className="displayer displayer--loading">Loading...</div>;
+  if (!data || (isStarterArtwork && src && !reviewed)) return <div className="displayer displayer--loading">Loading...</div>;
 
   // The payload resolved but carries nothing an <img> can render. Say so —
   // a blank frame is indistinguishable from a slow network, and that ambiguity
   // is what let a misconfigured list item sit unnoticed on the TV.
-  const src = resolveImageSrc(data);
   if (!src) {
     logger.warn('no-renderable-src', {
       contentId: display?.id,
@@ -149,8 +164,11 @@ export default function Displayer({ display, onClose, reuseRecentDescriptor = fa
   const ModeComponent = MODE_COMPONENTS[mode] || DefaultMode;
 
   return (
-    <div className={`displayer displayer--${mode}`}>
+    <div className={`displayer displayer--${mode}`} onErrorCapture={isStarterArtwork ? () => setBrokenImage(src) : undefined}>
       <ModeComponent data={data} frame={frame} src={src} />
+      {reviewed ? <StarterArtworkCredits key={src} item={reviewed} /> : data.metadata?.credits?.length > 0 && (
+        <details><summary>Credits</summary><StarterCredits records={data.metadata.credits} /></details>
+      )}
     </div>
   );
 }

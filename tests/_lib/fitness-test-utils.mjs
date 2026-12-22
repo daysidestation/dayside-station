@@ -6,6 +6,7 @@
 import { spawn, exec } from 'child_process';
 import { promisify } from 'util';
 import fs from 'fs';
+import { fileURLToPath } from 'node:url';
 import path from 'path';
 import yaml from 'js-yaml';
 
@@ -16,8 +17,8 @@ const FRONTEND_PORT = 3111;
 const BACKEND_PORT = 3112;
 
 // Paths
-const PROJECT_ROOT = path.resolve(new URL(import.meta.url).pathname, '../../../../');
-const SIMULATION_SCRIPT = path.join(PROJECT_ROOT, '_extensions/fitness/simulation.mjs');
+const PROJECT_ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const SIMULATION_SCRIPT = fileURLToPath(new URL('../../__app_modules/wellness/fitness/services/fitness-controller/simulation.mjs', import.meta.url));
 const DEV_LOG = path.join(PROJECT_ROOT, 'dev.log');
 
 // Data path from .env (loaded at runtime)

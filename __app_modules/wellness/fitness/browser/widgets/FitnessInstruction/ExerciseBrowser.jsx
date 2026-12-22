@@ -242,7 +242,7 @@ ExerciseCard.propTypes = {
   onAdd: PropTypes.func.isRequired
 };
 
-export default function ExerciseBrowser({ onStartBuild = null }) {
+export default function ExerciseBrowser({ onStartBuild = null, starterWorkouts = [], onStartStarterWorkout, workoutError }) {
   const logger = useMemo(() => getLogger().child({ component: 'exercise-browser' }), []);
 
   const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -485,6 +485,13 @@ export default function ExerciseBrowser({ onStartBuild = null }) {
         />
       </header>
 
+      {starterWorkouts.length > 0 && <section className="exercise-browser__starter" aria-label="Starter workouts">
+        {starterWorkouts.map(workout => <TapTarget key={workout.id} testId={workout.id}
+          label={workout.title} sub="Start guided ride" variant="primary"
+          onActivate={() => onStartStarterWorkout?.(workout.id)} />)}
+      </section>}
+      {workoutError && <p role="status">{workoutError}</p>}
+
       {libraryMissing ? (
         // Distinct from "no results". An unbuilt index and a filter that matches
         // nothing both render zero cards; only this panel says which one happened
@@ -612,5 +619,8 @@ export default function ExerciseBrowser({ onStartBuild = null }) {
 
 ExerciseBrowser.propTypes = {
   /** Hands the tray to the container's `startBuild`. */
-  onStartBuild: PropTypes.func
+  onStartBuild: PropTypes.func,
+  starterWorkouts: PropTypes.arrayOf(PropTypes.object),
+  onStartStarterWorkout: PropTypes.func,
+  workoutError: PropTypes.string
 };

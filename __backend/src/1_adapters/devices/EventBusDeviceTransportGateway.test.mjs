@@ -125,28 +125,51 @@ describe('EventBusDeviceTransportGateway', () => {
   });
 });
 
-describe('EventBusDeviceTransportGateway — wake-and-load screen slice', () => {
-  it('publishes a built command and progress on the screen topic', () => {
+describe('EventBusDeviceTransportGateway — wake-and-load screen slice (one topic, one ack wait)', () => {
+  it('publishes a built command on screen:<id> and progress, only, on homeline:<id>', () => {
     const broadcastEvent = vi.fn();
     const gateway = new EventBusDeviceTransportGateway({ eventBus: {}, broadcastEvent });
     const envelope = gateway.buildCommand({ targetDevice: 'tv', command: 'queue', commandId: 'd-1', params: { op: 'play-now', contentId: 'plex:1' } });
     gateway.publishScreenCommand('tv', envelope);
     gateway.publishProgress({ deviceId: 'tv', dispatchId: 'd-1', step: 'load', status: 'done' });
-    expect(broadcastEvent).toHaveBeenNthCalledWith(1, { topic: 'homeline:tv', ...envelope });
+    expect(broadcastEvent).toHaveBeenNthCalledWith(1, { topic: 'screen:tv', ...envelope });
     expect(broadcastEvent).toHaveBeenNthCalledWith(2, { topic: 'homeline:tv', type: 'wake-progress', dispatchId: 'd-1', step: 'load', status: 'done' });
   });
 
-  it('awaits the raw device-ack for exactly this device and command', async () => {
-    const waitForMessage = vi.fn(async (predicate) => {
-      expect(predicate({ topic: 'device-ack', deviceId: 'tv', commandId: 'other' })).toBe(false);
-      expect(predicate({ topic: 'device-ack', deviceId: 'tv2', commandId: 'd-1' })).toBe(false);
-      expect(predicate({ topic: 'device-state', deviceId: 'tv', commandId: 'd-1' })).toBe(false);
-      expect(predicate({ topic: 'device-ack', deviceId: 'tv', commandId: 'd-1' })).toBe(true);
-      return { ok: true, appliedAs: 'add' };
+  it('awaits the ack on device-ack:<id> for exactly this command, and lets go of the topic afterwards', async () => {
+    let predicate; let handler; const unsubscribe = vi.fn();
+    const eventBus = { subscribePattern: vi.fn((p, h) => { predicate = p; handler = h; return unsubscribe; }) };
+    const gateway = new EventBusDeviceTransportGateway({ eventBus });
+    const pending = gateway.awaitCommandAck('tv', 'd-1', 4000);
+    expect(predicate('device-ack:tv')).toBe(true);
+    expect(predicate('device-ack:tv2')).toBe(false);
+    expect(predicate('device-state:tv')).toBe(false);
+    handler({ ok: true, commandId: 'other' });
+    handler({ ok: true, commandId: 'd-1', appliedAs: 'add' });
+    await expect(pending).resolves.toEqual({ ok: true, commandId: 'd-1', appliedAs: 'add' });
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects when no ack arrives in time, and lets go of the topic', async () => {
+    const unsubscribe = vi.fn(); let fire;
+    const gateway = new EventBusDeviceTransportGateway({
+      eventBus: { subscribePattern: vi.fn(() => unsubscribe) },
+      setTimer: (fn) => { fire = fn; return 1; }, clearTimer: () => {},
     });
-    const gateway = new EventBusDeviceTransportGateway({ eventBus: { waitForMessage } });
-    await expect(gateway.awaitCommandAck('tv', 'd-1', 4000)).resolves.toEqual({ ok: true, appliedAs: 'add' });
-    expect(waitForMessage).toHaveBeenCalledWith(expect.any(Function), 4000);
+    const pending = gateway.awaitCommandAck('tv', 'd-1', 4000);
+    fire();
+    await expect(pending).rejects.toThrow(/timed out after 4000ms/);
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares its ack wait with sendCommand: both are the device-ack:<id> topic', async () => {
+    const predicates = [];
+    const eventBus = { subscribePattern: vi.fn((p) => { predicates.push(p); return () => {}; }), broadcast: vi.fn() };
+    const gateway = new EventBusDeviceTransportGateway({ eventBus, setTimer: () => 1, clearTimer: () => {} });
+    void gateway.sendCommand('tv', gateway.buildCommand({ targetDevice: 'tv', command: 'transport', commandId: 'c-1', params: { action: 'play' } }));
+    void gateway.awaitCommandAck('tv', 'c-2', 4000);
+    expect(predicates).toHaveLength(2);
+    for (const p of predicates) { expect(p('device-ack:tv')).toBe(true); expect(p('homeline:tv')).toBe(false); }
   });
 
   it('says what the bus cannot do: null counts, null ack waits, no state observation', () => {
@@ -156,10 +179,10 @@ describe('EventBusDeviceTransportGateway — wake-and-load screen slice', () => 
     expect(gateway.canObserveDeviceState()).toBe(false);
   });
 
-  it('counts screen subscribers and observes one device-state topic', () => {
+  it('counts the subscribers of screen:<id> and observes one device-state topic', () => {
     const unsubscribe = vi.fn();
     const eventBus = {
-      getTopicSubscriberCount: vi.fn((topic) => (topic === 'homeline:tv' ? 2 : 0)),
+      getTopicSubscriberCount: vi.fn((topic) => (topic === 'screen:tv' ? 2 : 0)),
       subscribe: vi.fn(() => unsubscribe),
     };
     const gateway = new EventBusDeviceTransportGateway({ eventBus });
@@ -168,6 +191,16 @@ describe('EventBusDeviceTransportGateway — wake-and-load screen slice', () => 
     expect(gateway.canObserveDeviceState()).toBe(true);
     expect(gateway.subscribeDeviceState('tv', listener)).toBe(unsubscribe);
     expect(eventBus.subscribe).toHaveBeenCalledWith('device-state:tv', listener);
+  });
+
+  it('deliverQueue goes on screen:<id> and waits on the shared ack', async () => {
+    const broadcastEvent = vi.fn(); let handler;
+    const eventBus = { subscribePattern: vi.fn((_p, h) => { handler = h; return () => {}; }) };
+    const gateway = new EventBusDeviceTransportGateway({ eventBus, broadcastEvent });
+    const done = gateway.deliverQueue({ deviceId: 'tv', commandId: 'q-1', params: { op: 'play-now', contentId: 'plex:1' }, awaitAck: true });
+    expect(broadcastEvent).toHaveBeenCalledWith(expect.objectContaining({ topic: 'screen:tv', commandId: 'q-1' }));
+    handler({ ok: true, commandId: 'q-1' });
+    await expect(done).resolves.toMatchObject({ ok: true });
   });
 });
 

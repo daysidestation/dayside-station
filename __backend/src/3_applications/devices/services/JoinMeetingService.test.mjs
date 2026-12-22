@@ -66,3 +66,10 @@ it('rejects a non-string dispatch ID before inspection', async () => {
   expect(await service.join({...request, dispatchId:[request.dispatchId]})).toEqual({status:'invalid'});
   expect(inspect).not.toHaveBeenCalled();
 });
+
+it('fingerprints the normalized Zoom href including the query', async () => {
+  const { service, request } = awakeRoom();
+  const run = vi.spyOn(service.idempotency, 'runWithIdempotency');
+  await service.join({ ...request, url: 'https://ZOOM.US:443/j/123456789?pwd=example' });
+  expect(run.mock.calls[0][1].fingerprint).toBe('267f22c50418f10acb038f4e9403ee544ee68d9ddcfcbb5c19b9f7f936923ac2');
+});

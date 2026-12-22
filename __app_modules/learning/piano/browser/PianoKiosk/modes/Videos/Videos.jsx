@@ -1,5 +1,7 @@
-import { useMemo, useCallback, useRef, useEffect, useState } from 'react';
-import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { lazy, Suspense, useMemo, useCallback, useRef, useEffect, useState } from 'react';
+import { PIANO_INTRO } from '@shared-contracts/pianoIntro.mjs';
+import './PianoIntro.scss';
+import { Link, Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { usePianoKioskConfig } from '../../PianoConfig.jsx';
 import { usePianoCoursePlayable } from './usePianoCoursePlayable.js';
@@ -24,8 +26,10 @@ import { buildWatchLogPayload, courseLaunchId } from './watchLog.js';
 import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import LessonReopenCard from './LessonReopenCard.jsx';
 import { coursesDisabledFor } from '../../courseAccessPolicy.js';
+import { getInstalledPianoIntro, pianoIntroEdition, readPianoIntro } from './installedPianoIntro.js';
 
 const idOf = (raw) => String(raw || '').replace(/^plex:/, '');
+const PianoIntro = lazy(() => import('./PianoIntro.jsx'));
 
 // How long the screen-awake hold outlives a lecture dropping out of "playing".
 // Sized to ride out rebuffering and stall-recovery pauses (observed at a 45s
@@ -76,7 +80,8 @@ export function Videos({ source, PlayerComponent }) {
   }
   return (
     <Routes>
-      <Route index element={<CourseGridRoute groups={groups} />} />
+      <Route index element={<CourseGridRoute groups={groups} starter={!source} />} />
+      {!source && <Route path={PIANO_INTRO.id} element={<CourseGridRoute groups={groups} starter openIntro />} />}
       <Route path=":courseId" element={<CourseDetailRoute />} />
       <Route path=":courseId/:lectureId" element={<LecturePlayerRoute PlayerComponent={PlayerComponent} />} />
     </Routes>
@@ -151,7 +156,7 @@ function useVideoCapRedirect(gate, learnerId, route, logger) {
  * rather than one course, under "Residual escape vectors" in
  * ops:docs/_wip/bugs/2026-09-01-piano-lesson-gate-escapes-via-course-grid.md.
  */
-export function CourseGridRoute({ groups }) {
+export function CourseGridRoute({ groups, starter = false, openIntro = false }) {
   const logger = useMemo(() => getLogger().child({ component: 'piano-videos' }), []);
   const navigate = useNavigate();
   const { basePath } = usePianoKioskConfig();
@@ -177,12 +182,59 @@ export function CourseGridRoute({ groups }) {
       <p className="piano-mode__placeholder" role="status">{PENDING_CAPTION}</p>
     );
   }
-  return (
-    <CourseGrid
-      groups={groups}
-      onSelect={(item) => { logger.info('piano.course-open', { id: item.id }); navigate(idOf(item.id)); }}
-    />
-  );
+  const select = (item) => { logger.info('piano.course-open', { id: item.id }); navigate(idOf(item.id)); };
+  if (!starter) return <CourseGrid groups={groups} onSelect={select} />;
+  // The starter course sits behind the same cap and lesson gate as every other
+  // course, its direct URL included. It never enters the lecture player.
+  return <StarterCourseRoute key={openIntro ? 'lesson' : 'grid'} groups={groups} onSelect={select} openIntro={openIntro} />;
+}
+
+/** The course wall with the installed starter course on it, or that course itself. */
+function StarterCourseRoute({ groups, onSelect, openIntro }) {
+  const [course, setCourse] = useState({ status: 'loading' });
+  useEffect(() => {
+    let generation = 0;
+    let openEdition = null;
+    const check = async () => {
+      const request = ++generation;
+      let next;
+      try {
+        const item = await getInstalledPianoIntro();
+        const edition = item && pianoIntroEdition(item);
+        if (request !== generation || (openIntro && item && edition === openEdition)) return;
+        next = item
+          ? { status: 'on', edition, title: item.metadata.title, lesson: openIntro ? await readPianoIntro(item) : null }
+          : { status: 'off' };
+      } catch (error) {
+        next = { status: error?.status === 404 ? 'off' : 'unavailable' };
+      }
+      if (request !== generation) return;
+      openEdition = next.edition ?? null;
+      setCourse(next);
+    };
+    void check();
+    window.addEventListener('focus', check);
+    return () => { ++generation; window.removeEventListener('focus', check); };
+  }, [openIntro]);
+
+  if (!openIntro) {
+    const card = course.status === 'on' && <Link className="intro-piano-card" to={PIANO_INTRO.id}>
+      <div><span>Starter course · 10 exercises</span><strong>{course.title}</strong>
+        Find middle C and play your first scale. Use touch or MIDI.</div><b>Start</b>
+    </Link>;
+    return <CourseGrid groups={groups} onSelect={onSelect} sample={card || null} />;
+  }
+  const pending = <p className="piano-mode__placeholder" role="status">Opening the course…</p>;
+  if (course.status === 'loading') return pending;
+  if (course.status !== 'on') {
+    return (
+      <div className="piano-mode__placeholder" role="status">
+        <p>{course.status === 'off' ? 'This course is off.' : 'Could not open the course.'}</p>
+        <Link to="..">Back to courses</Link>
+      </div>
+    );
+  }
+  return <Suspense fallback={pending}><PianoIntro key={course.edition} lesson={course.lesson} /></Suspense>;
 }
 
 /**

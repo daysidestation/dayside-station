@@ -12,8 +12,8 @@ import { fileURLToPath } from 'node:url';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(root, '../../..');
 // Every tree that ships code: module CLIs live under __app_modules (scanned there);
-// a top-level cli/ is included when a checkout has one; _extensions are the satellites.
-const SCANNED = ['__app_modules', '__capabilities', '__backend/src', 'frontend/src', 'tools', 'cli', '_extensions']
+// Include a top-level cli/ when a checkout has one.
+const SCANNED = ['__app_modules', '__capabilities', '__backend/src', 'frontend/src', 'tools', 'cli', '__platforms']
   .filter((top) => existsSync(path.join(repo, top)));
 const SKIPPED = new Set(['node_modules', '.claude', '__fixtures__', 'build', 'dist', '.gradle']);
 const AGENDA = '__app_modules/household/agenda';
@@ -74,7 +74,7 @@ describe('the agenda public surface', () => {
   });
 
   it('the satellites are scanned too', () => {
-    expect(SCANNED).toContain('_extensions');
+    expect(SCANNED).toContain('__platforms');
   });
 });
 

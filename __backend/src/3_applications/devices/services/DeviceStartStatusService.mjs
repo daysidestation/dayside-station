@@ -22,6 +22,7 @@ const DEFAULT_STALE_AFTER_MS = 120_000;
 const TERMINAL = new Set(['failed', 'timeout', 'confirmed']);
 
 export class DeviceStartStatusService {
+  #activityService;
   #gateway; #clock; #logger; #staleAfterMs;
   /** @type {Map<string, object>} */
   #statuses = new Map();
@@ -32,10 +33,11 @@ export class DeviceStartStatusService {
    * @param {{ subscribeWakeProgress(listener: (deviceId: string, event: object) => void): Function,
    *           publishStartStatus(deviceId: string, status: object): void }} deps.progressGateway
    */
-  constructor({ progressGateway, clock = Date, logger = console, staleAfterMs = DEFAULT_STALE_AFTER_MS } = {}) {
+  constructor({ progressGateway, activityService, clock = Date, logger = console, staleAfterMs = DEFAULT_STALE_AFTER_MS } = {}) {
     if (!isDeviceStartProgressGateway(progressGateway)) {
       throw new TypeError('DeviceStartStatusService requires a progressGateway');
     }
+    this.#activityService = activityService;
     this.#gateway = progressGateway;
     this.#clock = clock;
     this.#logger = logger;
@@ -110,6 +112,7 @@ export class DeviceStartStatusService {
       moveId: payload.moveId ?? (previous?.dispatchId === dispatchId ? previous?.moveId : null) ?? null,
     });
     this.#statuses.set(deviceId, status);
+    this.#activityService?.recordLaunch(deviceId, status);
 
     if (phase !== previous?.phase || dispatchId !== previous?.dispatchId) {
       this.#logger[phase === 'failed' ? 'warn' : 'info']?.('device-start-status.changed', {

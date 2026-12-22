@@ -6,7 +6,7 @@
  *
  * Design notes:
  *   - Read path validates against the same 11 rules as the hub-side
- *     `_extensions/playback-hub/validate_config.py`. Drift is caught by the
+ *     `__capabilities/playback/services/playback-hub/validate_config.py`. Drift is caught by the
  *     shared fixture set under `tests/fixtures/playback-hub/`.
  *   - Write path is atomic: write to a staging file, then rename. On rename
  *     failure the original file is intact.
@@ -166,7 +166,7 @@ export class YamlHubConfigDatastore extends IHubConfigRepository {
 
   /**
    * Validate the parsed YAML against the 11 rules defined in
-   * `_extensions/playback-hub/validate_config.py`. The fixture set under
+   * `__capabilities/playback/services/playback-hub/validate_config.py`. The fixture set under
    * `tests/fixtures/playback-hub/` keeps the two validators in lockstep.
    * @param {object} doc
    * @private

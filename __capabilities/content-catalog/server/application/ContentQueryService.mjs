@@ -1310,8 +1310,7 @@ export class ContentQueryService extends IContentQueryPort {
    * @param {Object} [overrides] - Selection strategy overrides
    * @param {Object} [input]
    * @param {Array} [input.playables] - The container's playables when the caller has
-   *   already resolved them, so they are not resolved twice (a Libby resolve issues a
-   *   stream lease per part).
+   *   already resolved them, so they are not resolved twice.
    * @returns {Promise<{items: Array, strategy: Object}>}
    */
   async resolve(source, localId, context = {}, overrides = {}, { playables = null } = {}) {

@@ -156,6 +156,16 @@ describe('useMediaLessonSession', () => {
     expect(h.api.lessonPosition.mock.calls.length).toBe(atGate);
   });
 
+  it('ends an unavailable restricted lesson while paused at a checkpoint', async () => {
+    const position = vi.fn(() => ok({ ok: true }));
+    stubApi({ lessonSession: vi.fn(() => ok({ ...SNAPSHOT, requiresAvailabilityCheck: true })), lessonPosition: position });
+    const { result } = await mountAtCheckpoint();
+    position.mockImplementation(() => bad(410));
+    await act(async () => { await vi.advanceTimersByTimeAsync(HEARTBEAT_MS + 1); });
+    expect(result.current.view).toBe('done');
+    expect(result.current.checkpoints).toEqual([]);
+  });
+
   it('never fabricates a position it was not given', async () => {
     stubApi({ lessonSession: vi.fn(() => ok({ ...SNAPSHOT, resumePosition: null })) });
     const { result } = await mountOpen();
@@ -353,6 +363,25 @@ describe('useMediaLessonSession', () => {
    * NOT turn every failure into a refusal. A 500, or a 409 with nothing in it,
    * is still a lesson that was watched and not written down.
    */
+  it('offers an honest retry when the completed media could not be settled', async () => {
+    stubApi({ lessonEnded: vi.fn().mockResolvedValueOnce(bad(503, { status: 'settlement_unavailable', completed: false, remaining: 0 })).mockResolvedValueOnce(ok({ status: 'already_completed', completed: true })) });
+    const { result } = await mountOpen();
+    await act(async () => { await result.current.notePlaybackStarted(); await result.current.notePlaybackCompleted(); });
+    expect(result.current.notice).toMatchObject({ title: "I couldn't save that lesson", retryCompletion: true });
+    await act(async () => { await result.current.retryCompletion(); });
+    expect(h.api.lessonEnded).toHaveBeenCalledTimes(2);
+    expect(result.current.view).toBe('celebrating');
+  });
+
+  it('lets a restricted lesson retry an interrupted completion request', async () => {
+    stubApi({ lessonSession: vi.fn(() => ok({ ...SNAPSHOT, requiresAvailabilityCheck: true })), lessonEnded: vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(ok({ completed: true })) });
+    const { result } = await mountOpen();
+    await act(async () => { await result.current.notePlaybackStarted(); await result.current.notePlaybackCompleted(); });
+    expect(result.current.notice).toMatchObject({ retryCompletion: true });
+    await act(async () => { await result.current.retryCompletion(); });
+    expect(result.current.view).toBe('celebrating');
+  });
+
   it('a genuine transport failure still reads as one', async () => {
     stubApi({ lessonEnded: vi.fn(() => bad(500, null)) });
     const { result } = await mountOpen();

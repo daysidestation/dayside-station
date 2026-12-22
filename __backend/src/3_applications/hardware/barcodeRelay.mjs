@@ -4,7 +4,7 @@
 // event bus:
 //
 //   1) INGEST  (client → bus): a scanner-bearing ESP32 (see
-//      _extensions/kitchen-relay and _extensions/content-barcode-relay)
+//      __platforms/esp32/targets/kitchen-relay and __platforms/esp32/targets/content-barcode-relay)
 //      connects to the WS event bus as a device client and sends one message per
 //      completed scan:
 //        { source:'kitchen-relay'|'barcode-relay', type:'scan', device:'<relay-id>', route:'content|nutribot', code:'<barcode>', ts:<ms> }
@@ -19,12 +19,12 @@
 
 // Ingest discriminators we accept, which is NOT the same set as the one value we
 // re-broadcast. Two boards can feed this handler:
-//   - `kitchen-relay`  — the unified kitchen board (_extensions/kitchen-relay).
+//   - `kitchen-relay`  — the unified kitchen board (__platforms/esp32/targets/kitchen-relay).
 //     Scale, button AND scan all ride ONE source there, discriminated by `type`,
 //     because it is one device; the `type !== 'scan'` guard below is what keeps
 //     its weight stream out of this handler.
 //   - `barcode-relay`  — the legacy per-board source, still emitted by
-//     _extensions/content-barcode-relay.
+//     __platforms/esp32/targets/content-barcode-relay.
 // Accepting both is what lets the backend deploy and the reflash happen in either
 // order, and what keeps the content board working when a replacement gun is
 // paired to it. The BROADCAST source stays `barcode-relay` regardless: apps,

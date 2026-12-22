@@ -80,6 +80,13 @@ describe('construction', () => {
 });
 
 describe('dispatch — the happy path', () => {
+  it('can defer the screen announcement until the session has been saved', async () => {
+    const record = await dispatchOne({ deferOpen: true });
+    expect(bus.broadcasts).toHaveLength(0);
+    record.announce();
+    expect(bus.onTopic(lessonTopic('livingroom'))).toHaveLength(1);
+  });
+
   it('wakes the screen first, and only then tells it', async () => {
     const rec = await dispatchOne();
     expect(wake.calls).toHaveLength(1);

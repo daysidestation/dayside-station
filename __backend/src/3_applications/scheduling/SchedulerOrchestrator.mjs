@@ -1,3 +1,4 @@
+import { importHostModule } from '#system/modules/importHostModule.mjs';
 /**
  * SchedulerOrchestrator - I/O orchestration for scheduled job execution
  *
@@ -49,7 +50,7 @@ export class SchedulerOrchestrator {
     this.stateStore = stateStore;
     this.moduleLoader = moduleLoader || {
       resolve: (moduleRef) => moduleRef,
-      load: (moduleRef) => import(moduleRef),
+      load: (moduleRef) => importHostModule(import.meta.resolve(moduleRef)),
     };
     this.harvesterExecutor = harvesterExecutor;
     this.applicationExecutor = applicationExecutor;
@@ -122,6 +123,7 @@ export class SchedulerOrchestrator {
     const due = [];
     for (const { job, state } of jobsWithState) {
       if (!job.enabled) continue;
+      if (this.harvesterExecutor?.shouldSchedule && !this.harvesterExecutor.shouldSchedule(job.id, job.options || {})) continue;
       if (!state.needsToRun(now)) continue;
 
       const deps = this.schedulerService.checkDependencies(job, states);

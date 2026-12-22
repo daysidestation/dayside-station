@@ -110,7 +110,7 @@ export async function inspectStaffSvg(host, air=2, {keySignature='C',expectedCol
 
 export async function openStaffInkHarness() {
   const dir=await mkdtemp(join(tmpdir(),'staff-ink-'));
-  await build({stdin:{contents:`import {renderChordStaff} from ${JSON.stringify(join(repo,'__capabilities/music-notation/browser/renderers/chordStaff.js'))};window.renderChordStaff=renderChordStaff;`,resolveDir:repo},bundle:true,format:'iife',define:{'import.meta.env':JSON.stringify({MODE:'test',VITE_BUILD_ID:'staff-render-check'})},outfile:join(dir,'bundle.js'),nodePaths:[join(repo,'frontend/node_modules')],logLevel:'warning'});
+  await build({stdin:{contents:`import {renderChordStaff} from ${JSON.stringify(join(repo,'__capabilities/music-notation/browser/renderers/chordStaff.js'))};window.renderChordStaff=renderChordStaff;`,resolveDir:repo},bundle:true,format:'iife',define:{'import.meta.env':JSON.stringify({MODE:'test',VITE_BUILD_ID:'staff-render-check'})},outfile:join(dir,'bundle.js'),alias:{'@shared-contracts':join(repo,'shared/contracts')},nodePaths:[join(repo,'frontend/node_modules')],logLevel:'warning'});
   await writeFile(join(dir,'index.html'),'<!doctype html><html><body style="margin:0;background:white"><div id="staff" style="width:1120px;height:420px;position:relative"></div><script src="bundle.js"></script></body></html>');
   let browser;
   try {browser=await chromium.launch();} catch(e) {await rm(dir,{recursive:true,force:true});throw e;}

@@ -1,0 +1,98 @@
+name: Public device builds
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FIXTURES: tests/_fixtures/device/selections/ci.mjs
+
+jobs:
+  select:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts --legacy-peer-deps
+      - name: Exercise invalid selections, role isolation and canary rejection
+        run: |
+          npm exec --offline -- vitest run --environment node \
+            tests/unit/device/{impact,resolve,android,macos,esp32,chromium,terminal,terminalControl}.test.mjs
+      - id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          before="$RUNNER_TEMP/before.json"
+          changes="$RUNNER_TEMP/changes"
+          : > "$changes"
+          if [[ "$BASE" =~ ^[a-f0-9]{40}$ ]] &&
+             git diff --name-only --no-renames -z "$BASE" HEAD > "$changes" &&
+             git worktree add --detach "$RUNNER_TEMP/base" "$BASE" &&
+             (cd "$RUNNER_TEMP/base" &&
+              npm ci --ignore-scripts --legacy-peer-deps &&
+              node "$FIXTURES" graph > "$before.tmp"); then
+            mv "$before.tmp" "$before"
+          fi
+          matrix=$(node "$FIXTURES" matrix "$before" < "$changes")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: select
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
+    runs-on: ${{ matrix.platform == 'macos' && 'macos-15' || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts --legacy-peer-deps
+      - if: matrix.platform == 'macos'
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: '5.10.1'
+      - if: matrix.platform == 'macos'
+        run: swift --version | grep -E 'Swift version 5[.]10[.]1'
+      - if: matrix.platform == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17.0.18+8'
+      - if: matrix.platform == 'android'
+        run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+      - if: matrix.terminal
+        run: |
+          curl -fsSL --retry 3 https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-linux-x64.zip -o "$RUNNER_TEMP/electron.zip"
+          echo "DAYSIDE_ELECTRON_ZIP=$RUNNER_TEMP/electron.zip" >> "$GITHUB_ENV"
+      - if: matrix.platform == 'esp32'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.10'
+      - if: matrix.platform == 'esp32'
+        name: Install a fresh compiler frontend for the isolated firmware adapter
+        run: |
+          scratch="$PWD/.superpowers/esp32-build"
+          mkdir -p "$scratch"
+          export HOME="$scratch" TMPDIR="$scratch" PLATFORMIO_CORE_DIR="$scratch/core"
+          export XDG_CACHE_HOME="$scratch/cache" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          python -m venv --copies .superpowers/pio-env
+          .superpowers/pio-env/bin/python -m pip install --no-cache-dir platformio==6.1.19
+          sudo install -D .superpowers/pio-env/bin/pio /opt/homebrew/bin/pio
+      - name: Build and inspect public selection
+        env:
+          TARGET: ${{ matrix.id }}
+        run: node "$FIXTURES" build "$TARGET"

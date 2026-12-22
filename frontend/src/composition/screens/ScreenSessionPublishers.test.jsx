@@ -33,11 +33,10 @@ describe('ScreenSessionPublishers gating', () => {
     const wsConfig = { commands: true, guardrails: { device: 'livingroom-tv' } };
     render(<ScreenSessionPublishers wsConfig={wsConfig} />);
 
-    fakeBus.emit('media:queue-op', {
-      op: 'play-now',
-      contentId: 'plex:620707',
-      commandId: 'cmd-1',
-    });
+    const queueOp = { op: 'play-now', contentId: 'plex:620707', commandId: 'cmd-1' };
+    fakeBus.emit('media:queue-op', queueOp);
+    // Answered by what the screen did with it, not on receipt.
+    fakeBus.emit('media:queue-op-applied', queueOp);
 
     const ackCalls = wsService.send.mock.calls.filter(
       ([m]) => m?.topic === 'device-ack',

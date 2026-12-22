@@ -1,12 +1,13 @@
 // @vitest-environment node
 import {afterEach,it,expect} from 'vitest';
+import {importHostModule} from '#system/modules/importHostModule.mjs';
 import {pathToFileURL} from 'node:url';
 import {createLatencyFixture,verifyFrozenSession,percentile,measureOperation} from '../../_lib/gamingLatencyFixtures.mjs';
 const fixtures=[];afterEach(()=>{for(const f of fixtures.splice(0))f.dispose();});
 const host={role:'host'};
 it.each(['legacy305','counter1000'])('bounds real durable warm reads/writes without replay: %s',async kind=>{
  const f=await createLatencyFixture(kind);fixtures.push(f);
- if(process.env.GAMING_BASELINE_ROOT){const {GameSessionCoordinator}=await import(pathToFileURL(process.env.GAMING_BASELINE_ROOT+'/__capabilities/gaming/portable/kernel/coordinator.mjs').href);const current=f.coordinator;f.coordinator=new GameSessionCoordinator({runtime:f.runtime,snapshots:f.snapshots,journal:f.journal,definitions:f.definitions,ids:f.ids,clock:current.clock,authorization:current.authorization});}
+ if(process.env.GAMING_BASELINE_ROOT){const {GameSessionCoordinator}=await importHostModule(pathToFileURL(process.env.GAMING_BASELINE_ROOT+'/__capabilities/gaming/portable/kernel/coordinator.mjs').href);const current=f.coordinator;f.coordinator=new GameSessionCoordinator({runtime:f.runtime,snapshots:f.snapshots,journal:f.journal,definitions:f.definitions,ids:f.ids,clock:current.clock,authorization:current.authorization});}
  const cold=await measureOperation(()=>f.coordinator.resume(f.sessionId,host));if(f.frozen)await verifyFrozenSession(f);
  const before={...f.observation.counts};await f.coordinator.resume(f.sessionId,host);
  expect(f.observation.counts.runtimeDispatch-before.runtimeDispatch).toBe(0);expect(f.observation.counts.journalRead-before.journalRead).toBe(0);expect(f.observation.counts.snapshotGet-before.snapshotGet).toBe(0);

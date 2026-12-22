@@ -1,3 +1,4 @@
+import { usePartyActivity } from '../usePartyActivity.js';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { finishSession, sendRuleCommand } from "../../../../../../__capabilities/gaming/browser/platform/api/sessionClient.js";
 import { useGamingSession } from "../../../../../../__capabilities/gaming/browser/session-projection.mjs";
@@ -10,6 +11,7 @@ import "./SelectorExperience.scss";
 export default function SelectorExperience({ sessionId, onComplete, gamingServices, reconciledSession }) {
   const { session, error: readError, acceptSession } = useGamingSession(sessionId, reconciledSession);
   const state = session?.state;
+  usePartyActivity('selector',sessionId,state);
   const definition = session?.definition;
   const [selectedIds, setSelectedIds] = useState([]); const [error, setError] = useState(null); const [picking, setPicking] = useState(false);
   const initializedSession = useRef(null);

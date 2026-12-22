@@ -102,15 +102,15 @@ it('compiles the installed proxy declarations and preserves every mounted delive
     const mounted = capture.mounted.filter(row => row.surfaceId === 'http.proxy');
     const observations = inventory({ mounted, registrations: catalog.inventory() });
     expect(observations.issues).toEqual([]);
-    expect(observations.rows).toHaveLength(496);
+    expect(observations.rows).toHaveLength(492);
     expect(observations.rows.filter(row => row.action)).toHaveLength(48);
     const [manifest] = loadContractManifests(['__backend']);
     const { declaration, errors } = expandContractManifest({ ...manifest, permissions: manifest.permissions.filter(p => ['media.play', 'proxy.read'].includes(p.id)), operations: [] });
     expect(errors).toEqual([]);
-    expect(declaration.operations).toHaveLength(496);
+    expect(declaration.operations).toHaveLength(492);
     const compiled = compileContracts({ catalog, manifests: [declaration], rows: observations.rows });
     expect(compiled.issues).toEqual([]);
-    expect(compiled.operations).toHaveLength(496);
+    expect(compiled.operations).toHaveLength(492);
     expect(validateApiDocument(compiled.openApi)).toEqual([]);
     for (const path of ['/media', '/retroarch/thumbnail']) for (const method of ['get', 'head']) {
       const empty = compiled.openApi.paths[prefix + path][method];
@@ -126,7 +126,7 @@ it('compiles the installed proxy declarations and preserves every mounted delive
     expect(checkSurfaceCoverage({ catalog, mounted }).ok).toBe(true);
     const serialized = inventory({ mounted, registrations: catalog.inventory() });
     expect(serialized.issues).toEqual([]);
-    expect(serialized.rows).toHaveLength(496);
+    expect(serialized.rows).toHaveLength(492);
     expect(serialized.rows.filter(row => row.unavailable === true)).toHaveLength(448);
     const forbidden = compiled.openApi.components.responses.ProxyForbidden;
     expect(validateApiPayload(forbidden.content['text/plain'].schema, 'Forbidden', compiled.openApi)).toEqual([]);
@@ -257,7 +257,7 @@ it('declares the reviewed mounted device, room seat and shutdown operations', ()
   expect(declaration.operations.filter(operation => [
     'device.read', 'device.control.read', 'device.control.write', 'activity.record',
     'admin.shutdown.read', 'admin.shutdown.write',
-  ].includes(operation.action))).toHaveLength(54);
+  ].includes(operation.action))).toHaveLength(58);
 });
 
 import { deviceFixture, deviceGrant } from '../tests/_lib/api-contract/deviceFixture.mjs';
@@ -393,7 +393,7 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
         shutdownDiagnostics: { householdId: 'home', read: diagnostics }, kioskCooldowns: cooldowns }));
     },
   });
-  expect(f.rows).toHaveLength(54);
+  expect(f.rows).toHaveLength(58);
   const before = calls.length;
   const base = '/api/v1/device';
   const path = base + '/screen-a';
@@ -652,7 +652,7 @@ it('retains live device and admin dispatch for the mounted command, inbox, stora
     }));
     app.use(errorHandlerMiddleware());
   } });
-  expect(f.rows).toHaveLength(44);
+  expect(f.rows).toHaveLength(45);
   const base = '/api/v1/device';
   const target = base + '/screen-a';
   const template = base + '/:deviceId';

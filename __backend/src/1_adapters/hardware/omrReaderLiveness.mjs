@@ -31,7 +31,7 @@
 // so, at a level that actually reaches the log store, so the next person does
 // not have to reconstruct it from a child's account.
 //
-// The firmware (`_extensions/omr-relay/firmware/src/main.cpp`, `onWsEvent`'s
+// The firmware (`__platforms/esp32/targets/omr-relay/firmware/src/main.cpp`, `onWsEvent`'s
 // `WStype_CONNECTED` case) subscribes to its own bus topic immediately on
 // connect, synchronously, before anything else — a healthy board subscribes
 // within milliseconds. A CONNECTED socket that is still unsubscribed a few

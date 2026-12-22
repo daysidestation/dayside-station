@@ -1,0 +1,17 @@
+{
+  "worker": "youtube-worker.js",
+  "manifest": {
+    "content_scripts": [
+      {
+        "matches": [
+          "https://www.youtube.com/*",
+          "https://music.youtube.com/*"
+        ],
+        "js": [
+          "youtube.js"
+        ]
+      }
+    ]
+  },
+  "entry": "youtube.js"
+}

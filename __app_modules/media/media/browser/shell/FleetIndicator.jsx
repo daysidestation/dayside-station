@@ -1,3 +1,4 @@
+import { ActivityView } from '../fleet/ActivityView.jsx';
 // frontend/src/modules/Media/shell/FleetIndicator.jsx
 // Shared house playback summary; opens the canonical Fleet view. Nothing
 // playing anywhere reads as nothing at all: the indicator hides at 0 (the
@@ -10,11 +11,11 @@ import { useFleetSummary } from "../fleet/useFleetSummary.js";
 
 export function FleetIndicator() {
   const { view, push } = useNav();
-  const { playing, paused } = useFleetSummary();
+  const { playing, paused, live = [] } = useFleetSummary();
   const parts = [];
   if (playing > 0) parts.push(`${playing} playing`);
   if (paused > 0) parts.push(`${paused} paused`);
-  if (parts.length === 0) return null;
+  if (!live.length && parts.length === 0) return null;
   const summary = parts.join(', ');
   return (
     <Button
@@ -27,6 +28,9 @@ export function FleetIndicator() {
       aria-current={view === 'fleet' ? 'page' : undefined}
       onClick={() => push('fleet', {})}
     >
+      {live.length === 1 && <ActivityView snapshot={live[0]} compact />}
+      {live.length > 1 && live.length + ' active devices'}
+      {live.length > 0 && summary && ' · '}
       {summary}
     </Button>
   );

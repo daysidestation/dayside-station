@@ -8,6 +8,7 @@
  */
 
 import fs from 'node:fs';
+import { isPrivateMediaPath } from '../utils/privateMediaPath.mjs';
 
 const localFilePaths = new WeakMap();
 
@@ -77,6 +78,11 @@ export function statLocalFileResource(filePath, { mimeType = 'application/octet-
 export function sendLocalFileResource(_req, res, resource, callback = undefined) {
   const filePath = localFilePaths.get(resource);
   if (!filePath) throw new TypeError('sendLocalFileResource requires an opaque local-file resource');
+  if (isPrivateMediaPath(filePath)) {
+    const error = Object.assign(new Error('File not found'), { status: 404 });
+    if (callback) return callback(error);
+    return res.status(404).end();
+  }
   return callback === undefined ? res.sendFile(filePath) : res.sendFile(filePath, callback);
 }
 
@@ -93,6 +99,8 @@ export function streamMediaResourceWithRanges(req, res, resource, extraHeaders =
   if (!resource || !Number.isFinite(resource.size) || typeof resource.open !== 'function') {
     throw new TypeError('streamMediaResourceWithRanges requires an opaque media resource');
   }
+
+  resource.assertAvailable?.();
 
   // An SVG opened directly (not through <img>) is a document that would run its
   // scripts same-origin. Sandbox it: no scripts, nothing loaded from elsewhere.
@@ -118,32 +126,40 @@ export function streamMediaResourceWithRanges(req, res, resource, extraHeaders =
   }
 
   const range = req.headers.range;
-
-  if (range) {
-    const parts = range.replace(/bytes=/, '').split('-');
-    const start = parseInt(parts[0], 10);
-    const end = parts[1] ? parseInt(parts[1], 10) : resource.size - 1;
-    const chunkSize = end - start + 1;
-
-    res.writeHead(206, {
-      ...extraHeaders,
-      'Content-Range': `bytes ${start}-${end}/${resource.size}`,
-      'Accept-Ranges': 'bytes',
-      'Content-Length': chunkSize,
-      'Content-Type': contentType,
-    });
-
-    resource.open({ start, end }).pipe(res);
-  } else {
-    res.writeHead(200, {
-      ...extraHeaders,
-      'Accept-Ranges': 'bytes',
-      'Content-Length': resource.size,
-      'Content-Type': contentType,
-    });
-
-    resource.open().pipe(res);
+  const bounds = range && parseSingleRange(range, resource.size);
+  if (bounds === false) {
+    res.writeHead(416, { ...extraHeaders, 'Content-Range': 'bytes */' + resource.size, 'Accept-Ranges': 'bytes' });
+    res.end();
+    return;
   }
+  const responseHeaders = {
+    ...extraHeaders, 'Accept-Ranges': 'bytes', 'Content-Type': contentType,
+    'Content-Length': bounds ? bounds.end - bounds.start + 1 : resource.size,
+    ...(bounds && { 'Content-Range': 'bytes ' + bounds.start + '-' + bounds.end + '/' + resource.size }),
+  };
+  // Open before committing response headers so a failed access check can answer 404.
+  const sendBody = req.method !== 'HEAD' && !res.destroyed;
+  const stream = sendBody ? (bounds ? resource.open(bounds) : resource.open()) : null;
+  res.writeHead(bounds ? 206 : 200, responseHeaders);
+  if (!stream) return res.end();
+  res.once('close', () => stream.destroy());
+  stream.once('error', error => res.destroy(error));
+  return stream.pipe(res);
+}
+
+function parseSingleRange(header, size) {
+  // Multiple ranges may be ignored by a server that sends only one range.
+  if (!header.startsWith('bytes=') || header.includes(',')) return null;
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header);
+  if (!match || size === 0) return false;
+  const [, first, last] = match;
+  if (!first) {
+    const suffix = Number(last);
+    return suffix > 0 ? { start: Math.max(0, size - suffix), end: size - 1 } : false;
+  }
+  const start = Number(first);
+  const end = last ? Math.min(size - 1, Number(last)) : size - 1;
+  return start < size && end >= start ? { start, end } : false;
 }
 
 /** CSP for every streamed SVG (generated sheet music posters among them). */

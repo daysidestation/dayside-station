@@ -11,14 +11,19 @@ describe('auditPaths', () => {
       '__docs/_archive/z.md',
       '__docs/plans/p.md',
       '__docs/notes/n.txt',
-      '_extensions/playback-hub/__pycache__/web.cpython-313.pyc',
-      '_extensions/dayside-android/core/bin/main/A.class',
-      '_extensions/dayside-android/app/build/reports/problems/problems-report.html',
+      '__capabilities/playback/services/playback-hub/__pycache__/web.cpython-313.pyc',
+      '__platforms/android/core/bin/main/A.class',
+      '__platforms/android/app/build/reports/problems/problems-report.html',
       'tools/cli/_tmp_plex_poll.mjs',
       '__app_modules/learning/piano/cli/_proto-graph.mjs',
       'tools/docker/nginx/logs.example.test.conf',
     ]);
     expect(v.map((x) => x.path).sort()).toHaveLength(11);
+  });
+
+  it('rejects aliases and sources at retired device roots', () => {
+    expect(auditPaths(['_extensions', '__app_modules/sample/app/satellites/demo/main.cpp'])
+      .map(({rule}) => rule)).toEqual(['retired-device-root', 'retired-device-root']);
   });
 
   it('flags agent and session scratch directories at the repo root', () => {

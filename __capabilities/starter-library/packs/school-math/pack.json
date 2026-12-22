@@ -1,0 +1,137 @@
+{
+  "id": "school-math",
+  "version": "1",
+  "category": "school",
+  "releaseStatus": "pending-rights",
+  "bytes": 93451,
+  "requires": [],
+  "items": [
+    {
+      "id": "school-count-five",
+      "kind": "lesson",
+      "reader": "school",
+      "readerVersion": "1",
+      "metadata": {
+        "title": "Count to five",
+        "description": "Count objects from one to five and check your understanding.",
+        "duration": 22
+      },
+      "assets": [
+        {
+          "id": "school-count-five-catalog-v1",
+          "editionId": "school-count-five-catalog-1",
+          "path": "lesson/catalog.json",
+          "role": "catalog",
+          "children": [
+            "school-count-five-notes-v1",
+            "school-count-five-question-v1",
+            "school-count-five-answer-v1",
+            "school-count-five-unit-v1",
+            "school-count-five-media-v1"
+          ],
+          "mime": "application/json",
+          "bytes": 490,
+          "sha256": "852ad6a73965febc9b9def775dca4397c534f50007f03e87f77818d3208b602c",
+          "reviewCandidate": {
+            "kind": "catalog",
+            "source": "lesson/catalog.json",
+            "projectAuthored": true,
+            "reviewStatus": "pending-rights",
+            "releaseLicense": null,
+            "grantEvidence": null
+          }
+        },
+        {
+          "id": "school-count-five-notes-v1",
+          "editionId": "school-count-five-notes-1",
+          "path": "lesson/notes.json",
+          "role": "lesson",
+          "children": [],
+          "mime": "application/json",
+          "bytes": 603,
+          "sha256": "012774afbd37b61a1d51e872f2c0635506657f11a126c012a70281a7f80cef0e",
+          "reviewCandidate": {
+            "kind": "lesson",
+            "source": "lesson/notes.json",
+            "projectAuthored": true,
+            "reviewStatus": "pending-rights",
+            "releaseLicense": null,
+            "grantEvidence": null
+          }
+        },
+        {
+          "id": "school-count-five-question-v1",
+          "editionId": "school-count-five-question-1",
+          "path": "lesson/question.json",
+          "role": "question",
+          "children": [],
+          "mime": "application/json",
+          "bytes": 150,
+          "sha256": "349e5ef7b863438a8bb48101ea4c935b77e7caf05f7873a1ffc64314f3885c7b",
+          "reviewCandidate": {
+            "kind": "question",
+            "source": "lesson/question.json",
+            "projectAuthored": true,
+            "reviewStatus": "pending-rights",
+            "releaseLicense": null,
+            "grantEvidence": null
+          }
+        },
+        {
+          "id": "school-count-five-answer-v1",
+          "editionId": "school-count-five-answer-1",
+          "path": "lesson/answer.json",
+          "role": "answer-key",
+          "children": [],
+          "mime": "application/json",
+          "bytes": 40,
+          "sha256": "517b339f731cce02eb48845f0ed5301137e27b85effda8b9038db7f6acce1eaa",
+          "reviewCandidate": {
+            "kind": "answer-key",
+            "source": "lesson/answer.json",
+            "projectAuthored": true,
+            "reviewStatus": "pending-rights",
+            "releaseLicense": null,
+            "grantEvidence": null
+          }
+        },
+        {
+          "id": "school-count-five-unit-v1",
+          "editionId": "school-count-five-unit-1",
+          "path": "lesson/unit.json",
+          "role": "unit",
+          "children": [],
+          "mime": "application/json",
+          "bytes": 423,
+          "sha256": "014386921c6a62440907d43525bff291410fa5659fc52ab7de3e3e4763a4fd7b",
+          "reviewCandidate": {
+            "kind": "unit",
+            "source": "lesson/unit.json",
+            "projectAuthored": true,
+            "reviewStatus": "pending-rights",
+            "releaseLicense": null,
+            "grantEvidence": null
+          }
+        },
+        {
+          "id": "school-count-five-media-v1",
+          "editionId": "school-count-five-media-1",
+          "path": "lesson/count.webm",
+          "role": "video",
+          "children": [],
+          "mime": "video/webm",
+          "bytes": 91745,
+          "sha256": "dc519334694aabf9f57ce683f1fe1f4affdea871928c4f777d350b94b78f73ca",
+          "reviewCandidate": {
+            "kind": "media",
+            "source": "lesson/count.webm",
+            "projectAuthored": true,
+            "reviewStatus": "pending-rights",
+            "releaseLicense": null,
+            "grantEvidence": null
+          }
+        }
+      ]
+    }
+  ]
+}

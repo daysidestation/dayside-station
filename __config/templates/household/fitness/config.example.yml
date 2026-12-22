@@ -1,0 +1,4 @@
+users:
+  primary: {{FITNESS_PARTICIPANTS}}
+plex:
+  warmup_labels: {{FITNESS_WARMUP_LABELS}}

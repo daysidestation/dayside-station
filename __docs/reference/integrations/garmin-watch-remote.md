@@ -3,7 +3,7 @@
 **Last Updated:** 2026-11-27
 **Status:** Spike. Builds; not yet run on a watch. Nothing below marked "unverified" has been tested.
 **Related:** [Screen framework](../core/screen-framework.md) (remote input) | [Android phone](../android/phone.md) (the phone's D-pad, same route)
-**Code:** `_extensions/garmin-remote/`
+**Code:** `__capabilities/screen-host/integrations/garmin-remote/`
 
 ---
 
@@ -55,7 +55,7 @@ no ack. One press is one request and is never retried.
 
 A stateless D-pad is enough; the watch does not need to know the game's phase.
 
-## The app (`_extensions/garmin-remote/`)
+## The app (`__capabilities/screen-host/integrations/garmin-remote/`)
 
 | Piece | File |
 |---|---|

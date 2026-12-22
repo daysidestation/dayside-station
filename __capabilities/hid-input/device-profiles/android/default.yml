@@ -1,0 +1,4 @@
+schema: 1
+id: default
+module: hid-input
+depends: [capability/accessibility/default]

@@ -16,7 +16,6 @@ const TREE = {
       foursquare: { token: 'f' },
       memos: { token: 'm' },
       payroll: { base_url: 'u', company: 'c', auth_key: 'only-hh' },
-      libby: { token: 'gone' },
     },
   },
   users: {
@@ -25,7 +24,6 @@ const TREE = {
       buxfer: { email: 'e', password: 'pw' },
       payroll: { base_url: 'u', company: 'c', cookie_name: 'ck' },
       login: { password_hash: 'h' },
-      libby: { token: 'gone' },
     },
     'web:alice': { x: { y: 'z' } },
   },
@@ -51,7 +49,7 @@ describe('planMigration', () => {
     expect(by['/household buxfer__email']).toBe('create');
     for (const gone of ['/household google__GOOGLE_API_KEY', '/household foursquare__token',
       '/household memos__token', '/household payroll__auth_key', '/user_alice buxfer__email', '/user_alice login__password_hash',
-      '/household libby__token', '/user_alice libby__token', '/system sessions__sessions']) {
+      '/system sessions__sessions']) {
       expect(names).not.toContain(gone);
     }
     expect(errors).toEqual(['username "web:alice" cannot be a folder name']);

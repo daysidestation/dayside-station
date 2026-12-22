@@ -1,0 +1,40 @@
+{
+  "id": "piano-foundations",
+  "version": "1",
+  "category": "piano",
+  "releaseStatus": "pending-rights",
+  "bytes": 805,
+  "requires": [],
+  "items": [
+    {
+      "id": "piano-foundations",
+      "kind": "course",
+      "reader": "piano",
+      "readerVersion": "1",
+      "metadata": {
+        "title": "Piano foundations",
+        "description": "Four independently authored short piano passages."
+      },
+      "assets": [
+        {
+          "id": "piano-foundations-program-v1",
+          "editionId": "piano-foundations-program-1",
+          "path": "program/program.json",
+          "role": "lesson",
+          "children": [],
+          "mime": "application/json",
+          "bytes": 805,
+          "sha256": "bd3c2c1153950d85ac06ce49dd00be7cd719ca537efb386a413d5f73614f2c67",
+          "reviewCandidate": {
+            "kind": "lesson",
+            "source": "program/program.json",
+            "projectAuthored": true,
+            "reviewStatus": "pending-rights",
+            "releaseLicense": null,
+            "grantEvidence": null
+          }
+        }
+      ]
+    }
+  ]
+}

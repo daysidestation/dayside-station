@@ -149,6 +149,22 @@ operationGroups:
       responses: {"200": {"description": "Resolve a specific catalog lesson.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route12Paths
+- defaults:
+    surfaceId: "http.school"
+    channel: "http"
+    variant: ""
+    action: "school.write"
+    access: "protected"
+    registeredDispatch: {"owner": "school", "kind": "command", "effectTarget": "school.write"}
+    http:
+      description: "Start the catalog media lesson that the learner's agenda offers now."
+      parameters: [{"$ref": "#/components/parameters/SchoolPathCatalogIdRequired"}, {"$ref": "#/components/parameters/SchoolPathSubjectIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolPathUnitIdRequired"}, {"$ref": "#/components/parameters/SchoolPathLessonIdRequired"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}}, "required": ["learnerId"]}, "examples": {"sample": {"value": {"learnerId": "learner"}}}}}}
+      responses: {"200": {"description": "The lesson was started or settled", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "message": {"type": "string"}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": "dispatched"}}}}}}, "400": {"description": "No learner was named", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "message": {"type": "string"}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": "unavailable"}}}}}}, "403": {"$ref": "#/components/responses/SchoolForbidden"}, "409": {"description": "The agenda does not offer this lesson now", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "message": {"type": "string"}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": "unavailable"}}}}}}, "410": {"description": "The lesson session has ended", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "message": {"type": "string"}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": "unknown_session"}}}}}}, "503": {"description": "Starting or settling is not available", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "message": {"type": "string"}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": "settlement_unavailable"}}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: ["POST"]
+  paths:
+  - {"path": "/api/v1/school/catalogs/:catalogId/subjects/:subjectId/courses/:courseId/units/:unitId/lessons/:lessonId/start", "id": "school.catalogs.catalogId.subjects.subjectId.courses.courseId.units.unitId.lessons.lessonId.start"}
 - defaults: &route14
     surfaceId: "http.school"
     channel: "http"

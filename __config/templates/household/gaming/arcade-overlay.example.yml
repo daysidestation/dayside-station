@@ -1,0 +1,7 @@
+defaults:
+  anchor: {{ARCADE_OVERLAY_CORNER}}
+{{#if ARCADE_OVERLAY_ENABLED}}  fields:
+    - timer
+{{else}}  fields: []
+{{/if}}{{#if ARCADE_OVERLAY_PLAYER}}    - player
+{{/if}}

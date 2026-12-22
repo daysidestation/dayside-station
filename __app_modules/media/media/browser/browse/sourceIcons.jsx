@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  IconApps, IconBook, IconBooks, IconBrandYoutube, IconBroadcast, IconDeviceGamepad2, IconFile,
+  IconApps, IconBook, IconBrandYoutube, IconBroadcast, IconDeviceGamepad2, IconFile,
   IconFolder, IconHeadphones, IconLibrary, IconList, IconMicrophone, IconMovie, IconMusic,
   IconPalette, IconPhoto, IconSearch, IconVideo,
 } from '@tabler/icons-react';
@@ -9,7 +9,7 @@ import { sourceRootPresentation } from "../search/resultPresentation.js";
 // A real icon per content source: the leading mark of a Browse row that has no
 // artwork of its own (never a letter tile).
 const SOURCE_ICONS = {
-  libby: IconBooks, files: IconFolder, plex: IconMovie, 'local-content': IconLibrary,
+  files: IconFolder, plex: IconMovie, 'local-content': IconLibrary,
   list: IconList, query: IconSearch, freshvideo: IconVideo, stream: IconBroadcast,
   youtube: IconBrandYoutube, immich: IconPhoto, abs: IconHeadphones, 'canvas-filesystem': IconPalette,
   singalong: IconMicrophone, readalong: IconBook, app: IconApps, retroarch: IconDeviceGamepad2, art: IconPalette,

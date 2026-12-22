@@ -1,3 +1,4 @@
+import { RouteActivity } from '../../../__capabilities/screen-host/browser/publishers.mjs'
 import { useMemo } from 'react'
 import './RootApp.scss'
 
@@ -16,6 +17,7 @@ function RootApp() {
 
   return (
     <div className='App root-app'>
+      <RouteActivity appId="root" />
       <div className='root-menu-container'>
         <h1>Dayside Station</h1>
         <p>Menu App - Coming Soon</p>

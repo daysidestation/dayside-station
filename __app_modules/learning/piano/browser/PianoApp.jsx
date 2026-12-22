@@ -38,7 +38,10 @@ import { PianoPlaybackProvider } from './PianoKiosk/PianoPlaybackContext.jsx';
 import { usePianoPlayback } from './PianoKiosk/usePianoPlayback.js';
 import { PianoChrome } from './PianoKiosk/PianoChrome.jsx';
 import { PianoFullscreenProvider, usePianoFullscreen } from './PianoKiosk/PianoFullscreenContext.jsx';
-import { DeviceStatePublisher } from "../../../../__capabilities/screen-host/browser/publishers.mjs";
+import { PianoActivity } from './PianoActivity.jsx';
+import { usePianoSound } from './PianoKiosk/usePianoSound.js';
+import { getDeviceId } from '../../../../frontend/src/lib/deviceIdentity.js';
+import { DeviceStatePublisher, useActivityPublisher } from "../../../../__capabilities/screen-host/browser/publishers.mjs";
 import { useDeviceAudience } from "../../../../__capabilities/playback/browser/sessions.mjs";
 import { pianoAudience } from "./pianoAudience.js";
 import { PianoBreadcrumbProvider } from './PianoKiosk/PianoBreadcrumbContext.jsx';
@@ -93,7 +96,9 @@ export const PIANO_KIOSK_LOG_APP = 'piano-kiosk';
  */
 function PianoFleetPublisher() {
   const { config } = usePianoKioskConfig();
-  return <DeviceStatePublisher deviceId={config.screensaver?.deviceId ?? null} />;
+  const deviceId = config.screensaver?.deviceId;
+  useActivityPublisher(deviceId ? null : getDeviceId());
+  return <DeviceStatePublisher deviceId={deviceId ?? null} />;
 }
 
 /**
@@ -283,12 +288,14 @@ function PianoShell() {
 
   const MODE_LABELS = { videos: 'Courses', playalong: 'Playalong', singalong: 'Karaoke', music: 'Music', sheetmusic: 'Sheet Music', games: 'Games', exercises: 'Exercises', placement: 'PianoChallenge', studio: 'Studio', composer: 'Composer', producer: 'Producer' };
   const modeKey = Object.keys(MODE_LABELS).find((k) => location.pathname.includes(`/${k}`));
+  const { deviceVoice } = usePianoSound();
   const modeLabel = modeKey ? MODE_LABELS[modeKey] : '';
   useRenderWatchdog();
   // Video stalls on this kiosk log the tablet's Wi-Fi link (the app's `wifi` page tool).
   useEffect(() => installBridgeWifiProbe(), []);
 
   return (
+      <PianoActivity mode={modeKey ?? 'menu'} profile={currentProfile} voice={deviceVoice?.name}>
       <PianoBreadcrumbProvider>
         <div className="piano-app" data-fullscreen={fullscreen ? 'true' : undefined}>
           <ProfilePicker
@@ -321,6 +328,7 @@ function PianoShell() {
           </Routes>
         </div>
       </PianoBreadcrumbProvider>
+      </PianoActivity>
   );
 }
 

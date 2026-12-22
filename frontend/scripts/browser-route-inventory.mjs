@@ -61,6 +61,13 @@ function entryRender(element, bindings) {
     return app && scopedOnly !== null && legacy && child
       ? `AuthGate:${app}:scopedOnly=${scopedOnly}:legacy=${legacy}:${child}` : null;
   }
+  // RouteActivity reports which app is open and renders its children. It is not
+  // an access boundary, so the entry is whatever it wraps.
+  if (name === 'RouteActivity' && bindings.get(opening)?.routeActivity) {
+    const props = attributes(opening);
+    const children = element.children.filter(child => child.type !== 'JSXText' || child.value.trim());
+    return props?.size === 1 && literal(props.get('appId')) && children.length === 1 ? entryRender(children[0], bindings) : null;
+  }
   return name;
 }
 
@@ -77,6 +84,7 @@ function routeOf(node, bindings) {
 }
 
 const authGateModule = fileURLToPath(new URL('../src/modules/Auth/AuthGate.jsx', import.meta.url));
+const activityModule = fileURLToPath(new URL('../../__capabilities/screen-host/browser/publishers.mjs', import.meta.url));
 const setupModule = fileURLToPath(new URL('../src/modules/Auth/PublicAuthContext.jsx', import.meta.url));
 
 function imported(path, name, sourceFile, expected, sourceLiteral, importedName = null) {
@@ -100,6 +108,7 @@ export function browserRoutesFromSource(source, sourceFile) {
         authGate: imported(path, 'AuthGate', sourceFile, authGateModule, './modules/Auth/AuthGate.jsx'),
         setupCheck: imported(path, 'SetupCheck', sourceFile, setupModule, './modules/Auth/PublicAuthContext.jsx', 'SetupCheck'),
         react: imported(path, 'React', null, null, 'react'),
+        routeActivity: imported(path, 'RouteActivity', sourceFile, activityModule, '../../__capabilities/screen-host/browser/publishers.mjs', 'RouteActivity'),
       });
     },
     MemberExpression(path) {

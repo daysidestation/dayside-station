@@ -1,3 +1,5 @@
+import { BLE_TYPES } from '../../portable/contracts/bleTypes.mjs';
+
 /**
  * Watches the garage bridge's `ble_device_status` reports against the fitness
  * config, and says when a configured BLE device (ball, rope) has gone
@@ -19,13 +21,7 @@ export const RESTARTS_TO_WARN = 3;
 
 const BAD_STATES = new Set(['missing', 'not-watched', 'stuck', 'restarting']);
 
-/**
- * Equipment types the bridge has a decoder for, so it can watch them. Keep in
- * step with the keys of DECODER_MAP in
- * satellites/fitness-controller/src/ble.mjs (a test compares the two). The
- * server cannot import the bridge's code, so the list is copied here.
- */
-export const BLE_WATCHED_TYPES = Object.freeze(['jumprope', 'heart_rate', 'punching_ball']);
+export const BLE_WATCHED_TYPES = BLE_TYPES;
 
 function expectedIdsFrom(equipment) {
   const ids = new Set();

@@ -1,3 +1,4 @@
+import { useLearningActivity } from '../useLearningActivity.js';
 import { SchoolSurfaceProvider } from '../portal/SchoolSurface.jsx';
 /**
  * MediaLessonScreen — the `school-lesson` widget on the living-room TV, and the
@@ -425,6 +426,17 @@ export function MediaLessonScreen({ location = 'livingroom', checkpointCelebrate
   // new `play` object mid-lesson.
   const sessionId = lesson?.sessionId ?? null;
   const contentId = lesson?.contentId ?? null;
+  const checkpoint = dueCheckpoint ? checkpoints.findIndex(cp => cp.id === dueCheckpoint.id) + 1 : 0;
+  useLearningActivity({
+    run: view !== 'idle' && view !== 'done' && sessionId,
+    courseId: lesson?.courseId ?? contentId, contentId,
+    learnerId: learner?.guest ? null : learner?.id,
+    phase: celebration === 'lesson' && view === 'celebrating' ? 'complete' : view,
+    current: checkpoints.filter(cp => clearedIds.includes(cp.id)).length,
+    total: checkpoints.length, checkpoint, media: mediaRef,
+    waitingReason: view === 'checkpoint' ? 'checkpoint' : null,
+  });
+
   const resumePosition = lesson?.resumePosition ?? null;
   useEffect(() => {
     if (!sessionId || !contentId) return;
@@ -500,7 +512,7 @@ export function MediaLessonScreen({ location = 'livingroom', checkpointCelebrate
   if (view === 'celebrating' && celebration === 'checkpoint') return null;
 
   return <MediaLessonInterlude view={view} lessonCelebration={lessonCelebration} learner={learner}
-    title={lesson?.title} notice={notice} onDismissNotice={dismissNotice} />;
+    title={lesson?.title} notice={notice} onDismissNotice={dismissNotice} onRetryCompletion={session.retryCompletion} />;
 }
 
 MediaLessonScreen.propTypes = {

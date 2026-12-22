@@ -122,7 +122,7 @@ it('reconciles mounted School handlers and preserves registered subject and teac
       app.use('/api/v1/measures', createMeasuresRouter({ weeklyMeasures: { execute: () => ({ learners: [] }) } }));
       return app;
     } });
-  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, count: 400,
+  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, count: 401,
     owned: row => ['http.school', 'http.measures'].includes(row.surfaceId) });
   expect(compiled.permissions).toHaveLength(9);
   expect(compiled.permissions.every(p => !p.defaultRoles.length)).toBe(true);

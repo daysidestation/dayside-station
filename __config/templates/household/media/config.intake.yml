@@ -1,0 +1,9 @@
+app: media
+title: Online lyrics
+opt_in: MEDIA_ENABLED
+reload: live
+asks:
+  - id: MEDIA_ENABLED
+    kind: yes-no
+    prompt: Look up missing song lyrics from LRCLIB?
+    default: false

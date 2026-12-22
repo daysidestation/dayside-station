@@ -183,7 +183,7 @@ export async function moveScreenPlayback({
     mediaLog.screenMoveFailed({ sourceId, destinationId, operationId, reason: 'no-owner-identity' });
     return { ok: false, reason: 'no-owner-identity', title };
   }
-  mediaLog.screenMoveInitiated({ sourceId, destinationId, operationId, contentId: published.currentItem.contentId, position: Math.round(snapshot.position ?? 0) });
+  mediaLog.screenMoveInitiated({ sourceId, destinationId, operationId, contentId: published.currentItem.contentId, position: Math.round(request.snapshot.position ?? 0) });
 
   const destination = destinationOverride ?? (destinationId === 'local'
     ? createLocalMoveDestination({ localController })
