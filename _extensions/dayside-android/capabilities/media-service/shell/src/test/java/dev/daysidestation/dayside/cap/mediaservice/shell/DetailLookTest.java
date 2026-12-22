@@ -37,11 +37,20 @@ public class DetailLookTest {
     }
 
     @Test public void theCountLine() {
-        assertEquals("13 tracks · 1 h 3 min", DetailLook.countLine("album", 13, 3780));
-        assertEquals("5 chapters · 3 h 2 min", DetailLook.countLine("book", 5, 10_920));
-        assertEquals("1 chapter · 42 min", DetailLook.countLine("book", 1, 2520));
-        assertEquals("12 lectures", DetailLook.countLine("series", 12, 0));
-        assertEquals("", DetailLook.countLine("album", 0, 100));
+        assertEquals("13 tracks · 1 h 3 min", DetailLook.countLine("album", HomeWords.ALBUM.words(), 13, 3780));
+        assertEquals("5 chapters · 3 h 2 min", DetailLook.countLine("book", HomeWords.BOOK.words(), 5, 10_920));
+        assertEquals("1 chapter · 42 min", DetailLook.countLine("book", HomeWords.BOOK.words(), 1, 2520));
+        assertEquals("12 talks", DetailLook.countLine("series", HomeWords.TALKS.words(), 12, 0));
+        assertEquals("", DetailLook.countLine("album", HomeWords.ALBUM.words(), 0, 100));
+    }
+
+    /** The units are the page's: an author's page counts books, a course's season lessons, a show of courses courses. */
+    @Test public void theCountIsInThePagesOwnUnits() {
+        assertEquals("9\u00A0albums", DetailLook.countLine("artist", HomeWords.ARTIST.words(), 9, 0));
+        assertEquals("12\u00A0books", DetailLook.countLine("author", HomeWords.AUTHOR.words(), 12, 0));
+        assertEquals("3\u00A0series", DetailLook.countLine("artist", HomeWords.SPEAKER.words(), 3, 0));
+        assertEquals("31\u00A0lessons", DetailLook.countLine("season", HomeWords.COURSE.words(), 31, 0));
+        assertEquals("5\u00A0courses", DetailLook.countLine("show", HomeWords.COURSES.words(), 5, 0));
     }
 
     @Test public void aCompactRowsLengthAndWords() {
@@ -91,10 +100,10 @@ public class DetailLookTest {
     }
 
     @Test public void aShowCountsSeasonsAndASeasonCountsEpisodes() {
-        assertEquals("3" + RowLine.NB + "seasons", DetailLook.countLine("show", 3, 0));
-        assertEquals("1" + RowLine.NB + "season", DetailLook.countLine("show", 1, 0));
-        assertEquals("12" + RowLine.NB + "episodes \u00b7 8 h 20 min", DetailLook.countLine("season", 12, 30_000));
-        assertEquals("1" + RowLine.NB + "episode", DetailLook.countLine("season", 1, 0));
+        assertEquals("3" + RowLine.NB + "seasons", DetailLook.countLine("show", HomeWords.SHOW.words(), 3, 0));
+        assertEquals("1" + RowLine.NB + "season", DetailLook.countLine("show", HomeWords.SHOW.words(), 1, 0));
+        assertEquals("12" + RowLine.NB + "episodes \u00b7 8 h 20 min", DetailLook.countLine("season", HomeWords.SEASON.words(), 12, 30_000));
+        assertEquals("1" + RowLine.NB + "episode", DetailLook.countLine("season", HomeWords.SEASON.words(), 1, 0));
     }
 
     /** On a film's or episode's page the Play disc is the app's accent, which must stand apart from the page and carry a readable glyph. */
@@ -109,8 +118,8 @@ public class DetailLookTest {
     }
 
     @Test public void aTextPageCountsItsTalksPoemsAndChapters() {
-        assertEquals("33\u00A0talks · 6 h 10 min", DetailLook.countLine("talk", 33, 22200));
-        assertEquals("1\u00A0poem", DetailLook.countLine("poem", 1, 0));
-        assertEquals("63\u00A0chapters", DetailLook.countLine("chapter", 63, 0));
+        assertEquals("33\u00A0talks · 6 h 10 min", DetailLook.countLine("talk", HomeWords.TALKS.words(), 33, 22200));
+        assertEquals("1\u00A0poem", DetailLook.countLine("poem", HomeWords.POEMS.words(), 1, 0));
+        assertEquals("63\u00A0chapters", DetailLook.countLine("chapter", HomeWords.SCRIPTURE.words(), 63, 0));
     }
 }

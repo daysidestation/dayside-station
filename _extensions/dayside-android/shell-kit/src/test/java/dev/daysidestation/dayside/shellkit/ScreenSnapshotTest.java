@@ -231,7 +231,7 @@ public class ScreenSnapshotTest {
                 + "\"series\":{\"title\":\"Sample Courses\",\"season\":{\"number\":5,\"title\":\"Talking With Kids\"},\"episode\":{\"number\":11,\"of\":31}}},"
                 + "\"queue\":{\"items\":[{\"queueItemId\":\"q1\",\"contentId\":\"plex:11\"},{\"queueItemId\":\"q2\",\"contentId\":\"plex:12\"}],\"currentIndex\":0}}}"));
         SeriesLine line = SeriesLine.parse(s.currentEntry().series);
-        assertEquals("Lesson 11 of 31 · Talking With Kids", line.line());
+        assertEquals("Lesson 11 of 31 · Talking With Kids", line.line(Lexicon.of(new JSONObject("{\"unit\":\"lesson\"}"))));
         assertEquals("Sample Courses", line.title);
         assertEquals("the next item says nothing it was not told", "", s.entries.get(1).series);
     }

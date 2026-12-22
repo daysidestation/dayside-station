@@ -21,7 +21,7 @@ final class SpeedSteps {
      * "Remembered for this episode" for one video; "" when nothing keeps it.
      */
     static String scopeLine(Scope scope, dev.daysidestation.dayside.shellkit.Lexicon.Words words) {
-        dev.daysidestation.dayside.shellkit.Lexicon.Words w = words == null ? dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.UNKNOWN) : words;
+        dev.daysidestation.dayside.shellkit.Lexicon.Words w = words == null ? dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT : words;
         if (scope == Scope.BOOK) return w.scoped(VERB);
         if (scope == Scope.VIDEO) return w.scopedItem(VERB);
         return "";

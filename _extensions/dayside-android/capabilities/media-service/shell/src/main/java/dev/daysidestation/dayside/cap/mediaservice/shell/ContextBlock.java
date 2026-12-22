@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.Lexicon;
+import dev.daysidestation.dayside.shellkit.MediaFacts;
 import dev.daysidestation.dayside.shellkit.ShowContext;
 import dev.daysidestation.dayside.shellkit.SeriesLine;
 
@@ -28,9 +30,11 @@ final class ContextBlock {
     final int seasonNumber;
     /** The episode's number and its season's count (0: not known). */
     final int episodeNumber, episodes;
+    /** Home says the item is a show's episode: only those have the short form. */
+    private final boolean ofShow;
 
     private ContextBlock(String course, String place, String detail, boolean courseOpens, boolean seasonOpens,
-                         String season, int seasonNumber, int episodeNumber, int episodes) {
+                         String season, int seasonNumber, int episodeNumber, int episodes, boolean ofShow) {
         this.course = course;
         this.place = place;
         this.detail = detail;
@@ -40,25 +44,28 @@ final class ContextBlock {
         this.seasonNumber = seasonNumber;
         this.episodeNumber = episodeNumber;
         this.episodes = episodes;
+        this.ofShow = ofShow;
     }
 
     /**
      * @param series the item's series block (null for none)
      * @param ctx    the item's show and season ids and titles
      * @param by     the item's by-line, the course when nothing else names it
+     * @param media  what home said the item is: its unit names the place ("Lesson 10 of 31")
      */
-    static ContextBlock of(SeriesLine series, ShowContext ctx, String by) {
+    static ContextBlock of(SeriesLine series, ShowContext ctx, String by, MediaFacts media) {
+        Lexicon.Words words = media.words();
         ShowContext c = ctx == null ? ShowContext.NONE : ctx;
         String seriesTitle = series == null ? "" : series.title;
         String course = first(seriesTitle, c.showTitle, by);
-        String place = series == null ? "" : series.place();
+        String place = series == null ? "" : series.place(words);
         String detail = first(series == null ? "" : series.season(), c.hasSeason() ? c.seasonTitle : "");
         // The line's season (owner, phone 381): "Season 1" too, a show's only season, after the show.
         String season = first(series == null ? "" : series.seasonAlways(), c.hasSeason() ? c.seasonTitle : "");
         if (season.equalsIgnoreCase(course)) season = "";
         int number = series != null && !series.seasonAlways().isEmpty() ? series.numberedSeason() : SeriesLine.numberOf(season);
         return new ContextBlock(course, place, detail, c.hasShow() && !course.isEmpty(), c.hasSeason() && !(detail.isEmpty() && season.isEmpty()),
-                season, number, series == null ? 0 : series.episode(), series == null ? 0 : series.episodes());
+                season, number, series == null ? 0 : series.episode(), series == null ? 0 : series.episodes(), "show".equals(words.kind));
     }
 
     /** Whether this item is an episode: it has a place, or a level to open. */
@@ -77,9 +84,11 @@ final class ContextBlock {
      */
     String contextLine() { return join(course, season, place); }
 
-    /** The short form, the season said by its number with the episode: "Ambient · S1 E2 of 11"; null when it has none. */
+    /** The short form, the season said by its number with the episode: "Ambient · S1 E2 of 11"; null when it has none:
+     * an item that is no show's episode, and a season with a name of its own, which "S5" would drop. */
     String compactLine() {
-        if (seasonNumber < 1 || episodeNumber < 1 || !place.startsWith("Episode ")) return null;
+        if (seasonNumber < 1 || episodeNumber < 1 || !ofShow) return null;
+        if (!season.isEmpty() && !season.equalsIgnoreCase("Season " + seasonNumber)) return null;
         return join(course, "S" + seasonNumber + " E" + episodeNumber + (episodes >= episodeNumber ? " of " + episodes : ""), "");
     }
 
@@ -115,6 +124,15 @@ final class ContextBlock {
         if (seasonOpens && !(season.isEmpty() && detail.isEmpty())) return Opens.SEASON;
         if (!course.isEmpty() && courseOpens) return Opens.SHOW;
         return Opens.NONE;
+    }
+
+    /** The name of the page {@link #contextTap} opens (the season's, else the show's); "" for none. */
+    String opensName() {
+        switch (contextTap()) {
+            case SEASON: return first(season, detail);
+            case SHOW: return course;
+            default: return "";
+        }
     }
 
     private static String join(String a, String b, String c) {

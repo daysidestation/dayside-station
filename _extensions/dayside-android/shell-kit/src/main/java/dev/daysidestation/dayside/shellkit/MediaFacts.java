@@ -47,6 +47,12 @@ public final class MediaFacts {
         return parent == null || parent.isNull("id") ? "" : parent.optString("id", "");
     }
 
+    /** The kind of the container it is directly in ("season", "show", "album"), or "" when home named none. */
+    public String parentKind() {
+        JSONObject parent = parent();
+        return parent == null || parent.isNull("kind") ? "" : parent.optString("kind", "");
+    }
+
     /**
      * What the container the item is directly in is called, from the item's own terms: its collection and units
      * ("album" of tracks). A season is the exception: an item's collection names its show, and its {@code parent}

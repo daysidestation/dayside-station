@@ -324,14 +324,14 @@ final class MediaKind {
         }
     }
 
-    /** "First book" / "Last book" at a swipe's edge, by the kind being paged. */
-    static String edgeWord(String kind, boolean first) {
+    /** "First book" / "Last book" at a swipe's edge, by the kind being paged; a series by what home calls the page ({@code page}). */
+    static String edgeWord(String kind, boolean first, dev.daysidestation.dayside.shellkit.Lexicon.Words page) {
         String what;
         switch (normal(kind)) {
             case "author": what = "author"; break;
             case "speaker": case "talk-speaker": what = "speaker"; break;
             case "book": what = "book"; break;
-            case "series": what = dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.TALKS).collection; break;
+            case "series": what = page.collection; break;
             case "movie": what = "film"; break;
             case "show": what = "show"; break;
             case "season": what = "season"; break;

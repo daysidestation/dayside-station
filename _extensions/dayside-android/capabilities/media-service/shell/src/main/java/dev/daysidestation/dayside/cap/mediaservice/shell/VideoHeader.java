@@ -1,5 +1,6 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.MediaFacts;
 import dev.daysidestation.dayside.shellkit.SeriesLine;
 
 import org.json.JSONObject;
@@ -34,7 +35,7 @@ final class VideoHeader {
             String show = about.optString("show", "");
             if (series != null) {
                 join(out, series.title.isEmpty() ? show : series.title);
-                join(out, series.line());
+                join(out, series.line(MediaFacts.of(about.optJSONObject("media")).words()));
             } else {
                 join(out, show);
                 int season = about.optInt("season", 0);

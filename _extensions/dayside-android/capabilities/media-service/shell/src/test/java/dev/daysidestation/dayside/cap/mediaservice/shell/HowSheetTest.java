@@ -104,16 +104,16 @@ public class HowSheetTest {
 
     /** One order row: a course says "In order" with the lexicon's reason, a shuffleable collection a switch. */
     @Test public void theOrderRowIsOneRow() {
-        HowSheet.Order course = HowSheet.order(false, Lexicon.of(Lexicon.Kind.COURSE));
+        HowSheet.Order course = HowSheet.order(false, HomeWords.COURSE.words());
         assertFalse(course.toggle);
         assertEquals("Order", course.label);
         assertEquals("In order", course.value);
         assertEquals("Courses play in order", course.reason);
-        HowSheet.Order show = HowSheet.order(true, Lexicon.of(Lexicon.Kind.SHOW));
+        HowSheet.Order show = HowSheet.order(true, HomeWords.SHOW.words());
         assertTrue(show.toggle);
         assertEquals("Shuffle", show.label);
         assertEquals("", show.reason);
-        assertEquals("unknown in order: no course", "Plays in order", HowSheet.order(false, Lexicon.of(Lexicon.Kind.UNKNOWN)).reason);
+        assertEquals("unknown in order: no course", "Plays in order", HowSheet.order(false, Lexicon.DEFAULT).reason);
     }
 
     /** The whole sheet for a course (no shuffle, video quality) is under 45 % of a 780 dp screen at 3.0 density. */

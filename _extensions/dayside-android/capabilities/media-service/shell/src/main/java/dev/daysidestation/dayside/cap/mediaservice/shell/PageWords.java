@@ -21,11 +21,25 @@ final class PageWords {
      * @param page        the page's content id
      */
     static Lexicon.Words of(JSONObject about, MediaFacts level, boolean armed, MediaFacts item, String itemContent, String page) {
-        MediaFacts own = about == null ? MediaFacts.NONE : MediaFacts.of(about.optJSONObject("media"));
+        MediaFacts own = own(about, level);
         if (own.hasWords()) return own.words();
-        if (level != null && level.hasWords()) return level.words();
         if (armed && item != null && directlyIn(item, itemContent, page)) return item.parentWords();
         return Lexicon.DEFAULT;
+    }
+
+    /** What home said of the page itself: its about, else its level's block; NONE before either. */
+    static MediaFacts own(JSONObject about, MediaFacts level) {
+        MediaFacts own = about == null ? MediaFacts.NONE : MediaFacts.of(about.optJSONObject("media"));
+        return own.hasWords() || level == null ? own : level;
+    }
+
+    /**
+     * The noun of what the page is in, for its way up ("Up to season"): the nearest entry of its tree, by the word its
+     * own terms have for it ("course") where that entry is a season, else by the entry's kind ("show"). "" when home named none.
+     */
+    static String parentNoun(MediaFacts page) {
+        String kind = page.parentKind();
+        return "season".equals(kind) ? page.parentWords().collection : kind;
     }
 
     /**

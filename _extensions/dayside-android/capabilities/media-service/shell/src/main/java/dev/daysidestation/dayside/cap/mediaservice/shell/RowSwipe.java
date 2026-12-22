@@ -1,7 +1,5 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
-import dev.daysidestation.dayside.shellkit.Lexicon;
-
 /**
  * A season's or an episode's row swiped sideways (phone 370): left drills down to the row's own page, right drills
  * up to the page's parent. A drag that starts on a row is the row's; the header and anywhere off the rows page to
@@ -59,16 +57,15 @@ final class RowSwipe {
     }
 
     /** "Open ›" dragging left, "‹ Up to course" dragging right. */
-    static String hint(Drill d, Lexicon.Words parent) {
+    static String hint(Drill d, String parent) {
         if (d == Drill.DOWN) return "Open ›";
         if (d == Drill.UP) return "‹ " + upAction(parent);
         return "";
     }
 
-    /** TalkBack's action and the hint's words: "Up to course". */
-    static String upAction(Lexicon.Words parent) {
-        String noun = parent == null || parent.collection.isEmpty() ? "" : parent.collection;
-        return noun.isEmpty() ? "Up" : "Up to " + noun;
+    /** TalkBack's action and the hint's words: "Up to course"; "Up" when home has not named the parent (PageWords.parentNoun). */
+    static String upAction(String parent) {
+        return parent == null || parent.isEmpty() ? "Up" : "Up to " + parent;
     }
 
     /** Who a drag belongs to: one on a list row is the row's; elsewhere the page's when it has neighbours. */

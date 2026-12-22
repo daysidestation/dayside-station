@@ -45,6 +45,24 @@ public class LexiconTest {
         assertEquals("Poem 70 of 74", w.ordinal(70, 74));
     }
 
+    /** What an item is directly in, or a show's rows are: "" when home did not say, never the default's collection. */
+    @Test public void theParentWord() throws Exception {
+        assertEquals("season", Lexicon.of(new JSONObject("{\"kind\":\"show\",\"parent\":\"season\"}")).parent);
+        assertEquals("", Lexicon.of(androidJson("{\"kind\":\"show\",\"parent\":null}")).parent);
+        assertEquals("", Lexicon.DEFAULT.parent);
+    }
+
+    /** The same words, whatever the item's place; any other word differs. */
+    @Test public void theSameWordsAreTheSame() throws Exception {
+        String all = "{\"kind\":\"show\",\"collection\":\"season\",\"collections\":\"seasons\",\"unit\":\"episode\",\"units\":\"episodes\",\"parent\":\"season\",\"inOrder\":false}";
+        Lexicon.Words w = Lexicon.of(new JSONObject(all));
+        assertTrue(w.sameAs(Lexicon.of(new JSONObject(all).put("ordinal", "S1 E3"))));
+        for (String word : new String[] { "kind", "collection", "collections", "unit", "units", "parent" })
+            assertFalse(word, w.sameAs(Lexicon.of(new JSONObject(all).put(word, "other"))));
+        assertFalse(w.sameAs(Lexicon.of(new JSONObject(all).put("inOrder", true))));
+        assertFalse(w.sameAs(Lexicon.DEFAULT));
+    }
+
     /** A null, missing or empty word is the default row's; a null, missing or empty ordinal is no place. */
     @Test public void nullMissingAndEmptyWordsReadAlike() throws Exception {
         for (String terms : new String[] {

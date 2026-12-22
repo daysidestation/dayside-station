@@ -461,17 +461,14 @@ final class ItemPage {
 
     // ── the episode line ──
 
-    /** "Episode 12 of 31" and the season's words ("How to Talk to Kids", "Season 2", or ""), from the series block. */
-    static String[] episodeLine(SeriesLine series) {
+    /** "Episode 12 of 31" by the item's own unit, and the season's words ("How to Talk to Kids", "Season 2", or ""), from the series block. */
+    static String[] episodeLine(SeriesLine series, dev.daysidestation.dayside.shellkit.Lexicon.Words words) {
         if (series == null) return new String[] { "", "" };
-        return new String[] { series.place(), series.season() };
+        return new String[] { series.place(words), series.season() };
     }
 
-    /** The list's heading: the course's own name when its season has one, else "In this season". */
-    static String listHeading(SeriesLine series) {
-        String s = series == null ? "" : series.season();
-        return dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.season(s)).inThis();
-    }
+    /** The list's heading, by what the episode is directly in (MediaFacts.parentWords): "In this season", "In this course". */
+    static String listHeading(dev.daysidestation.dayside.shellkit.Lexicon.Words in) { return in.inThis(); }
 
     /** "See all 31", or "See all" without a count. */
     static String seeAll(int count) { return count > 0 ? "See all " + count : "See all"; }
@@ -575,11 +572,25 @@ final class ItemPage {
         return new Progress(Math.max(count, eps.size()), watched, begun, total, left);
     }
 
-    /** The list header's left: "31 episodes". */
-    static String countWords(int count) { return count + (count == 1 ? " episode" : " episodes"); }
+    /** The list header's left, in the season's own units: "31 episodes", "31 lessons"; "" until home has said what they are. */
+    static String countWords(int count, dev.daysidestation.dayside.shellkit.Lexicon.Words season) { return season == dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT ? "" : season.count(count); }
 
-    /** A show's list header: "5 seasons". */
-    static String seasonCountWords(int count) { return count + (count == 1 ? " season" : " seasons"); }
+    /** A show's count on its poster: "5 seasons", "5 courses". */
+    static String seasonCountWords(int count, dev.daysidestation.dayside.shellkit.Lexicon.Words show) { return count + " " + (count == 1 ? seasonWord(show) : seasonWord(show) + "s"); }
+
+    /** The heading over a show's rows: "Seasons", "Courses". */
+    static String seasonsHeading(dev.daysidestation.dayside.shellkit.Lexicon.Words show) {
+        String s = seasonWord(show);
+        return Character.toUpperCase(s.charAt(0)) + s.substring(1) + "s";
+    }
+
+    /**
+     * What a show's rows are: its {@code units} are what they hold (episodes, lessons), never the rows. A show of
+     * courses holds courses, by its parent word; any other, seasons.
+     */
+    private static String seasonWord(dev.daysidestation.dayside.shellkit.Lexicon.Words show) {
+        return dev.daysidestation.dayside.shellkit.Lexicon.COURSE.equals(show.kind) && !show.parent.isEmpty() ? show.parent : "season";
+    }
 
     /** A show's list header right: "All watched", "2 finished", "" when none is (started needs per-season counts). */
     static String showSummary(int finished, int seasons) {
@@ -713,11 +724,6 @@ final class ItemPage {
     /** The list header with its progress line, at most. */
     static final int LIST_HEADER_DP = 32, LIST_LINE_DP = 2;
 
-    /** A named season is a course ("How to Talk to Kids"): played in order, never shuffled. */
-    static boolean isCourse(String seasonTitle) {
-        return dev.daysidestation.dayside.shellkit.Lexicon.season(seasonTitle) == dev.daysidestation.dayside.shellkit.Lexicon.Kind.COURSE;
-    }
-
     /** One episode of a season's list, as its row says it. {@code lastPlayed}: the household's "2026-12-10 21:49:21", or "". */
     static final class Episode {
         final int number;
@@ -841,11 +847,11 @@ final class ItemPage {
      * episode keeps its "E" on every rung that names it ("Resume E2 · Log Fireplace" → "Resume E2" → "Resume"); a
      * course's lesson is said as one ("Play 3 · Boundaries" → "Lesson 3" → "Play"). Start over keeps its one rung.
      */
-    static void ladder(SeasonButton b, Episode e, String episodeTitle, boolean lessons) {
+    static void ladder(SeasonButton b, Episode e, String episodeTitle, dev.daysidestation.dayside.shellkit.Lexicon.Words season) {
         if (b == null || e == null || b.index < 0 || b.head.equals(b.headLong)) return;
         int n = numberOf(e, b.index);
-        b.headTitled = titled(b, e, episodeTitle, lessons);
-        b.headLong = lessons ? "Lesson " + n : b.head + " E" + n;
+        b.headTitled = titled(b, e, episodeTitle, season.inOrder);
+        b.headLong = season.inOrder ? season.ordinal(n, 0) : b.head + " E" + n;
     }
 
     private static int numberOf(Episode e, int index) { return e.number > 0 ? e.number : index + 1; }

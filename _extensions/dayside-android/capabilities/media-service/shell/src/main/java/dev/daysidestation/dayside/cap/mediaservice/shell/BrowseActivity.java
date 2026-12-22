@@ -1,6 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
 import dev.daysidestation.dayside.api.MediaPartition;
+import dev.daysidestation.dayside.shellkit.Lexicon;
 import dev.daysidestation.dayside.shellkit.MediaFacts;
 import dev.daysidestation.dayside.shellkit.MediaHistory;
 import dev.daysidestation.dayside.shellkit.OptionChip;
@@ -107,6 +108,8 @@ public final class BrowseActivity extends Activity {
     static final String EXTRA_ROW_WATCHED = "rowWatched", EXTRA_ROW_RESUME = "rowResumeSec", EXTRA_MARKED_ID = "markedId", EXTRA_MARKED = "marked";
     /** The day a watched video row was watched ("2026-12-03", the household's history), for its page's "Watched Dec 3". */
     static final String EXTRA_ROW_WATCHED_AT = "rowWatchedAt";
+    /** What home said of the row the page was opened from (MediaFacts): the page's words on its first frame, until its own answer. */
+    static final String EXTRA_ROW_MEDIA = "rowMedia";
     /**
      * A page opened from a Continue card (phone 369, 2026-12-11): its play button comes armed. What it resumes
      * (the play node, its content id, the words "Resume 70" and "1 min left", its text kind, home's words for it) and where (the
@@ -255,6 +258,7 @@ public final class BrowseActivity extends Activity {
         i.putExtra("parent", seasonPage).putExtra("kind", "season").putExtra("title", title).putExtra("subtitle", "")
                 .putExtra(OneSeason.EXTRA, true).putExtra(OneSeason.EXTRA_SEASON_TITLE, nz(seasonTitle));
         i.removeExtra(EXTRA_ROW_COUNT);
+        i.removeExtra(EXTRA_ROW_MEDIA);
         i.removeExtra(EXTRA_NEIGHBOURS);
         i.removeExtra(EXTRA_INDEX);
         if (art.isEmpty() && !nz(seasonArt).isEmpty()) i.putExtra("art", seasonArt);
@@ -364,6 +368,8 @@ public final class BrowseActivity extends Activity {
         armTime = nz(in.getStringExtra(EXTRA_ARM_TIME));
         armTextKind = nz(in.getStringExtra(EXTRA_ARM_TEXT_KIND));
         armMedia = MediaFacts.decode(in.getStringExtra(EXTRA_ARM_MEDIA));
+        rowMedia = MediaFacts.decode(in.getStringExtra(EXTRA_ROW_MEDIA));
+        rowMediaFor = nz(parent);
         armParent = armId.isEmpty() ? "" : nz(parent);
         if (!armId.isEmpty() && onTarget.isEmpty()) {
             // The chip starts on the device the item was left on (this phone when the card named none).
@@ -923,14 +929,8 @@ public final class BrowseActivity extends Activity {
         return RowSwipe.up(kind, from == null ? "" : from, "", "", "");
     }
 
-    /** The noun of this page's parent (the lexicon): an episode's season is a course when it is named one. */
-    private dev.daysidestation.dayside.shellkit.Lexicon.Words parentWords() {
-        if ("episode".equals(kind)) {
-            return dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.season(
-                    about == null ? "" : about.optString("seasonTitle", "")));
-        }
-        return dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.SHOW);
-    }
+    /** The noun of this page's parent, as home names it ("season", "course", "show"); "" when it has not. */
+    private String parentNoun() { return PageWords.parentNoun(PageWords.own(about, levelMedia)); }
 
     private void drill(RowSwipe.Drill d, JSONObject n, String rowKind) {
         try {
@@ -1043,6 +1043,9 @@ public final class BrowseActivity extends Activity {
         about = null;
         aboutAnswered = false;
         levelMedia = LevelFacts.saved(prefs(), parent);
+        if (!levelMedia.hasWords() && rowMediaFor.equals(parent)) levelMedia = rowMedia;
+        countShown = 0;
+        countShownSec = 0;
         // Arming lasts the page view: back on the page, the button's own row is armed again.
         armedId = "";
         progressLine = null;
@@ -1170,7 +1173,8 @@ public final class BrowseActivity extends Activity {
         }
         keyed = new dev.daysidestation.dayside.shellkit.KeyedRows<>(results, new dev.daysidestation.dayside.shellkit.KeyedRows.Rows<JSONObject>() {
             @Override public String key(JSONObject n) { return n.optString("id"); }
-            @Override public String signature(JSONObject n) { return n.toString() + "|" + bookSignature(n) + "|" + isPlayingRow(n) + "|" + seasonFocus.equals(n.optString("id")) + "|" + sameLine; }
+            @Override public String signature(JSONObject n) { return n.toString() + "|" + bookSignature(n) + "|" + isPlayingRow(n) + "|" + seasonFocus.equals(n.optString("id")) + "|" + sameLine
+                    + "|" + (video() && detail() ? parentNoun() : ""); }
             @Override public View create(JSONObject n) { return row(n, null); }
             // A changed row is drawn again; an unchanged one is not touched.
             @Override public View update(View old, JSONObject n) { return row(n, null); }
@@ -1990,6 +1994,9 @@ public final class BrowseActivity extends Activity {
         JSONArray items = answer.optJSONArray("items");
         boolean offline = answer.optBoolean("offline");
         if (answer.optJSONObject("level") != null) textLevel = answer.optJSONObject("level");
+        // What the page says before this answer: when home's words for it are others, the page says those (sayWordsAgain).
+        final Lexicon.Words saidWords = pageWords();
+        final String saidParent = parentNoun();
         if (LevelFacts.of(answer).hasWords()) levelMedia = LevelFacts.of(answer);
         // Only home's own answer is remembered: an offline one (what is kept) never replaces it.
         // A video level is never kept: its marks and places are only true now, and offline it says it needs a connection.
@@ -2004,6 +2011,8 @@ public final class BrowseActivity extends Activity {
             return;
         }
         draw(items == null ? new JSONArray() : items, offline ? causeOf(answer, "") : null, false);
+        // The rows may be the same ones, and then draw changes nothing.
+        if (!isFinishing() && !(saidWords.sameAs(pageWords()) && saidParent.equals(parentNoun()))) sayWordsAgain();
     }
 
     /** The line every row of a browse level has ("Documentary Series"), which none of them then shows; else "". */
@@ -3054,7 +3063,7 @@ public final class BrowseActivity extends Activity {
     private void seasonBadge() {
         if (heroBadge == null) return;
         int n = video() && "show".equals(kind) ? VideoHeader.seasons(about, childRows()) : 0;
-        heroBadge.setText(n > 0 ? ItemPage.seasonCountWords(n) : "");
+        heroBadge.setText(n > 0 ? ItemPage.seasonCountWords(n, pageWords()) : "");
         heroBadge.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
     }
 
@@ -3302,7 +3311,7 @@ public final class BrowseActivity extends Activity {
 
     /** "Episode 12 of 31 · How to Talk to Kids ›": a 48 dp row; the season opens the season's page. */
     private View episodeLine(SeriesLine series) {
-        String[] parts = ItemPage.episodeLine(series);
+        String[] parts = ItemPage.episodeLine(series, pageWords());
         String seasonId = seasonOf();
         boolean link = !seasonId.isEmpty() && !parts[1].isEmpty();
         android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder(parts[0]);
@@ -3537,10 +3546,18 @@ public final class BrowseActivity extends Activity {
         return section;
     }
 
-    /** What this page is called (the lexicon): a season by its title (a named one is a course), else by its kind and id. */
-    private dev.daysidestation.dayside.shellkit.Lexicon.Words pageWords() {
-        if ("season".equals(kind)) return dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.season(onlySeason ? seasonOwnTitle : title));
-        return dev.daysidestation.dayside.shellkit.Lexicon.of(kind, armTextKind, contentIdOf(parent));
+    /** What this page is called, by what home said of it (PageWords). */
+    private Lexicon.Words pageWords() {
+        return PageWords.of(about, levelMedia, armActive(), armMedia, armContent, contentIdOf(parent));
+    }
+
+    /** The page's words changed after it was drawn: its header, its count and its rows' way up say them again. */
+    private void sayWordsAgain() {
+        if (!"level".equals(mode)) return;
+        sayCountAgain();
+        if (!detail()) return;
+        fillHeader();
+        if (video()) redrawRows();
     }
 
     /** The speed note on the primary: its ink a step toward the fill. */
@@ -3666,7 +3683,7 @@ public final class BrowseActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(0, dp(afterSummaryGap()), 0, 0);
-        TextView heading = sp(t.text(this, ItemPage.listHeading(series), Type.LABEL, t.inkMuted, true), ItemPage.META_SP);
+        TextView heading = sp(t.text(this, ItemPage.listHeading(PageWords.own(about, levelMedia).parentWords()), Type.LABEL, t.inkMuted, true), ItemPage.META_SP);
         heading.setAccessibilityHeading(true);
         heading.setPadding(0, 0, 0, dp(4));
         box.addView(heading);
@@ -3763,13 +3780,13 @@ public final class BrowseActivity extends Activity {
         if (armable || opens) {
             // Sideways: left opens the row's page, right goes up to this page's parent (RowSwipe). A tap still arms.
             String rowKind = RowSwipe.downKind(poster);
-            String upWords = RowSwipe.upAction(parentWords());
+            String upWords = RowSwipe.upAction(parentNoun());
             row.setTag(R.id.dayside_browse_row_up, upWords);
             int hintInk = dev.daysidestation.dayside.shellkit.ThemeColors.mix(t.background, t.ink, 0.6);
-            row.setOnTouchListener(new RowDrag(RowSwipe.hint(RowSwipe.Drill.DOWN, null), RowSwipe.hint(RowSwipe.Drill.UP, parentWords()),
+            row.setOnTouchListener(new RowDrag(RowSwipe.hint(RowSwipe.Drill.DOWN, null), RowSwipe.hint(RowSwipe.Drill.UP, parentNoun()),
                     hintInk, ItemPage.META_SP * getResources().getDisplayMetrics().scaledDensity, d -> drill(d, n, rowKind)));
         }
-        String spoken = poster ? title + (corner.isEmpty() ? "" : ", " + n.optInt("trackCount", 0) + " episodes") + (summary.isEmpty() ? "" : ". " + summary)
+        String spoken = poster ? title + (corner.isEmpty() ? "" : ", " + MediaFacts.of(n.optJSONObject("media")).words().count(n.optInt("trackCount", 0))) + (summary.isEmpty() ? "" : ". " + summary)
                 : ItemPage.rowSpokenFull(number, title, dur, resume, watched, summary);
         if (armable) {
             // A tap arms, a hold opens; TalkBack: "Selected", double-tap to select, and Details as an action.
@@ -3813,7 +3830,7 @@ public final class BrowseActivity extends Activity {
     /** TalkBack's "Open" and "Up to <parent>" on a row: what a swipe left and right do. */
     private void drillActions(android.view.accessibility.AccessibilityNodeInfo info) {
         info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.dayside_browse_row_details, "Open"));
-        info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.dayside_browse_row_up, RowSwipe.upAction(parentWords())));
+        info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.dayside_browse_row_up, RowSwipe.upAction(parentNoun())));
     }
 
     private boolean drillAction(int action, JSONObject n, String rowKind) {
@@ -3878,9 +3895,7 @@ public final class BrowseActivity extends Activity {
         ItemPage.SeasonButton b = at >= 0 && at != def.index ? ItemPage.armed(list.get(at), at, leafRate) : def;
         seasonFocus = b.index >= 0 ? ids.get(b.index) : "";
         // With the episode's title ("Resume E3 · Forest Cabin Fireplace"), never the season's (phone 386).
-        if (b.index >= 0) ItemPage.ladder(b, list.get(b.index), eps.get(b.index).optString("title", ""),
-                dev.daysidestation.dayside.shellkit.Lexicon.season(onlySeason ? seasonOwnTitle : title)
-                        == dev.daysidestation.dayside.shellkit.Lexicon.Kind.COURSE);
+        if (b.index >= 0) ItemPage.ladder(b, list.get(b.index), eps.get(b.index).optString("title", ""), pageWords());
         return b;
     }
 
@@ -3893,10 +3908,13 @@ public final class BrowseActivity extends Activity {
     private MediaFacts armMedia = MediaFacts.NONE;
 
     /**
-     * What home said the page shown is, from its level's answer: the last one saved until this one's comes, NONE before
-     * any. {@link #buildPage} replaces it on every page change, so it is never another page's.
+     * What home said the page shown is, from its level's answer: until this one's comes the last one saved, else what the
+     * row it was opened from said, else NONE. {@link #buildPage} replaces it on every page change, so it is never another page's.
      */
     private MediaFacts levelMedia = MediaFacts.NONE;
+    /** EXTRA_ROW_MEDIA and the page it is about (a swipe goes to another). */
+    private MediaFacts rowMedia = MediaFacts.NONE;
+    private String rowMediaFor = "";
 
     private boolean armActive() { return !armId.isEmpty() && armParent.equals(parent); }
 
@@ -3921,7 +3939,7 @@ public final class BrowseActivity extends Activity {
         row.setPadding(0, dp(ItemPage.GAP_BETWEEN_GROUPS_DP), 0, dp(ItemPage.GAP_IN_GROUP_DP));
         String counted = ItemPage.showProgress(seasonCounts(seasons));
         // The count is on the poster (seasonBadge): the list's own heading just names it.
-        String left = count > 0 ? "Seasons" : "", right = counted != null ? counted : ItemPage.showSummary(finished, seasons.size());
+        String left = count > 0 ? ItemPage.seasonsHeading(pageWords()) : "", right = counted != null ? counted : ItemPage.showSummary(finished, seasons.size());
         TextView c = sp(t.text(this, left, Type.LABEL, DaysideTheme.withAlpha(t.ink, 0xCC), false), ItemPage.META_SP);
         c.setSingleLine(true);
         c.setAccessibilityHeading(true);
@@ -3993,7 +4011,7 @@ public final class BrowseActivity extends Activity {
 
     /**
      * A season's or a show's page in the episode page's frame: the bar is Back, the show muted, ⋮ (Shuffle
-     * play on… for a show or a numbered season; a course is never shuffled). A landscape backdrop runs edge
+     * play on… for a show or a season home does not say plays in order). A landscape backdrop runs edge
      * to edge under the bar, else the poster sits at the start with the title and facts beside it. Then one
      * primary that says what it plays, Play on… beside it, and the description; the rows follow.
      */
@@ -4002,10 +4020,10 @@ public final class BrowseActivity extends Activity {
         // The panel: the poster 8 dp under the bar, the button 16 dp under it, the list header 16 dp under that.
         headerBox.setPaddingRelative(inset, 0, inset, 0);
         boolean season = "season".equals(kind);
-        // A season standing for its show is titled by the show: its own title says whether it is a course (OneSeason).
-        boolean course = season && ItemPage.isCourse(onlySeason ? seasonOwnTitle : title);
+        // Home says whether the season plays in its order: such a one is never shuffled.
+        boolean inOrder = season && pageWords().inOrder;
         leafSet = new MediaKind.ActionSet(MediaKind.Action.PLAY, java.util.Collections.singletonList(MediaKind.Action.PLAY_ON),
-                course ? java.util.Collections.emptyList() : java.util.Collections.singletonList(MediaKind.Action.SHUFFLE_ON));
+                inOrder ? java.util.Collections.emptyList() : java.util.Collections.singletonList(MediaKind.Action.SHUFFLE_ON));
         showBarMore(!leafSet.overflow.isEmpty());
         courseWords = season ? (about != null && !about.optString("show", "").isEmpty() ? about.optString("show") : subtitle) : "";
 
@@ -4050,8 +4068,8 @@ public final class BrowseActivity extends Activity {
             List<JSONObject> eps = episodeRows();
             final JSONObject target = b.index >= 0 ? eps.get(b.index) : null;
             int glyph = b.fromStart ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_replay : R.drawable.dayside_np_play;
-            headerBox.addView(actionRow(glyph, b, true, !course, (to, shuffle) -> {
-                // Shuffle on (a numbered season): the season itself, shuffled.
+            headerBox.addView(actionRow(glyph, b, true, !inOrder, (to, shuffle) -> {
+                // Shuffle on: the season itself, shuffled.
                 if (shuffle || target == null) { playTo(to, self(), title, subtitle, art, -1, shuffle); return; }
                 // The episode the button names, inside its season (the queue goes on from it); Start over from 0.
                 playTo(to, target.optString("id"), target.optString("title"), title, target.optString("artUrl", art), b.fromStart ? 0 : -1, false);
@@ -4086,10 +4104,11 @@ public final class BrowseActivity extends Activity {
         for (JSONObject r : episodeRows()) list.add(ItemPage.Episode.of(r));
         // Before the list: the count the tapped row knew (rowCount), so the header's words are there on the first frame.
         ItemPage.Progress p = ItemPage.progress(list, about == null ? rowCount : about.optInt("children", rowCount));
+        final String counted = p.count > 0 ? ItemPage.countWords(p.count, pageWords()) : "";
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(ItemPage.GAP_BETWEEN_GROUPS_DP), 0, dp(ItemPage.GAP_IN_GROUP_DP));
-        TextView count = sp(t.text(this, p.count > 0 ? ItemPage.countWords(p.count) : "", Type.LABEL, DaysideTheme.withAlpha(t.ink, 0xCC), false), ItemPage.META_SP);
+        TextView count = sp(t.text(this, counted, Type.LABEL, DaysideTheme.withAlpha(t.ink, 0xCC), false), ItemPage.META_SP);
         count.setSingleLine(true);
         count.setAccessibilityHeading(true);
         row.addView(count, new LinearLayout.LayoutParams(-2, -2));
@@ -4104,7 +4123,7 @@ public final class BrowseActivity extends Activity {
             String fit = ItemPage.summaryFor(options, room, s -> summary.getPaint().measureText(s));
             if (!fit.contentEquals(summary.getText())) v.post(() -> summary.setText(fit));
         });
-        row.setContentDescription(ItemPage.countWords(p.count) + ". " + (options.length == 0 ? "" : options[0]));
+        row.setContentDescription((counted.isEmpty() ? "" : counted + ". ") + (options.length == 0 ? "" : options[0]));
         row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         headerBox.addView(row, new LinearLayout.LayoutParams(-1, -2));
         listHeaderRow = row;
@@ -4566,25 +4585,21 @@ public final class BrowseActivity extends Activity {
         showCount(n, total);
     }
 
+    /** What the count line last said, to say it again when the page's words change; 0 for nothing. */
+    private int countShown;
+    private long countShownSec;
+
+    private void sayCountAgain() { if (countShown > 0) showCount(countShown, countShownSec); }
+
+    /** The count in the household's own word for this shelf's level (LevelWords), else in the page's units. */
     private void showCount(int n, long totalSec) {
+        countShown = n;
+        countShownSec = totalSec;
         if (countLine == null) return;
         String named = LevelWords.count(ownWords, n);
-        if (named == null) named = rowUnits(n);
-        String line = named == null ? DetailLook.countLine(countKind(), n, totalSec)
+        String line = named == null ? DetailLook.countLine(kind, pageWords(), n, totalSec)
                 : totalSec > 0 ? named + " · " + RowLine.spokenLength(totalSec) : named;
         countLine.setText(line.isEmpty() ? "\u00A0" : line);
-    }
-
-    /** "412 hymns": the count in the rows' own word for what they are (a songbook's), else null. */
-    private String rowUnits(int n) {
-        if (n <= 0) return null;
-        for (JSONObject r : rows) {
-            if (!r.optString("id").startsWith("p:")) continue;
-            String one = r.optString("unit", ""), many = r.optString("units", "");
-            if (one.isEmpty() || many.isEmpty()) return null;
-            return n + RowLine.NB + (n == 1 ? one : many);
-        }
-        return null;
     }
 
     /** Book rows shown on an author's page (the facts' count before home gives one). */
@@ -4749,19 +4764,19 @@ public final class BrowseActivity extends Activity {
         line.setGravity(Gravity.CENTER_VERTICAL);
         line.setPadding(0, dp(8), 0, 0);
         Neighbours.Entry p = neighbours.at(-1), n = neighbours.at(1);
-        TextView prev = t.text(this, p == null ? MediaKind.edgeWord(kind, true) : "‹ " + p.title, Type.LABEL, t.inkMuted, false);
+        TextView prev = t.text(this, p == null ? MediaKind.edgeWord(kind, true, pageWords()) : "‹ " + p.title, Type.LABEL, t.inkMuted, false);
         prev.setMaxLines(1);
         prev.setEllipsize(TextUtils.TruncateAt.END);
         prev.setMinHeight(dp(36));
         prev.setGravity(Gravity.CENTER_VERTICAL);
-        prev.setContentDescription(p == null ? MediaKind.edgeWord(kind, true) : "Previous: " + p.title);
+        prev.setContentDescription(p == null ? MediaKind.edgeWord(kind, true, pageWords()) : "Previous: " + p.title);
         if (p != null) { prev.setBackground(t.pressable(null)); prev.setOnClickListener(v -> page(-1)); }
-        TextView next = t.text(this, n == null ? MediaKind.edgeWord(kind, false) : n.title + " ›", Type.LABEL, t.inkMuted, false);
+        TextView next = t.text(this, n == null ? MediaKind.edgeWord(kind, false, pageWords()) : n.title + " ›", Type.LABEL, t.inkMuted, false);
         next.setMaxLines(1);
         next.setEllipsize(TextUtils.TruncateAt.END);
         next.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         next.setMinHeight(dp(36));
-        next.setContentDescription(n == null ? MediaKind.edgeWord(kind, false) : "Next: " + n.title);
+        next.setContentDescription(n == null ? MediaKind.edgeWord(kind, false, pageWords()) : "Next: " + n.title);
         if (n != null) { next.setBackground(t.pressable(null)); next.setOnClickListener(v -> page(1)); }
         line.addView(prev, new LinearLayout.LayoutParams(0, -2, 1));
         line.addView(next, new LinearLayout.LayoutParams(0, -2, 1));
@@ -4829,7 +4844,7 @@ public final class BrowseActivity extends Activity {
                 about = new JSONObject(cached);
                 // An answer cached before home's about stopped guessing watch state carries a false one: the row's word stands in.
                 if (video()) { about.remove("watched"); about.remove("resumeSec"); }
-                adoptName(about); fillHeader(); redrawRows();
+                adoptName(about); fillHeader(); redrawRows(); sayCountAgain();
                 learnOnlySeason(about);
             }
             catch (Exception ignored) { }
@@ -4853,6 +4868,7 @@ public final class BrowseActivity extends Activity {
                 fillHeader();
                 // Book rows now know their year and progress: redrawn in place.
                 redrawRows();
+                sayCountAgain();
                 learnOnlySeason(a);
             });
         });
@@ -5082,7 +5098,7 @@ public final class BrowseActivity extends Activity {
             float pull = dp(28) * (direction > 0 ? -1 : 1);
             column.animate().translationX(pull).setDuration(90).withEndAction(() -> column.animate().translationX(0).setDuration(160).start()).start();
             // The bounce says it; a screen reader hears the word.
-            scroller.announceForAccessibility(MediaKind.edgeWord(kind, direction < 0));
+            scroller.announceForAccessibility(MediaKind.edgeWord(kind, direction < 0, pageWords()));
             return;
         }
         float w = scroller.getWidth();
@@ -5352,17 +5368,6 @@ public final class BrowseActivity extends Activity {
     }
 
     // ── the text library (readalong spec 8.2) ───────────────────────────────
-
-    /** The page kind a count line is said in: a text page counts its chapters, talks, poems or hymns. */
-    private String countKind() {
-        if (!textPage()) return kind;
-        for (JSONObject r : rows) {
-            if (!r.optString("id").startsWith("p:")) continue;
-            String tk = r.optString("textKind", "");
-            return "scripture".equals(tk) ? "chapter" : tk.isEmpty() ? kind : tk;
-        }
-        return kind;
-    }
 
     /** A level that asks its next page as its More row nears the screen: a text level, and a browse level drawn as a grid. */
     private boolean pagesItself() { return textPage() || songbook() || (browseLevel() && LevelShape.grid(shape)); }
@@ -5823,6 +5828,7 @@ public final class BrowseActivity extends Activity {
                 .putExtra("title", n.optString("title")).putExtra("subtitle", n.optString("byline", n.optString("subtitle", ""))).putExtra("art", n.optString("artUrl", ""))
                 .putExtra(EXTRA_ROW_WATCHED, n.optBoolean("watched")).putExtra(EXTRA_ROW_RESUME, n.optLong("resumeSec", 0))
                 .putExtra(EXTRA_ROW_WATCHED_AT, n.optString("watchedAt", ""))
+                .putExtra(EXTRA_ROW_MEDIA, MediaFacts.of(n.optJSONObject("media")).encode())
                 .putExtra(EXTRA_FROM_TITLE, title == null ? "" : title)
                 .putExtra(EXTRA_FROM_PAGE, parent == null ? "" : parent)
                 // What the tapped row knows of its children: the list reserves that many rows on the first frame.

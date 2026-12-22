@@ -15,7 +15,7 @@ public class VideoHeaderTest {
 
     @Test public void anEpisodesByLineNamesItsShowAndPlace() throws Exception {
         JSONObject about = new JSONObject().put("series", new JSONObject("{\"title\":\"Sample Show\",\"season\":{\"number\":2,\"title\":\"Season 2\"},"
-                + "\"episode\":{\"number\":3,\"of\":10}}")).put("runtime", "42 min").put("year", "2009");
+                + "\"episode\":{\"number\":3,\"of\":10}}")).put("runtime", "42 min").put("year", "2009").put("media", HomeWords.block(HomeWords.SHOW));
         assertEquals("Sample Show" + DOT + "Episode 3 of 10" + DOT + "Season 2" + DOT + "2009" + DOT + "42 min", VideoHeader.byLine("episode", "", about));
     }
 
@@ -28,7 +28,8 @@ public class VideoHeaderTest {
 
     /** A block with no series name: the page takes the show's name from the about. */
     @Test public void aBlockWithoutATitleBorrowsTheShowsName() throws Exception {
-        JSONObject about = new JSONObject().put("show", "Sample Show").put("series", new JSONObject("{\"episode\":{\"number\":3}}"));
+        JSONObject about = new JSONObject().put("show", "Sample Show").put("series", new JSONObject("{\"episode\":{\"number\":3}}"))
+                .put("media", HomeWords.block(HomeWords.SHOW));
         assertEquals("Sample Show" + DOT + "Episode 3", VideoHeader.byLine("episode", "", about));
     }
 

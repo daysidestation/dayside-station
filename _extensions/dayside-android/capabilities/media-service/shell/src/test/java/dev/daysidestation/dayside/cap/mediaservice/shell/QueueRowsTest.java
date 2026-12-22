@@ -148,8 +148,8 @@ public class QueueRowsTest {
     @Test public void anEpisodesRowSaysItsSeriesLine() throws Exception {
         SeriesLine series = SeriesLine.parse(new org.json.JSONObject(
                 "{\"title\":\"Sample Courses\",\"season\":{\"number\":5,\"title\":\"Talking With Kids\"},\"episode\":{\"number\":2,\"of\":31}}"));
-        assertEquals("Lesson 2 of 31 · Talking With Kids · Sample Courses", QueueRows.byWords(series, "Sample Courses"));
-        assertEquals("a song keeps its artist", "An Artist", QueueRows.byWords(null, "An Artist"));
-        assertEquals("", QueueRows.byWords(null, null));
+        assertEquals("Lesson 2 of 31 · Talking With Kids · Sample Courses", QueueRows.byWords(series, "Sample Courses", HomeWords.COURSE.words()));
+        assertEquals("a song keeps its artist", "An Artist", QueueRows.byWords(null, "An Artist", HomeWords.ALBUM.words()));
+        assertEquals("", QueueRows.byWords(null, null, HomeWords.ALBUM.words()));
     }
 }

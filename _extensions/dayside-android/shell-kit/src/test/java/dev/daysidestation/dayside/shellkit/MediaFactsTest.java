@@ -94,4 +94,10 @@ public class MediaFactsTest {
         assertFalse(MediaFacts.decode("{\"shape\":\"square\"}").hasWords());
         assertFalse(MediaFacts.NONE.hasWords());
     }
+
+    @Test public void theParentsKind() throws Exception {
+        assertEquals("season", MediaFacts.decode("{\"relations\":{\"tree\":[{\"role\":\"grandparent\",\"kind\":\"show\"},{\"role\":\"parent\",\"kind\":\"season\"}]}}").parentKind());
+        assertEquals("", MediaFacts.decode("{\"relations\":{\"tree\":[{\"role\":\"parent\",\"kind\":null}]}}").parentKind());
+        assertEquals("", MediaFacts.NONE.parentKind());
+    }
 }

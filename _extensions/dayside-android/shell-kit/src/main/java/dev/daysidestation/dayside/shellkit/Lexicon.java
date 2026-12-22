@@ -20,12 +20,17 @@ public final class Lexicon {
     /** The kinds of collection the app knows. */
     public enum Kind { SHOW, SEASON, COURSE, ALBUM, ARTIST, PLAYLIST, AUDIOBOOK, POEMS, SCRIPTURE, TALKS, HYMNS, READALONG, MUSIC, SESSIONS, UNKNOWN }
 
+    /** The kind home gives a course: its show holds courses, not seasons. */
+    public static final String COURSE = "course";
+
     /** One kind's words. */
     public static final class Words {
         /** The media kind home resolved ("poems"), "unknown" in the default row; "" for a row of the {@link Kind} table. */
         public final String kind;
         /** The collection ("poem collection") and its plural; its unit ("poem") and plural. */
         public final String collection, collections, unit, units;
+        /** What an item is directly in, or a show's rows are ("season", "course"); "" when home did not say. */
+        public final String parent;
         /** It plays in order (courses, books, a poem collection, a talk series); else it may shuffle. */
         public final boolean inOrder;
         /**
@@ -37,15 +42,16 @@ public final class Lexicon {
 
         /** A row of the {@link Kind} table: words with no kind or place from home. */
         Words(String collection, String collections, String unit, String units, boolean inOrder) {
-            this("", collection, collections, unit, units, inOrder, "");
+            this("", collection, collections, unit, units, "", inOrder, "");
         }
 
-        Words(String kind, String collection, String collections, String unit, String units, boolean inOrder, String place) {
+        Words(String kind, String collection, String collections, String unit, String units, String parent, boolean inOrder, String place) {
             this.kind = kind;
             this.collection = collection;
             this.collections = collections;
             this.unit = unit;
             this.units = units;
+            this.parent = parent;
             this.inOrder = inOrder;
             this.place = place;
         }
@@ -81,7 +87,16 @@ public final class Lexicon {
         private boolean bare;
 
         /** "1 poem", "74 poems". */
-        public String count(int n) { return n + " " + (n == 1 ? unit : units); }
+        public String count(int n) { return n + " " + unitFor(n); }
+
+        /** The unit for {@code n} of them: "poem", "poems". */
+        public String unitFor(int n) { return n == 1 ? unit : units; }
+
+        /** Every word is the same, whatever the item's place: what a screen wrote with these it need not write again. */
+        public boolean sameAs(Words o) {
+            return kind.equals(o.kind) && collection.equals(o.collection) && collections.equals(o.collections)
+                    && unit.equals(o.unit) && units.equals(o.units) && parent.equals(o.parent) && inOrder == o.inOrder;
+        }
 
         /** "1 series", "3 albums". */
         public String collectionCount(int n) { return n + " " + (n == 1 ? collection : collections); }
@@ -95,7 +110,7 @@ public final class Lexicon {
      * {@code unknown} row of the server's __capabilities/content-catalog/server/domain/media/mediaTerms.mjs, this
      * one, and the payload's {@code BrowseTree.DEFAULT_UNIT} (its unit only).
      */
-    public static final Words DEFAULT = new Words("unknown", "collection", "collections", "track", "tracks", false, "");
+    public static final Words DEFAULT = new Words("unknown", "collection", "collections", "track", "tracks", "", false, "");
 
     /** The words home sent ({@code terms}); a word it did not send is {@link #DEFAULT}'s, and null is DEFAULT. */
     public static Words of(JSONObject terms) {
@@ -103,7 +118,7 @@ public final class Lexicon {
         return new Words(word(terms, "kind", DEFAULT.kind),
                 word(terms, "collection", DEFAULT.collection), word(terms, "collections", DEFAULT.collections),
                 word(terms, "unit", DEFAULT.unit), word(terms, "units", DEFAULT.units),
-                terms.optBoolean("inOrder", false), word(terms, "ordinal", ""));
+                word(terms, "parent", ""), terms.optBoolean("inOrder", false), word(terms, "ordinal", ""));
     }
 
     /**

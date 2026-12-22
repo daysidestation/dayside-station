@@ -61,4 +61,33 @@ public class PageWordsTest {
         MediaFacts chapter = leaf("book", "chapter", "book", "collection", "", "");
         assertEquals("in the edition this phone shows", "book/chapter", armed(chapter, "text:scripture/bom/alma", "text:scripture/bom/alma@esv"));
     }
+
+    /** A row's way up is the nearest thing the page is in, by home's word for it; none while home has named none. */
+    @Test public void theParentsNounIsHomes() {
+        assertEquals("an episode's season", "season", PageWords.parentNoun(EPISODE));
+        assertEquals("a lesson's course", "course", PageWords.parentNoun(leaf("collection", "lesson", "course", "season", "plex:20", "plex:2")));
+        assertEquals("a season's show", "show", PageWords.parentNoun(leaf("season", "episode", "season", "show", "plex:2", "")));
+        assertEquals("", PageWords.parentNoun(facts("season", "episode")));
+        assertEquals("", PageWords.parentNoun(MediaFacts.NONE));
+    }
+
+    /** The page's own facts: its about before its level, and a level's words while the about has none. */
+    @Test public void thePagesOwnFacts() throws Exception {
+        MediaFacts level = facts("season", "episode");
+        assertSame(level, PageWords.own(null, level));
+        assertSame(level, PageWords.own(new JSONObject().put("year", "1999"), level));
+        assertEquals("course", PageWords.own(new JSONObject().put("media", new JSONObject("{" + terms("course", "lesson", "course") + "}")), level).words().collection);
+        assertSame(MediaFacts.NONE, PageWords.own(null, null));
+    }
+
+    /** Words that come after the page was drawn (an upgrade, a page never opened) are said: header, count and rows. */
+    @Test public void aLateAnswersWordsAreSaidAgain() throws Exception {
+        String browse = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/BrowseActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(browse.contains("!(saidWords.sameAs(pageWords()) && saidParent.equals(parentNoun()))) sayWordsAgain();"));
+        int at = browse.indexOf("private void sayWordsAgain()");
+        String again = browse.substring(at, browse.indexOf("\n    }\n", at));
+        assertTrue(again, again.contains("sayCountAgain();") && again.contains("fillHeader();") && again.contains("redrawRows();"));
+        assertTrue("a row whose way up changed is drawn again", browse.contains("(video() && detail() ? parentNoun() : \"\")"));
+    }
 }

@@ -5,6 +5,8 @@ import dev.daysidestation.dayside.shellkit.MediaHistory;
 import dev.daysidestation.dayside.shellkit.ShowContext;
 import dev.daysidestation.dayside.shellkit.ShareRef;
 import dev.daysidestation.dayside.shellkit.TextIds;
+import dev.daysidestation.dayside.shellkit.Lexicon;
+import dev.daysidestation.dayside.shellkit.MediaFacts;
 import dev.daysidestation.dayside.shellkit.SeriesLine;
 
 import dev.daysidestation.dayside.shellkit.PlayButton;
@@ -211,25 +213,21 @@ public class NowPlayingActivity extends Activity {
         return c == null ? 1f : c.getPlaybackParameters().speed;
     }
 
-    /**
-     * What the current item's collection is called (the lexicon), for the sentences that name it ("2× is saved for
-     * this show", "Remembered for this poem collection"): a text item by its text kind and id; an episode by its season
-     * (a named one is a course, a numbered one is the show's); a book by its parts; music by its album.
-     */
-    private dev.daysidestation.dayside.shellkit.Lexicon.Words lexiconNow() {
+    /** What home said the current item is (NodeItems.media), read once an item: a render asks for it many times. */
+    private MediaFacts mediaNow() {
         MediaController c = controller;
         MediaItem item = c == null || c.getMediaItemCount() == 0 ? null : c.getCurrentMediaItem();
-        if (item == null) return dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.UNKNOWN);
-        dev.daysidestation.dayside.shellkit.Lexicon.Kind k = dev.daysidestation.dayside.shellkit.Lexicon.classify("", NodeItems.textKind(item), item.mediaId);
-        if (k != dev.daysidestation.dayside.shellkit.Lexicon.Kind.UNKNOWN) return dev.daysidestation.dayside.shellkit.Lexicon.of(k);
-        ShowContext show = NodeItems.context(item);
-        if (show.hasShow() || show.hasSeason()) {
-            dev.daysidestation.dayside.shellkit.Lexicon.Kind season = dev.daysidestation.dayside.shellkit.Lexicon.season(show.seasonTitle);
-            return dev.daysidestation.dayside.shellkit.Lexicon.of(season == dev.daysidestation.dayside.shellkit.Lexicon.Kind.COURSE ? season : dev.daysidestation.dayside.shellkit.Lexicon.Kind.SHOW);
-        }
-        if (isVideo()) return dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.UNKNOWN);
-        return dev.daysidestation.dayside.shellkit.Lexicon.of(longForm() ? dev.daysidestation.dayside.shellkit.Lexicon.Kind.AUDIOBOOK : dev.daysidestation.dayside.shellkit.Lexicon.Kind.ALBUM);
+        if (item != mediaOf) { mediaRead = NodeItems.media(item); mediaOf = item; }
+        return mediaRead;
     }
+    private MediaItem mediaOf;
+    private MediaFacts mediaRead = MediaFacts.NONE;
+
+    /**
+     * What the current item and its collection are called, for the sentences that name them ("2× is saved for this
+     * show", "Remembered for this poem collection").
+     */
+    private Lexicon.Words lexiconNow() { return mediaNow().words(); }
 
     /** The speed chip's state now (SpeedChip). {@code item}: an item with speed is loaded. */
     private SpeedChip speedChip(boolean item) {
@@ -370,6 +368,8 @@ public class NowPlayingActivity extends Activity {
     private MediaMetadata namesMeta;
     /** The playing episode's place in its series (from the item itself, never the session's display words), or null. */
     private SeriesLine namesSeries;
+    /** What home said the item in the name lines is: the playing one, or the one a screen that is off had. */
+    private MediaFacts namesMedia = MediaFacts.NONE;
     /** The playing item's own artist: the session shows an episode's series line in its artist field. */
     private String namesBy = "";
     /** The playing item's show and season: this phone's from its item, a screen's from its snapshot. */
@@ -378,6 +378,7 @@ public class NowPlayingActivity extends Activity {
     private ScreenOff.Place screenPlace;
     private MediaMetadata placeMeta;
     private SeriesLine placeSeries;
+    private MediaFacts placeMedia = MediaFacts.NONE;
     private ShowContext placeContext = ShowContext.NONE;
     /** Resume on this phone / Choose device, in place of the transport while the screen is off (ScreenOff). */
     private LinearLayout offActions;
@@ -2457,7 +2458,7 @@ public class NowPlayingActivity extends Activity {
             // An episode says where it sits in its series, then the series (SeriesLine).
             SeriesLine series = NodeItems.series(item);
             String sub = by == null ? "" : by.toString();
-            if (series != null) sub = series.withBy(series.title.isEmpty() ? sub : series.title);
+            if (series != null) sub = series.withBy(series.title.isEmpty() ? sub : series.title, mediaNow().words());
             fsLayer.setItem(item.mediaId == null ? "" : item.mediaId, t == null ? "" : t.toString(), sub, Autoplay.keyOf(item));
         }
         fsLayer.setVideoSize(c.getVideoSize());
@@ -2862,7 +2863,7 @@ public class NowPlayingActivity extends Activity {
             CharSequence t = item.mediaMetadata.title;
             if (t != null) b.setTitle(t);
             SeriesLine series = NodeItems.series(item);
-            if (series != null) b.setSubtitle(series.withBy(series.title));
+            if (series != null) b.setSubtitle(series.withBy(series.title, mediaNow().words()));
         }
         return b.build();
     }
@@ -3939,6 +3940,7 @@ public class NowPlayingActivity extends Activity {
             MediaItem own = c == null ? null : c.getCurrentMediaItem();
             // The same context block on this phone and on a screen (the screen's snapshot carries the series block).
             namesSeries = own == null ? null : NodeItems.series(own);
+            namesMedia = mediaNow();
             namesContext = remote() ? remoteContext : NodeItems.context(own);
             namesBy = own == null || (remote() && isVideo()) ? ""
                     : TitleLines.artist(own.mediaMetadata.artist, remote() ? targetName : null);
@@ -3946,11 +3948,13 @@ public class NowPlayingActivity extends Activity {
         } else if (screenOff) {
             namesMeta = placeMeta;
             namesSeries = placeSeries;
+            namesMedia = placeMedia;
             namesContext = placeContext;
             namesBy = "";
             renderNames();
         } else {
             namesMeta = null;
+            namesMedia = MediaFacts.NONE;
             namesContext = ShowContext.NONE;
             // Idle says nothing (phone 375): the screen's name is in the header, its start panel below.
             setNameLine(offScreen ? targetName + " is off" : "", false);
@@ -4203,7 +4207,7 @@ public class NowPlayingActivity extends Activity {
         // An episode: the series line ("Episode 2 of 31 · Talking With Kids") where the album would be, the
         // series under it. Both from the item: the session's artist carries the series line for the lock screen.
         SeriesLine series = namesSeries;
-        ContextBlock block = ContextBlock.of(series, namesContext, by);
+        ContextBlock block = ContextBlock.of(series, namesContext, by, namesMedia);
         NowPlayingFrame.Face face = NowPlayingFrame.face(isVideo(), block.episode(), book);
         // An episode's section: the words before " - " its season's other episodes share (TitleParts, phone 370).
         TitleParts parts = block.episode() ? TitleParts.split(name == null ? "" : name.toString(), siblingTitles()) : null;
@@ -4238,8 +4242,7 @@ public class NowPlayingActivity extends Activity {
             // Spoken word (phone 374): the same stack as music. The book or collection, the section (a poem's
             // remedy), the part or item, the author.
             TitleLines l = TitleLines.of(true, chapterName, name == null ? "" : name.toString(), album, by, 0);
-            boolean poems = NowPlayingFrame.audioKind(face, dev.daysidestation.dayside.shellkit.Lexicon.classify("",
-                    namesTextKind(), namesMediaId())) == NowPlayingFrame.AudioKind.POEMS;
+            boolean poems = NowPlayingFrame.audioKind(face, namesMedia.words().kind) == NowPlayingFrame.AudioKind.POEMS;
             // A poem's remedy (its section in the book) is not shown: the book over the title says where it is.
             namesSection = "";
             namesAlbum = l.album;
@@ -4259,13 +4262,12 @@ public class NowPlayingActivity extends Activity {
             TitleParts tp = TitleParts.split(name == null ? "" : name.toString(), siblingTitles());
             namesSection = tp.section;
             namesAlbum = album.trim();
-            int n = meta.trackNumber == null ? 0 : meta.trackNumber, of = meta.totalTrackCount == null ? 0 : meta.totalTrackCount;
-            // A song with its book's text (a hymn) says its place on its own line ("Hymn 140"): the file's own
-            // track tag (an mp3's ID3 "Track 1", read by the player) is not its place in the book, so no ordinal.
-            if (controller != null && !NodeItems.textKind(controller.getCurrentMediaItem()).isEmpty()) { n = 0; of = 0; }
+            // Home's place for it, never the file's own track tag (an mp3's ID3 "Track 1", read by the player). A song
+            // with its book's text (a hymn) says its place on its own line ("Hymn 140"), so not here.
+            String place = controller != null && !NodeItems.textKind(controller.getCurrentMediaItem()).isEmpty() ? "" : namesMedia.words().place;
             placeByLine(BY_MUSIC);
             setNameLine(tp.title.isEmpty() ? namesAlbum : tp.title, false);
-            show(albumLine, NowPlayingFrame.musicContext(namesAlbum, n, of));
+            show(albumLine, NowPlayingFrame.musicContext(namesAlbum, place));
             workLine.setText(tp.section);
             workLine.setVisibility(tp.split() ? View.VISIBLE : View.GONE);
             String byLine = TitleLines.same(by.trim(), namesAlbum) ? "" : by.trim();
@@ -4326,18 +4328,6 @@ public class NowPlayingActivity extends Activity {
         // and every line under it (2026-11-27, Inferno).
     }
 
-    private String namesTextKind() {
-        MediaController c = controller;
-        MediaItem item = c == null || c.getMediaItemCount() == 0 ? null : c.getCurrentMediaItem();
-        return item == null ? "" : NodeItems.textKind(item);
-    }
-
-    private String namesMediaId() {
-        MediaController c = controller;
-        MediaItem item = c == null || c.getMediaItemCount() == 0 ? null : c.getCurrentMediaItem();
-        return item == null ? "" : item.mediaId;
-    }
-
     /** An episode's section shown now ("" for none): the block reserves its line only when there is one. */
     private String namesSection = "";
 
@@ -4376,9 +4366,7 @@ public class NowPlayingActivity extends Activity {
         boolean season = b == null && !remote() && !TextUtils.isEmpty(albumLine.getText());
         lineTarget(artistLine, course);
         lineTarget(albumLine, season);
-        dev.daysidestation.dayside.shellkit.Lexicon.Kind level = up == ContextBlock.Opens.SEASON
-                ? dev.daysidestation.dayside.shellkit.Lexicon.season(b.detail) : dev.daysidestation.dayside.shellkit.Lexicon.Kind.SHOW;
-        artistLine.setContentDescription(up != ContextBlock.Opens.NONE ? b.contextLine() + ". " + dev.daysidestation.dayside.shellkit.Lexicon.of(level).openThe() : null);
+        artistLine.setContentDescription(up != ContextBlock.Opens.NONE ? b.contextLine() + ". Open " + b.opensName() : null);
         albumLine.setContentDescription(null);
     }
 
@@ -4472,13 +4460,9 @@ public class NowPlayingActivity extends Activity {
         if (audio && title.getGravity() != (Gravity.CENTER_HORIZONTAL | Gravity.TOP)) title.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
     }
 
-    /** The audio kind now (NowPlayingFrame.AudioKind): from the face and the lexicon; it picks slots and words only. */
+    /** The audio kind now (NowPlayingFrame.AudioKind): from the face and home's kind; it picks slots and words only. */
     private NowPlayingFrame.AudioKind audioKindNow() {
-        MediaController c = controller;
-        MediaItem item = c == null || c.getMediaItemCount() == 0 ? null : c.getCurrentMediaItem();
-        dev.daysidestation.dayside.shellkit.Lexicon.Kind k = item == null ? dev.daysidestation.dayside.shellkit.Lexicon.Kind.UNKNOWN
-                : dev.daysidestation.dayside.shellkit.Lexicon.classify("", NodeItems.textKind(item), item.mediaId);
-        return NowPlayingFrame.audioKind(faceNow(), k);
+        return NowPlayingFrame.audioKind(faceNow(), mediaNow().words().kind);
     }
 
     private void styleWork() {
@@ -4505,7 +4489,7 @@ public class NowPlayingActivity extends Activity {
             if (block.getMinimumHeight() != h) block.setMinimumHeight(h);
             return;
         }
-        ContextBlock b = face == NowPlayingFrame.Face.EPISODE ? ContextBlock.of(namesSeries, namesContext, namesBy) : null;
+        ContextBlock b = face == NowPlayingFrame.Face.EPISODE ? ContextBlock.of(namesSeries, namesContext, namesBy, namesMedia) : null;
         int lines = NowPlayingFrame.TITLE_LINES;
         int h = NowPlayingFrame.blockPx(face, lines, title.getLineHeight(), artistLine.getLineHeight(), dp(NowPlayingFrame.TARGET_DP),
                 b != null ? b.contextTap() != ContextBlock.Opens.NONE : face == NowPlayingFrame.Face.MUSIC && !remote(),
@@ -7036,6 +7020,7 @@ public class NowPlayingActivity extends Activity {
                 c.getCurrentPosition());
         placeMeta = meta;
         placeSeries = NodeItems.series(own);
+        placeMedia = NodeItems.media(own);
         placeContext = remoteContext;
     }
 
@@ -7085,7 +7070,7 @@ public class NowPlayingActivity extends Activity {
         // Every action for the device shown, in the owner's order (phone 381, header vs ⋮; NowPlayingFrame.moreRows):
         // Stop and go home, power and volume on a screen, quality, captions, search, then what it plays, this
         // phone's own rows, and Clear queue. Showing another device is the header's; Move is the bottom row's.
-        boolean episode = any && ContextBlock.of(namesSeries, namesContext, "").episode();
+        boolean episode = any && ContextBlock.of(namesSeries, namesContext, "", namesMedia).episode();
         if (any && !quality.isEmpty() && Chrome.showsQuality(kind()))
             sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_tune, "Format", quality, () -> { });
         ContextQuality q = remote() || !isVideo() ? null : DaysideMediaService.qualityNow();
@@ -9622,7 +9607,7 @@ public class NowPlayingActivity extends Activity {
     private ShuffleControl shuffleControl(boolean hasItem, boolean jumps) {
         MediaController c = controller;
         // An episode (a show or series context, here or on a screen) is watched in order: no shuffle.
-        boolean episode = hasItem && ContextBlock.of(namesSeries, namesContext, "").episode();
+        boolean episode = hasItem && ContextBlock.of(namesSeries, namesContext, "", namesMedia).episode();
         return ShuffleControl.of(episode, deviceKind() == DeviceSurface.Kind.SCREEN, jumps, hasItem,
                 c == null ? 0 : c.getMediaItemCount(), shuffleRefused(), can(Player.COMMAND_SET_SHUFFLE_MODE));
     }
