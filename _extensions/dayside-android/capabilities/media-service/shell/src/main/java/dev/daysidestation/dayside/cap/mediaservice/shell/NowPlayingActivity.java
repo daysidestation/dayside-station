@@ -122,7 +122,7 @@ public class NowPlayingActivity extends Activity {
     static final String EXTRA_PULL = "np.pull";
     /** How long an asked pull waits for the screen's session to answer. */
     private static final long PULL_WAIT_MS = 8000;
-    private static final String PREFS = "dayside.nowplaying";
+    static final String PREFS = "dayside.nowplaying";
     private static final int WAVE_SAMPLES = TrackDetail.WAVE_SAMPLES;
 
     private enum Stage { ART, LYRICS, QUEUE, TEXT }
