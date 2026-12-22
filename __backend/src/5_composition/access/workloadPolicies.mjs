@@ -10,6 +10,7 @@ const dscli = [
   ['health', ['aggregate', 'compare', 'summarize-change', 'conditional', 'correlate', 'trajectory',
     'regime-change', 'anomalies', 'sustained', 'analyze'], ['periods']],
   ['packs', ['list', 'status', 'preview'], ['install', 'disable', 'rollback']],
+  ['connections', ['status', 'test'], ['connect', 'disconnect']],
 ];
 
 const operatorData = ['preflight', 'surface-inventory', 'preview'];

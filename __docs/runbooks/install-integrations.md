@@ -2,6 +2,15 @@
 
 This checklist is for an agent finishing a Dayside Station install for a user who already runs services such as Plex, Audiobookshelf, Immich or Home Assistant in Docker. It assumes the server boots with the [starter configuration](../configuration/starter/README.md) and the admin password is set. Each section below covers one service with the same five steps: find its URL, ask the user for its credential, write both into Dayside Station's data folder, prove the credential works against the service itself, then confirm Dayside Station sees it.
 
+**Plex and Immich can be connected without editing files.** Open Admin > System > Integrations and choose the service, or use `dscli connections` (the token or key is read from standard input, never an argument):
+
+```bash
+dscli connections test plex --url http://plex:32400 < token-file
+dscli connections connect plex --url http://plex:32400 --allow-write < token-file
+```
+
+Both check the credential with a real read before saving: the Immich account, or the Plex libraries. A refused replacement leaves the working connection in place. A change takes effect after a restart. A connection with more than one address, or with more than a token in its credential file, counts as set up by hand and is only shown. So does one whose credentials come from an external secret store. For those, and for the other services, use the steps below.
+
 ## Before you start: one Docker network
 
 Dayside Station reaches each service by its container name (`http://plex:32400`), and container names resolve only between containers on the same Docker network. Find the network the services use:
@@ -77,10 +86,10 @@ Run this on the Docker host; callers on private network addresses are trusted as
 
 Look for the right `url` and `hasAuth: true`. Know what this list does and does not tell you:
 
-- It lists only services named in `data/household/integrations.yml` under a category holding a list, such as `media: [{provider: plex}]`. A service configured only in `services.yml` and its auth file works but does not appear.
+- It lists Plex and Immich always, and other services only when `data/household/integrations.yml` names them under a category holding a list, such as `audiobooks: [{provider: audiobookshelf}]`. Another service configured only in `services.yml` and its auth file works but does not appear.
 - It reads the files on every request, so it reflects an edit before the restart that puts the edit into effect.
 - `hasAuth` means only that `data/household/auth/<service>.yml` exists. It does not check the credential; the per-service test `curl` does that.
-- Ignore `POST /api/v1/admin/integrations/<service>/test`. It is not implemented and always answers `"status": "untested"`.
+- Ignore `POST /api/v1/admin/integrations/<service>/test`. It is not implemented and always answers `"status": "untested"`. For Plex and Immich, `GET /api/v1/admin/integrations/<service>/connection` checks the saved connection.
 
 After the restart, the boot log records which `integrations.yml` services were connected:
 

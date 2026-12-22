@@ -162,7 +162,11 @@ export class YamlSecretsProvider extends ISecretsProvider {
       dataDir: this.#dataDir, householdId, service, expected,
       read: rel => this.#loadYaml(rel), cached: key => this.getHouseholdAuth(householdId, key),
       encode: () => value,
-      publish: () => { (this.#householdAuth[householdId] ??= {})[service] = value; },
+      publish: () => {
+        const entries = this.#householdAuth[householdId] ??= {};
+        if (value === null) delete entries[service];
+        else entries[service] = value;
+      },
     });
   }
 

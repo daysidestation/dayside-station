@@ -8,11 +8,11 @@ describe('installed workload policies', () => {
     const catalog = new ActionCatalog();
     const { mounted: installed, opaque } = await inspectInstalledCli(catalog);
     expect(opaque).toEqual([]);
-    expect(installed).toHaveLength(54);
+    expect(installed).toHaveLength(58);
 
     const { mounted, pending } = registerWorkloadPolicies(catalog, installed);
     expect(mounted).not.toBe(installed);
-    expect(pending).toHaveLength(42);
+    expect(pending).toHaveLength(46);
     expect(catalog.surfaces()).toHaveLength(12);
 
     const find = operation => mounted.find(row => row.operation === operation);
@@ -27,7 +27,7 @@ describe('installed workload policies', () => {
     expect(installed.every(row => row.surfaceId === 'unattributed-cli')).toBe(true);
     const scoped = new ActionCatalog();
     expect(registerWorkloadPolicies(scoped, installed, { scopedCli: true }).pending).toEqual([]);
-    expect(scoped.surfaces()).toHaveLength(54);
+    expect(scoped.surfaces()).toHaveLength(58);
   });
 
   it('requires installed delegated dispatch and leaves unknown jobs outside the catalog', () => {
