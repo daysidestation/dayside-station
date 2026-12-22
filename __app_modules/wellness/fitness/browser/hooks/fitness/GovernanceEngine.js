@@ -3,6 +3,7 @@ const normalizeLabel = (value) => {
   return value.trim().toLowerCase();
 };
 
+import { createObservationLog } from "../../../../../../frontend/src/lib/logging/observationLog.js";
 import getLogger from "../../../../../../frontend/src/lib/logging/Logger.js";
 import { CadenceFilter } from "./CadenceFilter.js";
 import { resolveCycleAudioCue } from "./challengeAudioCues.js";
@@ -272,6 +273,8 @@ export class GovernanceEngine {
     this.config = {};
     this.policies = [];
     this.media = null;
+    this._steadyLog = createObservationLog(data => getLogger().info('governance.steadystate_eval', data));
+    this._challengeLog = createObservationLog(data => getLogger().info('governance.challenge_eval', data));
     // True while an ungoverned takeover (e.g. the CycleGame race) owns the
     // screen. A suspended engine goes idle every evaluate() WITHOUT dropping
     // this.media, so governance resumes cleanly when the takeover unmounts.
@@ -1532,12 +1535,18 @@ export class GovernanceEngine {
     return normalized;
   }
 
+  _flushEvaluationLogs() {
+    this._steadyLog.reset();
+    this._challengeLog.reset();
+  }
+
   setMedia(media) {
     const previousMediaId = this.media?.id ?? null;
     this.media = media;
     if (previousMediaId !== (media?.id ?? null)) this._playbackEvidence = null;
     const nextMediaId = media?.id ?? null;
     if (previousMediaId !== nextMediaId) {
+      this._flushEvaluationLogs();
       // A join grace belongs to the video it was joined in.
       [...(this._joinGrace?.keys() ?? [])].forEach((id) => this._endJoinGrace(id, 'media_changed'));
       this._unattendedPolicyState = {
@@ -2058,6 +2067,7 @@ export class GovernanceEngine {
   }
 
   reset() {
+    this._flushEvaluationLogs();
     this._clearTimers();
     this._cleanupPlaybackSubscription();
     if (this._zoneChangeDebounceTimer) {
@@ -2128,6 +2138,7 @@ export class GovernanceEngine {
    * to ensure zone label fallbacks work even when no media/participants are present.
    */
   _resetToIdle() {
+    this._flushEvaluationLogs();
     // Preserve an active cycle challenge across reset. Cycle has its own
     // lifecycle (rider + RPM + phases) driven by equipment cadence, not by
     // media governance, so it should survive transitions to non-governed
@@ -4047,7 +4058,8 @@ export class GovernanceEngine {
     // unmet (the interesting cases), so a real session can verify guests/exempt
     // neither satisfy nor get blamed here. Rate-limited (runs ~5-10Hz).
     if (cls.guests.length || cls.exempt.length || !satisfied) {
-      getLogger().sampled('governance.steadystate_eval', {
+      this._steadyLog.observe({
+        contentId: this.media?.id ?? null,
         zone: zoneId,
         rule,
         requiredCount,
@@ -4057,7 +4069,7 @@ export class GovernanceEngine {
         guests: cls.guests,     // never blamed; do NOT satisfy steady-state
         exempt: cls.exempt,     // never blamed; do NOT satisfy steady-state
         missingUsers            // subjects-only
-      }, { maxPerMinute: 12, aggregate: true });
+      });
     }
 
     return {
@@ -4170,7 +4182,8 @@ export class GovernanceEngine {
       (id) => cls.guests.includes(id) || cls.exempt.includes(id)
     );
     if (cls.guests.length || cls.exempt.length || !satisfied) {
-      getLogger().sampled('governance.challenge_eval', {
+      this._challengeLog.observe({
+        contentId: this.media?.id ?? null,
         zone: zoneId,
         rule: challenge.rule,
         requiredCount,
@@ -4184,7 +4197,7 @@ export class GovernanceEngine {
         subjects: cls.subjects,
         guests: cls.guests,
         exempt: cls.exempt
-      }, { maxPerMinute: 12, aggregate: true });
+      });
     }
 
     return {

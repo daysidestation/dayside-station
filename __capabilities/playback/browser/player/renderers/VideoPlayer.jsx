@@ -10,7 +10,7 @@ import { useCommonMediaController } from '../hooks/useCommonMediaController.js';
 import { ProgressBar } from '../components/ProgressBar.jsx';
 import { useUpscaleEffects } from '../hooks/useUpscaleEffects.js';
 import { useCrtShader } from '../hooks/useCrtShader.js';
-import { useRenderFpsMonitor } from '../hooks/useRenderFpsMonitor.js';
+import { useFpsStatsTelemetry, useRenderFpsMonitor } from '../hooks/useRenderFpsMonitor.js';
 import { useEndOfContentWatchdog } from '../hooks/useEndOfContentWatchdog.js';
 import { getLogger } from '../../../../../frontend/src/lib/logging/Logger.js';
 import { playbackLog } from '../lib/playbackLogger.js';
@@ -18,7 +18,6 @@ import { cleanupDashElement } from '../lib/dashCleanup.js';
 import { createPlexHlsSessionCleanup } from '../lib/plexHlsSessionCleanup.js';
 import { changedKeyComponent } from '../lib/keyChange.js';
 import { createStaleSessionWatchdog } from '../lib/staleSessionWatchdog.js';
-import { buildFpsStatsPayload } from '../lib/fpsStatsPayload.js';
 import { requestDashErrorRecovery } from '../lib/dashErrorRecovery.js';
 import { readDashApiState } from '../lib/dashApiState.js';
 import { REVIEW_GOTO } from "../../player-support/reviewParams.js";
@@ -301,6 +300,7 @@ export function VideoPlayer({
   // Render FPS monitoring for blur overlay performance diagnosis
   // (emits its own playback telemetry; the return value is unused since the
   // quality HUD was deleted — audit 2026-07-09 §4.4)
+  const fpsMediaKey = media?.assetId || media?.key || media?.plex || media?.contentId || media?.id;
   useRenderFpsMonitor({
     enabled: displayReady && !isPaused,
     getMediaEl,
@@ -308,7 +308,7 @@ export function VideoPlayer({
       title: media?.title,
       grandparentTitle: media?.grandparentTitle,
       parentTitle: media?.parentTitle,
-      mediaKey: media?.assetId || media?.key || media?.plex,
+      mediaKey: fpsMediaKey,
       shader
     }
   });
@@ -988,6 +988,7 @@ export function VideoPlayer({
 
   // FPS logging every 10 seconds during playback
   // TIMER THRASHING FIX: Use ref for timer ID and stable dependencies
+  const reportFpsStats = useFpsStatsTelemetry(fpsMediaKey, !isPaused && !isStalled && displayReady);
   const fpsIntervalRef = useRef(null);
   const fpsLoggingActiveRef = useRef(false);
 
@@ -1012,7 +1013,6 @@ export function VideoPlayer({
       // Re-check conditions inside interval since they may change
       if (!fpsLoggingActiveRef.current) return;
 
-      const logger = getLogger();
       const mediaEl = getMediaEl();
 
       // Audit 2026-05-23 §4.1: read from latestDataRef so the payload
@@ -1028,9 +1028,7 @@ export function VideoPlayer({
         estimatedFps = 'supported';
       }
 
-      logger.info('playback.fps_stats',
-        buildFpsStatsPayload(snap, { estimatedFps, elementRate: mediaEl?.playbackRate })
-      );
+      reportFpsStats(snap, { estimatedFps, elementRate: mediaEl?.playbackRate });
     }, 10000); // 10 seconds
 
     return () => {

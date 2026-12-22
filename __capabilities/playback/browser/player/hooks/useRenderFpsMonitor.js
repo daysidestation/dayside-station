@@ -1,5 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getLogger } from '../../../../../frontend/src/lib/logging/Logger.js';
+import { createObservationLog } from '../../../../../frontend/src/lib/logging/observationLog.js';
+import { buildFpsStatsPayload } from '../lib/fpsStatsPayload.js';
+
+function useFpsTelemetry(event, mediaKey, enabled) {
+  const log = useMemo(() => createObservationLog(data => getLogger().info(event, data)), [event]);
+  useEffect(() => log.reset, [log, mediaKey, enabled]);
+  return log;
+}
+
+export function useFpsStatsTelemetry(mediaKey, enabled) {
+  const log = useFpsTelemetry('playback.fps_stats', mediaKey, enabled);
+  return useCallback((snapshot, options) => {
+    const payload = buildFpsStatsPayload(snapshot, options);
+    log.observe(payload, payload.estimatedFps);
+  }, [log]);
+}
 
 /**
  * useRenderFpsMonitor - Monitors actual render frame rate using requestAnimationFrame
@@ -27,6 +43,8 @@ export function useRenderFpsMonitor({
   getMediaEl = null
 } = {}) {
   const [currentFps, setCurrentFps] = useState(null);
+
+  const telemetry = useFpsTelemetry('playback.render_fps', mediaContext?.mediaKey, enabled);
 
   // Refs for tracking frame timestamps
   const frameTimestampsRef = useRef([]);
@@ -82,10 +100,9 @@ export function useRenderFpsMonitor({
   const emitTelemetry = useCallback((fps) => {
     const el = typeof getMediaElRef.current === 'function' ? getMediaElRef.current() : null;
     if (el && (el.paused || el.ended)) return;
-    const logger = getLogger();
     const context = mediaContextRef.current || {};
 
-    logger.info('playback.render_fps', {
+    telemetry.observe({
       renderFps: fps,
       title: context.title,
       grandparentTitle: context.grandparentTitle,
@@ -93,8 +110,8 @@ export function useRenderFpsMonitor({
       mediaKey: context.mediaKey,
       shader: context.shader,
       timestamp: Date.now()
-    });
-  }, []);
+    }, fps);
+  }, [telemetry]);
 
   useEffect(() => {
     if (!enabled) {
