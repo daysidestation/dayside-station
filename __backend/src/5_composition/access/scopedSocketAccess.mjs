@@ -48,6 +48,7 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
       && contract.registeredDispatch.socketPolicy === entry.socketPolicy
       && contract.resourceType === entry.socketResourceType;
   }
+  const deliveryCurrent = topic => current('subscribe ' + topic) && current('deliver ' + topic);
   const authenticate = tokenResolver({ sessionStore, scopedSessions: tokenOptions, jwtConfig: {} });
   const hosts = new Map();
   for (const [name, id] of Object.entries(domainConfig?.domain_mapping ?? {})) {
@@ -99,7 +100,7 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
       const expected = topics.get(topic);
       if (!expected || resource?.type !== expected[2] || resource.householdId !== principal.householdId
           || revision == null || revisionFor(principal.householdId) !== revision || !active(principal)) return false;
-      if (!current('subscribe ' + topic) || !current('deliver ' + topic)) return false;
+      if (!deliveryCurrent(topic)) return false;
       if (topic === 'media:queue') {
         if (resource.id !== '/queue') return false;
         await checkQueue(principal, payload, revision, 'resume');
@@ -109,11 +110,11 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
         if (data.householdId !== principal.householdId || data.projectionId !== projectionId
             || data.policyRevision !== revision) return false;
       }
-      return current('subscribe ' + topic) && current('deliver ' + topic) && active(principal) && revisionFor(principal.householdId) === revision;
+      return deliveryCurrent(topic) && active(principal) && revisionFor(principal.householdId) === revision;
     } catch { return false; }
   }
   return {
-    canDeliver, revisionFor,
+    canDeliver, deliveryCurrent, revisionFor,
     async publish(actor, message, live) {
       if (!media || message.topic !== 'media:command' || !current('publish media:command') || actor.householdId !== media.ownerId
           || !active(actor) || !live()) return;

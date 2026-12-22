@@ -229,3 +229,46 @@ it('joins actual installed socket handlers, rejects changed evidence, and retire
   }).issues).toEqual([]);
   expect(await bus.broadcastScoped(frame)).toBe(0);
 });
+
+for (const retired of ['subscribe vibration', 'deliver vibration']) {
+  it('refuses a frame when ' + retired + ' retires during publisher revalidation', async context => {
+    const { bus, catalog, connect } = await setup(context, { ownerId: 'home' });
+    expect(compileSocket(bus, catalog).issues).toEqual([]);
+    const ws = connect();
+    await once(ws, 'open');
+    ws.send(JSON.stringify({ type:'bus_command', action:'subscribe', topics:['vibration', 'rider_select'] }));
+    const [ack] = await once(ws, 'message');
+    expect(JSON.parse(ack).currentSubscriptions).toEqual(['vibration', 'rider_select']);
+
+    const received = [];
+    ws.on('message', bytes => received.push(JSON.parse(bytes)));
+    const positive = once(ws, 'message');
+    expect(await bus.broadcastScoped({ ...frame, sourceCurrent: async () => true })).toBe(1);
+    await positive;
+
+    let retiredSnapshot;
+    const sourceCurrent = vi.fn(async () => {
+      await Promise.resolve();
+      retiredSnapshot = compileSocket(bus, catalog, manifest => {
+        manifest.operations = manifest.operations.filter(row => row.operation !== retired);
+        if (retired === 'deliver vibration') {
+          manifest.permissions = manifest.permissions.filter(row => row.id !== 'fitness.sensor.read');
+        }
+      });
+      return true;
+    });
+    expect(await bus.broadcastScoped({ ...frame, sourceCurrent })).toBe(0);
+    expect(sourceCurrent).toHaveBeenCalledOnce();
+    expect(retiredSnapshot.issues).toEqual([]);
+    const selector = { channel:'ws', surfaceId:'browser-socket', operation:retired };
+    expect(catalog.contractOperation(selector)).toBeNull();
+    expect(catalog.legacySurface(selector)).not.toBeNull();
+
+    // A different live projection provides a wire-order barrier.
+    const next = once(ws, 'message');
+    expect(await bus.broadcastScoped({ ...frame, topic:'rider_select', action:'fitness.selector.read',
+      projectionId:'fitness.live.selector' })).toBe(1);
+    await next;
+    expect(received.map(message => message.topic)).toEqual(['vibration', 'rider_select']);
+  });
+}

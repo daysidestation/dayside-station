@@ -1015,7 +1015,8 @@ export class WebSocketEventBus {
         const allowed = await this.#socketAccess.deliver(client.identity, frame, revision);
         if (frame.sourceCurrent && !await frame.sourceCurrent()) continue;
         if (!this.#live(client) || !allowed || revision !== this.#socketAccess.revisionFor(householdId)) continue;
-        if (!client.meta.subscriptions.has(topic)) continue;
+        // The source check may await broker authority while a selector retires.
+        if (!client.meta.subscriptions.has(topic) || !this.#socketAccess.deliveryCurrent(topic)) continue;
         client.ws.send(wire);
         sent++;
       } catch { /* No delivery without a current positive access decision. */ }
