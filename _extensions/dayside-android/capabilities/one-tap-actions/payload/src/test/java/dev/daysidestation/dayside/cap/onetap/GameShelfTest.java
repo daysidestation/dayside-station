@@ -178,6 +178,21 @@ public class GameShelfTest {
         } catch (IllegalArgumentException expected) { }
     }
 
+    @Test public void aSessionsGameIsStartedToQuitWhenItLeavesTheScreen() throws Exception {
+        list();
+        add("gb", "wario-land");
+        core.services().find(ActionList.class).runSessionGame("g-gb-wario-land");
+        assertEquals("[g-gb-wario-land quit-when-left]", launcher.endsWhenLeft.toString());
+        // The same game started the ordinary way does not carry the flag.
+        launcher.endsWhenLeft.clear();
+        core.services().find(ActionList.class).run("g-gb-wario-land");
+        assertTrue(launcher.endsWhenLeft.isEmpty());
+        try {
+            core.services().find(ActionList.class).runSessionGame("lights");
+            fail("a session started something that is not a game");
+        } catch (IllegalArgumentException expected) { }
+    }
+
     @Test public void theDownloadedGamesSurviveARestart() throws Exception {
         list();
         add("gba", "mario-kart-super-circuit");

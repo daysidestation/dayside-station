@@ -1081,6 +1081,32 @@ lock-task list, so the game runs inside the lock and quitting it returns to the 
 the end, by `POST /session/end` or when the time is used up, the home comes to the front,
 a video is paused, and RetroArch leaves the list and is hidden again.
 
+**The hard stop and its autosave.** A session ends at its time, with no grace period and no
+"finish this level". A session's game is started through `ActionList.runSessionGame`, which
+tells the shell's `GameLaunchActivity` (extra `dev.daysidestation.dayside.QUIT_WHEN_LEFT`) to
+start RetroArch with `QUITFOCUS` on every Android version (an ordinary start does so only
+from Android 14). At the end the lock screen comes to the front first, which takes the screen
+from RetroArch; leaving the screen makes RetroArch quit, and quitting writes its auto-save
+state (`savestate_auto_save`, set by the kiosk config; the next start loads it with
+`savestate_auto_load`). RetroArch stays visible and on the lock-task list for
+`GAME_STOP_MS` (8 s, over within one 5 s tick after that), because hiding it ends its process
+and would cut the save short; then it is hidden as between sessions (`home.session.autosave_wait`
+telemetry, and a `note` when the window closes). A game that never launched, a video and a
+space without a game have no window. A newer session that starts inside the window cancels
+it. The battery save (`.srm`) is also written every `autosave_interval` (10 s), so a build
+whose RetroArch ignores `QUITFOCUS` loses at most that. This needs a shell build with the
+new extra (a new `shell.versionCode`); on an older shell the extra is ignored and the end
+falls back to hiding RetroArch after the window.
+
+**The way out, with no touch on the tablet.** Only home's API or USB. The lock is off unless
+the device file sets `home.lock: true` (the shipped default is false, so merging changes no
+device), and a first lock releases itself unless home confirms it within
+`home.confirmWindowSec`. From home: `POST /device-owner/release` (admin console action
+`owner-release`) undoes HOME, lock task, the status bar and both user restrictions and
+holds until `POST /device-owner/resume`; with the payload down, the lifeline's
+`POST /owner/release` does the same, and so does the shell's crash-loop guard. Ownership
+itself is cleared over USB only (see the tablet runbook).
+
 Revisions are newer-wins. A start is taken only when its `rev` is newer than the last
 end's and the running session's; the same `rev` as the running session is a retry and
 answers that session. So a start that arrives after the end that cancelled it is

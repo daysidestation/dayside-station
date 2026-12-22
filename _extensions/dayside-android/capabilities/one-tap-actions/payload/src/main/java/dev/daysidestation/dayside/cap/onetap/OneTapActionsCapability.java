@@ -615,6 +615,15 @@ public final class OneTapActionsCapability implements Capability, ActionList {
         return handler.handle(a.linkArg(), a.linkQuery());
     }
 
+    /** ActionList: a session's game, started to quit (and save its state) when it leaves the screen. */
+    @Override public JSONObject runSessionGame(String id) throws Exception {
+        final Action a = everything().find(id == null ? "" : id);
+        if (a == null || a.kind != Kind.GAME) throw new IllegalArgumentException("not a game");
+        requireSink().launch(a, true);
+        core.shell().note("ACTION", a.id + " started a session game");
+        return LinkEffect.none();
+    }
+
     /**
      * An empty POST to the action's configured path. Not queued: sent now or not at all,
      * because running it minutes later, when the VPN returns, could do something nobody

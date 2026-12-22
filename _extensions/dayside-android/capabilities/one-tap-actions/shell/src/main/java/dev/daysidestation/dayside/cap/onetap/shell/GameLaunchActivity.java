@@ -90,7 +90,7 @@ public final class GameLaunchActivity extends Activity {
         if (packed != null) game.putExtra("LIBRETRO", packed);
         java.io.File config = new java.io.File(gamesFolder(from), CONFIG_FILE);
         if (config.isFile()) game.putExtra("CONFIGFILE", config.getPath());
-        if (quitsOnLeaving(android.os.Build.VERSION.SDK_INT)) {
+        if (quitsOnLeaving(android.os.Build.VERSION.SDK_INT, from.getBooleanExtra(QUIT_WHEN_LEFT_EXTRA, false))) {
             // From Android 14 no app may end another app's process, and a game started into a
             // running RetroArch leaves it stuck or crashes it. So RetroArch is told to quit as
             // soon as it leaves the screen (QUITFOCUS, as external launchers do): every start
@@ -122,6 +122,12 @@ public final class GameLaunchActivity extends Activity {
 
     /** Whether RetroArch must quit on leaving: where this app can no longer end it (Android 14+). Pure. */
     static boolean quitsOnLeaving(int sdk) { return sdk >= 34; }
+
+    /** Set by a session's start (the tablet's session player): RetroArch quits, saving its state, when it leaves the screen. */
+    static final String QUIT_WHEN_LEFT_EXTRA = "dev.daysidestation.dayside.QUIT_WHEN_LEFT";
+
+    /** As {@link #quitsOnLeaving(int)}, and always for a session's game: its hard stop is the lock screen taking the screen. Pure. */
+    static boolean quitsOnLeaving(int sdk, boolean sessionGame) { return sessionGame || quitsOnLeaving(sdk); }
 
     /**
      * Whether that build is installed. The package manager, not resolveActivity: on a Samsung

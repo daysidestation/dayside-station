@@ -96,6 +96,15 @@ public final class NativeHomeCapability implements Capability {
     /** What the lock applies, by version: a lock that changes what it applies needs a new confirmation. */
     static final String LOCK_FINGERPRINT = "lock-v1:locktask,statusbar,keyguard,no_safe_boot,no_add_user,hide-retroarch";
     static final long TICK_MS = 5_000L;
+    /**
+     * The hard stop's autosave window. When a game session ends the lock screen comes to the
+     * front at once, which takes the screen from RetroArch; the game was started to quit when
+     * it leaves the screen (QUITFOCUS), and quitting writes its auto-save state. RetroArch
+     * stays allowed and visible this long so that quit is not cut short by hiding it (which
+     * ends the process), then it is hidden as between sessions. Checked on the tick, so it is
+     * over within TICK_MS after this.
+     */
+    static final long GAME_STOP_MS = 8_000L;
     static final long PERSIST_EVERY_MS = 60_000L;
 
     /** Android, behind a port for the JVM tests. */
@@ -577,7 +586,7 @@ public final class NativeHomeCapability implements Capability {
     private void applyLock() {
         OwnerPolicy o = owner;
         if (o == null) return;
-        boolean game = gameRunning();
+        boolean game = gameRunning() || winding();
         Set<String> packages = new TreeSet<>(Collections.singleton(ownPackage));
         if (game) packages.addAll(RETROARCH);
         String failed = o.apply(packages, null, RESTRICTIONS, Collections.<String>emptyList());
@@ -845,6 +854,14 @@ public final class NativeHomeCapability implements Capability {
     private volatile boolean parentHere;
     /** A game started inside the child's space: RetroArch joins the lock-task list until the space ends. */
     private volatile boolean spaceGame;
+    /** Elapsed-clock time the autosave window of an ended game session closes at; -1 when none is open. */
+    private volatile long stopUntil = -1;
+
+    /** A game session just ended and RetroArch is still being given time to save and quit. */
+    private boolean winding() {
+        long until = stopUntil;
+        return until >= 0 && device.elapsed() < until;
+    }
 
     private Router.Response startSession(JSONObject body) throws Exception {
         // What the experience needs is checked before the session is taken.
@@ -883,6 +900,7 @@ public final class NativeHomeCapability implements Capability {
             parentHere = true;
             spaceGame = false;
         }
+        stopUntil = -1;
         apply();
         lockModeChanged();
         if (SessionBook.SPACE.equals(s.kind)) {
@@ -890,7 +908,7 @@ public final class NativeHomeCapability implements Capability {
             return Router.Response.json(200, Replies.ok().put("session", s.toJson()));
         }
         try {
-            if (gameAction != null) core.services().find(ActionList.class).run(gameAction);
+            if (gameAction != null) core.services().find(ActionList.class).runSessionGame(gameAction);
             else media.handle("play", Collections.singletonMap("id", s.ref));
         } catch (Exception e) {
             finish(endBook(s.rev), "it did not start: " + e.getMessage(), "launch");
@@ -920,13 +938,23 @@ public final class NativeHomeCapability implements Capability {
         note("session " + s.rev + " ended: " + why);
         telemetry("home.session.ended", "rev", s.rev, "kind", s.kind, "ref", s.ref, "why", why, "by", by, "usedMs", s.consumedMs);
         boolean hadGame = spaceGame;
+        // A game that was running is stopped hard but not blindly: the lock screen comes first,
+        // which takes the screen from RetroArch (it was started to quit then, and saves its
+        // state as it quits), and RetroArch is only hidden after GAME_STOP_MS. A game that
+        // never started (by launch) has nothing to save.
+        boolean autosave = ("game".equals(s.kind) || hadGame) && !"launch".equals(by);
+        stopUntil = autosave ? device.elapsed() + GAME_STOP_MS : -1;
         parentHere = false;
         spaceGame = false;
+        if (autosave) {
+            telemetry("home.session.autosave_wait", "rev", s.rev, "ref", s.ref, "windowMs", GAME_STOP_MS);
+            device.bringHomeToFront();
+        }
         lockModeChanged();
         apply();
         if ("video".equals(s.kind) || SessionBook.SPACE.equals(s.kind)) device.pauseMedia();
         if (hadGame) telemetry("home.space.game_closed", "rev", s.rev);
-        device.bringHomeToFront();
+        if (!autosave) device.bringHomeToFront();
         MainThread.post(screen::refresh);
     }
 
@@ -942,6 +970,12 @@ public final class NativeHomeCapability implements Capability {
             if (expired != null || now - lastPersistAt >= PERSIST_EVERY_MS) persistSessions();
         }
         if (expired != null) finish(expired, "its time is used up", "time");
+        long until = stopUntil;
+        if (until >= 0 && device.elapsed() >= until) {
+            stopUntil = -1;
+            note("autosave window over: RetroArch hidden");
+            apply();
+        }
         Long deadline = confirmDeadline();
         if (deadline != null && device.now() >= deadline && lockApplied) {
             OwnerPolicyControl c = core.services().find(OwnerPolicyControl.class);
@@ -1449,7 +1483,7 @@ public final class NativeHomeCapability implements Capability {
             spaceGame = true;
             apply();
             try {
-                actions.run(action);
+                actions.runSessionGame(action);
             } catch (Exception e) {
                 spaceGame = false;
                 apply();
