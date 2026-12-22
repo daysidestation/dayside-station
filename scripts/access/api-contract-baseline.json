@@ -856,165 +856,6 @@
     {"key":["missing-declaration","people","http.people","http","POST /api/v1/admin/people/guests","","admin.people.write","__capabilities/household-identity/server/api/people.mjs",null],"count":1},
     {"key":["missing-declaration","people","http.people","http","POST /api/v1/admin/people/guests/:id/archive","","admin.people.write","__capabilities/household-identity/server/api/people.mjs",null],"count":1},
     {"key":["missing-declaration","people","http.people","http","PUT /api/v1/admin/people/guests/:id","","admin.people.write","__capabilities/household-identity/server/api/people.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","GET /api/v1/piano-games/:gameId/config","","piano-games.read","__app_modules/learning/piano/server/api/pianoGames.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","GET /api/v1/piano-games/:gameId/ladder","","piano-games.read","__app_modules/learning/piano/server/api/pianoGames.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","GET /api/v1/piano-games/:gameId/users/:userId/resumable","","piano-games.participant.read","__app_modules/learning/piano/server/api/pianoGames.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","GET /api/v1/piano-games/chess/config","","piano-games.read","__app_modules/games/chess/server/api/chess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","GET /api/v1/piano-games/chess/ladder","","piano-games.read","__app_modules/games/chess/server/api/chess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","GET /api/v1/piano-games/chess/live","","piano-games.read","__app_modules/games/chess/server/api/liveChess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","GET /api/v1/piano-games/chess/live/:id","","piano-games.read","__app_modules/games/chess/server/api/liveChess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","GET /api/v1/piano-games/chess/users/:userId/resumable","","piano-games.participant.read","__app_modules/games/chess/server/api/chess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","GET /api/v1/piano-games/day/current","","piano-games.read","__app_modules/learning/piano/server/api/pianoGames.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","HEAD /api/v1/piano-games/:gameId/config","","piano-games.read","__app_modules/learning/piano/server/api/pianoGames.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","HEAD /api/v1/piano-games/:gameId/ladder","","piano-games.read","__app_modules/learning/piano/server/api/pianoGames.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","HEAD /api/v1/piano-games/:gameId/users/:userId/resumable","","piano-games.participant.read","__app_modules/learning/piano/server/api/pianoGames.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","HEAD /api/v1/piano-games/chess/config","","piano-games.read","__app_modules/games/chess/server/api/chess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","HEAD /api/v1/piano-games/chess/ladder","","piano-games.read","__app_modules/games/chess/server/api/chess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","HEAD /api/v1/piano-games/chess/live","","piano-games.read","__app_modules/games/chess/server/api/liveChess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","HEAD /api/v1/piano-games/chess/live/:id","","piano-games.read","__app_modules/games/chess/server/api/liveChess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","HEAD /api/v1/piano-games/chess/users/:userId/resumable","","piano-games.participant.read","__app_modules/games/chess/server/api/chess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","HEAD /api/v1/piano-games/day/current","","piano-games.read","__app_modules/learning/piano/server/api/pianoGames.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","POST /api/v1/piano-games/:gameId/dialogue","","piano-games.write","__app_modules/learning/piano/server/api/pianoGames.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","POST /api/v1/piano-games/:gameId/games","","piano-games.write","__app_modules/learning/piano/server/api/pianoGames.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","POST /api/v1/piano-games/:gameId/history","","piano-games.write","__app_modules/learning/piano/server/api/pianoGames.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","POST /api/v1/piano-games/:gameId/move","","piano-games.write","__app_modules/learning/piano/server/api/pianoGames.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","POST /api/v1/piano-games/:gameId/progress","","piano-games.write","__app_modules/learning/piano/server/api/pianoGames.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","POST /api/v1/piano-games/chess/analyze","","piano-games.write","__app_modules/games/chess/server/api/chess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","POST /api/v1/piano-games/chess/games","","piano-games.write","__app_modules/games/chess/server/api/chess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","POST /api/v1/piano-games/chess/history","","piano-games.write","__app_modules/games/chess/server/api/chess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","POST /api/v1/piano-games/chess/live","","piano-games.write","__app_modules/games/chess/server/api/liveChess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","POST /api/v1/piano-games/chess/live/:id/end","","piano-games.write","__app_modules/games/chess/server/api/liveChess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","POST /api/v1/piano-games/chess/live/:id/join","","piano-games.write","__app_modules/games/chess/server/api/liveChess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","POST /api/v1/piano-games/chess/live/:id/leave","","piano-games.write","__app_modules/games/chess/server/api/liveChess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","POST /api/v1/piano-games/chess/live/:id/move","","piano-games.write","__app_modules/games/chess/server/api/liveChess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","POST /api/v1/piano-games/chess/live/:id/presence","","piano-games.write","__app_modules/games/chess/server/api/liveChess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","POST /api/v1/piano-games/chess/live/:id/resign","","piano-games.write","__app_modules/games/chess/server/api/liveChess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","POST /api/v1/piano-games/chess/move","","piano-games.write","__app_modules/games/chess/server/api/chess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","POST /api/v1/piano-games/chess/progress","","piano-games.write","__app_modules/games/chess/server/api/chess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","POST /api/v1/piano-games/chess/quip","","piano-games.write","__app_modules/games/chess/server/api/chess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","PUT /api/v1/piano-games/:gameId/config","","piano-games.write","__app_modules/learning/piano/server/api/pianoGames.mjs",null],"count":1},
-    {"key":["missing-declaration","piano-games","http.piano-games","http","PUT /api/v1/piano-games/chess/config","","piano-games.write","__app_modules/games/chess/server/api/chess.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","DELETE /api/v1/piano/producer/crate/:id","","piano.pool.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","DELETE /api/v1/piano/producer/loops/:id","","piano.pool.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","DELETE /api/v1/piano/producer/songs/:id","","piano.pool.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","DELETE /api/v1/piano/users/:userId/compositions/:id","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","DELETE /api/v1/piano/users/:userId/enrollments/:programId","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","DELETE /api/v1/piano/users/:userId/studio/:id","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/activity/desk","","piano.roster-progress.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/activity/desk/:userId","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/activity/recent","","piano.roster-progress.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/bank","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/bank/*splat","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/bank/catalog","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/bank/search","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/compositions/shared","","piano.shared.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/courses/:courseId/playable","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/courses/progress","","piano.roster-progress.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/display-config","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/lessons/:collection","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/lessons/:collection/:id","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/loop-manifest","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/producer/crate","","piano.pool.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/producer/crate/:id","","piano.pool.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/producer/loops","","piano.pool.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/producer/loops/:id","","piano.pool.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/producer/songs","","piano.pool.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/producer/songs/:id","","piano.pool.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/programs","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/programs/:programId","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/sheet-music/learn","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/speaker/repair","","piano.repair.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/users","","piano.shared.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/users/:userId/attempts","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/users/:userId/board-game-day","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/users/:userId/compositions","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/users/:userId/compositions/:id","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/users/:userId/game-budget","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/users/:userId/learning","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/users/:userId/lesson-sittings","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/users/:userId/piano-challenge-profile","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/users/:userId/practice/:scoreKey","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/users/:userId/practice/:scoreKey/coach","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/users/:userId/preferences","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/users/:userId/preset","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/users/:userId/program-assignments","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/users/:userId/progress","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/users/:userId/studio","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","GET /api/v1/piano/users/:userId/studio/:id","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/activity/desk","","piano.roster-progress.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/activity/desk/:userId","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/activity/recent","","piano.roster-progress.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/bank","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/bank/*splat","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/bank/catalog","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/bank/search","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/compositions/shared","","piano.shared.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/courses/:courseId/playable","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/courses/progress","","piano.roster-progress.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/display-config","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/lessons/:collection","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/lessons/:collection/:id","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/loop-manifest","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/producer/crate","","piano.pool.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/producer/crate/:id","","piano.pool.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/producer/loops","","piano.pool.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/producer/loops/:id","","piano.pool.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/producer/songs","","piano.pool.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/producer/songs/:id","","piano.pool.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/programs","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/programs/:programId","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/sheet-music/learn","","piano.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/speaker/repair","","piano.repair.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/users","","piano.shared.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/users/:userId/attempts","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/users/:userId/board-game-day","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/users/:userId/compositions","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/users/:userId/compositions/:id","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/users/:userId/game-budget","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/users/:userId/learning","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/users/:userId/lesson-sittings","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/users/:userId/piano-challenge-profile","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/users/:userId/practice/:scoreKey","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/users/:userId/practice/:scoreKey/coach","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/users/:userId/preferences","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/users/:userId/preset","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/users/:userId/program-assignments","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/users/:userId/progress","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/users/:userId/studio","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","HEAD /api/v1/piano/users/:userId/studio/:id","","piano.personal.read","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","PATCH /api/v1/piano/producer/crate/:id","","piano.pool.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","PATCH /api/v1/piano/producer/loops/:id","","piano.pool.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","PATCH /api/v1/piano/producer/songs/:id","","piano.pool.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","PATCH /api/v1/piano/users/:userId/studio/:id","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","POST /api/v1/piano/activity","","piano.station-activity.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","POST /api/v1/piano/effect-audit/:runId/clip/:label","","piano.control","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","POST /api/v1/piano/effect-audit/:runId/manifest","","piano.control","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","POST /api/v1/piano/mash-notify","","piano.control","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","POST /api/v1/piano/producer/crate","","piano.author.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","POST /api/v1/piano/producer/loops","","piano.author.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","POST /api/v1/piano/producer/songs","","piano.author.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","POST /api/v1/piano/speaker/repair","","piano.repair.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","POST /api/v1/piano/users/:userId/attempts","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","POST /api/v1/piano/users/:userId/challenges/prepare","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","POST /api/v1/piano/users/:userId/compositions","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","POST /api/v1/piano/users/:userId/game-budget/credits","","piano.assessment.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","POST /api/v1/piano/users/:userId/game-budget/session","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","POST /api/v1/piano/users/:userId/game-budget/session/:sessionId/close","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","POST /api/v1/piano/users/:userId/game-budget/session/:sessionId/settle","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","POST /api/v1/piano/users/:userId/lesson-legit","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","POST /api/v1/piano/users/:userId/practice/:scoreKey/coach","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","POST /api/v1/piano/users/:userId/school-piano-challenges/:descriptorId/completion","","piano.assessment.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","POST /api/v1/piano/users/:userId/studio","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","PUT /api/v1/piano/users/:userId/compositions/:id","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","PUT /api/v1/piano/users/:userId/enrollments/:programId","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","PUT /api/v1/piano/users/:userId/history/:date/:takeId","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","PUT /api/v1/piano/users/:userId/pending-checkpoints/:contentId","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","PUT /api/v1/piano/users/:userId/piano-challenge-profile","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","PUT /api/v1/piano/users/:userId/practice/:scoreKey","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","PUT /api/v1/piano/users/:userId/preferences","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","PUT /api/v1/piano/users/:userId/preset","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","PUT /api/v1/piano/users/:userId/program-assignments","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
-    {"key":["missing-declaration","piano","http.piano","http","PUT /api/v1/piano/users/:userId/progress/:collection/:drillId","","piano.personal.write","__app_modules/learning/piano/server/api/piano.mjs",null],"count":1},
     {"key":["missing-declaration","platform","fixed-refusal","http","* /api/v1/nutribot/image","",null,"__app_modules/wellness/nutribot/server/api/routers/nutribot.mjs",null],"count":1},
     {"key":["missing-declaration","platform","fixed-refusal","http","* /api/v1/nutribot/text","",null,"__app_modules/wellness/nutribot/server/api/routers/nutribot.mjs",null],"count":1},
     {"key":["missing-declaration","platform","fixed-refusal","http","* /api/v1/nutribot/upc","",null,"__app_modules/wellness/nutribot/server/api/routers/nutribot.mjs",null],"count":1},
@@ -1159,18 +1000,6 @@
     {"key":["missing-declaration","share","http.share","http","POST /api/v1/share/to/journal/text","","share.write","__app_modules/household/share/server/api/share.mjs",null],"count":1},
     {"key":["missing-declaration","share","http.share","http","POST /api/v1/share/to/livingroom-tv/text","","share.write","__app_modules/household/share/server/api/share.mjs",null],"count":1},
     {"key":["missing-declaration","share","http.share","http","POST /api/v1/share/to/phone/text","","share.write","__app_modules/household/share/server/api/share.mjs",null],"count":1},
-    {"key":["missing-declaration","sheet-music","http.sheet-music","http","GET /api/v1/admin/sheet-music","","admin.sheet-music.read","__app_modules/learning/piano/server/api/admin/sheetMusic.mjs",null],"count":1},
-    {"key":["missing-declaration","sheet-music","http.sheet-music","http","GET /api/v1/admin/sheet-music/learn","","admin.sheet-music.read","__app_modules/learning/piano/server/api/admin/sheetMusic.mjs",null],"count":1},
-    {"key":["missing-declaration","sheet-music","http.sheet-music","http","GET /api/v1/admin/sheet-music/learn/draft-impact","","admin.sheet-music.read","__app_modules/learning/piano/server/api/admin/sheetMusic.mjs",null],"count":1},
-    {"key":["missing-declaration","sheet-music","http.sheet-music","http","HEAD /api/v1/admin/sheet-music","","admin.sheet-music.read","__app_modules/learning/piano/server/api/admin/sheetMusic.mjs",null],"count":1},
-    {"key":["missing-declaration","sheet-music","http.sheet-music","http","HEAD /api/v1/admin/sheet-music/learn","","admin.sheet-music.read","__app_modules/learning/piano/server/api/admin/sheetMusic.mjs",null],"count":1},
-    {"key":["missing-declaration","sheet-music","http.sheet-music","http","HEAD /api/v1/admin/sheet-music/learn/draft-impact","","admin.sheet-music.read","__app_modules/learning/piano/server/api/admin/sheetMusic.mjs",null],"count":1},
-    {"key":["missing-declaration","sheet-music","http.sheet-music","http","POST /api/v1/admin/sheet-music/impact","","admin.sheet-music.write","__app_modules/learning/piano/server/api/admin/sheetMusic.mjs",null],"count":1},
-    {"key":["missing-declaration","sheet-music","http.sheet-music","http","POST /api/v1/admin/sheet-music/poster","","admin.sheet-music.write","__app_modules/learning/piano/server/api/admin/sheetMusic.mjs",null],"count":1},
-    {"key":["missing-declaration","sheet-music","http.sheet-music","http","POST /api/v1/admin/sheet-music/propose","","admin.sheet-music.write","__app_modules/learning/piano/server/api/admin/sheetMusic.mjs",null],"count":1},
-    {"key":["missing-declaration","sheet-music","http.sheet-music","http","POST /api/v1/admin/sheet-music/upload","","admin.sheet-music.write","__app_modules/learning/piano/server/api/admin/sheetMusic.mjs",null],"count":1},
-    {"key":["missing-declaration","sheet-music","http.sheet-music","http","PUT /api/v1/admin/sheet-music/learn","","admin.sheet-music.write","__app_modules/learning/piano/server/api/admin/sheetMusic.mjs",null],"count":1},
-    {"key":["missing-declaration","sheet-music","http.sheet-music","http","PUT /api/v1/admin/sheet-music/learn/fingerings","","admin.sheet-music.write","__app_modules/learning/piano/server/api/admin/sheetMusic.mjs",null],"count":1},
     {"key":["missing-declaration","sheets","http.sheets","http","GET /api/v1/sheets/:id.pdf","","sheets.read","__capabilities/printable-sheets/server/api/sheets.mjs",null],"count":1},
     {"key":["missing-declaration","sheets","http.sheets","http","HEAD /api/v1/sheets/:id.pdf","","sheets.read","__capabilities/printable-sheets/server/api/sheets.mjs",null],"count":1},
     {"key":["missing-declaration","shutdown","http.shutdown","http","GET /api/v1/shutdown/status","","installation.shutdown.read","__backend/src/4_api/v1/routers/shutdown.mjs",null],"count":1},
@@ -13988,6 +13817,1508 @@
         "execute"
       ],
       "serviceId": "track",
+      "authority": null
+    },
+    {
+      "id": "admin.sheet-music.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.sheet-music",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/sheet-music",
+          "variant": "",
+          "operationId": "piano.admin.sheet.music.get"
+        },
+        {
+          "surfaceId": "http.sheet-music",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/sheet-music",
+          "variant": "",
+          "operationId": "piano.admin.sheet.music.head"
+        },
+        {
+          "surfaceId": "http.sheet-music",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/sheet-music/learn",
+          "variant": "",
+          "operationId": "piano.admin.sheet.music.learn.get"
+        },
+        {
+          "surfaceId": "http.sheet-music",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/sheet-music/learn",
+          "variant": "",
+          "operationId": "piano.admin.sheet.music.learn.head"
+        },
+        {
+          "surfaceId": "http.sheet-music",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/sheet-music/learn/draft-impact",
+          "variant": "",
+          "operationId": "piano.admin.sheet.music.learn.draft.impact.get"
+        },
+        {
+          "surfaceId": "http.sheet-music",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/sheet-music/learn/draft-impact",
+          "variant": "",
+          "operationId": "piano.admin.sheet.music.learn.draft.impact.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "sheet-music",
+      "authority": "admin"
+    },
+    {
+      "id": "admin.sheet-music.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.sheet-music",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/sheet-music/impact",
+          "variant": "",
+          "operationId": "piano.admin.sheet.music.impact.post"
+        },
+        {
+          "surfaceId": "http.sheet-music",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/sheet-music/poster",
+          "variant": "",
+          "operationId": "piano.admin.sheet.music.poster.post"
+        },
+        {
+          "surfaceId": "http.sheet-music",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/sheet-music/propose",
+          "variant": "",
+          "operationId": "piano.admin.sheet.music.propose.post"
+        },
+        {
+          "surfaceId": "http.sheet-music",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/sheet-music/upload",
+          "variant": "",
+          "operationId": "piano.admin.sheet.music.upload.post"
+        },
+        {
+          "surfaceId": "http.sheet-music",
+          "channel": "http",
+          "operation": "PUT /api/v1/admin/sheet-music/learn",
+          "variant": "",
+          "operationId": "piano.admin.sheet.music.learn.put"
+        },
+        {
+          "surfaceId": "http.sheet-music",
+          "channel": "http",
+          "operation": "PUT /api/v1/admin/sheet-music/learn/fingerings",
+          "variant": "",
+          "operationId": "piano.admin.sheet.music.learn.fingerings.put"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "sheet-music",
+      "authority": "admin"
+    },
+    {
+      "id": "piano-games.participant.read",
+      "resourceType": "person",
+      "scope": "person",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "owner": "__app_modules/learning/piano",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "GET /api/v1/piano-games/:gameId/users/:userId/resumable",
+          "variant": "",
+          "operationId": "piano.piano.games.gameId.users.userId.resumable.get"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "GET /api/v1/piano-games/chess/users/:userId/resumable",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.users.userId.resumable.get"
+        },
+        {
+          "owner": "__app_modules/learning/piano",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano-games/:gameId/users/:userId/resumable",
+          "variant": "",
+          "operationId": "piano.piano.games.gameId.users.userId.resumable.head"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano-games/chess/users/:userId/resumable",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.users.userId.resumable.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "piano-games",
+      "authority": null,
+      "owner": "__app_modules/learning/piano",
+      "sharedWith": [
+        "__app_modules/games/chess"
+      ]
+    },
+    {
+      "id": "piano-games.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "owner": "__app_modules/learning/piano",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "GET /api/v1/piano-games/:gameId/config",
+          "variant": "",
+          "operationId": "piano.piano.games.gameId.config.get"
+        },
+        {
+          "owner": "__app_modules/learning/piano",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "GET /api/v1/piano-games/:gameId/ladder",
+          "variant": "",
+          "operationId": "piano.piano.games.gameId.ladder.get"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "GET /api/v1/piano-games/chess/config",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.config.get"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "GET /api/v1/piano-games/chess/ladder",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.ladder.get"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "GET /api/v1/piano-games/chess/live",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.live.get"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "GET /api/v1/piano-games/chess/live/:id",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.live.id.get"
+        },
+        {
+          "owner": "__app_modules/learning/piano",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "GET /api/v1/piano-games/day/current",
+          "variant": "",
+          "operationId": "piano.piano.games.day.current.get"
+        },
+        {
+          "owner": "__app_modules/learning/piano",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano-games/:gameId/config",
+          "variant": "",
+          "operationId": "piano.piano.games.gameId.config.head"
+        },
+        {
+          "owner": "__app_modules/learning/piano",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano-games/:gameId/ladder",
+          "variant": "",
+          "operationId": "piano.piano.games.gameId.ladder.head"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano-games/chess/config",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.config.head"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano-games/chess/ladder",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.ladder.head"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano-games/chess/live",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.live.head"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano-games/chess/live/:id",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.live.id.head"
+        },
+        {
+          "owner": "__app_modules/learning/piano",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano-games/day/current",
+          "variant": "",
+          "operationId": "piano.piano.games.day.current.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "piano-games",
+      "authority": null,
+      "owner": "__app_modules/learning/piano",
+      "sharedWith": [
+        "__app_modules/games/chess"
+      ]
+    },
+    {
+      "id": "piano-games.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "owner": "__app_modules/learning/piano",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "POST /api/v1/piano-games/:gameId/dialogue",
+          "variant": "",
+          "operationId": "piano.piano.games.gameId.dialogue.post"
+        },
+        {
+          "owner": "__app_modules/learning/piano",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "POST /api/v1/piano-games/:gameId/games",
+          "variant": "",
+          "operationId": "piano.piano.games.gameId.games.post"
+        },
+        {
+          "owner": "__app_modules/learning/piano",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "POST /api/v1/piano-games/:gameId/history",
+          "variant": "",
+          "operationId": "piano.piano.games.gameId.history.post"
+        },
+        {
+          "owner": "__app_modules/learning/piano",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "POST /api/v1/piano-games/:gameId/move",
+          "variant": "",
+          "operationId": "piano.piano.games.gameId.move.post"
+        },
+        {
+          "owner": "__app_modules/learning/piano",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "POST /api/v1/piano-games/:gameId/progress",
+          "variant": "",
+          "operationId": "piano.piano.games.gameId.progress.post"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "POST /api/v1/piano-games/chess/analyze",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.analyze.post"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "POST /api/v1/piano-games/chess/games",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.games.post"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "POST /api/v1/piano-games/chess/history",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.history.post"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "POST /api/v1/piano-games/chess/live",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.live.post"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "POST /api/v1/piano-games/chess/live/:id/end",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.live.id.end.post"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "POST /api/v1/piano-games/chess/live/:id/join",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.live.id.join.post"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "POST /api/v1/piano-games/chess/live/:id/leave",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.live.id.leave.post"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "POST /api/v1/piano-games/chess/live/:id/move",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.live.id.move.post"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "POST /api/v1/piano-games/chess/live/:id/presence",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.live.id.presence.post"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "POST /api/v1/piano-games/chess/live/:id/resign",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.live.id.resign.post"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "POST /api/v1/piano-games/chess/move",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.move.post"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "POST /api/v1/piano-games/chess/progress",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.progress.post"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "POST /api/v1/piano-games/chess/quip",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.quip.post"
+        },
+        {
+          "owner": "__app_modules/learning/piano",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "PUT /api/v1/piano-games/:gameId/config",
+          "variant": "",
+          "operationId": "piano.piano.games.gameId.config.put"
+        },
+        {
+          "owner": "__app_modules/games/chess",
+          "surfaceId": "http.piano-games",
+          "channel": "http",
+          "operation": "PUT /api/v1/piano-games/chess/config",
+          "variant": "",
+          "operationId": "chess.piano.games.chess.config.put"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "piano-games",
+      "authority": null,
+      "owner": "__app_modules/learning/piano",
+      "sharedWith": [
+        "__app_modules/games/chess"
+      ]
+    },
+    {
+      "id": "piano.assessment.write",
+      "resourceType": "person",
+      "scope": "person",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/users/:userId/game-budget/credits",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.game.budget.credits.post"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/users/:userId/school-piano-challenges/:descriptorId/completion",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.school.piano.challenges.descriptorId.completion.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "piano",
+      "authority": null
+    },
+    {
+      "id": "piano.author.write",
+      "resourceType": "person",
+      "scope": "person",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/producer/crate",
+          "variant": "",
+          "operationId": "piano.piano.producer.crate.post"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/producer/loops",
+          "variant": "",
+          "operationId": "piano.piano.producer.loops.post"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/producer/songs",
+          "variant": "",
+          "operationId": "piano.piano.producer.songs.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write"
+      ],
+      "serviceId": "piano",
+      "authority": null
+    },
+    {
+      "id": "piano.control",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/effect-audit/:runId/clip/:label",
+          "variant": "",
+          "operationId": "piano.piano.effect.audit.runId.clip.label.post"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/effect-audit/:runId/manifest",
+          "variant": "",
+          "operationId": "piano.piano.effect.audit.runId.manifest.post"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/mash-notify",
+          "variant": "",
+          "operationId": "piano.piano.mash.notify.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "piano",
+      "authority": null
+    },
+    {
+      "id": "piano.personal.read",
+      "resourceType": "person",
+      "scope": "person",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/activity/desk/:userId",
+          "variant": "",
+          "operationId": "piano.piano.activity.desk.userId.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/activity/desk/:userId",
+          "variant": "",
+          "operationId": "piano.piano.activity.desk.userId.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/users/:userId/attempts",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.attempts.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/users/:userId/attempts",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.attempts.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/users/:userId/board-game-day",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.board.game.day.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/users/:userId/board-game-day",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.board.game.day.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/users/:userId/compositions",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.compositions.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/users/:userId/compositions",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.compositions.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/users/:userId/compositions/:id",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.compositions.id.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/users/:userId/compositions/:id",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.compositions.id.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/users/:userId/game-budget",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.game.budget.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/users/:userId/game-budget",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.game.budget.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/users/:userId/learning",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.learning.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/users/:userId/learning",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.learning.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/users/:userId/lesson-sittings",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.lesson.sittings.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/users/:userId/lesson-sittings",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.lesson.sittings.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/users/:userId/piano-challenge-profile",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.piano.challenge.profile.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/users/:userId/piano-challenge-profile",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.piano.challenge.profile.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/users/:userId/practice/:scoreKey",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.practice.scoreKey.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/users/:userId/practice/:scoreKey",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.practice.scoreKey.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/users/:userId/practice/:scoreKey/coach",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.practice.scoreKey.coach.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/users/:userId/practice/:scoreKey/coach",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.practice.scoreKey.coach.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/users/:userId/preferences",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.preferences.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/users/:userId/preferences",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.preferences.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/users/:userId/preset",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.preset.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/users/:userId/preset",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.preset.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/users/:userId/program-assignments",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.program.assignments.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/users/:userId/program-assignments",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.program.assignments.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/users/:userId/progress",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.progress.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/users/:userId/progress",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.progress.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/users/:userId/studio",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.studio.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/users/:userId/studio",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.studio.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/users/:userId/studio/:id",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.studio.id.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/users/:userId/studio/:id",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.studio.id.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write"
+      ],
+      "serviceId": "piano",
+      "authority": null
+    },
+    {
+      "id": "piano.personal.write",
+      "resourceType": "person",
+      "scope": "person",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "DELETE /api/v1/piano/users/:userId/compositions/:id",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.compositions.id.delete"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "DELETE /api/v1/piano/users/:userId/enrollments/:programId",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.enrollments.programId.delete"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "DELETE /api/v1/piano/users/:userId/studio/:id",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.studio.id.delete"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "PATCH /api/v1/piano/users/:userId/studio/:id",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.studio.id.patch"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/users/:userId/attempts",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.attempts.post"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/users/:userId/challenges/prepare",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.challenges.prepare.post"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/users/:userId/compositions",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.compositions.post"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/users/:userId/game-budget/session",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.game.budget.session.post"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/users/:userId/game-budget/session/:sessionId/close",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.game.budget.session.sessionId.close.post"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/users/:userId/game-budget/session/:sessionId/settle",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.game.budget.session.sessionId.settle.post"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/users/:userId/lesson-legit",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.lesson.legit.post"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/users/:userId/practice/:scoreKey/coach",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.practice.scoreKey.coach.post"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/users/:userId/studio",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.studio.post"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "PUT /api/v1/piano/users/:userId/compositions/:id",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.compositions.id.put"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "PUT /api/v1/piano/users/:userId/enrollments/:programId",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.enrollments.programId.put"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "PUT /api/v1/piano/users/:userId/history/:date/:takeId",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.history.date.takeId.put"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "PUT /api/v1/piano/users/:userId/pending-checkpoints/:contentId",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.pending.checkpoints.contentId.put"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "PUT /api/v1/piano/users/:userId/piano-challenge-profile",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.piano.challenge.profile.put"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "PUT /api/v1/piano/users/:userId/practice/:scoreKey",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.practice.scoreKey.put"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "PUT /api/v1/piano/users/:userId/preferences",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.preferences.put"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "PUT /api/v1/piano/users/:userId/preset",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.preset.put"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "PUT /api/v1/piano/users/:userId/program-assignments",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.program.assignments.put"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "PUT /api/v1/piano/users/:userId/progress/:collection/:drillId",
+          "variant": "",
+          "operationId": "piano.piano.users.userId.progress.collection.drillId.put"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "piano",
+      "authority": null
+    },
+    {
+      "id": "piano.pool.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/producer/crate",
+          "variant": "",
+          "operationId": "piano.piano.producer.crate.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/producer/crate",
+          "variant": "",
+          "operationId": "piano.piano.producer.crate.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/producer/crate/:id",
+          "variant": "",
+          "operationId": "piano.piano.producer.crate.id.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/producer/crate/:id",
+          "variant": "",
+          "operationId": "piano.piano.producer.crate.id.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/producer/loops",
+          "variant": "",
+          "operationId": "piano.piano.producer.loops.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/producer/loops",
+          "variant": "",
+          "operationId": "piano.piano.producer.loops.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/producer/loops/:id",
+          "variant": "",
+          "operationId": "piano.piano.producer.loops.id.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/producer/loops/:id",
+          "variant": "",
+          "operationId": "piano.piano.producer.loops.id.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/producer/songs",
+          "variant": "",
+          "operationId": "piano.piano.producer.songs.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/producer/songs",
+          "variant": "",
+          "operationId": "piano.piano.producer.songs.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/producer/songs/:id",
+          "variant": "",
+          "operationId": "piano.piano.producer.songs.id.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/producer/songs/:id",
+          "variant": "",
+          "operationId": "piano.piano.producer.songs.id.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "piano",
+      "authority": null
+    },
+    {
+      "id": "piano.pool.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "DELETE /api/v1/piano/producer/crate/:id",
+          "variant": "",
+          "operationId": "piano.piano.producer.crate.id.delete"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "DELETE /api/v1/piano/producer/loops/:id",
+          "variant": "",
+          "operationId": "piano.piano.producer.loops.id.delete"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "DELETE /api/v1/piano/producer/songs/:id",
+          "variant": "",
+          "operationId": "piano.piano.producer.songs.id.delete"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "PATCH /api/v1/piano/producer/crate/:id",
+          "variant": "",
+          "operationId": "piano.piano.producer.crate.id.patch"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "PATCH /api/v1/piano/producer/loops/:id",
+          "variant": "",
+          "operationId": "piano.piano.producer.loops.id.patch"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "PATCH /api/v1/piano/producer/songs/:id",
+          "variant": "",
+          "operationId": "piano.piano.producer.songs.id.patch"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write"
+      ],
+      "serviceId": "piano",
+      "authority": "admin"
+    },
+    {
+      "id": "piano.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/bank",
+          "variant": "",
+          "operationId": "piano.piano.bank.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/bank",
+          "variant": "",
+          "operationId": "piano.piano.bank.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/bank/*splat",
+          "variant": "",
+          "operationId": "piano.piano.bank.splat.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/bank/*splat",
+          "variant": "",
+          "operationId": "piano.piano.bank.splat.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/bank/catalog",
+          "variant": "",
+          "operationId": "piano.piano.bank.catalog.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/bank/catalog",
+          "variant": "",
+          "operationId": "piano.piano.bank.catalog.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/bank/search",
+          "variant": "",
+          "operationId": "piano.piano.bank.search.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/bank/search",
+          "variant": "",
+          "operationId": "piano.piano.bank.search.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/courses/:courseId/playable",
+          "variant": "",
+          "operationId": "piano.piano.courses.courseId.playable.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/courses/:courseId/playable",
+          "variant": "",
+          "operationId": "piano.piano.courses.courseId.playable.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/display-config",
+          "variant": "",
+          "operationId": "piano.piano.display.config.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/display-config",
+          "variant": "",
+          "operationId": "piano.piano.display.config.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/lessons/:collection",
+          "variant": "",
+          "operationId": "piano.piano.lessons.collection.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/lessons/:collection",
+          "variant": "",
+          "operationId": "piano.piano.lessons.collection.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/lessons/:collection/:id",
+          "variant": "",
+          "operationId": "piano.piano.lessons.collection.id.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/lessons/:collection/:id",
+          "variant": "",
+          "operationId": "piano.piano.lessons.collection.id.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/loop-manifest",
+          "variant": "",
+          "operationId": "piano.piano.loop.manifest.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/loop-manifest",
+          "variant": "",
+          "operationId": "piano.piano.loop.manifest.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/programs",
+          "variant": "",
+          "operationId": "piano.piano.programs.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/programs",
+          "variant": "",
+          "operationId": "piano.piano.programs.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/programs/:programId",
+          "variant": "",
+          "operationId": "piano.piano.programs.programId.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/programs/:programId",
+          "variant": "",
+          "operationId": "piano.piano.programs.programId.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/sheet-music/learn",
+          "variant": "",
+          "operationId": "piano.piano.sheet.music.learn.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/sheet-music/learn",
+          "variant": "",
+          "operationId": "piano.piano.sheet.music.learn.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "piano",
+      "authority": null
+    },
+    {
+      "id": "piano.repair.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/speaker/repair",
+          "variant": "",
+          "operationId": "piano.piano.speaker.repair.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/speaker/repair",
+          "variant": "",
+          "operationId": "piano.piano.speaker.repair.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/speaker/repair",
+          "variant": "",
+          "operationId": "piano.piano.speaker.repair.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "piano",
+      "authority": "admin"
+    },
+    {
+      "id": "piano.roster-progress.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/activity/desk",
+          "variant": "",
+          "operationId": "piano.piano.activity.desk.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/activity/desk",
+          "variant": "",
+          "operationId": "piano.piano.activity.desk.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/activity/recent",
+          "variant": "",
+          "operationId": "piano.piano.activity.recent.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/activity/recent",
+          "variant": "",
+          "operationId": "piano.piano.activity.recent.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/courses/progress",
+          "variant": "",
+          "operationId": "piano.piano.courses.progress.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/courses/progress",
+          "variant": "",
+          "operationId": "piano.piano.courses.progress.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "piano",
+      "authority": "admin"
+    },
+    {
+      "id": "piano.shared.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/compositions/shared",
+          "variant": "",
+          "operationId": "piano.piano.compositions.shared.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/compositions/shared",
+          "variant": "",
+          "operationId": "piano.piano.compositions.shared.head"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "GET /api/v1/piano/users",
+          "variant": "",
+          "operationId": "piano.piano.users.get"
+        },
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "HEAD /api/v1/piano/users",
+          "variant": "",
+          "operationId": "piano.piano.users.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "piano",
+      "authority": null
+    },
+    {
+      "id": "piano.station-activity.write",
+      "resourceType": "app",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.piano",
+          "channel": "http",
+          "operation": "POST /api/v1/piano/activity",
+          "variant": "",
+          "operationId": "piano.piano.activity.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "piano",
       "authority": null
     }
   ]
