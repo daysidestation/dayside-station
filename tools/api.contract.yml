@@ -354,6 +354,72 @@ permissions:
   callerKinds: [service]
   surfaces: [service]
   proof: [service]
+- id: cli.packs.disable
+  serviceId: starter-library
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.packs.install
+  serviceId: starter-library
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.packs.list
+  serviceId: starter-library
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.packs.preview
+  serviceId: starter-library
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.packs.rollback
+  serviceId: starter-library
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.packs.status
+  serviceId: starter-library
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
 - id: cli.system.config
   serviceId: system
   resourceType: operator-command
@@ -947,6 +1013,84 @@ operations:
     effectTarget: cli.memory.write
     workloadAuthority: delegated-cli
     source: tools/cli/commands/memory.mjs
+- operationId: cli.packs.disable
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli packs disable'
+  variant: ''
+  access: protected
+  action: cli.packs.disable
+  registeredDispatch:
+    owner: packs
+    kind: command
+    effectTarget: cli.packs.disable
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/packs.mjs
+- operationId: cli.packs.install
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli packs install'
+  variant: ''
+  access: protected
+  action: cli.packs.install
+  registeredDispatch:
+    owner: packs
+    kind: command
+    effectTarget: cli.packs.install
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/packs.mjs
+- operationId: cli.packs.list
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli packs list'
+  variant: ''
+  access: protected
+  action: cli.packs.list
+  registeredDispatch:
+    owner: packs
+    kind: data
+    projectionId: cli.packs.list.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/packs.mjs
+- operationId: cli.packs.preview
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli packs preview'
+  variant: ''
+  access: protected
+  action: cli.packs.preview
+  registeredDispatch:
+    owner: packs
+    kind: data
+    projectionId: cli.packs.preview.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/packs.mjs
+- operationId: cli.packs.rollback
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli packs rollback'
+  variant: ''
+  access: protected
+  action: cli.packs.rollback
+  registeredDispatch:
+    owner: packs
+    kind: command
+    effectTarget: cli.packs.rollback
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/packs.mjs
+- operationId: cli.packs.status
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli packs status'
+  variant: ''
+  access: protected
+  action: cli.packs.status
+  registeredDispatch:
+    owner: packs
+    kind: data
+    projectionId: cli.packs.status.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/packs.mjs
 - operationId: cli.system.config
   surfaceId: local-operator-cli
   channel: cli

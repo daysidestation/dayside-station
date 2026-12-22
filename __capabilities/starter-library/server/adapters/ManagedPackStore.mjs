@@ -2,16 +2,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
-  closeFileDescriptor, createReadStream, deleteFileStrict, dirExists, getAvailableBytes, getFileDescriptorStats, getLinkStats, getLinkStatsIfPresent,
+  closeFileDescriptor, createReadStream, deleteFileStrict, getAvailableBytes, getFileDescriptorStats, getLinkStats, getLinkStatsIfPresent,
   makeDirStrict, openFileReadOnlyNoFollow,
   openFileExclusive, readBinaryFromPath, readDirectory, removeEmptyDirectory, renameFile, resolveRealPathStrict,
   syncDirectory, syncFileDescriptor, writeBinaryAtomic, writeBinaryExclusive, writeToFileDescriptor,
 } from '#system/utils/FileIO.mjs';
 import { acquireExclusiveFileLock } from '#system/utils/exclusiveFileLock.mjs';
 import { isAssetPath, isId, isSha256, packKey } from '../domain/StarterCatalog.mjs';
-
-/** A station that ever installed a pack keeps this folder. */
-export const hasStarterLibraryStore = dataRoot => dirExists(join(dataRoot, 'system', 'starter-library'));
 
 const generationId = /^[a-f0-9]{32}$/;
 const pointerTemporary = /^installed\.json\.(?:pending\.)?tmp-(?:[a-f0-9]{32}|[0-9]+-[0-9]+-[a-f0-9]{1,16})$/;

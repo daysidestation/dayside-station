@@ -1,6 +1,7 @@
 import {
   createPackReview, createStarterLibraryInvalidation, createStarterLibraryReviewRouter, createStarterLibraryRuntime,
-  createStarterLibraryServing, createStarterPackAdminRouter, hasStarterLibraryStore, readStarterLibraryRelease, snapshotStarterRelease,
+  createStarterLibraryServing, createStarterPackAdminRouter, hasInstalledStarterLibrary,
+  readStarterLibraryRelease, snapshotStarterRelease,
 } from '../../../__capabilities/starter-library/server/public.mjs';
 
 /**
@@ -15,7 +16,7 @@ export function createStarterLibraryStation({
   territory, reviewUrl, reviewFetch, readReviewUpdate, artifactOrigin, artifactFetch, freeBytes, readerVersions,
   authorize, logger = console,
 }) {
-  const installed = hasStarterLibraryStore(dataRoot);
+  const installed = hasInstalledStarterLibrary(dataRoot);
   if (!suppliedRelease && !releaseDirectory && !policyRoot && !installed) return null;
 
   const invalidation = createStarterLibraryInvalidation();

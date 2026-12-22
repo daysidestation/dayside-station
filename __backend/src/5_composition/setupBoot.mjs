@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import path from 'node:path';
-import { isEmptyInstall } from '#system/boot/emptyInstall.mjs';
+import { isEmptyInstall, readHouseholdTimezone } from '#system/boot/emptyInstall.mjs';
 import { NewHouseholdFiles } from '#adapters/auth/NewHouseholdFiles.mjs';
 import { NodeAuthenticationPrimitives } from '#adapters/auth/NodeAuthenticationPrimitives.mjs';
 import { YamlSetupClaimStore } from '#adapters/auth/YamlSetupClaimStore.mjs';
@@ -11,10 +11,8 @@ import { createSetupApp } from '#api/setup/setupApp.mjs';
 
 export { isEmptyInstall };
 
-const dataServiceFor = dataDir => new DataService({ configService: { getDataDir: () => dataDir } });
-
 export function createHouseholdSetup(dataDir) {
-  const dataService = dataServiceFor(dataDir);
+  const dataService = new DataService({ configService: { getDataDir: () => dataDir } });
   const authentication = new NodeAuthenticationPrimitives();
   return new HouseholdSetup({
     files: new NewHouseholdFiles({ dataDir }), authentication,
@@ -48,6 +46,6 @@ export async function serveSetup({ dataDir, repoRoot, port, host = '0.0.0.0', wa
     setTimeout(() => server.closeAllConnections(), 1500).unref();
   });
   // The container sets TZ from system.yml at start, before this file existed.
-  const { timezone } = dataServiceFor(dataDir).system.read('config/system') ?? {};
+  const timezone = readHouseholdTimezone(dataDir);
   if (timezone && !process.env.TZ) process.env.TZ = timezone;
 }

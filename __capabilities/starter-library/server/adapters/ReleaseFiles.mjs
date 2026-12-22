@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { readBinaryFromPath } from '#system/utils/FileIO.mjs';
+import { dirExists, readBinaryFromPath } from '#system/utils/FileIO.mjs';
 
 export function readStarterLibraryRelease(directory) {
   return {
@@ -7,4 +7,9 @@ export function readStarterLibraryRelease(directory) {
     signature: readBinaryFromPath(join(directory, 'catalog.sig')),
     review: JSON.parse(readBinaryFromPath(join(directory, 'review.json'))),
   };
+}
+
+/** Whether this station has ever installed a pack. */
+export function hasInstalledStarterLibrary(dataRoot) {
+  return dirExists(join(dataRoot, 'system', 'starter-library'));
 }

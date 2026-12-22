@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { readDirectory } from '#system/utils/FileIO.mjs';
+import { loadYaml, readDirectory } from '#system/utils/FileIO.mjs';
 
 /** Where setup builds a household before moving it into place. */
 export const SETUP_WORK_DIR = '.setup';
@@ -27,4 +27,9 @@ export function isEmptyInstall(dataDir) {
   } catch {
     return false;
   }
+}
+
+/** The time zone the new household chose, or null. */
+export function readHouseholdTimezone(dataDir) {
+  return loadYaml(path.join(dataDir, 'system', 'config', 'system'))?.timezone ?? null;
 }

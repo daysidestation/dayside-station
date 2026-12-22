@@ -42,7 +42,13 @@ dscli concierge transcripts --days 3
 dscli concierge transcripts --satellite office
 dscli concierge transcript <id>
 
+# Starter Library packs (ids go before the flags)
+dscli packs list
+dscli packs preview music films          # credits, size and the reviewId
+
 # Write commands (require --allow-write per invocation)
+dscli packs install music films --review REVIEW_ID --allow-write
+dscli packs disable music --allow-write
 dscli ha toggle "office main" on --allow-write
 dscli ha call-service light turn_on light.office_main --data '{"brightness":128}' --allow-write
 dscli memory write notes "remember to call dad" --allow-write

@@ -14,7 +14,7 @@ it('compiles all installed CLI operations and preserves the separate recovery au
   const { mounted } = registerWorkloadPolicies(catalog, installed, { scopedCli: true });
   const rows = inventory({ mounted, registrations: catalog.inventory() }).rows;
   const manifests = loadContractManifests(['tools']);
-  expect(rows).toHaveLength(48);
+  expect(rows).toHaveLength(54);
   const compile = (manifests, observations = rows) => compileContracts({ catalog, manifests, rows: observations });
   expect(compile(manifests).issues).toEqual([]);
   expect(catalog.permissions().every(permission => permission.defaultRoles.length === 0 && permission.scope === 'system')).toBe(true);

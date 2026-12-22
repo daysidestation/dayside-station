@@ -103,7 +103,7 @@ it('compiles the installed proxy declarations and preserves every mounted delive
     const observations = inventory({ mounted, registrations: catalog.inventory() });
     expect(observations.issues).toEqual([]);
     expect(observations.rows).toHaveLength(492);
-    expect(observations.rows.filter(row => row.action)).toHaveLength(48);
+    expect(observations.rows.filter(row => row.action)).toHaveLength(44);
     const [manifest] = loadContractManifests(['__backend']);
     const { declaration, errors } = expandContractManifest({ ...manifest, permissions: manifest.permissions.filter(p => ['media.play', 'proxy.read'].includes(p.id)), operations: [] });
     expect(errors).toEqual([]);
