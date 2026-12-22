@@ -136,12 +136,31 @@ describe('piano achievement provider', () => {
 
   it('an unreadable piece log makes only its own milestones unavailable, and no logs at all the coin contests too', async () => {
     const unreadable = await provider({ pieces: new Proxy({}, { get() { throw new Error('bad yaml'); } }) }).week(args);
-    expect(unreadable.unavailable).toEqual(['piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece']);
+    const four = ['piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece'];
+    expect(unreadable.unavailable).toEqual([]);
+    for (const kid of ['kidB', 'kidC']) {
+      expect(unreadable.learners[kid].unavailable).toEqual(four);
+      for (const activity of four) expect(unreadable.learners[kid].milestones).not.toHaveProperty(activity);
+    }
     expect(unreadable.learners.kidB.milestones['piano-rung']).toEqual([]);
     const missing = await createPianoAchievementProvider({
       gameHistory: history(() => []), attemptStore: { listCreatedBetween: () => [] }, rungLog: { list: () => [] },
     }).week(args);
     expect(missing.unavailable).toEqual(['piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'coins-bronze', 'coins-silver', 'coins-gold']);
+  });
+
+  it('one child\'s unreadable piece log says nothing about another child', async () => {
+    const warn = vi.fn();
+    const pieces = { kidC: [{ at: '2026-11-04T18:00:00Z', scoreId: 'files:sheets/minuet.mxl', level: 'silver' }, { at: '2026-11-05T18:00:00Z', scoreId: 'files:sheets/minuet.mxl', level: 'polish-diamond' }] };
+    Object.defineProperty(pieces, 'kidB', { get() { throw new Error('bad yaml'); } });
+    const out = await provider({ pieces, logger: { warn } }).week(args);
+    expect(out.unavailable).toEqual([]);
+    expect(out.learners.kidB.unavailable).toEqual(['piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece']);
+    expect(out.learners.kidC).not.toHaveProperty('unavailable');
+    expect(out.learners.kidC.milestones['piano-piece']).toHaveLength(1);
+    expect(out.learners.kidC.milestones['piano-polish-diamond']).toHaveLength(1);
+    expect(out.learners.kidC.milestones['piano-whole-piece']).toHaveLength(2);
+    expect(warn).toHaveBeenCalledWith('piano.achievements.source-unavailable', expect.objectContaining({ activity: 'piano-whole-piece', userId: 'kidB', error: 'bad yaml' }));
   });
 
   it('reports a piece Polish gem and diamond once each, dated by the first, apart from piano-piece', async () => {

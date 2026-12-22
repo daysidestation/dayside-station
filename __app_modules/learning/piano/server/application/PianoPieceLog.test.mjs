@@ -41,6 +41,20 @@ describe('piano piece log', () => {
     expect(warned[0]).toEqual(['piano.piece-log.append-failed', { userId: 'learner4', scoreId: 'files:a.mxl', level: 'silver', error: 'unreadable' }]);
   });
 
+  it('keeps the mark that the older levels are written, through every later append', () => {
+    const usersDir = mkdtempSync(join(tmpdir(), 'piece-log-'));
+    const log = () => new PianoPieceLog({ store: new YamlPianoPieceLogStore({ usersDir }), clock });
+    expect(log().isSeeded('learner4')).toBe(false);
+    log().seed('learner4', [{ scoreId: 'files:a.mxl', level: 'bronze' }]);
+    const mark = /^seeded: .*$/m.exec(readFileSync(join(usersDir, 'learner4/apps/piano/piece-log.yml'), 'utf8'))?.[0];
+    expect(mark).toContain('2026-11-18T20:00:00.000Z');
+    log().note({ userId: 'learner4', scoreId: 'files:b.mxl', level: 'silver' });
+    log().note({ userId: 'learner4', scoreId: 'files:b.mxl', level: 'gold' });
+    expect(log().isSeeded('learner4')).toBe(true);
+    expect(readFileSync(join(usersDir, 'learner4/apps/piano/piece-log.yml'), 'utf8')).toContain(mark);
+    expect(log().list('learner4')).toHaveLength(3);
+  });
+
   it('appends to a per-player YAML file and refuses to overwrite one it cannot read', () => {
     const usersDir = mkdtempSync(join(tmpdir(), 'piece-log-'));
     const log = new PianoPieceLog({ store: new YamlPianoPieceLogStore({ usersDir }), clock });
