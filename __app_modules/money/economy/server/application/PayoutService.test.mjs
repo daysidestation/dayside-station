@@ -148,7 +148,7 @@ describe('PayoutService.settle', () => {
   it('gems and silver land in their own currencies, the contest as a prize', async () => {
     const { payout, economy, ledger } = setup();
     await payout.settle({ learnerId: 'learner-a' });
-    expect((await economy.getBalance('learner-a')).balances).toEqual({ silver: 14, gold: 0, gems: 2 });
+    expect((await economy.getBalance('learner-a')).balances).toEqual({ silver: 14, gold: 0, gems: 2, pearls: 0 });
     const contest = ledger('learner-a').filter((t) => t.ruleId === 'contest');
     expect(contest.map((t) => [t.kind, t.currency, t.delta])).toEqual([['prize', 'silver', 5], ['prize', 'gems', 1]]);
     expect(contest.every((t) => t.evidenceRef === ref('learner-a', 'contest') && t.source === 'payout')).toBe(true);
@@ -263,7 +263,7 @@ describe('PayoutService.settle', () => {
     const [a, b] = await Promise.all(runs);
     expect(a.minted.length + b.minted.length).toBe(5);
     expect(ledger('learner-a')).toHaveLength(5);
-    expect((await economy.getBalance('learner-a')).balances).toEqual({ silver: 14, gold: 0, gems: 2 });
+    expect((await economy.getBalance('learner-a')).balances).toEqual({ silver: 14, gold: 0, gems: 2, pearls: 0 });
   });
 
   it('currentStudyDay is the preview\'s', () => {

@@ -2,13 +2,15 @@
  * Coin amounts: which currencies may hold fractions, and how a fraction is
  * kept exact.
  *
- * Silver and gems are whole coins. GOLD is fractional (2026-10-29: the week
- * close converts silver → gold at 10:1, so 56 silver is 5.6 gold, kept).
+ * Silver and pearls are whole. GOLD is fractional (2026-10-29: the week
+ * close converts silver → gold at 10:1, so 56 silver is 5.6 gold, kept), and
+ * so are GEMS (2026-12-22: a tied contest shares its one gem, 1/2 or 1/3 each).
  *
- * Precision scheme: a gold amount is a whole number of micro-gold
- * (1 gold = 1,000,000 µg) carried as a JS number rounded to 6 decimals.
- * `quantize` snaps any computed gold figure (silver × rate, a sum) to that
- * grid, and `foldBalances` sums gold in integer micro-gold, so 5.6 + 4.7 is
+ * Precision scheme (told for gold; gems are the same): a gold amount is a
+ * whole number of micro-gold (1 gold = 1,000,000 µg) carried as a JS number
+ * rounded to 6 decimals, so a third of a gem is 0.333333.
+ * `quantize` snaps any computed figure (silver × rate, a sum) to that
+ * grid, and `foldBalances` sums in integer micro-units, so 5.6 + 4.7 is
  * exactly 10.3 — never 10.299999999999999. Six places is far finer than any
  * rate a household would set (silver is whole, so silver × 0.1 has one
  * decimal place), and 2^53 µg is ~9 billion gold, so integer sums never lose
@@ -19,7 +21,7 @@
  * Pure: no I/O.
  */
 
-export const FRACTIONAL_CURRENCIES = Object.freeze(new Set(['gold']));
+export const FRACTIONAL_CURRENCIES = Object.freeze(new Set(['gold', 'gems']));
 
 /** Decimal places a fractional currency keeps (micro-units). */
 export const FRACTION_DIGITS = 6;
@@ -27,11 +29,11 @@ export const UNITS_PER_COIN = 10 ** FRACTION_DIGITS;
 
 export const isFractional = (currency) => FRACTIONAL_CURRENCIES.has(currency);
 
-/** `n` in integer micro-units (gold) — what sums are made of. */
+/** `n` in integer micro-units (gold, gems) — what sums are made of. */
 export const toUnits = (n) => Math.round(n * UNITS_PER_COIN);
 export const fromUnits = (units) => units / UNITS_PER_COIN;
 
-/** `n` on the currency's grid: gold to 6 places, others unchanged. */
+/** `n` on the currency's grid: gold and gems to 6 places, others unchanged. */
 export function quantize(currency, n) {
   if (!isFractional(currency) || !Number.isFinite(n)) return n;
   const q = fromUnits(toUnits(n));
@@ -40,8 +42,8 @@ export function quantize(currency, n) {
 
 /**
  * Whether `n` is a valid non-zero ledger delta in `currency`: a whole number
- * for silver and gems; for gold any finite figure that is still non-zero on
- * the 6-place grid (the entry stores it quantized).
+ * for silver and pearls; for gold and gems any finite figure that is still
+ * non-zero on the 6-place grid (the entry stores it quantized).
  */
 export function isCoinDelta(currency, n) {
   if (!Number.isFinite(n) || n === 0) return false;
@@ -62,7 +64,7 @@ export function convertedAmount(amount, rate, to = null) {
   return Math.floor(amount * rate + 1e-9);
 }
 
-/** Sum `values` in `currency` exactly (integer micro-units for gold). */
+/** Sum `values` in `currency` exactly (integer micro-units for gold and gems). */
 export function sumCoins(currency, values) {
   if (!isFractional(currency)) return values.reduce((s, v) => s + (v || 0), 0);
   return fromUnits(values.reduce((s, v) => s + toUnits(v || 0), 0));

@@ -13,7 +13,8 @@
  *   pass (delta 0) → a marker in state/legacy-markers (the journal holds no zero lines)
  * The legacy entry rides along in meta.legacy so it reads back unchanged.
  */
-import { walletId } from '../../domain/market/journal.mjs';
+import { walletId, JournalError } from '../../domain/market/journal.mjs';
+import { snap } from '../../domain/market/amounts.mjs';
 import { legacyToJournalSpec, journalToLegacyEntries } from '../../domain/market/legacyMapping.mjs';
 
 export { legacyToJournalSpec, journalToLegacyEntries };
@@ -37,7 +38,15 @@ export class JournalEconomyDatastore {
       return txn;
     }
     const cfg = this.#ledger.config().config;
-    const wallet = walletId(userId, txn.currency || 'silver');
+    const currency = txn.currency || 'silver';
+    // The journal snaps each line to the configured precision, while the entry
+    // reads back from meta.legacy: with gems still at precision 0, 2/3 of a gem
+    // would post as a whole one. Refuse. An unlisted currency is refused by post().
+    const precision = cfg.currencies[currency]?.precision;
+    if (precision != null && snap(txn.delta, precision) !== txn.delta) {
+      throw new JournalError('OFF_GRID', `${txn.delta} ${currency} does not fit the configured precision ${precision} (market.currencies.${currency}.precision)`, { currency, precision, delta: txn.delta });
+    }
+    const wallet = walletId(userId, currency);
     await this.#ledger.post(legacyToJournalSpec(userId, txn, { trancheBalances: this.#ledger.tranches(wallet), spendOrder: cfg.tranches.spend_order }), { bypassMode: true });
     return txn;
   }

@@ -33,7 +33,7 @@ const configService = {
 };
 
 const cmd = process.argv[2] || 'plan';
-const resolved = resolveMarketConfig(economyConfig.market || { mode: 'off', currencies: { silver: { precision: 0 }, gold: { precision: 6 }, gems: { precision: 0 } } });
+const resolved = resolveMarketConfig(economyConfig.market || { mode: 'off', currencies: { silver: { precision: 0 }, gold: { precision: 6 }, gems: { precision: 6 }, pearls: { precision: 0 } } });
 
 if (cmd === 'validate') {
   process.stdout.write(`${JSON.stringify({ valid: resolved.valid, mode: resolved.config.mode, errors: resolved.errors, defaultsUsed: resolved.defaultsUsed }, null, 2)}\n`);

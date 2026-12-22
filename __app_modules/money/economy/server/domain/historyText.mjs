@@ -36,6 +36,7 @@
  */
 
 import { displayCoinsText, toUnits, fromUnits, isFractional } from './coins.mjs';
+import { CURRENCIES } from './entities/Transaction.mjs';
 
 const MINUS = '−';
 // Only EconomyService's pass methods write `source: pass`.
@@ -82,14 +83,14 @@ export function entrySource(t) {
  * 51st and older entries left behind.
  */
 function balancesAfter(list) {
-  // Gold summed in integer micro-gold, as `foldBalances` does, so 5.6 + 4.7 is 10.3.
-  const sums = { silver: 0, gold: 0, gems: 0 };
+  // Gold and gems summed in integer micro-units, as `foldBalances` does, so 5.6 + 4.7 is 10.3.
+  const sums = Object.fromEntries(CURRENCIES.map((c) => [c, 0]));
   const after = new Array(list.length);
   const read = (c) => Math.max(0, isFractional(c) ? fromUnits(sums[c]) : sums[c]);
   for (let k = list.length - 1; k >= 0; k -= 1) {
     const currency = list[k].currency ?? 'silver';
     if (currency in sums) sums[currency] += isFractional(currency) ? toUnits(list[k].delta) : list[k].delta;
-    after[k] = { silver: read('silver'), gold: read('gold'), gems: read('gems') };
+    after[k] = Object.fromEntries(CURRENCIES.map((c) => [c, read(c)]));
   }
   return after;
 }
