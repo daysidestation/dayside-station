@@ -315,7 +315,7 @@ import { createFoodScaleRelay } from "../../__app_modules/wellness/health/server
 import { createOmrRelay } from '#apps/hardware/omrRelay.mjs';
 import { createOmrReaderLiveness } from '#adapters/hardware/omrReaderLiveness.mjs';
 import { createAppSetup } from '#composition/appSetup.mjs';
-import { createEndMemberAccess } from '#composition/memberAccess.mjs';
+import { createMemberAccess } from '#composition/memberAccess.mjs';
 import { CONNECTABLE_SERVICES, createServiceConnections } from '#composition/serviceConnections.mjs';
 import { connectionBody } from '#api/v1/routers/admin/integrations.mjs';
 import { createAdminRecheck, createStarterLibraryStation, starterLibrarySettings } from '#composition/starterLibrary.mjs';
@@ -5604,7 +5604,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   const adminConfigStore = new YamlAdminConfigStore({ dataRoot: configService.getDataDir(), configService, assertWritable:allowWrite });
   const householdAdminService = new HouseholdAdminService({
     configStore: adminConfigStore,
-    endAccess: createEndMemberAccess({
+    ...createMemberAccess({
       accounts: new DataServiceAuthAccountRepository({ dataService, configService }), sessions: authSessionStore,
     }),
     logger: adminApiLogger.child?.({ submodule: 'household' }) || adminApiLogger

@@ -406,7 +406,7 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus }) {
             <SectionCard variant="form" title="Roles">
               <MultiSelect
                 label="Assigned Roles"
-                description="Controls what this user can access"
+                description="Controls what this user can access. A change signs them out everywhere."
                 data={AVAILABLE_ROLES}
                 value={getField('roles') || []}
                 onChange={(value) => updateField('roles', value)}

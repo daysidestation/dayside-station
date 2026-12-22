@@ -10,7 +10,7 @@ import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { YamlAdminConfigStore } from '#adapters/persistence/yaml/YamlAdminConfigStore.mjs';
 import { HouseholdAdminService } from '#apps/admin/HouseholdAdminService.mjs';
 import { AuthService } from '#apps/auth/AuthService.mjs';
-import { createEndMemberAccess } from './memberAccess.mjs';
+import { createMemberAccess } from './memberAccess.mjs';
 
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
 let root, auth, sessions, accounts, household;
@@ -35,7 +35,7 @@ beforeEach(async () => {
   sessions = new DataServiceAuthSessionStore({ dataService, logger });
   auth = new AuthService({ accounts, authentication, logger });
   household = new HouseholdAdminService({
-    configStore: new YamlAdminConfigStore({ dataRoot: root }), endAccess: createEndMemberAccess({ accounts, sessions }), logger,
+    configStore: new YamlAdminConfigStore({ dataRoot: root }), ...createMemberAccess({ accounts, sessions }), logger,
   });
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -50,6 +50,15 @@ it('signs a removed person out everywhere and refuses their password, leaving ev
   expect([phone, laptop, other].map(({ id }) => sessions.isActive(id))).toEqual([false, false, true]);
   expect(await auth.login('leaving', 'leaving password')).toBeNull();
   expect(await auth.login('owner', 'owner password')).toBeTruthy();
+});
+
+it('signs a person out when their roles change, so the old roles stop applying', async () => {
+  const { id } = sessions.create({ username: 'leaving' });
+  household.updateMember('leaving', { display_name: 'New name', roles: ['sysadmin'] });
+  expect(sessions.isActive(id)).toBe(true);
+  household.updateMember('leaving', { roles: ['member'] });
+  expect(sessions.isActive(id)).toBe(false);
+  expect(await auth.login('leaving', 'leaving password')).toMatchObject({ roles: ['member'] });
 });
 
 it('retires an invitation the removed person never used', () => {
