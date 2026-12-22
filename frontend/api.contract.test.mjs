@@ -14,7 +14,7 @@ import { inspectBuiltBrowserSurfaces, createBrowserSurfaceCatalog } from '../__b
 import { inventory } from '../__backend/src/5_composition/access/operationInventory.mjs';
 import { compileContracts } from '../__backend/src/5_composition/access/contractCatalog.mjs';
 import { browserEntryResolvers } from '../__backend/src/5_composition/access/browserEntryContract.mjs';
-import { iamContracts } from '../__backend/src/5_composition/access/policyAdministration.mjs';
+import { iamContracts, nativeIamContract } from '../__backend/src/5_composition/access/policyAdministration.mjs';
 
 export function builtManifest() {
   let manifest;
@@ -41,7 +41,8 @@ it('declares every built SPA entry once, including the three existing IAM pages'
 
 function compileBrowser(manifest = builtManifest(), edit = () => {}, beforeInstall = () => {}) {
   const catalog = createBrowserSurfaceCatalog();
-  const manifests = loadContractManifests(['frontend', ...iamContracts.owners]);
+  const [browser, iam] = loadContractManifests(['frontend', ...iamContracts.owners]);
+  const manifests = [browser, nativeIamContract(iam)];
   const [backend] = loadContractManifests(['__backend']);
   manifests.push({ version: 1, owner: backend.owner, permissions: backend.permissions.filter(row => row.id === 'access.sessions.self'), operations: [] });
   edit(manifests[0]);

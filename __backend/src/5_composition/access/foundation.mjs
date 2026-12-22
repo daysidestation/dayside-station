@@ -11,7 +11,7 @@ import { createMembershipRuntime } from './memberships.mjs';
 import { compileContracts } from './contractCatalog.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { nfcContracts, meetingContracts, createNfcAssignmentDirectory } from './deviceDispatch.mjs';
-import { iamContracts } from './policyAdministration.mjs';
+import { iamContracts, nativeIamContract } from './policyAdministration.mjs';
 
 // The complete boot assembly selects installed owners explicitly after migration review.
 const reviewedServerOwners = Object.freeze(['__backend', '__app_modules/learning/school', '__app_modules/wellness/health',
@@ -135,7 +135,9 @@ export function createAccessFoundation({
 }) {
   let ready = !deferContractInstall && !contractRegistry.owners.length;
   function installContracts(rows) {
-    const manifests = loadContractManifests(contractRegistry.owners);
+    const complete = contractRegistry.owners.includes('__backend');
+    const manifests = loadContractManifests(contractRegistry.owners)
+      .map(manifest => !complete && iamContracts.owners.includes(manifest.owner) ? nativeIamContract(manifest) : manifest);
     // Install just the two meeting permissions without activating legacy phone routes.
     if (contractRegistry.meetingsOnly) {
       const [device] = loadContractManifests(nfcContracts.owners);

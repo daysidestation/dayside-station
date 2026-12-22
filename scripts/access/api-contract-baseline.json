@@ -1,15 +1,6 @@
 {
   "version": 1,
   "gaps": [
-    {"key":["missing-declaration","access","http.access","http","GET /api/v1/admin/access","","access.policy.read","__capabilities/iam/server/api/administration.mjs",null],"count":1},
-    {"key":["missing-declaration","access","http.access","http","HEAD /api/v1/admin/access","","access.policy.read","__capabilities/iam/server/api/administration.mjs",null],"count":1},
-    {"key":["missing-declaration","access","http.access","http","POST /api/v1/admin/access/activate","","access.policy.write","__capabilities/iam/server/api/administration.mjs",null],"count":1},
-    {"key":["missing-declaration","access","http.access","http","POST /api/v1/admin/access/preview","","access.policy.write","__capabilities/iam/server/api/administration.mjs",null],"count":1},
-    {"key":["missing-declaration","access","http.access","http","POST /api/v1/admin/access/workloads/bindOwner","","installation.workloads.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","access","http.access","http","POST /api/v1/admin/access/workloads/issue","","installation.workloads.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","access","http.access","http","POST /api/v1/admin/access/workloads/metadata","","installation.workloads.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","access","http.access","http","POST /api/v1/admin/access/workloads/revoke","","installation.workloads.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","access","http.access","http","POST /api/v1/admin/access/workloads/rotate","","installation.workloads.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","agents","http.agents","http","DELETE /api/v1/agents/:agentId/memory/:userId","","agents.memory.write","__capabilities/agent-runtime/server/api/createAgentMemoryRouter.mjs",null],"count":1},
     {"key":["missing-declaration","agents","http.agents","http","DELETE /api/v1/agents/:agentId/memory/:userId/:key","","agents.memory.write","__capabilities/agent-runtime/server/api/createAgentMemoryRouter.mjs",null],"count":1},
     {"key":["missing-declaration","agents","http.agents","http","GET /api/v1/agents","","agents.list.read","__capabilities/agent-runtime/server/api/createAgentMetaRouter.mjs",null],"count":1},
@@ -18223,6 +18214,114 @@
       ],
       "serviceId": "share",
       "authority": null
+    },
+    {
+      "id": "installation.workloads.write",
+      "resourceType": "router",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.access",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/access/workloads/issue",
+          "variant": "",
+          "operationId": "installation.workloads.issue"
+        },
+        {
+          "surfaceId": "http.access",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/access/workloads/rotate",
+          "variant": "",
+          "operationId": "installation.workloads.rotate"
+        },
+        {
+          "surfaceId": "http.access",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/access/workloads/revoke",
+          "variant": "",
+          "operationId": "installation.workloads.revoke"
+        },
+        {
+          "surfaceId": "http.access",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/access/workloads/metadata",
+          "variant": "",
+          "operationId": "installation.workloads.metadata"
+        },
+        {
+          "surfaceId": "http.access",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/access/workloads/bindOwner",
+          "variant": "",
+          "operationId": "installation.workloads.bindOwner"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "provision"
+      ],
+      "serviceId": "iam",
+      "authority": null
+    },
+    {
+      "id": "access.policy.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.access",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/access",
+          "variant": "",
+          "operationId": "iam.policy.inspect"
+        },
+        {
+          "surfaceId": "http.access",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/access",
+          "variant": "",
+          "operationId": "iam.policy.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "iam",
+      "authority": "admin"
+    },
+    {
+      "id": "access.policy.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.access",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/access/preview",
+          "variant": "",
+          "operationId": "iam.policy.preview"
+        },
+        {
+          "surfaceId": "http.access",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/access/activate",
+          "variant": "",
+          "operationId": "iam.policy.activate"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write"
+      ],
+      "serviceId": "iam",
+      "authority": "admin"
     }
   ]
 }

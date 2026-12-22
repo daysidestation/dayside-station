@@ -13,7 +13,7 @@ import { tokenResolver, SESSION_COOKIE } from '#api/middleware/tokenResolver.mjs
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { createAccessFoundation, installedContracts } from '#composition/access/foundation.mjs';
 import { createApiExplorerRouter } from '#api/v1/routers/apiExplorer.mjs';
-import { createPolicyAdministration, iamContracts } from '#composition/access/policyAdministration.mjs';
+import { createPolicyAdministration, iamContracts, nativeIamContract } from '#composition/access/policyAdministration.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
@@ -117,7 +117,7 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     // Add synthetic compiled NFC declarations before its real registry is delivered in Task 7.
     const resolve = ctx => ({ type: 'device', id: `${ctx.householdId}-device`, householdId: ctx.householdId });
     const compiled = compileContracts({ catalog: runtime.catalog,
-      manifests: [...loadContractManifests(iamContracts.owners), { version: 1, owner: '__capabilities/device-dispatch', permissions: fixturePermissions, operations }],
+      manifests: [...loadContractManifests(iamContracts.owners).map(nativeIamContract), { version: 1, owner: '__capabilities/device-dispatch', permissions: fixturePermissions, operations }],
       rows: observed, resolvers: { ...iamContracts.resolvers, 'nfc.tags.map': resolve, 'nfc.tags.read': () => ({ type: 'device', id: 'other-device', householdId: 'other' }),
         'nfc.tags.submit': () => null, 'nfc.install': () => null } });
     expect(compiled.issues).toEqual([]);
