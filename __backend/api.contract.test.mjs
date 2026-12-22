@@ -357,14 +357,30 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
   const f = await deviceFixture({
     stationRegistry: { verifyStation: registry.verifyStation.bind(registry) },
     async beforeCompile({ app, grants, credentialGrants }) {
-      for (const [suffix, type] of [['ambience', 'device-ambient'], ['presence', 'device']]) {
+      for (const [suffix, type, readCall] of [['ambience', 'device-ambient', 'ambient'], ['presence', 'device', 'presence']]) {
         const grant = deviceGrant('device.read', type, 'screen-a');
-        grants.push(grant); credentialGrants.push(grant);
+        const url = '/api/v1/device/screen-a/' + suffix;
+        const head = (credential = 'fixture-proof') => request(app).head(url).set({ Authorization: 'Bearer ' + credential, 'X-Dayside-Device': 'fleet:screen-a' });
         const previous = calls.length;
-        const head = await request(app).head('/api/v1/device/screen-a/' + suffix).set({ Authorization: 'Bearer fixture-proof', 'X-Dayside-Device': 'fleet:screen-a' });
-        expect(head.status, 'legacy ' + suffix + ' HEAD').toBe(403);
+        await head().expect(403);
+        grants.push(grant);
+        await head().expect(403);
+        credentialGrants.push(grant);
+        await request(app).head(url).expect(403);
+        await head('wrong').expect(403);
         expect(calls).toHaveLength(previous);
-        grants.pop(); credentialGrants.pop();
+        await request(app).get(url).set({ Authorization: 'Bearer fixture-proof', 'X-Dayside-Device': 'fleet:screen-a' }).expect(200);
+        const getCalls = calls.slice(previous);
+        expect(getCalls).toHaveLength(1);
+        expect(getCalls[0][0]).toBe(readCall);
+        const response = await head().expect(200);
+        expect(response.text).toBeUndefined();
+        expect(calls.slice(previous + 1)).toEqual(getCalls);
+        grants.pop();
+        const after = calls.length;
+        await head().expect(403);
+        expect(calls).toHaveLength(after);
+        credentialGrants.pop();
       }
     },
     beforeGate(app, { registry, runtime, appRoutes }) {
@@ -397,14 +413,18 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
     const url = base + suffix;
     f.validate('GET', url.replace('/screen-a', '/:deviceId'), await f.send('GET', url).expect(200));
     const prior = calls.length;
-    const status = (await f.send('HEAD', url)).status;
+    const head = await f.send('HEAD', url).expect(200);
+    expect(head.text).toBeUndefined();
     if (['/screen-a/ambience', '/screen-a/presence'].includes(suffix)) {
-      expect(status, url).toBe(403);
-      expect(calls).toHaveLength(prior);
+      expect(calls.slice(prior).map(call => call[0])).toEqual([suffix.endsWith('ambience') ? 'ambient' : 'presence']);
       const contract = f.compiled.openApi.paths[url.replace('/screen-a', '/{deviceId}')].head;
-      expect.soft(contract.responses, url).not.toHaveProperty('200');
-      expect.soft(contract.responses['403'].description, url).toMatch(/exact.*grant/i);
-    } else expect(status, url).toBe(200);
+      expect(contract.responses['200'], url).toBeDefined();
+      expect(contract.responses['200'].content, url).toBeUndefined();
+      const deniedReads = calls.length;
+      await f.send('HEAD', url, undefined, { proof: false }).expect(403);
+      await f.send('HEAD', url).set('X-Dayside-Device', 'fleet:other').expect(403);
+      expect(calls).toHaveLength(deniedReads);
+    }
   }
   const remote = await f.send('GET', path + '/session?view=remote').expect(200);
   expect(remote.body.currentItem).not.toHaveProperty('surround');

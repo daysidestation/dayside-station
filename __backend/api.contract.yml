@@ -882,12 +882,14 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
   http:
-    description: "The current scoped HEAD dispatch refuses even signed device workload requests with an exact device-ambient credential and household grant, before reading ambient state. GET remains available under its existing grant."
+    description: "Read ambient tier; an expired arm is cleared. Requires a device-ambient target. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused. The HEAD response is bodyless."
     security: [{"device": []}]
     responses:
+      "200": {"description": "Successful response"}
       "401": {"description": "Current transport proof required"}
-      "403": {"description": "Current HEAD dispatch refuses even with exact credential and household grants"}
+      "403": {"description": "Access refused"}
       "503": {"description": "Service unavailable"}
+      "404": {"description": "Unknown device"}
 - surfaceId: "http.device"
   channel: "http"
   operation: "HEAD /api/v1/device/:deviceId/audio/:audioDevice"
@@ -989,11 +991,12 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
   http:
-    description: "The current scoped HEAD dispatch refuses even signed device workload requests with an exact device credential and household grant, before reading presence state. GET remains available under its existing grant."
+    description: "Read the last presence report and transition history and gate state for the device. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused. The HEAD response is bodyless."
     security: [{"device": []}]
     responses:
+      "200": {"description": "Successful response"}
       "401": {"description": "Current transport proof required"}
-      "403": {"description": "Current HEAD dispatch refuses even with exact credential and household grants"}
+      "403": {"description": "Access refused"}
       "503": {"description": "Unavailable"}
 - surfaceId: "http.device"
   channel: "http"

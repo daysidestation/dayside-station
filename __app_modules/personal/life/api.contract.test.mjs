@@ -1,0 +1,153 @@
+import { expect, it } from 'vitest';
+import { lifeFixture, date, lifeOwner } from '../../../tests/_lib/api-contract/lifeFixture.mjs';
+import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
+
+const base = '/api/v1/life';
+const plan = base + '/plan';
+const log = base + '/log';
+const now = base + '/now';
+
+it('projects only the authorized Life subject and persists plan, ceremony and drift commands', async ({ onTestFinished }) => {
+  const f = await lifeFixture(onTestFinished);
+  expect(f.compiled.operations.filter(op => op.owner === lifeOwner)).toHaveLength(56);
+  const read = (path, template = path, status = 200) => f.invoke('GET', path, template, undefined, status);
+  const write = (method, path, payload, template = path, status = 200) => f.invoke(method, path, template, payload, status);
+  expect((await read(base + '/user')).body).toEqual({ username: 'reader', displayName: 'Reader fixture' });
+  expect((await read(base + '/users')).body.users).toEqual([{ username: 'reader', displayName: 'Reader fixture' }]);
+  expect((await read(plan)).body).toEqual({});
+  expect((await read(now)).body).toEqual({});
+  expect((await read(now + '/drift')).body).toEqual({});
+  expect((await read(plan + '/retro')).body).toBeNull();
+  await read(plan + '/ceremony/unit_intention', plan + '/ceremony/{type}', 404);
+  await read(base + '/schedule/json', base + '/schedule/{format}', 404);
+  const before = f.snapshot();
+  const reads = f.reads.length;
+  await f.send('POST', plan, undefined, false).expect(401);
+  await f.send('POST', plan + '?personId=person-c').expect(403);
+  await f.send('GET', plan).set('test-home', 'foreign').expect(403);
+  await f.send('POST', plan).set('test-home', 'foreign').expect(403);
+  await f.send('POST', plan + '/purpose', { statement: 'Denied', username: 'other' }).expect(403);
+  await f.send('GET', log + '/other/' + date).expect(403);
+  await f.send('GET', log + '/dependent/' + date + '?personId=child').expect(403);
+  expect(f.reads).toHaveLength(reads);
+  expect(f.snapshot()).toEqual(before);
+  await write('POST', plan, undefined, plan, 201);
+  await write('POST', plan, undefined, plan, 409);
+  const goal = (await write('POST', plan + '/goals', { name: 'Fixture goal', why: 'Practice', milestone: 'First lesson' }, plan + '/goals', 201)).body;
+  const value = (await write('POST', plan + '/values', { name: 'Learning', description: 'Fixture value' }, plan + '/values', 201)).body;
+  const second = (await write('POST', plan + '/values', { name: 'Health' }, plan + '/values', 201)).body;
+  await write('POST', plan + '/values/reorder', { valueId: second.id, neighborId: value.id, direction: 'up' });
+  await write('POST', plan + '/values/reorder', { valueId: 'missing', neighborId: value.id, direction: 'up' }, plan + '/values/reorder', 409);
+  await write('POST', plan + '/values/reorder', { valueId: second.id, neighborId: value.id, direction: 'left' }, plan + '/values/reorder', 400);
+  await write('POST', plan + '/purpose', { statement: 'Fixture purpose' }, plan + '/purpose', 201);
+  const belief = (await write('POST', plan + '/beliefs', { if_hypothesis: 'Practice', then_outcome: 'Improve' }, plan + '/beliefs', 201)).body;
+  const evidence = await write('POST', plan + '/beliefs/' + belief.id + '/evidence', { type: 'confirmation', note: 'Fixture observation', date }, plan + '/beliefs/{id}/evidence');
+  expect(evidence.body.confidence).toBeCloseTo(0.55);
+  await write('POST', plan + '/goals/' + goal.id + '/transition', { state: 'considered', reason: 'Reviewed' }, plan + '/goals/{goalId}/transition');
+  await write('POST', plan + '/goals/' + goal.id + '/transition', { state: 'achieved' }, plan + '/goals/{goalId}/transition', 400);
+  await write('PATCH', plan + '/cadence', { cycle: { duration: '7 days', alias: 'week' } });
+  await write('PATCH', plan + '/purpose', { notes: 'Updated' }, plan + '/{section}');
+  await write('PATCH', plan + '/unknown', { notes: 'Invalid' }, plan + '/{section}', 400);
+  await write('PATCH', plan + '/ceremonies/unit_intention', { enabled: true }, plan + '/ceremonies/{type}');
+  await write('POST', plan + '/ceremony/unit_intention/complete', { intention: 'Practice' }, plan + '/ceremony/{type}/complete');
+  await write('POST', plan + '/feedback', { type: 'observation', text: 'Fixture observation', related_goals: [goal.id] });
+  const refreshed = await write('POST', now + '/drift/refresh', undefined);
+  expect(f.metrics.getHistory('reader')).toHaveLength(1);
+  expect(refreshed.body).toEqual(f.metrics.getLatest('reader'));
+  expect(f.plans.load('reader').purpose.statement).toBe('Fixture purpose');
+  expect(f.plans.load('reader').values.map(v => v.id)).toEqual([second.id, value.id]);
+  expect(f.ceremonyStore.getRecords('reader')).toHaveLength(1);
+  const cases = [
+    [base + '/health'], [base + '/user'], [base + '/users'],
+    [log + '/reader/' + date, log + '/{username}/{date}'], [log + '/person-a/' + date + '/location', log + '/{username}/{date}/location'],
+    [log + '/reader/range?start=' + date + '&end=' + date, log + '/{username}/range'],
+    [log + '/reader/scope/month?at=2026-01', log + '/{username}/scope/{scope}'],
+    [log + '/reader/category/health?start=' + date + '&end=' + date, log + '/{username}/category/{category}'],
+    [log + '/sources'], [now], [now + '/drift'], [now + '/drift/history'], [plan],
+    [plan + '/beliefs'], [plan + '/cadence'], [plan + '/ceremony/unit_intention', plan + '/ceremony/{type}'],
+    [plan + '/feedback'], [plan + '/goals?state=considered', plan + '/goals'], [plan + '/goals/' + goal.id, plan + '/goals/{goalId}'],
+    [plan + '/retro'], [base + '/schedule/json', base + '/schedule/{format}'],
+  ];
+  const stored = f.snapshot();
+  for (const [path, template = path] of cases) {
+    await read(path, template);
+    await f.invoke('HEAD', path, template);
+  }
+  const day = (await read(log + '/reader/' + date, log + '/{username}/{date}')).body;
+  const range = (await read(log + '/reader/range?start=' + date + '&end=' + date, log + '/{username}/range')).body;
+  const calendar = day.sources.calendar;
+  expect(calendar[1]).toMatchObject({ time: null, endTime: null, duration: null, allday: true, description: null, location: null });
+  expect(calendar[0]).toMatchObject({ description: null, location: null });
+  expect(range.days[date].sources.calendar).toEqual(calendar);
+  const filtered = (await read(log + '/reader/category/calendar?start=' + date + '&end=' + date, log + '/{username}/category/{category}')).body;
+  expect(filtered.days[date].sources).toEqual({ calendar });
+  expect(day.sources.shopping.receipts[0].orderId).toBeNull();
+  expect(day.sources.strava[0].device).toBeNull();
+  expect(day.sources.checkins[0]).toMatchObject({ category: null, address: null, city: null, state: null, shout: null });
+  expect(day.sources.reddit[0].body).toBeNull();
+  expect(day.sources.todoist.completed[0].projectId).toBeNull();
+  expect(day.sources.clickup.completed[0].projectId).toBeNull();
+  for (const mode of ['dashboard', 'briefing', 'full']) await read(now + '?mode=' + mode, now);
+  for (const type of ['unit_capture', 'cycle_retro', 'phase_review', 'season_alignment', 'era_vision']) {
+    await read(plan + '/ceremony/' + type, plan + '/ceremony/{type}');
+  }
+  for (const format of ['ical', 'rss', 'xml']) {
+    await read(base + '/schedule/' + format, base + '/schedule/{format}');
+    await f.invoke('HEAD', base + '/schedule/' + format, base + '/schedule/{format}');
+  }
+  const location = await read(log + '/reader/' + date + '/location', log + '/{username}/{date}/location');
+  expect(location.headers['cache-control']).toContain('no-store');
+  expect(location.body.waypoints.map(w => w.placeName)).toEqual(['reader location', 'Saved place']);
+  expect(location.body.waypoints[0].durationSeconds).toBe(3600);
+  f.state.locationMode = 'unavailable';
+  const fallback = await read(log + '/reader/' + date + '/location', log + '/{username}/{date}/location');
+  expect(fallback.body.mapUnavailable).toBe(true);
+  expect(fallback.body.waypoints).toEqual([{ id: 'saved', placeName: 'Saved place', arrivalAt: date + 'T02:00:00.000Z',
+    departureAt: date + 'T03:00:00.000Z', latitude: 1, longitude: 2, durationSeconds: 3600, time: '2:00 AM' }]);
+  f.state.locationMode = 'ok';
+  await read(log + '/reader/2026-02-30', log + '/{username}/{date}', 400);
+  await read(log + '/reader/invalid/location', log + '/{username}/{date}/location', 400);
+  await read(log + '/reader/scope/invalid', log + '/{username}/scope/{scope}', 400);
+  await read(log + '/reader/range', log + '/{username}/range', 400);
+  await read(base + '/schedule/invalid', base + '/schedule/{format}', 400);
+  await read(plan + '/goals/missing', plan + '/goals/{goalId}', 404);
+  const missingLocationIdentity = await f.send('GET', log + '/reader/' + date + '/location').set('test-no-user', '1').expect(401);
+  f.validate('GET', log + '/{username}/{date}/location', missingLocationIdentity);
+  expect(f.snapshot()).toEqual(stored);
+  const beforeDenied = f.reads.length;
+  await f.send('GET', plan + '?personId=child').expect(403);
+  await f.send('HEAD', plan + '?personId=child').expect(403);
+  expect(f.reads).toHaveLength(beforeDenied);
+  f.allowGuardianHistory();
+  const delegated = await read(plan + '?personId=child', plan);
+  expect(delegated.body.purpose.statement).toBe('Dependent fixture purpose');
+  const delegatedLocation = await read(log + '/child/' + date + '/location?personId=child', log + '/{username}/{date}/location');
+  expect(delegatedLocation.body.waypoints[0].placeName).toBe('dependent location');
+  const boundary = f.reads.length;
+  await f.send('GET', log + '/other/' + date + '?personId=child').expect(403);
+  await f.send('POST', plan + '/purpose?personId=child', { statement: 'Denied guardian write' }).expect(403);
+  f.member.roles = ['member'];
+  await f.send('GET', plan + '?personId=child').expect(403);
+  f.state.live = false;
+  await write('POST', plan + '/feedback', { text: 'Denied' }, plan + '/feedback', 401);
+  await read(plan, plan, 401);
+  f.state.live = true;
+  f.state.policyAvailable = false;
+  await read(plan, plan, 503);
+  await write('POST', plan + '/feedback', { text: 'Denied' }, plan + '/feedback', 503);
+  f.state.policyAvailable = true;
+  const writeGrantIndex = f.grants.findIndex(grant => grant.action === 'life.write');
+  const [writeGrant] = f.grants.splice(writeGrantIndex, 1);
+  await write('POST', plan + '/feedback', { text: 'Denied' }, plan + '/feedback', 403);
+  f.grants.push(writeGrant);
+  expect(f.reads).toHaveLength(boundary);
+  expect(f.snapshot()).toEqual(stored);
+  f.lifePlanOperations.authoring = null;
+  await write('POST', plan + '/purpose', { statement: 'Unavailable' }, plan + '/purpose', 501);
+  f.lifePlanOperations.feedback = null;
+  await read(plan + '/feedback', plan + '/feedback', 501);
+  await write('POST', plan + '/feedback', { text: 'Unavailable' }, plan + '/feedback', 501);
+  expect(f.snapshot()).toEqual(stored);
+  const schema = f.compiled.openApi.paths[plan + '/ceremonies/{type}'].patch.requestBody.content['application/json'].schema;
+  expect(validateApiPayload(schema, { enabled: 'true' }, f.compiled.openApi)).not.toEqual([]);
+});

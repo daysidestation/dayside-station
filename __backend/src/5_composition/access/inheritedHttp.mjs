@@ -216,6 +216,10 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
       layer.handle = function scopedDispatch(req, res, next) {
         const rule = rules.get(req.method);
         const invoke = () => dispatch.call(this, req, res, next);
+        // Express visits a matching POST/PATCH layer for HEAD, even when its
+        // route dispatcher has no handler for HEAD. Preserve that fallthrough
+        // while still denying a supported method with no classified rule.
+        if (!rules.has(req.method) && layer.route?._handlesMethod(req.method) === false) return invoke();
         return !enforce && rule && !rule.nativeContract ? invoke() : authorize(rule, req, res, next, invoke);
       };
     }

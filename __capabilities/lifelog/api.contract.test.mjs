@@ -1,0 +1,43 @@
+import { expect, it } from 'vitest';
+import { lifeFixture, date, lifelogOwner } from '../../tests/_lib/api-contract/lifeFixture.mjs';
+
+const base = '/api/v1/lifelog';
+
+it('reads the shared Life history capability for the exact authorized subject', async ({ onTestFinished }) => {
+  const f = await lifeFixture(onTestFinished);
+  expect(f.compiled.operations.filter(op => op.owner === lifelogOwner)).toHaveLength(6);
+  const aggregate = base + '/aggregate/{username}/{date}';
+  const day = (await f.invoke('GET', base + '/aggregate/person-a/' + date, aggregate)).body;
+  expect(day._meta.username).toBe('reader');
+  expect(day.sources.weight.lbs).toBe(150);
+  expect(day.sources.calendar[0]).toMatchObject({ summary: 'reader calendar', location: null, description: null });
+  expect(day.sources.calendar[1]).toMatchObject({ allday: true, time: null, endTime: null, duration: null, location: null, description: null });
+  expect(day.sources.shopping.receipts[0].orderId).toBeNull();
+  expect(day.sources.strava[0].device).toBeNull();
+  expect(day.sources.checkins[0]).toMatchObject({ category: null, address: null, city: null, state: null, shout: null });
+  expect(day.sources.reddit[0].body).toBeNull();
+  expect(day.sources.todoist.completed[0].projectId).toBeNull();
+  expect(day.sources.clickup.completed[0].projectId).toBeNull();
+  expect((await f.invoke('GET', base + '/weight')).body[date].lbs).toBe(150);
+  expect((await f.invoke('GET', base + '/sources')).body.sources).toContain('weight');
+  await f.invoke('HEAD', base + '/aggregate/reader/' + date, aggregate);
+  await f.invoke('HEAD', base + '/weight');
+  await f.invoke('HEAD', base + '/sources');
+  await f.invoke('GET', base + '/aggregate/reader/invalid', aggregate, undefined, 400);
+  const before = f.snapshot();
+  const reads = f.reads.length;
+  await f.send('GET', base + '/aggregate/other/' + date).expect(403);
+  await f.send('HEAD', base + '/aggregate/other/' + date).expect(403);
+  await f.send('GET', base + '/weight?username=other').expect(403);
+  await f.send('GET', base + '/weight?personId=child').expect(403);
+  await f.send('GET', base + '/sources', undefined, false).expect(401);
+  expect(f.reads).toHaveLength(reads);
+  f.allowGuardianHistory();
+  expect((await f.invoke('GET', base + '/weight?personId=child', base + '/weight')).body[date].lbs).toBe(100);
+  expect((await f.invoke('GET', base + '/aggregate/child/' + date + '?personId=child', aggregate)).body._meta.username).toBe('dependent');
+  f.member.roles = ['member'];
+  const after = f.reads.length;
+  await f.send('GET', base + '/weight?personId=child').expect(403);
+  expect(f.reads).toHaveLength(after);
+  expect(f.snapshot()).toEqual(before);
+});
