@@ -251,6 +251,7 @@ const useVoiceMemoRecorder = ({
   const lastStateRef = useRef(null);
   const abortControllerRef = useRef(null);
   const cancelledRef = useRef(false);
+  const acquisitionRef = useRef(null);
   const lastAudioPayloadRef = useRef(null);
   const retryAbortRef = useRef(null);
 
@@ -574,6 +575,8 @@ const useVoiceMemoRecorder = ({
   ]);
 
   const startRecording = useCallback(async () => {
+    const acquisition = {};
+    acquisitionRef.current = acquisition;
     // Invalidate queued events from the previous recorder before awaiting the
     // microphone. The next recorder may not exist yet when old stop events arrive.
     mediaRecorderRef.current = null;
@@ -599,6 +602,7 @@ const useVoiceMemoRecorder = ({
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
       } catch (primaryError) {
+        if (acquisitionRef.current !== acquisition) return;
         if (audioConstraints !== true) {
           signalRef.current.inputMode = 'fallback';
           stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -606,7 +610,7 @@ const useVoiceMemoRecorder = ({
           throw primaryError;
         }
       }
-      if (cancelledRef.current) {
+      if (acquisitionRef.current !== acquisition) {
         stream.getTracks().forEach(track => track.stop());
         return;
       }
@@ -660,18 +664,20 @@ const useVoiceMemoRecorder = ({
         }
       }, 100);
     } catch (err) {
+      if (acquisitionRef.current !== acquisition) return;
       // resumeMediaIfNeeded(playerRef, wasPlayingBeforeRecordingRef);
       // Also resume music player on error
       // if (typeof onResumeMusic === 'function') {
       //   try { onResumeMusic(); } catch (_) { /* ignore */ }
       // }
       cleanupStream();
-      emitError(err, 'Failed to access microphone', 'mic_access_denied', false);
-      logVoiceMemo('recording-start-error', { error: err?.message || String(err) }, { level: 'warn' });
+      emitError(new Error('Failed to access microphone'), 'Failed to access microphone', 'mic_access_denied', false);
+      logVoiceMemo('recording-start-error', { code: 'mic_access_denied' }, { level: 'warn' });
     }
   }, [cleanupStream, clearDurationTimer, emitError, emitLevel, emitState, handleRecordingStop, logVoiceMemo, onPauseMusic, playerRef, preferredMicrophoneId, startLevelMonitor]);
 
   const stopRecording = useCallback(() => {
+    acquisitionRef.current = null;
     logVoiceMemo('recording-stop-request');
     try {
       mediaRecorderRef.current?.stop();
@@ -694,6 +700,7 @@ const useVoiceMemoRecorder = ({
   const cancelUpload = useCallback(() => {
     // Set cancelled flag to prevent handleRecordingStop from processing
     cancelledRef.current = true;
+    acquisitionRef.current = null;
     lastAudioPayloadRef.current = null;
     savedArtifactRef.current = null;
     setSavedArtifact(null);
@@ -795,6 +802,7 @@ const useVoiceMemoRecorder = ({
     // to discard its chunks instead of uploading. Resetting to false here caused
     // a race where onstop fired after cleanup and proceeded to upload the audio.
     cancelledRef.current = true;
+    acquisitionRef.current = null;
 
     try {
       mediaRecorderRef.current?.stop();
