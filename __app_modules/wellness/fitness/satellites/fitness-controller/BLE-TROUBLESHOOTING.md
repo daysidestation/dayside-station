@@ -52,6 +52,24 @@ Check `phase` and `consecutive` on error and fatal lines. A successful discovery
 
 Under `fitness.punching_ball`, the first failure emits `scan_error` (historical name, check the phase) and `reconnect_scheduled`. During a continuing incident, `retry_summary` reports at most once per minute per device. Its count includes all failures since the previous summary, including fatal attempts. Its phase is the most recent failure. The `recovered` count covers the entire incident across process restarts. Fatal events remain individually visible.
 
+### Why the ball's link ended
+
+Every link attempt leaves one record in the `attempts` list of `fitness.punching_ball.punch.aggregated` (and one `link attempt:` line in `docker logs`): `rssi` when the ball was found, `setupMs` to connect (null if it never did), `upMs` the link held, `punches` heard on it, `end` (`disconnected`, `connect`, `notify`, `monitor_exit`) and `code`, the adapter's own disconnect reason:
+
+| `code` | Meaning | Points to |
+|---|---|---|
+| 8 (0x08) | Connection timeout: nothing heard from the ball in time | Radio: interference, distance, a body in the way, a busy adapter |
+| 19 (0x13) | The ball ended the link | The ball: it went to sleep or restarted |
+| 22 (0x16) | This host ended the link | The bridge or BlueZ |
+| 62 (0x3e) | The link was never established | Radio, at connect time |
+| null | Not heard, or two devices dropped at once | |
+
+The codes come from `src/hci_disconnects.py`, a listen-only HCI socket. Without the privilege for it, links are logged with `code: null` and nothing else changes.
+
+The ball counts hits while nobody is listening. Its decoder therefore survives a supervised monitor restart, so hits made meanwhile are still counted from its next frame.
+
+2026-12-17 to 12-21: 3,027 hits heard. None were lost on an open link. With a workout running 72% were missed and links held about 3 s; without one, 15% and 16 s.
+
 **Root cause and fix:** BlueZ answers `InProgress` when a client that already has a start/stop-discovery request pending asks again, and that pending state lives with the client's D-Bus connection. The monitor started and stopped discovery on every look (every second, after the first fix), racing the jump rope and HR scanners on the same adapter. The monitor now holds **one discovery session open** (`TargetScanner`) until the target advertises, stops it only to connect, and starts it again after the link ends. `test/bleMonitorSupervision.test.mjs` runs the generated script against a fake bleak (`test/fixtures/fake_bleak`) and counts: one start, no stops, while the target is away.
 
 ## Multiple BleakScanner Processes

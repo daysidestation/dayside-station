@@ -245,10 +245,12 @@ export class BLEManager {
       return false;
     }
 
-    const decoder = new DecoderClass();
+    const previous = this.monitorState.get(deviceConfig.address);
+    // A device that counts for itself keeps its decoder through a supervised
+    // restart: what it counted meanwhile shows in its next counter.
+    const decoder = previous?.decoder ?? new DecoderClass();
     this.decoders.set(deviceConfig.address, decoder);
     const monitored = { ...deviceConfig, key: deviceKey };
-    const previous = this.monitorState.get(deviceConfig.address);
     // Keep per-device retry totals through supervised process replacement.
     const telemetry = previous?.telemetry ?? this.createTelemetry(monitored);
     if (telemetry) {
@@ -312,7 +314,10 @@ export class BLEManager {
       this.telemetry.get(deviceConfig.address)?.stop(`monitor exited (code ${code})`);
       this.telemetry.delete(deviceConfig.address);
       const decoder = this.decoders.get(deviceConfig.address);
-      if (decoder && typeof decoder.reset === 'function') {
+      if (decoder && DecoderClass.KEEPS_COUNT && !state.deliberate) {
+        state.decoder = decoder;
+        this.handleMessage(deviceConfig.address, { status: 'disconnected', message: 'monitor exited', wall_ms: this.now() }, decoder);
+      } else if (decoder && typeof decoder.reset === 'function') {
         decoder.reset();
       }
       this.activeMonitors.delete(deviceConfig.address);
@@ -443,6 +448,15 @@ HEARTBEAT_S = 10
 # the bridge starts it again on a fresh D-Bus connection.
 MAX_CONSECUTIVE_ERRORS = 5
 
+# The adapter's own reason for each disconnect, when this host can hear it.
+sys.dont_write_bytecode = True
+sys.path.insert(0, ${JSON.stringify(__dirname)})
+try:
+    from hci_disconnects import open_watch
+    hci = open_watch()
+except Exception:
+    hci = None
+
 BACKOFF_MIN_S = ${pacing.backoffMinS}
 BACKOFF_MAX_S = ${pacing.backoffMaxS}
 CLEAR_BLUEZ_CACHE = ${pacing.clearBluezCache ? 'True' : 'False'}
@@ -546,10 +560,16 @@ async def find_and_monitor_device():
             print(json.dumps({"status": "connecting", "attempt": attempt}), flush=True)
 
             phase = "connect"
-            client = BleakClient(device, timeout=20.0)
+            dropped = {"at": None}
+            if hci:
+                hci.begin()
+            client = BleakClient(device, timeout=20.0, disconnected_callback=lambda _client: dropped.update(at=time.time() * 1000.0))
             try:
                 await asyncio.wait_for(client.connect(), timeout=CONNECT_TIMEOUT_S)
-                print(json.dumps({"status": "connected"}), flush=True)
+                up_at = time.time() * 1000.0
+                if hci:
+                    hci.locate(TARGET_ADDRESS)
+                print(json.dumps({"status": "connected", "wall_ms": up_at}), flush=True)
                 phase = "notify"
                 healthy = False
 
@@ -581,7 +601,10 @@ async def find_and_monitor_device():
                         print(json.dumps({"status": "alive"}), flush=True)
                         last_beat = time.monotonic()
 
-                print(json.dumps({"status": "disconnected", "message": "Device disconnected, will retry..."}), flush=True)
+                # The loop looks once a second; the callback knows when it happened.
+                down_at = dropped["at"] or time.time() * 1000.0
+                print(json.dumps({"status": "disconnected", "message": "Device disconnected, will retry...", "wall_ms": down_at,
+                                  "link_ms": max(0, round(down_at - up_at)), "reason_code": hci.reason() if hci else None}), flush=True)
                 if not healthy:
                     raise ConnectionError("Disconnected before notification or heartbeat")
                 attempt = 0
@@ -601,6 +624,8 @@ async def find_and_monitor_device():
                 link_errors += 1
                 consecutive = link_errors
             failure = {"phase": phase, "consecutive": consecutive}
+            if phase != "scan":
+                failure["reason_code"] = hci.reason() if hci else None
             if consecutive >= MAX_CONSECUTIVE_ERRORS:
                 print(json.dumps({"status": "fatal", **failure, "message": f"{consecutive} errors in a row: {message}"}), flush=True)
                 sys.exit(3)

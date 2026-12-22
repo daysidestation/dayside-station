@@ -66,7 +66,7 @@ const loadAppContainer = () => import('./modules/AppContainer/AppContainer.jsx')
 const AppContainer = React.lazy(loadAppContainer);
 const Blank = React.lazy(() => import('./modules/Blank/Blank.jsx'));
 const FilterPoc = React.lazy(() => import('../../__app_modules/media/media/browser/debug.mjs'));
-const SetupWizard = React.lazy(() => import('./modules/Auth/SetupWizard.jsx'));
+const SetupHelp = React.lazy(() => import('./modules/Auth/SetupHelp.jsx'));
 const InviteAccept = React.lazy(() => import('./modules/Auth/InviteAccept.jsx'));
 const LessonPhone = React.lazy(() => import('./composition/participants/learning.jsx').then(m=>({default:m.LessonPhone})));
 const PartyGamesHost = React.lazy(() => import("../../__app_modules/games/party-games/browser/host.mjs"));
@@ -267,7 +267,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         <Route path="/learning/host/:roomId" element={<LessonPhone />} />
         <Route path="/party-games/host/:sessionId" element={<PartyGamesHost />} />
         <Route path="/party-games/verify/:sessionId" element={<PartyGamesVerifier />} />
-        <Route path="/setup" element={<SetupWizard onComplete={() => window.location.href = '/'} />} />
+        <Route path="/setup" element={<SetupHelp onRetry={() => window.location.href = '/'} />} />
         <Route path="/invite/:token" element={<InviteAccept />} />
         <Route path="/filter-poc" element={developmentRoute(<FilterPoc />)} />
         {/* Deliberately ungated. Home Line is a tin can: no user provisioning,

@@ -2,6 +2,10 @@ import { canonicalRoutePath, routePathWithin } from '#system/http/routePath.mjs'
 import { resolveRouteApp } from './permissionGate.mjs';
 import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
 
+// The live policy's decision, for a router that also serves the older mode.
+const allowed = new WeakMap();
+export const liveActionAllowed = (req, action) => allowed.get(req) === action;
+
 export function liveBrowserAccess({ policy, appRoutes = {}, logger }) {
   const apps = { admin: appRoutes.admin ?? [], finance: appRoutes.finance ?? [] };
   function actionFor(req) {
@@ -36,6 +40,7 @@ export function liveBrowserAccess({ policy, appRoutes = {}, logger }) {
         return next();
       }
       await policy.run({ action, user: req.user, householdId: req.householdId }, () => {
+        allowed.set(req, action);
         if (action === 'finance.enter') {
           if ([req.query.household, req.body?.household].some(id => id !== undefined && id !== req.householdId)) {
             return res.status(403).json({ code: 'forbidden' });

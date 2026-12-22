@@ -2,13 +2,20 @@
 import express from 'express';
 import { signToken } from '#system/auth/jwt.mjs';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
+import { expandRolesToApps } from '../../middleware/permissionGate.mjs';
+import { liveActionAllowed } from '../../middleware/liveBrowserAccess.mjs';
 import { createScopedSessionRouter } from './scopedSessions.mjs';
 
-export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, scopedAuth = null, sessionStore = null, logger = console }) {
+const CLAIM_ERRORS = Object.freeze({
+  invalid_password: 400, setup_complete: 403, no_live_code: 403, expired_code: 403, invalid_code: 403,
+  administrator_required: 403, store_unreadable: 503,
+});
+
+export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles = {}, scopedAuth = null, sessionStore = null, logger = console }) {
   if (scopedAuth) {
     const scoped = createScopedSessionRouter({ authService: scopedAuth.authService ?? authService, sessionStore, scopedAuth, logger });
     if (!scopedAuth.enabledFor) return scoped;
-    const legacy = createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, sessionStore, logger });
+    const legacy = createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles, sessionStore, logger });
     return express.Router().use((req, res, next) => (scopedAuth.enabledFor(req) ? scoped : legacy)(req, res, next));
   }
   const router = express.Router();
@@ -71,32 +78,6 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
     res.json({ needsSetup: authService.needsSetup() });
   });
 
-  // POST /auth/setup — first-boot wizard
-  router.post('/setup', asyncHandler(async (req, res) => {
-    if (!authService.needsSetup()) {
-      return res.status(403).json({ error: 'System already configured' });
-    }
-
-    const { username, password, householdName } = req.body;
-    if (!username || !password || !householdName) {
-      return res.status(400).json({ error: 'Missing required fields: username, password, householdName' });
-    }
-
-    const user = await authService.setup({ username, password, householdName });
-
-    // Re-read auth config to get the generated JWT secret for signing
-    const authConfig = authService.getAuthConfig();
-    const token = signToken(
-      { sub: user.username, hid: user.householdId, roles: user.roles },
-      authConfig.jwt.secret,
-      { issuer: authConfig.jwt.issuer, expiresIn: authConfig.jwt.expiry, algorithm: authConfig.jwt.algorithm }
-    );
-
-    const sessionToken = issueSession(req, res, user, token);
-    logger.info('auth.setup.complete', { username });
-    res.json({ token: sessionToken });
-  }));
-
   // POST /auth/token — login
   router.post('/token', asyncHandler(async (req, res) => {
     const { username, password } = req.body;
@@ -153,22 +134,22 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
     res.json({ revoked: true, id: req.params.id });
   });
 
-  // POST /auth/claim — first-boot: claim existing profile and set password
+  // POST /auth/claim — first boot: set the administrator's password with the
+  // one-time code issued by tools/cli/setup-code.cli.mjs on this machine.
   router.post('/claim', asyncHandler(async (req, res) => {
-    const { username, password } = req.body;
-    if (!username || !password) {
-      return res.status(400).json({ error: 'Missing required fields: username, password' });
+    const { username, password, code } = req.body ?? {};
+    if (![username, password, code].every(value => typeof value === 'string' && value)) {
+      return res.status(400).json({ code: 'missing_fields', error: 'Missing required fields: username, password, code' });
     }
 
     let user;
     try {
-      user = await authService.claim(username, password);
+      user = await authService.claim({ username, password, code });
     } catch (err) {
-      return res.status(403).json({ error: err.message });
-    }
-
-    if (!user) {
-      return res.status(404).json({ error: 'Username not found' });
+      const status = CLAIM_ERRORS[err.code];
+      if (!status) throw err;
+      logger.warn?.('auth.claim.refused', { code: err.code });
+      return res.status(status).json({ code: err.code, error: err.message });
     }
 
     // Re-read auth config for fresh JWT secret (may have just been created)
@@ -199,10 +180,23 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
     });
   });
 
-  // POST /auth/invite — generate invite link (requires admin access, enforced by permissionGate on /admin/*)
+  // An invite lets whoever holds the link set that account's password, so only
+  // an administrator may create one. This reads the signed-in account's own
+  // roles: `req.roles` also holds the sysadmin role every home-network request gets.
+  const mayInvite = req => {
+    if (liveActionAllowed(req, 'access.invite.manage')) return true;
+    const apps = expandRolesToApps(req.user.roles || [], roles);
+    return apps.includes('*') || apps.includes('admin');
+  };
+
+  // POST /auth/invite — generate invite link
   router.post('/invite', asyncHandler(async (req, res) => {
     if (!req.user) {
       return res.status(401).json({ error: 'Authentication required' });
+    }
+    if (!mayInvite(req)) {
+      logger.warn?.('auth.invite.refused', { user: req.user.sub });
+      return res.status(403).json({ code: 'forbidden', error: 'Only an administrator can create an invite' });
     }
 
     const { username } = req.body;
