@@ -6,8 +6,8 @@ import org.json.JSONObject;
 import org.junit.Test;
 
 /**
- * The lexicon (owner, 2026-12-11: "for this course" on things that are not courses): every kind's nouns, its
- * unit, its ordinal phrase and whether it plays in order, and the classifier from what the app already knows.
+ * The lexicon: the words home sent (its nouns, order and place), the default row for the words it did not send,
+ * and the table of kinds with its classifier, for the callers that do not read home's words.
  */
 public class LexiconTest {
     @Test public void wordsComeFromTheTermsHomeSent() throws Exception {
@@ -61,6 +61,17 @@ public class LexiconTest {
             assertEquals(terms, "", w.place);
             assertFalse(terms, w.inOrder);
         }
+    }
+
+    /** A word that is not text is no word: the default row's, never "5". */
+    @Test public void aWordThatIsNotTextIsNoWord() throws Exception {
+        Lexicon.Words w = Lexicon.of(androidJson("{\"unit\":5,\"units\":[\"poems\"],\"collection\":{},\"kind\":true,\"ordinal\":7}"));
+        assertEquals("track", w.unit);
+        assertEquals("tracks", w.units);
+        assertEquals("collection", w.collection);
+        assertEquals("unknown", w.kind);
+        assertEquals("", w.place);
+        assertEquals("track", Lexicon.of(androidJson("{\"unit\":5}")).unit);
     }
 
     /** JSON whose optString answers a JSON null as Android's does: with the text "null". */

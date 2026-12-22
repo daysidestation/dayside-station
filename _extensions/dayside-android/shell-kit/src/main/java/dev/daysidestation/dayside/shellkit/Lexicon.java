@@ -28,7 +28,11 @@ public final class Lexicon {
         public final String collection, collections, unit, units;
         /** It plays in order (courses, books, a poem collection, a talk series); else it may shuffle. */
         public final boolean inOrder;
-        /** The item's own place as home wrote it ("Lesson 2 of 31", "S1 E3"); "" for a container, or when home gave none. */
+        /**
+         * What home wrote to place the item, by its kind: a position ("Lesson 2 of 31", "S1 E3"), a film's year and
+         * length ("1999 · 2h 16m"), a clip's date ("Jul 4, 2024"); "" for a container, or when home gave none. For a
+         * position whatever the kind, use {@link #ordinal}.
+         */
         public final String place;
 
         /** A row of the {@link Kind} table: words with no kind or place from home. */
@@ -86,7 +90,10 @@ public final class Lexicon {
         public String inOrderNote() { return inOrder ? capital(collections) + " play in order" : ""; }
     }
 
-    /** The one default row, for what home sent no words for. The same words as the default row the server ships. */
+    /**
+     * The one default row, for what home sent no words for. It mirrors the {@code unknown} row of the server's
+     * __capabilities/content-catalog/server/domain/media/mediaTerms.mjs: change both together.
+     */
     public static final Words DEFAULT = new Words("unknown", "collection", "collections", "track", "tracks", false, "");
 
     /** The words home sent ({@code terms}); a word it did not send is {@link #DEFAULT}'s, and null is DEFAULT. */
@@ -98,7 +105,10 @@ public final class Lexicon {
                 terms.optBoolean("inOrder", false), word(terms, "ordinal", ""));
     }
 
-    /** One word; {@code missing} for an absent, empty or null one (Android's optString reads a JSON null as "null"). */
+    /**
+     * One word; {@code missing} for an absent, empty or null one, or a value that is not text (a number, an object).
+     * Android's optString would read a JSON null as "null" and a 5 as "5".
+     */
     private static String word(JSONObject terms, String key, String missing) {
         Object v = terms.opt(key);
         return v instanceof String && !((String) v).isEmpty() ? (String) v : missing;
