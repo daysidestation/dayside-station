@@ -1,5 +1,5 @@
 import PlaybackStrip from './PlaybackStrip.jsx';
-import { mergeVoiceMemos, SESSION_SAVED_EVENT, useLiveSession, withLivePlayback } from '../../lib/liveSessionStore.js';
+import { mergeVoiceMemos, SESSION_SAVED_EVENT, memoDisplayText, useLiveSession, withLivePlayback } from '../../lib/liveSessionStore.js';
 import React, { useState, useEffect, useMemo, useRef, useLayoutEffect, useCallback } from 'react';
 import { Text } from '@mantine/core';
 import { getWidgetRegistry } from "../../../../../../__capabilities/screen-host/browser/public.mjs";
@@ -590,7 +590,7 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
                   <div className="session-detail__memo">
                     <span className="session-detail__memo-icon">{'\uD83C\uDF99'}</span>
                     <span className="session-detail__memo-text">
-                      {header.voiceMemos.map((memo) => memo.transcript).join(' \u2022 ')}
+                      {header.voiceMemos.map(memoDisplayText).join(' \u2022 ')}
                     </span>
                   </div>
                 )}

@@ -66,7 +66,7 @@ describe('FitnessSessionDetailWidget — refresh when its list row changes', () 
           participants: { 'test-rider': { display_name: 'Test Rider' } },
           summary: {
             participants: { 'test-rider': { zone_minutes: { active: 41 } } },
-            voiceMemos: [],
+            voiceMemos: [{ reviewReason: 'quiet', transcript: 'fixture' }],
           },
           timeline: {},
         } }),
@@ -78,6 +78,7 @@ describe('FitnessSessionDetailWidget — refresh when its list row changes', () 
     expect(container.textContent).toContain('1:00pm – 3:45pm');
     expect(container.textContent).toContain('2h 45m elapsed');
     expect(container.textContent).toContain('Test Rider 41m measured');
+    expect(container.textContent).toMatch(/Check the transcript.*fixture/);
   });
 
   it('re-fetches in the background when this session\'s row changes (final save, memo)', async () => {

@@ -32,11 +32,18 @@ const getState = () => state;
 const memoText = (memo) => String(memo?.transcriptClean || memo?.transcriptRaw || memo?.transcript || '').trim();
 const textKey = (text) => text.toLowerCase();
 
+export function memoDisplayText(memo) {
+  const transcript = memoText(memo);
+  return transcript && (memo.reviewReason || memo.reviewPending) ? `Check the transcript. ${transcript}` : transcript;
+}
+
 const normalizeMemos = (memos) => (Array.isArray(memos) ? memos : []).flatMap((memo) => {
   const transcript = memoText(memo);
   if (!transcript || NO_MEMO.has(textKey(transcript))) return [];
   return [{
     memoId: memo.memoId ?? null,
+    ...(memo.reviewPending ? { reviewPending: true } : {}),
+    ...(memo.reviewReason ? { reviewReason: memo.reviewReason } : {}),
     transcript,
     createdAt: memo.createdAt ?? null,
     durationSeconds: memo.durationSeconds ?? null,

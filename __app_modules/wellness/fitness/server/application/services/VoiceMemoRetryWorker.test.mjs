@@ -196,3 +196,53 @@ describe('scheduling', () => {
     expect(transcribeVoiceMemo).toHaveBeenCalledTimes(1);
   });
 });
+
+it('ages out a discarded record while the session keeps its decision', async () => {
+  const decision = { deleted: true };
+  const sessions = {
+    getSession: async () => ({ endTime: 1 }),
+    appendVoiceMemo: async (i, h, m) => m,
+    memoDecision: vi.fn(() => decision),
+  };
+  const { worker, transcribeVoiceMemo } = makeWorker({ sessions });
+  const record = await store.create({ buffer: AUDIO, sessionId: '20260907120000' });
+
+  await worker.tick();
+  expect(store.get(null, record.ref)).toMatchObject({ discarded: true, state: ARTIFACT_STATES.EXPIRED });
+  expect(store.get(null, record.ref).audioPurgedAt).not.toBeNull();
+
+  now += RECORD_RETENTION_MS - 1;
+  await worker.tick();
+  expect(store.get(null, record.ref)).toBeTruthy();
+
+  now += 1;
+  expect((await worker.tick()).deleted).toBe(1);
+  expect(store.get(null, record.ref)).toBeNull();
+  expect(decision).toEqual({ deleted: true });
+  expect(transcribeVoiceMemo).not.toHaveBeenCalled();
+});
+
+it('isolates a failed purge at startup and on later sweeps without a provider', async () => {
+  const purged = [];
+  const artifacts = {
+    householdIds: () => ['one', 'unreadable', 'two'],
+    list(id) {
+      if (id === 'unreadable') throw Error('read failed');
+      return (id === 'one' ? ['bad', 'good'] : ['other']).map(ref => ({
+        ref, state: 'transcribed', reviewUntil: now, audioPurgedAt: null,
+      }));
+    },
+    purgeAudio(id, ref) {
+      if (ref === 'bad') throw Error('write failed');
+      purged.push(ref);
+      return true;
+    },
+    listOrphanAudio: () => [],
+  };
+  const memos = { available: false, runAttempt: vi.fn() };
+  const worker = new VoiceMemoRetryWorker({ artifacts, memos, clock, logger: silent });
+  expect(purged.splice(0)).toEqual(['good', 'other']);
+  expect((await worker.tick()).purged).toBe(2);
+  expect(purged).toEqual(['good', 'other']);
+  expect(memos.runAttempt).not.toHaveBeenCalled();
+});

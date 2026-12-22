@@ -1,3 +1,4 @@
+import { summarizeSignal } from './memoSignal.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DaysideAPI } from '@/lib/api.mjs';
 import { playbackLog } from "../../../../../../../__capabilities/playback/browser/contracts.mjs";
@@ -138,6 +139,13 @@ const artifactMessage = (artifact) => {
 // Maximum recording duration: 5 minutes
 const MAX_RECORDING_MS = 5 * 60 * 1000;
 
+// API errors can include a response body containing the entire memo.
+const failureFields = (err, code, artifact) => ({
+  status: Number.isInteger(err?.status) && err.status >= 400 && err.status <= 599 ? err.status : null,
+  code,
+  artifactRef: typeof artifact?.ref === 'string' && /^vm_[a-zA-Z0-9]{16}$/.test(artifact.ref) ? artifact.ref : null,
+});
+
 /**
  * Pause media player if it's currently playing.
  * Handles multiple API shapes: direct pause(), getMediaController().pause().
@@ -243,12 +251,15 @@ const useVoiceMemoRecorder = ({
   const levelDataRef = useRef(null);
   const levelRafRef = useRef(null);
   const lastLevelAtRef = useRef(0);
+  const signalRef = useRef(null);
   const recordingStartTimeRef = useRef(null);
+  const recordingEndTimeRef = useRef(null);
   const wasPlayingBeforeRecordingRef = useRef(false);
   const durationIntervalRef = useRef(null);
   const lastStateRef = useRef(null);
   const abortControllerRef = useRef(null);
   const cancelledRef = useRef(false);
+  const acquisitionRef = useRef(null);
   const lastAudioPayloadRef = useRef(null);
   const retryAbortRef = useRef(null);
 
@@ -268,7 +279,7 @@ const useVoiceMemoRecorder = ({
       }
     }
     if (lastStateRef.current !== state) {
-      logVoiceMemo('recorder-state', { state, detail }, { level: 'debug' });
+      logVoiceMemo('recorder-state', { state }, { level: 'debug' });
       lastStateRef.current = state;
     }
   }, [logVoiceMemo, onStateChange]);
@@ -287,13 +298,7 @@ const useVoiceMemoRecorder = ({
     const normalized = normalizeRecorderError(err, fallbackMessage, code, retryable, artifact);
     setError(normalized);
     emitState('error', normalized);
-    logVoiceMemo('recorder-error', {
-      code: normalized.code,
-      message: normalized.message,
-      retryable: normalized.retryable,
-      artifactRef: artifact?.ref || null,
-      artifactState: artifact?.state || null
-    }, { level: 'warn' });
+    logVoiceMemo('recorder-error', failureFields(err, code, artifact), { level: 'warn' });
     if (typeof onError === 'function') {
       try {
         onError(normalized);
@@ -312,6 +317,19 @@ const useVoiceMemoRecorder = ({
   }, []);
 
   const cleanupStream = useCallback(() => {
+    const measurement = signalRef.current;
+    if (measurement && !measurement.quality) {
+      const tracks = streamRef.current?.getTracks() || [];
+      measurement.quality = summarizeSignal(
+        measurement.frames, measurement.peak, measurement.active,
+        audioContextRef.current?.state === 'running' && measurement.running
+      );
+      logVoiceMemo('recording-signal', {
+        ...measurement,
+        muted: tracks.some(track => track.muted),
+        ended: tracks.some(track => track.readyState === 'ended')
+      });
+    }
     if (levelRafRef.current) {
       cancelAnimationFrame(levelRafRef.current);
       levelRafRef.current = null;
@@ -337,16 +355,17 @@ const useVoiceMemoRecorder = ({
       });
       streamRef.current = null;
     }
-  }, []);
+  }, [logVoiceMemo]);
 
   const LEVEL_SAMPLE_INTERVAL_MS = 70; // ~14 fps
   const UPLOAD_TIMEOUT_MS = 15000;
 
   const startLevelMonitor = useCallback((stream) => {
-    if (!stream || !onLevel) return;
+    if (!stream) return;
     try {
       logVoiceMemo('recorder-level-start', {}, { level: 'debug' });
       const audioContext = new AudioContext();
+      audioContextRef.current = audioContext;
       const analyser = audioContext.createAnalyser();
       analyser.fftSize = 256;
       const source = audioContext.createMediaStreamSource(stream);
@@ -362,6 +381,11 @@ const useVoiceMemoRecorder = ({
         const analyserNode = analyserRef.current;
         const buf = levelDataRef.current;
         if (!analyserNode || !buf) return;
+        if (audioContext.state !== 'running' || !buf.length) {
+          signalRef.current.running = false;
+          levelRafRef.current = requestAnimationFrame(sample);
+          return;
+        }
         analyserNode.getByteTimeDomainData(buf);
         let sumSquares = 0;
         for (let i = 0; i < buf.length; i += 1) {
@@ -369,6 +393,10 @@ const useVoiceMemoRecorder = ({
           sumSquares += centered * centered;
         }
         const rms = Math.sqrt(sumSquares / buf.length);
+        const measurement = signalRef.current;
+        measurement.frames += 1;
+        measurement.peak = Math.max(measurement.peak, rms);
+        if (rms >= 0.01) measurement.active += 1;
 
         // Logarithmic scaling for perceptual loudness
         // Maps typical speech range (-60dB to 0dB) to 0-1
@@ -407,8 +435,12 @@ const useVoiceMemoRecorder = ({
 
     if (!chunksRef.current.length) return;
 
+    cleanupStream();
+    const signalQuality = signalRef.current?.quality || 'unknown';
     logVoiceMemo('recording-stop', { chunks: chunksRef.current.length });
 
+    const startedAt = recordingStartTimeRef.current ?? Date.now();
+    const endedAt = Math.min(recordingEndTimeRef.current ?? Date.now(), startedAt + MAX_RECORDING_MS);
     const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
     chunksRef.current = [];
 
@@ -417,8 +449,9 @@ const useVoiceMemoRecorder = ({
     const { signal } = abortControllerRef.current;
 
     let timedOut = false;
+    let timeoutId;
     const timeoutPromise = new Promise((_, reject) => {
-      setTimeout(() => {
+      timeoutId = setTimeout(() => {
         timedOut = true;
         reject(new Error('Processing timed out'));
       }, UPLOAD_TIMEOUT_MS);
@@ -437,10 +470,10 @@ const useVoiceMemoRecorder = ({
 
       const payload = {
         audioBase64: base64,
+        signalQuality,
         mimeType: blob.type,
         sessionId: sessionId || null,
-        startedAt: recordingStartTimeRef.current || Date.now(),
-        endedAt: Date.now(),
+        startedAt, endedAt,
         context: {
           currentShow: fitnessCtx?.currentMedia?.showName || fitnessCtx?.currentMedia?.grandparentTitle,
           currentEpisode: fitnessCtx?.currentMedia?.title,
@@ -525,25 +558,23 @@ const useVoiceMemoRecorder = ({
         true,
         artifact
       );
-      logVoiceMemo('recording-upload-error', {
-        error: err?.message || String(err),
-        status: err?.status ?? null,
-        artifactRef: artifact?.ref || null,
-        artifactState: artifact?.state || null,
-        timedOut
-      }, { level: 'warn' });
+      logVoiceMemo('recording-upload-error', failureFields(err,
+        timedOut ? 'processing_timeout' : failure.code, artifact), { level: 'warn' });
     } finally {
+      clearTimeout(timeoutId);
       setUploading(false);
       abortControllerRef.current = null;
     }
   }, [
-    emitError, emitState, logVoiceMemo, onMemoCaptured, sessionId,
+    cleanupStream, emitError, emitState, logVoiceMemo, onMemoCaptured, sessionId,
     fitnessCtx?.currentMedia?.grandparentTitle, fitnessCtx?.currentMedia?.showName,
     fitnessCtx?.currentMedia?.title, fitnessCtx?.fitnessSessionInstance?.roster,
     fitnessCtx?.householdId, fitnessCtx?.recentlyPlayed,
   ]);
 
   const startRecording = useCallback(async () => {
+    const acquisition = {};
+    acquisitionRef.current = acquisition;
     // Invalidate queued events from the previous recorder before awaiting the
     // microphone. The next recorder may not exist yet when old stop events arrive.
     mediaRecorderRef.current = null;
@@ -560,18 +591,26 @@ const useVoiceMemoRecorder = ({
     if (typeof onPauseMusic === 'function') {
       try { onPauseMusic(); } catch (_) { /* ignore */ }
     }
-    logVoiceMemo('recording-start-request', { preferredMicrophoneId: preferredMicrophoneId || null });
+    const requestedInput = resolveAudioConstraints(preferredMicrophoneId) === true ? 'default' : 'preferred';
+    signalRef.current = { frames: 0, peak: 0, active: 0, running: true, requestedInput, inputMode: requestedInput };
+    logVoiceMemo('recording-start-request', { requestedInput });
     try {
       const audioConstraints = resolveAudioConstraints(preferredMicrophoneId);
       let stream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
       } catch (primaryError) {
+        if (acquisitionRef.current !== acquisition) return;
         if (audioConstraints !== true) {
+          signalRef.current.inputMode = 'fallback';
           stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         } else {
           throw primaryError;
         }
+      }
+      if (acquisitionRef.current !== acquisition) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
       }
       streamRef.current = stream;
       const recorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
@@ -591,22 +630,24 @@ const useVoiceMemoRecorder = ({
         handleRecordingStop();
       };
       recordingStartTimeRef.current = Date.now();
+      recordingEndTimeRef.current = null;
       setRecordingDuration(0);
       recorder.start();
       setIsRecording(true);
       emitState('recording');
       logVoiceMemo('recording-started', {
         trackCount: typeof stream?.getTracks === 'function' ? stream.getTracks().length : null,
-        preferredMicrophoneId: preferredMicrophoneId || null
+        inputMode: signalRef.current.inputMode
       });
       clearDurationTimer();
       durationIntervalRef.current = setInterval(() => {
-        if (!recordingStartTimeRef.current) return;
+        if (recordingStartTimeRef.current == null) return;
         const elapsed = Date.now() - recordingStartTimeRef.current;
         setRecordingDuration(elapsed);
         // Auto-stop at max duration (5 minutes)
         if (elapsed >= MAX_RECORDING_MS) {
           logVoiceMemo('recording-max-duration-reached', { elapsed, maxMs: MAX_RECORDING_MS });
+          recordingEndTimeRef.current = recordingStartTimeRef.current + MAX_RECORDING_MS;
           try {
             mediaRecorderRef.current?.stop();
           } catch (_) { /* ignore */ }
@@ -623,17 +664,21 @@ const useVoiceMemoRecorder = ({
         }
       }, 100);
     } catch (err) {
+      if (acquisitionRef.current !== acquisition) return;
       // resumeMediaIfNeeded(playerRef, wasPlayingBeforeRecordingRef);
       // Also resume music player on error
       // if (typeof onResumeMusic === 'function') {
       //   try { onResumeMusic(); } catch (_) { /* ignore */ }
       // }
-      emitError(err, 'Failed to access microphone', 'mic_access_denied', false);
-      logVoiceMemo('recording-start-error', { error: err?.message || String(err) }, { level: 'warn' });
+      cleanupStream();
+      emitError(new Error('Failed to access microphone'), 'Failed to access microphone', 'mic_access_denied', false);
+      logVoiceMemo('recording-start-error', { code: 'mic_access_denied' }, { level: 'warn' });
     }
   }, [cleanupStream, clearDurationTimer, emitError, emitLevel, emitState, handleRecordingStop, logVoiceMemo, onPauseMusic, playerRef, preferredMicrophoneId, startLevelMonitor]);
 
   const stopRecording = useCallback(() => {
+    acquisitionRef.current = null;
+    recordingEndTimeRef.current ??= Date.now();
     logVoiceMemo('recording-stop-request');
     try {
       mediaRecorderRef.current?.stop();
@@ -656,6 +701,7 @@ const useVoiceMemoRecorder = ({
   const cancelUpload = useCallback(() => {
     // Set cancelled flag to prevent handleRecordingStop from processing
     cancelledRef.current = true;
+    acquisitionRef.current = null;
     lastAudioPayloadRef.current = null;
     savedArtifactRef.current = null;
     setSavedArtifact(null);
@@ -666,6 +712,9 @@ const useVoiceMemoRecorder = ({
       abortControllerRef.current = null;
     }
 
+    clearDurationTimer();
+    cleanupStream();
+    setIsRecording(false);
     // Discard any pending chunks
     const chunksDiscarded = chunksRef.current.length;
     chunksRef.current = [];
@@ -679,13 +728,14 @@ const useVoiceMemoRecorder = ({
       chunksDiscarded,
       wasUploading: uploading
     });
-  }, [emitState, logVoiceMemo, uploading]);
+  }, [cleanupStream, clearDurationTimer, emitState, logVoiceMemo, uploading]);
 
   const retryTranscription = useCallback(async () => {
     const payload = lastAudioPayloadRef.current;
     if (!payload) throw new Error('No audio available for retry');
 
     retryAbortRef.current = new AbortController();
+    let timeoutId;
 
     try {
       setUploading(true);
@@ -693,7 +743,9 @@ const useVoiceMemoRecorder = ({
 
       const resp = await Promise.race([
         DaysideAPI('api/v1/fitness/voice_memo', payload, 'POST'),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Processing timed out')), UPLOAD_TIMEOUT_MS))
+        new Promise((_, reject) => {
+          timeoutId = setTimeout(() => reject(new Error('Processing timed out')), UPLOAD_TIMEOUT_MS);
+        })
       ]);
 
       if (retryAbortRef.current?.signal.aborted) {
@@ -722,13 +774,11 @@ const useVoiceMemoRecorder = ({
         savedArtifactRef.current = artifact;
         setSavedArtifact(artifact);
       }
-      logVoiceMemo('retry-transcription-error', {
-        error: err?.message || String(err),
-        artifactRef: artifact?.ref || null,
-        artifactState: artifact?.state || null
-      }, { level: 'warn' });
-      throw artifact ? Object.assign(new Error(artifactMessage(artifact)), { artifact }) : err;
+      const failure = uploadFailureCopy(err);
+      logVoiceMemo('retry-transcription-error', failureFields(err, failure.code, artifact), { level: 'warn' });
+      throw artifact ? Object.assign(new Error(artifactMessage(artifact)), { artifact }) : new Error(failure.message);
     } finally {
+      clearTimeout(timeoutId);
       setUploading(false);
       retryAbortRef.current = null;
     }
@@ -754,6 +804,7 @@ const useVoiceMemoRecorder = ({
     // to discard its chunks instead of uploading. Resetting to false here caused
     // a race where onstop fired after cleanup and proceeded to upload the audio.
     cancelledRef.current = true;
+    acquisitionRef.current = null;
 
     try {
       mediaRecorderRef.current?.stop();

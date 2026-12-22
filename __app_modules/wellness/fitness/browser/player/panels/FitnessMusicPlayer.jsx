@@ -26,6 +26,7 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
   const isPlayingRef = useRef(true); // Track current playing state for sync effects
   const audioPlayerRef = useRef(null);
   const wasPlayingBeforePauseRef = useRef(false);
+  const heldAudio = useRef(null);
   const loggedTrackRef = useRef(null);
   const titleContainerRef = useRef(null);
   const marqueeTextRef = useRef(null);
@@ -121,6 +122,17 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
     isPlayingRef.current = isPlaying;
   }, [isPlaying]);
 
+  const currentTrackIdentity = useMemo(() => {
+    if (!currentTrack) return null;
+    return currentTrack.contentId
+      || currentTrack.key
+      || currentTrack.plex
+      || currentTrack.assetId
+      || currentTrack.ratingKey
+      || currentTrack.id
+      || null;
+  }, [currentTrack]);
+
   // Sync music player with video player pause state AND voice memo overlay
   // Music pauses when: the video is PAUSED (a press, a governance lock, an
   // emergency) OR voice memo opens
@@ -144,17 +156,21 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
     });
 
     if (shouldPause) {
-      // Store playing state before pausing (only if currently playing)
-      if (isPlayingRef.current) {
-        wasPlayingBeforePauseRef.current = true;
+      const element = audioPlayerRef.current.getMediaElement?.();
+      if (isPlayingRef.current && element && !element.paused) {
+        heldAudio.current = { element, src: element.currentSrc, playlist: selectedPlaylistId, track: currentTrackIdentity };
+        audioPlayerRef.current.pause();
+        setIsPlaying(false);
       }
-      audioPlayerRef.current.pause();
-      setIsPlaying(false);
-    } else if (wasPlayingBeforePauseRef.current) {
-      // Resume only if it was playing before AND both video is playing and voice memo is closed
-      audioPlayerRef.current.play();
-      setIsPlaying(true);
-      wasPlayingBeforePauseRef.current = false;
+    } else if (heldAudio.current) {
+      const held = heldAudio.current;
+      heldAudio.current = null;
+      const element = audioPlayerRef.current.getMediaElement?.();
+      if (held.element === element && held.src === element?.currentSrc && held.playlist === selectedPlaylistId
+          && held.track === currentTrackIdentity && element.paused) {
+        audioPlayerRef.current.play();
+        setIsPlaying(true);
+      }
     }
   }, [shouldPauseForVideo]);
 
@@ -194,17 +210,6 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
       if (rafId !== null) cancelAnimationFrame(rafId);
     };
   }, [selectedPlaylistId, currentTrack?.title, currentTrack?.label]);
-
-  const currentTrackIdentity = useMemo(() => {
-    if (!currentTrack) return null;
-    return currentTrack.contentId
-      || currentTrack.key
-      || currentTrack.plex
-      || currentTrack.assetId
-      || currentTrack.ratingKey
-      || currentTrack.id
-      || null;
-  }, [currentTrack]);
 
   // The music is the audio mix's (Music channel, playlist:<id> with the
   // playlist's content trim). The binding follows each track's element and is
@@ -303,7 +308,10 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
     // resumes with the video.
     if (musicPlaysThroughHold({ shouldPause: shouldPauseRef.current, musicPaused: progressData?.paused })) {
       getLogger().debug('fitness.music.hold_enforced', { reason: 'video-paused' });
-      wasPlayingBeforePauseRef.current = true;
+      const element = audioPlayerRef.current?.getMediaElement?.();
+      if (element && !heldAudio.current) {
+        heldAudio.current = { element, src: element.currentSrc, playlist: selectedPlaylistId, track: currentTrackIdentity };
+      }
       audioPlayerRef.current?.pause?.();
       setIsPlaying(false);
     }
@@ -429,6 +437,7 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
       // A deliberate press also releases any hold the video coupling placed, so
       // the next video transition does not undo it.
       wasPlayingBeforePauseRef.current = false;
+      heldAudio.current = null;
       getLogger().info('fitness.control.press', {
         control: 'music-play-pause',
         elPausedBefore,

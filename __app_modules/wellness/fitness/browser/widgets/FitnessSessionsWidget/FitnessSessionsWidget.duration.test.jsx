@@ -19,6 +19,7 @@ describe('FitnessSessionsWidget episode duration', () => {
       elapsedMs: 165 * 60_000,
       durationMs: 80 * 60_000,
       timezone: 'UTC',
+      voiceMemos: [{ reviewReason: 'quiet', transcript: 'fixture' }],
       participants: {
         'test-rider': { displayName: 'Test Rider', measuredDurationMs: 41 * 60_000 },
         'test-learner': { displayName: 'the learner', measuredDurationMs: 23 * 60_000 },
@@ -36,6 +37,7 @@ describe('FitnessSessionsWidget episode duration', () => {
 
     expect(getByText('2h 45m elapsed')).toBeTruthy();
     expect(getByText(/1:00pm.*3:45pm/)).toBeTruthy();
+    expect(getByText(/Check the transcript.*fixture/)).toBeTruthy();
     expect(getByText('41m')).toBeTruthy();
     expect(getByText('23m')).toBeTruthy();
   });

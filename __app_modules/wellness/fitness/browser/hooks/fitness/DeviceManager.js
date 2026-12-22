@@ -334,8 +334,11 @@ export class DeviceManager {
    * true before the first packet.
    */
   isTransportStalled(stallMs, now = Date.now()) {
-    if (!this.lastPacketAt) return false;
-    return (now - this.lastPacketAt) > stallMs;
+    return this.transportSilenceMs(now) > stallMs;
+  }
+
+  transportSilenceMs(now = Date.now()) {
+    return this.lastPacketAt ? Math.max(0, now - this.lastPacketAt) : 0;
   }
 
   getAllDevices() {

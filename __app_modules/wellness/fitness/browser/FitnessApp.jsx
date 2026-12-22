@@ -5,11 +5,12 @@ import { MantineProvider, Text } from '@mantine/core';
 import '@mantine/core/styles.css';
 import "./FitnessApp.scss";
 import { DaysideAPI, DaysideMediaPath } from "../../../../frontend/src/lib/api.mjs";
+import { createRingProfiler } from "./hooks/fitness/buildSessionSummary.js";
 import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
 import FitnessMenu from "./nav/FitnessMenu.jsx";
 import FitnessAppLoading from "./nav/FitnessAppLoading.jsx";
 import FitnessNavbar from "./nav/FitnessNavbar.jsx";
-import FitnessShow from "./player/FitnessShow.jsx";
+import FitnessShow, { useDeniedShows } from "./player/FitnessShow.jsx";
 import FitnessPlayer from "./player/FitnessPlayer.jsx";
 import HRSimTrigger from "./nav/HRSimTrigger.jsx";
 import FitnessModuleContainer from "./player/FitnessModuleContainer.jsx";
@@ -108,6 +109,7 @@ const FitnessApp = () => {
   // Sticky governance bypass — persists across route changes within the session
   const [nogovern] = useState(() => new URLSearchParams(window.location.search).has('nogovern'));
   const [fitnessConfiguration, setFitnessConfiguration] = useState({});
+  const deniedShows = useDeniedShows(fitnessConfiguration);
   const [fetchError, setFetchError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [currentView, setCurrentView] = useState('menu'); // 'screen', 'menu', 'users', 'show', 'module'
@@ -239,6 +241,7 @@ const FitnessApp = () => {
   // Memory/timer/FPS profiling for crash debugging and performance correlation
   useEffect(() => {
     const startTime = Date.now();
+    const profileRings = createRingProfiler(logger);
     let sampleCount = 0;
     let baselineMemory = null;
     let baselineTimers = null;
@@ -481,12 +484,7 @@ const FitnessApp = () => {
           snapshotSeriesPoints: sessionStats.snapshotSeriesPoints
         });
       }
-      if (sessionStats.treasureBoxCumulativeLen > 800) {
-        logger.warn('fitness-profile-treasurebox-warning', {
-          cumulativeLen: sessionStats.treasureBoxCumulativeLen,
-          perColorPoints: sessionStats.treasureBoxPerColorPoints
-        });
-      }
+      profileRings(window.__fitnessSession?.sessionId, sessionStats);
       if (sessionStats.tickTimerRunning && !sessionStats.sessionActive) {
         logger.error('fitness-profile-orphan-timer', {
           tickTimerRunning: true,
@@ -1865,6 +1863,7 @@ const FitnessApp = () => {
                 )}
                 {currentView === 'show' && selectedShow && (
                   <FitnessShow
+                    deniedShows={deniedShows}
                     showId={selectedShow}
                     episodeId={selectedEpisodeId}
                     onBack={handleBackToMenu}
@@ -1881,6 +1880,7 @@ const FitnessApp = () => {
                 {currentView === 'menu' && (
                   <>
                     <FitnessMenu
+                      deniedShows={deniedShows}
                       activeCollection={activeCollection}
                       onContentSelect={handleNavigate}
                     />
@@ -2105,7 +2105,6 @@ const GlobalOverlays = ({ moduleLive = false }) => {
         onAddMemo={fitnessCtx.addVoiceMemoToSession}
         onReplaceMemo={fitnessCtx.replaceVoiceMemoInSession}
         sessionId={fitnessCtx.fitnessSession?.sessionId || fitnessCtx.fitnessSessionInstance?.sessionId}
-        playerRef={fitnessCtx.videoPlayerRef}
         preferredMicrophoneId={fitnessCtx.preferredMicrophoneId}
       />
       <FitnessToast toast={fitnessCtx.fitnessToast} onDone={fitnessCtx.dismissFitnessToast} />

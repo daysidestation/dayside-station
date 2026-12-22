@@ -25,8 +25,8 @@ const getItemKey = (item) => {
   return getPlexId(item) || item?.id || null;
 };
 
-const FitnessMenu = ({ activeCollection, onContentSelect, setFitnessPlayQueue }) => {
-  const [shows, setShows] = useState([]);
+const FitnessMenu = ({ deniedShows, activeCollection, onContentSelect, setFitnessPlayQueue }) => {
+  const [menuItems, setShows] = useState([]);
   const [loading, setLoading] = useState(true); // initial config loading
   const [showsLoading, setShowsLoading] = useState(true); // loading shows list
   const [error, setError] = useState(null);
@@ -263,6 +263,11 @@ const FitnessMenu = ({ activeCollection, onContentSelect, setFitnessPlayQueue })
     );
   }
 
+  const shows = menuItems.filter(item => {
+    if (item.type && item.type !== 'show') return true;
+    const id = String(item.contentId || item.plex || item.id).replace(/^[a-z]+:/i, '');
+    return !deniedShows?.has(id);
+  });
   const collectionName = selectedCollection?.name || 'Fitness Shows';
 
   const handleShowClick = (e, show) => {

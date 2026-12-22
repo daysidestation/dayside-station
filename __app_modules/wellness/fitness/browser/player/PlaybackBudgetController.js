@@ -24,6 +24,7 @@ export class PlaybackBudgetController {
     this.retry = null; this.view = null; this.disposed = false; this.holding = false;
     this.nextPoll = 0; this.expectedPauses = 0; this.bridgeSeq = 0; this.bridgeUntil = null; this.bridged = 0; this.hardDirty = false;
     this.exemptContentId = null;
+    this.revision = 0; this.grantRevision = 0; this.timeouts = 0; this.retryAfter = 0;
   }
   // An admin fingerprint override (input.override) lifts the meter for the
   // current item, exactly like a supervisor joining.
@@ -34,7 +35,7 @@ export class PlaybackBudgetController {
   // for this content stands until the content changes or the server says otherwise.
   rewarded() { return this.exemptContentId != null && this.exemptContentId === this.input.contentId; }
   eligible() { return this.metered() && !this.rewarded(); }
-  valid() { return this.grants.length > 0 && this.grants.length === (this.requiredGrants ?? this.grants.length) && this.grants.every(g => this.used < g.ms && this.now() < g.deadline); }
+  valid() { return this.grantRevision === this.revision && this.grants.length > 0 && this.grants.length === (this.requiredGrants ?? this.grants.length) && this.grants.every(g => this.used < g.ms && this.now() < g.deadline); }
   // May playback continue? A grant in hand; one on its way after a roster
   // change; or the day used up but the supervisor only just dropped
   // (input.supervisorRecent), so a flickering strap cannot pause the video.
@@ -132,6 +133,7 @@ export class PlaybackBudgetController {
       && this.input.matching === input.matching && !!this.input.override === !!input.override
       && input.media?.paused === false;
     const supervisorLeft = !!this.input.supervised && !input.supervised;
+    if (changed) this.revision++;
     this.input = input;
     if (mediaChanged) this.bind(input.media);
     if (changed) { this.manualPause = false; this.resume = true; this.playing = false; }
@@ -165,15 +167,18 @@ export class PlaybackBudgetController {
   }
   request(allowGrant = true, { renew = false } = {}) {
     if (this.disposed && allowGrant) return;
-    if (this.busy) { this.dirty = true; if (!renew) this.hardDirty = true; return; }
+    if (this.busy || (!this.disposed && this.now() < this.retryAfter)) { this.dirty = true; if (!renew) this.hardDirty = true; return; }
     this.busy = true;
     this.account();
+    // The server caches a charged receipt by sequence. Even disposal must
+    // replay that exact observation before settling any in-flight spending.
+    renew = this.retry?.renew ?? renew;
     const wasPlaying = this.playing || this.input.media?.paused === false;
     if (!renew && (this.grants.length || this.eligible())) this.hold();
     if (!renew) this.resume = this.resume || wasPlaying;
-    const usedAtRequest = this.used;
+    const usedAtRequest = this.retry?.usedAtRequest ?? this.used;
     const settlements = this.grants.map(g => ({ id: g.id, localDate: g.localDate, playedMs: Math.min(g.ms, Math.round(this.used)) }));
-    const body = this.retry ?? {
+    const body = this.retry?.body ?? {
       deviceId: this.deviceId, streamId: this.streamId, sequence: ++this.sequence,
       expectedGeneration: this.view?.generation,
       participantIds: this.input.participantIds ?? [], guestIds: this.input.guestIds ?? [], contentId: this.input.contentId ?? null,
@@ -184,23 +189,38 @@ export class PlaybackBudgetController {
       previousGrantId: settlements[0]?.id, previousGrantDate: settlements[0]?.localDate, playedMs: settlements[0]?.playedMs,
     };
     if (!renew) { this.grants = []; this.used = 0; this.emit(); }
+    const revision = this.retry?.revision ?? this.revision;
+    const timeout = new Error('observe timed out');
+    // Each attempt is timed on its own: a replayed receipt carries a fresh serverNow.
     const started = this.now();
     let timer = null;
     const answer = Promise.race([
       Promise.resolve().then(() => this.observe(body)),
-      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('observe timed out')), OBSERVE_TIMEOUT_MS); }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(timeout), OBSERVE_TIMEOUT_MS); }),
     ]).finally(() => clearTimeout(timer));
     this.pending = answer.then(view => {
       this.account();
       const stale = this.bridgeUntil != null && body.sequence <= this.bridgeSeq;
       const carried = renew ? Math.max(0, this.used - usedAtRequest) + (stale ? 0 : this.bridged) : 0;
       if (!stale) { this.bridged = 0; this.bridgeUntil = null; }
-      this.retry = null; this.view = view; this.requiredGrants = view.policies.length;
-      if (body.requestGrant && body.contentId === this.input.contentId) this.exemptContentId = view.exemptContentId ?? null;
+      this.retry = null;
+      const current = revision === this.revision && !this.disposed;
+      if (current) this.view = view;
+      this.requiredGrants = view.policies.length;
+      if (current && body.requestGrant && body.contentId === this.input.contentId) this.exemptContentId = view.exemptContentId ?? null;
       this.grants = view.policies.filter(p => p.grant).map(p => ({ ...p.grant,
         deadline: started + Math.max(0, p.grant.expiresAt - view.serverNow),
       }));
+      this.grantRevision = revision;
+      this.retryAfter = 0;
+      if (this.timeouts) {
+        this.logger?.info?.('fitness.playback_budget.observe_recovered', {
+          timeouts: this.timeouts, elapsedMs: this.now() - this.outageStarted, renew, sequence: body.sequence,
+        });
+        this.timeouts = 0;
+      }
       this.used = this.grants.length ? Math.min(carried, ...this.grants.map(g => g.ms)) : 0;
+      if (!current) return;
       if (renew && !this.covered() && this.eligible()) {
         if (this.input.media?.paused === false) this.resume = true;
         this.hold();
@@ -208,27 +228,36 @@ export class PlaybackBudgetController {
       this.last = this.now();
       this.nextPoll = this.now() + (this.eligible() || this.grants.length ? 5000 : IDLE_POLL_MS);
       this.emit();
-      this.queueResume(() => this.tryResume());
+      this.queueResume(() => { if (revision === this.revision) this.tryResume(); });
     }).catch(error => {
-      this.bridged = 0; this.bridgeUntil = null;
-      if (renew) {
-        // The current grant is untouched and still spendable; try again soon.
-        this.nextPoll = this.now() + 2000;
-        this.logger?.warn?.('fitness.playback_budget.unavailable', { message: error.message, renew: true });
-        this.emit();
-        return;
+      this.account();
+      this.bridgeUntil = null;
+      if (error === timeout) {
+        if (!this.timeouts) this.outageStarted = started;
+        this.timeouts++;
       }
-      this.retry = body; this.nextPoll = this.now() + 2000;
-      this.logger?.warn?.('fitness.playback_budget.unavailable', { message: error.message });
+      if (error !== timeout || this.timeouts === 1) {
+        this.logger?.warn?.('fitness.playback_budget.unavailable', { message: error.message, renew, sequence: body.sequence });
+      }
+      this.retryAfter = this.now() + 2000;
+      this.retry = { body, revision, usedAtRequest, renew };
+      this.nextPoll = this.retryAfter;
+      if (renew && this.eligible() && !this.covered()) {
+        if (this.input.media?.paused === false) this.resume = true;
+        this.hold();
+      }
       this.emit();
     }).finally(() => {
       this.busy = false;
-      if (this.dirty && !this.disposed && !this.retry) {
-        const renewNext = !this.hardDirty && (!this.eligible() || this.covered()) && this.input.media?.paused === false;
-        this.dirty = false; this.hardDirty = false; this.request(true, { renew: renewNext });
-      }
+      if (!this.disposed && !this.retry && this.now() >= this.retryAfter) this.flushDirty();
     });
     return this.pending;
+  }
+  flushDirty() {
+    if (!this.dirty) return;
+    const renew = !this.hardDirty && (!this.eligible() || this.covered()) && this.input.media?.paused === false;
+    this.dirty = false; this.hardDirty = false;
+    this.request(true, { renew });
   }
   tryResume() {
     if (!this.disposed && this.resume && !this.manualPause && this.input.canPlay && (!this.eligible() || this.covered())) {
@@ -243,8 +272,9 @@ export class PlaybackBudgetController {
       if (this.input.media?.paused === false) this.resume = true;
       this.hold();
     }
-    if (!this.busy) {
-      if (this.valid() && !this.retry && (this.remainingGrantMs() <= RENEW_LEAD_MS || this.now() >= this.nextPoll)) this.renew();
+    if (!this.busy && this.now() >= this.retryAfter) {
+      if (this.dirty && !this.retry) this.flushDirty();
+      else if (this.valid() && !this.retry && (this.remainingGrantMs() <= RENEW_LEAD_MS || this.now() >= this.nextPoll)) this.renew();
       else if (this.eligible() && !this.valid() && this.covered()) { if (this.now() >= this.nextPoll) this.renew(); }
       else if ((this.grants.length && !this.valid()) || this.now() >= this.nextPoll) this.request();
     }
@@ -253,6 +283,10 @@ export class PlaybackBudgetController {
   async dispose() {
     this.account(); this.disposed = true; this.unbind?.();
     await this.pending;
+    if (this.retry) {
+      await this.request(false);
+      if (this.retry) return;
+    }
     await this.request(false);
   }
 }

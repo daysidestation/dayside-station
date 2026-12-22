@@ -13,6 +13,7 @@
  * @module domains/fitness/services/buildActivityDescription
  */
 
+import { discarded } from './reconcileMemoEvents.mjs';
 import { selectPrimaryMedia, buildWarmupChecker } from "./selectPrimaryMedia.mjs";
 
 // The consuming activity platform (Strava) caps the description field at 700
@@ -45,7 +46,10 @@ export function buildActivityDescription(session, currentActivity = {}, warmupCo
 
   // Extract voice memos
   const voiceMemos = events
-    .filter(e => e?.type === 'voice_memo' && e?.data?.transcript)
+    .filter(e => {
+      if (e?.type !== 'voice_memo' || !e.data?.transcript || e.data.reviewPending || e.data.reviewReason) return false;
+      return !discarded(session.metadata?.memoDecisions?.[e.data.memoId]);
+    })
     .map(e => e.data);
 
   // Extract strava_notes (manually entered on Strava, pulled back). Filtered

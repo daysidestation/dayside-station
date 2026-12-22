@@ -51,6 +51,7 @@ export class PunchingBallTelemetry {
     // Absence: backoff growth, then a reminder every 10 min.
     this.absence = null;
 
+    this.failures = null;
     this.window = emptyWindow();
     this.total = { punches: 0, missed: 0, rejected: 0, connects: 0, disconnects: 0 };
   }
@@ -104,12 +105,52 @@ export class PunchingBallTelemetry {
       case 'waiting':
         this._miss(message, 'not_found');
         return;
+      case 'fatal':
       case 'error':
+        if (message.phase) {
+          this._linkClosed(message.phase);
+          this._failure(message);
+          return;
+        }
         this._linkClosed(message.message || 'error');
         this._miss(message, 'error');
         return;
       default:
     }
+  }
+
+  // A successful connect does not prove notification setup worked. Keep this
+  // counter separate from advertising misses and short-lived link episodes.
+  _failure({ phase, consecutive, retry_s: retryS, status }) {
+    const now = this.now();
+    if (!this.failures) {
+      this.failures = { since: now, reportedAt: now, count: 0, pending: 0, phase };
+      if (status !== 'fatal') {
+        this.log(`${phase} error, retry in ${retryS}s`);
+        this._event('warn', 'scan_error', { phase, consecutive, retryS });
+        this._event('info', 'reconnect_scheduled', { phase, reason: 'error', retryS });
+      }
+    }
+    const f = this.failures;
+    f.phase = phase;
+    f.count++;
+    f.pending++;
+    this._reportFailures(now);
+  }
+
+  _reportFailures(now) {
+    const f = this.failures;
+    if (!f?.pending || now - f.reportedAt < SUMMARY_INTERVAL_MS) return;
+    this._event('warn', 'retry_summary', { phase: f.phase, count: f.pending, total: f.count });
+    f.pending = 0;
+    f.reportedAt = now;
+  }
+
+  onHealthyLink() {
+    const f = this.failures;
+    if (!f) return;
+    this._event('info', 'recovered', { phase: f.phase, count: f.count, durationMs: this.now() - f.since });
+    this.failures = null;
   }
 
   _connected() {
@@ -230,6 +271,7 @@ export class PunchingBallTelemetry {
   /** Periodic work (every 5 s from the timer; tests call it directly). */
   tick() {
     const now = this.now();
+    this._reportFailures(now);
     if (this.window.startedAt != null && now - this.window.startedAt >= PUNCH_WINDOW_MS) this._flushWindow();
     if (!this.present) return;
     if (!this.connected && this.lastDisconnectAt != null && now - this.lastDisconnectAt >= SUMMARY_INTERVAL_MS) {

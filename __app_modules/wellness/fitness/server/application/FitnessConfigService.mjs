@@ -26,6 +26,7 @@ export function normalizeFitnessConfig(raw, householdId) {
     governance: { ...governance, usage_threshold_seconds: governance.usage_threshold_seconds ?? 300 },
     governedLabels: governance.governed_labels?.length ? governance.governed_labels : plex.governed_labels || [],
     governedTypes: governance.governed_types?.length ? governance.governed_types : plex.governed_types || ['show', 'movie'],
+    voice_memos: { retain_suspect_audio: raw.voice_memos?.retain_suspect_audio === true },
     users: raw.users || {},
     timelapse: {
       ...TIMELAPSE_DEFAULTS,

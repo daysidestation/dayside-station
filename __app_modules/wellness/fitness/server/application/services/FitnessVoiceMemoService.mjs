@@ -1,3 +1,5 @@
+import { discarded } from '../../domain/services/reconcileMemoEvents.mjs';
+import { memoDuration } from '../../domain/services/memoDuration.mjs';
 import { sha256Bytes } from '#system/utils/sha256.mjs';
 import {
   ARTIFACT_STATES, classifyTranscriptionFailure, applyFailure, MAX_ATTEMPTS,
@@ -35,6 +37,31 @@ const DUPLICATE_WINDOW_MS = 10 * 60_000;
 
 const NO_MEMO = '[No Memo]';
 
+function sessionKey(value) {
+  return typeof value === 'string' && /^(?:fs_)?[0-9]{14}$/.test(value) ? value.replace(/^fs_/, '') : null;
+}
+
+function normalized(text) {
+  return String(text ?? '').toLowerCase().trim().replace(/\s+/gu, ' ').replace(/\p{P}+$/gu, '').trim();
+}
+
+function reviewReason(context, transcript, record, artifacts) {
+  if (context?.signalQuality === 'quiet') return 'quiet';
+  const text = normalized(transcript.raw || transcript.clean);
+  if (text === 'thank you for watching' || normalized(transcript.clean) === 'thank you for watching') return 'generic';
+  if (!text || !record?.sessionId || !artifacts.list || text === normalized(NO_MEMO)) return null;
+  const repeated = artifacts.list(record.householdId, { sessionId: record.sessionId }).some(other =>
+    other.ref !== record.ref && other.householdId === record.householdId &&
+    Math.abs(record.capturedAt - other.capturedAt) <= 60_000 &&
+    normalized(other.transcript?.raw || other.transcript?.clean) === text);
+  return repeated ? 'repeated' : null;
+}
+
+// A cleanup sentinel must not hide the words that triggered manual review.
+function reviewTranscript(reason, raw, clean) {
+  return reason && raw?.trim() && (!clean?.trim() || clean.trim() === NO_MEMO) ? raw : clean;
+}
+
 export class FitnessVoiceMemoService {
   constructor({ transcription, sessions = null, config = null, enrichment = null,
     artifacts = null, clock = { now: () => Date.now() }, logger = console } = {}) {
@@ -45,6 +72,53 @@ export class FitnessVoiceMemoService {
     this.artifacts = artifacts;
     this.clock = clock;
     this.logger = logger;
+  }
+
+  async review({ sessionId, ref, action, nextRef }, householdId) {
+    const id = sessionKey(sessionId);
+    if (!id || !ref || typeof ref !== 'string' || !['keep', 'replace', 'delete'].includes(action) ||
+        (action === 'replace' ? !nextRef || typeof nextRef !== 'string' : nextRef != null)) return { status: 400 };
+    if (!householdId) return { status: 404 };
+    const record = this.artifacts.get(householdId, ref);
+    const target = nextRef ? this.artifacts.get(householdId, nextRef) : record;
+    for (const item of [record, target]) {
+      if (!item || item.householdId !== householdId || sessionKey(item.sessionId) !== id) return { status: 404 };
+    }
+    const memo = memoFromRecord(target);
+    if (action !== 'delete' && (!memo.transcriptClean?.trim() || memo.transcriptClean.trim() === NO_MEMO)) {
+      return { status: 409 };
+    }
+    const result = await this.sessions.reviewVoiceMemo(id, householdId, { action, ref, nextRef, memo });
+    if (result.ok) {
+      this.applyMemoDecision(householdId, record);
+      // Only the historical append path was eligible for backfill. Live
+      // workouts flow through normal activity enrichment when they end.
+      if (action === 'keep' && (record.reviewReason || record.reviewPending) && record.persistedToSession && !record.kept) {
+        this.#enrich(id, { ...memo, reviewPending: false, reviewReason: null, reviewUntil: null });
+      }
+    }
+    return result;
+  }
+
+  // Synchronous so a decision cannot land between the check and artifact write.
+  // A crash after the session commit is completed on startup, retry or replay.
+  applyMemoDecision(householdId, record) {
+    if (!record?.sessionId || !this.sessions?.memoDecision) return false;
+    const decision = this.sessions.memoDecision(record.sessionId, householdId, record.ref);
+    if (!decision) return false;
+    const removed = discarded(decision);
+    if (!removed && !decision.kept) return false;
+    const current = this.artifacts.get(householdId, record.ref);
+    if (!current || current.discarded || (!removed && current.kept)) return removed;
+    const now = this.clock.now();
+    if (current.audioPurgedAt == null) this.artifacts.purgeAudio(householdId, record.ref, now);
+    this.artifacts.update(householdId, record.ref, {
+      reviewPending: false, reviewReason: null, reviewUntil: null, attemptStartedAt: null, nextAttemptAt: null, updatedAt: now,
+      ...(removed
+        ? { discarded: true, transcript: null, context: null, lastFailure: null, state: ARTIFACT_STATES.EXPIRED }
+        : { kept: true, persistedToSession: true, state: ARTIFACT_STATES.TRANSCRIBED }),
+    });
+    return removed;
   }
 
   get available() { return Boolean(this.transcription); }
@@ -76,7 +150,7 @@ export class FitnessVoiceMemoService {
   async retryArtifact(householdId, ref) {
     if (!this.artifacts) return { kind: 'not_found' };
     const record = this.artifacts.get(householdId, ref);
-    if (!record) return { kind: 'not_found' };
+    if (!record || this.applyMemoDecision(householdId, record)) return { kind: 'not_found' };
     if (record.state === ARTIFACT_STATES.PROCESSING) return { kind: 'busy', ref };
 
     const now = this.clock.now();
@@ -114,8 +188,11 @@ export class FitnessVoiceMemoService {
       return this.#transcribeWithoutArtifact(input, householdId);
     }
 
-    const duplicate = this.#recentDuplicate(householdId, sessionId, buffer);
-    if (duplicate) return this.#answerDuplicate(householdId, duplicate, buffer);
+    const duplicate = this.#matchingCapture(householdId, sessionId, buffer);
+    if (duplicate) {
+      if (duplicate.discarded) return { kind: 'not_found' };
+      return this.#answerDuplicate(householdId, this.artifacts.get(householdId, duplicate.ref), buffer);
+    }
 
     let record;
     try {
@@ -141,17 +218,17 @@ export class FitnessVoiceMemoService {
 
   /**
    * The capture already stored for this session with these exact bytes, if it
-   * arrived within DUPLICATE_WINDOW_MS. 2026-12-02: the review panel re-sent
+   * arrived within DUPLICATE_WINDOW_MS or was discarded at any time. 2026-12-02: the review panel re-sent
    * one recording twice; each copy minted an artifact, paid for a transcript
    * (two were hallucinations) and appended a memo to the session.
    */
-  #recentDuplicate(householdId, sessionId, buffer) {
+  #matchingCapture(householdId, sessionId, buffer) {
     if (!sessionId || !buffer?.length || typeof this.artifacts.list !== 'function') return null;
     const checksum = `sha256:${sha256Bytes(buffer)}`;
     const since = this.clock.now() - DUPLICATE_WINDOW_MS;
+    let records;
     try {
-      return this.artifacts.list(householdId, { sessionId })
-        .find((record) => record.checksum === checksum && (record.capturedAt || 0) >= since) || null;
+      records = this.artifacts.list(householdId);
     } catch (error) {
       // A failed lookup must never cost the person their memo: capture as new.
       this.logger.warn?.('fitness.voice_memo.duplicate_check_failed', {
@@ -159,6 +236,18 @@ export class FitnessVoiceMemoService {
       });
       return null;
     }
+
+    let recent = null;
+    const id = sessionKey(sessionId);
+    for (const record of records) {
+      if (record.checksum !== checksum) continue;
+      if (record.sessionId !== sessionId && (!id || sessionKey(record.sessionId) !== id)) continue;
+      // Decision checks stay outside the best-effort listing catch. A failed
+      // purge must never turn an interrupted deletion into a new capture.
+      if (record.discarded || this.applyMemoDecision(householdId, record)) return { discarded: true };
+      if (!recent && record.capturedAt >= since) recent = record;
+    }
+    return recent;
   }
 
   /**
@@ -197,6 +286,7 @@ export class FitnessVoiceMemoService {
    * @param {{trigger?: string, buffer?: Buffer}} [options]
    */
   async runAttempt(householdId, ref, { trigger = 'retry', buffer = null } = {}) {
+    if (this.applyMemoDecision(householdId, this.artifacts.get(householdId, ref))) return { kind: 'not_found' };
     const claimed = this.artifacts.claim(householdId, ref, this.clock.now());
     if (!claimed) {
       // Someone else holds the lease, or the record is gone. Both mean "not
@@ -248,6 +338,7 @@ export class FitnessVoiceMemoService {
         context: record.context || {},
       });
     } catch (error) {
+      if (this.applyMemoDecision(householdId, record)) return { kind: 'not_found' };
       const failure = classifyTranscriptionFailure(error);
       const now = this.clock.now();
       const patch = applyFailure(record, failure, now);
@@ -271,24 +362,37 @@ export class FitnessVoiceMemoService {
     }
 
     const now = this.clock.now();
+    if (this.applyMemoDecision(householdId, record)) return { kind: 'not_found' };
     const transcript = {
       raw: memo?.transcriptRaw ?? null,
       clean: memo?.transcriptClean ?? memo?.transcriptRaw ?? null,
-      durationSeconds: memo?.durationSeconds ?? null,
+      durationSeconds: memoDuration(record.startedAt, record.endedAt),
     };
+    // A failure reading policy or comparison records must not strand raw audio.
+    let reason = null;
+    let retain = false;
+    try {
+      reason = reviewReason(record.context, transcript, record, this.artifacts);
+      retain = reason && this.config?.getNormalizedConfig?.(householdId)?.voice_memos?.retain_suspect_audio === true;
+    } catch (error) {
+      this.logger.warn?.('fitness.voice_memo.review_check_failed', { ref: record.ref, code: error?.code });
+    }
+    transcript.clean = reviewTranscript(reason, transcript.raw, transcript.clean);
+    const reviewUntil = retain ? now + 900_000 : null;
     const updated = this.artifacts.update(householdId, record.ref, {
+      // Interactive takes can still be dismissed or redone. A clean
+      // background recovery has no reviewer waiting and remains eligible.
+      reviewPending: trigger === 'interactive', reviewReason: reason, reviewUntil,
       transcript, transcribedAt: now, attempts: (record.attempts || 0) + 1,
       lastFailure: null, nextAttemptAt: null, updatedAt: now,
     });
 
-    // The transcript exists, so the recording is redundant. Purge it here
-    // rather than at retention: raw voice should outlive its purpose by zero
-    // seconds. A failure to persist the memo below does NOT resurrect the need
-    // for the audio — the transcript is already durable on the record.
-    const removed = this.artifacts.purgeAudio(householdId, record.ref, now);
-    this.logger.info?.('fitness.voice_memo.artifact.audio_purged', {
-      ref: record.ref, reason: 'transcribed', removed,
-    });
+    if (reviewUntil == null) {
+      const removed = this.artifacts.purgeAudio(householdId, record.ref, now);
+      this.logger.info?.('fitness.voice_memo.artifact.audio_purged', {
+        ref: record.ref, reason: 'transcribed', removed,
+      });
+    }
     this.logger.info?.('fitness.voice_memo.attempt.succeeded', {
       ref: record.ref, trigger, attempts: (record.attempts || 0) + 1,
       durationMs: now - startedAt, transcriptLength: transcript.clean?.length ?? 0,
@@ -311,6 +415,7 @@ export class FitnessVoiceMemoService {
     // (or any retry, where no browser is listening) is written from here.
     const attachment = await this.#sessionAttachment(record, householdId, trigger);
 
+    if (this.applyMemoDecision(householdId, record)) return { kind: 'not_found' };
     if (attachment.kind === 'session_live' && trigger === 'interactive') {
       return this.#settleTranscribed(householdId, record, memo, { persisted: false, reason: 'frontend_owns_live_session' });
     }
@@ -329,13 +434,7 @@ export class FitnessVoiceMemoService {
       return this.#deferPersist(householdId, record, memo, 'append_failed');
     }
 
-    if (this.enrichment) {
-      this.enrichment.reEnrichDescription(record.sessionId, memo).catch((error) => {
-        this.logger.warn?.('strava.voice_memo_backfill.failed', {
-          sessionId: record.sessionId, error: error?.message,
-        });
-      });
-    }
+    this.#enrich(record.sessionId, memo);
     return this.#settleTranscribed(householdId, record, memo, { persisted: true, reason: 'appended' });
   }
 
@@ -428,10 +527,16 @@ export class FitnessVoiceMemoService {
    */
   async #transcribeWithoutArtifact(input, householdId) {
     const { sessionId, context: sessionContext = {} } = input;
-    const memo = await this.transcription.transcribeVoiceMemo({
+    const providerMemo = await this.transcription.transcribeVoiceMemo({
       ...input,
       context: this.#withHouseholdMembers(sessionContext, householdId),
     });
+    const memo = {
+      ...providerMemo, reviewPending: true, durationSeconds: memoDuration(input.startedAt, input.endedAt),
+      reviewReason: reviewReason(sessionContext, { raw: providerMemo.transcriptRaw, clean: providerMemo.transcriptClean }),
+      reviewUntil: null,
+    };
+    memo.transcriptClean = reviewTranscript(memo.reviewReason, memo.transcriptRaw, memo.transcriptClean);
     const meaningful = sessionId && memo?.transcriptClean && memo.transcriptClean !== NO_MEMO;
 
     if (meaningful && this.sessions?.appendVoiceMemo) {
@@ -440,6 +545,7 @@ export class FitnessVoiceMemoService {
         const endMs = existing?.endTime || (existing?.session?.end ? Date.parse(existing.session.end) : null);
         if (Boolean(endMs) && endMs < this.clock.now()) {
           const appended = await this.sessions.appendVoiceMemo(sessionId, householdId, {
+            reviewPending: true, reviewReason: memo.reviewReason,
             transcriptClean: memo.transcriptClean, transcriptRaw: memo.transcriptRaw,
             durationSeconds: memo.durationSeconds, createdAt: memo.createdAt, memoId: memo.memoId,
           });
@@ -455,13 +561,17 @@ export class FitnessVoiceMemoService {
       }
     }
 
-    if (meaningful && this.enrichment) {
-      this.enrichment.reEnrichDescription(sessionId, memo).catch((error) => {
-        this.logger.warn?.('strava.voice_memo_backfill.failed', { sessionId, error: error?.message });
-      });
-    }
+    // A local-only review cannot authorize a provider backfill.
     return { kind: 'transcribed', memo };
   }
+
+  #enrich(sessionId, memo) {
+    if (!this.enrichment || memo.reviewPending || memo.reviewReason) return;
+    this.enrichment.reEnrichDescription(sessionKey(sessionId) || sessionId, memo).catch(error => {
+      this.logger.warn?.('strava.voice_memo_backfill.failed', { sessionId, code: error?.code });
+    });
+  }
+
 }
 
 /**
@@ -474,10 +584,13 @@ function memoFromRecord(record) {
   return {
     memoId: record.ref,
     artifactRef: record.ref,
+    ...(record.reviewPending ? { reviewPending: true } : {}),
+    reviewReason: record.reviewReason ?? null,
+    reviewUntil: record.reviewUntil ?? null,
     sessionId: record.sessionId || null,
     transcriptRaw: record.transcript?.raw ?? null,
     transcriptClean: record.transcript?.clean ?? null,
-    durationSeconds: record.transcript?.durationSeconds ?? null,
+    durationSeconds: memoDuration(record.startedAt, record.endedAt),
     createdAt: record.transcribedAt || record.capturedAt,
     startedAt: record.startedAt || null,
     endedAt: record.endedAt || null,
@@ -490,6 +603,8 @@ export function publicView(record) {
   return {
     ref: record.ref,
     state: record.state,
+    reviewReason: record.reviewReason ?? null,
+    reviewUntil: record.reviewUntil ?? null,
     sessionId: record.sessionId || null,
     bytes: record.bytes ?? null,
     mimeType: record.mimeType || null,

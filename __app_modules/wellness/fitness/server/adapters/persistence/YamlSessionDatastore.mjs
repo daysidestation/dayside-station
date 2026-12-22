@@ -5,6 +5,7 @@
  * Sessions are stored at: household[-{id}]/fitness/log/{YYYY-MM-DD}/{sessionId}.yml
  * Screenshots at: {mediaRoot}/fitness/sessions/{YYYY-MM-DD}/{sessionId}/screenshots/
  */
+import { discarded, reconcileMemoEvents } from '../../domain/services/reconcileMemoEvents.mjs';
 import path from 'path';
 import moment from 'moment-timezone';
 import {
@@ -12,6 +13,7 @@ import {
   dirExists,
   loadYamlSafe,
   loadYaml,
+  loadYamlCachedEntry,
   saveYaml,
   saveYamlToPathAtomic,
   listYamlFiles,
@@ -47,7 +49,7 @@ const INDEX_DIR_NAME = '_index';
 // v7: each participant carries isGuest (the show screen's per-rider episode badge).
 // v8: junk sessions (shared/junkSession.mjs) are left out of the list.
 // v9: media.items lists every video played (episode history credits each).
-const INDEX_VERSION = 9;
+const INDEX_VERSION = 11; // Include pending review state in history.
 
 /**
  * Derive session date from sessionId
@@ -197,6 +199,7 @@ export class YamlSessionDatastore extends ISessionDatastore {
       sessionDate,
       sessionsDir,
       sessionFilePath,
+      pendingMemoPath: path.join(path.dirname(sessionsDir), '_memo-review', canonicalId),
       screenshotsDir,
       screenshotsRelativeBase,
       snapshotsFilePath,
@@ -217,6 +220,30 @@ export class YamlSessionDatastore extends ISessionDatastore {
         code: 'VALIDATION_ERROR'
       });
 
+    return this.#enqueue(paths, () => {
+      const existing = loadYamlCachedEntry(paths.sessionFilePath).value;
+      const pending = existing ? null : loadYamlCachedEntry(paths.pendingMemoPath).value;
+      const previous = existing ?? pending ?? {};
+      this.#saveUnlocked(reconcileMemoEvents(data, previous.metadata?.memoDecisions, previous), paths, householdId);
+      // Only retire the pre-save journal after the durable session write.
+      if (pending) deleteYaml(paths.pendingMemoPath);
+    });
+  }
+
+  #writes = new Map();
+
+  async #enqueue(paths, operation) {
+    const key = paths.sessionFilePath;
+    const pending = (this.#writes.get(key) || Promise.resolve()).then(operation, operation);
+    this.#writes.set(key, pending);
+    try {
+      return await pending;
+    } finally {
+      if (this.#writes.get(key) === pending) this.#writes.delete(key);
+    }
+  }
+
+  #saveUnlocked(data, paths, householdId) {
     ensureDir(paths.sessionsDir);
     ensureDir(paths.screenshotsDir);
 
@@ -243,7 +270,7 @@ export class YamlSessionDatastore extends ISessionDatastore {
         || snapshots.updatedAt != null);
     if (hasManifest) saveYaml(paths.snapshotsFilePath, snapshots);
 
-    saveYaml(paths.sessionFilePath, history);
+    saveYaml(paths.sessionFilePath, history, { durable: !!history.metadata?.memoDecisions });
     this.#invalidateIndexDay(paths.sessionDate, householdId);
   }
 
@@ -265,13 +292,65 @@ export class YamlSessionDatastore extends ISessionDatastore {
   async appendVoiceMemo(sessionId, householdId, memo) {
     const paths = this.getStoragePaths(sessionId, householdId);
     if (!paths) return null;
-    const data = loadYamlSafe(paths.sessionFilePath);
-    if (!data) return null;
+    return this.#enqueue(paths, () => {
+      const data = loadYamlCachedEntry(paths.sessionFilePath).value;
+      if (!data || discarded(data.metadata?.memoDecisions?.[memo?.memoId])) return null;
+      const appended = this.#appendUnlocked(data, memo);
+      if (appended) this.#writeMemos(data, paths, householdId);
+      return appended;
+    });
+  }
 
+  memoDecision(sessionId, householdId, ref) {
+    const paths = this.getStoragePaths(sessionId, householdId);
+    if (!paths) return null;
+    const data = loadYamlCachedEntry(paths.sessionFilePath).value ?? loadYamlCachedEntry(paths.pendingMemoPath).value;
+    return data?.metadata?.memoDecisions?.[ref];
+  }
+
+  async reviewVoiceMemo(sessionId, householdId, { action, ref, nextRef, memo }) {
+    const paths = this.getStoragePaths(sessionId, householdId);
+    if (!paths) return { status: 404 };
+    return this.#enqueue(paths, () => {
+      // The service has verified artifact ownership. Do not create a phantom
+      // workout while the browser is still below its first-save threshold.
+      const existing = loadYamlCachedEntry(paths.sessionFilePath).value;
+      const data = existing ?? loadYamlCachedEntry(paths.pendingMemoPath).value ?? {};
+      data.metadata ??= {};
+      const decisions = data.metadata.memoDecisions ??= {};
+      const current = decisions[ref];
+      const activeRef = action === 'delete' ? null : nextRef || ref;
+      if (discarded(current)) {
+        if (current.deleted && action === 'delete') return { ok: true, activeRef: null };
+        if (action === 'replace' && current.replacedBy === nextRef && !discarded(decisions[nextRef])) {
+          return { ok: true, activeRef };
+        }
+        return { status: 409 };
+      }
+      if (nextRef && (nextRef === ref || discarded(decisions[nextRef]) ||
+          Object.values(decisions).some(d => d.replacedBy === nextRef))) return { status: 409 };
+      if (activeRef && !this.#appendUnlocked(data, memo)) return { status: 409 };
+      decisions[ref] = action === 'delete' ? { deleted: true }
+        : action === 'replace' ? { replacedBy: nextRef } : { kept: true };
+      if (existing) this.#writeMemos(data, paths, householdId);
+      else saveYaml(paths.pendingMemoPath, reconcileMemoEvents(data, decisions), { durable: true });
+      return { ok: true, activeRef };
+    });
+  }
+
+  #writeMemos(data, paths, householdId) {
+    const result = reconcileMemoEvents(data, data.metadata?.memoDecisions);
+    saveYaml(paths.sessionFilePath, result, { durable: true });
+    this.#invalidateIndexDay(paths.sessionDate, householdId);
+  }
+
+  #appendUnlocked(data, memo) {
     const transcript = memo?.transcriptClean || memo?.transcriptRaw || '';
     if (!transcript) return null;
 
     const canonicalMemo = {
+      ...(memo.reviewPending ? { reviewPending: true } : {}),
+      ...(memo.reviewReason ? { reviewReason: memo.reviewReason } : {}),
       transcript,
       durationSeconds: Number.isFinite(memo?.durationSeconds) ? memo.durationSeconds : 0,
       createdAt: memo?.createdAt || new Date().toISOString(),
@@ -289,9 +368,12 @@ export class YamlSessionDatastore extends ISessionDatastore {
       const existing = data.summary.voiceMemos.find(
         (entry) => entry && String(entry.memoId) === canonicalMemo.memoId,
       );
-      if (existing) return existing;
+      if (existing && data.timeline?.events?.some(e => e.type === 'voice_memo' &&
+          e.data?.memoId === canonicalMemo.memoId)) return existing;
+      if (!existing) data.summary.voiceMemos.push(canonicalMemo);
+    } else {
+      data.summary.voiceMemos.push(canonicalMemo);
     }
-    data.summary.voiceMemos.push(canonicalMemo);
 
     if (!data.timeline || typeof data.timeline !== 'object') data.timeline = {};
     if (!Array.isArray(data.timeline.events)) data.timeline.events = [];
@@ -299,6 +381,8 @@ export class YamlSessionDatastore extends ISessionDatastore {
       type: 'voice_memo',
       timestamp: Date.now(),
       data: {
+        ...(canonicalMemo.reviewPending ? { reviewPending: true } : {}),
+        ...(canonicalMemo.reviewReason ? { reviewReason: canonicalMemo.reviewReason } : {}),
         transcript: canonicalMemo.transcript,
         durationSeconds: canonicalMemo.durationSeconds,
         retroactive: true,
@@ -306,8 +390,6 @@ export class YamlSessionDatastore extends ISessionDatastore {
       },
     });
 
-    saveYaml(paths.sessionFilePath, data);
-    this.#invalidateIndexDay(paths.sessionDate, householdId);
     return canonicalMemo;
   }
 
@@ -626,6 +708,9 @@ export class YamlSessionDatastore extends ISessionDatastore {
         rawMemos = data.timeline.events
           .filter(e => e.type === 'voice_memo' && e.data)
           .map(e => ({
+            memoId: e.data.memoId,
+            reviewPending: e.data.reviewPending,
+            reviewReason: e.data.reviewReason,
             transcript: e.data.transcript || e.data.transcriptPreview || '',
             durationSeconds: e.data.durationSeconds ?? e.data.duration_seconds ?? 0,
             timestamp: e.timestamp,
@@ -634,6 +719,9 @@ export class YamlSessionDatastore extends ISessionDatastore {
       const voiceMemos = (rawMemos || [])
         .filter(m => m.transcript)
         .map(m => ({
+          ...(m.memoId ? { memoId: m.memoId } : {}),
+          ...(m.reviewPending ? { reviewPending: true } : {}),
+          ...(m.reviewReason ? { reviewReason: m.reviewReason } : {}),
           transcript: typeof m.transcript === 'string' ? m.transcript.slice(0, 300) : '',
           durationSeconds: m.durationSeconds ?? 0,
         }));

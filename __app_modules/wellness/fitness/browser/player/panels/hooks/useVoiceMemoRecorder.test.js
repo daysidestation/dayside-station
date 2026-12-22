@@ -40,8 +40,8 @@ class MockMediaRecorder {
 MockMediaRecorder.instances = [];
 
 // Capture the hook's API from a test host component so we can poke it from tests.
-function Host({ apiRef }) {
-  const api = useVoiceMemoRecorder({ sessionId: 'sess-1', onMemoCaptured: () => {} });
+function Host({ apiRef, preferredMicrophoneId }) {
+  const api = useVoiceMemoRecorder({ sessionId: 'sess-1', preferredMicrophoneId, onMemoCaptured: () => {} });
   apiRef.current = api;
   return null;
 }
@@ -227,6 +227,166 @@ describe('useVoiceMemoRecorder cancel flow (race with overlay unmount)', () => {
     expect(apiRef.current.hasAudioBlob).toBe(false);
     await expect(apiRef.current.retryTranscription()).rejects.toThrow(/No audio/);
     expect(DaysideAPI).toHaveBeenCalledTimes(1);
+  });
+
+  it('measures synthetic signal and resets counters between takes', async () => {
+    const { DaysideAPI } = await import('@/lib/api.mjs');
+    const { playbackLog } = await import("../../../../../../../__capabilities/playback/browser/player/lib/playbackLogger.js");
+    playbackLog.mockClear();
+    DaysideAPI.mockReset().mockResolvedValue({ ok: true, memo: { memoId: 'synthetic' } });
+    const callbacks = new Map();
+    let nextFrame = 0;
+    let value = 128;
+    const connect = vi.fn();
+    const stop = vi.fn();
+    const close = vi.fn();
+    const analyser = { frequencyBinCount: 256, getByteTimeDomainData: buffer => buffer.fill(value) };
+    const originalRequest = global.requestAnimationFrame;
+    const originalCancel = global.cancelAnimationFrame;
+    global.requestAnimationFrame = callback => {
+      callbacks.set(++nextFrame, callback);
+      return nextFrame;
+    };
+    global.cancelAnimationFrame = frame => callbacks.delete(frame);
+    global.AudioContext = class {
+      state = 'running';
+      createAnalyser() { return analyser; }
+      createMediaStreamSource() { return { connect }; }
+      close() { close(); }
+    };
+    navigator.mediaDevices.getUserMedia
+      .mockRejectedValueOnce(new Error('Synthetic input unavailable'))
+      .mockResolvedValue({ getTracks: () => [{ stop, label: 'fixture-input-label' }] });
+    const sample = (count, byte) => {
+      value = byte;
+      for (let i = 0; i < count; i += 1) {
+        const [id, callback] = callbacks.entries().next().value;
+        callbacks.delete(id);
+        callback();
+      }
+    };
+    const apiRef = { current: null };
+    const { unmount } = render(React.createElement(Host, { apiRef, preferredMicrophoneId: 'fixture-input-id' }));
+    try {
+      await act(async () => apiRef.current.startRecording());
+      act(() => { sample(17, 128); sample(3, 132); });
+      act(() => apiRef.current.stopRecording());
+      await act(async () => MockMediaRecorder.instances[0].fireStop());
+      expect(DaysideAPI.mock.calls[0][1].signalQuality).toBe('present');
+      await act(async () => apiRef.current.startRecording());
+      act(() => sample(10, 128));
+      act(() => apiRef.current.stopRecording());
+      await act(async () => MockMediaRecorder.instances[1].fireStop());
+      expect(DaysideAPI.mock.calls[1][1].signalQuality).toBe('quiet');
+      await act(async () => apiRef.current.startRecording());
+      act(() => apiRef.current.cancelUpload());
+      await act(async () => MockMediaRecorder.instances[2].fireStop());
+      expect(DaysideAPI).toHaveBeenCalledTimes(2);
+      expect(stop).toHaveBeenCalledTimes(3);
+      expect(close).toHaveBeenCalledTimes(3);
+      expect(connect.mock.calls).toEqual([[analyser], [analyser], [analyser]]);
+      expect(callbacks.size).toBe(0);
+      const signals = playbackLog.mock.calls
+        .map(([, payload]) => payload)
+        .filter(payload => payload.event === 'recording-signal');
+      expect(signals).toEqual([
+        { event: 'recording-signal', frames: 20, peak: 0.03125, active: 3, running: true,
+          requestedInput: 'preferred', inputMode: 'fallback', quality: 'present', muted: false, ended: false },
+        { event: 'recording-signal', frames: 10, peak: 0, active: 0, running: true,
+          requestedInput: 'preferred', inputMode: 'preferred', quality: 'quiet', muted: false, ended: false },
+        { event: 'recording-signal', frames: 0, peak: 0, active: 0, running: true,
+          requestedInput: 'preferred', inputMode: 'preferred', quality: 'unknown', muted: false, ended: false }
+      ]);
+      expect(JSON.stringify(playbackLog.mock.calls)).not.toContain('fixture-input');
+    } finally {
+      unmount();
+      global.requestAnimationFrame = originalRequest;
+      global.cancelAnimationFrame = originalCancel;
+    }
+  });
+
+  it.each([true, false])('discards stale acquisition even when it resolves first: %s', async (oldFirst) => {
+    const { DaysideAPI } = await import('@/lib/api.mjs');
+    DaysideAPI.mockReset().mockResolvedValue({ ok: true, memo: { memoId: 'new' } });
+    const stopOld = vi.fn();
+    const stopNew = vi.fn();
+    const oldStream = { getTracks: () => [{ stop: stopOld }] };
+    const newStream = { getTracks: () => [{ stop: stopNew }] };
+    let resolveOld, resolveNew;
+    navigator.mediaDevices.getUserMedia
+      .mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; }))
+      .mockImplementationOnce(() => new Promise(resolve => { resolveNew = resolve; }));
+    const apiRef = { current: null };
+    render(React.createElement(Host, { apiRef }));
+    let startOld, startNew;
+    act(() => { startOld = apiRef.current.startRecording(); });
+    act(() => apiRef.current.cancelUpload());
+    act(() => { startNew = apiRef.current.startRecording(); });
+    const resolveA = async () => act(async () => { resolveOld(oldStream); await startOld; });
+    const resolveB = async () => act(async () => { resolveNew(newStream); await startNew; });
+    if (oldFirst) {
+      await resolveA();
+      await resolveB();
+    } else {
+      await resolveB();
+      await resolveA();
+    }
+    expect(stopOld).toHaveBeenCalledTimes(1);
+    expect(stopNew).not.toHaveBeenCalled();
+    expect(MockMediaRecorder.instances).toHaveLength(1);
+    expect(MockMediaRecorder.instances[0].stream).toBe(newStream);
+    act(() => apiRef.current.stopRecording());
+    await act(async () => MockMediaRecorder.instances[0].fireStop());
+    expect(stopNew).toHaveBeenCalledTimes(1);
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
+  });
+
+  it('stamps the stop before delayed recorder events and blob conversion, redacts both 500 logs', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    const { DaysideAPI } = await import('@/lib/api.mjs');
+    const { playbackLog } = await import("../../../../../../../__capabilities/playback/browser/player/lib/playbackLogger.js");
+    playbackLog.mockClear();
+    const failure = Object.assign(new Error('HTTP 500 - {"memo":{"transcriptClean":"private-fixture"}}'), { status: 500 });
+    DaysideAPI.mockReset().mockRejectedValue(failure);
+    let finish;
+    global.FileReader = class {
+      readAsDataURL() { finish = () => { this.result = 'synthetic'; this.onloadend(); }; }
+    };
+    const apiRef = { current: null };
+    const { unmount } = render(React.createElement(Host, { apiRef }));
+    try {
+      await act(async () => apiRef.current.startRecording());
+      vi.setSystemTime(300999);
+      act(() => apiRef.current.stopRecording());
+      vi.setSystemTime(301123);
+      act(() => MockMediaRecorder.instances[0].fireStop());
+      vi.setSystemTime(302000);
+      await act(async () => finish());
+      await act(async () => { await expect(apiRef.current.retryTranscription()).rejects.toThrow(); });
+      const logs = playbackLog.mock.calls.map(([, p]) => p);
+      expect(JSON.stringify(logs)).not.toContain('private-fixture');
+      for (const event of ['recording-upload-error', 'retry-transcription-error']) {
+        expect(logs.find(p => p.event === event)).toEqual({ event, status: 500, code: 'upload_failed', artifactRef: null });
+      }
+      expect(DaysideAPI.mock.calls[0][1]).toMatchObject({ startedAt: 1000, endedAt: 300999 });
+      expect(DaysideAPI.mock.calls[1][1]).toEqual(DaysideAPI.mock.calls[0][1]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it('reports a fixed acquisition error without logging the browser message', async () => {
+    const { playbackLog } = await import("../../../../../../../__capabilities/playback/browser/player/lib/playbackLogger.js");
+    playbackLog.mockClear();
+    navigator.mediaDevices.getUserMedia.mockRejectedValue(new Error('Unavailable fixture-private-input'));
+    const apiRef = { current: null };
+    render(React.createElement(Host, { apiRef }));
+    await act(async () => apiRef.current.startRecording());
+    expect(apiRef.current.error.code).toBe('mic_access_denied');
+    expect(JSON.stringify(playbackLog.mock.calls)).not.toContain('fixture-private-input');
   });
 
 });
