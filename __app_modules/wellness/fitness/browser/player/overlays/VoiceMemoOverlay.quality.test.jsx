@@ -68,8 +68,8 @@ afterEach(() => {
   vi.useRealTimers();
   fs.rmSync(dir, { recursive: true, force: true });
 });
-async function take(id, text, signalQuality, sessionId = 's1') {
-  provider.mockResolvedValue({ transcriptRaw: text, transcriptClean: text });
+async function take(id, text, signalQuality, sessionId = 's1', clean = text) {
+  provider.mockResolvedValue({ transcriptRaw: text, transcriptClean: clean });
   return service.transcribe({ sessionId, audioBuffer: Buffer.from([id]), mimeType: 'audio/webm',
     context: { signalQuality } }, 'default');
 }
@@ -86,9 +86,10 @@ function capture(memo) {
   return props;
 }
 describe('memo quality', () => {
-  it('generic', async () => {
+  it.each(['Thank you for watching!', '[No Memo]'])('generic with cleanup %s', async clean => {
     const phrase = 'Thank you for watching!';
-    const { memo } = await take(1, phrase, 'present');
+    const { memo, artifact } = await take(1, phrase, 'present', 's1', clean);
+    expect(artifact.persistedToSession).toBe(true);
     const props = capture(memo);
     const [[saved, { autoAccept }]] = props.onOpenReview.mock.calls;
     expect(autoAccept).toBe(false);
@@ -96,6 +97,7 @@ describe('memo quality', () => {
     const view = render(<VoiceMemoOverlay {...props} voiceMemos={[saved]}
       overlayState={{ open: true, mode: 'review', autoAccept: true, memoId: saved.memoId, startedAt: Date.now() }} />);
     expect(view.getByText('Check the transcript. The microphone may not have picked up your voice.')).toBeTruthy();
+    expect(view.getByText(phrase)).toBeTruthy();
     act(() => vi.advanceTimersByTime(10000));
     expect(props.onClose).not.toHaveBeenCalled();
     fireEvent.click(view.getByTitle('Keep'));
@@ -111,6 +113,14 @@ describe('memo quality', () => {
     expect((await take(2, 'a b!')).memo).toEqual(second.memo);
     expect((await take(3, 'a b!', undefined, 's2')).memo.reviewReason).toBeNull();
     expect(provider).toHaveBeenCalledTimes(3);
+  });
+  it('keeps repeated raw words when cleanup rejects the retry', async () => {
+    await take(1, 'A B.');
+    now += 18300;
+    const { memo, artifact } = await take(2, 'a b!', 'present', 's1', '[No Memo]');
+    expect(memo).toMatchObject({ reviewReason: 'repeated', transcriptClean: 'a b!' });
+    expect(artifact.persistedToSession).toBe(true);
+    expect(store.get('default', memo.memoId).transcript.clean).toBe('a b!');
   });
   it('quiet', async () => {
     const { memo } = await take(1, '[No Memo]', 'quiet');

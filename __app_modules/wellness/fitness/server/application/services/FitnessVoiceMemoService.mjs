@@ -44,12 +44,17 @@ function reviewReason(context, transcript, record, artifacts) {
   if (context?.signalQuality === 'quiet') return 'quiet';
   const text = normalized(transcript.raw || transcript.clean);
   if (text === 'thank you for watching' || normalized(transcript.clean) === 'thank you for watching') return 'generic';
-  if (!text || !record?.sessionId || !artifacts.list || transcript.clean === NO_MEMO) return null;
+  if (!text || !record?.sessionId || !artifacts.list || text === normalized(NO_MEMO)) return null;
   const repeated = artifacts.list(record.householdId, { sessionId: record.sessionId }).some(other =>
     other.ref !== record.ref && other.householdId === record.householdId &&
     Math.abs(record.capturedAt - other.capturedAt) <= 60_000 &&
     normalized(other.transcript?.raw || other.transcript?.clean) === text);
   return repeated ? 'repeated' : null;
+}
+
+// A cleanup sentinel must not hide the words that triggered manual review.
+function reviewTranscript(reason, raw, clean) {
+  return reason && raw?.trim() && (!clean?.trim() || clean.trim() === NO_MEMO) ? raw : clean;
 }
 
 export class FitnessVoiceMemoService {
@@ -302,6 +307,7 @@ export class FitnessVoiceMemoService {
     } catch (error) {
       this.logger.warn?.('fitness.voice_memo.review_check_failed', { ref: record.ref, code: error?.code });
     }
+    transcript.clean = reviewTranscript(reason, transcript.raw, transcript.clean);
     const reviewUntil = retain ? now + 900_000 : null;
     const updated = this.artifacts.update(householdId, record.ref, {
       reviewReason: reason, reviewUntil,
@@ -463,6 +469,7 @@ export class FitnessVoiceMemoService {
       reviewReason: reviewReason(sessionContext, { raw: providerMemo.transcriptRaw, clean: providerMemo.transcriptClean }),
       reviewUntil: null,
     };
+    memo.transcriptClean = reviewTranscript(memo.reviewReason, memo.transcriptRaw, memo.transcriptClean);
     const meaningful = sessionId && memo?.transcriptClean && memo.transcriptClean !== NO_MEMO;
 
     if (meaningful && this.sessions?.appendVoiceMemo) {
