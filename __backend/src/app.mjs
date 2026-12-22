@@ -28,6 +28,7 @@ import { createArtAdminService } from '../../__app_modules/media/art/server/comp
 import { createCanvasImageUseCase } from '../../__app_modules/media/art/server/composition/canvas-runtime.mjs';
 import { createArtScreenPresets } from '../../__app_modules/media/art/server/composition/screen-presets.mjs';
 import { createSchoolLearnerDirectory } from '../../__app_modules/learning/school/server/composition/learner-directory.mjs';
+import { isSchoolLifecycleEnabled } from '../../__app_modules/learning/school/server/lifecycle-runtime.mjs';
 import { createSchoolLearnerWork } from '../../__app_modules/learning/school/server/composition/learner-work.mjs';
 import { getScreenOverrideService } from '#composition/modules/screenOverride.mjs';
 import { configureLifelogArchive } from "../../__app_modules/personal/lifelog/server/composition/archive.mjs";
@@ -3953,7 +3954,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       // it, and a household whose TV lessons are broken still has its paper.
       rootLogger.error('school.lesson.wiring-failed', { error: err.message });
     }
-  } else {
+  } else if (isSchoolLifecycleEnabled(schoolFullConfig)) {
     rootLogger.warn('school.lesson.unwired', {
       reason: schoolLifecycle.wired ? 'no session or curriculum store' : 'school lifecycle not wired',
     });
@@ -3981,7 +3982,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       } : null,
       logger: rootLogger.child({ module: 'trigger-learner' }),
     }));
-  } else {
+  } else if (isSchoolLifecycleEnabled(schoolFullConfig)) {
     rootLogger.warn('trigger.learner.school-unwired', { reason: 'no resolvePersonalCard' });
   }
 

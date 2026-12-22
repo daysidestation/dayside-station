@@ -16,11 +16,14 @@ import { AssessmentReviewFollowUpSource as AssessmentReviewFollowUpSource } from
 import { GetInstructionalInsights as GetInstructionalInsights } from "../application/GetInstructionalInsights.mjs";
 import { RecordLearningReflection as RecordLearningReflection } from "../application/RecordLearningReflection.mjs";
 import { createLearningReflectionEvidenceId as createLearningReflectionEvidenceId } from "./schoolLearning.mjs";
+import { isSchoolConfigured } from "./schoolConfigured.mjs";
 
 export async function createSchoolLearningRuntime(dependencies) {
   const { configService, userService, householdId, rootLogger, schoolTeacherGate, contentPath, scopedGateway } = dependencies;
 const schoolDatastore = new YamlSchoolDatastore({ configService });
-  const schoolFullConfig = configService.getHouseholdAppConfig(null, 'school') || {};
+  const schoolConfig = configService.getHouseholdAppConfig(null, 'school');
+  const schoolFullConfig = schoolConfig || {};
+  const schoolConfigured = isSchoolConfigured(schoolConfig);
   const schoolSessionResultArtifacts = new YamlSessionResultArtifactStore({ configService });
   const schoolLearnerDirectory = new ConfiguredSchoolLearningDirectory({
     userService,
@@ -64,10 +67,10 @@ const schoolDatastore = new YamlSchoolDatastore({ configService });
     teacherNotesRef: () => dependencies.schoolTeacherNotes,
     learnerDirectory: schoolLearnerDirectory,
     logger: rootLogger.child({ module: 'school' }),
-    bankSources: [new GeneratedBankSource({
+    bankSources: schoolConfigured ? [new GeneratedBankSource({
       dataDir: path.join(contentPath, 'school', 'generated-banks'),
       logger: rootLogger.child({ module: 'school-generated-banks' })
-    })]
+    })] : []
   });
   const schoolLearningEvidence = new YamlLearningEvidenceRepository({ configService });
   const schoolEvidenceSources = [
