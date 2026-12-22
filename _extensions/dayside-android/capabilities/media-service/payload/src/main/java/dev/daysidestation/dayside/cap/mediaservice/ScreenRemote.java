@@ -426,7 +426,11 @@ final class ScreenRemote {
         } else if (r.status >= 500) {
             // The backend failed (or its sessions are not set up: a 503 without "offline").
             // Not the screen being off: the installed player keeps its last answer for a while.
+            // `backendStatus` keeps the raw answer, and `restarting` marks the proxy's 502/503/504 a deploy
+            // restart gives, so the log can tell "backend restarting" from a server error.
             reply.put("status", 500);
+            reply.put("backendStatus", r.status);
+            if (r.status == 502 || r.status == 503 || r.status == 504) reply.put("restarting", true);
         } else if (r.status != 204 && r.status != 404) {
             throw new MediaApi.Refused("device session", r.status);
         }

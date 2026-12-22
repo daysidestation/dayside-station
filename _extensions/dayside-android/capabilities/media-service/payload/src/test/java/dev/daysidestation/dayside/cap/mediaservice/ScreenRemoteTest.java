@@ -96,6 +96,21 @@ public class ScreenRemoteTest {
         JSONObject r = remote.session("office-tv");
         assertEquals(500, r.getInt("status"));
         assertFalse(r.has("snapshot"));
+        assertEquals(503, r.getInt("backendStatus"));
+        assertTrue(r.getBoolean("restarting"));
+    }
+
+    /** A deploy restart's proxy answer keeps its raw status and is marked as a restart; a real 500 is not. */
+    @Test public void aProxyAnswerDuringARestartIsMarkedRestarting() throws Exception {
+        status = 502; body = "<html>Bad Gateway</html>";
+        JSONObject r = remote.session("office-tv");
+        assertEquals(500, r.getInt("status"));
+        assertEquals(502, r.getInt("backendStatus"));
+        assertTrue(r.getBoolean("restarting"));
+        status = 500; body = "boom";
+        r = remote.session("office-tv");
+        assertEquals(500, r.getInt("backendStatus"));
+        assertFalse(r.has("restarting"));
     }
 
     @Test(expected = MediaApi.Refused.class)

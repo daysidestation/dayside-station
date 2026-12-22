@@ -331,7 +331,9 @@ final class PayloadMedia implements dev.daysidestation.dayside.shellkit.TargetPi
             JSONObject r = new JSONObject(answer);
             JSONObject snap = r.optJSONObject("snapshot");
             JSONObject item = snap == null ? null : snap.optJSONObject("currentItem");
-            String state = r.optInt("status", 0) + (snap == null ? "" : ":" + snap.optString("state", ""));
+            // A deploy restart reads "restarting", not a server error: the folded 500 hides the proxy's 502.
+            String state = r.optBoolean("restarting", false) ? "restarting:" + r.optInt("backendStatus", 0)
+                    : r.optInt("status", 0) + (snap == null ? "" : ":" + snap.optString("state", ""));
             UiTelemetry.transition(OBSERVE, "remote.session", "session:" + device, state,
                     "device", device, "item", item == null ? null : item.optString("contentId", null), "ms", ms);
         } catch (Exception unreadable) {
