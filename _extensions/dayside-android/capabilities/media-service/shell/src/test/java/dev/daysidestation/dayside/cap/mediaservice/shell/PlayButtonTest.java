@@ -273,4 +273,12 @@ public class PlayButtonTest {
         assertEquals("the item is the page", "p:plex:500", PlayButton.armedPlayId("p:plex:500", "c:plex:500"));
         assertEquals("a container plays whole", "c:plex:500", PlayButton.armedPlayId("c:plex:500", "c:plex:700"));
     }
+
+    @Test public void aPickHoldsOnTheNextPageWhileTheSameScreenIsControlled() {
+        long at = 1_000_000L;
+        assertTrue(PlayButton.pickHolds("headset", at, "headset", at + 60_000));
+        assertFalse("another screen controlled since", PlayButton.pickHolds("headset", at, "office", at + 60_000));
+        assertFalse("picked with nothing controlled", PlayButton.pickHolds("", at, "headset", at + 60_000));
+        assertFalse("long ago", PlayButton.pickHolds("headset", at, "headset", at + PlayButton.PICK_HOLDS_MS));
+    }
 }

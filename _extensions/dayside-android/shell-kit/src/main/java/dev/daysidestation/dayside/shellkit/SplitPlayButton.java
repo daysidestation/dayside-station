@@ -97,6 +97,8 @@ public final class SplitPlayButton {
 
     public static final String PREF_TARGET = "play.target.id", PREF_TARGET_NAME = "play.target.name",
             PREF_TARGET_SHORT = "play.target.short", PREF_TARGET_PREP = "play.target.prep";
+    /** The screen the phone controlled when the pick was made, and when (PlayButton.pickHolds). */
+    private static final String PREF_TARGET_OVER = "play.target.over", PREF_TARGET_AT = "play.target.at";
     /** The pill's height and the gaps around it (dp). */
     public static final int PRIMARY_DP = 52, GAP_ABOVE_DP = 16, GAP_NOTICE_DP = 4;
 
@@ -298,7 +300,8 @@ public final class SplitPlayButton {
     /**
      * Where the button plays now (PlayButton.resolve): a scoped Browse's screen; the chip's pick on this
      * page; the screen the phone controls (the mini player's remote session, NowPlayingNote); the last
-     * pick on a chip (the page's prefs); else this phone. Off is what the screen last answered (ScreenMemory).
+     * pick on a chip (the page's prefs), before the controlled screen when it was picked over it
+     * (PlayButton.pickHolds); else this phone. Off is what the screen last answered (ScreenMemory).
      */
     public PlayButton.Target targetNow() {
         Activity a = host.activity();
@@ -323,7 +326,9 @@ public final class SplitPlayButton {
         PlayButton.Candidate picked = pickedHere == null ? null
                 : new PlayButton.Candidate(pickedHere.id, pickedHere.name, pickedHere.shortName, pickedHere.preposition,
                         PlayButton.PHONE.equals(pickedHere.id) ? PlayButton.Reach.ON : reachOf(pickedHere.id));
-        return PlayButton.resolve(scoped, picked, controlling, remembered);
+        boolean holds = controlling != null && PlayButton.pickHolds(prefs.getString(PREF_TARGET_OVER, ""), prefs.getLong(PREF_TARGET_AT, 0),
+                controlling.id, System.currentTimeMillis());
+        return holds ? PlayButton.resolve(scoped, picked, remembered, controlling) : PlayButton.resolve(scoped, picked, controlling, remembered);
     }
 
     /** What a screen last answered (ScreenMemory, fresh within 30 min): on, off, or not known. */
@@ -402,7 +407,9 @@ public final class SplitPlayButton {
                     String shortName = TargetPicker.shortNameOf(cachedTargets(a), id);
                     String preposition = TargetPicker.prepositionOf(cachedTargets(a), id);
                     host.picked(new PlayButton.Candidate(id, label, shortName, preposition, PlayButton.Reach.UNKNOWN));
-                    host.prefs().edit().putString(PREF_TARGET, id).putString(PREF_TARGET_NAME, label)
+                    NowPlayingNote.Entry over = NowPlayingNote.current();
+                    host.prefs().edit().putString(PREF_TARGET_OVER, over == null || TargetPicker.LOCAL.equals(over.target) ? "" : over.target)
+                            .putLong(PREF_TARGET_AT, System.currentTimeMillis()).putString(PREF_TARGET, id).putString(PREF_TARGET_NAME, label)
                             .putString(PREF_TARGET_SHORT, shortName).putString(PREF_TARGET_PREP, preposition).apply();
                     tapNotice = "";
                     bind();

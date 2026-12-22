@@ -3763,7 +3763,9 @@ One screen, `BrowseActivity` (not exported), in three modes:
      the chip is its icon and ▾ alone. **Where it plays** (`PlayButton.resolve`): a Browse
      scoped to a screen plays there as before; else the pick on this page's chip; else the
      screen the phone controls now (the remote session the mini player shows,
-     `NowPlayingNote.current()` when its target is not this phone); else the last pick on a
+     `NowPlayingNote.current()` when its target is not this phone), unless the last pick was made
+     while the phone controlled that same screen, within four hours: then that pick stands on the
+     next page too (`PlayButton.pickHolds`); else the last pick on a
      chip (Browse's prefs, `play.target.id`, with `play.target.name` and `play.target.short`), if that screen is not known to be off; else this
      phone. Off is what the screen last answered (`ScreenMemory`, fresh 30 min); the page asks
      the target again as it opens, and asks once more at the tap. A screen off at render
