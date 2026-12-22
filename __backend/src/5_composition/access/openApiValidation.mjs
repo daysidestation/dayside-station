@@ -17,10 +17,27 @@ function validatePayload(validate, payload) {
   return validate(payload) ? [] : details(validate.errors);
 }
 
+function attachedSchemaLocation(schema, node, location = '') {
+  if (node === schema) return location;
+  for (const [key, child] of Object.entries(node ?? {})) {
+    if (!child || typeof child !== 'object') continue;
+    const childLocation = location + '/' + key.replaceAll('~', '~0').replaceAll('/', '~1');
+    const found = attachedSchemaLocation(schema, child, childLocation);
+    if (found !== undefined) return found;
+  }
+}
+
 export function validateApiPayload(schema, payload, document) {
-  // A caller may supply a detached schema. Its local pointers still use the
-  // OpenAPI document as the root. Keep this validation's Ajv state local.
   try {
+    // Resolve object schemas already in the document by identity. Compiling a
+    // second copy would register their IDs and anchors twice.
+    if (schema && typeof schema === 'object') {
+      const location = attachedSchemaLocation(schema, document);
+      if (location !== undefined) {
+        return documentPayloadValidators(document)(schema, location, validate => validatePayload(validate, payload));
+      }
+    }
+    // Detached schemas and boolean schemas can use the document-root wrapper.
     return validatePayload(createAjv().compile({ ...document, allOf: [schema] }), payload);
   } catch (error) {
     return [error.message];

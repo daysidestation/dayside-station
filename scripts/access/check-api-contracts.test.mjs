@@ -238,6 +238,39 @@ it('validates every example with its document-local schema, including escaped lo
   expect(document).toEqual(original);
 });
 
+it.each([{ $id: 'urn:example:payload' }, { $anchor: 'payload' }])('validates attached schemas with %j in both contexts', identifier => {
+  const schema = { ...identifier, type: 'string' };
+  const media = { schema, example: 'ok' };
+  const document = { openapi: '3.2.0', info: { title: 'Fixture', version: '1' }, paths: { '/space~/{id}': { post: {
+    requestBody: { content: { 'application/json': media } },
+    responses: { 200: { description: 'OK' } },
+  } } } };
+  expect(validateApiDocument(document)).toEqual([]);
+  expect(validateApiPayload(schema, 'ok', document)).toEqual([]);
+  media.example = 1;
+  const detail = validateApiPayload(schema, media.example, document);
+  expect(detail).toEqual([' must be string']);
+  expect(validateApiDocument(document)).toEqual([{
+    code: 'invalid-example', location: '/paths/~1space~0~1{id}/post/requestBody/content/application~1json/example', detail,
+  }]);
+
+  // A payload caller can also validate a nested schema taken directly from
+  // an attached schema object.
+  media.schema = { type: 'object', properties: { 'nested/~value': schema } };
+  media.example = { 'nested/~value': 'ok' };
+  expect(validateApiDocument(document)).toEqual([]);
+  expect(validateApiPayload(schema, 'ok', document)).toEqual([]);
+  expect(validateApiPayload(schema, 1, document)).toEqual(detail);
+
+  const other = structuredClone(document);
+  const otherSchema = other.paths['/space~/{id}'].post.requestBody.content['application/json'].schema.properties['nested/~value'];
+  otherSchema.type = 'integer';
+  expect(validateApiPayload(otherSchema, 1, other)).toEqual([]);
+  expect(validateApiPayload(schema, 1, document)).toEqual(detail);
+  schema.type = 'integer';
+  expect(validateApiPayload(schema, 1, document)).toEqual([]);
+});
+
 it('uses fresh schema references on later validations, including after a document is edited', () => {
   const document = {
     openapi: '3.2.0', info: { title: 'Fixture', version: '1' },
