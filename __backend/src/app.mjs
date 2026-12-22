@@ -1864,7 +1864,29 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     publishSupervisorPresence: (assertion) => stateGatesModule.ingress.observe(householdId, supervisorPresenceStateGatesPrincipal, assertion),
     logger: rootLogger,
   });
+  // Notes config and adapter are built ahead of the Life bootstrap, because
+  // Life offers the Notes owner their resonance notes in a review. The Notes
+  // router further down uses the same adapter.
+  const notesConfig = resolveNotesConfig({ getHouseholdAuth: (s) => configService.getHouseholdAuth(s) });
+  rootLogger.child({ module: 'notes' }).info('notes.config.loaded', {
+    source: notesConfig.source,
+    hasUrl: !!notesConfig.url,
+    hasToken: !!notesConfig.token,
+    owner: notesConfig.owner || null,
+  });
+  const notesAdapter = notesConfig.missing.length === 0
+    ? new JoplinAdapter({ baseUrl: notesConfig.url, token: notesConfig.token })
+    : null;
   const lifeplanResult = bootstrapLifeplan({
+    // Review: the profile listing for its startup check, the Notes adapter for
+    // resonance notes, and its own attribution in the AI usage ledger.
+    listUserProfiles: () => configService.getAllUserProfiles(),
+    reviewNotes: {
+      adapter: notesAdapter,
+      owner: notesConfig.owner || null,
+      notebookTitle: configService.getHouseholdAppConfig(householdId, 'life')?.review?.resonance_notebook || 'Resonance',
+    },
+    reviewDecisionGateway: scopedGateway(decisionGateway, { app: 'life', feature: 'review' }),
     readLocationHistory: locationModule.readLocationHistory,
     readSavedWaypoints: createSavedWaypointsReader({ load: loadLocationLifelog }),
     triage: { run: (input) => (triageRuntime ? triageRuntime.pass.run(input) : Promise.resolve({ skipped: 'not_ready' })) },
@@ -2396,19 +2418,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
 
   // Lifelog domain router
-  const notesConfig = resolveNotesConfig({ getHouseholdAuth: (s) => configService.getHouseholdAuth(s) });
-  rootLogger.child({ module: 'notes' }).info('notes.config.loaded', {
-    source: notesConfig.source,
-    hasUrl: !!notesConfig.url,
-    hasToken: !!notesConfig.token,
-    owner: notesConfig.owner || null,
-  });
   v1Routers.notes = createNotesRouter({
     owner: notesConfig.owner,
     missing: notesConfig.missing,
-    adapter: notesConfig.missing.length === 0
-      ? new JoplinAdapter({ baseUrl: notesConfig.url, token: notesConfig.token })
-      : null,
+    adapter: notesAdapter,
   });
 
   v1Routers.lifelog = createLifelogApiRouter({

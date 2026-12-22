@@ -21,7 +21,60 @@ import { CeremonyScheduler } from "./application/services/CeremonyScheduler.mjs"
 import { LifePlanOperations } from "./application/LifePlanOperations.mjs";
 import { LifeApiOperations } from "./application/LifeApiOperations.mjs";
 import createLifeRouter from "./api/life.mjs";
+import createReviewRouter from "./api/life/reviews.mjs";
+import { YamlReviewStore } from "./adapters/persistence/YamlReviewStore.mjs";
+import { ResonanceNotesSource } from "./adapters/notes/ResonanceNotesSource.mjs";
+import { ReviewService } from "./application/review/ReviewService.mjs";
+import { ReviewCandidateReader } from "./application/review/ReviewCandidateReader.mjs";
+import { ReviewRanker } from "./application/review/ReviewRanker.mjs";
+import { checkProfileIdentity } from "./application/review/reviewIdentityCheck.mjs";
+import { isSafeSegment } from "./domain/review/reviewRules.mjs";
 import { createNoOpNotificationService } from '#adapters/integrations/noops.mjs';
+import { randomUUID } from 'crypto';
+
+/**
+ * Build the review router, or return null when review routes must not be
+ * mounted. Review treats the account name of a session and the directory name
+ * of a profile as one value, so it starts only when they are equal for every
+ * profile. A refusal writes one log line with a reason, a count and the
+ * directory names, and nothing else from a profile.
+ */
+function buildReviewRouter({ dataPath, aggregator, userService, listUserProfiles, reviewNotes, reviewDecisionGateway,
+  reviewRandom, reviewIdFactory, clock, logger }) {
+  const log = logger?.child?.({ submodule: 'review' }) || logger;
+  const refuse = (level, reason, identity = { count: 0, directories: [] }) => {
+    log?.[level]?.('life.review.not-mounted', { reason, count: identity.count, directories: identity.directories });
+    return null;
+  };
+
+  if (typeof listUserProfiles !== 'function') return refuse('warn', 'no_profile_listing');
+  let identity;
+  try {
+    identity = checkProfileIdentity(listUserProfiles());
+  } catch {
+    return refuse('error', 'profile_listing_failed');
+  }
+  if (!identity.ok) return refuse('error', 'profile_identity_mismatch', identity);
+
+  const notesSource = reviewNotes?.adapter
+    ? new ResonanceNotesSource({ adapter: reviewNotes.adapter, notebookTitle: reviewNotes.notebookTitle || 'Resonance' })
+    : null;
+  const reviewService = new ReviewService({
+    storeFor: (ownerKey) => new YamlReviewStore({ basePath: dataPath, ownerKey }),
+    candidateReader: new ReviewCandidateReader({
+      aggregator, notesSource, notesOwner: reviewNotes?.owner || null, logger: log,
+    }),
+    ranker: new ReviewRanker({ decisionGateway: reviewDecisionGateway, logger: log }),
+    newId: reviewIdFactory || (() => randomUUID().replaceAll('-', '')),
+    random: reviewRandom || Math.random,
+    clock: clock || { now: () => new Date() },
+    logger: log,
+  });
+  // An owner key is usable when it is one safe path segment with a profile
+  // behind it. With no user directory there is no profile to find.
+  const isReviewOwner = (ownerKey) => isSafeSegment(ownerKey) && Boolean(userService?.getProfile?.(ownerKey));
+  return createReviewRouter({ reviewService, isReviewOwner, logger: log });
+}
 
 /**
  * Bootstrap the lifeplan domain.
@@ -39,11 +92,17 @@ import { createNoOpNotificationService } from '#adapters/integrations/noops.mjs'
  * @param {Object} [deps.decisionGateway] - IDecisionGateway for the life-event judge (optional)
  * @param {Object} [deps.triage] - { run } handle the coach uses to start an inbox pass (resolved lazily by the host)
  * @param {Object} [deps.lifeEventSignals] - { mode: shadow|decide|off, min_confidence }
+ * @param {Function} [deps.listUserProfiles] - Returns a Map of profile directory name to profile; Review does not start without it
+ * @param {Object} [deps.reviewNotes] - { adapter, owner, notebookTitle } for resonance notes (optional)
+ * @param {Object} [deps.reviewDecisionGateway] - IDecisionGateway that ranks review moments (optional)
+ * @param {Function} [deps.reviewRandom] - Random function for the moment draw (defaults to Math.random)
+ * @param {Function} [deps.reviewIdFactory] - Returns a new review id (defaults to a random 32 character hex id)
  * @returns {Object} { router, container, ceremonyScheduler, services }
  */
 export function bootstrapLifeplan(deps) {
   const { dataPath, aggregator, notificationService, userService, listHouseholdUsers, defaultUsername, timezone, clock, logger,
-    decisionGateway = null, lifeEventSignals = {}, triage = null, readLocationHistory, readSavedWaypoints } = deps;
+    decisionGateway = null, lifeEventSignals = {}, triage = null, readLocationHistory, readSavedWaypoints,
+    listUserProfiles, reviewNotes = null, reviewDecisionGateway = null, reviewRandom = null, reviewIdFactory = null } = deps;
 
   // Validate the household timezone at the composition seam (the domain has no
   // logger; CadenceService itself falls back to UTC on an invalid zone).
@@ -171,6 +230,12 @@ export function bootstrapLifeplan(deps) {
     presentLifePlan: lifeplanDependencies.presentLifePlan,
     alignmentService,
     driftService,
+    // Review is reached through its router only. Its service is not placed in
+    // `services` below, so no agent tool, job or other route can read a review.
+    reviewRouter: buildReviewRouter({
+      dataPath, aggregator, userService, listUserProfiles, reviewNotes, reviewDecisionGateway,
+      reviewRandom, reviewIdFactory, clock, logger,
+    }),
   };
 
   const router = createLifeRouter(routerConfig);
