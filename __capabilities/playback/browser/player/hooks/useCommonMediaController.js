@@ -155,13 +155,18 @@ export function useCommonMediaController({
   const metricsRef = useRef(onPlaybackMetrics);
   metricsRef.current = onPlaybackMetrics;
   const [nudgePausedElement, setNudgePausedElement] = useState(null);
+  // Event handlers read the ref immediately. Rendered metrics use the same
+  // element in state, including when a new session reuses the native node.
+  const setNudgePause = useCallback(el => {
+    nudgePauseRef.current = el;
+    setNudgePausedElement(el);
+  }, []);
   const clearNudgePause = useCallback(() => {
     const el = nudgePauseRef.current;
     if (!el) return;
-    nudgePauseRef.current = null;
-    setNudgePausedElement(null);
+    setNudgePause(null);
     if (el.paused) metricsRef.current?.({ isPaused: true });
-  }, []);
+  }, [setNudgePause]);
   useEffect(() => {
     if (!recoveryIdentity) return;
     let revision = recoveryIdentity.getTarget().intentRevision;
@@ -681,13 +686,13 @@ export function useCommonMediaController({
   // Recovery strategies
   useEffect(() => () => {
     clearTimers();
-    nudgePauseRef.current = null;
+    setNudgePause(null);
     const active = recoveryActionRef.current;
     if (active?.strategy === 'nudge') {
       active.ledger.completeAction(active);
       recoveryActionRef.current = null;
     }
-  }, [clearTimers, recoveryScopeKey, recoveryIdentity]);
+  }, [clearTimers, recoveryScopeKey, recoveryIdentity, setNudgePause]);
 
   const nudgeRecovery = useCallback((action, mediaEl) => {
     const fail = outcome => {
@@ -702,8 +707,7 @@ export function useCommonMediaController({
     try {
       const target = nudgeTarget(mediaEl.currentTime, mediaEl.buffered);
       if (target === null) return fail('buffer-changed');
-      nudgePauseRef.current = mediaEl;
-      setNudgePausedElement(mediaEl);
+      setNudgePause(mediaEl);
       metricsRef.current?.({ isPaused: false, stalled: true });
       tagPauseSource(mediaEl, 'recovery-nudge');
       mediaEl.pause();
@@ -713,7 +717,7 @@ export function useCommonMediaController({
     } catch {
       fail('synchronous-failure');
     }
-  }, [publishStallSnapshot]);
+  }, [publishStallSnapshot, setNudgePause]);
 
   // Soft reinitialisation: rebuild dash element without tearing down React tree
   const softReinitRecovery = useCallback((options = {}) => {

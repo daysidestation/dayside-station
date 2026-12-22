@@ -54,17 +54,17 @@ function replay(t, audio = false, startup = false, ladder = false) {
   const onProgress = vi.fn();
   const onPlaybackMetrics = vi.fn();
   const getMediaEl = () => el;
-  const hook = renderHook(held => {
+  const hook = renderHook(({ held = false, session = key, owner = identity }) => {
     const api = useCommonMediaController({ meta, isAudio: audio, isVideo: !audio,
-      onPlaybackMetrics, onProgress, recoverySessionKey: key, recoveryIdentity: identity, recoveryHeld: held });
+      onPlaybackMetrics, onProgress, recoverySessionKey: session, recoveryIdentity: owner, recoveryHeld: held });
     api.containerRef.current = el;
     useMediaResilience({
-      meta, waitKey: 'replay', getMediaEl, playbackSessionKey: key, onReload,
+      meta, waitKey: 'replay', getMediaEl, playbackSessionKey: session, onReload,
       disabled: !ladder, seconds: api.seconds, externalStalled: api.isStalled,
       isPaused: api.isPaused, isSeeking: api.isSeeking, requestHeld: held,
     });
     return api;
-  }, { initialProps: false });
+  }, { initialProps: {} });
   const progress = pos => act(() => { el.currentTime = pos; el._fire('timeupdate'); });
   if (startup) act(() => el._fire('waiting'));
   else {
@@ -152,7 +152,7 @@ it.each(['manual', 'governance', 'memo', 'near-end', 'renderer'])('intent %s', k
   const { identity, el, hook, snapshot } = replay(kind === 'near-end' ? 19999.8 : 10, kind === 'near-end');
   advance(2000);
   if (kind === 'manual' || kind === 'memo') el.paused = true;
-  if (kind === 'governance') hook.rerender(true);
+  if (kind === 'governance') hook.rerender({ held: true });
   if (kind === 'renderer') identity.invalidateRenderer();
   advance(9000);
   expect(snapshot()).toBeNull();
@@ -205,6 +205,25 @@ it('a new pause intent after rejection stops the ladder', async () => {
   act(() => identity.acceptUserIntent('pause'));
   expect(onPlaybackMetrics).toHaveBeenLastCalledWith({ isPaused: true });
   expect(hook.result.current.isPaused).toBe(true);
+  advance(20000);
+  expect(onReload).not.toHaveBeenCalled();
+});
+
+it.each(['session', 'identity'])('honors a pause on the same element after replacing the %s', async kind => {
+  const { el, hook, onReload, onProgress } = replay(10, false, false, true);
+  el.play.mockRejectedValueOnce(Error('blocked'));
+  advance(8810);
+  await act(async () => {});
+  expect(el.paused).toBe(true);
+  expect(hook.result.current.isPaused).toBe(false);
+
+  hook.rerender(kind === 'session' ? { session: 'replacement' } : {
+    owner: createRecoveryIdentity({ ownerId: 'replacement' })
+  });
+  expect(hook.result.current.getMediaEl()).toBe(el);
+  expect(hook.result.current.isPaused).toBe(true);
+  act(() => { el._fire('pause'); el._fire('timeupdate'); });
+  expect(onProgress).toHaveBeenLastCalledWith(expect.objectContaining({ paused: true, recoveryPaused: true }));
   advance(20000);
   expect(onReload).not.toHaveBeenCalled();
 });
