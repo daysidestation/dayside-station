@@ -360,6 +360,10 @@ public class LookupTest {
     }
 
     @Test public void textKindDecidesBeforeTheMediaType() throws Exception {
+        // A Plex collection is a container too: it is kept and opens like a playlist, not dropped from search.
+        assertEquals("playlist", Lookup.kindOf(new JSONObject("{\"itemType\":\"container\",\"metadata\":{\"type\":\"collection\"}}"), KINDS));
+        // Other containers (a show, a season) are still not for this player.
+        assertNull(Lookup.kindOf(new JSONObject("{\"itemType\":\"container\",\"metadata\":{\"type\":\"show\"}}"), KINDS));
         assertEquals("chapter", Lookup.kindOf(new JSONObject("{\"mediaType\":\"audio\",\"mediaUrl\":\"/s\",\"metadata\":{\"textKind\":\"scripture\"}}"), KINDS));
         assertEquals("verse", Lookup.kindOf(new JSONObject("{\"mediaType\":\"audio\",\"mediaUrl\":\"/s\",\"metadata\":{\"textKind\":\"scripture\",\"match\":{\"kind\":\"reference\",\"verse\":\"21\"}}}"), KINDS));
         assertEquals("lecture", Lookup.kindOf(new JSONObject("{\"mediaType\":\"video\",\"mediaUrl\":\"/t.mp4\",\"metadata\":{\"textKind\":\"talk\",\"picture\":true}}"), KINDS));

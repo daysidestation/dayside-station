@@ -1167,6 +1167,7 @@ does not send `stream` gets one answer that waits for every source (up to 15 s);
 without the stream route (a refused status) is asked the old way, Plex and the text sources
 at once (`searchHalves`, which the car's voice search still uses). Unreachable home is the
 offline answer, as before.
+A Plex **collection** (a container of type `collection`, such as a seasonal list of films) is kept in search and opens like a playlist (`Lookup.kindOf`); it used to be dropped, because only albums, artists and playlists were kept among containers. Shows and seasons are still not offered.
 
 The **Lists** group is first: a row per watchlist, program, menu or saved query (ids
 `watchlist:`, `program:`, `menu:`, `query:`) with a line such as "Watchlist · 12 items" (the

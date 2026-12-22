@@ -271,6 +271,9 @@ final class Lookup {
                 case "album": return albumKind(library);
                 case "artist": return artistKind(library);
                 case "playlist": return "playlist";
+                // A curated collection (Plex "Christmas", 147 films) lists and opens like a playlist. Search used to
+                // drop it, so a parent looking for the collection never saw it (2026-12-21).
+                case "collection": return "playlist";
                 default: return null;   // shows, seasons, films: not for this player
             }
         }
