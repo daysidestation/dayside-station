@@ -292,6 +292,14 @@ it('requires distinct documentation for both URL shapes of an optional trailing 
   const duplicate = structuredClone(source);
   duplicate.operations[0].http.optionalPath.operationId = operation.operationId;
   expect(compile(duplicate).issues.map(issue => issue.code)).toContain('duplicate');
+  for (const inject of [
+    http => { http['x-dayside-iam'] = { registeredOperationId: 'fixture.other' }; },
+    http => { http.optionalPath.registeredOperationId = 'fixture.other'; },
+  ]) {
+    const tampered = structuredClone(source);
+    inject(tampered.operations[0].http);
+    expect(compile(tampered).issues.map(issue => issue.code)).toContain('invalid_manifest');
+  }
 });
 
 it('retains a mounted refusal after its legacy registration is retired', () => {

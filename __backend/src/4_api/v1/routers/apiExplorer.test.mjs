@@ -46,6 +46,15 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
     variant, action: 'school.' + variant, access: 'protected',
     ...(variant === 'read' ? { additionalActions: ['school.extra', 'school.hidden'] } : {}), selector: { in: 'body', name: 'op', value: variant }, http: mixedHttp,
   });
+  operations.push({
+    surfaceId: 'http.fixture', channel: 'http', operation: 'GET /optional{/*splat}', operationId: 'school.optional',
+    variant: '', action: 'school.read', access: 'protected', additionalActions: ['school.extra', 'school.hidden'],
+    http: { security: [{ session: [] }], summary: 'Private hidden description',
+      responses: { 200: { description: 'OK' } }, optionalPath: {
+        operationId: 'school.optional.empty', description: 'Private hidden empty-path description',
+        responses: { 400: { description: 'Empty path' } },
+      } },
+  });
   const compiled = compileContracts({ catalog, manifests: [{ version: 1, owner: '__capabilities/iam', permissions, operations,
     components: { parameters: { MixedId: { name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'hidden parameter description' } }, schemas: Object.fromEntries(ids.map(id => [id, { type: 'object', properties: { token: { type: 'string', example: 'secret-canary' } } }])) } }],
     rows: operations.map(row => ({ ...row, observed: true })), resolvers: { target: (_ctx, input) => ({ ...target, id: input.id ?? 'school' }) } });
@@ -69,6 +78,21 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
   expect(JSON.stringify(mixed)).not.toMatch(/hidden|hidden-canary/);
   expect(mixed.parameters).toEqual([{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }]);
   expect(discovery.body.permissions.map(row => row.id)).not.toContain('school.hidden');
+  const empty = discovery.body.openApi.paths['/optional']?.get;
+  const nested = discovery.body.openApi.paths['/optional/{splat}']?.get;
+  expect(empty?.operationId).toBe('school.optional.empty');
+  expect(nested?.operationId).toBe('school.optional');
+  expect(empty['x-dayside-iam']).toEqual({
+    registeredOperationId: nested.operationId, variants: nested['x-dayside-iam'].variants,
+  });
+  expect(empty.parameters).toEqual([]);
+  expect(nested.parameters).toEqual([{ name: 'splat', in: 'path', required: true, schema: { type: 'string' } }]);
+  expect(JSON.stringify([empty, nested])).not.toMatch(/hidden|Private/);
+  expect(discovery.body.permissions.find(row => row.id === 'school.read').operations.map(row => row.operationId))
+    .toContain('school.optional');
+  expect(discovery.body.permissions.flatMap(row => row.operations).map(row => row.operationId))
+    .not.toContain('school.optional.empty');
+
   const denied = await explain('school.read');
   expect(denied.status).toBe(403);
   policy = { ...policy, revision: 2, grants: [...policy.grants, grant('explorer.simulate')] };
@@ -82,6 +106,8 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
   expect(logger.info).toHaveBeenCalledWith('iam.decision', expect.objectContaining({
     requestId: preview.headers['x-request-id'], operationId: 'school.read', mode: 'simulation',
   }));
+  await explain('school.optional.empty', { roleId: null }).expect(404);
+  await explain('school.optional', { roleId: null }).expect(200);
   await explain('school.mixed', { variant: 'hidden' }).expect(404);
   const optional = await explain('school.mixed', { variant: 'read', params: { id: 'school' } }).expect(200);
   expect(optional.body.effect).toBe('allow');
@@ -116,6 +142,19 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
       expect.objectContaining({ action: 'school.hidden', effect: 'allow' })],
     unresolved: false,
   });
+  const fullDocs = (await request(app).get(base + '/catalog').expect(200)).body.openApi.paths;
+  expect(fullDocs['/optional'].get).toMatchObject({
+    operationId: 'school.optional.empty',
+    description: 'Private hidden empty-path description',
+    'x-dayside-iam': { registeredOperationId: 'school.optional' },
+  });
+  expect(fullDocs['/optional/{splat}'].get.summary).toBe('Private hidden description');
+  policy = { ...policy, revision: 5, grants: policy.grants.filter(row => row.action !== 'school.read') };
+  const withheldDocs = (await request(app).get(base + '/catalog').expect(200)).body.openApi.paths;
+  expect(withheldDocs['/optional']).toBeUndefined();
+  expect(withheldDocs['/optional/{splat}']).toBeUndefined();
+  await explain('school.optional.empty', { roleId: null }).expect(404);
+  await explain('school.optional', { roleId: null }).expect(404);
   expect(effect).not.toHaveBeenCalled();
   expect(activate).not.toHaveBeenCalled();
 });

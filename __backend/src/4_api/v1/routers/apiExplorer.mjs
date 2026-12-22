@@ -59,11 +59,14 @@ function filteredDocument(document, visible) {
   for (const [path, item] of Object.entries(document.paths)) {
     for (const [method, operation] of Object.entries(item)) {
       if (!methods.has(method)) continue;
-      const variants = operation['x-dayside-iam']?.variants ?? {};
-      const selected = Object.entries(variants).filter(([variant]) => visible.has(key({ operationId: operation.operationId, variant })));
+      const { variants = {}, registeredOperationId } = operation['x-dayside-iam'] ?? {};
+      // An optional empty-path document shares its compiler-owned mounted
+      // selector; only that registered operation participates in visibility.
+      const operationId = registeredOperationId ?? operation.operationId;
+      const selected = Object.entries(variants).filter(([variant]) => visible.has(key({ operationId, variant })));
       if (!selected.length) continue;
       const filtered = Object.fromEntries(selected.map(([variant, metadata]) => {
-        const actions = visible.get(key({ operationId: operation.operationId, variant }));
+        const actions = visible.get(key({ operationId, variant }));
         const { additionalActions, ...rest } = metadata;
         return [variant, { ...rest, ...(additionalActions ? { additionalActions: additionalActions.filter(action => actions.includes(action)) } : {}) }];
       }));
@@ -71,7 +74,7 @@ function filteredDocument(document, visible) {
       // or additional permissions. Retain only safe selector and transport
       // metadata until the viewer is authorized for the entire operation.
       const complete = selected.length === Object.keys(variants).length && selected.every(([variant, metadata]) =>
-        (metadata.additionalActions ?? []).every(action => visible.get(key({ operationId: operation.operationId, variant })).includes(action)));
+        (metadata.additionalActions ?? []).every(action => visible.get(key({ operationId, variant })).includes(action)));
       const selector = selected[0][1].selector;
       const selectorSchema = selector && { type: 'string', enum: selected.map(([variant]) => variant) };
       const safe = complete ? operation : {
@@ -88,7 +91,9 @@ function filteredDocument(document, visible) {
           schema: { type: 'object', required: [selector.name], properties: { [selector.name]: selectorSchema } },
         } } } } : {}),
       };
-      (paths[path] ??= {})[method] = { ...safe, 'x-dayside-iam': { variants: filtered } };
+      (paths[path] ??= {})[method] = { ...safe, 'x-dayside-iam': {
+        variants: filtered, ...(registeredOperationId ? { registeredOperationId } : {}),
+      } };
     }
   }
   return { openapi: document.openapi, info: document.info, paths, components: reachableComponents(document, paths) };
