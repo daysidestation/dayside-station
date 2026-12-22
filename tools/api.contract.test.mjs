@@ -60,3 +60,53 @@ it('compiles all installed CLI operations and preserves the separate recovery au
     expect(recover).toHaveBeenCalledOnce();
   } finally { await new Promise(resolve => server.close(resolve)); }
 });
+
+it('checks inventory authorization before opening the log reader even when surface inventory remains available', async () => {
+  const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { main } = await import('./cli/identity-access.cli.mjs');
+  const { checkCliDispatch } = await import('#composition/access/workloadPolicies.mjs');
+  const catalog = new ActionCatalog();
+  const { mounted: installed } = await inspectInstalledCli(catalog, { listenerConfigured: true });
+  const { mounted } = registerWorkloadPolicies(catalog, installed, { scopedCli: true });
+  const rows = inventory({ mounted, registrations: catalog.inventory() }).rows;
+  const manifests = loadContractManifests(['tools']);
+  expect(compileContracts({ catalog, manifests, rows }).issues).toEqual([]);
+  const proof = 'synthetic-operator-key';
+  const inspect = vi.fn(() => ({ mounted: [] }));
+  const authority = new LocalOperatorAuthority({ verifyOperator: value => value === proof,
+    inspectSurfaces: inspect, checkCliDispatch: request => checkCliDispatch({ catalog }, request) });
+  const allowOperation = (operation, authority) => allowsWorkloadDispatch(catalog,
+    { surfaceId: 'local-operator-cli', channel: 'cli', operation: 'identity-access ' + operation }, authority);
+  const server = await listenForLocalOperator({ authority, host: '127.0.0.1', port: 0, allowOperation });
+  const root = mkdtempSync(join(tmpdir(), 'workload-inventory-'));
+  try {
+    const data = join(root, 'data'); mkdirSync(data); mkdirSync(join(data, 'household')); mkdirSync(join(data, 'household-east'));
+    const keyFile = join(root, 'key'); writeFileSync(keyFile, proof, { mode: 0o600 });
+    const env = { DAYSIDE_DATA_PATH: data, DAYSIDE_OPERATOR_KEY_FILE: keyFile,
+      DAYSIDE_OPERATOR_URL: `http://127.0.0.1:${server.address().port}`, DAYSIDE_LOGSTORE: 'fixture' };
+    const createInventory = vi.fn(() => ({ report: () => ({ coverage: { complete: true }, unknown: [] }) }));
+    const options = { env, createInventory, output: { write: vi.fn() }, errors: { write: vi.fn() } };
+    const run = () => main(['inventory', '--since', 'start', '--until', 'end'], options);
+    writeFileSync(keyFile, 'synthetic-invalid-key', { mode: 0o600 });
+    expect(await run()).toBe(1);
+    expect(createInventory).not.toHaveBeenCalled();
+    writeFileSync(keyFile, proof, { mode: 0o600 });
+    expect(await run()).toBe(0);
+    expect(createInventory).toHaveBeenCalledOnce();
+    expect(inspect).toHaveBeenCalledOnce();
+    const retired = structuredClone(manifests);
+    retired[0].operations = retired[0].operations.filter(row => row.action !== 'operator.inventory');
+    retired[0].permissions = retired[0].permissions.filter(row => row.id !== 'operator.inventory');
+    expect(compileContracts({ catalog, manifests: retired, rows: rows.filter(row => row.action !== 'operator.inventory') }).issues).toEqual([]);
+    expect(await main(['surface-inventory'], options)).toBe(0);
+    expect(inspect).toHaveBeenCalledTimes(2);
+    expect(await run()).toBe(1);
+    expect(createInventory).toHaveBeenCalledOnce();
+    expect(inspect).toHaveBeenCalledTimes(2);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    rmSync(root, { recursive: true, force: true });
+  }
+});

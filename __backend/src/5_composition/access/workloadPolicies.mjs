@@ -1,13 +1,13 @@
 import { isDeepStrictEqual } from 'node:util';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { expandContractManifest } from './contractManifest.mjs';
-import { registeredBindingDTO, matchesRegisteredDispatch, validWorkloadPermission, matchesWorkloadObservation } from './registeredDispatch.mjs';
+import { workloadBindingEvidence, matchesRegisteredDispatch, validWorkloadPermission, matchesWorkloadObservation } from './registeredDispatch.mjs';
 
 let policies;
-function reviewedPolicies() {
-  if (policies) return policies;
+function reviewedPolicies(manifests) {
+  if (!manifests && policies) return policies;
   const reviewed = new Map();
-  for (const raw of loadContractManifests(['tools', '__backend'])) {
+  for (const raw of manifests ?? loadContractManifests(['tools', '__backend'])) {
     const { declaration, errors } = expandContractManifest(raw);
     if (errors.length) throw new Error('Invalid workload contract: ' + raw.owner);
     for (const operation of declaration.operations.filter(row => ['cli', 'job'].includes(row.channel))) {
@@ -19,19 +19,21 @@ function reviewedPolicies() {
       reviewed.set(key, { ...operation, owner: declaration.owner, permission });
     }
   }
-  policies = reviewed;
+  if (!manifests) policies = reviewed;
   return reviewed;
 }
 
 /** Catalog only reviewed selectors that the actual installed dispatch reports. */
-export function registerWorkloadPolicies(catalog, mounted, { delegatedJobs = false, scopedCli = false } = {}) {
+export function registerWorkloadPolicies(catalog, mounted, { delegatedJobs = false, scopedCli = false, manifests } = {}) {
+  const reviewed = reviewedPolicies(manifests);
   const pending = [];
   const classified = mounted.map(row => {
-    const operation = reviewedPolicies().get(JSON.stringify([row.channel, row.operation]));
+    const operation = reviewed.get(JSON.stringify([row.channel, row.operation]));
     if (!operation) return row;
     if (!matchesWorkloadObservation(operation, row)) throw new Error('Workload dispatcher drift: ' + row.operation);
     const { registeredDispatch: review, action, permission, surfaceId } = operation;
-    const { owner, kind, projectionId, effectTarget } = review;
+    const evidence = workloadBindingEvidence(row);
+    const { owner, kind, projectionId } = evidence;
     const inheritedPolicy = { owner, action, kind };
     if (row.channel === 'job' ? !delegatedJobs : ['delegated-cli', 'operator-inventory'].includes(review.workloadAuthority) && !scopedCli) {
       const unresolved = { ...row, inheritedPolicy };
@@ -48,9 +50,9 @@ export function registerWorkloadPolicies(catalog, mounted, { delegatedJobs = fal
     } else catalog.registerAction(constraints);
     if (!existing) {
       if (kind === 'data' && !catalog.projection(action, projectionId)) catalog.registerProjection({ id: projectionId, action, audience: 'actor' });
-      catalog.registerSurface({ ...selector, owner, action, kind, ...(kind === 'data' ? { projectionId } : { effectTarget }) });
+      catalog.registerSurface(evidence);
     }
-    return { ...row, surfaceId, mountedBinding: registeredBindingDTO(catalog.legacySurface(selector)) };
+    return { ...row, surfaceId, mountedBinding: evidence };
   });
   return { mounted: classified, pending };
 }
@@ -67,6 +69,10 @@ export function allowsWorkloadDispatch(catalog, key, authority, module) {
 export async function checkCliDispatch({ dispatch, householdId, dataRoot, ready, catalog }, request) {
   const { operation, personId } = request ?? {};
   const policy = reviewedPolicies().get(JSON.stringify(['cli', operation]));
+  if (operation === 'identity-access inventory') {
+    return Boolean(catalog && Object.keys(request).length === 1 && allowsWorkloadDispatch(catalog,
+      { surfaceId: 'local-operator-cli', channel: 'cli', operation }, 'operator-inventory'));
+  }
   if (policy?.registeredDispatch.workloadAuthority !== 'delegated-cli' || request.dataRoot !== dataRoot
     || request.householdId !== householdId || !ready() || !dispatch) return false;
   const key = { surfaceId: policy.surfaceId, channel: 'cli', operation };

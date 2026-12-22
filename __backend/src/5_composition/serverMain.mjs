@@ -243,6 +243,7 @@ export async function main() {
   const { createApp } = await import('../app.mjs');
   const localOperator = configureLocalOperator({ env: process.env, syncedRoots: [baseDir, dataDir], uid: process.getuid?.(), logger });
   let operatorAuthority;
+  let operatorServer;
   let actionCatalog;
   let routeBinding;
   let installedHttpSurfaces;
@@ -252,6 +253,7 @@ export async function main() {
     logger.warn('access.surface.inventory_failed', { channel, code }), actionCatalog);
   const assemble = () => createApp({
     operatorEnrollment: localOperator && { ...localOperator.enrollment, inspectSurfaces,
+      listenerListening: () => operatorServer?.listening === true,
       inventoryOptions: { logStoreUrl: process.env.DAYSIDE_LOGSTORE, evidencePath: process.env.DAYSIDE_ACCESS_EVIDENCE },
     },
     registerHttpPolicy(binding) { routeBinding = binding; actionCatalog = binding.runtime.catalog; },
@@ -285,7 +287,7 @@ export async function main() {
   });
   if (localOperator) {
     if (!operatorAuthority) throw new Error('The local operator requires a scoped household runtime');
-    const operatorServer = await localOperator.listen(operatorAuthority, (operation, authority) => allowsWorkloadDispatch(actionCatalog,
+    operatorServer = await localOperator.listen(operatorAuthority, (operation, authority) => allowsWorkloadDispatch(actionCatalog,
       { surfaceId: 'local-operator-cli', channel: 'cli', operation: 'identity-access ' + operation }, authority));
     server.once('close', () => operatorServer.close());
     operatorServer.unref();

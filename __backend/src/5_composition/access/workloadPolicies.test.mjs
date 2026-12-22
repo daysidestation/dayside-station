@@ -132,3 +132,32 @@ it('runs reviewed scheduled work with a real pinned service grant and refuses di
   const drift = rows.map(row => ({ ...row, workloadModule: 'other' }));
   expect(compileContracts({ catalog, manifests: [manifest], rows: drift }).issues).toContainEqual(expect.objectContaining({ code: 'invalid_registered_dispatch' }));
 });
+
+it('refuses independently installed targets and kinds changed in a fresh declaration', async () => {
+  const { loadContractManifests } = await import('#system/config/apiContractLoader.mjs');
+  const manifests = loadContractManifests(['tools', '__backend']);
+  const { mounted: jobs } = inspectRuntimeJobs({ store: { loadedJobDescriptors: () => [{ id: 'media:youtube', module: 'youtube' }] }, agents: { list: () => [] } });
+  const { mounted: cli } = await inspectInstalledCli();
+  for (const [observed, owner, operation, changes] of [
+    [jobs, '__backend', 'media:youtube', { effectTarget: 'job.school.retention-sweep' }],
+    [cli, 'tools', 'dscli memory get', { projectionId: 'cli.memory.list.result' }],
+    [cli, 'tools', 'dscli memory write', { effectTarget: 'cli.memory.delete' }],
+    [cli, 'tools', 'dscli memory get', { kind: 'command', projectionId: undefined, effectTarget: 'cli.memory.get' }],
+  ]) {
+    const altered = structuredClone(manifests);
+    const review = altered.find(row => row.owner === owner).operations.find(row => row.operation === operation).registeredDispatch;
+    Object.assign(review, changes);
+    for (const key of Object.keys(review)) if (review[key] === undefined) delete review[key];
+    expect(() => registerWorkloadPolicies(new ActionCatalog(), observed, { scopedCli: true, delegatedJobs: true, manifests: altered })).toThrow('Workload dispatcher drift');
+  }
+});
+
+it('retains installed CLI declarations while separately reporting whether the operator listener is configured', async () => {
+  for (const listenerConfigured of [false, true]) {
+    const report = await inspectInstalledCli(undefined, { listenerConfigured });
+    expect(report.mounted).toHaveLength(48);
+    expect(report.mounted.every(row => row.workloadListenerConfigured === listenerConfigured)).toBe(true);
+    expect(report.mounted.every(row => row.workloadListenerListening === false)).toBe(true);
+    expect(registerWorkloadPolicies(new ActionCatalog(), report.mounted, { scopedCli: true }).pending).toEqual([]);
+  }
+});

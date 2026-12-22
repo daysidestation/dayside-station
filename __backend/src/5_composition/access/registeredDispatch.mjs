@@ -60,15 +60,28 @@ export function validWorkloadPermission(operation, permission) {
     && !permission.authority && !permission.relationship && !permission.policyDomain && !permission.checks?.length;
 }
 
-// The independent installed reader supplies the source, owner label, action
-// and transport. The manifest supplies the reviewed effects and binding kind.
+// Derive the dispatch target from the installed selector and its real command
+// kind. The declaration must agree with this evidence before it may register.
+export function workloadBindingEvidence(row) {
+  const job = row.channel === 'job';
+  const kind = job ? 'command' : row.workloadKind;
+  const action = row.workloadAction;
+  if (!['data', 'command'].includes(kind) || row.workloadKind !== kind || typeof action !== 'string') return null;
+  return { surfaceId: job ? 'delegated-job' : 'local-operator-cli', channel: row.channel, operation: row.operation,
+    owner: row.workloadOwner, action, kind, projectionId: kind === 'data' ? action + '.result' : null,
+    effectTarget: kind === 'command' ? job ? 'job.' + row.operation.replace(':', '.') : action : null };
+}
+
 export function matchesWorkloadObservation(operation, observation) {
   const review = operation.registeredDispatch;
-  return Boolean(review?.workloadAuthority && observation?.workloadAuthority === review.workloadAuthority
+  const evidence = observation && workloadBindingEvidence(observation);
+  return Boolean(evidence && matchesRegisteredDispatch(operation, evidence) && review?.workloadAuthority && observation?.workloadAuthority === review.workloadAuthority
     && observation.source === review.source && observation.sourceOwner === operation.owner
     && observation.workloadOwner === review.owner && observation.workloadAction === operation.action
     && (review.workloadAuthority !== 'scheduler' || review.workloadModule === observation.workloadModule && typeof review.workloadModule === 'string')
-    && operation.surfaceId === (operation.channel === 'job' ? 'delegated-job' : 'local-operator-cli'));
+    && (operation.channel !== 'cli' || typeof observation.workloadListenerConfigured === 'boolean'
+      && typeof observation.workloadListenerListening === 'boolean'
+      && (!observation.workloadListenerListening || observation.workloadListenerConfigured)));
 }
 
 export function reviewedRegistration(operation, permission, observation, binding, action) {

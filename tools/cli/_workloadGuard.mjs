@@ -22,6 +22,9 @@ export async function guardLocalWorkload(operation, env, fetchImpl, parsed, boot
   if (roots.size && ![...roots].some(scopedRoot)) return;
   const request = await readIdentityOperator(env, fetchImpl);
   if (inventory) {
+    const reply = await request('authorize-cli', { operation });
+    if (reply.authorized !== true) throw new Error('CLI unavailable');
+    // Retain the original surface-inventory proof check independently.
     await request('surface-inventory', null);
     return;
   }

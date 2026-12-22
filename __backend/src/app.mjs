@@ -6101,8 +6101,13 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       try { await compositeJobStore.loadJobs(); }
       catch { rootLogger.warn('scheduler.inventory_unavailable'); }
     }
-    const cli = await inspectInstalledCli(scopedAuthRuntime?.catalog);
-    registerRuntimeSurfaceInventory('cli', () => ({ ...cli, scopedCli: Boolean(scopedAuthRuntime) }));
+    const cli = await inspectInstalledCli(scopedAuthRuntime?.catalog, { listenerConfigured: Boolean(operatorAuthority) });
+    registerRuntimeSurfaceInventory('cli', () => ({ ...cli,
+      // Scoped installation semantics are independent of optional operator listener availability.
+      scopedCli: Boolean(scopedAuthRuntime), mounted: cli.mounted.map(row => ({ ...row,
+        workloadListenerListening: operatorEnrollment?.listenerListening?.() === true,
+      })),
+    }));
     registerRuntimeSurfaceInventory('job', () => ({ delegatedJobs: Boolean(jobDispatch), ...inspectRuntimeJobs({
       catalog: scopedAuthRuntime?.catalog, store: compositeJobStore,
       agents: agentsServices.scheduler, ambient: enableScheduler,

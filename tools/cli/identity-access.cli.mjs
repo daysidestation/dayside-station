@@ -10,6 +10,7 @@ const inspect = new Set(['preflight', 'surface-inventory']);
 const enroll = new Set(['confirm-adult', 'bootstrap-installation-owner', 'bootstrap-owner', 'recover-owner', 'factor-enrollment', 'recover-factor']);
 const cutover = new Set(['preview', 'activate', 'rollback']);
 
+export const operatorKind = command => inspect.has(command) || command === 'preview' || command === 'inventory' ? 'data' : 'command';
 export const operatorMethod = command => inspect.has(command) ? 'get' : 'post';
 export const operatorCommands = Object.freeze([...inspect, 'import-memberships', ...enroll, ...cutover]);
 
