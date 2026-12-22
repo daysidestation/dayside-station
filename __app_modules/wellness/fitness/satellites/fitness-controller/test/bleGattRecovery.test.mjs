@@ -39,7 +39,7 @@ if os.environ["FAKE_STEPS"] == "missing":
         raise asyncio.TimeoutError()
     asyncio.Event.wait = absent
 `;
-  const out = spawnSync('python3', ['-I', '-S', '-c', harness + script], {
+  const out = spawnSync('python3', ['-I', '-S', '-B', '-c', harness + script], {
     env: { PATH: process.env.PATH, PYTHONPATH: fake, FAKE_TARGET: ball.address, FAKE_STEPS: steps },
     timeout: 3000, encoding: 'utf8',
   });
