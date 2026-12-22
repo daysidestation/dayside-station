@@ -616,8 +616,8 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
   http:
-    description: "Read fleet device state from configured power and content adapters. A current room station may read its own screen state projection. For workload requests, signed device proof and an exact resource-scoped credential and household grant are required. The independent piano station path instead checks a current station cookie, its exact room.view piano grant and own device; power and override release require same-origin evidence. Caller header, when present, must match the signed device; household, target and display overrides are refused."
-    security: [{"device": []}, {"stationCookie": []}]
+    description: "Read fleet device state from configured power and content adapters. Signed device workload proof and an exact resource-scoped credential and household grant on the device are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
     responses:
       "200": {"description": "Successful response"}
       "401": {"description": "Current transport proof required"}
@@ -633,14 +633,12 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
   http:
-    description: "Read ambient tier; an expired arm is cleared. Requires a device-ambient target. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    description: "The current scoped HEAD dispatch refuses even signed device workload requests with an exact device-ambient credential and household grant, before reading ambient state. GET remains available under its existing grant."
     security: [{"device": []}]
     responses:
-      "200": {"description": "Successful response"}
       "401": {"description": "Current transport proof required"}
-      "403": {"description": "Access refused"}
+      "403": {"description": "Current HEAD dispatch refuses even with exact credential and household grants"}
       "503": {"description": "Service unavailable"}
-      "404": {"description": "Unknown device"}
 - surfaceId: "http.device"
   channel: "http"
   operation: "HEAD /api/v1/device/:deviceId/audio/:audioDevice"
@@ -742,12 +740,11 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
   http:
-    description: "Read the last presence report and transition history and gate state for the device. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    description: "The current scoped HEAD dispatch refuses even signed device workload requests with an exact device credential and household grant, before reading presence state. GET remains available under its existing grant."
     security: [{"device": []}]
     responses:
-      "200": {"description": "Successful response"}
       "401": {"description": "Current transport proof required"}
-      "403": {"description": "Access refused"}
+      "403": {"description": "Current HEAD dispatch refuses even with exact credential and household grants"}
       "503": {"description": "Unavailable"}
 - surfaceId: "http.device"
   channel: "http"
@@ -758,8 +755,8 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
   http:
-    description: "Set screen state. Room station access is limited to its own screen on/off. For workload requests, signed device proof and an exact resource-scoped credential and household grant are required. The independent piano station path instead checks a current station cookie, its exact room.view piano grant and own device; power and override release require same-origin evidence. Caller header, when present, must match the signed device; household, target and display overrides are refused."
-    security: [{"device": []}, {"stationCookie": []}]
+    description: "Set screen state using HEAD dispatch. Signed device workload proof and an exact resource-scoped credential and household grant on the device are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
     responses:
       "200": {"description": "Successful response"}
       "401": {"description": "Current transport proof required"}
@@ -777,8 +774,8 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.control.read.response"}
   http:
-    description: "Read the current override, dropping an expired hold. Room stations may read their own state-only projection. For workload requests, signed device proof and an exact resource-scoped credential and household grant are required. The independent piano station path instead checks a current station cookie, its exact room.view piano grant and own device; power and override release require same-origin evidence. Caller header, when present, must match the signed device; household, target and display overrides are refused."
-    security: [{"device": []}, {"stationCookie": []}]
+    description: "Read the current override, dropping an expired hold. Signed device workload proof and an exact resource-scoped credential and household grant on the device are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
     responses:
       "200": {"description": "Successful response"}
       "401": {"description": "Current transport proof required"}

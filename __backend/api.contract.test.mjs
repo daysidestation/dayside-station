@@ -401,6 +401,9 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
     if (['/screen-a/ambience', '/screen-a/presence'].includes(suffix)) {
       expect(status, url).toBe(403);
       expect(calls).toHaveLength(prior);
+      const contract = f.compiled.openApi.paths[url.replace('/screen-a', '/{deviceId}')].head;
+      expect.soft(contract.responses, url).not.toHaveProperty('200');
+      expect.soft(contract.responses['403'].description, url).toMatch(/exact.*grant/i);
     } else expect(status, url).toBe(200);
   }
   const remote = await f.send('GET', path + '/session?view=remote').expect(200);
@@ -470,6 +473,20 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
   await stationGet('/screen/off').set('Origin', 'https://foreign.example').expect(403);
   expect(screenOn).toBe(oldScreenState);
   f.validate('GET', base + '/:deviceId/screen/:state', await stationGet('/screen/off').set('Origin', stationOrigin).expect(200));
+  expect(screenOn).toBe(false);
+  const beforeStationHead = calls.length;
+  for (const [suffix, contractSuffix] of [
+    ['', ''], ['/screen/on', '/screen/{state}'], ['/screen/off', '/screen/{state}'],
+    ['/screen/override', '/screen/override'],
+  ]) {
+    await request(f.result).head(path + suffix).set({
+      Host: 'station.example', 'X-Forwarded-Proto': 'https', Origin: stationOrigin, Cookie: good,
+    }).expect(403);
+    const contract = f.compiled.openApi.paths[base + '/{deviceId}' + contractSuffix];
+    expect.soft(contract.head.security, suffix).toEqual([{ device: [] }]);
+    expect.soft(contract.get.security, suffix).toContainEqual({ stationCookie: [] });
+  }
+  expect(calls).toHaveLength(beforeStationHead);
   expect(screenOn).toBe(false);
   await registry.revoke({ ctx: { householdId: 'home' }, householdId: 'home', credentialId: 'screen-a', expectedVersion: 2 });
   await seat('fitness').expect(401);
