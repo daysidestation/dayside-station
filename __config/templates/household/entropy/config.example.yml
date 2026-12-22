@@ -1,0 +1,7 @@
+sources:
+{{#if ENTROPY_WEIGHT}}  weight:
+    name: Weight
+    dataPath: weight
+    metric: days_since
+    dataSource: lifelog
+{{/if}}

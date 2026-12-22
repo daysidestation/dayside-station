@@ -1,0 +1,7 @@
+collections:
+  setup-local:
+    enabled: {{ART_ENABLED}}
+{{#if ART_ENABLED}}
+    source: art
+    medium: {{ART_MEDIUM}}
+{{/if}}

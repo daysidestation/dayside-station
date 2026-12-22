@@ -1,0 +1,14 @@
+app: harvest
+title: Shopping harvest
+reload: boot
+opt_in: HARVEST_ENABLED
+asks:
+  - id: HARVEST_ENABLED
+    kind: yes-no
+    prompt: Do you want to configure shopping harvest?
+    default: false
+  - id: HARVEST_SHOPPING_SCHEDULED
+    kind: yes-no
+    prompt: Allow scheduled shopping harvest when a shopping job is configured?
+    when: HARVEST_ENABLED
+    default: false

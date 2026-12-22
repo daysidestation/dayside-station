@@ -1,0 +1,14 @@
+app: vehicles
+title: Vehicles
+opt_in: VEHICLES_ENABLED
+reload: boot
+asks:
+  - id: VEHICLES_ENABLED
+    kind: yes-no
+    prompt: Configure Vehicles?
+    default: false
+  - id: VEHICLES_ACCEPT_INPUT
+    kind: yes-no
+    when: VEHICLES_ENABLED
+    prompt: Accept trip and location records from connected vehicle relays?
+    default: false

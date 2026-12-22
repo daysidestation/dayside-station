@@ -1,0 +1,19 @@
+app: intake
+title: Bluetooth audio routing
+opt_in: INTAKE_ENABLED
+reload: live
+asks:
+  - id: INTAKE_ENABLED
+    kind: yes-no
+    prompt: Send audio from a paired Playback Hub source to a saved screen?
+    default: false
+  - id: INTAKE_SOURCE_ID
+    kind: text
+    when: INTAKE_ENABLED
+    prompt: What is the paired source ID shown by Playback Hub?
+    pattern: '^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$'
+  - id: INTAKE_SCREEN_ID
+    kind: text
+    when: INTAKE_ENABLED
+    prompt: Which registered screen ID should receive its audio?
+    pattern: '^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$'

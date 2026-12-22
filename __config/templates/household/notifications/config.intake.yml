@@ -1,0 +1,26 @@
+app: notifications
+title: Notifications
+reload: boot
+opt_in: NOTIFICATIONS_ENABLED
+asks:
+  - id: NOTIFICATIONS_ENABLED
+    kind: yes-no
+    prompt: Do you want to configure notification quiet hours?
+    default: false
+  - id: NOTIFICATIONS_QUIET_ENABLED
+    kind: yes-no
+    prompt: Pause ordinary notifications during quiet hours?
+    when: NOTIFICATIONS_ENABLED
+    default: false
+  - id: NOTIFICATIONS_QUIET_START
+    kind: choice
+    prompt: When should quiet hours start?
+    when: NOTIFICATIONS_ENABLED
+    values: ['20:00', '21:00', '22:00', '23:00']
+    default: '21:00'
+  - id: NOTIFICATIONS_QUIET_END
+    kind: choice
+    prompt: When should quiet hours end?
+    when: NOTIFICATIONS_ENABLED
+    values: ['06:00', '07:00', '08:00', '09:00']
+    default: '07:00'

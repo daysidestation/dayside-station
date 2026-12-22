@@ -1,0 +1,15 @@
+app: artmode
+title: Artwork display preset
+opt_in: ARTMODE_ENABLED
+reload: live
+asks:
+  - id: ARTMODE_ENABLED
+    kind: yes-no
+    prompt: Add an ArtMode preset for the local artwork library?
+    default: false
+  - id: ARTMODE_TRANSITION
+    kind: choice
+    when: ARTMODE_ENABLED
+    prompt: How should the artwork change?
+    values: [curtains, crossfade]
+    default: curtains

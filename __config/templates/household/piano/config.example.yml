@@ -1,0 +1,13 @@
+gameAccess:
+  disabledFor: {{PIANO_GAMES_DISABLED}}
+games:
+  flashcards:
+{{#if PIANO_ENABLED}}    levels:
+      - {name: Single notes, note_range: [60, 72], complexity: single, white_keys_only: true}
+      - {name: Two notes, note_range: [60, 72], complexity: dyad, white_keys_only: true}
+      - {name: Three notes, note_range: [55, 76], complexity: triad, white_keys_only: false}
+    user_start_levels:
+{{#each PIANO_START_LEVELS}}      {{username}}: {{value}}
+{{/each}}{{else}}    levels: []
+    user_start_levels: {}
+{{/if}}

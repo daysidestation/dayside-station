@@ -1,0 +1,3 @@
+lifeplan_guide:
+  life_event_signals:
+    mode: {{AGENTS_LIFE_EVENT_MODE}}

@@ -1,0 +1,13 @@
+app: concierge
+title: Concierge
+reload: boot
+opt_in: CONCIERGE_ENABLED
+asks:
+  - id: CONCIERGE_ENABLED
+    kind: yes-no
+    prompt: Do you want to configure the Concierge personality?
+    default: false
+  - id: CONCIERGE_PERSONALITY
+    kind: text
+    prompt: How would you like the Concierge to speak?
+    when: CONCIERGE_ENABLED

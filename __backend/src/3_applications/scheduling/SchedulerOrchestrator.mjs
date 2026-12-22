@@ -123,6 +123,7 @@ export class SchedulerOrchestrator {
     const due = [];
     for (const { job, state } of jobsWithState) {
       if (!job.enabled) continue;
+      if (this.harvesterExecutor?.shouldSchedule && !this.harvesterExecutor.shouldSchedule(job.id, job.options || {})) continue;
       if (!state.needsToRun(now)) continue;
 
       const deps = this.schedulerService.checkDependencies(job, states);

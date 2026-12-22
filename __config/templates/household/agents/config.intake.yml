@@ -1,0 +1,15 @@
+app: agents
+title: Agent suggestions
+reload: boot
+opt_in: AGENTS_ENABLED
+asks:
+  - id: AGENTS_ENABLED
+    kind: yes-no
+    prompt: Do you want to configure agent suggestions?
+    default: false
+  - id: AGENTS_LIFE_EVENT_MODE
+    kind: choice
+    prompt: How should life-event suggestions use the decision model? Shadow and decide can call a configured provider.
+    when: AGENTS_ENABLED
+    values: [off, shadow, decide]
+    default: off

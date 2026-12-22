@@ -1,0 +1,20 @@
+app: scales
+title: Food scales
+opt_in: SCALES_ENABLED
+reload: boot
+asks:
+  - id: SCALES_ENABLED
+    kind: yes-no
+    prompt: Configure Food scales?
+    default: false
+  - id: SCALES_ACCEPT_INPUT
+    kind: yes-no
+    when: SCALES_ENABLED
+    prompt: Accept and record weight readings from a connected food scale relay?
+    default: false
+  - id: SCALES_MIN_GRAMS
+    kind: choice
+    prompt: What is the smallest weight in grams to count?
+    when: SCALES_ENABLED
+    values: ['5', '10', '25']
+    default: '5'

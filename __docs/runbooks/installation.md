@@ -102,7 +102,7 @@ Ask the human which username the administrator should have (lowercase), then cre
 docker compose exec -u node dayside-station node tools/cli/setup-code.cli.mjs --username <username>
 ```
 
-Give the human the code and `http://<host>:3111/setup`. They enter the code, their name, birth year, household name, time zone and a password they choose. The code works once, for 15 minutes; five wrong tries cancel it. The server then starts normally. Continue at step 5 and skip step 6.
+Give the human the code and `http://<host>:3111/setup`. They enter the code, their name, birth year, household name, time zone and a password they choose. The code works once, for 15 minutes; five wrong tries cancel it. The server then starts normally and opens **App setup** in Admin, where they turn apps on and answer each app's questions. People are added in **Members**. App setup never changes a settings file somebody edited by hand. Continue at step 5 and skip step 6.
 
 If an existing station shows this page, its data folder is missing or not mounted. Stop and fix the mount; do not set it up again.
 

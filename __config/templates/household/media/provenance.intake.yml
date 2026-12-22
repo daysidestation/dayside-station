@@ -1,0 +1,15 @@
+app: provenance
+title: Playback provider labels
+opt_in: PROVENANCE_ENABLED
+reload: boot
+asks:
+  - id: PROVENANCE_ENABLED
+    kind: yes-no
+    prompt: Show streaming provider labels for films?
+    default: false
+  - id: PROVENANCE_LOOKUP_REGION
+    kind: choice
+    when: PROVENANCE_ENABLED
+    prompt: Which region should provider availability use?
+    values: ["US", "CA", "GB"]
+    default: "US"

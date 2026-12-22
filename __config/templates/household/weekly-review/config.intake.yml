@@ -1,0 +1,13 @@
+app: weekly-review
+title: Weekly Review photo exclusions
+opt_in: WEEKLY_REVIEW_ENABLED
+reload: boot
+asks:
+  - id: WEEKLY_REVIEW_ENABLED
+    kind: yes-no
+    prompt: Hide an additional Immich tag in Weekly Review?
+    default: false
+  - id: WEEKLY_REVIEW_HIDDEN_TAG
+    kind: text
+    when: WEEKLY_REVIEW_ENABLED
+    prompt: Which tag should be excluded in addition to NoShow?

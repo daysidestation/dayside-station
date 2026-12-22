@@ -1,0 +1,2 @@
+shopping:
+  enabled: {{HARVEST_SHOPPING_SCHEDULED}}

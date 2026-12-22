@@ -1,0 +1,5 @@
+hiddenTags:
+  - NoShow
+{{#if WEEKLY_REVIEW_ENABLED}}
+  - {{WEEKLY_REVIEW_HIDDEN_TAG}}
+{{/if}}

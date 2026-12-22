@@ -1,0 +1,14 @@
+app: omr-readers
+title: Sheet readers
+opt_in: OMR_READERS_ENABLED
+reload: boot
+asks:
+  - id: OMR_READERS_ENABLED
+    kind: yes-no
+    prompt: Configure Sheet readers?
+    default: false
+  - id: OMR_READERS_ACCEPT_INPUT
+    kind: yes-no
+    when: OMR_READERS_ENABLED
+    prompt: Accept and store scans and card events from connected sheet readers?
+    default: false

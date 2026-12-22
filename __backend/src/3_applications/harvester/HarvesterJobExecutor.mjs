@@ -21,18 +21,20 @@ export class HarvesterJobExecutor {
 
   /** @type {Object} */
   #logger;
+  #shouldSchedule;
 
   /**
    * @param {Object} deps - Dependencies
    * @param {import('./HarvesterService.mjs').HarvesterService} deps.harvesterService - HarvesterService instance
    * @param {Object} [deps.logger] - Logger instance
    */
-  constructor({ harvesterService, logger }) {
+  constructor({ harvesterService, logger, shouldSchedule = () => true }) {
     if (!harvesterService) {
       throw new Error('HarvesterJobExecutor requires harvesterService');
     }
     this.#harvesterService = harvesterService;
     this.#logger = logger || console;
+    this.#shouldSchedule = shouldSchedule;
   }
 
   /**
@@ -113,6 +115,9 @@ export class HarvesterJobExecutor {
       await this.execute(serviceId, options, { logger, executionId });
     };
   }
+
+  /** Whether the household wants this harvester's scheduled runs at all. */
+  shouldSchedule(serviceId, options = {}) { return this.#shouldSchedule(serviceId, options); }
 
   /**
    * Check if this executor can handle a given serviceId
