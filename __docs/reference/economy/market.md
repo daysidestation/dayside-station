@@ -126,7 +126,13 @@ or `reverse:<ref>` for each posted transaction) and finishes the bookkeeping
 instead of posting again (`economy.admin.corrections.recovered`, warn). A
 backfill or reprice that died part-way through its settles runs them again
 first (each pays only a ref's shortfall; a clawback ref posts once).
-Logs: `economy.admin.corrections.{planned,applied,undone,dry-run,recovered}`.
+
+A backfill or reprice whose settle left lines held, or had payments refused,
+is still `applied` (it can be undone) but carries
+`incomplete: [{ person, week, failed, held }]`, is logged
+`economy.admin.corrections.incomplete` (warn), and the Admin shows "Applied,
+but not everything was paid" with the weeks. A new backfill plans what is left.
+Logs: `economy.admin.corrections.{planned,applied,incomplete,undone,dry-run,recovered}`.
 
 ### One source of truth with the earning side
 

@@ -234,7 +234,7 @@ describe('PayoutService.settle', () => {
   it('off: no preview, no ledger, no per-line logs', async () => {
     const { payout, state, log } = setup({ mode: 'off' });
     const out = await payout.settle({ learnerId: 'learner-a' });
-    expect(out).toEqual({ minted: [], skipped: 0, held: 0, mode: 'off' });
+    expect(out).toEqual({ minted: [], skipped: 0, held: 0, failed: 0, mode: 'off' });
     expect(state.previews).toEqual([]);
     expect(fs.readdirSync(root)).toEqual([]);
     expect(log.entries.filter((e) => e.level !== 'debug')).toEqual([]);

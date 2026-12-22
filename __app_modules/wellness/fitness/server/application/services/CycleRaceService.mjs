@@ -99,6 +99,9 @@ export class CycleRaceService {
     return pool;
   }
 
+  /** The ids of the race files dated `from` to `to` that no listing shows because they could not be read. */
+  listUnread({ from, to, householdId } = {}) { return this.datastore.findUnread({ from, to }, householdId); }
+
   /** Weekly ladder for the featured course. null = no featured courses configured. */
   async getLadder({ cycleGameConfig = {}, week = null, householdId } = {}) {
     let window;

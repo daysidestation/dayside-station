@@ -32,4 +32,12 @@ describe('YamlReflexBallRunDatastore', () => {
     expect(await store.readIndex('home')).toEqual({ schema: 'reflex-ball-index/v1', players: { 'player-a': [{ run_id: 'rb-1', streak: 3 }] } });
     expect(await store.findAll('home')).toHaveLength(1);
   });
+
+  it('names the run files of a day it cannot read; reading the day still skips them', async () => {
+    await store.create(record(), 'home');
+    fs.writeFileSync(path.join(root, 'fitness/log/reflex-ball/2026-12-17/rb-2.yml'), 'run: [unclosed');
+    expect(await store.findUnread('2026-12-17', 'home')).toEqual(['rb-2']);
+    expect(await store.findByDate('2026-12-17', 'home')).toHaveLength(1);
+    expect(await store.findUnread('2026-12-18', 'home')).toEqual([]);
+  });
 });

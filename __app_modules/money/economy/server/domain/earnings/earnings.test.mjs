@@ -799,7 +799,7 @@ describe('evaluateEarnings — pearls and shared gems', () => {
   // `awardsFrom` is set past validation, so a week before it can be priced under a rule already in force then.
   const priced = (awardsFrom, leaders, extra = {}) => evaluate(
     { ...validateRuleset({ rules: [contest('contest')] }), ...(awardsFrom ? { awardsFrom } : {}) }, { rings: 20 },
-    { standings: rings(leaders), contestClosed: true, ...extra },
+    { standings: rings(leaders), contestClosed: true, graceOver: { rings: true, school: true }, ...extra },
   );
 
   it('a tied gem is shared to six places; silver is still floored', () => {
@@ -817,7 +817,7 @@ describe('evaluateEarnings — pearls and shared gems', () => {
   it('sums shared gems exactly', () => {
     const rules = [contest('contest', from(WEEK.from)), ...['race', 'reflex-streak'].map((activity) => contest(activity, { kind: 'activity-contest', match: { activity }, ...from(WEEK.from) }))];
     const contests = Object.fromEntries(['race', 'reflex-streak'].map((a) => [a, { closed: true, standings: rings(3).map((s) => ({ learnerId: s.learnerId, score: 1 })) }]));
-    const args = { standings: rings(2), contestClosed: true, contests };
+    const args = { standings: rings(2), contestClosed: true, graceOver: { rings: true, school: true }, contests };
     expect(evaluate(validateRuleset({ rules, awardsFrom: WEEK.from }), { rings: 20 }, args).totals).toEqual({ silver: 4, gems: 1.166666, pearls: 0 });
   });
 

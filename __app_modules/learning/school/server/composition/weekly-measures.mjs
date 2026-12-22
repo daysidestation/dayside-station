@@ -11,6 +11,8 @@ export async function createSchoolWeeklyMeasures(dependencies,{MeasureRegistry,c
       // YYYY-MM-DD range, so no translation layer is needed.
       listSessions: ({ from, to }) => fitnessServices.sessionService
         .listSessionsInRange(from, to, householdId),
+      listUnread: ({ from, to, listed }) => fitnessServices.sessionService
+        .listUnreadSessions(from, to, householdId, listed),
     },
   });
   const measureRegistry = new MeasureRegistry().register(fitnessRings);

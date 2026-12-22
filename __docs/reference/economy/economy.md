@@ -918,16 +918,34 @@ is the preview's current study day, `currentStudyDay()`).
   after the rules' `awardsFrom`, the first live settle to price a closed contest
   (the loser's settle too) writes its winners to
   `<household>/economy/contest-results/<week Monday>.yml`
-  (`{ <ruleId>: { winners, at } }`, `IContestResults`), and every later preview
+  (`{ <ruleId>: { winners, at, contest } }`, `IContestResults`), and every later preview
   and payout uses that record. A score that arrives late changes nothing. A
   dry run records nothing. When the winners cannot be recorded
   (`economy.payout.contest-not-recorded`), or another settle recorded others
   first (`economy.payout.contest-decided-otherwise`), the contest line is held
   and the learner's other lines still pay. A file that cannot be read makes the
   week's contests `indeterminate` (`economy.earnings.contest-results-unavailable`).
-  `ring-contest` and `ring-improved` also stay `pending` past Saturday noon
-  until every roster workout of the award week is final (`settled` on
-  `fitnessRingsProvider.standings`). Older weeks do none of this.
+  An undecided contest stays `pending` for 10 minutes after its close ("Waiting
+  for the last results": Saturday noon for `ring-contest` and `ring-improved`,
+  Monday 04:00 for the others), because a session is first saved a minute after
+  it starts. It then stays `pending` while its evidence says `settled: false`:
+  a roster workout of the award week is not final, or a session, race or Reflex
+  Ball file of the week cannot be read. That wait is bounded: 6 hours after the
+  start for a session that never says it ended, 6 hours after the close for an
+  unreadable file. Older weeks do none of this.
+- **One gem per contest, whatever the rule is called.** `contest` in the record
+  is the contest whose gem the rule pays (`gemContestOf`: `ring-contest`,
+  `activity-contest:race`, …; absent for a silver-only rule). A gem rule whose
+  contest is already on record that week under another rule id is
+  `indeterminate` ("Already decided this week under another rule",
+  `decidedUnder`), held, and logged
+  `economy.payout.contest-under-another-rule` (warn). It pays from the next
+  Monday on.
+- **A refused payment does not stop the others.** An entry the ledger refuses
+  (`UNKNOWN_CURRENCY`, `OFF_GRID`, …) is logged `economy.payout.mint-failed`
+  (warn), counted as `failed` in the settle's result and summary, and tried
+  again by the next settle; the learner's other entries still pay. Only
+  `CORRUPT_LEDGER` stops the settle.
 - **Rings pay per finished workout.** A `ring-threshold` line's `count` and
   `amount` stay live (the board and its pop count rings as they happen), but the
   payout mints only for its FINISHED workouts: the line's `sessions`

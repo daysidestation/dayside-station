@@ -20,7 +20,7 @@
  * only there does a tied contest share its gem (1/2, 1/3; an older week floors
  * it, as it was paid), a pearl exist, and a recorded winner count.
  */
-import { resolveRules, tieOf, isAwardWeek, CONTEST_KINDS } from "./ruleset.mjs";
+import { resolveRules, tieOf, isAwardWeek, CONTEST_KINDS, gemContestOf } from "./ruleset.mjs";
 import { shareOf, sumCoins } from "../coins.mjs";
 
 const ZERO = Object.freeze({ silver: 0, gems: 0, pearls: 0 });
@@ -314,19 +314,32 @@ function recordedWinners(rule, closed, ctx) {
   return Array.isArray(winners) ? [...new Set(winners)] : null;
 }
 
+/** The other rule this contest's gem is recorded under this week, else null. */
+function recordedUnder(ruleId, contest, decided) {
+  if (!contest || !decided || Object.hasOwn(decided, ruleId)) return null;
+  return Object.keys(decided).find((id) => decided[id]?.contest === contest) ?? null;
+}
+
 /**
  * Whether a closed contest may be settled now. In an award week an undecided
- * one waits (pending) while its evidence says `settled: false`: a workout that
- * counts can still grow. A recorded winner waits for nothing.
+ * one waits (pending) until its grace period is over (`graceOver`: a result
+ * from just before the close is saved after it), then while its evidence says
+ * `settled: false`: a workout that counts can still grow. A recorded winner
+ * waits for nothing.
  */
-const readyToSettle = (closed, decided, settled, ctx) => closed && (decided || !ctx.awardWeek || settled !== false);
+const readyToSettle = (closed, decided, graceOver, settled, ctx) => closed
+  && (decided || !ctx.awardWeek || (graceOver === true && settled !== false));
+
+/** The note of a closed contest still in its grace period, else null. */
+const graceNote = (closed, decided, graceOver, ctx) => (closed && !decided && ctx.awardWeek && graceOver !== true ? 'Waiting for the last results' : null);
 
 /**
  * The most rings in the roster at the award week's close. A contest line (this
  * one and `activityContest`) names its `winners`, the leaders' ids in
  * standings order, and says whether they were `decided`: read from the record
  * (`ctx.decided`), which outranks the live standings once the contest closed.
- * `closed` below also waits for every counted workout to be final (`readyToSettle`).
+ * `closed` below also waits out the grace period and for every counted workout
+ * to be settled (`readyToSettle`).
  */
 function ringContest(rule, facts, ctx) {
   const recorded = recordedWinners(rule, ctx.contestClosed, ctx);
@@ -336,14 +349,15 @@ function ringContest(rule, facts, ctx) {
   const best = Math.max(0, ...(standings ?? []).map((s) => (Number.isFinite(s.rings) ? s.rings : 0)));
   const leaders = recorded ?? (best > 0 ? standings.filter((s) => s.rings === best).map((s) => s.learnerId) : []);
   const leader = leaders.includes(ctx.learnerId);
-  const closed = readyToSettle(ctx.contestClosed, decided, !standings?.some((s) => s.settled === false), ctx);
+  const closed = readyToSettle(ctx.contestClosed, decided, ctx.graceOver.rings, !standings?.some((s) => s.settled === false), ctx);
+  const waiting = graceNote(ctx.contestClosed, decided, ctx.graceOver.rings, ctx);
   // Unknown rings are null, not 0: a recorded winner is paid without standings.
   const mine = standings?.find((s) => s.learnerId === ctx.learnerId)?.rings ?? facts.rings ?? (standings ? 0 : null);
   const base = { count: mine, evidence: [], leader, winners: leaders, decided };
-  if (!leader) return { ...base, status: closed ? 'none' : 'pending', amount: ZERO, note: null };
+  if (!leader) return { ...base, status: closed ? 'none' : 'pending', amount: ZERO, note: waiting };
   if (leaders.length > 1 && paysNoTie(rule)) return { ...base, status: closed ? 'none' : 'pending', amount: ZERO, note: 'Tied — this contest pays no tie' };
   const amount = contestAmount(rule, leaders.length, ctx);
-  if (!closed) return { ...base, status: 'pending', amount, note: ctx.contestClosed ? 'Leading — waiting for a workout to finish' : 'Leading — decided Saturday noon' };
+  if (!closed) return { ...base, status: 'pending', amount, note: waiting ?? (ctx.contestClosed ? 'Leading — waiting for a workout to finish' : 'Leading — decided Saturday noon') };
   return { ...base, status: paid(amount) ? 'earned' : 'none', amount, note: leaders.length > 1 ? 'Tied for the most rings' : null };
 }
 
@@ -449,10 +463,13 @@ function milestone(rule, facts) {
 function activityContest(rule, facts, ctx) {
   const contest = ctx.contests?.[rule.match.activity];
   const readable = Array.isArray(contest?.standings);
-  const over = readable ? contest.closed : (contest?.closed ?? (rule.match.activity === 'ring-improved' ? ctx.contestClosed : ctx.weekOver));
+  const byRings = rule.match.activity === 'ring-improved';
+  const over = readable ? contest.closed : (contest?.closed ?? (byRings ? ctx.contestClosed : ctx.weekOver));
+  const graceOver = byRings ? ctx.graceOver.rings : ctx.graceOver.school;
   const recorded = recordedWinners(rule, over, ctx);
   const decided = recorded != null;
-  const closed = readyToSettle(over, decided, contest?.settled, ctx);
+  const closed = readyToSettle(over, decided, graceOver, contest?.settled, ctx);
+  const waiting = graceNote(over, decided, graceOver, ctx);
   if (!readable && !decided) return { ...UNREADABLE('Could not check this contest'), leader: false, winners: [], decided };
   const standings = readable ? contest.standings : [];
   const scores = standings.filter((s) => Number.isFinite(s.score) && s.score > 0);
@@ -465,10 +482,10 @@ function activityContest(rule, facts, ctx) {
   const shown = Number.isFinite(row?.value) && row?.unit ? { value: row.value, unit: row.unit, course: contest.course ?? null } : {};
   const evidence = mine == null ? [] : [{ score: mine, best, ...shown }];
   const base = { evidence, leader, winners: leaders, decided };
-  if (!leader) return { ...base, status: closed ? 'none' : 'pending', count: 0, amount: ZERO, note: null };
+  if (!leader) return { ...base, status: closed ? 'none' : 'pending', count: 0, amount: ZERO, note: waiting };
   if (leaders.length > 1 && paysNoTie(rule)) return { ...base, status: closed ? 'none' : 'pending', count: 0, amount: ZERO, note: 'Tied — this contest pays no tie' };
   const amount = contestAmount(rule, leaders.length, ctx);
-  if (!closed) return { ...base, status: 'pending', count: 1, amount, note: 'Leading' };
+  if (!closed) return { ...base, status: 'pending', count: 1, amount, note: waiting ?? 'Leading' };
   return { ...base, status: paid(amount) ? 'earned' : 'none', count: 1, amount, note: leaders.length > 1 ? 'Tied for the best' : null };
 }
 
@@ -557,12 +574,17 @@ function windowDates(window) {
  * @param {Array<{learnerId: string, rings: number, settled?: boolean}>|null} args.standings - the roster's award-week
  *   rings (contest); `settled: false` while a workout behind them can still grow
  * @param {boolean} args.contestClosed - the award week has closed
+ * @param {{rings?: boolean, school?: boolean}} [args.graceOver] - whether the wait for late saves after
+ *   the ring award week, and after the school week, is over. Until it is, an award week's undecided
+ *   contests stay pending; left out reads as not over.
  * @param {Record<string, {standings: Array<{learnerId, score}>, closed: boolean, settled?: boolean}>|null} [args.contests]
  *   the roster's activity contests (activity-contest), null when unreadable
  *   `facts.achievements`: this learner's achievement evidence (activity-days, milestone, activity-variety), null when unreadable
- * @param {Record<string, {winners: string[]}>|null} [args.decided] - contests already
+ * @param {Record<string, {winners: string[], contest?: string}>|null} [args.decided] - contests already
  *   decided, by rule id: once closed, these winners are paid, whatever the
  *   standings now say. An open contest, or a week before `awardsFrom`, ignores its record.
+ *   A record of the same `contest` under another rule id leaves this rule's line
+ *   indeterminate (`decidedUnder`): the week's gem for it is spoken for.
  * @param {{school: {from, to}, rings: {from, to}}} args.windows
  * @param {{school?: boolean|'outside-term', contestResults?: boolean}} [args.unavailable] - a whole evidence source
  *   failed (or the week lies outside the school term): its lines are
@@ -574,7 +596,7 @@ function windowDates(window) {
  *   are OPEN: their unfinished work is "still to do", never missed. A week
  *   settles once its Friday has passed (Saturday is payday, D1).
  */
-export function evaluateEarnings({ ruleset, learnerId, facts, standings = null, contestClosed = false, contests = null, decided = null, windows, unavailable = {}, today = null }) {
+export function evaluateEarnings({ ruleset, learnerId, facts, standings = null, contestClosed = false, graceOver = {}, contests = null, decided = null, windows, unavailable = {}, today = null }) {
   const f = { sectionDays: [], days: [], week: null, units: [], debriefs: [], rings: null, ringSessions: [], ringDays: null, achievements: null, ...(facts ?? {}) };
   const schoolDates = windowDates(windows?.school);
   const isOpen = (day) => today != null && day >= today;
@@ -620,8 +642,15 @@ export function evaluateEarnings({ ruleset, learnerId, facts, standings = null, 
       lines.push({ ...base, status: 'indeterminate', count: 0, amount: ZERO, evidence: [], note: 'Contest results unavailable', leader: false, winners: [], decided: false });
       continue;
     }
+    const contest = awardWeek ? gemContestOf(ruleset, rule) : null;
+    if (contest) base.contest = contest;
+    const decidedUnder = recordedUnder(rule.id, contest, decided);
+    if (decidedUnder) {
+      lines.push({ ...base, status: 'indeterminate', count: 0, amount: ZERO, evidence: [], note: 'Already decided this week under another rule', leader: false, winners: [], decided: false, decidedUnder });
+      continue;
+    }
     const ctx = {
-      learnerId, today, standings, contestClosed, contests, decided, weekdaysCovered, isOpen, unknownDays, schoolDates,
+      learnerId, today, standings, contestClosed, graceOver, contests, decided, weekdaysCovered, isOpen, unknownDays, schoolDates,
       awardWeek,
       weekOver: today != null && schoolDates != null && schoolDates.to < today,
       ref: (occurrence) => earningRef({ learnerId, ruleId: rule.id, period: occurrence }),

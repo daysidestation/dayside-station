@@ -196,7 +196,7 @@ describe('an activity contest that is tied or decided', () => {
   const race = { id: 'race', kind: 'activity-contest', match: { activity: 'race' }, tie: { silver: 'all', gems: 'split' }, reward: { silver: 2, gems: 1 }, ...award('racing') };
   const rs = validateRuleset({ rules: [race], awardsFrom: WEEK.from });
   const tied = (closed = true) => ({ race: { closed, standings: [{ learnerId: 'kid-c', score: 1 }, { learnerId: 'kid-b', score: 9 }, { learnerId: 'kid-a', score: 9 }] } });
-  const raceLine = (learnerId, extra) => line(evaluate(rs, null, { learnerId, contests: tied(), ...extra }), 'race');
+  const raceLine = (learnerId, extra) => line(evaluate(rs, null, { learnerId, contests: tied(), graceOver: { school: true }, ...extra }), 'race');
   const decided = { race: { winners: ['kid-a'] } };
 
   it('shares the gem and names the winners in standings order', () => {
@@ -212,6 +212,23 @@ describe('an activity contest that is tied or decided', () => {
     expect(raceLine('kid-c', { decided: { race: { winners: ['kid-c', 'kid-a'] } } })).toMatchObject({ status: 'earned', amount: { gems: 0.5 }, evidence: [{ score: 1, best: 9 }] });
     expect(raceLine('kid-a', { decided: { race: { winners: [] } } })).toMatchObject({ status: 'none', winners: [], decided: true });
     expect(raceLine('kid-a', { decided: { other: { winners: ['kid-b'] } } })).toMatchObject({ amount: { gems: 0.5 }, decided: false });
+  });
+
+  it('closed, undecided and still in its grace period: pending for everyone, with a note; the ring grace is not this contest\'s', () => {
+    for (const graceOver of [undefined, { rings: true }]) {
+      expect(raceLine('kid-a', { graceOver })).toMatchObject({ status: 'pending', leader: true, note: 'Waiting for the last results' });
+      expect(raceLine('kid-c', { graceOver })).toMatchObject({ status: 'pending', leader: false, note: 'Waiting for the last results' });
+      expect(raceLine('kid-a', { graceOver, decided })).toMatchObject({ status: 'earned', decided: true });
+    }
+    expect(raceLine('kid-a', { graceOver: undefined, contests: tied(false) }).note).toBe('Leading');
+  });
+
+  it('the same contest on record under another rule id pays nobody again; one under no contest, or another, does not count', () => {
+    const under = (contest) => ({ 'old-race': { winners: ['kid-a'], contest } });
+    expect(raceLine('kid-a')).toMatchObject({ contest: 'activity-contest:race' });
+    expect(raceLine('kid-a', { decided: under('activity-contest:race') })).toMatchObject({ status: 'indeterminate', amount: { silver: 0, gems: 0 }, decidedUnder: 'old-race' });
+    expect(raceLine('kid-a', { decided: { ...under('activity-contest:race'), ...decided } })).toMatchObject({ status: 'earned', decided: true });
+    for (const contest of [undefined, 'ring-contest']) expect(raceLine('kid-a', { decided: under(contest) }).status).toBe('earned');
   });
 
   it('an open contest ignores the record', () => {

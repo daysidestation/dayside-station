@@ -305,6 +305,37 @@ describe('EarningsPreviewService: recorded contest winners', () => {
   });
 });
 
+it('an undecided contest of an award week waits ten minutes past its close for the last results', async () => {
+  const gem = (id, over) => ({ id, tie: { gems: 'split' }, reward: { gems: 1 }, gem: { category: id }, effective: { from: '2026-09-21' }, ...over });
+  const rules = validateRuleset({ awardsFrom: '2026-09-21', rules: [
+    gem('rings', { kind: 'ring-contest' }), ...['ring-improved', 'race'].map((activity) => gem(activity, { kind: 'activity-contest', match: { activity } })),
+  ] });
+  let now;
+  let decided = {};
+  const past = (iso) => Date.parse(now) >= Date.parse(iso);
+  const contest = (closed) => ({ closed, standings: [{ learnerId: 'kid-a', score: 5 }] });
+  const service = new EarningsPreviewService({
+    rules: { get: async () => rules },
+    schoolEvidence: { schoolWeek: async () => ({ sectionDays: [], days: [], week: null, units: [] }) },
+    ringEvidence: { standings: async () => [{ learnerId: 'kid-a', rings: 12 }] },
+    achievementEvidence: { week: async () => ({ learners: {}, unavailable: [], contests: { 'ring-improved': contest(past('2026-09-26T19:00:00Z')), race: contest(past('2026-09-28T11:00:00Z')) } }) },
+    contestResults: { week: async () => decided }, learners: async () => [{ id: 'kid-a' }], clock: () => new Date(now), timezone: TZ, logger: silent,
+  });
+  const at = async (iso) => {
+    now = iso;
+    const week = await service.preview({ learnerId: 'kid-a', week: '2026-09-21', fresh: true });
+    return { closed: week.contestClosed, lines: Object.fromEntries(week.lines.map((l) => [l.ruleId, l.status === 'pending' ? l.note : l.status])) };
+  };
+  const WAIT = 'Waiting for the last results';
+  expect(await at('2026-09-26T19:09:59Z')).toEqual({ closed: true, lines: { rings: WAIT, 'ring-improved': WAIT, race: 'Leading' } });
+  expect((await at('2026-09-26T19:10:00Z')).lines).toEqual({ rings: 'earned', 'ring-improved': 'earned', race: 'Leading' });
+  expect((await at('2026-09-28T11:09:59Z')).lines.race).toBe(WAIT);
+  expect((await at('2026-09-28T11:10:00Z')).lines.race).toBe('earned');
+  decided = Object.fromEntries(['rings', 'ring-improved', 'race'].map((id) => [id, { winners: ['kid-a'] }]));
+  expect((await at('2026-09-26T19:00:00Z')).lines).toEqual({ rings: 'earned', 'ring-improved': 'earned', race: 'Leading' });
+  expect((await at('2026-09-28T11:00:00Z')).lines.race).toBe('earned');
+});
+
 it('an older week settles its ring contest at noon whatever is still running, as before', async () => {
   const { service } = build({ rings: { async standings() { return [{ learnerId: 'learner-a', rings: 12, settled: false }, { learnerId: 'learner-b', rings: 4 }]; } } , now: '2026-09-26T19:00:00.000Z' });
   expect((await service.preview({ learnerId: 'learner-a' })).lines.find((l) => l.ruleId === 'contest').status).toBe('earned');

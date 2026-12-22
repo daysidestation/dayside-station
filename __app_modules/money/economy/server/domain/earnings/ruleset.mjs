@@ -408,7 +408,17 @@ function awardsOverlap(a, b, awardsFrom) {
 }
 
 /** The contest a gem is the prize of: one a week, whichever rule pays it. */
-const contestOf = (rule) => (rule.kind === 'ring-contest' ? rule.kind : `${rule.kind}:${rule.match.activity}`);
+export const contestOf = (rule) => (rule.kind === 'ring-contest' ? rule.kind : `${rule.kind}:${rule.match.activity}`);
+
+/**
+ * The contest whose gem this rule pays, to anyone (a learner's own reward
+ * counts), else null: a silver-only contest rule is no claim on the gem.
+ */
+export function gemContestOf(ruleset, rule) {
+  if (!CONTEST_KINDS.has(rule.kind)) return null;
+  const rewards = [ruleset.rules.find((r) => r.id === rule.id)?.reward, ...Object.values(ruleset.users ?? {}).map((u) => u?.rules?.[rule.id]?.reward)];
+  return rewards.some((reward) => reward?.gems > 0) ? contestOf(rule) : null;
+}
 
 /**
  * The gem and pearl rules, for every rule in force on or after `awardsFrom`:

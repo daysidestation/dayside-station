@@ -64,6 +64,20 @@ describe('EconomyCorrections', () => {
     expect(note).toHaveTextContent('2026-11-23: 2 earning lines are still open or unreadable, so nothing is taken back for this week');
   });
 
+  it('a correction that did not pay everything is not shown as fully applied', async () => {
+    renderPage(<EconomyCorrections />, { path: PATH, at: AT });
+    fireEvent.change(await screen.findByLabelText('Reason'), { target: { value: 'rate fix' } });
+    api.corrections.plan.mockResolvedValue({ ok: true, value: REPRICE });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    api.corrections.apply.mockResolvedValue({ ok: true, value: { ...REPRICE, status: 'applied', postedRefs: ['r1'], incomplete: [{ person: 'kid-one', week: '2026-11-23', failed: 1, held: 2 }] } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply' }));
+    const note = await screen.findByTestId('incomplete');
+    expect(note).toHaveTextContent('2026-11-23: 1 payment failed, 2 earning lines still open or held');
+    expect(screen.getByText('Applied, but not everything was paid')).toBeInTheDocument();
+    expect(screen.queryByText('Correction applied')).toBeNull();
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ color: 'yellow', title: 'Applied, but not everything was paid' }));
+  });
+
   it('previews per-child lines with the week, written-off amounts and totals, then applies', async () => {
     renderPage(<EconomyCorrections />, { path: PATH, at: AT });
     fireEvent.change(await screen.findByLabelText('Reason'), { target: { value: 'rate fix' } });

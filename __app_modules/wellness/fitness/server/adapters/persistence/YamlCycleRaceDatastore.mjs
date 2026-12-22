@@ -95,6 +95,29 @@ export class YamlCycleRaceDatastore {
       .filter(Boolean);
   }
 
+  /**
+   * The race files dated `from` to `to` that the index has no row for: not
+   * readable YAML, or no race id. Only those are parsed. One that reads now was
+   * mended in place, which leaves its day's shard stale: it is still named this
+   * once, and its day is dropped so the next listing has it.
+   */
+  async findUnread({ from, to }, householdId) {
+    const indexed = new Set((await this.listIndexEntries(householdId)).map((e) => String(e.id)));
+    const unread = [];
+    for (const date of await this.listDates(householdId)) {
+      if (date < from || date > to) continue;
+      const dir = path.join(this._baseDir(householdId), date);
+      for (const name of listYamlFiles(dir)) {
+        if (indexed.has(name)) continue;
+        const id = loadYamlSafe(path.join(dir, name))?.race?.id;
+        if (id && indexed.has(String(id))) continue;
+        unread.push(name);
+        if (id) this._invalidateIndexDay(date, householdId);
+      }
+    }
+    return unread;
+  }
+
   async listDates(householdId) {
     return listDirsMatching(this._baseDir(householdId), /^\d{4}-\d{2}-\d{2}$/);
   }

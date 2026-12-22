@@ -22,10 +22,16 @@
  * from that record, so a late score never pays one contest twice. When the
  * winners cannot be recorded, or were recorded otherwise since the week was
  * priced, the contest line is held and the learner's other lines still pay.
+ * One contest has one gem a week: a rule whose contest is on record under
+ * another rule id (a renamed rule) is held too.
+ *
+ * A payment the ledger refuses is counted as `failed`, warned about, and tried
+ * again by the next settle; the entries after it still pay. A corrupt ledger
+ * (CORRUPT_LEDGER) stops the settle and is thrown.
  *
  * Settles repeat (every event, every hour), so per-line logs (`would-mint`,
- * `held`, `bad-amount`, `contest-*`) fire only when that line's status or amount changed
- * since this process last logged it, and the per-settle summary is `debug`
+ * `held`, `bad-amount`, `mint-failed`, `contest-*`) fire only when that line's status or
+ * amount changed since this process last logged it, and the per-settle summary is `debug`
  * unless something minted or a count moved.
  */
 import { paidRefOf, isCoinAmount, quantize, sumCoins } from "../domain/index.mjs";
@@ -169,15 +175,16 @@ export class PayoutService {
    *   correction  `{ batch, week, actor }` stamped on every minted entry's
    *               meta; the journal bridge turns it into the transaction's
    *               `authorized_by` (legacyToJournalSpec)
-   * @returns {Promise<{minted: object[], skipped: number, held: number, mode: string, wouldMint?: object[], reason?: string}>}
+   * A resolved settle may still owe: `held` lines wait, `failed` payments were refused.
+   * @returns {Promise<{minted: object[], skipped: number, held: number, failed: number, mode: string, wouldMint?: object[], reason?: string}>}
    */
   async settle({ learnerId, week = null, fresh = false, dryRun = false, correction = null }) {
     const mode = this.#mode();
     if (mode === 'off') {
       this.#logger.debug?.('economy.payout.off', { learnerId });
-      return { minted: [], skipped: 0, held: 0, mode, ...(dryRun ? { wouldMint: [] } : {}) };
+      return { minted: [], skipped: 0, held: 0, failed: 0, mode, ...(dryRun ? { wouldMint: [] } : {}) };
     }
-    if (!this.#isUser(learnerId)) return { minted: [], skipped: 0, held: 0, mode, reason: 'not-a-user', ...(dryRun ? { wouldMint: [] } : {}) };
+    if (!this.#isUser(learnerId)) return { minted: [], skipped: 0, held: 0, failed: 0, mode, reason: 'not-a-user', ...(dryRun ? { wouldMint: [] } : {}) };
     const result = await this.#preview.preview({ learnerId, week, ...(fresh ? { fresh: true } : {}) });
     if (dryRun) {
       const out = await this.#pay(learnerId, result, 'dry-run', { quiet: true });
@@ -198,7 +205,7 @@ export class PayoutService {
     for (const result of roster?.learners ?? []) {
       const { learnerId } = result;
       if (!this.#isUser(learnerId)) {
-        learners.push({ learnerId, minted: [], skipped: 0, held: 0, mode, reason: 'not-a-user' });
+        learners.push({ learnerId, minted: [], skipped: 0, held: 0, failed: 0, mode, reason: 'not-a-user' });
         continue;
       }
       try {
@@ -207,16 +214,22 @@ export class PayoutService {
         // A corrupt ledger shard needs a person, not a retry.
         const level = err?.code === 'CORRUPT_LEDGER' ? 'error' : 'warn';
         this.#logger[level]?.('economy.payout.failed', { learnerId, error: message(err), code: err?.code ?? null });
-        learners.push({ learnerId, minted: [], skipped: 0, held: 0, mode, error: message(err) });
+        learners.push({ learnerId, minted: [], skipped: 0, held: 0, failed: 0, mode, error: message(err) });
       }
     }
     return { learners, mode };
   }
 
+  #logUnderAnotherRule(learnerId, line, week, recordedUnder) {
+    this.#logChange('warn', 'economy.payout.contest-under-another-rule', `${learnerId}|${line.ref}`, `under|${recordedUnder}`,
+      { learnerId, ref: line.ref, ruleId: line.ruleId, week, contest: line.contest, recordedUnder });
+  }
+
   /**
    * Whether an award week's contest line may be paid as priced: its winners
    * are on record (written here when nobody has yet). False holds the line:
-   * the record failed, or names others, and the next settle prices from it.
+   * the record failed, stands under another rule, or names others, and the
+   * next settle prices from it.
    * A line with nothing to record (disabled, nobody scored) is as good as paid.
    */
   async #contestRecorded(learnerId, line, week) {
@@ -225,7 +238,11 @@ export class PayoutService {
     const key = `${learnerId}|${line.ref}`;
     try {
       if (!this.#contestResults) throw new Error('no contest results store');
-      const stored = await this.#contestResults.decide({ week, ruleId: line.ruleId, winners: line.winners });
+      const stored = await this.#contestResults.decide({ week, ruleId: line.ruleId, contest: line.contest ?? null, winners: line.winners });
+      if (stored.ruleId !== line.ruleId) {
+        this.#logUnderAnotherRule(learnerId, line, week, stored.ruleId);
+        return false;
+      }
       if (sameWinners(stored.winners, line.winners)) return true;
       this.#logChange('info', 'economy.payout.contest-decided-otherwise', key, `otherwise|${stored.winners}`, { ...about, recorded: stored.winners });
     } catch (err) {
@@ -242,7 +259,8 @@ export class PayoutService {
     for (const line of result?.lines ?? []) {
       if (HELD.has(line.status)) {
         held += 1;
-        if (!quiet) this.#logChange('info', 'economy.payout.held', `${learnerId}|${line.ref}`, line.status,
+        if (!quiet && line.decidedUnder) this.#logUnderAnotherRule(learnerId, line, weekId, line.decidedUnder);
+        else if (!quiet) this.#logChange('info', 'economy.payout.held', `${learnerId}|${line.ref}`, line.status,
           { learnerId, ref: line.ref, status: line.status, ruleId: line.ruleId });
         continue;
       }
@@ -288,7 +306,9 @@ export class PayoutService {
     const minted = [];
     const wouldMint = [];
     let skipped = 0;
+    const failed = new Set(); // refs the ledger refused: a ring line's later steps wait for the first
     for (const entry of owed) {
+      if (failed.has(entry.ref)) continue;
       const key = `${entry.currency}|${entry.ref}`;
       const shortfall = quantize(entry.currency, entry.amount - (paid.get(key) ?? 0));
       if (shortfall <= 0) { skipped += 1; continue; }
@@ -301,23 +321,34 @@ export class PayoutService {
         wouldMint.push({ ...entry, amount: shortfall });
         continue;
       }
-      const res = await this.#economy.mint(learnerId, {
-        currency: entry.currency, amount: entry.amount, kind: entry.kind, ref: entry.ref,
-        ruleId: entry.ruleId, timeliness: entry.timeliness, evidenceRef: entry.evidenceRef, source: 'payout',
-        meta: correction ? { ...(entry.meta ?? {}), correction } : entry.meta,
-      });
+      const logKey = `${learnerId}|${entry.ref}`;
+      let res;
+      try {
+        res = await this.#economy.mint(learnerId, {
+          currency: entry.currency, amount: entry.amount, kind: entry.kind, ref: entry.ref,
+          ruleId: entry.ruleId, timeliness: entry.timeliness, evidenceRef: entry.evidenceRef, source: 'payout',
+          meta: correction ? { ...(entry.meta ?? {}), correction } : entry.meta,
+        });
+      } catch (err) {
+        if (err?.code === 'CORRUPT_LEDGER') throw err;
+        failed.add(entry.ref);
+        this.#logChange('warn', 'economy.payout.mint-failed', logKey, `mint-failed|${shortfall}|${err?.code ?? message(err)}`,
+          { learnerId, ref: entry.ref, currency: entry.currency, amount: shortfall, ruleId: entry.ruleId, error: message(err), code: err?.code ?? null });
+        continue;
+      }
+      this.#lastLogged.delete(logKey); // it pays: a later failure is news again
       if (res.minted > 0) minted.push({ ...entry, amount: res.minted, txnId: res.txnId });
       else skipped += 1;
     }
 
-    if (quiet) return { minted, wouldMint, skipped, held, mode };
-    const counts = { minted: minted.length, wouldMint: wouldMint.length, skipped, held };
+    if (quiet) return { minted, wouldMint, skipped, held, failed: failed.size, mode };
+    const counts = { minted: minted.length, wouldMint: wouldMint.length, skipped, held, failed: failed.size };
     const summaryKey = `${learnerId}|${weekId}`;
     const countsKey = JSON.stringify(counts);
     const changed = this.#lastSummary.get(summaryKey) !== countsKey;
     this.#lastSummary.set(summaryKey, countsKey);
     this.#logger[minted.length || changed ? 'info' : 'debug']?.('economy.payout.settled', { learnerId, week: weekId, mode, ...counts });
-    return mode === 'dry-run' ? { minted, wouldMint, skipped, held, mode } : { minted, skipped, held, mode };
+    return mode === 'dry-run' ? { minted, wouldMint, skipped, held, failed: failed.size, mode } : { minted, skipped, held, failed: failed.size, mode };
   }
 }
 

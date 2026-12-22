@@ -10,7 +10,9 @@
  * Fitness); a source that fails makes its lines indeterminate, never zero.
  * In an award week the recorded contest winners (`contestResults`) are read
  * with every pricing, and an unreadable record leaves its contests
- * indeterminate too.
+ * indeterminate too. An undecided one settles only `CONTEST_GRACE_MS` after its
+ * window closes: a session is first saved a minute after it starts, so one from
+ * just before the close is not on disk yet when the close comes.
  * Reusable by any surface — teacher console, fitness, admin — through
  * `preview` (one learner) and `roster` (everyone, one standings read).
  */
@@ -24,6 +26,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ACHIEVEMENT_KINDS = new Set(['activity-days', 'activity-contest', 'milestone', 'activity-variety']);
 const ACHIEVEMENT_TTL_MS = 60_000;
 const CONTEST_CLOSE_HOUR = 12; // Saturday noon, local
+const CONTEST_GRACE_MS = 10 * 60_000;
 
 const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00.000Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const EMPTY_SCHOOL = Object.freeze({ sectionDays: [], days: [], week: null, units: [], debriefs: [] });
@@ -160,6 +163,7 @@ export class EarningsPreviewService {
       school,
       rings: { from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString() },
       fromMs, toMs, contestClosed: nowMs >= toMs, schoolEndMs,
+      graceOver: { rings: nowMs >= toMs + CONTEST_GRACE_MS, school: nowMs >= schoolEndMs + CONTEST_GRACE_MS },
       today: studyDayForInstant(nowMs, { timezone: this.#timezone, boundaryHour: this.#boundaryHour }),
     };
   }
@@ -193,7 +197,7 @@ export class EarningsPreviewService {
       }
     }
     return {
-      ruleset, standings, contestClosed: w.contestClosed, today: w.today, achievements, awardWeek, decided, contestResultsOk,
+      ruleset, standings, contestClosed: w.contestClosed, graceOver: w.graceOver, today: w.today, achievements, awardWeek, decided, contestResultsOk,
       windows: { school: w.school, rings: w.rings },
     };
   }
@@ -291,6 +295,7 @@ export class EarningsPreviewService {
       contests: ctx.achievements?.contests ?? null,
       decided: ctx.decided,
       contestClosed: ctx.contestClosed,
+      graceOver: ctx.graceOver,
       windows: ctx.windows,
       today: ctx.today,
       unavailable: { school: !schoolOk ? true : (outsideTerm ? 'outside-term' : false), contestResults: !ctx.contestResultsOk },

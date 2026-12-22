@@ -4,7 +4,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { YamlEconomyDatastore } from "../adapters/persistence/YamlEconomyDatastore.mjs";
 import { YamlContestResultsStore } from "../adapters/persistence/YamlContestResultsStore.mjs";
 import { EconomyConfigProjection } from '../adapters/config/EconomyConfigProjection.mjs';
@@ -13,6 +13,7 @@ import { PayoutService, payoutMeta } from "./PayoutService.mjs";
 import { EarningsPreviewService } from "./EarningsPreviewService.mjs";
 import { validateRuleset } from "../domain/earnings/index.mjs";
 import { createFitnessRingsProvider } from "../../../../wellness/fitness/server/application/measures/fitnessRingsProvider.mjs";
+import { YamlSessionDatastore } from "../../../../wellness/fitness/server/adapters/persistence/YamlSessionDatastore.mjs";
 import { studyDayForInstant } from "../../../../learning/school/server/domain-study-day.mjs";
 
 const KIDS = ['kid-a', 'kid-b', 'kid-c'];
@@ -151,7 +152,7 @@ describe('gems and pearls pay once', () => {
   it('winners recorded otherwise since this week was priced: the contest is held, the next settle pays from the record', async () => {
     const t = setup({ rings: { 'kid-a': 300, 'kid-b': 100 } });
     const week = await t.preview.preview({ learnerId: 'kid-a', week: WEEK });
-    await t.store.decide({ week: WEEK, ruleId: 'gem-rings', winners: ['kid-b'] });
+    await t.store.decide({ week: WEEK, ruleId: 'gem-rings', contest: 'ring-contest', winners: ['kid-b'] });
     const stale = new PayoutService({
       preview: { preview: async () => week, roster: async () => ({ learners: [week] }), currentStudyDay: () => WEEK },
       economy: t.economy, contestResults: t.store, config: { catalog: () => ({ mode: 'live' }) }, logger: t.log.logger,
@@ -264,6 +265,222 @@ describe('a workout not final when the ring contest closes', () => {
     t.state.contests = contest(true);
     await t.settle('kid-a', { fresh: true });
     expect((await t.held('kid-a')).gems).toBe(1);
+  });
+});
+
+describe('ring standings from real session files', () => {
+  const DAY = '2027-01-09'; // Saturday
+  const ringsFromFiles = (state) => {
+    const store = new YamlSessionDatastore({ mediaRoot: path.join(root, 'media'), configService: { getHouseholdPath: (rel) => path.join(root, rel), getHouseholdTimezone: () => TZ } });
+    return createFitnessRingsProvider({
+      sessions: {
+        listSessions: ({ from, to }) => store.findInRange(from, to, 'home'),
+        listUnread: ({ from, to, listed }) => store.findUnread(from, to, 'home', listed),
+      },
+      timezone: TZ, isInWindow: () => true, now: () => Date.parse(state.now), studyDayFor: (at) => studyDayForInstant(at.getTime(), { timezone: TZ, boundaryHour: 4 }),
+    });
+  };
+  const put = (id, text) => {
+    const dir = path.join(root, 'fitness/log', DAY);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${id}.yml`), text);
+  };
+  const ride = (id, kid, start, seconds, rings) => put(id, `version: 3
+sessionId: "${id}"
+session:
+  start: ${DAY} ${start}
+${seconds == null ? '' : `  duration_seconds: ${seconds}\n`}timezone: ${TZ}
+participants:
+  ${kid}: {display_name: ${kid}}
+summary:
+  participants:
+    ${kid}: {rings: ${rings}}
+strava: {name: ride}
+`);
+  const gemLine = async (t, id = 'kid-a') => lineOf(await t.preview.preview({ learnerId: id, week: WEEK }), 'gem-rings');
+
+  it('a ride started just before noon and first saved at 12:00:20 is waited for, and wins', async () => {
+    const t = setup({ now: '2027-01-09T20:00:05.000Z', ringEvidence: ringsFromFiles });
+    ride('20270109090000', 'kid-a', '9:00:00 am', 1800, 300);
+    await t.payout.settleAll({ week: WEEK });
+    expect(await t.record()).toBeNull();
+    expect(await gemLine(t)).toMatchObject({ status: 'pending', note: 'Waiting for the last results' });
+    ride('20270109115920', 'kid-b', '11:59:20 am', 60, 5); // written at 12:00:20
+    t.state.now = '2027-01-09T20:09:59.000Z';
+    await t.payout.settleAll({ week: WEEK });
+    t.state.now = '2027-01-09T20:10:00.000Z';
+    await t.payout.settleAll({ week: WEEK });
+    expect(await t.record()).toBeNull();
+    expect(await gemLine(t)).toMatchObject({ status: 'pending', note: 'Leading — waiting for a workout to finish' });
+    ride('20270109115920', 'kid-b', '11:59:20 am', 2400, 900);
+    fs.rmSync(path.join(root, 'fitness/log/_index'), { recursive: true, force: true }); // the app's own save drops the day from the index
+    t.state.now = '2027-01-09T21:30:00.000Z';
+    await t.payout.settleAll({ week: WEEK });
+    expect(await t.record()).toEqual(['kid-b']);
+    expect((await t.held('kid-a')).gems).toBe(0);
+    expect((await t.held('kid-b')).gems).toBe(1);
+  });
+
+  it('a session file that cannot be parsed holds the gem; once it is repaired, even in place, the right rider wins', async () => {
+    const t = setup({ now: '2027-01-09T20:30:00.000Z', ringEvidence: ringsFromFiles });
+    ride('20270109090000', 'kid-a', '9:00:00 am', 1800, 300);
+    put('20270109100000', 'participants: [unclosed\n');
+    await t.payout.settleAll({ week: WEEK });
+    await t.payout.settleAll({ week: WEEK });
+    expect(await t.record()).toBeNull();
+    expect(await t.held('kid-a')).toEqual({ silver: 2, gems: 0, pearls: 1 });
+    ride('20270109100000', 'kid-b', '10:00:00 am', 1800, 900); // same folder time: the month index still lacks it
+    await t.payout.settleAll({ week: WEEK });
+    await t.payout.settleAll({ week: WEEK });
+    expect(await t.record()).toEqual(['kid-b']);
+    expect((await t.held('kid-a')).gems + (await t.held('kid-b')).gems).toBe(1);
+  });
+
+  it('a file that stays broken, or a ride that never ended, holds the gem for six hours, not for good', async () => {
+    const t = setup({ now: '2027-01-10T01:59:00.000Z', ringEvidence: ringsFromFiles });
+    ride('20270109090000', 'kid-a', '9:00:00 am', null, 300);
+    put('20270109100000', 'participants: [unclosed\n');
+    await t.payout.settleAll({ week: WEEK });
+    expect(await t.record()).toBeNull();
+    t.state.now = '2027-01-10T02:00:00.000Z';
+    await t.payout.settleAll({ week: WEEK });
+    expect(await t.record()).toEqual(['kid-a']);
+    expect((await t.held('kid-a')).gems).toBe(1);
+  });
+});
+
+describe('evidence that changes or fails between settles', () => {
+  it('standings that fail hold the contest; once they read again it pays once', async () => {
+    let broken = true;
+    const t = setup({ ringEvidence: () => ({ standings: async ({ learnerIds }) => {
+      if (broken) throw new Error('disk gone');
+      return learnerIds.map((learnerId) => ({ learnerId, rings: learnerId === 'kid-a' ? 300 : 0, sessions: [], settled: true }));
+    } }) });
+    await t.payout.settleAll({ week: WEEK });
+    expect(fs.existsSync(t.file)).toBe(false);
+    expect(await t.held('kid-a')).toEqual({ silver: 2, gems: 0, pearls: 1 });
+    broken = false;
+    await t.payout.settleAll({ week: WEEK });
+    await t.payout.settleAll({ week: WEEK });
+    expect(await t.held('kid-a')).toEqual({ silver: 2, gems: 1, pearls: 1 });
+  });
+
+  it('two settles at once that saw different leaders record one winner and pay one gem', async () => {
+    let reads = 0;
+    const t = setup({ ringEvidence: () => ({ standings: async ({ learnerIds }) => {
+      reads += 1;
+      const leader = reads === 1 ? 'kid-a' : 'kid-b';
+      return learnerIds.map((learnerId) => ({ learnerId, rings: learnerId === leader ? 300 : 0, sessions: [], settled: true }));
+    } }) });
+    const both = await Promise.all([t.settle('kid-a'), t.settle('kid-b')]);
+    expect(reads).toBe(2);
+    expect(both.map((r) => r.held).sort()).toEqual([0, 1]);
+    const [winner, ...others] = await t.record();
+    expect(others).toEqual([]);
+    await t.payout.settleAll({ week: WEEK });
+    for (const id of KIDS) expect((await t.held(id)).gems).toBe(id === winner ? 1 : 0);
+  });
+});
+
+describe('a contest rule saved under a new id', () => {
+  const renamed = (over = {}) => ({ ...RULES, rules: [...RULES.rules.slice(0, 2), award('gem-rings-v2', { kind: 'ring-contest', tie: { gems: 'split' }, reward: { gems: 1 }, ...over })] });
+
+  it.each([['another leader', { 'kid-a': 300, 'kid-b': 900 }], ['the same leader', { 'kid-a': 300, 'kid-b': 100 }]])('pays no second gem that week (%s), and the preview says so', async (_label, rings) => {
+    const t = setup({ rings: { 'kid-a': 300, 'kid-b': 100 } });
+    await t.payout.settleAll({ week: WEEK });
+    const again = setup({ rules: renamed(), rings });
+    const leader = rings['kid-b'] > 300 ? 'kid-b' : 'kid-a';
+    expect(lineOf(await again.preview.preview({ learnerId: leader, week: WEEK }), 'gem-rings-v2'))
+      .toMatchObject({ status: 'indeterminate', amount: { gems: 0 }, leader: false, decidedUnder: 'gem-rings', note: 'Already decided this week under another rule' });
+    expect((await again.settle(leader)).held).toBe(1);
+    await again.payout.settleAll({ week: WEEK });
+    expect((await again.held('kid-a')).gems).toBe(1);
+    expect((await again.held('kid-b')).gems).toBe(0);
+    expect(Object.keys(await again.store.week(WEEK))).toEqual(['gem-rings']);
+    expect(again.log.of('economy.payout.contest-under-another-rule').filter((e) => e.data.learnerId === leader))
+      .toEqual([expect.objectContaining({ level: 'warn', data: expect.objectContaining({ ruleId: 'gem-rings-v2', recordedUnder: 'gem-rings' }) })]);
+  });
+
+  it('is held too when the old rule records it after this week was priced', async () => {
+    const t = setup({ rules: renamed(), rings: { 'kid-a': 300 } });
+    const week = await t.preview.preview({ learnerId: 'kid-a', week: WEEK });
+    await t.store.decide({ week: WEEK, ruleId: 'gem-rings', contest: 'ring-contest', winners: ['kid-a'] });
+    const stale = new PayoutService({
+      preview: { preview: async () => week, roster: async () => ({ learners: [week] }), currentStudyDay: () => WEEK },
+      economy: t.economy, contestResults: t.store, config: { catalog: () => ({ mode: 'live' }) }, logger: t.log.logger,
+    });
+    expect((await stale.settle({ learnerId: 'kid-a', week: WEEK })).held).toBe(1);
+    expect((await t.held('kid-a')).gems).toBe(0);
+    expect(t.log.of('economy.payout.contest-under-another-rule')).toHaveLength(1);
+  });
+
+  it('a successor from the next Monday pays the next week', async () => {
+    const next = '2027-01-11';
+    const rules = { ...RULES, rules: [
+      { ...RULES.rules[2], effective: { from: '2026-12-28', to: '2027-01-10' } },
+      { ...renamed().rules[2], effective: { from: next } },
+    ] };
+    const t = setup({ rules, rings: { 'kid-a': 300 }, now: '2027-01-17T18:00:00.000Z' });
+    await t.payout.settleAll({ week: WEEK });
+    await t.payout.settleAll({ week: next });
+    expect((await t.held('kid-a')).gems).toBe(2);
+    expect(Object.keys(await t.store.week(next))).toEqual(['gem-rings-v2']);
+  });
+
+  it('a silver-only rule beside the gem rule is a prize of its own: both pay', async () => {
+    const rules = { ...RULES, rules: [...RULES.rules, { id: 'silver-rings', kind: 'ring-contest', tie: 'all', reward: { silver: 5 } }] };
+    const t = setup({ rules, rings: { 'kid-a': 300 } });
+    await t.payout.settleAll({ week: WEEK });
+    expect(await t.held('kid-a')).toEqual({ silver: 7, gems: 1, pearls: 1 });
+  });
+});
+
+describe('a payment that fails', () => {
+  const failing = (t, broken) => {
+    const mint = t.economy.mint.bind(t.economy);
+    return vi.spyOn(t.economy, 'mint').mockImplementation(async (id, entry) => {
+      const code = broken(entry);
+      if (code) throw Object.assign(new Error(`refused: ${code}`), { code });
+      return mint(id, entry);
+    });
+  };
+
+  it('does not stop the lines after it: counted, warned once, paid when it works again', async () => {
+    const t = setup({ rings: { 'kid-a': 300 } });
+    let down = true;
+    failing(t, (e) => down && e.currency === 'pearls' && 'UNKNOWN_CURRENCY');
+    const out = await t.settle('kid-a');
+    expect(out.failed).toBe(1);
+    expect(out.minted.map((m) => m.currency)).toEqual(['silver', 'gems']);
+    await t.settle('kid-a');
+    const warned = t.log.of('economy.payout.mint-failed');
+    expect(warned).toEqual([expect.objectContaining({ level: 'warn', data: expect.objectContaining({ learnerId: 'kid-a', ruleId: 'pearl-green', currency: 'pearls', amount: 1, code: 'UNKNOWN_CURRENCY' }) })]);
+    expect(t.log.of('economy.payout.settled')[0].data.failed).toBe(1);
+    down = false;
+    expect(await t.settle('kid-a')).toMatchObject({ failed: 0, minted: [expect.objectContaining({ currency: 'pearls' })] });
+    expect(await t.held('kid-a')).toEqual({ silver: 2, gems: 1, pearls: 1 });
+  });
+
+  it('a corrupt ledger still stops the settle and is thrown', async () => {
+    const t = setup({ rings: { 'kid-a': 300 } });
+    const mint = failing(t, () => 'CORRUPT_LEDGER');
+    await expect(t.settle('kid-a')).rejects.toMatchObject({ code: 'CORRUPT_LEDGER' });
+    expect(mint).toHaveBeenCalledTimes(1);
+  });
+
+  it('a ring line whose first workout fails waits with its later workouts, so each keeps its own entry', async () => {
+    const mint = vi.fn(async () => { throw new Error('refused'); });
+    const session = (n) => ({ sessionId: `s${n}`, startMs: n, endMs: n, rings: 100, title: null, final: true });
+    const week = { windows: { school: { from: WEEK } }, lines: [{
+      ruleId: 'rings', kind: 'ring-threshold', status: 'earned', ref: 'r', amount: { silver: 2 }, sessions: [session(1), session(2)],
+      priced: { rate: { rings: 100, silver: 1 }, thresholds: [], multiplier: 1 },
+    }] };
+    const payout = new PayoutService({
+      preview: { preview: async () => week, roster: async () => ({ learners: [week] }), currentStudyDay: () => WEEK },
+      economy: { mint, getHistory: async () => [] }, config: { catalog: () => ({ mode: 'live' }) }, logger: recorder().logger,
+    });
+    expect(await payout.settle({ learnerId: 'kid-a', week: WEEK })).toMatchObject({ failed: 1, minted: [] });
+    expect(mint).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -13,17 +13,19 @@ export class IContestResults {
    * A record that exists but cannot be read throws: it must never read as
    * "not decided yet".
    * @param {string} monday - YYYY-MM-DD
-   * @returns {Promise<Record<string, {winners: string[], at: string}>>}
+   * @returns {Promise<Record<string, {winners: string[], at: string, contest?: string}>>}
    */
   // eslint-disable-next-line no-unused-vars
   async week(monday) { throw new Error('IContestResults.week must be implemented'); }
 
   /**
-   * Record a contest's winners unless it already has a record. Answers the
-   * stored record either way, so the caller must compare it with its own.
+   * Record a contest's winners unless it already has a record: under this rule,
+   * or, when `contest` is given (`gemContestOf`), under any rule that recorded
+   * the same contest that week. Answers the stored record either way, with the
+   * rule it stands under, so the caller must compare both with its own.
    * An empty winners list is refused.
-   * @param {{week: string, ruleId: string, winners: string[]}} args
-   * @returns {Promise<{winners: string[], at: string}>}
+   * @param {{week: string, ruleId: string, contest?: string|null, winners: string[]}} args
+   * @returns {Promise<{ruleId: string, winners: string[], at: string, contest?: string}>}
    */
   // eslint-disable-next-line no-unused-vars
   async decide(args) { throw new Error('IContestResults.decide must be implemented'); }

@@ -49,6 +49,11 @@ export class YamlReflexBallRunDatastore {
     const dir = path.join(this._base(householdId), date);
     return listYamlFiles(dir).map((id) => this.#load(path.join(dir, id))).filter(Boolean);
   }
+  /** The day's run files that `findByDate` leaves out because they are not readable YAML. */
+  async findUnread(date, householdId) {
+    const dir = path.join(this._base(householdId), date);
+    return listYamlFiles(dir).filter((id) => !this.#load(path.join(dir, id)));
+  }
   async findAll(householdId) {
     return (await Promise.all(this._dates(householdId).map((date) => this.findByDate(date, householdId)))).flat();
   }

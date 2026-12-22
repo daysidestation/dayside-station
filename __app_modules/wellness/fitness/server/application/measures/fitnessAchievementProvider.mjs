@@ -15,11 +15,16 @@
  * it happened on and keyed so that re-reading history gives the same key and
  * day forever — the economy pays it in exactly one week.
  *
+ * A contest's `settled` is false while evidence for it can still change or a
+ * record file of its week cannot be read, for at most `SETTLE_LIMIT_MS` after
+ * it closes. The economy does not decide it until then.
+ *
  * Learner ids are fitness participant ids; `ghost:` riders never count.
  */
 import { isoWeekOf } from '../../domain/services/cycleLadder.mjs';
 import { raceEpochMs } from '../activities/CycleGameProvider.mjs';
 import { evaluateRecapReadiness } from '../sessionConsolidationPolicy.mjs';
+import { SETTLE_LIMIT_MS } from './fitnessRingsProvider.mjs';
 
 export const FITNESS_ACHIEVEMENT_ACTIVITIES = Object.freeze(['race', 'race-pb', 'glider-act', 'glider-bells', 'ring-improved', 'reflex-streak', 'rings-lifetime']);
 // Early marks for a new rider, then one every 10,000 rings: the household's
@@ -108,12 +113,12 @@ export function findPersonalBests(entries, learnerIds) {
 
 /**
  * @param {object} deps
- * @param {{getLadder: Function, listIndexEntries: Function, get: Function}} deps.races  CycleRaceService
+ * @param {{getLadder: Function, listIndexEntries: Function, listUnread: Function, get: Function}} deps.races  CycleRaceService
  * @param {() => object} deps.cycleGameConfig  the household's `cycle_game` config (featured courses)
  * @param {{listAll: Function}} deps.gliderRuns  SkylineGliderRunService
  * @param {{list: Function}} deps.gliderActs  SkylineGliderCourseCatalog (resolved acts)
  * @param {{standings: Function}} deps.fitnessRings  fitnessRingsProvider
- * @param {{periodBests: Function}} deps.reflexBallRuns  ReflexBallRunService
+ * @param {{periodBests: Function, listUnread: Function}} deps.reflexBallRuns  ReflexBallRunService
  * @param {{listSessionsInRange: Function}} deps.sessions  SessionService (index-backed summaries)
  * @param {string} [deps.householdId]
  * @param {object} [deps.logger]
@@ -123,8 +128,8 @@ export function createFitnessAchievementProvider({
   races, cycleGameConfig = () => ({}), gliderRuns, gliderActs, fitnessRings, reflexBallRuns, sessions,
   householdId = null, logger = null, now = () => Date.now(),
 } = {}) {
-  for (const [name, dep, fn] of [['races', races, 'getLadder'], ['races', races, 'listIndexEntries'], ['gliderRuns', gliderRuns, 'listAll'],
-    ['gliderActs', gliderActs, 'list'], ['fitnessRings', fitnessRings, 'standings'], ['reflexBallRuns', reflexBallRuns, 'periodBests'], ['sessions', sessions, 'listSessionsInRange']]) {
+  for (const [name, dep, fn] of [['races', races, 'getLadder'], ['races', races, 'listIndexEntries'], ['races', races, 'listUnread'], ['gliderRuns', gliderRuns, 'listAll'],
+    ['gliderActs', gliderActs, 'list'], ['fitnessRings', fitnessRings, 'standings'], ['reflexBallRuns', reflexBallRuns, 'periodBests'], ['reflexBallRuns', reflexBallRuns, 'listUnread'], ['sessions', sessions, 'listSessionsInRange']]) {
     if (typeof dep?.[fn] !== 'function') throw new Error(`fitnessAchievementProvider requires ${name}.${fn}()`);
   }
 
@@ -134,8 +139,13 @@ export function createFitnessAchievementProvider({
     return list.find((c) => c?.id === courseId)?.label || courseId;
   };
 
+  /** Whether a school-week contest is settled: no record file of its week is unread, or the wait for one is over. */
+  const settledBy = async (endMs, listUnread) => now() >= endMs + SETTLE_LIMIT_MS || (await listUnread()).length === 0;
+
   /** race (contest) */
-  async function raceContest({ learnerIds, week, today }) {
+  async function raceContest({ learnerIds, week, schoolMs, today }) {
+    // Before the ladder: a file mended in between is then in the ladder.
+    const settled = await settledBy(schoolMs.toMs, () => races.listUnread({ from: week.from, to: week.to, householdId }));
     const ladder = await races.getLadder({ cycleGameConfig: cycleGameConfig() || {}, week: isoWeekParam(week.from), householdId });
     const wanted = new Set(learnerIds);
     const standings = (ladder?.standings ?? [])
@@ -147,7 +157,7 @@ export function createFitnessAchievementProvider({
       }))
       .filter((s) => s.score != null);
     const course = ladder?.course ? (ladder.course.label || courseLabel(ladder.course.id)) : null;
-    return { race: { standings, course, closed: today != null && today > week.to } };
+    return { race: { standings, course, closed: today != null && today > week.to, settled } };
   }
 
   /** race-pb (milestone) */
@@ -232,11 +242,12 @@ export function createFitnessAchievementProvider({
    */
   async function reflexStreak({ learnerIds, week, schoolMs, today }) {
     const wanted = new Set(learnerIds);
+    const settled = await settledBy(schoolMs.toMs, () => reflexBallRuns.listUnread(schoolMs, householdId));
     const rows = (await reflexBallRuns.periodBests(schoolMs, householdId)).filter((r) => wanted.has(r.user_id));
     const standings = rows.map((r, i) => ({
       learnerId: r.user_id, score: i > 0 && r.streak === rows[0].streak ? r.streak - 0.5 : r.streak, value: r.streak, unit: 'in-a-row',
     }));
-    return { 'reflex-streak': { standings, closed: today != null && today > week.to } };
+    return { 'reflex-streak': { standings, closed: today != null && today > week.to, settled } };
   }
 
   /**

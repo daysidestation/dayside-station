@@ -169,6 +169,30 @@ export function batchGrandTotals(batch) {
   return out;
 }
 
+/** Shown in place of a plain success when an applied batch left something unpaid. */
+export const INCOMPLETE_TITLE = 'Applied, but not everything was paid';
+
+/** The weeks an applied batch did not pay in full (`batch.incomplete`): what failed, what is still held. */
+export function IncompleteNote({ batch, names = {} }) {
+  const rows = batch?.incomplete || [];
+  if (!rows.length) return null;
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  return (
+    <Stack gap={4} data-testid="incomplete">
+      {rows.map((r) => (
+        <Group key={`${r.person}-${r.week}`} gap="xs" wrap="nowrap">
+          <PersonBadge id={r.person} name={names[r.person]} size={20} />
+          <Text size="sm">{r.week}: {[
+            r.failed > 0 && plural(r.failed, 'payment failed', 'payments failed'),
+            r.held > 0 && plural(r.held, 'earning line still open or held', 'earning lines still open or held'),
+          ].filter(Boolean).join(', ')}</Text>
+        </Group>
+      ))}
+      <Text size="sm">A new backfill shows what is still owed.</Text>
+    </Stack>
+  );
+}
+
 /**
  * What a planned correction batch will post, person by person: every line
  * (with its study week when it has one), what a clawback could not cover
@@ -257,8 +281,9 @@ export function ApplyCorrection({ batch, names, onApplied, onCancel, logger, exp
     setBusy(false);
     if (r.ok) {
       if (r.value?.dryRun) notifyOk('Dry run', 'The market is not live, so nothing was posted.');
+      else if (r.value?.incomplete?.length) notifications.show({ color: 'yellow', title: INCOMPLETE_TITLE });
       else notifyOk('Correction applied');
-      logger?.info('economy.admin.correction.applied', { id: batch.id, dryRun: !!r.value?.dryRun });
+      logger?.info('economy.admin.correction.applied', { id: batch.id, dryRun: !!r.value?.dryRun, incomplete: r.value?.incomplete?.length || 0 });
       onApplied?.(r.value);
       return;
     }

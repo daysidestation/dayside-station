@@ -145,6 +145,12 @@ export class ReflexBallRunService {
     return [...bests.values()].sort(recordsByStreak).map(row);
   }
 
+  /** The ids of the run files that could hold a run started in [fromMs, toMs) but could not be read. */
+  async listUnread({ fromMs, toMs }, householdId) {
+    const dates = this.#datesBetween(fromMs, Math.min(toMs, this.clock.now()));
+    return (await Promise.all(dates.map((date) => this.datastore.findUnread(date, householdId)))).flat();
+  }
+
   /** The player's best ever (from the index), and everyone's best since `since` (the start of the week), visible runs only. */
   async board({ userId = null, since = null, size = null } = {}, householdId) {
     const config = this.config(householdId);

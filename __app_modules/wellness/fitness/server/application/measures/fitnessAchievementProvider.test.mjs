@@ -23,13 +23,14 @@ function deps(over = {}) {
       getLadder: async () => ({ course: { id: 'sprint', win_condition: 'distance' }, standings: [
         { userId: 'kidA', bestValue: 100 }, { userId: 'ghost:kidA', bestValue: 50 }, { userId: 'kidB', bestValue: 125 }, { userId: 'dad', bestValue: 90 }] }),
       listIndexEntries: async () => [],
+      listUnread: async () => [],
       get: async () => null,
     },
     cycleGameConfig: () => ({ featured_courses: [{ id: 'sprint', label: 'Sprint 1500' }] }),
     gliderRuns: { listAll: async () => [] },
     gliderActs: { list: () => [] },
     fitnessRings: { standings: async ({ learnerIds }) => learnerIds.map((learnerId) => ({ learnerId, rings: 0 })) },
-    reflexBallRuns: { periodBests: async () => [] },
+    reflexBallRuns: { periodBests: async () => [], listUnread: async () => [] },
     sessions: { listSessionsInRange: async () => [] },
     now: () => Date.parse('2026-11-10T00:00:00Z'),
     ...over,
@@ -103,7 +104,7 @@ describe('createFitnessAchievementProvider', () => {
     // The score ranks; `value`/`unit` and the course are what a child reads (a distance course: seconds).
     expect(out.contests.race).toEqual({
       standings: [{ learnerId: 'kidA', score: 10000, value: 100, unit: 'seconds' }, { learnerId: 'kidB', score: 8000, value: 125, unit: 'seconds' }],
-      course: 'Sprint 1500', closed: false,
+      course: 'Sprint 1500', closed: false, settled: true,
     });
     expect((await p.week(args({ today: '2026-11-09' }))).contests.race.closed).toBe(true);
   });
@@ -162,16 +163,31 @@ describe('createFitnessAchievementProvider', () => {
     expect((await read(1)).contests['ring-improved'].settled).toBe(true);
   });
 
+  it('race and reflex-streak are not settled while a race or run file cannot be read, for six hours after the week', async () => {
+    const END = MON4 + 7 * 24 * H;
+    const settled = async (now, races, runs) => {
+      const d = deps({ now: () => now });
+      d.races.listUnread = async (q) => { expect(q).toMatchObject({ from: week.from, to: week.to }); return races; };
+      d.reflexBallRuns = { ...d.reflexBallRuns, listUnread: async (q) => { expect(q).toEqual({ fromMs: MON4, toMs: END }); return runs; } };
+      const { contests } = await createFitnessAchievementProvider(d).week(args());
+      return [contests.race.settled, contests['reflex-streak'].settled];
+    };
+    expect(await settled(END, [], [])).toEqual([true, true]);
+    expect(await settled(END, ['x'], [])).toEqual([false, true]);
+    expect(await settled(END, [], ['x'])).toEqual([true, false]);
+    expect(await settled(END + 6 * H, ['x'], ['x'])).toEqual([true, true]);
+  });
+
   it('reflex-streak: the week\'s longest streak among the roster; of equal streaks only the first leads; open until the week is over', async () => {
     let asked;
-    const d = deps({ reflexBallRuns: { periodBests: async (window) => {
+    const d = deps({ reflexBallRuns: { listUnread: async () => [], periodBests: async (window) => {
       asked = window;
       return [{ user_id: 'dad', streak: 80 }, { user_id: 'kidB', streak: 17 }, { user_id: 'kidA', streak: 17 }, { user_id: 'kidC', streak: 9 }];
     } } });
     const p = createFitnessAchievementProvider(d);
     const out = await p.week(args({ learnerIds: ['kidA', 'kidB', 'kidC'] }));
     expect(asked).toEqual({ fromMs: MON4, toMs: MON4 + 7 * 24 * H });
-    expect(out.contests['reflex-streak']).toEqual({ closed: false, standings: [
+    expect(out.contests['reflex-streak']).toEqual({ closed: false, settled: true, standings: [
       { learnerId: 'kidB', score: 17, value: 17, unit: 'in-a-row' },
       { learnerId: 'kidA', score: 16.5, value: 17, unit: 'in-a-row' },
       { learnerId: 'kidC', score: 9, value: 9, unit: 'in-a-row' },
