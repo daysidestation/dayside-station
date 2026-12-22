@@ -458,12 +458,31 @@ The archive writer (`POST /history`) files into the same slot:
 | `game_over` (completed) | finished | never |
 | `restarted` (Play again / new game) | abandoned | never |
 | `resigned` (the mid-game New game sheet) | abandoned | never |
-| a continuation of it (same line, new id) | the earlier id becomes superseded | no |
+| a continuation of it (same line, or naming its id; new id) | the earlier id becomes superseded | no |
 
 Terminal states are sticky: a late progress save cannot resurrect a finished or
 abandoned game. A reload resumes under a new `game_id`, so a game whose played
 line is a prefix of a newer one is superseded by it; ending the newer game
-therefore cannot bring the older one back.
+therefore cannot bring the older one back. After a takeback the older line is no
+prefix, so a record also names the ids the game had before (`resumed_from`).
+
+**Which copy of one game is newer** (`stepsOf` in `resumeSlot.mjs`). A record
+carries `steps`: one for every move made and one for every move taken back. It
+only grows while a game is played, so the copy with more steps is the newer.
+Two devices' clocks are never compared. The tablet keeps the game's ids and its
+steps beside the checkpoint (`gaming:piano-chess:standing:<user>`), and marks and
+help merge to the stricter value whichever copy is used.
+
+**An ending the server did not hear** (`closedGames.js`). The archive is one
+request, and it is what closes a game on the server. The tablet keeps it until
+the server says it is on file and sends it again before the next launch asks for
+a game to resume. Until then a server copy of that game is not offered. The
+result itself (`saveGameRecord`, the ladder) is never sent again, and the server
+files a finished game once per `game_id`.
+
+**A second screen offers the game in progress on the first.** Every move saves
+the game, and the server does not know that a board is still open somewhere. Once
+the second screen plays on, the first screen's later saves are refused.
 
 **Which game resumes.** `GET /api/v1/piano-games/chess/users/:userId/resumable`
 returns the pinned game if there is one, else the newest open game updated within
@@ -473,6 +492,8 @@ service, the pin CLI and the tests.
 
 **Launch order** (`useChessAuthority` + `chooseResumeSource`):
 
+0. A local checkpoint of the server's own game with more steps than the server
+   has. If it is finished, a new game.
 1. A **pinned** server game, even over a fresh local checkpoint.
 2. A fresh local checkpoint (idle under `RESUME_MAX_IDLE_MS`, 6h): unchanged.
 3. The server's resumable game. The board is rebuilt by replaying the played

@@ -53,7 +53,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * Where a launch picks its game up from.
  *
- * `local`  — the tablet's own checkpoint: `{ present, unreadable, finished, idleMs, maxIdleMs }`.
+ * `local`  — the tablet's own checkpoint: `{ present, unreadable, finished, idleMs, maxIdleMs }`,
+ *            and once there is a server game to hold it against: `continuesServer`,
+ *            whether it is that game, no less far along, and (chess)
+ *            `aheadOfServer`, whether it is that game and further along.
  * `server` — what the server said: `null` when it could not be asked (or its
  *            copy would not replay), `{ game: null, window_days }` when it
  *            CONFIRMED there is none, `{ game, window_days }` when there is one.
@@ -69,7 +72,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function chooseResumeSource({ local, server }) {
   const hasServerGame = Boolean(server?.game);
   const localPresent = Boolean(local?.present);
-  if (hasServerGame && server.game.pinned) {
+  // THE SAME GAME, FURTHER ALONG HERE, is what the player last saw. Neither a
+  // pin nor a night away makes the server's older copy of it the better one.
+  if (localPresent && !local.unreadable && !local.finished && hasServerGame && local.aheadOfServer) {
+    return { source: 'local', discardLocal: null };
+  }
+  if (hasServerGame && server.game.pinned && !(localPresent && local.finished && local.aheadOfServer)) {
     return { source: 'server', discardLocal: localPresent ? 'pinned-server-game' : null };
   }
   if (localPresent && local.unreadable) {
@@ -77,8 +85,10 @@ export function chooseResumeSource({ local, server }) {
       ? { source: 'server', discardLocal: 'unreadable' }
       : { source: 'new', discardLocal: 'unreadable' };
   }
+  // A game finished here that the server still has open is one whose ending
+  // never arrived: it is over, and its old copy must not be played again.
   if (localPresent && local.finished) {
-    return hasServerGame
+    return hasServerGame && !local.continuesServer
       ? { source: 'server', discardLocal: 'finished' }
       : { source: 'new', discardLocal: 'finished' };
   }

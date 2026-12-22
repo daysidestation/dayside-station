@@ -20,7 +20,7 @@ vi.mock('./chessApi.js', () => ({
   fetchChessConfig: vi.fn(async () => null),
   saveChessConfig: vi.fn(async () => null),
   saveGameRecord: vi.fn(async () => null),
-  archiveGame: vi.fn(async () => null),
+  archiveGame: vi.fn(async () => ({ archived: true })),
   beaconArchive: vi.fn(() => true),
   fetchLadder: vi.fn(async () => null),
   saveGameProgress: vi.fn(async () => null),
@@ -36,7 +36,7 @@ import { createChessResumeService } from '../../../../games/chess/server/applica
 import { createChessArchiveStore } from '../../../../games/chess/server/composition/runtime.mjs';
 import { createPianoAchievementEvidence } from '../../server/composition/achievements.mjs';
 import { PianoChessGame } from './PianoChessGame.jsx';
-import { archiveGame, fetchLadder, fetchResumableGame, requestOpponentMove, saveGameProgress } from './chessApi.js';
+import { archiveGame, fetchLadder, fetchResumableGame, requestOpponentMove, saveGameProgress, saveGameRecord } from './chessApi.js';
 import { DEFAULT_CHORD_SCHEME, squareToChord } from './chordAddress.js';
 
 const H = 3_600_000;
@@ -243,5 +243,69 @@ describe('a chess win and the weekly level gem', () => {
     expect([out, rematch].map((r) => [r.ranked, r.help.hints])).toEqual([[false, 2], [true, 0]]);
     expect((await contestAfter([out])).standings).toEqual([]);
     expect((await contestAfter([rematch])).standings).toEqual([['kid-a', 5]]);
+  });
+});
+
+describe('a finished game never comes back from an older server copy', () => {
+  /** The server's resume slot and archive, answering this board's own requests. */
+  function onServer() {
+    const server = { slot: null, archived: [], up: true, answers: true };
+    const service = createChessResumeService({
+      readSlot: () => server.slot, writeSlot: (_user, next) => { server.slot = JSON.parse(JSON.stringify(next)); }, now: () => new Date(),
+    });
+    saveGameProgress.mockImplementation(async (record) => service.record(record));
+    archiveGame.mockImplementation(async (record) => {
+      if (!server.up) return null;
+      server.archived.push(record);
+      await service.record(record);
+      return server.answers ? { archived: true } : null;
+    });
+    fetchResumableGame.mockImplementation(async (user) => {
+      const { game, window_days } = await service.resumable(user);
+      return { window_days, game: game && { game_id: game.gameId, pinned: game.pinned, age_ms: game.ageMs, record: game.record } };
+    });
+    return server;
+  }
+  afterEach(() => {
+    saveGameProgress.mockImplementation(async () => null);
+    archiveGame.mockImplementation(async () => ({ archived: true }));
+    fetchResumableGame.mockImplementation(async () => ({ game: null, window_days: 3 }));
+  });
+  const newBoard = async (player) => {
+    // The mate square is a fresh game's own: a resumed one would have the king on d2.
+    await player.comeBack();
+    await player.pass(3_000);
+    return JSON.parse(localStorage.getItem('gaming:piano-chess:standing:kid-a')).game_ids ?? [];
+  };
+
+  it.each([
+    ['the archive never arrived', { up: false, answers: true }],
+    ['it arrived, but its answer did not', { up: true, answers: false }],
+  ])('%s: the next launch is a new game, the archive is sent again, and the result is recorded once', async (_name, trouble) => {
+    const server = onServer();
+    saveGameRecord.mockClear();
+    const player = seat('kid-a', 5, SERVED);
+    await player.open();
+    await player.pass(3_000); // the server has the game, two plies in
+    expect(Object.values(server.slot.games).map((g) => g.state)).toEqual(['open']);
+    Object.assign(server, trouble);
+    const won = await player.mate();
+    player.leave();
+    expect(saveGameRecord).toHaveBeenCalledTimes(1);
+
+    // Still failing: no old game, and nothing filed under the new one.
+    expect(await newBoard(player)).toEqual([]);
+    expect(archiveGame.mock.calls.map(([r]) => r.game_id)).toEqual([won.game_id]);
+    player.leave();
+    Object.assign(server, { up: true, answers: true });
+    expect(await newBoard(player)).toEqual([]);
+    expect(server.archived.at(-1)).toMatchObject({ game_id: won.game_id, result: 'win', ended_by: 'game_over' });
+    expect(Object.values(server.slot.games).map((g) => g.state)).toEqual(['finished']);
+    player.leave();
+    // Received: not sent a third time.
+    expect(await newBoard(player)).toEqual([]);
+    expect(archiveGame).not.toHaveBeenCalled();
+    player.leave();
+    expect(saveGameRecord).toHaveBeenCalledTimes(1);
   });
 });

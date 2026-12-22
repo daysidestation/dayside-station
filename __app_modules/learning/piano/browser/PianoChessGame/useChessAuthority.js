@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { chessRuleModule } from "../../../../../__capabilities/gaming/portable/rulesets/chess/ruleModule.mjs";
 import { createCheckpointedLocalAuthority, isResumableSession } from "../../../../../__capabilities/gaming/browser/platform/authority/createCheckpointedLocalAuthority.js";
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
-import { fetchResumableGame } from './chessApi.js';
+import { gameIdsOf, playedMoves, stepsOf } from '../../../../games/chess/portable/resumeSlot.mjs';
+import { archiveGame, fetchResumableGame } from './chessApi.js';
+import { createClosedGames } from './closedGames.js';
 import { replayArchivedGame } from './chessResume.js';
 import {
   askResumeServer, chooseResumeSource, RESUME_MAX_IDLE_MS, SERVER_ASK_TIMEOUT_MS,
@@ -11,6 +13,10 @@ import { createSessionStanding } from '../game-platform/runtime/sessionStanding.
 import { addHelpCounts, helpFromTally, laterHelp, NO_HELP, tallyOf } from './chessHelpTally.js';
 
 const ACTOR = 'piano-player';
+const NO_LINEAGE = Object.freeze({ gameIds: Object.freeze([]), base: 0 });
+// The server keeps no more of a player's games than this (`MAX_SLOT_GAMES`).
+const MAX_GAME_IDS = 12;
+const joinIds = (...lists) => [...new Set(lists.flat())].slice(-MAX_GAME_IDS);
 
 /**
  * THE SERVER IS THE SOURCE OF TRUTH FOR AN UNFINISHED GAME; this checkpoint is
@@ -38,6 +44,7 @@ export function sessionIdleMs(session, now = Date.now()) {
 
 export function useChessAuthority({
   userId = 'household', initialFen, seed, playerColor = 'w', fetchResumable = fetchResumableGame,
+  sendArchive = archiveGame,
   // Off for a live game: the server holds that board (useLiveChessBoard),
   // and this screen's resume slot is never read, written or cleared by one.
   enabled = true,
@@ -62,12 +69,32 @@ export function useChessAuthority({
   // Help taken on this mount. A board takes hints before its saved game has
   // been found, and those belong to the game that is then resumed.
   const helpHereRef = useRef(NO_HELP);
+  // The ids this game was saved under, and its steps (`stepsOf`) from before this
+  // copy of it: a copy rebuilt from the server has no moves taken back before that.
+  const lineageRef = useRef(NO_LINEAGE);
   const adoptStanding = useCallback((sessionId, { ranked, help }) => {
     rankedRef.current = ranked;
     helpUsedRef.current = help;
     setHelpUsed(help);
-    standing.write(sessionId, { ranked, help: tallyOf(help) });
+    const { gameIds, base } = lineageRef.current;
+    standing.write(sessionId, { ranked, help: tallyOf(help), game_ids: gameIds, base_steps: base });
   }, [standing]);
+  const persistent = Boolean(userId) && userId !== 'household';
+  const closedGames = useMemo(
+    () => (persistent ? createClosedGames({ userId, logger: logger() }) : null), [persistent, userId],
+  );
+  const sendArchiveRef = useRef(sendArchive);
+  sendArchiveRef.current = sendArchive;
+  /** Ask the server, once it has been told of every game it has not heard the end of. */
+  const askAfterClosing = useCallback((fetchGame) => async (who) => {
+    const unsent = closedGames?.unsent() ?? [];
+    await Promise.all(unsent.map(async (archive) => {
+      const answer = await Promise.resolve(sendArchiveRef.current(archive)).catch(() => null);
+      logger().info('chess.archive.sent-again', { userId: who, gameId: archive.game_id, received: Boolean(answer?.archived) });
+      if (answer?.archived) closedGames.received(archive.game_id);
+    }));
+    return fetchGame(who);
+  }, [closedGames]);
 
   const start = useCallback(async ({ fresh = false, nextSeed = seed } = {}) => {
     const authority = createCheckpointedLocalAuthority({
@@ -80,12 +107,12 @@ export function useChessAuthority({
     let resumed = null;
     let ranked = true;
     let help = NO_HELP;
+    let lineage = NO_LINEAGE;
     let info = null;
     let decision = null;
     const prior = fresh ? null : localStorage.getItem(indexKey);
     if (!fresh) {
-      const persistent = Boolean(userId) && userId !== 'household';
-      const serverAsk = persistent ? askServer(fetchResumable, userId) : Promise.resolve({ outcome: 'not-asked' });
+      const serverAsk = persistent ? askServer(askAfterClosing(fetchResumable), userId) : Promise.resolve({ outcome: 'not-asked' });
       // A FINISHED GAME IS NOT A GAME IN PROGRESS — see `isResumableSession` and
       // the identical guard in the other two board games.
       let local = { present: false };
@@ -107,6 +134,11 @@ export function useChessAuthority({
       let serverKind = asked.outcome === 'answered' ? (server?.game ? 'game' : 'none') : asked.outcome;
       if (serverKind === 'timeout') logger().warn('chess.resume.server-timeout', { userId, timeoutMs: SERVER_ASK_TIMEOUT_MS });
       if (serverKind === 'error') logger().warn('chess.resume.server-error', { userId });
+      if (server?.game && closedGames?.covers(server.game.record, { pinned: Boolean(server.game.pinned) })) {
+        logger().info('chess.resume.server-copy-closed-here', { userId, gameId: server.game.game_id });
+        server = { ...server, game: null };
+        serverKind = 'closed-here';
+      }
       let replay = null;
       if (server?.game) {
         const record = server.game.record;
@@ -124,6 +156,11 @@ export function useChessAuthority({
           logger().warn('chess.resume.server-copy-fen-mismatch', { userId, gameId: server.game.game_id });
         }
       }
+      const saved = prior ? standing.read(prior) : null;
+      const here = {
+        gameIds: (Array.isArray(saved?.game_ids) ? saved.game_ids : []).filter((id) => typeof id === 'string'),
+        base: Number.isInteger(saved?.base_steps) && saved.base_steps > 0 ? saved.base_steps : 0,
+      };
       if (local.present && !local.unreadable && server?.game && replay?.ok) {
         const localMoves = priorSession?.state?.history || [];
         const shared = Math.min(replay.moves.length, localMoves.length);
@@ -132,6 +169,16 @@ export function useChessAuthority({
         local.continuesServer = sameLine && replay.moves.length <= localMoves.length;
         // One game saved in two places, whichever of them is further along.
         local.sameGame = sameLine && shared > 0;
+        // KNOWN BY ITS ID, IT IS THE SAME GAME WHATEVER THE LINES SAY: a takeback
+        // makes them differ. The newer copy is the one with more steps, counted
+        // in the game itself; two devices' clocks are never compared.
+        if (gameIdsOf(server.game.record).some((id) => here.gameIds.includes(id))) {
+          const steps = here.base + localMoves.length + 2 * (priorSession?.state?.undone_history?.length || 0);
+          const serverSteps = stepsOf(server.game.record);
+          local.sameGame = true;
+          local.continuesServer = steps >= serverSteps;
+          local.aheadOfServer = steps > serverSteps;
+        }
       }
       const choice = chooseResumeSource({ local, server });
       const plies = priorSession?.state?.history?.length ?? null;
@@ -188,6 +235,11 @@ export function useChessAuthority({
         ].filter(Boolean);
         ranked = kept.every((copy) => copy.ranked !== false);
         help = kept.map((copy) => helpFromTally(copy.help)).reduce(laterHelp, NO_HELP);
+        const record = server?.game?.record;
+        lineage = {
+          gameIds: joinIds(!fromLocal || local.sameGame ? gameIdsOf(record).reverse() : [], fromLocal || local.sameGame ? here.gameIds : []),
+          base: fromLocal ? here.base : stepsOf(record) - playedMoves(record).length,
+        };
       }
       if (!resumed && prior) localStorage.removeItem(indexKey);
       decision = {
@@ -226,6 +278,7 @@ export function useChessAuthority({
     // board the moment any game started on the same screen.
     localStorage.setItem(indexKey, resumed.header.session_id);
     if (fresh) helpHereRef.current = NO_HELP;
+    lineageRef.current = lineage;
     adoptStanding(resumed.header.session_id, { ranked, help: addHelpCounts(help, helpHereRef.current) });
     sessionRef.current = resumed;
     setSession(resumed);
@@ -233,7 +286,7 @@ export function useChessAuthority({
   // definitionKey captures the authored initial position without depending on
   // a freshly allocated definition object. The seed is run setup, not definition.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adoptStanding, definitionKey, indexKey, standing]);
+  }, [adoptStanding, askAfterClosing, closedGames, definitionKey, indexKey, persistent, standing]);
 
   const firstUserRef = useRef(userId);
   useEffect(() => {
@@ -265,6 +318,13 @@ export function useChessAuthority({
   /** This game had a reply that did not come from the server. Nothing makes it ranked again. */
   const markUnranked = useCallback(() => {
     adoptStanding(sessionRef.current?.header?.session_id, { ranked: false, help: helpUsedRef.current });
+  }, [adoptStanding]);
+
+  /** The id this screen saves the game under from here on. */
+  const noteGameId = useCallback((gameId) => {
+    if (!gameId || !sessionRef.current || lineageRef.current.gameIds.includes(gameId)) return;
+    lineageRef.current = { ...lineageRef.current, gameIds: joinIds(lineageRef.current.gameIds, gameId) };
+    adoptStanding(sessionRef.current.header.session_id, { ranked: rankedRef.current, help: helpUsedRef.current });
   }, [adoptStanding]);
 
   /** The player took one piece of help: `hints`, `bestMoves` or `takebacks`. */
@@ -313,7 +373,7 @@ export function useChessAuthority({
     localStorage.removeItem(indexKey);
   }, [indexKey]);
 
-  return { session, ready: Boolean(session), move, takeback, reset, abandon, resumeInfo, rankedRef, markUnranked, helpUsed, helpUsedRef, addHelp };
+  return { session, ready: Boolean(session), move, takeback, reset, abandon, resumeInfo, rankedRef, markUnranked, helpUsed, helpUsedRef, addHelp, lineageRef, noteGameId, closedGames };
 }
 
 export default useChessAuthority;

@@ -209,6 +209,9 @@ export function PianoChessGame({
     abandon: abandonChessAuthority,
     rankedRef,
     markUnranked,
+    lineageRef,
+    noteGameId,
+    closedGames,
   } = live ? liveAuthority : localAuthority;
   // Ended on the server (resigned, left, time up...) even with pieces on the board.
   const liveResult = live ? liveResultFor(live.game, playerColor) : null;
@@ -724,6 +727,9 @@ export function PianoChessGame({
     commentary: dialogueRef,
     timingLedgerRef,
     rankedRef,
+    lineageRef,
+    noteGameId,
+    closedGames,
     logger: logger(),
     gateway: live ? LIVE_PERSISTENCE_GATEWAY : CHESS_PERSISTENCE_GATEWAY,
   });

@@ -267,3 +267,69 @@ describe('identity arrives late and the decision log', () => {
     } finally { vi.useRealTimers(); }
   });
 });
+
+describe('one game saved here and on the server', () => {
+  const WE = [{ from: 'e2', to: 'e4' }, { from: 'e7', to: 'e5' }, { from: 'g1', to: 'f3' }, { from: 'b8', to: 'c6' }];
+  const copy = (moves, over = {}) => ({
+    ...incident, game_id: 'g1', final_fen: null, moves: moves.map((m, i) => ({ ply: i + 1, san: 'x', ...m, undone: false })), help: { hints: 0, best_moves: 0, takebacks: 0 }, ...over,
+  });
+  const serves = (record, over = {}) => serverReply({ game_id: record.game_id, record, ...over });
+  const open = async (fetchResumable = async () => null) => {
+    const view = renderHook(() => useChessAuthority({ userId: USER, seed: 1, fetchResumable, sendArchive: async () => null }));
+    await waitFor(() => expect(view.result.current.ready).toBe(true));
+    return view;
+  };
+  const line = (view) => view.result.current.session.state.history.map((m) => `${m.from}${m.to}`);
+  /** Four moves, saved to the server as g1. */
+  const played = async () => {
+    const view = await open();
+    act(() => { view.result.current.noteGameId('g1'); });
+    for (const m of WE) await act(async () => { await view.result.current.move(m); });
+    return view;
+  };
+
+  it('a takeback the server never heard of keeps its game, also overnight and when the game is pinned', async () => {
+    const first = await played();
+    await act(async () => { await first.result.current.takeback(2); });
+    act(() => { first.result.current.addHelp('takebacks'); });
+    first.unmount();
+    const tolerant = copy(WE, { help: { hints: 2, best_moves: 0, takebacks: 0 }, ranked: false });
+    for (const over of [{}, { pinned: true }]) {
+      const view = await open(serves(tolerant, over));
+      expect(line(view)).toEqual(['e2e4', 'e7e5']);
+      expect(view.result.current.helpUsed).toEqual({ hints: 2, bestMoves: 0, takebacks: 1 }); // the stricter of the two
+      expect(view.result.current.rankedRef.current).toBe(false);
+      view.unmount();
+    }
+    const realNow = Date.now;
+    Date.now = () => realNow() + 12 * 3600e3;
+    try { expect(line(await open(serves(tolerant)))).toEqual(['e2e4', 'e7e5']); } finally { Date.now = realNow; }
+  });
+
+  it('a server copy that went further is used, whichever line is longer', async () => {
+    const first = await played();
+    first.unmount();
+    // Continued on another screen, under its own id: two moves back, one on.
+    const further = copy([...WE.slice(0, 2), { from: 'f1', to: 'c4' }], { game_id: 'g2', resumed_from: ['g1'], steps: 7 });
+    const second = await open(serves(further));
+    expect(line(second)).toEqual(['e2e4', 'e7e5', 'f1c4']);
+    // And this screen goes on counting from there.
+    await act(async () => { await second.result.current.takeback(1); });
+    expect(second.result.current.lineageRef.current).toMatchObject({ base: 4, gameIds: expect.arrayContaining(['g1', 'g2']) });
+    second.unmount();
+    expect(line(await open(serves(further)))).toEqual(['e2e4', 'e7e5']);
+  });
+
+  it('does not go by the clock: a device an hour ahead does not win', async () => {
+    const realNow = Date.now;
+    Date.now = () => realNow() + 3600e3;
+    try { (await played()).unmount(); } finally { Date.now = realNow; }
+    const further = copy([...WE, { from: 'f1', to: 'c4' }], { ended_at: '2020-01-01T00:00:00Z' });
+    expect(line(await open(serves(further)))).toHaveLength(5);
+  });
+
+  it('another game on the server still beats an unrelated one here', async () => {
+    (await played()).unmount();
+    expect(line(await open(serves(copy([{ from: 'd2', to: 'd4' }], { game_id: 'other' }))))).toEqual(['d2d4']);
+  });
+});
