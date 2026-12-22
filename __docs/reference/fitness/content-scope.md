@@ -54,3 +54,24 @@ See [presence-gate.md](presence-gate.md).
 ## Piano courses
 
 The piano kiosk reads course lectures from `GET /api/v1/piano/courses/:courseId/playable?userId=<id>`, never from the fitness show route. A guest asks as `userId=guest` (same lectures, no per-user credit). So the course library does not need to be in `show_libraries`; the fitness scope can stay on the fitness library alone.
+
+## Videos from the household's own files
+
+Fitness can show workout videos from the media folder, with no Plex:
+
+```yaml
+content_source: files
+content:
+  library: video/workouts      # inside the media folder
+  nav_items:
+    - { name: Videos, type: collection, target: { collection_id: video/workouts } }
+```
+
+Each folder inside the library is a show and each video in it is an episode, in
+name order (`FolderWorkoutContentAdapter`). A show folder may also hold `show.jpg`,
+`<video name>.jpg` and a `metadata.yml` with `title`, `summary`, `labels` and
+`episodes: { <video name>: { title, summary } }`.
+
+The same scope applies: both keys default to `content.library`, and a folder outside
+it is refused. Items carry `metadata.contentLibraryId`; Plex items are still judged by
+their section id.

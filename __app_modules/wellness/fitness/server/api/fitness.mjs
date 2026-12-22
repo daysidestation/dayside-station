@@ -539,7 +539,7 @@ export function createFitnessRouter(config) {
     const householdId = req.query.household || defaultHouseholdId;
     const hydratedData = await fitnessContentService.getConfig(householdId);
     if (!hydratedData) {
-      return res.status(404).json({ error: 'Fitness configuration not found' });
+      return res.status(404).json({ error: 'Fitness configuration not found', code: 'FITNESS_NOT_SET_UP' });
     }
     res.json(hydratedData);
   }));
@@ -566,12 +566,12 @@ export function createFitnessRouter(config) {
   }));
 
   // =============================================================================
-  // Show Endpoints (assumes plex source - fitness content is always from plex)
+  // Show Endpoints (ids belong to the configured content source: `content_source`, default plex)
   // =============================================================================
 
   /**
    * GET /api/fitness/show/:id/playable - Get playable episodes for a show
-   * Assumes plex source - no need to specify source in URL
+   * The id is one of the configured source's; a folder path is one URL-encoded segment.
    */
   // Content scope: the fitness app only opens shows from the libraries named in
   // fitness config `content_scope.show_libraries` (default: the fitness library).
@@ -681,7 +681,7 @@ export function createFitnessRouter(config) {
 
   /**
    * GET /api/fitness/show/:id - Get show info
-   * Assumes plex source - no need to specify source in URL
+   * The id is one of the configured source's; a folder path is one URL-encoded segment.
    */
   router.get('/show/:id', asyncHandler(async (req, res) => {
     const { id } = req.params;

@@ -1,21 +1,30 @@
 /**
- * Content scope: which Plex libraries the fitness app may open a show from.
+ * Content scope: which libraries the fitness app may open a show from.
  * Config `content_scope.show_libraries` (list of library ids); default is the
- * fitness library (`plex.library_id`). The Media app is not governed by this.
+ * fitness library: `plex.library_id`, or `content.library` when another
+ * `content_source` is set. The Media app is not governed by this.
  */
 const asKey = (v) => (v == null || v === '' ? null : String(v));
+
+function fitnessLibrary(rawConfig) {
+  const source = rawConfig?.content_source || 'plex';
+  return source === 'plex' ? rawConfig?.plex?.library_id ?? 14 : rawConfig?.content?.library;
+}
 
 export function resolveShowLibraries(rawConfig) {
   const listed = rawConfig?.content_scope?.show_libraries;
   const ids = Array.isArray(listed) && listed.length
     ? listed
-    : [rawConfig?.plex?.library_id ?? 14];
+    : [fitnessLibrary(rawConfig)];
   return new Set(ids.map(asKey).filter(Boolean));
 }
 
-/** Library id of a catalog item (show container), wherever the adapter put it. */
+/**
+ * Library id of a catalog item (show container), wherever the adapter put it:
+ * Plex's section id, or the `contentLibraryId` any other source sets.
+ */
 export function itemLibraryId(item) {
-  return asKey(item?.metadata?.librarySectionID ?? item?.librarySectionID);
+  return asKey(item?.metadata?.librarySectionID ?? item?.librarySectionID ?? item?.metadata?.contentLibraryId);
 }
 
 /** Fails closed: an item whose library is unknown is out of scope. */
@@ -27,14 +36,14 @@ export function isShowInScope(item, allowed) {
 /**
  * Menu scope: which libraries a browsable menu (collection / library listing)
  * may show items from. Config `content_scope.menus`:
- *   - absent            -> the fitness library only (`plex.library_id`)
+ *   - absent            -> the fitness library only
  *   - a list of ids     -> those libraries
  *   - `off`, false or [] -> menus are disabled (an empty set)
  * Separate from `show_libraries`, which governs opening and launching a show.
  */
 export function resolveMenuLibraries(rawConfig) {
   const listed = rawConfig?.content_scope?.menus;
-  if (listed === undefined || listed === null) return new Set([asKey(rawConfig?.plex?.library_id ?? 14)]);
+  if (listed === undefined || listed === null) return new Set([asKey(fitnessLibrary(rawConfig))].filter(Boolean));
   if (listed === false || listed === 'off') return new Set();
   const ids = Array.isArray(listed) ? listed : [listed];
   return new Set(ids.map(asKey).filter(Boolean));

@@ -1,0 +1,121 @@
+// @vitest-environment node
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { HISTORY_DAYS, PEOPLE, seedHealth } from '../../../tools/config/demo/health.mjs';
+import { seedFitness } from '../../../tools/config/demo/fitness.mjs';
+import { shiftDate } from '../../../tools/config/demo/random.mjs';
+import { DataService } from '../../../__backend/src/1_adapters/persistence/files/DataService.mjs';
+import { createHealthServices } from '../../../__app_modules/wellness/health/server/composition/runtime.mjs';
+import { createHealthBudget } from '../../../__app_modules/wellness/health/server/composition/budget.mjs';
+import { YamlMealTemplateDatastore } from '../../../__app_modules/wellness/health/server/adapters/persistence/yaml/YamlMealTemplateDatastore.mjs';
+import { YamlMedicalReadingsDatastore } from '../../../__app_modules/wellness/health/server/adapters/persistence/yaml/YamlMedicalReadingsDatastore.mjs';
+import { YamlObservationStore } from '../../../__app_modules/wellness/health/server/adapters/persistence/yaml/YamlObservationStore.mjs';
+import { MedicalReadingsService } from '../../../__app_modules/wellness/health/server/application/health/MedicalReadingsService.mjs';
+
+const TODAY = '2026-12-22';
+const noLog = { debug() {}, info() {}, warn() {}, error() {} };
+let work;
+const seed = (dataDir, today = TODAY, more = {}) => seedHealth({ dataDir, today, seed: 'test', timeZone: 'America/New_York', ...more });
+const snapshot = (dir) => Object.fromEntries((fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true, withFileTypes: true }) : [])
+  .filter((entry) => entry.isFile()).map((entry) => path.join(entry.parentPath, entry.name))
+  .map((file) => [path.relative(dir, file), fs.readFileSync(file, 'utf8')]));
+
+function appFor(dataDir) {
+  const configService = {
+    getDataDir: () => dataDir, getHeadOfHousehold: () => PEOPLE.planner,
+    getHouseholdPath: (relative) => path.join(dataDir, 'household', relative || ''),
+  };
+  const dataService = new DataService({ configService });
+  const services = createHealthServices({ dataService, configService, logger: noLog });
+  return { dataService, ...services, budget: createHealthBudget({ dataService, ...services, logger: noLog }) };
+}
+
+let dataDir;
+let app;
+beforeAll(async () => {
+  work = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-health-test-'));
+  dataDir = path.join(work, 'main');
+  await seedFitness({ dataDir, today: TODAY, seed: 'test', timeZone: 'America/New_York', users: [] });
+  await seed(dataDir);
+  app = appFor(dataDir);
+}, 60000);
+afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
+
+describe('the demo Health data', () => {
+  it.each([PEOPLE.planner, PEOPLE.rider])('gives %s a daily budget for every charted day', async (userId) => {
+    const days = await app.budget.getBudgetRange(userId, shiftDate(TODAY, -30), shiftDate(TODAY, -1));
+    expect(days).toHaveLength(30);
+    for (const day of days) {
+      expect(day.error).toBeUndefined();
+      expect(day.budget).toBeGreaterThan(1200);
+      expect(day.food).toBeGreaterThan(500);
+      expect(day.food).toBeLessThan(3000);
+      expect(day.complete).toBe(true);
+      expect(day.stale).toBe(false);
+    }
+    expect(days.some((day) => day.exercise > 0)).toBe(true);
+  });
+
+  it('has breakfast logged today, with the rest of the day still open', async () => {
+    const today = await app.budget.getBudget(PEOPLE.planner, TODAY);
+    expect(today.loggedEntries).toBeGreaterThan(0);
+    expect(today.remaining).toBeGreaterThan(500);
+    expect(today.complete).toBe(false);
+  });
+
+  it('gives everyone their usual food', async () => {
+    const eaten = async (userId, word) => (await app.nutriListStore.findByDateRange(userId, shiftDate(TODAY, -HISTORY_DAYS), TODAY)).filter((row) => row.name.toLowerCase().includes(word)).length;
+    expect(await eaten(PEOPLE.rider, 'spinach')).toBeGreaterThan(200);
+    expect(await eaten(PEOPLE.honeyLover, 'honey')).toBeGreaterThan(200);
+  });
+
+  it('shows weights, nutrition and steps in the daily summary', async () => {
+    const daily = await app.healthService.execute(PEOPLE.planner, 7, new Date(TODAY + 'T17:00:00Z'));
+    expect(daily[TODAY].weight.lbs).toBeGreaterThan(120);
+    expect(daily[shiftDate(TODAY, -1)].nutrition.calories).toBeGreaterThan(700);
+    expect(daily[shiftDate(TODAY, -1)].steps.count).toBeGreaterThan(3000);
+  });
+
+  it('fills medical, saved meals, saved foods and the kitchen scale', async () => {
+    const { dataService } = app;
+    const { metrics } = await new MedicalReadingsService({ store: new YamlMedicalReadingsDatastore({ dataService }), createId: () => 'x', logger: noLog }).listGrouped(PEOPLE.planner);
+    expect(metrics.map((row) => row.metric)).toEqual(['bp', 'resting_hr']);
+    expect(metrics[0].readings.length).toBeGreaterThan(5);
+    expect(await new YamlMealTemplateDatastore({ dataService }).list(PEOPLE.rider)).toHaveLength(2);
+    expect((await app.catalogService.getRecent(PEOPLE.planner, 50)).length).toBeGreaterThan(10);
+    const scale = new YamlObservationStore({ dataService, logger: noLog }).listByDate(PEOPLE.planner, TODAY);
+    expect(scale.map((row) => row.status).sort()).toEqual(['consumed', 'open']);
+    expect(await app.nutriListStore.findByUuid(PEOPLE.planner, scale.find((row) => row.pairedEntryUuid).pairedEntryUuid)).toBeTruthy();
+  });
+
+  it('is repeatable, moves forward without doubles, and keeps what people added', async () => {
+    const [a, b] = ['a', 'b'].map((name) => path.join(work, name));
+    await seed(a);
+    await seed(b);
+    const first = snapshot(a);
+    expect(snapshot(b)).toEqual(first);
+    await seed(a);
+    expect(snapshot(a)).toEqual(first);
+
+    const mine = appFor(a);
+    await mine.nutriListStore.saveMany([{ userId: PEOPLE.planner, uuid: 'mine-1', name: 'Mystery soup', calories: 111, date: TODAY, mealTime: 'afternoon' }]);
+    await mine.budget.setGoals(PEOPLE.planner, { sex: 'female', heightIn: 68, birthYear: 1988, targetWeightLbs: 125 });
+    const later = shiftDate(TODAY, 3);
+    await seed(a, later);
+    const after = appFor(a);
+    const rows = await after.nutriListStore.findByDateRange(PEOPLE.planner, TODAY, later);
+    expect(rows.filter((row) => row.uuid === 'mine-1')).toHaveLength(1);
+    expect(new Set(rows.map((row) => row.uuid)).size).toBe(rows.length);
+    expect(rows.filter((row) => row.date === TODAY && row.mealTime === 'evening').length).toBeGreaterThan(0);
+    expect((await after.budget.getGoals(PEOPLE.planner)).targetWeightLbs).toBe(125);
+    expect(after.dataService.user.read('lifelog/weight', PEOPLE.planner)[later].measurement).toBeGreaterThan(100);
+  }, 60000);
+
+  it('writes nothing on a dry run', async () => {
+    const dry = path.join(work, 'dry');
+    expect((await seed(dry, TODAY, { dryRun: true })).foodEntries).toBeGreaterThan(1000);
+    expect(fs.existsSync(dry)).toBe(false);
+  });
+});

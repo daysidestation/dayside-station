@@ -1,0 +1,125 @@
+# Fitness for the demo household. Everyone, every sensor and every piece of
+# equipment is made up. Nothing here needs Plex: the workout videos come from the
+# household's own media folder (content_source: files).
+
+# Who fills which part. To swap a person, change the username here only.
+demo_people:
+  main_rider: &main_rider popeye
+  second_rider: &second_rider robin-hood
+  walker: &walker olive
+  gamer: &gamer mickey
+  smallest: &smallest winnie
+  guest: &guest dorothy
+  guest_name: &guest_name Dorothy Gale
+
+household_label: "{{HOUSEHOLD_NAME}}"
+
+users:
+  primary: [*main_rider, *second_rider, *walker, *gamer, *smallest]
+  family:
+    - { id: *guest, name: *guest_name }
+  friends: []
+
+momentum:
+  compare_weeks: 4
+
+# Rings earned for each 5 seconds spent in a zone.
+ring_time_unit_ms: 5000
+zones:
+  - { id: cool, name: Cool, min: 0, color: blue, rings: 0 }
+  - { id: active, name: Active, min: 100, color: green, rings: 1 }
+  - { id: warm, name: Warm, min: 120, color: yellow, rings: 2 }
+  - { id: hot, name: Hot, min: 140, color: orange, rings: 3 }
+  - { id: fire, name: On Fire, min: 160, color: red, rings: 5 }
+
+devices:
+  heart_rate:
+    "90001": *main_rider
+    "90002": *second_rider
+    "90003": *walker
+    "90004": *gamer
+    "90005": *guest
+  cadence:
+    "91001": spinach_cycle
+    "91002": greenwood_bike
+device_colors:
+  heart_rate: { "90001": red, "90002": orange, "90003": green, "90004": blue, "90005": yellow }
+  cadence: { "91001": red, "91002": orange }
+
+equipment:
+  - { id: spinach_cycle, name: The Spinach Cycle, type: stationary_bike, cadence: 91001, wheel_circumference_m: 2.1, max_rpm: 120 }
+  - { id: greenwood_bike, name: The Greenwood Bike, type: stationary_bike, cadence: 91002, wheel_circumference_m: 1.8, max_rpm: 130 }
+  - { id: skipping_rope, name: Skipping Rope, type: jumprope }
+  - { id: sailor_bag, name: The Sailor's Bag, type: punching_bag }
+  - { id: honey_ball, name: Honey Pot Ball, type: punching_ball }
+  - { id: low_step, name: The Low Step, type: step_platform }
+
+# Workout videos: each folder inside `content.library` (under the media folder)
+# is a show. The demo seeder makes a few short ones when ffmpeg is installed.
+content_source: files
+
+# The demo clips are a minute long; a real household leaves this at ten minutes.
+suggestions:
+  grid_size: 4
+  discovery_min_duration_seconds: 10
+
+content:
+  library: video/workouts
+  nav_items:
+    - { name: Home, type: screen, icon: home, order: 1, target: { screen_id: home } }
+    - { name: Live session, type: view_direct, icon: heart, order: 2, target: { view: users } }
+    - { name: Videos, type: collection, icon: movie, order: 3, target: { collection_id: video/workouts } }
+    - { name: Games, type: module_menu, icon: target, order: 4, target: { menu_id: games } }
+    - { name: Workouts, type: module_direct, icon: timeline, order: 5, target: { module_id: fitness_instruction } }
+    - { name: History, type: module_direct, icon: calendar, order: 6, target: { module_id: session-browser } }
+  app_menus:
+    - id: games
+      name: Games
+      items:
+        - { id: cycle_game, name: Bike Race }
+        - { id: skyline_glider, name: Skyline Glider }
+        - { id: skyline_invaders, name: Skyline Invaders }
+        - { id: reflex_ball, name: Reflex Ball }
+
+screens:
+  home:
+    data:
+      sessions: { source: "/api/v1/fitness/sessions?since=60d&limit=120", refresh: 300 }
+      suggestions: { source: "/api/v1/fitness/suggestions?gridSize=4", refresh: 300 }
+      weight: { source: /api/v1/health/weight, refresh: 900 }
+      nutrition: { source: "/api/v1/health/daily?days=10", refresh: 900 }
+    layout:
+      direction: row
+      gap: 1rem
+      children:
+        - id: left-area
+          direction: column
+          grow: 1
+          basis: "50%"
+          children:
+            - { widget: "fitness:sessions", grow: 1 }
+        - id: right-area
+          direction: column
+          gap: 1rem
+          grow: 1
+          basis: "50%"
+          children:
+            - { widget: "fitness:suggestions", grow: 2 }
+            - { widget: "fitness:momentum", grow: 2 }
+            - { widget: "fitness:calendar", grow: 1 }
+            - direction: row
+              gap: 1rem
+              children:
+                - { widget: "fitness:weight", grow: 1 }
+                - { widget: "fitness:nutrition", grow: 1 }
+
+cycle_game:
+  distance_goal_default_m: 3000
+  time_cap_default_s: 300
+  lap_length_m: 400
+  featured_courses:
+    - { id: spinach-sprint, label: Spinach Sprint, win_condition: distance, goal_m: 3000, lap_length_m: 400 }
+    - { id: ten-minutes-through-the-forest, label: Ten Minutes Through the Forest, win_condition: time, time_cap_s: 600, lap_length_m: 400 }
+
+reflex_ball:
+  equipment_id: honey_ball

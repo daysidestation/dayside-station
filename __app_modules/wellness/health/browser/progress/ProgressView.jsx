@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import HighchartsReact from 'highcharts-react-official';
 import Highcharts from 'highcharts';
 import { Button, NumberInput, SegmentedControl, Stack, Text } from '@mantine/core';
-import { SectionCard, StatCard, Sheet, LoadingState, ErrorState, useRetryRegion } from '@/lib/ui';
+import { SectionCard, StatCard, Sheet, LoadingState, EmptyState, ErrorState, useRetryRegion } from '@/lib/ui';
 import { invalidateApiResources, useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { unavailableError } from "../healthResources.js";
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
@@ -17,6 +17,9 @@ import { addCalendarDays as addDays } from "../../../../../frontend/src/lib/cale
 import { useChartThemeTokens } from '@/lib/theme/useChartThemeTokens.js';
 import { normalizeWeightEntries, buildWeightSeries, fmtDelta, fmtLbs, TREND_ARROWS } from "../today/weightSeries.js";
 import { buildWeightChartOptions, daysToGoal, goalDate, DEFAULT_TARGET_BODY_FAT_PCT } from "./weightChart.js";
+
+// A household with no goals has no budget to chart. That is not a failure.
+const needsGoals = resource => unavailableError(resource)?.status === 409;
 
 const goalsPath = 'api/v1/health/goals';
 const logger = createAppLogger('health').child('progress');
@@ -159,7 +162,8 @@ export function ProgressView() {
           than a second local copy that can drift from it. */}
       <SectionCard title="Logged intake — last 14 days · current goals">
         <section {...adherenceRegion} aria-label="Logged intake">
-          {unavailableError(adherence) ? <ErrorState error={adherence.error} onRetry={retryAdherence} label="Logged intake" />
+          {needsGoals(adherence) ? <EmptyState title="No daily budget yet" hint="Set your goals above to see this chart." />
+            : unavailableError(adherence) ? <ErrorState error={adherence.error} onRetry={retryAdherence} label="Logged intake" />
             : adherence.loading ? <LoadingState label="adherence" rows={2} /> : (
               <MonthBlock days={adherence.days} loading={adherence.loading} title={null} />
             )}
@@ -168,7 +172,8 @@ export function ProgressView() {
 
       <SectionCard title="Intake vs burn — last 30 days">
         <section {...intakeBurnRegion} aria-label="Intake vs burn">
-          {unavailableError(intakeBurn) ? <ErrorState error={intakeBurn.error} onRetry={retryIntakeBurn} label="Intake vs burn" />
+          {needsGoals(intakeBurn) ? <EmptyState title="No daily budget yet" hint="Set your goals above to see this chart." />
+            : unavailableError(intakeBurn) ? <ErrorState error={intakeBurn.error} onRetry={retryIntakeBurn} label="Intake vs burn" />
             : intakeBurn.loading ? <LoadingState label="intake vs burn" rows={2} /> : (
               <IntakeBurnChart days={intakeBurn.days} loading={intakeBurn.loading} title={null} />
             )}

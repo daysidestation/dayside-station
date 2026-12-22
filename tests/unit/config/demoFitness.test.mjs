@@ -1,0 +1,291 @@
+// @vitest-environment node
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import express from 'express';
+import request from 'supertest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parse, stringify } from 'yaml';
+import { COURSES, HISTORY_DAYS, PEOPLE, WEEKLY_RIDE_GOAL, ZONES, seedFitness } from '../../../tools/config/demo/fitness.mjs';
+import { CLIP_LIBRARY, SHOWS, makeClips } from '../../../tools/config/demo/fitnessClips.mjs';
+import { shiftDate } from '../../../tools/config/demo/random.mjs';
+import { computeMomentum } from '../../../__app_modules/wellness/fitness/browser/widgets/FitnessMomentum/momentum.js';
+import { resolveSessionTitle } from '../../../__app_modules/wellness/fitness/browser/widgets/FitnessSessionsWidget/sessionDisplay.js';
+import { getModuleManifest } from '../../../__app_modules/wellness/fitness/browser/index.js';
+import { YamlExerciseLibraryRepository } from '../../../__capabilities/exercise-catalog/server/adapters/YamlExerciseLibraryRepository.mjs';
+import { SkylineGliderCourseCatalog } from '../../../__app_modules/wellness/fitness/server/adapters/SkylineGliderCourseCatalog.mjs';
+import { SkylineInvadersLevelCatalog } from '../../../__app_modules/wellness/fitness/server/adapters/SkylineInvadersLevelCatalog.mjs';
+import { YamlWorkoutRepository } from '../../../__app_modules/wellness/fitness/server/adapters/YamlWorkoutRepository.mjs';
+import { YamlCycleRaceDatastore } from '../../../__app_modules/wellness/fitness/server/adapters/persistence/YamlCycleRaceDatastore.mjs';
+import { YamlReflexBallRunDatastore } from '../../../__app_modules/wellness/fitness/server/adapters/persistence/YamlReflexBallRunDatastore.mjs';
+import { YamlSessionDatastore } from '../../../__app_modules/wellness/fitness/server/adapters/persistence/YamlSessionDatastore.mjs';
+import { YamlSkylineGliderProgressDatastore } from '../../../__app_modules/wellness/fitness/server/adapters/persistence/YamlSkylineGliderProgressDatastore.mjs';
+import { YamlSkylineGliderRunDatastore } from '../../../__app_modules/wellness/fitness/server/adapters/persistence/YamlSkylineGliderRunDatastore.mjs';
+import { YamlSkylineInvadersRunDatastore } from '../../../__app_modules/wellness/fitness/server/adapters/persistence/YamlSkylineInvadersRunDatastore.mjs';
+import { CycleRaceService } from '../../../__app_modules/wellness/fitness/server/application/services/CycleRaceService.mjs';
+import { FitnessUserHydrator } from '../../../__app_modules/wellness/fitness/server/application/services/FitnessUserHydrator.mjs';
+import { ReflexBallRunService } from '../../../__app_modules/wellness/fitness/server/application/services/ReflexBallRunService.mjs';
+import { SessionService } from '../../../__app_modules/wellness/fitness/server/application/services/SessionService.mjs';
+import { SkylineGliderProgressService } from '../../../__app_modules/wellness/fitness/server/application/services/SkylineGliderProgressService.mjs';
+import { QuerySessions } from '../../../__app_modules/wellness/fitness/server/application/usecases/QuerySessions.mjs';
+import { FileAdapter } from '../../../__backend/src/1_adapters/content/media/files/FileAdapter.mjs';
+import { FitnessConfigProjection } from '../../../__app_modules/wellness/fitness/server/adapters/FitnessConfigProjection.mjs';
+import { createFitnessPlayableModule } from '../../../__app_modules/wellness/fitness/server/composition/fitnessApi.mjs';
+import { FitnessContentService } from '../../../__app_modules/wellness/fitness/server/application/services/FitnessContentService.mjs';
+import { DiscoveryStrategy } from '../../../__app_modules/wellness/fitness/server/application/suggestions/DiscoveryStrategy.mjs';
+import { FitnessSuggestionService } from '../../../__app_modules/wellness/fitness/server/application/suggestions/FitnessSuggestionService.mjs';
+import { createFitnessRouter } from '../../../__app_modules/wellness/fitness/server/api/fitness.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const TODAY = '2026-12-22'; // a Tuesday
+const noLog = { debug() {}, info() {}, warn() {}, error() {} };
+
+let work;
+const render = (name) => {
+  const values = path.join(work, 'demo.values');
+  fs.writeFileSync(values, 'HOUSEHOLD_NAME=The Oyl House\nTIMEZONE=America/New_York\nPUBLIC_HOST=dayside.example.com\nLAN_HOST=192.0.2.20:3111\n');
+  const dataDir = path.join(work, name);
+  const run = spawnSync('bash', [path.join(ROOT, 'tools/config/render-examples.sh'), path.join(ROOT, '__docs/configuration/demo/data'), dataDir, values], { encoding: 'utf8' });
+  expect(run.stderr).toBe('');
+  return dataDir;
+};
+const profile = (dataDir, id) => {
+  const file = path.join(dataDir, 'users', id, 'profile.yml');
+  return fs.existsSync(file) ? parse(fs.readFileSync(file, 'utf8')) : null;
+};
+const seed = (dataDir, today = TODAY, more = {}) => seedFitness({
+  dataDir, today, seed: 'test', timeZone: 'America/New_York',
+  users: fs.readdirSync(path.join(dataDir, 'users')).map((id) => ({ id, name: profile(dataDir, id).display_name })), ...more,
+});
+const config = (dataDir) => parse(fs.readFileSync(path.join(dataDir, 'household/fitness/config.yml'), 'utf8'));
+const configServiceFor = (dataDir) => ({ getHouseholdPath: (relative) => path.join(dataDir, 'household', relative || ''), getDefaultHouseholdId: () => 'default' });
+const snapshot = (dir) => Object.fromEntries(fs.readdirSync(dir, { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile() && !entry.parentPath.includes('_index'))
+  .map((entry) => path.join(entry.parentPath, entry.name))
+  .map((file) => [path.relative(dir, file), fs.readFileSync(file, 'utf8')]));
+
+let dataDir;
+let counts;
+let configService;
+let sessionStore;
+beforeAll(async () => {
+  work = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-fitness-test-'));
+  dataDir = render('main');
+  counts = await seed(dataDir);
+  configService = configServiceFor(dataDir);
+  sessionStore = new YamlSessionDatastore({ configService, mediaRoot: path.join(work, 'media'), logger: noLog });
+}, 60000);
+afterAll(() => { vi.useRealTimers(); fs.rmSync(work, { recursive: true, force: true }); });
+
+describe('the Fitness settings', () => {
+  it('name only people who exist, and match the zones and courses the history was made with', () => {
+    const settings = config(dataDir);
+    const hydrated = new FitnessUserHydrator({ profileReader: { getProfile: (id) => profile(dataDir, id) }, logger: noLog }).hydrateConfig(settings);
+    for (const user of [...hydrated.users.primary, ...hydrated.users.family]) expect(user.name).toBe(profile(dataDir, user.id).display_name);
+    const ids = [...hydrated.users.primary, ...hydrated.users.family].map((user) => user.id);
+    for (const id of Object.values(PEOPLE)) expect(ids).toContain(id);
+    expect(hydrated.users.primary.find((user) => user.id === PEOPLE.mainRider).hr).toBe(90001);
+    expect(settings.zones.map((zone) => [zone.id, zone.min, zone.rings])).toEqual([...ZONES].reverse().map(([id, , min, , rings]) => [id, min, rings]));
+    expect(settings.cycle_game.featured_courses).toMatchObject(COURSES);
+  });
+
+  it('send every menu entry to a screen or game that exists', () => {
+    const { content, screens } = config(dataDir);
+    const menus = new Map(content.app_menus.map((menu) => [menu.id, menu]));
+    for (const { type, target } of content.nav_items) {
+      if (type === 'screen') expect(screens[target.screen_id]).toBeTruthy();
+      if (type === 'module_menu') expect(menus.get(target.menu_id).items.length).toBeGreaterThan(0);
+      if (type === 'module_direct') expect(getModuleManifest(target.module_id), target.module_id).toBeTruthy();
+    }
+    for (const { items } of menus.values()) for (const { id } of items) expect(getModuleManifest(id), id).toBeTruthy();
+  });
+});
+
+describe('the workout history', () => {
+  it('reads back whole through the session list the home screen uses', async () => {
+    vi.useFakeTimers({ now: new Date(TODAY + 'T17:00:00Z'), toFake: ['Date'] });
+    const query = new QuerySessions({ sessionService: new SessionService({ sessionStore, defaultHouseholdId: 'default', logger: noLog }), logger: noLog });
+    const { sessions, total } = await query.execute({ since: '100d', limit: 500 });
+    vi.useRealTimers();
+    expect(total).toBe(counts.sessions);
+    expect(total).toBeGreaterThan(80);
+    for (const session of sessions) {
+      expect(session.totalRings).toBeGreaterThan(0);
+      expect(resolveSessionTitle(session)).not.toBe('Workout');
+      expect(session.date >= shiftDate(TODAY, -HISTORY_DAYS) && session.date < TODAY).toBe(true);
+    }
+    const riders = Map.groupBy(sessions.flatMap((session) => Object.keys(session.participants)), (id) => id);
+    expect([...riders.keys()].sort()).toEqual(Object.values(PEOPLE).sort());
+    expect(sessions.some((session) => session.voiceMemos?.length)).toBe(true);
+
+    const momentum = computeMomentum(sessions, [{ id: PEOPLE.mainRider, name: 'x' }], { now: Date.parse(TODAY + 'T17:00:00Z') });
+    expect(momentum.members[0].weeks.every((week) => week.rings > 0)).toBe(true);
+  });
+
+  it('stores heart rates that agree with the totals', async () => {
+    const [summary] = await sessionStore.findByDate(shiftDate(TODAY, -1));
+    const session = await sessionStore.findById(summary.sessionId);
+    expect(session.integrity).toBeUndefined();
+    expect(session.summary.participants[PEOPLE.mainRider].hr_avg).toBeGreaterThan(110);
+    expect(session.summary.rings.total).toBe(session.treasureBox.totalRings);
+  });
+
+  const rides = async (dir, monday) => {
+    const store = new YamlSessionDatastore({ configService: configServiceFor(dir), mediaRoot: path.join(work, 'media'), logger: noLog });
+    const found = await store.findInRange(monday, shiftDate(monday, 6));
+    return found.filter((session) => session.participants[PEOPLE.mainRider]).length;
+  };
+
+  it('leaves the main rider one ride short this week and on goal before that', async () => {
+    expect(await rides(dataDir, '2026-12-21')).toBe(WEEKLY_RIDE_GOAL - 1);
+    for (const monday of ['2026-12-14', '2026-12-07', '2026-11-30']) expect(await rides(dataDir, monday)).toBe(WEEKLY_RIDE_GOAL);
+  });
+
+  it('is repeatable, moves forward, and keeps a workout somebody else saved', async () => {
+    const other = render('other');
+    await seed(other);
+    const first = snapshot(path.join(other, 'household/fitness'));
+    expect(first).toEqual(snapshot(path.join(dataDir, 'household/fitness')));
+    await seed(other);
+    expect(snapshot(path.join(other, 'household/fitness'))).toEqual(first);
+
+    // The same kind of workout, on a day that is about to leave the window, without the seeder's mark.
+    const [source] = await sessionStore.findByDate(shiftDate(TODAY, -1));
+    const log = path.join(other, 'household/fitness/log');
+    const saved = parse(fs.readFileSync(path.join(log, source.date, source.sessionId + '.yml'), 'utf8'));
+    const mine = path.join(log, '2026-09-25/20260925120000.yml');
+    fs.mkdirSync(path.dirname(mine), { recursive: true });
+    fs.writeFileSync(mine, stringify({
+      ...saved, sessionId: '20260925120000', metadata: {},
+      session: { ...saved.session, id: '20260925120000', date: '2026-09-25', start: '2026-09-25 12:00:00', end: '2026-09-25 12:45:00' },
+    }));
+    await seed(other, '2026-12-29');
+    expect(fs.existsSync(mine)).toBe(true);
+    expect(await rides(other, '2026-12-21')).toBe(WEEKLY_RIDE_GOAL);
+    expect(await rides(other, '2026-12-28')).toBe(WEEKLY_RIDE_GOAL - 1);
+    const store = new YamlSessionDatastore({ configService: configServiceFor(other), mediaRoot: path.join(work, 'media'), logger: noLog });
+    expect((await store.findInRange('2026-09-20', '2026-09-29')).map((session) => session.sessionId)).toEqual(['20260925120000']);
+  }, 60000);
+
+  it('writes nothing on a dry run', async () => {
+    const dry = render('dry');
+    const before = snapshot(dry);
+    expect(await seed(dry, TODAY, { dryRun: true })).toEqual(counts);
+    expect(snapshot(dry)).toEqual(before);
+  });
+});
+
+describe('races, games and workouts', () => {
+  it('fill the race ladder', async () => {
+    const service = new CycleRaceService({ datastore: new YamlCycleRaceDatastore({ configService, logger: noLog }), logger: noLog });
+    const ladder = await service.getLadder({ cycleGameConfig: config(dataDir).cycle_game, week: '2026-W51' });
+    expect(ladder.standings.map((row) => row.userId).sort()).toEqual([PEOPLE.mainRider, PEOPLE.secondRider].sort());
+    expect(ladder.allTimeRecord).toBeTruthy();
+  });
+
+  it('fill the game boards', async () => {
+    const runStore = new YamlSkylineGliderRunDatastore({ configService });
+    const progress = new SkylineGliderProgressService({ runStore, progressStore: new YamlSkylineGliderProgressDatastore({ configService }), logger: noLog });
+    const world = await progress.worldFor(new SkylineGliderCourseCatalog({ configService, logger: noLog }).world(), PEOPLE.secondRider);
+    const done = world.zones.flatMap((zone) => zone.acts).filter((act) => act.status === 'completed');
+    expect(done.length).toBeGreaterThan(0);
+    expect(done[0].best.bells).toBeGreaterThan(0);
+
+    expect(new SkylineInvadersLevelCatalog({ configService, logger: noLog }).world().levels).toHaveLength(4);
+    expect(await new YamlSkylineInvadersRunDatastore({ configService }).findAll()).toHaveLength(counts.invaderRuns);
+
+    const ball = new ReflexBallRunService({ datastore: new YamlReflexBallRunDatastore({ configService }), loadConfig: () => config(dataDir), logger: noLog });
+    const board = await ball.board({ userId: PEOPLE.secondRider, since: '2026-12-14T09:00:00Z' });
+    expect(board.best.streak).toBeGreaterThan(10);
+  });
+
+  it('build workouts only from exercises on the shelf', () => {
+    const shelf = new YamlExerciseLibraryRepository({ indexPath: path.join(dataDir, 'household/fitness/exercise-index.yml'), logger: noLog }).load();
+    const workouts = new YamlWorkoutRepository({ configService, logger: noLog });
+    expect(shelf.findExercises({ group: 'legs' })).toHaveLength(3);
+    const list = workouts.list();
+    expect(list).toHaveLength(3);
+    for (const { id } of list) {
+      for (const { slug } of workouts.get(id).groups.flatMap((group) => group.exercises)) expect(shelf.getExercise(slug), slug).toBeTruthy();
+    }
+  });
+});
+
+describe('a household with no Fitness settings', () => {
+  it('gets a reason the screen can explain', async () => {
+    const app = express().use('/', createFitnessRouter({
+      fitnessContentService: { getConfig: async () => null }, configService, logger: noLog,
+    }));
+    const response = await request(app).get('/');
+    expect(response.status).toBe(404);
+    expect(response.body.code).toBe('FITNESS_NOT_SET_UP');
+  });
+});
+
+describe('workout videos', () => {
+  it('are skipped, and counted, without a media folder or ffmpeg', () => {
+    expect(counts).toMatchObject({ clips: 0, clipsSkipped: 6 });
+  });
+
+  it('say so when ffmpeg is missing, and leave the media folder alone', async () => {
+    const mediaDir = path.join(work, 'no-ffmpeg');
+    const result = await seed(render('no-ffmpeg-data'), TODAY, { mediaDir, ffmpeg: path.join(work, 'not-here'), dryRun: true });
+    expect(result).toMatchObject({ clips: 0, clipsSkipped: 6 });
+    expect(makeClips({ mediaDir, ffmpeg: path.join(work, 'not-here') })).toEqual({ clips: 0, clipsSkipped: 6 });
+    expect(fs.existsSync(mediaDir)).toBe(false);
+  });
+
+  it.skipIf(spawnSync('ffmpeg', ['-version']).status !== 0)('fill the menu, open a show and play, all from local files', async () => {
+    const mediaDir = path.join(work, 'clips');
+    expect(makeClips({ mediaDir })).toEqual({ clips: 6, clipsSkipped: 0 });
+    const files = new FileAdapter({ mediaBasePath: mediaDir });
+    const settings = config(dataDir);
+    const householdConfig = { ...configService, getHouseholdAppConfig: (_id, app) => (app === 'fitness' ? settings : null) };
+    const playable = createFitnessPlayableModule({
+      configService: householdConfig, fitnessConfig: settings, logger: noLog,
+      contentRegistry: { get: (source) => (source === 'files' ? files : null) },
+    });
+    const { fitnessConfigService, fitnessPlayableService, fitnessContentCatalog } = playable;
+    const app = express().use('/', createFitnessRouter({
+      fitnessConfigService, fitnessPlayableService, configService: householdConfig, logger: noLog,
+      fitnessContentService: new FitnessContentService({ fitnessConfigService, contentCatalog: fitnessContentCatalog, userHydrator: null }),
+    }));
+
+    const target = settings.content.nav_items.find((item) => item.type === 'collection').target.collection_id;
+    expect(target).toBe(CLIP_LIBRARY);
+    const menu = await request(app).get(`/menu/${encodeURIComponent(target)}`);
+    expect(menu.status).toBe(200);
+    expect(menu.body.items.map((item) => item.label).sort()).toEqual(Object.values(SHOWS).map(([title]) => title).sort());
+
+    const mediaFile = (url) => path.join(mediaDir, decodeURIComponent(url.replace('/api/v1/proxy/media/stream/', '')));
+    for (const card of menu.body.items) {
+      expect(card.type).toBe('show');
+      expect(fs.existsSync(mediaFile(card.image)), card.image).toBe(true);
+      const show = await request(app).get(`/show/${encodeURIComponent(card.id.replace('files:', ''))}/playable`);
+      expect(show.status).toBe(200);
+      expect(show.body.info.type).toBe('show');
+      expect(show.body.items.length).toBeGreaterThan(0);
+      for (const episode of show.body.items) {
+        expect(episode.duration).toBe(60);
+        expect(episode.grandparentTitle).toBe(card.label);
+        expect(fs.existsSync(mediaFile(episode.image)), episode.image).toBe(true);
+        const stream = await files.mintStream(episode.id.replace('files:', ''));
+        expect(stream.kind).toBe('found');
+        expect(fs.statSync(mediaFile(stream.url)).size).toBeGreaterThan(10000);
+      }
+    }
+    const outside = path.join(mediaDir, 'video/home-movies');
+    fs.mkdirSync(outside, { recursive: true });
+    fs.copyFileSync(path.join(mediaDir, CLIP_LIBRARY, 'honey-pot-stretches/01-reach-for-the-shelf.mp4'), path.join(outside, 'birthday.mp4'));
+    expect((await request(app).get(`/show/${encodeURIComponent('video/home-movies')}/playable`)).status).toBe(403);
+
+    const suggestions = await new FitnessSuggestionService({
+      strategies: [new DiscoveryStrategy()], fitnessConfigService, fitnessPlayableService, contentCatalog: fitnessContentCatalog,
+      sessionService: new SessionService({ sessionStore, defaultHouseholdId: 'default', logger: noLog }), sessionDatastore: sessionStore, logger: noLog,
+    }).getSuggestions({ gridSize: 4 });
+    expect(suggestions.suggestions).toHaveLength(3);
+    expect(suggestions.suggestions[0].contentId).toMatch(/^files:video\/workouts\//);
+  }, 180000);
+});

@@ -4,6 +4,7 @@ import MenuGridSkeleton, { MenuGridSkeletonCards } from './MenuGridSkeleton.jsx'
 import { DaysideAPI, normalizeImageUrl } from '@/lib/api.mjs';
 import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
 import FitnessModuleMenu from "./FitnessModuleMenu.jsx";
+import { FitnessNotSetUp, isFitnessNotSetUp } from "./FitnessNotSetUp.jsx";
 import "./FitnessMenu.scss";
 
 /**
@@ -152,7 +153,7 @@ const FitnessMenu = ({ deniedShows, activeCollection, onContentSelect, setFitnes
         // Defer show loading to the effect below
       } catch (err) {
         console.error('🎬 ERROR: Error fetching fitness menu data:', err);
-        setError(err.message);
+        setError(err);
       } finally {
         setLoading(false);
       }
@@ -203,7 +204,7 @@ const FitnessMenu = ({ deniedShows, activeCollection, onContentSelect, setFitnes
 
         const listResponses = await Promise.all(idsToFetch.map(async (collectionId) => {
           try {
-            const response = await DaysideAPI(`/api/v1/fitness/menu/${collectionId}`);
+            const response = await DaysideAPI(`/api/v1/fitness/menu/${encodeURIComponent(collectionId)}`);
             return Array.isArray(response?.items) ? response.items : [];
           } catch (apiErr) {
             console.error(`🎬 ERROR: Error loading shows for collection ${collectionId}:`, apiErr);
@@ -232,7 +233,7 @@ const FitnessMenu = ({ deniedShows, activeCollection, onContentSelect, setFitnes
         setLoadedImages(reset);
       } catch (err) {
         console.error('🎬 ERROR: Error loading shows:', err);
-        setError(err.message);
+        setError(err);
       } finally {
         setShowsLoading(false);
       }
@@ -245,10 +246,12 @@ const FitnessMenu = ({ deniedShows, activeCollection, onContentSelect, setFitnes
     return <MenuGridSkeleton />;
   }
 
+  if (error && isFitnessNotSetUp(error)) return <FitnessNotSetUp />;
+
   if (error) {
     return (
       <Alert color="red">
-        <Text c="white">Error loading fitness shows: {error}</Text>
+        <Text c="white">Error loading fitness shows: {error.message}</Text>
       </Alert>
     );
   }
@@ -316,7 +319,7 @@ const FitnessMenu = ({ deniedShows, activeCollection, onContentSelect, setFitnes
       const plexId = getPlexId(show);
       setFitnessPlayQueue(prevQueue => [...prevQueue, {
         id: getItemKey(show),
-        contentId: plexId ? `plex:${plexId}` : null,
+        contentId: plexId ? `plex:${plexId}` : (/^[a-z][a-z0-9-]*:/.test(String(show.id)) ? show.id : null),
         title: show.label,
         videoUrl: show.url || show.videoUrl,
         duration: show.duration,
