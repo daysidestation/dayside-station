@@ -286,10 +286,15 @@ describe('useScreenCommands (structured envelope)', () => {
         writable: true,
         configurable: true,
       });
-      mountOk();
-      act(() => capturedCallback(env('system', { action: 'reload' })));
-      expect(reloadMock).toHaveBeenCalled();
-      expect(actionBus.emit).not.toHaveBeenCalled();
+      vi.useFakeTimers();
+      try {
+        mountOk();
+        act(() => capturedCallback(env('system', { action: 'reload' })));
+        // Answered first; the page goes a beat later (useScreenCommands.system.test.jsx pins the answer).
+        act(() => { vi.advanceTimersByTime(500); });
+        expect(reloadMock).toHaveBeenCalled();
+        expect(actionBus.emit).not.toHaveBeenCalled();
+      } finally { vi.useRealTimers(); }
     });
 
     it('handles system wake (no-op if action not in actionMap — no throw)', () => {

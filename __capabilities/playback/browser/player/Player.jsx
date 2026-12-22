@@ -3364,7 +3364,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
       (isQueue ? advance : singleAdvance)?.();
       return;
     }
-    if (!contentId) return;
+    if (!contentId) return PLAYBACK_START_QUEUE_OPS.includes(op) ? { ok: false, code: 'CONTENT_REQUIRED', error: 'No content was named' } : undefined;
     if (op !== 'add' && !PLAYBACK_START_QUEUE_OPS.includes(op)) return;
 
     if (op === 'play-now') retireQueueLookups(PLAYBACK_START_QUEUE_OPS);
@@ -3402,7 +3402,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     }
     if (!resolved) {
       payload.onError?.({ code: 'CONTENT_RESOLVE_FAILED', error: 'Content could not be resolved' });
-      return;
+      return { ok: false, code: 'CONTENT_RESOLVE_FAILED', error: 'Content could not be resolved' };
     }
 
     const { queue: resolvedQueue, info } = resolved;
@@ -3415,7 +3415,8 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
       const items = withLoadStart(resolvedQueue.items, startIndex, { startItem: payload.startItem ?? null, ...loadStart });
       replaceQueue(withItemShares(items, share, payload.origin ?? null), { audio: resolvedQueue.audio, startIndex: resolvedQueue.startIndex, contentId, title: payload.title });
       applyExternalLoadShader(requestedShader);
-      return;
+      // The result is the sender's answer: this Player now holds the resolved queue (play-now / play-next only).
+      return { ok: true };
     }
     const item = {
       ...withPlaybackQuality(info, quality),
@@ -3456,7 +3457,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
       ownerStoppedRef.current = false;
       setQueueHasAdvanced(true);
       playNow(item);
-      return;
+      return { ok: true };
     }
 
     // op === 'play-next' below
@@ -3465,12 +3466,12 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     const current = playQueue[0];
     if (current && (current.contentId === contentId || current.id === contentId)) {
       flashOnDeck();
-      return;
+      return { ok: true };
     }
     // Dedup: same content as on-deck → flash, no replace
     if (onDeck && (onDeck.contentId === contentId || onDeck.id === contentId)) {
       flashOnDeck();
-      return;
+      return { ok: true };
     }
     // Preempt window: if current item just started, replace it in-place.
     // Going through pushOnDeck + advance() races on React state — advance()
@@ -3482,10 +3483,11 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     if (Number.isFinite(elapsed) && elapsed < (onDeckCfg?.preempt_seconds || 0)) {
       ownerStoppedRef.current = false;
       playNow(item);
-      return;
+      return { ok: true };
     }
 
     pushOnDeck(item, { displaceToQueue: !!onDeckCfg?.displace_to_queue });
+    return { ok: true };
   }, [queueSnapshot, applyQueueSnapshot, issueOwnerRevision, setRepeatMode, setIsContinuous, setOwnerVolume, setOwnerPlaybackRate, effectiveMeta?.format, effectiveMeta?.mediaType, effectiveMeta?.contentId, activeSource?.format, activeSource?.mediaType, activeSource?.contentId, playQueue, onDeck, onDeckCfg, pushOnDeck, flashOnDeck, playNow, replaceQueue, append, playerInstanceId, queueShader, classes, setShader, setShaderUserCycled, applyExternalLoadShader, stopOwner, playOwner, pauseOwner, toggleOwner, seekOwner, seekOwnerRelative, advance, isQueue, singleAdvance, effectiveMeta?.isLive, activeSource?.isLive, isRemoteTimelineItem, beginRecoveryVisit, retryHeldPlayback, retireQueueLookups]);
 
   // Register once in mount order while the ref supplies the latest stateful
