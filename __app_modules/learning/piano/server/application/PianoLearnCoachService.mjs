@@ -16,7 +16,8 @@ const fail = (message, status = 400) => { throw Object.assign(new Error(message)
 export class PianoLearnCoachService {
   #queues = new Map();
   #seeded = new Set(); // players whose coins from before the log are known to be written
-  #owed = new Map(); // player -> pieces whose pending save still has coins to note
+  #levelsSeeded = new Set(); // the same for their piece levels
+  #owed = new Map(); // player -> piece -> { coins, levels } its pending save still has to note
   #owedRead = new Set(); // players whose pending saves from before a restart have been looked for
   /** `skipping` reads the household's `sheetmusic.learn.skipping` policy on each call, so a config reload applies. */
   constructor({ datastore, receiptStore, attemptStore, clock, timezone, logger, pieceLog = null, coinLog = null, skipping = null, moodJudge = null }) {
@@ -24,6 +25,7 @@ export class PianoLearnCoachService {
     if (!datastore || !receiptStore || !attemptStore || typeof clock !== 'function') throw new Error('Coaching persistence requires stores and clock');
     this.datastore = datastore;this.receiptStore = receiptStore;this.attemptStore = attemptStore;
     this.clock = clock;this.timezone = timezone;this.logger = logger;this.pieceLog = pieceLog;this.coinLog = coinLog;
+    for (const log of [coinLog, pieceLog]) log?.beforeRead?.((userId) => this.#lookForOwed(userId));
     this.skipping = typeof skipping === 'function' ? skipping : () => skipping;
   }
   /**
@@ -85,51 +87,96 @@ export class PianoLearnCoachService {
       segments: coins.length ? after.segments.map(({ id, kind, inMeasure, outMeasure }) => ({ id, ...(kind ? { kind } : {}), inMeasure, outMeasure })) : [] };
   }
   /**
-   * Dates what a saved take earned. Both logs keep one entry per coin and level, so noting it again adds nothing.
-   * False when something could not be written.
+   * Dates what a saved take earned, coins and piece levels each on their own: a damaged piece log costs no coin. Both
+   * logs keep one entry per coin and level, so noting it again adds nothing. `coinsToo` is false while an earlier take's
+   * coin is missing. Answers which kinds are written.
    */
-  #note(userId, { at, scoreId, fingerprint, passages, levels, coins, segments }) {
-    // Bronze and coins are judged against the older ones, so they wait until those are written down.
-    const afterSeed = (write) => () => {
-      if (this.coinLog?.seed && !this.coinLog.isSeeded(userId)) throw new Error('the coins from before the log are not written down');
-      write();
-    };
-    const levelWrite = (level) => () => this.pieceLog?.note({ userId, scoreId, level, passages, fingerprint, at, strict: true });
-    const writes = [...levels.map((level) => (level === 'bronze' ? afterSeed(levelWrite(level)) : levelWrite(level))),
-      ...(coins.length ? [afterSeed(() => this.coinLog?.note({ userId, scoreId, coins, segments, fingerprint, at, strict: true }))] : [])];
-    let noted = true;
-    for (const write of writes) {
-      try { write(); } catch (error) {
-        noted = false;
+  #note(userId, { at, scoreId, fingerprint, passages, levels, coins, segments }, coinsToo) {
+    const attempt = (write) => {
+      try { write(); return true; } catch (error) {
         this.logger?.warn?.('piano.learn.coins-not-noted', { userId, scoreId, error: error?.message ?? String(error) });
+        return false;
       }
+    };
+    const written = { levels: true, coins: !coins.length };
+    for (const level of levels) {
+      written.levels = attempt(() => {
+        // Bronze is judged against the older levels, so it waits until those are written down.
+        if (!this.#seedLevels(userId) && level === 'bronze') throw new Error('the levels from before the log are not written down');
+        this.pieceLog?.note({ userId, scoreId, level, passages, fingerprint, at, strict: true });
+      }) && written.levels;
     }
-    return noted;
+    if (coins.length && coinsToo) {
+      written.coins = attempt(() => {
+        if (this.coinLog?.seed && !this.coinLog.isSeeded(userId)) throw new Error('the coins from before the log are not written down');
+        this.coinLog?.note({ userId, scoreId, coins, segments, fingerprint, at, strict: true });
+      });
+    }
+    return written;
   }
-  /** This piece's coins are written or not; the contests wait for a player who is owed any. */
-  #setOwed(userId, scoreKey, owed) {
-    const pieces = this.#owed.get(userId) ?? new Set();
+  /** What this piece's pending save still has to note. Missing coins hold the coin contests; missing levels only the awards for whole pieces. */
+  #setOwed(userId, scoreKey, { coins = false, levels = false } = {}) {
+    const pieces = this.#owed.get(userId) ?? new Map();
     this.#owed.set(userId, pieces);
-    if (owed) pieces.add(scoreKey); else pieces.delete(scoreKey);
-    if (pieces.size) this.coinLog?.hold?.(userId, 'an earned coin could not be written');
+    if (coins || levels) pieces.set(scoreKey, { coins, levels }); else pieces.delete(scoreKey);
+    const owed = [...pieces.values()];
+    if (owed.some((piece) => piece.coins)) this.coinLog?.hold?.(userId, 'an earned coin could not be written');
     else this.coinLog?.release?.(userId);
+    if (owed.some((piece) => piece.levels)) this.pieceLog?.hold?.(userId);
+    else this.pieceLog?.release?.(userId);
+  }
+  /** What of a pending take the logs do not hold. A log that cannot be read counts as missing it, and `sure` is false. */
+  #missing(userId, { scoreId, levels, coins, segments }) {
+    let sure = true;
+    const lacks = (read) => { try { return Boolean(read()); } catch { sure = false; return true; } };
+    return { levels: levels.length > 0 && lacks(() => levels.some((level) => this.pieceLog?.has && !this.pieceLog.has(userId, scoreId, level))),
+      coins: coins.length > 0 && lacks(() => this.coinLog?.owes?.({ userId, scoreId, coins, segments })), sure };
   }
   /**
-   * Notes what the player's other pieces are owed, also from before a restart (looked for once per player). None of it
-   * may cost the take at hand.
+   * Finds what saves from before a restart still owe, once per player: at their next event, or when a week is judged
+   * before that. Looked for again while a file could not be read. Never throws.
    */
-  #noteOwed(userId, scoreKey) {
+  #lookForOwed(userId) {
+    if (this.#owedRead.has(userId)) return;
+    let sure = true;
     const guard = (work) => {
-      try { work(); } catch (error) { this.logger?.warn?.('piano.learn.coins-not-noted', { userId, error: error?.message ?? String(error) }); }
+      try { work(); } catch (error) {
+        if (!/^YAML/.test(error?.name ?? '')) sure = false; // a damaged file will not read later either
+        this.logger?.warn?.('piano.learn.owed-unreadable', { userId, error: error?.message ?? String(error) });
+      }
     };
     guard(() => {
-      if (this.#owedRead.has(userId)) return;
-      for (const key of this.receiptStore.listPending?.(userId) ?? []) {
-        if (this.receiptStore.loadPending(userId, key)?.earned) this.#setOwed(userId, key, true);
-      }
-      this.#owedRead.add(userId);
+      for (const key of this.receiptStore.listPending?.(userId) ?? []) guard(() => {
+        const missing = (this.receiptStore.loadPending(userId, key)?.earned ?? []).map((take) => this.#missing(userId, take));
+        if (missing.some((take) => !take.sure)) sure = false;
+        this.#setOwed(userId, key, { coins: missing.some((take) => take.coins), levels: missing.some((take) => take.levels) });
+      });
     });
-    for (const other of [...(this.#owed.get(userId) ?? [])]) if (other !== scoreKey) guard(() => this.#recover(userId, other));
+    if (sure) this.#owedRead.add(userId);
+  }
+  /** Notes what the player's other pieces are owed. None of it may cost the take at hand. */
+  #noteOwed(userId, scoreKey) {
+    this.#lookForOwed(userId);
+    for (const other of [...(this.#owed.get(userId)?.keys() ?? [])]) {
+      if (other === scoreKey) continue;
+      try { this.#recover(userId, other); } catch (error) {
+        this.logger?.warn?.('piano.learn.coins-not-noted', { userId, error: error?.message ?? String(error) });
+      }
+    }
+  }
+  /**
+   * Writes the piece levels from before the log into the piece log, once per player, under that log's own marker. They
+   * were kept with the coin log when it was seeded, so this can be done late. False while that has not happened; throws
+   * when a log cannot be read or written.
+   */
+  #seedLevels(userId) {
+    if (!this.pieceLog?.seed || !this.coinLog?.seed || this.#levelsSeeded.has(userId)) return true;
+    if (!this.pieceLog.isSeeded(userId)) {
+      if (!this.coinLog.isSeeded(userId)) return false;
+      this.pieceLog.seed(userId, this.coinLog.levelsBefore(userId));
+    }
+    this.#levelsSeeded.add(userId);
+    return true;
   }
   /**
    * Writes down, once per player, the coins and piece levels held before coins were dated. It must run before a save:
@@ -140,11 +187,19 @@ export class PianoLearnCoachService {
    * A log that is there and cannot be read is no failed seed: this take's coins wait for it like any that could not be
    * written.
    */
-  #seedCoins(userId, scoreKey, again = true) {
+  #seedCoins(userId, scoreKey) {
+    const seeded = this.#seedCoinLog(userId, scoreKey);
+    // A damaged piece log costs no coin. Its levels are tried again at each event, and before any level is dated.
+    try { this.#seedLevels(userId); } catch (error) {
+      this.logger?.warn?.('piano.learn.levels-not-seeded', { userId, error: error?.message ?? String(error) });
+    }
+    return seeded;
+  }
+  #seedCoinLog(userId, scoreKey, again = true) {
     if (!this.coinLog?.seed || this.#seeded.has(userId)) return true;
     let seeded;
     try { seeded = this.coinLog.isSeeded(userId); } catch (error) {
-      if (again) return this.#seedCoins(userId, scoreKey, false);
+      if (again) return this.#seedCoinLog(userId, scoreKey, false);
       this.logger?.warn?.('piano.learn.coin-log-unreadable', { userId, error: error?.message ?? String(error) });
       return true;
     }
@@ -153,13 +208,12 @@ export class PianoLearnCoachService {
         const pending = this.receiptStore.loadPending(userId, scoreKey);
         const unread = pending && !pending.seeded ? [{ record: { learnCoach: pending.stateAfter } }] : [];
         const { coins, levels } = coinsBeforeLog([...(this.datastore.listPractice(userId, { strict: true }) ?? []), ...unread]);
-        this.pieceLog?.seed?.(userId, levels);
-        this.coinLog.seed(userId, coins);
+        this.coinLog.seed(userId, coins, levels);
       }
       this.#seeded.add(userId);
       return true;
     } catch (error) {
-      if (again) return this.#seedCoins(userId, scoreKey, false);
+      if (again) return this.#seedCoinLog(userId, scoreKey, false);
       this.coinLog.seedFailed?.(userId);
       this.logger?.warn?.('piano.learn.coins-not-seeded', { userId, error: error?.message ?? String(error) });
       return false;
@@ -193,15 +247,20 @@ export class PianoLearnCoachService {
   }
   #recover(userId, scoreKey) {
     const pending = this.receiptStore.loadPending(userId, scoreKey);
-    if (!pending) return void this.#setOwed(userId, scoreKey, false);
+    if (!pending) return void this.#setOwed(userId, scoreKey);
     const current = this.#state(this.#scope(userId, scoreKey), pending.stateAfter);
     if (!current || current.revision < pending.stateAfter.revision) this.#saveState(userId, scoreKey, pending.stateAfter);
     this.receiptStore.saveReceipt(userId, scoreKey, pending.id, pending.receipt);
-    // Only once the take is durably saved, and before the pending record goes. It stays while a coin could not be
-    // written, and the contests wait for it. Takes are noted in order: a later one is judged against the earlier.
-    if (!(pending.earned ?? []).every((take) => this.#note(userId, take))) return void this.#setOwed(userId, scoreKey, true);
-    this.receiptStore.clearPending(userId, scoreKey);
-    this.#setOwed(userId, scoreKey, false);
+    // Only once the take is durably saved, and before the pending record goes. It stays while anything could not be
+    // written. Coins are written in order: a later one is judged against the earlier.
+    const written = { coins: true, levels: true };
+    for (const take of pending.earned ?? []) {
+      const noted = this.#note(userId, take, written.coins);
+      written.coins &&= noted.coins;
+      written.levels &&= noted.levels;
+    }
+    if (written.coins && written.levels) this.receiptStore.clearPending(userId, scoreKey);
+    this.#setOwed(userId, scoreKey, { coins: !written.coins, levels: !written.levels });
   }
   #response(record, wanted = null, duplicate = false) {
     const state = this.#state(record, wanted);
@@ -354,8 +413,10 @@ export class PianoLearnCoachService {
       this.#logMastery({ userId, plan, event, before, after, state });
       const acknowledged = { signature, revision: state.revision, fingerprint: plan.fingerprint, scoreId: plan.scoreId };
       const earned = this.#earned({ userId, plan, event, record, before, after, now, seeded });
-      // This save takes the place of one whose coins could not be noted, and takes its coins along.
-      const owed = this.#owed.get(userId)?.has(scoreKey) ? this.receiptStore.loadPending(userId, scoreKey)?.earned ?? [] : [];
+      // This save takes the place of one that could not be noted, and takes along what is still missing.
+      const owed = (this.#owed.get(userId)?.has(scoreKey) ? this.receiptStore.loadPending(userId, scoreKey)?.earned ?? [] : [])
+        .map((take) => ({ take, missing: this.#missing(userId, take) })).filter(({ missing }) => missing.coins || missing.levels)
+        .map(({ take, missing }) => (missing.coins ? take : { ...take, coins: [], segments: [] }));
       const takes = [...owed, ...(earned ? [earned] : [])];
       this.receiptStore.savePending(userId, scoreKey, { id: event.id, stateAfter: state, receipt: acknowledged, seeded, ...(takes.length ? { earned: takes } : {}) });
       this.#recover(userId, scoreKey);

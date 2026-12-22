@@ -63,6 +63,7 @@ export function alreadyEarned({ unit, metal }, entries, units) {
 export class PianoCoinLog {
   #store; #logger; #clock; #onEvidenceChanged;
   #held = new Map(); // userId -> why coins are missing from the log
+  #lookForOwed = null;
   #unseeded = new Set(); // players whose older coins could not be written down
 
   /** `onEvidenceChanged(source)` is told after coins land (the economy's Gem Board). */
@@ -85,18 +86,10 @@ export class PianoCoinLog {
     const base = { userId, scoreId };
     try {
       if (!userId || userId === 'guest' || !scoreId || !coins.length) return [];
-      const units = segments.map((segment) => ({ id: segment.id, join: segment.kind === 'join', start: segment.inMeasure, end: segment.outMeasure }));
-      const past = this.#store.list(String(userId)).filter((entry) => entry?.scoreId === scoreId);
-      const added = [];
-      for (const { unitId, metal } of coins) {
-        const unit = units.find((item) => item.id === unitId);
-        if (!unit || !COIN_METALS.includes(metal)) continue;
-        if (alreadyEarned({ unit, metal }, past, units)) {
-          this.#logger?.info?.('piano.coin-log.already-noted', { ...base, unitId, metal });
-          continue;
-        }
-        added.push({ at: at ?? this.#clock().toISOString(), scoreId, unitId, metal, start: unit.start, end: unit.end, fingerprint });
-      }
+      const judged = this.#judge({ userId, scoreId, coins, segments });
+      for (const { unit, metal, held } of judged) if (held) this.#logger?.info?.('piano.coin-log.already-noted', { ...base, unitId: unit.id, metal });
+      const added = judged.filter(({ held }) => !held)
+        .map(({ unit, metal }) => ({ at: at ?? this.#clock().toISOString(), scoreId, unitId: unit.id, metal, start: unit.start, end: unit.end, fingerprint }));
       if (!added.length) return [];
       if (this.#store.append(String(userId), added) === false) throw new Error('write returned false');
       this.#logger?.info?.('piano.coin-log.appended', { ...base, coins: added.map(({ unitId, metal }) => ({ unitId, metal })) });
@@ -107,6 +100,31 @@ export class PianoCoinLog {
       if (strict) throw error;
       return [];
     }
+  }
+
+  /** Each known coin of a take with its unit, and whether the log has it already. Throws as `list` does. */
+  #judge({ userId, scoreId, coins, segments }) {
+    const units = segments.map((segment) => ({ id: segment.id, join: segment.kind === 'join', start: segment.inMeasure, end: segment.outMeasure }));
+    const past = this.#store.list(String(userId)).filter((entry) => entry?.scoreId === scoreId);
+    return coins.flatMap(({ unitId, metal }) => {
+      const unit = units.find((item) => item.id === unitId);
+      return unit && COIN_METALS.includes(metal) ? [{ unit, metal, held: alreadyEarned({ unit, metal }, past, units) }] : [];
+    });
+  }
+
+  /** Whether `note` would still write a coin of this take. Throws as `list` does. */
+  owes({ userId, scoreId, coins = [], segments = [] }) {
+    return coins.length > 0 && this.#judge({ userId, scoreId, coins, segments }).some(({ held }) => !held);
+  }
+
+  /** `look(userId)` runs before each `readForWeek`: it finds what a save from before a restart still owes. */
+  beforeRead(look) {
+    this.#lookForOwed = look;
+  }
+
+  /** The piece levels held before the log, kept with it until the piece log can take them. */
+  levelsBefore(userId) {
+    return this.#store.levelsBefore(String(userId));
   }
 
   /** Coins this player has earned are not in the log: `readForWeek` throws until `release`, so no contest is decided without them. */
@@ -125,16 +143,18 @@ export class PianoCoinLog {
 
   /**
    * Writes a player's coins from before the log, undated, and marks it done in the same write, so half a seed is
-   * never taken for a whole one. Throws when it cannot: the caller must not date coins until it has worked.
+   * never taken for a whole one. `levels` are the piece levels held then, for `levelsBefore`: by the time a damaged
+   * piece log is repaired, the practice records can have changed. Throws when it cannot: the caller must not date
+   * coins until it has worked.
    */
-  seed(userId, coins) {
+  seed(userId, coins, levels = []) {
     const have = this.#store.list(String(userId));
     const same = (a, b) => ['scoreId', 'unitId', 'metal', 'start', 'end'].every((key) => a?.[key] === b[key]);
     const added = [];
     for (const coin of coins) {
       if (![...have, ...added].some((entry) => same(entry, coin))) added.push({ at: null, ...coin });
     }
-    if (this.#store.append(String(userId), added, { seeded: true }) === false) throw new Error('write returned false');
+    if (this.#store.append(String(userId), added, { seeded: true, levels }) === false) throw new Error('write returned false');
     this.#logger?.info?.('piano.coin-log.seeded', { userId, coins: added.length });
     return added;
   }
@@ -160,6 +180,7 @@ export class PianoCoinLog {
    * @returns {{entries: object[], fresh: boolean, exists: boolean, created: string|null}}
    */
   readForWeek(userId, week) {
+    this.#lookForOwed?.(String(userId));
     const held = this.#held.get(String(userId));
     if (held) throw new Error(`Coin log is incomplete: ${held}`);
     if (this.#unseeded.has(String(userId)) && !this.isSeeded(userId)) throw new Error('Coin log is incomplete: the coins from before it are not written down');

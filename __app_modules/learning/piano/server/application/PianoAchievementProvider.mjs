@@ -301,12 +301,15 @@ export function createPianoAchievementProvider({
     return out;
   }
 
+  /** A player's piece log. Throws while a level they earned is not in it: the award is then unknown, never missed. */
+  const wholeLog = (id) => { pieceLog.checkComplete?.(id); return pieceLog.list(id); };
+
   function piecesFinished({ learnerIds, week, studyDay }) {
     if (!pieceLog) throw new Error('piece log unavailable');
     const out = {};
     for (const id of learnerIds) {
       const first = new Map(); // key -> the earliest dated finish, which is the only one that counts
-      for (const entry of pieceLog.list(id)) {
+      for (const entry of wholeLog(id)) {
         const atMs = Date.parse(entry?.at ?? '');
         if (!Number.isFinite(atMs) || !entry.scoreId || !PIECE_LEVEL_LABELS[entry.level]) continue;
         const key = `${entry.level}:${entry.scoreId}`;
@@ -347,7 +350,7 @@ export function createPianoAchievementProvider({
     const out = {};
     for (const id of learnerIds) {
       const first = new Map();
-      for (const entry of pieceLog.list(id)) {
+      for (const entry of wholeLog(id)) {
         const atMs = Date.parse(entry?.at ?? '');
         if (!Number.isFinite(atMs) || !entry.scoreId || !Object.hasOwn(WHOLE_PIECE_LEVELS, entry.level)) continue;
         const { level, words } = WHOLE_PIECE_LEVELS[entry.level];
