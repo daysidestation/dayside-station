@@ -2,7 +2,7 @@
 
 import { ItemSelectionService } from "../domain/services/ItemSelectionService.mjs";
 import { RelevanceScoringService } from "../domain/services/RelevanceScoringService.mjs";
-import { applyFits, describe, groupOrder, rankByIntent, topOf } from "../domain/services/SearchIntentRanking.mjs";
+import { applyFits, describe, groupOf, groupOrder, rankByIntent, topOf } from "../domain/services/SearchIntentRanking.mjs";
 import { IContentQueryPort } from "./ports/IContentQueryPort.mjs";
 
 /**
@@ -464,7 +464,8 @@ export class ContentQueryService extends IContentQueryPort {
 
     try {
       // Yield initial pending state
-      yield { event: 'pending', sources: [...pending], intent: resolvedIntent };
+      // `top`: the leading rows come in one `top` event, so a client can wait for them.
+      yield { event: 'pending', sources: [...pending], intent: resolvedIntent, ...(topSent ? {} : { top: true }) };
 
       // Create promises for all adapters
       const adapterPromises = sources.map(async (source) => {
@@ -555,7 +556,7 @@ export class ContentQueryService extends IContentQueryPort {
             if (emittedIds.has(key)) continue;
             emittedIds.add(key);
             const { _idMatch, ...visible } = item;
-            const scored = { ...visible, score: RelevanceScoringService.score(item, query.text) };
+            const scored = { ...visible, group: groupOf(visible), score: RelevanceScoringService.score(item, query.text) };
             found.push(scored);
             yield {
               event: 'results',
@@ -623,7 +624,7 @@ export class ContentQueryService extends IContentQueryPort {
     });
     return {
       event: 'top',
-      items: top.map(({ item, kind }) => ({ ...item, intentKind: kind, line: describe(item, kind) })),
+      items: top.map(({ item, kind }) => ({ ...item, line: describe(item, kind) })),
       groups: groupOrder(ordered, verdict?.domains),
     };
   }
@@ -678,6 +679,7 @@ export class ContentQueryService extends IContentQueryPort {
     return items
       .map(item => ({
         ...item,
+        group: groupOf(item),
         score: RelevanceScoringService.score(idTargets.has(item.id) ? { ...item, _idMatch: true } : item, query.text),
         ...(idTargets.has(item.id) && { matchReason: item.matchReason ?? 'id-lookup' }),
       }))

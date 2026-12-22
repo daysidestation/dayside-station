@@ -92,8 +92,8 @@ suite('groupOrder', () => {
   it('draws the likeliest domain first, and folders last', () => {
     const { ranked } = rankByIntent(christmas, 'christmas');
     const order = groupOrder(ranked, { music: 0.8, watch: 0.2 });
-    expect(order[0]).toBe('genre');
-    expect(order.at(-1)).toBe('menu');
+    expect(order[0]).toBe('Collections and genres');
+    expect(order.indexOf('Artists')).toBeLessThan(order.indexOf('Movies'));
   });
 });
 

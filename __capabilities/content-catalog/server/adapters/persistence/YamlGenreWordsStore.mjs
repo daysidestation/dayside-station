@@ -13,9 +13,14 @@ export class YamlGenreWordsStore {
     this.#file = file;
   }
 
-  /** @returns {Object<string, string[]>} */
+  /** @returns {Object<string, string[]>} {} when nothing is kept yet; a damaged file throws. */
   load() {
-    return readYamlFromPath(this.#file)?.genres ?? {};
+    try {
+      return readYamlFromPath(this.#file)?.genres ?? {};
+    } catch (error) {
+      if (error?.code === 'ENOENT') return {};
+      throw error;
+    }
   }
 
   save(genres) {

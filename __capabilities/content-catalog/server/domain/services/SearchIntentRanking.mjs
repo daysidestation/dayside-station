@@ -147,17 +147,34 @@ export function domainOf(kind, item) {
   return DOMAIN_OF[kind] ?? null;
 }
 
-/** Kinds in the order their groups are drawn: the likeliest domain first, else by best result. */
+const GROUP_TITLES = {
+  collection: 'Collections and genres', genre: 'Collections and genres',
+  movie: 'Movies', show: 'Shows', season: 'Shows', episode: 'Episodes',
+  artist: 'Artists', album: 'Albums', track: 'Songs', playlist: 'Playlists',
+  book: 'Books', author: 'Books',
+  hymn: 'Hymns and poems', poem: 'Hymns and poems', textcollection: 'Hymns and poems', talk: 'Talks', scripture: 'Scripture',
+  program: 'Our lists', query: 'Our lists', watchlist: 'Our lists', menu: 'Our lists',
+  photo: 'Photos', game: 'Games', file: 'Files',
+};
+
+/** The heading a result goes under, below the top results. */
+export function groupOf(item, kind = kindOf(item)) {
+  return GROUP_TITLES[kind] ?? 'More';
+}
+
+/** Headings in the order they are drawn: the likeliest domain first, else by best result. */
 export function groupOrder(ranked, domainWeights = null) {
   const seen = new Map();
   ranked.forEach(({ item, kind, step }, index) => {
-    if (seen.has(kind)) return;
+    const group = groupOf(item, kind);
     const weight = step === STEP.PLUMBING ? -1 : (domainWeights?.[domainOf(kind, item)] ?? 0);
-    seen.set(kind, { index, weight });
+    const known = seen.get(group);
+    if (!known) seen.set(group, { index, weight });
+    else if (weight > known.weight) known.weight = weight;
   });
   return [...seen.entries()]
     .sort(([, a], [, b]) => (b.weight - a.weight) || (a.index - b.index))
-    .map(([kind]) => kind);
+    .map(([group]) => group);
 }
 
 const count = (n, one, many) => (n > 0 ? `${n.toLocaleString('en-US')} ${n === 1 ? one : many}` : null);

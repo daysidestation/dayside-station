@@ -60,6 +60,8 @@ describe('useStreamingSearch', () => {
       results: [],
       phase: 'idle',
       failedSources: [],
+      top: null,
+      topExpected: false,
     });
   });
 

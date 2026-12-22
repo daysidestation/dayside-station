@@ -47,6 +47,7 @@ import { PlayChoice } from "./PlayChoice.jsx";
 import { useReturnFromSearchDetail } from "./useReturnFromSearchDetail.js";
 import { useSearchRecents } from "./useSearchRecents.js";
 import { useLinkResult, isLinkItem } from "./link/useLinkResult.js";
+import { orderByIntent, withSections } from "./intentOrder.js";
 import { crossScopeGroups, crossScopeHeading } from "./crossScope.js";
 import "./Search.scss";
 
@@ -121,13 +122,14 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
   const zoom = useZoomSearch(() => setBoxText(''));
   const link = useLinkResult(boxText);
   const linkItem = link.item;
-  const transformResults = useCallback((results, { query = '', searching = false, crossScope = false } = {}) => {
+  const transformResults = useCallback((results, { query = '', searching = false, crossScope = false, top = null, awaitingTop = false } = {}) => {
     // The matches found outside the scope: editions once, picks for these
     // words first; the list on screen (its words, positions, link card) is
     // not theirs to change.
     if (crossScope) return rankByHabits(collapseResultEditions(results), scoresFor(query), null);
     queryRef.current = query;
-    const collapsed = collapseResultEditions(results);
+    // The leading rows are on their way: nothing is drawn that they would move.
+    const collapsed = awaitingTop ? [] : collapseResultEditions(orderByIntent(results, top));
     const scores = scoresFor(query);
     const ranked = // A placeholder only while sources are still answering: a search that
     // settles without the item (gone from the library) shows what it found.
@@ -136,8 +138,9 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
       lastRankedRef.current = query;
       mediaLog.habitResultsRanked({ textLength: query.trim().length, boosted: scores.size });
     }
+    const sectioned = withSections(ranked, top, (id) => scores.has(id));
     // The link's card only for the words it was found for (never a stale one).
-    const shown = linkItem && query.trim() === boxText.trim() ? [linkItem, ...ranked] : ranked;
+    const shown = linkItem && query.trim() === boxText.trim() ? [linkItem, ...sectioned] : sectioned;
     shownRef.current = shown;
     return shown;
   }, [scoresFor, rememberedFor, wholeCatalog, linkItem, boxText]);

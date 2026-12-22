@@ -872,6 +872,13 @@ export function useContentCombobox({
   // ── 6. Title resolution for the committed value ──
   const resolvedTitle = useContentTitle(isContentIdLike(value) ? value : null);
 
+  // The server's leading rows for these words. Kept when the list closes, which
+  // clears the stream but not the results, so reopening shows the same order.
+  const keptTopRef = useRef(null);
+  if (streamState?.top) keptTopRef.current = { query: streamState.query, params: searchParams, top: streamState.top };
+  const keptTop = keptTopRef.current;
+  const top = keptTop && keptTop.query === (state.search ?? '') && keptTop.params === searchParams ? keptTop.top : null;
+
   const normalizedStreamState = streamState ?? {
     query: attempt?.text ?? '',
     scope: searchParams,
@@ -891,6 +898,8 @@ export function useContentCombobox({
         scope: searchParams,
         results: state.results,
         phase: debouncePending ? 'loading' : normalizedStreamState.phase,
+        top,
+        awaitingTop: !top && streamSearching && Boolean(streamState?.topExpected),
       }
     : {
         query: state.search ?? '',
