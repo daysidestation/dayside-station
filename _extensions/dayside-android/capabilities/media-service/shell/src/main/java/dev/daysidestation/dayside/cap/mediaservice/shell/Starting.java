@@ -294,7 +294,9 @@ final class Starting {
         if (currentId != null && !currentId.isEmpty() && !suppresses(currentId)) return true;
         if (listId != null && !listId.isEmpty() && mediaId.startsWith("c:") && !suppresses(listId)) return true;
         if (previous != null && !previous.isEmpty() && previous.equals(bareId(currentId))) return false;
-        return changedSinceTap || nameMatches || playingAWhile;
+        // A screen that plays on is playing what it played before the tap, so "playing a while" proves nothing there;
+        // it holds the item only by its id, a change after the tap or its name (CU-14ymvzxfja2).
+        return changedSinceTap || nameMatches || (playingAWhile && NowPlayingActivity.LOCAL.equals(target));
     }
 
     /** The tapped item's own content id: "plex:2" for "c:plex:2" and for "p:plex:2|plex:1". */
@@ -502,10 +504,17 @@ final class Starting {
     }
 
     /** The status line while starting; {@code where} is "" on this phone, or a screen's name. */
-    String line(long now, String where) {
+    String line(long now, String where) { return line(now, where, ""); }
+
+    /**
+     * As above; {@code playingThere}: the title of what the screen still plays, "" for nothing. A start
+     * on a screen that plays something else says so until the screen reports the tapped item.
+     */
+    String line(long now, String where, String playingThere) {
         if (!live.isEmpty()) return live;
-        if (phase(now) == Phase.SLOW) return where.isEmpty() ? "Still starting… home is slow" : "Still starting on " + where + "…";
-        return where.isEmpty() ? "Starting…" : "Starting on " + where + "…";
+        String also = where.isEmpty() || playingThere == null || playingThere.trim().isEmpty() ? "" : " It is playing " + playingThere.trim() + " now";
+        if (phase(now) == Phase.SLOW) return where.isEmpty() ? "Still starting… home is slow" : "Still starting on " + where + "…" + also;
+        return where.isEmpty() ? "Starting…" : "Starting on " + where + "…" + also;
     }
 
     /** The line shown under the real state once starting failed (tappable to retry on this phone). */

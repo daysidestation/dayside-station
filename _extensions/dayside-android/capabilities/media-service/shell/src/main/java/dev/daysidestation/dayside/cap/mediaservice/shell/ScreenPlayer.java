@@ -816,13 +816,24 @@ final class ScreenPlayer extends SimpleBasePlayer {
         if ("no_answer".equals(code)) return screen + " did not answer in time; it may still happen";
         int status = reply.optInt("status", 0);
         if (status == 409 && "IDEMPOTENCY_CONFLICT".equals(code)) return "";
-        if (status == 409 && "DEVICE_OFFLINE".equals(code)) return screen + " is off";
+        if (status == 409 && !refusedWhy(code, screen).isEmpty()) return refusedWhy(code, screen);
         // DEVICE_NOT_FOUND is a screen not heard from; any other 404 is a route this
         // backend does not have yet (a newer phone than server).
         if (status == 404) return "DEVICE_NOT_FOUND".equals(code) ? screen + " is not on" : "Home needs an update for this";
         if (!said.isEmpty()) return said;
         if (status == 409) return screen + " is off";
         return "Not confirmed by " + screen;
+    }
+
+    /**
+     * Why home refused a command at once (409 with one of the shared error codes), in words; "" for any other code.
+     * NO_RECEIVER: the screen is on but nothing is mounted to hear commands, so home answers without waiting.
+     */
+    static String refusedWhy(String code, String screen) {
+        if ("NO_RECEIVER".equals(code)) return screen + " can't hear commands right now. Open the app there.";
+        if ("DEVICE_OFFLINE".equals(code)) return screen + " is off";
+        if ("DEVICE_REFUSED".equals(code)) return screen + " refused it";
+        return "";
     }
 
     /** Longest server sentence shown on the status line. */

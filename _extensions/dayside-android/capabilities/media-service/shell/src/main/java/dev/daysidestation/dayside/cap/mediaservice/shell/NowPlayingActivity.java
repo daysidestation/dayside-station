@@ -3455,6 +3455,15 @@ public class NowPlayingActivity extends Activity {
         return b.build();
     }
 
+    /** What a screen still holds while a start on it has not landed: its current item's title, "" for none. */
+    private static String playingThere(MediaController c, MediaMetadata meta) {
+        if (c == null || !c.isConnected() || c.getMediaItemCount() == 0) return "";
+        MediaItem current = c.getCurrentMediaItem();
+        if (current == null || isRequest(current.mediaId)) return "";
+        CharSequence t = meta.title != null ? meta.title : meta.displayTitle;
+        return t == null ? "" : t.toString().trim();
+    }
+
     /** Connected after the change, playing, and long enough after the tap: playing is the only sign the start landed. */
     private boolean playingAWhile(MediaController c) {
         return starting != null && itemChangedAt < 0 && c.isPlaying() && SystemClock.elapsedRealtime() - starting.askedAt > 1500;
@@ -3927,7 +3936,7 @@ public class NowPlayingActivity extends Activity {
             showStart(begun.shareFailed() ? "share-failed" : "");
             statusIsSleep = false;
             String line = begun.shareFailed() ? begun.shareWords() : begun.title.isEmpty() && begun.phase(nowMs) == Starting.Phase.STARTING ? ""
-                    : begun.line(nowMs, remote() ? targetName : "");
+                    : begun.line(nowMs, remote() ? targetName : "", remote() ? playingThere(c, meta) : "");
             status.setTextColor(begun.shareFailed() ? theme.attention : theme.inkMuted);
             status.setText(line);
             status.setVisibility(line.isEmpty() ? View.INVISIBLE : View.VISIBLE);
@@ -6565,7 +6574,9 @@ public class NowPlayingActivity extends Activity {
         if (reply.optBoolean("accepted", false)) return "";
         if ("no_answer".equals(reply.optString("code"))) return name + " has not answered yet";
         String said = ScreenPlayer.sentence(reply);
-        return said.isEmpty() ? name + " could not start it" : said;
+        if (!said.isEmpty()) return said;
+        String why = ScreenPlayer.refusedWhy(reply.optString("code", ""), name);
+        return why.isEmpty() ? name + " could not start it" : why;
     }
 
     // ── targets, menus ───────────────────────────────────────────────────────

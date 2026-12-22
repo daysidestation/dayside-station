@@ -1305,6 +1305,18 @@ screen offers no Undo. Shuffle on a hub speaker (`config.locked` has `shuffle`) 
 and a tap says why in the status line: the hub cannot reshuffle what it plays; start the
 playlist again with Shuffle.
 
+**A start on a screen holds "Starting on <screen>…" until the screen reports the item (CU-14ymvzxfja2).**
+A screen that keeps playing what it played before the tap has not taken the start: `Starting.landed` never counts
+"playing for a while" as landing for a screen (only for this phone); the screen has to hold the tapped id, change its
+item after the tap, or carry its name. While the old item plays on, the line adds what is playing there
+(`Starting.line(now, where, playingThere)`: "Starting on Garage… It is playing Rocky now"; this phone's start never
+says it). A start that cannot succeed says why at once, from home's own answer (`ScreenPlayer.refusedWhy`, used by
+`NowPlayingActivity.startLine` and `ScreenPlayer.commandLine`): 409 `NO_RECEIVER` (the screen publishes state but no
+command handler is mounted; home refuses without waiting for the ack) reads "<screen> can't hear commands right now.
+Open the app there.", `DEVICE_OFFLINE` "<screen> is off", `DEVICE_REFUSED` "<screen> refused it"; a sentence home
+wrote for a person still wins. Not built: the parent's "Play anyway" override and its fingerprint and "Replace it?"
+prompts (they wait on owner decisions).
+
 **An episode on a screen plays in its show.** Every start of one item on a screen goes
 through `startOnScreen` with `Starting.screenLoad`'s {how, content id, start item}: `c:<list>`
 loads the list, `p:<item>|<list>` (an episode on its season's page, a track on its album's,
