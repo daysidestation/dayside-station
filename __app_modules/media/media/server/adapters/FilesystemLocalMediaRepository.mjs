@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { isPrivateMediaPath } from '#system/utils/privateMediaPath.mjs';
 import path from 'node:path';
 import {
   createReadStream,
@@ -69,7 +70,7 @@ export class FilesystemLocalMediaRepository extends ILocalMediaRepository {
     const resolvedFull = path.resolve(fullPath);
 
     if (resolvedFull !== resolvedBase && !resolvedFull.startsWith(`${resolvedBase}${path.sep}`)) return { kind: 'forbidden' };
-    if (!fileExists(fullPath)) return { kind: 'not_found' };
+    if (isPrivateMediaPath(fullPath) || !fileExists(fullPath)) return { kind: 'not_found' };
     const realBase = resolveRealPath(resolvedBase) || resolvedBase;
     const realFile = resolveRealPath(fullPath);
     if (!realFile || (realFile !== realBase && !realFile.startsWith(`${realBase}${path.sep}`))) {

@@ -149,6 +149,7 @@ export function createApiRouter(config) {
     '/canvas': 'canvas',
     '/auth': 'auth',
     '/admin': 'admin',
+    '/starter-library': 'starterLibrary',  // Installed Starter Library items and files; absent without a library
     '/stream': 'stream',
     '/queries': 'queries',
     '/test': 'test',  // Test infrastructure (dev/test only)

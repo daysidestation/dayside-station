@@ -53,6 +53,7 @@ import { createAdminDeviceRemoteRouter } from './device-remote.mjs';
  * @param {express.Router} [config.economyAdminRouter] - Prebuilt economy Admin router (optional)
  * @param {express.Router} [config.contentSegmentsRouter] - Prebuilt Content Segments router (optional)
  * @param {express.Router} [config.oauthRouter] - Prebuilt OAuth reconnect router (optional)
+ * @param {express.Router} [config.starterLibraryRouter] - Starter Library packs and reviews (absent without a library)
  * @param {Object} [config.logger=console] - Logger instance
  * @returns {express.Router}
  */
@@ -61,6 +62,7 @@ export function createAdminRouter(config) {
     householdContext,
     agendaRouter,
     healthCoachAdminRouter,
+    starterLibraryRouter,
     economyAdminRouter,
     peopleRouter,
     lessonsRouter,
@@ -88,6 +90,7 @@ export function createAdminRouter(config) {
   const router = express.Router();
 
   if (agendaRouter) router.use('/content/agendas', agendaRouter);
+  if (starterLibraryRouter) router.use('/starter-library', starterLibraryRouter);
   if (lessonsRouter) router.use('/content/lessons', lessonsRouter);
   if (contentSegmentsRouter) router.use('/content/segments', contentSegmentsRouter);
   if (healthCoachAdminRouter) router.use('/health-coach', healthCoachAdminRouter);

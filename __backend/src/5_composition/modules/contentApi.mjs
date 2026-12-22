@@ -127,6 +127,7 @@ export function createApiRouters(config) {
       content: createContentQueryRouter({ cacheBasePath, composePresentationUseCase, contentQueryService, contentAccessPolicy, contentDiscovery, updateContentProgress, contentAlternatesService, validateSearchQuery, logger, aliasResolver }),
       proxy: createProxyRouter({
         proxyMediaService,
+        starterAliases: config.starterAssetAliases?.proxy,
         getSubtitleSidecar,
         compositeHeroService,
         remoteThumbnailService,
@@ -145,7 +146,10 @@ export function createApiRouters(config) {
       list: createListRouter({ browseCatalog, listBrowse, viewerForRequest, recordMenuSelection: itemService.recordMenuSelection.bind(itemService), mediaDescriber, logger }),
       siblings: createSiblingsRouter({ siblingsService, contentIdResolver, logger }),
       queue: createPlaybackQueueRouter({ contentIdResolver, contentCatalog, mediaProgressMemory, surroundStore, surroundEnforceOrder, sequenceStore, dataPath, configService, mediaDescriber, logger }),
-      local: createLocalMediaRouter({ localMediaAdapter, getLocalMediaResource, getLocalMediaThumbnail, logger }),
+      local: createLocalMediaRouter({
+        localMediaAdapter, installedSource: registry.get('starter'), starterAliases: config.starterAssetAliases?.local,
+        getLocalMediaResource, getLocalMediaThumbnail, logger,
+      }),
       // /api/v1/stream: the singalong, readalong and ambient files first, then the
       // neutral stream request (GET /stream/:contentId, spec S1) for `source:` ids.
       stream: [

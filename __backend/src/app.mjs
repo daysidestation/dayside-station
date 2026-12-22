@@ -315,6 +315,7 @@ import { createFoodScaleRelay } from "../../__app_modules/wellness/health/server
 import { createOmrRelay } from '#apps/hardware/omrRelay.mjs';
 import { createOmrReaderLiveness } from '#adapters/hardware/omrReaderLiveness.mjs';
 import { createAppSetup } from '#composition/appSetup.mjs';
+import { createAdminRecheck, createStarterLibraryStation, starterLibrarySettings } from '#composition/starterLibrary.mjs';
 import { createRelayInputPolicy } from '#composition/modules/relayInputs.mjs';
 import { createPressureMatRelay } from '#apps/hardware/pressureMatRelay.mjs';
 import { PressureMatOperations } from '#apps/hardware/PressureMatOperations.mjs';
@@ -1439,7 +1440,14 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const prefixAliases = contentPrefixes.aliases || {};
   const storagePaths = contentPrefixes.storagePaths || {};
 
+  // Optional signed packs. Null (nothing mounted) unless this station configures or has installed one.
+  const starterLibrary = mediaBasePath ? createStarterLibraryStation({
+    ...starterLibrarySettings(process.env, rootLogger), dataRoot: dataBasePath, mediaRoot: mediaBasePath,
+    logger: rootLogger.child({ module: 'starter-library' }),
+  }) : null;
+
   const { registry: contentRegistry, savedQueryService, sequenceStore } = createContentRegistry({
+    starterLibrary: starterLibrary?.installedLibrary,
     mediaBasePath,
     plex: mediaLibConfig,  // Bootstrap key stays 'plex' for now
     immich: immichConfig,  // Gallery source (photos/videos)
@@ -1572,6 +1580,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger,
   });
   const { routers: contentRouters, services: contentServices } = createApiRouters({
+    starterAssetAliases: starterLibrary?.starterAssetAliases,
     playbackRiskMemory,
     registry: contentRegistry,
     viewerForRequest: req => { try { return screenOrUserViewerFor(req,householdId); } catch { return null; } },
@@ -5515,6 +5524,10 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     canvasService: null,
     getCanvasImage: createCanvasImageUseCase(canvasBasePath),
   });
+  if (starterLibrary) {
+    v1Routers.canvas = [starterLibrary.starterAssetAliases.canvas, v1Routers.canvas];
+    v1Routers.starterLibrary = starterLibrary.starterLibraryRouter;
+  }
 
   // Screens router for screen configurations
   const screensLogger = rootLogger.child({ module: 'screens-api' });
@@ -5742,6 +5755,12 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     kioskCooldowns:kioskCooldownService,
     agendaRouter:participantRuntime.agenda.adminRouter,
     healthCoachAdminRouter,
+    starterLibraryRouter: starterLibrary?.createAdminRouter({
+      checkAuthority: createAdminRecheck({
+        accounts: new DataServiceAuthAccountRepository({ dataService, configService }),
+        sessions: authSessionStore, roles: authConfig?.roles,
+      }),
+    }),
     economyAdminRouter: economyApi.market.adminRouter,
     peopleRouter:participantRuntime.peopleRouter,
     householdContext,

@@ -9,6 +9,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/learning/portable/participantConsumer.mjs': null,
   '__capabilities/learning/browser/public.mjs': null,
   '__capabilities/learning/server/composition.mjs': 'composition',
+  '__capabilities/starter-library/server/public.mjs': 'composition',
   '__capabilities/learning/server/public.mjs': 'domain',
   '__capabilities/learning/portable/registry.mjs': null,
   '__capabilities/learning/portable/lesson.mjs': null,

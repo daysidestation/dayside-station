@@ -7,6 +7,7 @@ import { ListableItem } from "../../../../../../__capabilities/content-catalog/s
 import { PlayableItem } from "../../../../../../__capabilities/content-catalog/server/items.mjs";
 import { ItemSelectionService } from "../../../../../../__capabilities/content-catalog/server/domain/services/ItemSelectionService.mjs";
 import { wholeMediaTimeline } from "../../../../../../__capabilities/content-catalog/server/items.mjs";
+import { isPrivateMediaPath } from '#system/utils/privateMediaPath.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import {
   fileExists,
@@ -161,7 +162,7 @@ export class FileAdapter extends IContentSource {
    * @returns {string|null}
    */
   localIdForFilePath(filePath) {
-    if (!filePath) return null;
+    if (!filePath || isPrivateMediaPath(filePath)) return null;
     const base = path.resolve(this.mediaBasePath);
     const target = path.resolve(filePath);
     // `startsWith` alone would accept a sibling dir sharing the prefix
@@ -221,6 +222,7 @@ export class FileAdapter extends IContentSource {
 
   async audioSource(item) {
     if (item?.mediaType !== 'video') return null;
+    if (isPrivateMediaPath(item.metadata?.filePath)) return null;
     return resolveFileAudioSource(this.mediaBasePath, item.metadata?.filePath);
   }
 
@@ -289,7 +291,8 @@ export class FileAdapter extends IContentSource {
    * @private
    */
   _loadFolderMetadata(metadataPath) {
-    return loadYamlSafe(metadataPath);
+    return [metadataPath, metadataPath + '.yml', metadataPath + '.yaml'].some(isPrivateMediaPath)
+      ? null : loadYamlSafe(metadataPath);
   }
 
   /**
@@ -363,11 +366,11 @@ export class FileAdapter extends IContentSource {
 
       // Validate path containment
       const resolved = path.resolve(candidate);
-      if (!resolved.startsWith(resolvedBasePath)) {
+      if (resolved !== resolvedBasePath && !resolved.startsWith(resolvedBasePath + path.sep)) {
         continue; // Skip paths that escape base directory
       }
 
-      if (fileExists(candidate) || dirExists(candidate)) {
+      if ((fileExists(candidate) || dirExists(candidate)) && !isPrivateMediaPath(candidate)) {
         return { path: candidate, prefix };
       }
     }
@@ -382,11 +385,11 @@ export class FileAdapter extends IContentSource {
 
         // Validate path containment
         const resolved = path.resolve(candidate);
-        if (!resolved.startsWith(resolvedBasePath)) {
+        if (resolved !== resolvedBasePath && !resolved.startsWith(resolvedBasePath + path.sep)) {
           continue; // Skip paths that escape base directory
         }
 
-        if (fileExists(candidate)) {
+        if (fileExists(candidate) && !isPrivateMediaPath(candidate)) {
           return { path: candidate, prefix };
         }
       }
@@ -435,17 +438,16 @@ export class FileAdapter extends IContentSource {
    * @returns {Promise<Array<{path: string, label: string, mediaType: string}>>}
    */
   async getRoots() {
-    if (this._rootsCache) return this._rootsCache;
+    if (this._rootsCache) return this._rootsCache.filter(root => typeof root?.path === 'string' && !isPrivateMediaPath(path.join(this.mediaBasePath, root.path)));
 
     // Try ConfigService first (preferred)
     if (this.configService && this.householdId) {
       const config = this.configService.getHouseholdConfig?.(this.householdId, 'local-media');
-      if (config?.roots) {
+      if (Array.isArray(config?.roots)) {
         this._rootsCache = config.roots;
-        return this._rootsCache;
+        return this._rootsCache.filter(root => typeof root?.path === 'string' && !isPrivateMediaPath(path.join(this.mediaBasePath, root.path)));
       }
     }
-
 
     this._rootsCache = [];
     return this._rootsCache;
@@ -462,11 +464,8 @@ export class FileAdapter extends IContentSource {
     const resolvedBasePath = path.resolve(this.mediaBasePath);
     const resolvedFullPath = path.resolve(fullPath);
 
-    if (!resolvedFullPath.startsWith(resolvedBasePath)) {
-      return null;
-    }
-
-    return fullPath;
+    if (resolvedFullPath !== resolvedBasePath && !resolvedFullPath.startsWith(resolvedBasePath + path.sep)) return null;
+    return isPrivateMediaPath(fullPath) ? null : fullPath;
   }
 
   /**
@@ -527,7 +526,8 @@ export class FileAdapter extends IContentSource {
     const base = path.basename(fullPath, path.extname(fullPath));
     const localDir = localId.includes('/') ? localId.slice(0, localId.lastIndexOf('/') + 1) : '';
     for (const imgExt of SIDECAR_IMAGE_EXTS) {
-      if (fileExists(path.join(dir, base + imgExt))) return `${localDir}${base}${imgExt}`;
+      const sidecar = path.join(dir, base + imgExt);
+      if (fileExists(sidecar) && !isPrivateMediaPath(sidecar)) return `${localDir}${base}${imgExt}`;
     }
     return null;
   }
@@ -549,7 +549,7 @@ export class FileAdapter extends IContentSource {
     const key = path.normalize(localId).replace(/^(\.\.[/\\])+/, '');
     const names = [key, ...[...AUDIO_EXTS, ...VIDEO_EXTS].map((ext) => key + ext)];
     const paths = MEDIA_PREFIXES.flatMap((prefix) => names.map((name) => path.join(this.mediaBasePath, prefix, name)));
-    return { roots: [this.mediaBasePath], paths };
+    return { roots: [this.mediaBasePath], paths: paths.filter(candidate => !isPrivateMediaPath(candidate)) };
   }
 
   async _readItem(id) {
@@ -563,7 +563,8 @@ export class FileAdapter extends IContentSource {
       if (!stats) return null;
 
       if (stats.isDirectory()) {
-        const entries = listEntries(resolved.path);
+        const entries = listEntries(resolved.path).filter(entry =>
+          !entry.startsWith('.') && !isPrivateMediaPath(path.join(resolved.path, entry)));
         const baseName = path.basename(localId);
 
         // Detect freshvideo paths (video/news/* or news/* resolved via video prefix)
@@ -584,7 +585,7 @@ export class FileAdapter extends IContentSource {
 
         // Check for show.jpg thumbnail in folder
         const showJpgPath = path.join(resolved.path, 'show.jpg');
-        if (fileExists(showJpgPath)) {
+        if (fileExists(showJpgPath) && !isPrivateMediaPath(showJpgPath)) {
           thumbnail = `/api/v1/proxy/media/stream/${encodeURIComponent(localId + '/show.jpg')}`;
         }
 
@@ -1089,7 +1090,7 @@ export class FileAdapter extends IContentSource {
    * @private
    */
   async _indexDirectory(dirPath, depth, prefix, excludePaths, entries, budget) {
-    if (depth > 5) return;
+    if (depth > 5 || isPrivateMediaPath(dirPath)) return;
     let dirents;
     try {
       dirents = await readDirectoryAsync(dirPath, { withFileTypes: true });
@@ -1104,6 +1105,7 @@ export class FileAdapter extends IContentSource {
       const entryPath = path.join(dirPath, entry);
       let isDirectory = dirent.isDirectory();
       if (dirent.isSymbolicLink()) {
+        if (isPrivateMediaPath(entryPath)) continue;
         try { isDirectory = (await getFileStatsAsync(entryPath)).isDirectory(); } catch { continue; }
       } else if (!isDirectory && !dirent.isFile()) continue;
       const rel = path.relative(this.mediaBasePath, entryPath);
@@ -1154,7 +1156,7 @@ export class FileAdapter extends IContentSource {
    */
   async _searchDirectory(dirPath, searchText, mediaType, limit, depth, prefix, excludePaths = [], budget = { ops: 0 }) {
     // Limit depth to prevent runaway recursion
-    if (depth > 5 || limit <= 0) return [];
+    if (depth > 5 || limit <= 0 || isPrivateMediaPath(dirPath)) return [];
 
     const results = [];
     // One non-blocking readdir per directory, with entry types: the walk used
@@ -1188,6 +1190,7 @@ export class FileAdapter extends IContentSource {
       const entryPath = path.join(dirPath, entry);
       let isDirectory = dirent.isDirectory();
       if (dirent.isSymbolicLink()) {
+        if (isPrivateMediaPath(entryPath)) continue;
         try { isDirectory = (await getFileStatsAsync(entryPath)).isDirectory(); } catch { continue; }
       } else if (!isDirectory && !dirent.isFile()) continue;
 

@@ -39,6 +39,7 @@ export function createProxyRouter(config = {}) {
   const router = express.Router();
   const {
     proxyMediaService,
+    starterAliases,
     getSubtitleSidecar = null,
     compositeHeroService,
     remoteThumbnailService = null,
@@ -46,6 +47,8 @@ export function createProxyRouter(config = {}) {
     passthroughHandlers = {},
     logger = console,
   } = config;
+
+  if (starterAliases) router.use(starterAliases);
 
   router.use(async (req, res, next) => {
     if (!req.authorizePlayback) return next();

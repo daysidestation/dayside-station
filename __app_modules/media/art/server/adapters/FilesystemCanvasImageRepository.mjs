@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { isPrivateMediaPath } from '#system/utils/privateMediaPath.mjs';
 import { ICanvasImageRepository } from "../application/canvas/ports/ICanvasImageRepository.mjs";
 import { fileExists, getFileStats } from '#system/utils/FileIO.mjs';
 import { createLocalFileResource } from '#system/http/streamFile.mjs';
@@ -27,7 +28,7 @@ export class FilesystemCanvasImageRepository extends ICanvasImageRepository {
       error.code = 'ACCESS_DENIED';
       throw error;
     }
-    if (candidate === this.#root || !fileExists(candidate)) return null;
+    if (candidate === this.#root || isPrivateMediaPath(candidate) || !fileExists(candidate)) return null;
     const stats = getFileStats(candidate);
     if (!stats.isFile()) return null;
     return createLocalFileResource(candidate, {
