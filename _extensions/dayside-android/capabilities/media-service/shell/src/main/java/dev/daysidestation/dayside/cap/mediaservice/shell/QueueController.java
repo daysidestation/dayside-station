@@ -581,14 +581,13 @@ final class QueueController implements QueueModel.Sink<MediaItem> {
         if (player.isPlaying()) main.postDelayed(positionTick, POSITION_SAVE_MS);
     }
 
-    /** Main thread: the snapshot is taken here, written on io. */
+    /** Main thread: the snapshot is taken here, made text and written on io. */
     private void saveNow() {
         if (restoring) return;
-        final String json;
-        try { json = QueueState.encode(model, player.getCurrentPosition()).toString(); }
+        final JSONObject snapshot;
+        try { snapshot = QueueState.encode(model, player.getCurrentPosition()); }
         catch (Exception broken) { Log.w(TAG, "save: " + broken.getClass().getSimpleName()); return; }
-        final File file = stateFile;
-        Runnable write = () -> QueueState.write(file, json);
+        Runnable write = QueueState.save(stateFile, snapshot);
         try { io.execute(write); } catch (RuntimeException stopping) { write.run(); }
     }
 

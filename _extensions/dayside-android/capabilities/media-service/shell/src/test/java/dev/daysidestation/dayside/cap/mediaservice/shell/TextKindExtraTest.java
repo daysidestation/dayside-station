@@ -85,4 +85,11 @@ public class TextKindExtraTest {
         assertFalse(NodeItems.extrasOf(a.tracks.get(2)).containsKey(MediaFacts.EXTRA));
         assertSame(MediaFacts.NONE, NodeItems.media(null));
     }
+
+    /** A restored queue hands its saved block over as it is: broken text is an extra that reads as nothing. */
+    @Test public void aBrokenSavedBlockStopsNothing() {
+        TrackAnswer.Track back = track("plex:1");
+        back.media = "{";
+        assertSame(MediaFacts.NONE, MediaFacts.decode((String) NodeItems.extrasOf(back, "s1").get(MediaFacts.EXTRA)));
+    }
 }

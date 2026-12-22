@@ -17,6 +17,9 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * The queue's saved copy (spec §7): every region, the source's label and order, shuffle,
@@ -167,7 +170,7 @@ final class QueueState {
             SeriesLine series = SeriesLine.parse(t.optString(SeriesLine.EXTRA, ""));
             track.series = series == null ? "" : series.json();
             track.context = ShowContext.decode(t.optString(ShowContext.EXTRA, "")).encode();
-            track.media = MediaFacts.decode(t.optString(MediaFacts.EXTRA, "")).encode();
+            track.media = t.optString(MediaFacts.EXTRA, "");
             List<TrackAnswer.Track> one = new ArrayList<>();
             one.add(track);
             MediaItem item = NodeItems.tracks(one).get(0);
@@ -183,7 +186,34 @@ final class QueueState {
 
     private static String str(CharSequence s) { return s == null ? "" : s.toString(); }
 
-    static void write(File file, String json) {
+    /** One file's saves in the order they were taken. The lock is held while a save is written. */
+    private static final class Order {
+        final AtomicLong taken = new AtomicLong();
+        long written;
+    }
+
+    /** By path, for the process: a stopped service's last save and the next service's first keep their order. */
+    private static final Map<String, Order> ORDERS = new ConcurrentHashMap<>();
+
+    /**
+     * A save of {@code o}, taken now and written when it runs, on any thread: the text is made there. A save that
+     * runs after a newer one of the same file is dropped, so it never replaces it (nor brings back a cleared
+     * queue), and one writer at a time uses the temp file. {@code o} is the save's own: nobody changes it after this.
+     */
+    static Runnable save(File file, JSONObject o) {
+        Order order = ORDERS.computeIfAbsent(file.getPath(), path -> new Order());
+        long mine = order.taken.incrementAndGet();
+        return () -> {
+            String json = o.toString();
+            synchronized (order) {
+                if (mine <= order.written) return;
+                order.written = mine;
+                write(file, json);
+            }
+        };
+    }
+
+    private static void write(File file, String json) {
         try {
             File dir = file.getParentFile();
             if (dir != null && !dir.isDirectory() && !dir.mkdirs()) return;
