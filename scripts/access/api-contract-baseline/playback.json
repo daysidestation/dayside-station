@@ -1,0 +1,15 @@
+[
+  {
+    "id": "playback.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.playback","channel":"http","operation":"POST /api/v1/playback/outcomes","variant":"","operationId":"playback.outcomes.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "playback",
+    "authority": null
+  }
+]

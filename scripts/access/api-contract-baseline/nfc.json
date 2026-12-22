@@ -1,0 +1,98 @@
+[
+  {
+    "id": "nfc.household.map",
+    "resourceType": "household",
+    "scope": "household",
+    "defaultRoles": ["admin","owner"],
+    "operations": [
+      {"surfaceId":"http.household","channel":"http","operation":"POST /api/v1/admin/household/nfc","variant":"map","operationId":"nfc.household"}
+    ],
+    "sensitive": false,
+    "effects": ["write"],
+    "serviceId": "nfc",
+    "authority": "admin"
+  },
+  {
+    "id": "nfc.household.read",
+    "resourceType": "household",
+    "scope": "household",
+    "defaultRoles": ["admin","owner"],
+    "operations": [
+      {"surfaceId":"http.household","channel":"http","operation":"POST /api/v1/admin/household/nfc","variant":"read","operationId":"nfc.household"},
+      {"surfaceId":"http.household","channel":"http","operation":"POST /api/v1/admin/household/nfc","variant":"map","operationId":"nfc.household","conditional":true},
+      {"surfaceId":"http.household","channel":"http","operation":"POST /api/v1/admin/household/nfc","variant":"remove","operationId":"nfc.household","conditional":true}
+    ],
+    "sensitive": false,
+    "effects": ["read"],
+    "serviceId": "nfc",
+    "authority": "admin"
+  },
+  {
+    "id": "nfc.household.remove",
+    "resourceType": "household",
+    "scope": "household",
+    "defaultRoles": ["admin","owner"],
+    "operations": [
+      {"surfaceId":"http.household","channel":"http","operation":"POST /api/v1/admin/household/nfc","variant":"remove","operationId":"nfc.household"}
+    ],
+    "sensitive": false,
+    "effects": ["write"],
+    "serviceId": "nfc",
+    "authority": "admin"
+  },
+  {
+    "id": "nfc.tags.map",
+    "resourceType": "device",
+    "scope": "household",
+    "defaultRoles": ["admin","owner"],
+    "operations": [
+      {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/nfc/admin","variant":"map","operationId":"nfc.admin"}
+    ],
+    "sensitive": false,
+    "effects": ["write"],
+    "serviceId": "nfc",
+    "authority": null
+  },
+  {
+    "id": "nfc.tags.read",
+    "resourceType": "device",
+    "scope": "household",
+    "defaultRoles": ["admin","owner"],
+    "operations": [
+      {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/nfc/admin","variant":"map","operationId":"nfc.admin","conditional":true},
+      {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/nfc/admin","variant":"remove","operationId":"nfc.admin","conditional":true},
+      {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/nfc/admin","variant":"read","operationId":"nfc.admin"},
+      {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/nfc/taps","variant":"","operationId":"nfc.taps","conditional":true}
+    ],
+    "sensitive": false,
+    "effects": ["read"],
+    "serviceId": "nfc",
+    "authority": null
+  },
+  {
+    "id": "nfc.tags.remove",
+    "resourceType": "device",
+    "scope": "household",
+    "defaultRoles": ["admin","owner"],
+    "operations": [
+      {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/nfc/admin","variant":"remove","operationId":"nfc.admin"}
+    ],
+    "sensitive": false,
+    "effects": ["write"],
+    "serviceId": "nfc",
+    "authority": null
+  },
+  {
+    "id": "nfc.taps.submit",
+    "resourceType": "device",
+    "scope": "household",
+    "defaultRoles": ["member","admin","owner"],
+    "operations": [
+      {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/nfc/taps","variant":"","operationId":"nfc.taps"}
+    ],
+    "sensitive": false,
+    "effects": ["write","execute"],
+    "serviceId": "nfc",
+    "authority": null
+  }
+]

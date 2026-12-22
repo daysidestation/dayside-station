@@ -1,0 +1,37 @@
+[
+  {
+    "id": "local.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.local","channel":"http","operation":"GET /api/v1/local/browse{/*splat}","variant":"","operationId":"media.local.browse.splat.get"},
+      {"surfaceId":"http.local","channel":"http","operation":"HEAD /api/v1/local/browse{/*splat}","variant":"","operationId":"media.local.browse.splat.head"},
+      {"surfaceId":"http.local","channel":"http","operation":"GET /api/v1/local/roots","variant":"","operationId":"media.local.roots.get"},
+      {"surfaceId":"http.local","channel":"http","operation":"HEAD /api/v1/local/roots","variant":"","operationId":"media.local.roots.head"},
+      {"surfaceId":"http.local","channel":"http","operation":"GET /api/v1/local/search","variant":"","operationId":"media.local.search.get"},
+      {"surfaceId":"http.local","channel":"http","operation":"HEAD /api/v1/local/search","variant":"","operationId":"media.local.search.head"},
+      {"surfaceId":"http.local","channel":"http","operation":"GET /api/v1/local/stream{/*splat}","variant":"","operationId":"media.local.stream.splat.get"},
+      {"surfaceId":"http.local","channel":"http","operation":"HEAD /api/v1/local/stream{/*splat}","variant":"","operationId":"media.local.stream.splat.head"},
+      {"surfaceId":"http.local","channel":"http","operation":"GET /api/v1/local/thumbnail{/*splat}","variant":"","operationId":"media.local.thumbnail.splat.get"},
+      {"surfaceId":"http.local","channel":"http","operation":"HEAD /api/v1/local/thumbnail{/*splat}","variant":"","operationId":"media.local.thumbnail.splat.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "local",
+    "authority": null
+  },
+  {
+    "id": "local.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.local","channel":"http","operation":"POST /api/v1/local/reindex","variant":"","operationId":"media.local.reindex.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "local",
+    "authority": null
+  }
+]

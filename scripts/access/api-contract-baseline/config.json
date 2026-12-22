@@ -1,0 +1,37 @@
+[
+  {
+    "id": "installation.config.read",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.config","channel":"http","operation":"GET /api/v1/config/content-prefixes","variant":"","operationId":"config.content_prefixes.get"},
+      {"surfaceId":"http.config","channel":"http","operation":"HEAD /api/v1/config/content-prefixes","variant":"","operationId":"config.content_prefixes.head"},
+      {"surfaceId":"http.config","channel":"http","operation":"GET /api/v1/config/player","variant":"","operationId":"config.player.get"},
+      {"surfaceId":"http.config","channel":"http","operation":"HEAD /api/v1/config/player","variant":"","operationId":"config.player.head"},
+      {"surfaceId":"http.config","channel":"http","operation":"GET /api/v1/config/status","variant":"","operationId":"config.status.get"},
+      {"surfaceId":"http.config","channel":"http","operation":"HEAD /api/v1/config/status","variant":"","operationId":"config.status.head"},
+      {"surfaceId":"http.config","channel":"http","operation":"GET /api/v1/admin/config/files","variant":"","operationId":"config.files.list.get"},
+      {"surfaceId":"http.config","channel":"http","operation":"HEAD /api/v1/admin/config/files","variant":"","operationId":"config.files.list.head"},
+      {"surfaceId":"http.config","channel":"http","operation":"GET /api/v1/admin/config/files{/*splat}","variant":"","operationId":"config.files.read.get"},
+      {"surfaceId":"http.config","channel":"http","operation":"HEAD /api/v1/admin/config/files{/*splat}","variant":"","operationId":"config.files.read.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "config",
+    "authority": null
+  },
+  {
+    "id": "installation.config.write",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.config","channel":"http","operation":"PUT /api/v1/admin/config/files{/*splat}","variant":"","operationId":"config.files.write.put"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "config",
+    "authority": null
+  }
+]

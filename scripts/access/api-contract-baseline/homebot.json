@@ -1,0 +1,16 @@
+[
+  {
+    "id": "homebot.read",
+    "resourceType": "bot",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.homebot","channel":"http","operation":"GET /api/v1/homebot/health","variant":"","operationId":"homebot.health.get"},
+      {"surfaceId":"http.homebot","channel":"http","operation":"HEAD /api/v1/homebot/health","variant":"","operationId":"homebot.health.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "homebot",
+    "authority": null
+  }
+]

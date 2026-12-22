@@ -1,0 +1,30 @@
+[
+  {
+    "id": "arcade-bluetooth.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.arcade-bluetooth","channel":"http","operation":"GET /api/v1/arcade-bluetooth/:deviceId","variant":"","operationId":"arcade-bluetooth.deviceId.get"},
+      {"surfaceId":"http.arcade-bluetooth","channel":"http","operation":"HEAD /api/v1/arcade-bluetooth/:deviceId","variant":"","operationId":"arcade-bluetooth.deviceId.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "arcade-bluetooth",
+    "authority": null
+  },
+  {
+    "id": "arcade-bluetooth.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.arcade-bluetooth","channel":"http","operation":"POST /api/v1/arcade-bluetooth/:deviceId/:action","variant":"","operationId":"arcade-bluetooth.deviceId.action.post"},
+      {"surfaceId":"http.arcade-bluetooth","channel":"http","operation":"POST /api/v1/arcade-bluetooth/:deviceId/scan/stop","variant":"","operationId":"arcade-bluetooth.deviceId.scan.stop.post"}
+    ],
+    "sensitive": true,
+    "effects": ["execute"],
+    "serviceId": "arcade-bluetooth",
+    "authority": null
+  }
+]

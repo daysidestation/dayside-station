@@ -1,0 +1,24 @@
+[
+  {
+    "id": "static.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.static","channel":"http","operation":"GET /api/v1/static/art/*splat","variant":"","operationId":"static.art.get"},
+      {"surfaceId":"http.static","channel":"http","operation":"HEAD /api/v1/static/art/*splat","variant":"","operationId":"static.art.head"},
+      {"surfaceId":"http.static","channel":"http","operation":"GET /api/v1/static/entropy/:icon","variant":"","operationId":"static.entropy.get"},
+      {"surfaceId":"http.static","channel":"http","operation":"HEAD /api/v1/static/entropy/:icon","variant":"","operationId":"static.entropy.head"},
+      {"surfaceId":"http.static","channel":"http","operation":"GET /api/v1/static/equipment/:id","variant":"","operationId":"static.equipment.get"},
+      {"surfaceId":"http.static","channel":"http","operation":"HEAD /api/v1/static/equipment/:id","variant":"","operationId":"static.equipment.head"},
+      {"surfaceId":"http.static","channel":"http","operation":"GET /api/v1/static/users/:id","variant":"","operationId":"static.users.get"},
+      {"surfaceId":"http.static","channel":"http","operation":"HEAD /api/v1/static/users/:id","variant":"","operationId":"static.users.head"},
+      {"surfaceId":"http.static","channel":"http","operation":"GET /api/v1/static/img/*splat","variant":"","operationId":"static.img.get"},
+      {"surfaceId":"http.static","channel":"http","operation":"HEAD /api/v1/static/img/*splat","variant":"","operationId":"static.img.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "static",
+    "authority": null
+  }
+]

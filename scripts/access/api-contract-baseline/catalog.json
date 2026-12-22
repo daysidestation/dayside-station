@@ -1,0 +1,16 @@
+[
+  {
+    "id": "catalog.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.catalog","channel":"http","operation":"GET /api/v1/catalog/:source/:id","variant":"","operationId":"content-catalog.catalog.source.id.get"},
+      {"surfaceId":"http.catalog","channel":"http","operation":"HEAD /api/v1/catalog/:source/:id","variant":"","operationId":"content-catalog.catalog.source.id.head"}
+    ],
+    "sensitive": false,
+    "effects": ["read","execute"],
+    "serviceId": "catalog",
+    "authority": null
+  }
+]

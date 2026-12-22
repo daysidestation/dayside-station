@@ -1,0 +1,71 @@
+[
+  {
+    "id": "admin.state-gates.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.state-gates","channel":"http","operation":"GET /api/v1/admin/state-gates/assertions","variant":"","operationId":"admin.state-gates.assertions.list.get"},
+      {"surfaceId":"http.state-gates","channel":"http","operation":"HEAD /api/v1/admin/state-gates/assertions","variant":"","operationId":"admin.state-gates.assertions.list.head"},
+      {"surfaceId":"http.state-gates","channel":"http","operation":"GET /api/v1/admin/state-gates/policy","variant":"","operationId":"admin.state-gates.policy.get.get"},
+      {"surfaceId":"http.state-gates","channel":"http","operation":"HEAD /api/v1/admin/state-gates/policy","variant":"","operationId":"admin.state-gates.policy.get.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "state-gates",
+    "authority": "admin"
+  },
+  {
+    "id": "admin.state-gates.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.state-gates","channel":"http","operation":"POST /api/v1/admin/state-gates/policy/activate","variant":"","operationId":"admin.state-gates.policy.activate.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "state-gates",
+    "authority": "admin"
+  },
+  {
+    "id": "state-gates.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.state-gates","channel":"http","operation":"GET /api/v1/state-gates","variant":"","operationId":"state-gates.list.get"},
+      {"surfaceId":"http.state-gates","channel":"http","operation":"HEAD /api/v1/state-gates","variant":"","operationId":"state-gates.list.head"},
+      {"surfaceId":"http.state-gates","channel":"http","operation":"GET /api/v1/state-gates/:gateId","variant":"","operationId":"state-gates.item.get"},
+      {"surfaceId":"http.state-gates","channel":"http","operation":"HEAD /api/v1/state-gates/:gateId","variant":"","operationId":"state-gates.item.head"},
+      {"surfaceId":"http.state-gates","channel":"http","operation":"GET /api/v1/state-gates/transitions","variant":"","operationId":"state-gates.transitions.list.get"},
+      {"surfaceId":"http.state-gates","channel":"http","operation":"HEAD /api/v1/state-gates/transitions","variant":"","operationId":"state-gates.transitions.list.head"},
+      {"surfaceId":"http.state-gates","channel":"http","operation":"GET /api/v1/state-gates/parent-unlock","variant":"","operationId":"state-gates.parent-unlock.get.get"},
+      {"surfaceId":"http.state-gates","channel":"http","operation":"HEAD /api/v1/state-gates/parent-unlock","variant":"","operationId":"state-gates.parent-unlock.get.head"},
+      {"surfaceId":"http.state-gates","channel":"http","operation":"GET /api/v1/state-gates/parent-unlock/phone/:requestId","variant":"","operationId":"state-gates.parent-unlock.phone.get.get"},
+      {"surfaceId":"http.state-gates","channel":"http","operation":"HEAD /api/v1/state-gates/parent-unlock/phone/:requestId","variant":"","operationId":"state-gates.parent-unlock.phone.get.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "state-gates",
+    "authority": null
+  },
+  {
+    "id": "state-gates.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.state-gates","channel":"http","operation":"POST /api/v1/state-gates/attestations","variant":"","operationId":"state-gates.attestations.record.post"},
+      {"surfaceId":"http.state-gates","channel":"http","operation":"DELETE /api/v1/state-gates/attestations/:assertionId","variant":"","operationId":"state-gates.attestations.retract.delete"},
+      {"surfaceId":"http.state-gates","channel":"http","operation":"POST /api/v1/state-gates/parent-unlock","variant":"","operationId":"state-gates.parent-unlock.verify.post"},
+      {"surfaceId":"http.state-gates","channel":"http","operation":"POST /api/v1/state-gates/parent-unlock/renew","variant":"","operationId":"state-gates.parent-unlock.renew.post"},
+      {"surfaceId":"http.state-gates","channel":"http","operation":"POST /api/v1/state-gates/parent-unlock/lock","variant":"","operationId":"state-gates.parent-unlock.lock.post"},
+      {"surfaceId":"http.state-gates","channel":"http","operation":"POST /api/v1/state-gates/parent-unlock/phone","variant":"","operationId":"state-gates.parent-unlock.phone.ask.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "state-gates",
+    "authority": null
+  }
+]

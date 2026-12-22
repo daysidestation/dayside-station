@@ -1,0 +1,93 @@
+[
+  {
+    "id": "cli.concierge.satellites",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli concierge satellites","variant":"","operationId":"cli.concierge.satellites"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "concierge",
+    "authority": null
+  },
+  {
+    "id": "cli.concierge.transcript",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli concierge transcript","variant":"","operationId":"cli.concierge.transcript"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "concierge",
+    "authority": null
+  },
+  {
+    "id": "cli.concierge.transcripts",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli concierge transcripts","variant":"","operationId":"cli.concierge.transcripts"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "concierge",
+    "authority": null
+  },
+  {
+    "id": "cli.memory.delete",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli memory delete","variant":"","operationId":"cli.memory.delete"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "concierge",
+    "authority": null
+  },
+  {
+    "id": "cli.memory.get",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli memory get","variant":"","operationId":"cli.memory.get"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "concierge",
+    "authority": null
+  },
+  {
+    "id": "cli.memory.list",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli memory list","variant":"","operationId":"cli.memory.list"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "concierge",
+    "authority": null
+  },
+  {
+    "id": "cli.memory.write",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli memory write","variant":"","operationId":"cli.memory.write"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "concierge",
+    "authority": null
+  }
+]

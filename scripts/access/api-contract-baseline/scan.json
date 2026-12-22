@@ -1,0 +1,29 @@
+[
+  {
+    "id": "scan.history",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.scan","channel":"http","operation":"GET /api/v1/scan/phone","variant":"","operationId":"scan.phone.read.get"},
+      {"surfaceId":"http.scan","channel":"http","operation":"HEAD /api/v1/scan/phone","variant":"","operationId":"scan.phone.read.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "scan",
+    "authority": null
+  },
+  {
+    "id": "scan.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.scan","channel":"http","operation":"POST /api/v1/scan/phone","variant":"","operationId":"scan.phone.submit.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "scan",
+    "authority": null
+  }
+]

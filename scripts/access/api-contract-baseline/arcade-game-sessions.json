@@ -1,0 +1,68 @@
+[
+  {
+    "id": "arcade-game-sessions.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"GET /api/v1/arcade-game-sessions/devices/:deviceId","variant":"","operationId":"arcade-game-sessions.devices.deviceId.get"},
+      {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"HEAD /api/v1/arcade-game-sessions/devices/:deviceId","variant":"","operationId":"arcade-game-sessions.devices.deviceId.head"},
+      {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"GET /api/v1/arcade-game-sessions/devices/:deviceId/history","variant":"","operationId":"arcade-game-sessions.devices.deviceId.history.get"},
+      {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"HEAD /api/v1/arcade-game-sessions/devices/:deviceId/history","variant":"","operationId":"arcade-game-sessions.devices.deviceId.history.head"},
+      {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"GET /api/v1/arcade-game-sessions/eligibility","variant":"","operationId":"arcade-game-sessions.eligibility.get"},
+      {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"HEAD /api/v1/arcade-game-sessions/eligibility","variant":"","operationId":"arcade-game-sessions.eligibility.head"},
+      {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"GET /api/v1/arcade-game-sessions/health","variant":"","operationId":"arcade-game-sessions.health.get"},
+      {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"HEAD /api/v1/arcade-game-sessions/health","variant":"","operationId":"arcade-game-sessions.health.head"},
+      {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"GET /api/v1/arcade-game-sessions/open","variant":"","operationId":"arcade-game-sessions.open.get"},
+      {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"HEAD /api/v1/arcade-game-sessions/open","variant":"","operationId":"arcade-game-sessions.open.head"},
+      {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"GET /api/v1/arcade-game-sessions/placement","variant":"","operationId":"arcade-game-sessions.placement.get"},
+      {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"HEAD /api/v1/arcade-game-sessions/placement","variant":"","operationId":"arcade-game-sessions.placement.head"},
+      {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"GET /api/v1/arcade-game-sessions/usage","variant":"","operationId":"arcade-game-sessions.usage.get"},
+      {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"HEAD /api/v1/arcade-game-sessions/usage","variant":"","operationId":"arcade-game-sessions.usage.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "arcade-game-sessions",
+    "authority": null
+  },
+  {
+    "id": "arcade-game-sessions.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"POST /api/v1/arcade-game-sessions/observations","variant":"","operationId":"arcade-game-sessions.observations.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "arcade-game-sessions",
+    "authority": null
+  },
+  {
+    "id": "arcade.grants.read",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"GET /api/v1/arcade-game-sessions/grants/:userId","variant":"","operationId":"arcade-game-sessions.grants.userId.get"},
+      {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"HEAD /api/v1/arcade-game-sessions/grants/:userId","variant":"","operationId":"arcade-game-sessions.grants.userId.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "arcade-game-sessions",
+    "authority": null
+  },
+  {
+    "id": "arcade.issue.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"POST /api/v1/arcade-game-sessions/grants","variant":"","operationId":"arcade-game-sessions.grants.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "arcade-game-sessions",
+    "authority": "admin"
+  }
+]

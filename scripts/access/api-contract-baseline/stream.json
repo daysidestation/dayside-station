@@ -1,0 +1,37 @@
+[
+  {
+    "id": "stream.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"owner":"__capabilities/content-catalog","surfaceId":"http.stream","channel":"http","operation":"GET /api/v1/stream/:contentId{/*splat}","variant":"","operationId":"content-catalog.stream.contentId.splat.get"},
+      {"owner":"__app_modules/media/media","surfaceId":"http.stream","channel":"http","operation":"GET /api/v1/stream/ambient/:id","variant":"","operationId":"media.stream.ambient.id.get"},
+      {"owner":"__app_modules/media/media","surfaceId":"http.stream","channel":"http","operation":"GET /api/v1/stream/readalong/:collection{/*splat}","variant":"","operationId":"media.stream.readalong.collection.splat.get"},
+      {"owner":"__app_modules/media/media","surfaceId":"http.stream","channel":"http","operation":"GET /api/v1/stream/singalong/:collection/:id","variant":"","operationId":"media.stream.singalong.collection.id.get"},
+      {"owner":"__capabilities/content-catalog","surfaceId":"http.stream","channel":"http","operation":"HEAD /api/v1/stream/:contentId{/*splat}","variant":"","operationId":"content-catalog.stream.contentId.splat.head"},
+      {"owner":"__app_modules/media/media","surfaceId":"http.stream","channel":"http","operation":"HEAD /api/v1/stream/ambient/:id","variant":"","operationId":"media.stream.ambient.id.head"},
+      {"owner":"__app_modules/media/media","surfaceId":"http.stream","channel":"http","operation":"HEAD /api/v1/stream/readalong/:collection{/*splat}","variant":"","operationId":"media.stream.readalong.collection.splat.head"},
+      {"owner":"__app_modules/media/media","surfaceId":"http.stream","channel":"http","operation":"HEAD /api/v1/stream/singalong/:collection/:id","variant":"","operationId":"media.stream.singalong.collection.id.head"}
+    ],
+    "sensitive": false,
+    "effects": ["read","execute","write"],
+    "serviceId": "stream",
+    "authority": null,
+    "owner": "__capabilities/content-catalog",
+    "sharedWith": ["__app_modules/media/media"]
+  },
+  {
+    "id": "stream.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.stream","channel":"http","operation":"POST /api/v1/stream/release","variant":"","operationId":"content-catalog.stream.release.post"}
+    ],
+    "sensitive": false,
+    "effects": ["write","execute"],
+    "serviceId": "stream",
+    "authority": null
+  }
+]

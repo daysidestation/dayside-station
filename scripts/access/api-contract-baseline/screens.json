@@ -1,0 +1,20 @@
+[
+  {
+    "id": "screens.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.screens","channel":"http","operation":"GET /api/v1/screens","variant":"","operationId":"screens.list.get"},
+      {"surfaceId":"http.screens","channel":"http","operation":"HEAD /api/v1/screens","variant":"","operationId":"screens.list.head"},
+      {"surfaceId":"http.screens","channel":"http","operation":"GET /api/v1/screens/:screenId","variant":"","operationId":"screens.read.get"},
+      {"surfaceId":"http.screens","channel":"http","operation":"HEAD /api/v1/screens/:screenId","variant":"","operationId":"screens.read.head"},
+      {"surfaceId":"http.screens","channel":"http","operation":"GET /api/v1/screens/:stationId/apps/:appId","variant":"","operationId":"screens.app.get"},
+      {"surfaceId":"http.screens","channel":"http","operation":"HEAD /api/v1/screens/:stationId/apps/:appId","variant":"","operationId":"screens.app.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "screens",
+    "authority": null
+  }
+]

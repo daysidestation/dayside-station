@@ -1,0 +1,62 @@
+[
+  {
+    "id": "admin.art.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.art","channel":"http","operation":"GET /api/v1/admin/art/works","variant":"","operationId":"admin.art.works.get"},
+      {"surfaceId":"http.art","channel":"http","operation":"HEAD /api/v1/admin/art/works","variant":"","operationId":"admin.art.works.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "art",
+    "authority": "admin"
+  },
+  {
+    "id": "admin.art.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.art","channel":"http","operation":"PATCH /api/v1/admin/art/works/*splat","variant":"","operationId":"admin.art.work.patch"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "art",
+    "authority": "admin"
+  },
+  {
+    "id": "art.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.art","channel":"http","operation":"GET /api/v1/art/featured","variant":"","operationId":"art.featured.get"},
+      {"surfaceId":"http.art","channel":"http","operation":"HEAD /api/v1/art/featured","variant":"","operationId":"art.featured.head"},
+      {"surfaceId":"http.art","channel":"http","operation":"GET /api/v1/art/preset/:key","variant":"","operationId":"art.preset.get"},
+      {"surfaceId":"http.art","channel":"http","operation":"HEAD /api/v1/art/preset/:key","variant":"","operationId":"art.preset.head"},
+      {"surfaceId":"http.art","channel":"http","operation":"GET /api/v1/art/ambiance/:profile/tracks","variant":"","operationId":"art.ambiance-tracks.get"},
+      {"surfaceId":"http.art","channel":"http","operation":"HEAD /api/v1/art/ambiance/:profile/tracks","variant":"","operationId":"art.ambiance-tracks.head"},
+      {"surfaceId":"http.art","channel":"http","operation":"GET /api/v1/art/ambiance/:profile/featured","variant":"","operationId":"art.ambiance-featured.get"},
+      {"surfaceId":"http.art","channel":"http","operation":"HEAD /api/v1/art/ambiance/:profile/featured","variant":"","operationId":"art.ambiance-featured.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "art",
+    "authority": null
+  },
+  {
+    "id": "art.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.art","channel":"http","operation":"POST /api/v1/art/ambiance/:profile/match","variant":"","operationId":"art.ambiance-match.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "art",
+    "authority": null
+  }
+]

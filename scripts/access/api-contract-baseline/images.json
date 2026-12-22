@@ -1,0 +1,30 @@
+[
+  {
+    "id": "admin.images.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.images","channel":"http","operation":"GET /api/v1/admin/images/list","variant":"","operationId":"admin.images.list.get"},
+      {"surfaceId":"http.images","channel":"http","operation":"HEAD /api/v1/admin/images/list","variant":"","operationId":"admin.images.list.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "images",
+    "authority": "admin"
+  },
+  {
+    "id": "admin.images.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.images","channel":"http","operation":"POST /api/v1/admin/images/upload","variant":"","operationId":"admin.images.upload.post"},
+      {"surfaceId":"http.images","channel":"http","operation":"POST /api/v1/admin/images/upload-url","variant":"","operationId":"admin.images.upload_url.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "images",
+    "authority": "admin"
+  }
+]

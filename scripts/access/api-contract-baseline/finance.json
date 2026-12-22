@@ -1,0 +1,328 @@
+[
+  {
+    "id": "cli.finance.accounts",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli finance accounts","variant":"","operationId":"cli.finance.accounts"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "cli.finance.balance",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli finance balance","variant":"","operationId":"cli.finance.balance"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "cli.finance.refresh",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli finance refresh","variant":"","operationId":"cli.finance.refresh"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "cli.finance.transactions",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli finance transactions","variant":"","operationId":"cli.finance.transactions"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "finance.accounts.read",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/finance/accounts","variant":"","operationId":"finance.accounts.get"},
+      {"surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/finance/accounts","variant":"","operationId":"finance.accounts.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "finance.budget.read",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/finance/budgets/:budgetId","variant":"","operationId":"finance.budgets.budgetId.get"},
+      {"surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/finance/budgets/:budgetId","variant":"","operationId":"finance.budgets.budgetId.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "finance.budgets.read",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/finance/budgets","variant":"","operationId":"finance.budgets.get"},
+      {"surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/finance/budgets","variant":"","operationId":"finance.budgets.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "finance.categorize.apply",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"finance-household","channel":"http","operation":"POST /api/v1/finance/categorize","variant":"","operationId":"finance.categorize.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "finance.compile",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"finance-household","channel":"http","operation":"POST /api/v1/finance/compile","variant":"","operationId":"finance.compile.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "finance.daytoday.read",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/finance/data/daytoday","variant":"","operationId":"finance.data.daytoday.get"},
+      {"surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/finance/data/daytoday","variant":"","operationId":"finance.data.daytoday.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "finance.enter",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"finance-household","channel":"spa","operation":"/budget","variant":"","operationId":"browser.budget"},
+      {"surfaceId":"finance-household","channel":"spa","operation":"/finances","variant":"","operationId":"browser.finances"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "finance.full.read",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/cost/budgets","variant":"","operationId":"cost.budgets.get"},
+      {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/cost/dashboard","variant":"","operationId":"cost.dashboard.get"},
+      {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/cost/entries","variant":"","operationId":"cost.entries.get"},
+      {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/cost/spend/category","variant":"","operationId":"cost.spend.category.get"},
+      {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/cost/spend/resource","variant":"","operationId":"cost.spend.resource.get"},
+      {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/cost/spend/user","variant":"","operationId":"cost.spend.user.get"},
+      {"owner":"__app_modules/money/finance","surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/finance/data","variant":"","operationId":"finance.data.get"},
+      {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/cost/budgets","variant":"","operationId":"cost.budgets.head"},
+      {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/cost/dashboard","variant":"","operationId":"cost.dashboard.head"},
+      {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/cost/entries","variant":"","operationId":"cost.entries.head"},
+      {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/cost/spend/category","variant":"","operationId":"cost.spend.category.head"},
+      {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/cost/spend/resource","variant":"","operationId":"cost.spend.resource.head"},
+      {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/cost/spend/user","variant":"","operationId":"cost.spend.user.head"},
+      {"owner":"__app_modules/money/finance","surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/finance/data","variant":"","operationId":"finance.data.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "finance",
+    "authority": null,
+    "owner": "__app_modules/money/finance",
+    "sharedWith": ["__backend"]
+  },
+  {
+    "id": "finance.memo.write",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"finance-household","channel":"http","operation":"POST /api/v1/finance/memos/:transactionId","variant":"","operationId":"finance.memos.transactionId.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "finance.memos.read",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/finance/memos","variant":"","operationId":"finance.memos.get"},
+      {"surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/finance/memos","variant":"","operationId":"finance.memos.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "finance.metrics.read",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/finance/metrics","variant":"","operationId":"finance.metrics.get"},
+      {"surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/finance/metrics","variant":"","operationId":"finance.metrics.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "finance.mortgage.read",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/finance/mortgage","variant":"","operationId":"finance.mortgage.get"},
+      {"surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/finance/mortgage","variant":"","operationId":"finance.mortgage.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "finance.overview.read",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/finance","variant":"","operationId":"finance.get"},
+      {"surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/finance","variant":"","operationId":"finance.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "finance.pairs.read",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/finance/pairs","variant":"","operationId":"finance.pairs.get"},
+      {"surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/finance/pairs","variant":"","operationId":"finance.pairs.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "finance.pairs.write",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"finance-household","channel":"http","operation":"DELETE /api/v1/finance/pairs","variant":"","operationId":"finance.pairs.delete"},
+      {"surfaceId":"finance-household","channel":"http","operation":"POST /api/v1/finance/pairs","variant":"","operationId":"finance.pairs.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "finance.payroll.sync",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"finance-household","channel":"http","operation":"POST /api/v1/finance/payroll/sync","variant":"","operationId":"finance.payroll.sync.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "finance.refresh",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"finance-household","channel":"http","operation":"POST /api/v1/finance/refresh","variant":"","operationId":"finance.refresh.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "finance.transaction.write",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"finance-household","channel":"http","operation":"POST /api/v1/finance/transactions/:id","variant":"","operationId":"finance.transactions.id.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "finance",
+    "authority": null
+  },
+  {
+    "id": "finance.transactions.read",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/finance/transactions","variant":"","operationId":"finance.transactions.get"},
+      {"surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/finance/transactions","variant":"","operationId":"finance.transactions.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "finance",
+    "authority": null
+  }
+]

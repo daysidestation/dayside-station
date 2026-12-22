@@ -1,0 +1,188 @@
+[
+  {
+    "id": "agents.assignment.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.agents","channel":"http","operation":"POST /api/v1/agents/:agentId/assignments/:assignmentId/run","variant":"","operationId":"agents.assignments.run.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "agents",
+    "authority": "admin"
+  },
+  {
+    "id": "agents.assignments.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.agents","channel":"http","operation":"GET /api/v1/agents/:agentId/assignments","variant":"","operationId":"agents.assignments.list.get"},
+      {"surfaceId":"http.agents","channel":"http","operation":"HEAD /api/v1/agents/:agentId/assignments","variant":"","operationId":"agents.assignments.list.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "agents",
+    "authority": "admin"
+  },
+  {
+    "id": "agents.echo.run-background.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.agents","channel":"http","operation":"POST /api/v1/agents/echo/run-background","variant":"","operationId":"agents.echo.run-background.post"}
+    ],
+    "sensitive": true,
+    "effects": ["execute"],
+    "serviceId": "agents",
+    "authority": null
+  },
+  {
+    "id": "agents.echo.run-stream.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.agents","channel":"http","operation":"POST /api/v1/agents/echo/run-stream","variant":"","operationId":"agents.echo.run-stream.post"}
+    ],
+    "sensitive": true,
+    "effects": ["execute"],
+    "serviceId": "agents",
+    "authority": null
+  },
+  {
+    "id": "agents.echo.run.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.agents","channel":"http","operation":"POST /api/v1/agents/echo/run","variant":"","operationId":"agents.echo.run.post"}
+    ],
+    "sensitive": true,
+    "effects": ["execute"],
+    "serviceId": "agents",
+    "authority": null
+  },
+  {
+    "id": "agents.health-coach.run-background.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.agents","channel":"http","operation":"POST /api/v1/agents/health-coach/run-background","variant":"","operationId":"agents.health-coach.run-background.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "agents",
+    "authority": null
+  },
+  {
+    "id": "agents.health-coach.run-stream.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.agents","channel":"http","operation":"POST /api/v1/agents/health-coach/run-stream","variant":"","operationId":"agents.health-coach.run-stream.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "agents",
+    "authority": null
+  },
+  {
+    "id": "agents.health-coach.run.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.agents","channel":"http","operation":"POST /api/v1/agents/health-coach/run","variant":"","operationId":"agents.health-coach.run.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "agents",
+    "authority": null
+  },
+  {
+    "id": "agents.lifeplan-guide.run-background.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.agents","channel":"http","operation":"POST /api/v1/agents/lifeplan-guide/run-background","variant":"","operationId":"agents.lifeplan-guide.run-background.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "agents",
+    "authority": null
+  },
+  {
+    "id": "agents.lifeplan-guide.run-stream.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.agents","channel":"http","operation":"POST /api/v1/agents/lifeplan-guide/run-stream","variant":"","operationId":"agents.lifeplan-guide.run-stream.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "agents",
+    "authority": null
+  },
+  {
+    "id": "agents.lifeplan-guide.run.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.agents","channel":"http","operation":"POST /api/v1/agents/lifeplan-guide/run","variant":"","operationId":"agents.lifeplan-guide.run.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "agents",
+    "authority": null
+  },
+  {
+    "id": "agents.list.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.agents","channel":"http","operation":"GET /api/v1/agents","variant":"","operationId":"agents.list.get"},
+      {"surfaceId":"http.agents","channel":"http","operation":"HEAD /api/v1/agents","variant":"","operationId":"agents.list.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "agents",
+    "authority": "admin"
+  },
+  {
+    "id": "agents.memory.read",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.agents","channel":"http","operation":"GET /api/v1/agents/:agentId/memory/:userId","variant":"","operationId":"agents.memory.read.get"},
+      {"surfaceId":"http.agents","channel":"http","operation":"HEAD /api/v1/agents/:agentId/memory/:userId","variant":"","operationId":"agents.memory.read.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "agents",
+    "authority": "admin"
+  },
+  {
+    "id": "agents.memory.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.agents","channel":"http","operation":"DELETE /api/v1/agents/:agentId/memory/:userId","variant":"","operationId":"agents.memory.clear.delete"},
+      {"surfaceId":"http.agents","channel":"http","operation":"DELETE /api/v1/agents/:agentId/memory/:userId/:key","variant":"","operationId":"agents.memory.remove.delete"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "agents",
+    "authority": "admin"
+  }
+]

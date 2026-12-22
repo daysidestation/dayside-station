@@ -1,0 +1,33 @@
+[
+  {
+    "id": "play.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.play","channel":"http","operation":"GET /api/v1/play/:source","variant":"","operationId":"play.item.get"},
+      {"surfaceId":"http.play","channel":"http","operation":"HEAD /api/v1/play/:source","variant":"","operationId":"play.item.head"},
+      {"surfaceId":"http.play","channel":"http","operation":"GET /api/v1/play/:source/*splat","variant":"","operationId":"play.item.path.get"},
+      {"surfaceId":"http.play","channel":"http","operation":"HEAD /api/v1/play/:source/*splat","variant":"","operationId":"play.item.path.head"},
+      {"surfaceId":"http.play","channel":"http","operation":"GET /api/v1/play/plex/mpd/:id","variant":"","operationId":"play.manifest.get"},
+      {"surfaceId":"http.play","channel":"http","operation":"HEAD /api/v1/play/plex/mpd/:id","variant":"","operationId":"play.manifest.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "play",
+    "authority": null
+  },
+  {
+    "id": "play.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.play","channel":"http","operation":"POST /api/v1/play/log","variant":"","operationId":"play.log.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "play",
+    "authority": null
+  }
+]
