@@ -17039,6 +17039,22 @@
           "owner": "__app_modules/personal/life",
           "surfaceId": "http.life",
           "channel": "http",
+          "operation": "GET /api/v1/life/reviews",
+          "variant": "",
+          "operationId": "life.reviews.list.get"
+        },
+        {
+          "owner": "__app_modules/personal/life",
+          "surfaceId": "http.life",
+          "channel": "http",
+          "operation": "GET /api/v1/life/reviews/due",
+          "variant": "",
+          "operationId": "life.reviews.due.get"
+        },
+        {
+          "owner": "__app_modules/personal/life",
+          "surfaceId": "http.life",
+          "channel": "http",
           "operation": "GET /api/v1/life/schedule/:format",
           "variant": "",
           "operationId": "life.schedule.by-format.get"
@@ -17231,6 +17247,22 @@
           "owner": "__app_modules/personal/life",
           "surfaceId": "http.life",
           "channel": "http",
+          "operation": "HEAD /api/v1/life/reviews",
+          "variant": "",
+          "operationId": "life.reviews.list.head"
+        },
+        {
+          "owner": "__app_modules/personal/life",
+          "surfaceId": "http.life",
+          "channel": "http",
+          "operation": "HEAD /api/v1/life/reviews/due",
+          "variant": "",
+          "operationId": "life.reviews.due.head"
+        },
+        {
+          "owner": "__app_modules/personal/life",
+          "surfaceId": "http.life",
+          "channel": "http",
           "operation": "HEAD /api/v1/life/schedule/:format",
           "variant": "",
           "operationId": "life.schedule.by-format.head"
@@ -17390,6 +17422,48 @@
           "operation": "POST /api/v1/life/plan/values/reorder",
           "variant": "",
           "operationId": "life.plan.values.reorder.post"
+        },
+        {
+          "surfaceId": "http.life",
+          "channel": "http",
+          "operation": "POST /api/v1/life/reviews",
+          "variant": "",
+          "operationId": "life.reviews.create.post"
+        },
+        {
+          "surfaceId": "http.life",
+          "channel": "http",
+          "operation": "POST /api/v1/life/reviews/load",
+          "variant": "",
+          "operationId": "life.reviews.load.post"
+        },
+        {
+          "surfaceId": "http.life",
+          "channel": "http",
+          "operation": "POST /api/v1/life/reviews/save",
+          "variant": "",
+          "operationId": "life.reviews.save.post"
+        },
+        {
+          "surfaceId": "http.life",
+          "channel": "http",
+          "operation": "POST /api/v1/life/reviews/moments",
+          "variant": "",
+          "operationId": "life.reviews.moments.post"
+        },
+        {
+          "surfaceId": "http.life",
+          "channel": "http",
+          "operation": "POST /api/v1/life/reviews/seal",
+          "variant": "",
+          "operationId": "life.reviews.seal.post"
+        },
+        {
+          "surfaceId": "http.life",
+          "channel": "http",
+          "operation": "POST /api/v1/life/reviews/followup",
+          "variant": "",
+          "operationId": "life.reviews.followup.post"
         }
       ],
       "sensitive": true,
