@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { uuid } from '#system/utils/id.mjs';
 
 let generation = 0;
 
@@ -9,7 +9,7 @@ export function ActivityPublisher(service, identity) {
   const { clock = Date, ...registration } = identity;
   const lease = service.open({
     hardwareId: 'server:' + identity.slot,
-    connectionId: randomUUID(),
+    connectionId: uuid(),
     generation: ++generation,
     ...registration,
   });
