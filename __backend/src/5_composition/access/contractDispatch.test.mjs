@@ -308,3 +308,58 @@ it.each([
   await request(capture.result).post(forbidden).expect(403);
   expect(effect).toHaveBeenCalledTimes(1);
 });
+
+it('keeps the actual guard, projection and command target for reviewed mounted dispatch', async () => {
+  const { createAccessGuard } = await import('#api/middleware/accessGuard.mjs');
+  const { createAuthorization } = await import('../../../../__capabilities/authorization/server/public.mjs');
+  const policy = { scope: 'household', callerKinds: ['service'], surfaces: ['service'], proof: ['service'] };
+  const catalog = new ActionCatalog(['read', 'write'].map(name => ({ id: `fixture.${name}`, ...policy })));
+  catalog.registerProjection({ id: 'fixture.response', action: 'fixture.read', audience: 'actor',
+    permits: ({ resource }) => resource.id === 'allowed' });
+  const keys = ['read', 'write'].map(name => ({ surfaceId: 'fixture', channel: 'http', operation: `POST /fixture/${name}`, variant: '' }));
+  const original = keys.map((key, index) => catalog.registerSurface({ ...key, owner: 'fixture', action: `fixture.${index ? 'write' : 'read'}`,
+    ...(index ? { kind: 'command', effectTarget: 'fixture.command' } : { kind: 'data', projectionId: 'fixture.response' }) }));
+  const actor = { kind: 'service', id: 'fixture' };
+  const grants = ['read', 'write'].map(name => ({ id: name, action: `fixture.${name}`, effect: 'allow', scope: 'household', grantee: actor }));
+  const accessService = new AccessService({ catalog, memberships: {}, clock: Date.now,
+    policies: { read: () => ({ householdId: 'home', revision: 1, grants }) } });
+  const ctx = { actor, householdId: 'home', surface: 'service', credentialGrants: grants,
+    evidence: [{ kind: 'service', expiresAt: Date.now() + 60000 }] };
+  const executed = vi.fn((req, res) => res.json({ projection: req.accessData?.projectionId ?? null }));
+  const guard = createAccessGuard({ catalog, accessService, modeFor: () => 'enforce',
+    authorization: ports => createAuthorization({ catalog, accessService, ...ports }),
+    resolveContext: req => req.get('Authorization') === 'Bearer verified' ? ctx : null });
+  const resource = req => ({ type: 'fixture', id: req.query.target ?? 'allowed', householdId: 'home' });
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog,
+    policyRuntime: () => ({ runtime: { catalog, accessService }, enforce: false }), assemble: () => express()
+      .post('/fixture/read', guard.forSurface(keys[0], resource), executed)
+      .post(['/fixture/write', '/alias/write'], guard.forSurface(keys[1], resource, executed)) });
+  const rows = inventory(capture).rows;
+  const manifest = { version: 1, owner: '__backend',
+    permissions: ['read', 'write'].map(name => ({ id: `fixture.${name}`, ...policy, resourceType: 'fixture', serviceId: 'fixture',
+      resolver: 'registered.dispatch', effects: [name], defaultRoles: [], sensitive: false })),
+    operations: keys.map((key, index) => ({ ...key, action: original[index].action, access: 'protected', operationId: original[index].action,
+      registeredDispatch: { owner: 'fixture', ...(index ? { kind: 'command', effectTarget: 'fixture.command' } : { kind: 'data', projectionId: 'fixture.response' }) },
+      http: { security: [{ service: [] }], responses: { 200: { description: 'OK' } } } })) };
+  expect(compileContracts({ catalog, manifests: [manifest], rows }).issues).toEqual([]);
+  for (const [index, key] of keys.entries()) expect(catalog.surface(key)).toBe(original[index]);
+  expect(catalog.contractResolver('registered.dispatch')(ctx, {})).toBeNull();
+  await request(capture.result).post('/fixture/read').set('Authorization', 'Bearer verified').expect(200, { projection: 'fixture.response' });
+  await request(capture.result).post('/fixture/write').set('Authorization', 'Bearer verified').expect(200, { projection: null });
+  await request(capture.result).post('/fixture/read?target=foreign').set('Authorization', 'Bearer verified').expect(403);
+  await request(capture.result).post('/fixture/write').expect(401);
+  await request(capture.result).post('/alias/write').set('Authorization', 'Bearer verified').expect(403);
+  await expect(dispatchContract({ key: keys[1], ctx, catalog, accessService, input: {}, invoke: executed })).rejects.toMatchObject({ accessDecision: { effect: 'deny' } });
+  expect(executed).toHaveBeenCalledTimes(2);
+  const serialized = JSON.parse(JSON.stringify({ ...capture, result: undefined, registrations: catalog.inventory() }));
+  const normalized = inventory(serialized);
+  expect(normalized.issues).toEqual([expect.objectContaining({ code: 'unmapped', operation: 'POST /alias/write' })]);
+  expect(normalized.rows).toHaveLength(3);
+  expect(normalized.rows.filter(row => row.action).every(row => row.owner === '__backend' && row.registeredBinding.owner === 'fixture')).toBe(true);
+  const retired = structuredClone(manifest);
+  retired.operations.pop(); retired.permissions.pop();
+  expect(compileContracts({ catalog, manifests: [retired], rows: rows.filter(row => row.operation === keys[0].operation) }).issues).toEqual([]);
+  expect(catalog.surface(keys[1])).toBeNull();
+  await request(capture.result).post('/fixture/write').set('Authorization', 'Bearer verified').expect(403);
+  expect(executed).toHaveBeenCalledTimes(2);
+});

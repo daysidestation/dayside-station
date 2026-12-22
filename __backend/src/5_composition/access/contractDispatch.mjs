@@ -21,6 +21,10 @@ export function refuseContract(reason = 'forbidden', evaluated = null) {
 // an independently retained legacy binding may use the existing dispatch path.
 export function contractBinding(catalog, key) {
   const contract = catalog.contractOperation(key);
+  if (contract?.registeredDispatch) {
+    const registered = catalog.registeredDispatchSurface(key);
+    return registered ? { legacy: registered } : null;
+  }
   if (contract) return { contract };
   if (catalog.contractVariants(key).length) return null;
   const legacy = catalog.surface(key);
@@ -42,6 +46,7 @@ export function workloadPermission(principal, verifyWorkload) {
 export async function dispatchContract({ key, ctx, input, resolve, invoke, accessService, catalog,
   operationId = null, revalidate = null, preview = false, verifyPermission = null, assumption = null }) {
   const rule = key && catalog.contractOperation(key);
+  if (rule?.registeredDispatch) refuseContract('unknown_operation');
   const run = (binding, effect) => {
     const telemetryTrace = accessService.telemetry?.start({ operationId: rule?.operationId, mode: preview ? 'simulation' : 'live' });
     const dispatch = () => dispatchPermission({ binding, ctx, input, resolve, invoke: effect,

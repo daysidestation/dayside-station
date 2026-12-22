@@ -17,6 +17,7 @@ export class ActionCatalog {
   #openApi = null;
   #resolvers = new Map();
   #legacyKeys = null;
+  #joinedKeys = new Set();
 
   constructor(actions = []) {
     for (const action of actions) this.registerAction(action);
@@ -97,10 +98,15 @@ export class ActionCatalog {
   // The inherited authorization pipeline may use only the retained legacy bindings.
   surface(selector) {
     const key = this.#key(selector);
-    return (this.#legacyKeys && !this.#legacyKeys.has(key) ? null : this.#surfaces.get(key)) ?? null;
+    return (this.#legacyKeys && !this.#legacyKeys.has(key) && !this.#joinedKeys.has(key) ? null : this.#surfaces.get(key)) ?? null;
   }
   surfaces() {
     return [...this.#surfaces.values()].filter(row => this.surface(row) === row);
+  }
+
+  registeredDispatchSurface(selector) {
+    const key = this.#key(selector);
+    return this.#joinedKeys.has(key) ? this.#surfaces.get(key) ?? null : null;
   }
 
   legacySurface(selector) { return this.#surfaces.get(this.#key(selector)) ?? null; }
@@ -114,7 +120,7 @@ export class ActionCatalog {
 
   // Contract compilation validates against an isolated catalog before publishing
   // this snapshot. Keep original registrations for exact legacy joins.
-  installContracts({ actions, operations, permissions, openApi, resolvers, legacy }) {
+  installContracts({ actions, operations, permissions, openApi, resolvers, legacy, joined = [] }) {
     const staged = new ActionCatalog([...this.#actions.values()]);
     for (const action of actions) {
       if (!staged.action(action.id)) staged.registerAction(action);
@@ -131,11 +137,19 @@ export class ActionCatalog {
     }
     for (const variants of parents.values()) Object.freeze(variants);
     const legacyKeys = new Set(legacy.map(row => this.#key(row)));
+    const joinedKeys = new Set(joined.map(row => {
+      const key = this.#key(row);
+      if (this.#surfaces.get(key) !== row || !contracts.get(key)?.registeredDispatch) {
+        throw new ValidationError('Invalid registered dispatch', { code: 'invalid_binding' });
+      }
+      return key;
+    }));
     const installedResolvers = new Map(resolvers);
     this.#contractActions = contractActions;
     this.#contracts = contracts;
     this.#contractParents = parents;
     this.#legacyKeys = legacyKeys;
+    this.#joinedKeys = joinedKeys;
     this.#permissions = permissions;
     this.#openApi = openApi;
     this.#resolvers = installedResolvers;

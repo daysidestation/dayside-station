@@ -68,7 +68,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const catalog = inventoryCatalog(capture.registrations);
     const coverage = checkSurfaceCoverage({ catalog, mounted: capture.mounted, opaque: capture.opaque });
     writeFileSync(values.out, JSON.stringify({ ...result, ownerIndex: inventoryOwnerIndex(result.rows), counts: counts(result.rows),
-      bindings: capture.registrations.contracts ?? [], actions: capture.registrations.actions, coverage }, null, 2) + '\n');
+      bindings: capture.registrations.contracts ?? [], actions: capture.registrations.actions,
+      registeredSurfaces: capture.registrations.surfaces, projections: capture.registrations.projections, coverage }, null, 2) + '\n');
   } catch (error) {
     process.stderr.write(error.message + '\n');
     process.exitCode = 1;

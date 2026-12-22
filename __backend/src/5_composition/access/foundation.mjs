@@ -118,7 +118,7 @@ export function createAccessFoundation({
       ready = true;
       return { permissions: catalog.permissions(), openApi: catalog.openApi(), issues: [] };
     }
-    const compiled = compileContracts({ catalog, manifests, rows, resolvers: contractRegistry.resolvers });
+    const compiled = compileContracts({ catalog, manifests, rows, resolvers: contractRegistry.resolvers, httpAdapters: contractRegistry.httpAdapters });
     if (compiled.issues.length) throw new Error('Invalid API contracts: ' + JSON.stringify(compiled.issues));
     contractRegistry.onInstall?.({ catalog, directory: membershipRuntime.directory, policies });
     ready = true;

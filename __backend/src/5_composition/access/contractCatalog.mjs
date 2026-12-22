@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { isContractOwnerPath } from '#system/config/apiContractLoader.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { resolveApiReference, walkApiDocument } from '#system/http/apiDocumentTraversal.mjs';
+import { registeredResolver, reviewedRegistration, unresolvedRegisteredResource } from './registeredDispatch.mjs';
 import schema from './apiContract.schema.json' with { type: 'json' };
 
 const validate = new Ajv({ allErrors: true, strict: false, ownProperties: true }).compile(schema);
@@ -185,7 +186,7 @@ function baseDocument() {
   };
 }
 
-export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
+export function compileContracts({ catalog, manifests, rows, resolvers = {}, httpAdapters = {} }) {
   const issues = [];
   const report = (code, row, detail) => issues.push({
     code, owner: row?.owner ?? null, operation: row?.operation ?? null, variant: row?.variant ?? null,
@@ -201,6 +202,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
   const usedResolvers = new Map();
   const operationIds = new Map();
   const groups = new Map();
+  const joined = [];
 
   for (const row of rows) {
     if (row.observed !== true) continue;
@@ -234,8 +236,10 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
       const entry = { ...permission, owner };
       if (permissions.has(permission.id)) report('duplicate', entry, permission.id);
       const resolver = Object.hasOwn(resolvers, permission.resolver) ? resolvers[permission.resolver] : null;
-      if (typeof resolver !== 'function') report('missing_resolver', entry, permission.resolver);
-      else usedResolvers.set(permission.resolver, resolver);
+      if (permission.resolver !== registeredResolver) {
+        if (typeof resolver !== 'function') report('missing_resolver', entry, permission.resolver);
+        else usedResolvers.set(permission.resolver, resolver);
+      } else usedResolvers.set(registeredResolver, unresolvedRegisteredResource);
       if (permission.defaultRoles.length && (permission.scope !== 'household' || permission.sensitive
           || permission.effects.some(effect => harnessEffects.includes(effect)))) {
         report('invalid_default_roles', entry, permission.id);
@@ -261,6 +265,13 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
       if (entry.access === 'unresolved') report('unresolved', entry);
       if (catalog.legacySurface(entry)?.kind === 'unavailable' && entry.access !== 'refused') report('invalid_refusal', entry);
       const permission = permissions.get(entry.action);
+      if (entry.registeredDispatch) {
+        const binding = catalog.legacySurface(entry);
+        if (Object.hasOwn(httpAdapters, JSON.stringify([entry.surfaceId, entry.channel, entry.operation]))
+            || !reviewedRegistration(entry, permission, observed.get(key(entry)), binding, catalog.action(entry.action))) {
+          report('invalid_registered_dispatch', entry);
+        } else joined.push(binding);
+      } else if (permission?.resolver === registeredResolver) report('invalid_registered_dispatch', entry);
       if (entry.access === 'protected') {
         if (!permission || permission.owner !== owner) report('unknown_action', entry, entry.action);
         else permission.operations.push({
@@ -268,7 +279,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
         });
         for (const id of entry.additionalActions ?? []) {
           const additional = permissions.get(id);
-          if (!additional || additional.owner !== owner || id === entry.action) report('unknown_additional_action', entry, id);
+          if (!additional || additional.resolver === registeredResolver || additional.owner !== owner || id === entry.action) report('unknown_additional_action', entry, id);
           else additional.operations.push({
             surfaceId: entry.surfaceId, channel: entry.channel, operation: entry.operation, variant: entry.variant,
             operationId: entry.operationId, conditional: true,
@@ -385,7 +396,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
   });
   const result = { operations: immutable(structuredClone(operations)), permissions: immutable(structuredClone(permissionDTOs)), openApi: immutable(structuredClone(documentation)), issues };
   catalog.installContracts({
-    actions: [...actions.values()], ...result, resolvers: usedResolvers, legacy,
+    actions: [...actions.values()], ...result, resolvers: usedResolvers, legacy, joined,
   });
   const canonical = value => Array.isArray(value) ? value.map(canonical)
     : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(name => [name, canonical(value[name])])) : value;

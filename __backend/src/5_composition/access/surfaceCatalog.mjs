@@ -1,3 +1,4 @@
+import { matchesRegisteredDispatch } from './registeredDispatch.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { registerWorkloadPolicies } from './workloadPolicies.mjs';
 
@@ -67,7 +68,11 @@ export function checkSurfaceCoverage({ catalog, mounted, opaque = [] }) {
 
     if (row.unboundTerminal) { unboundTerminal.push(row); continue; }
     const contract = catalog.contractOperation?.(row);
-    if (contract && (contract.access === 'public' || contract.access === 'protected' && catalog.action(contract.action)
+    if (contract?.registeredDispatch && !matchesRegisteredDispatch(contract, catalog.surface(row))) {
+      unclassified.push(row);
+      continue;
+    }
+    if (contract && !contract.registeredDispatch && (contract.access === 'public' || contract.access === 'protected' && catalog.action(contract.action)
         || contract.access === 'refused' && row.unavailable === true)) continue;
     const legacyKey = row.legacyOperation ? { ...row, operation: row.legacyOperation } : null;
     const entry = catalog.surface(row) ?? (legacyKey && catalog.surface(legacyKey));

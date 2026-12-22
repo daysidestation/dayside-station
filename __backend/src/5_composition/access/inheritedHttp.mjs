@@ -204,7 +204,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
         // Contract adapters own the terminal proof/target checks. Admission
         // only reaches the captured handler, where dispatch resolves the
         // exact variant against the compiled action before it can execute.
-        if (catalog.contractVariants(selector).length && runtime.contractHttpAdapters?.[contractParentKey(selector)]) {
+        if (catalog.contractVariants(selector).length && !catalog.registeredDispatchSurface(selector) && runtime.contractHttpAdapters?.[contractParentKey(selector)]) {
           if (!rules.get(method)) return res.sendStatus(403);
           admitted.add(req);
           return next('router');

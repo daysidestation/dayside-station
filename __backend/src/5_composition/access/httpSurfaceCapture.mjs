@@ -322,7 +322,15 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       }
       const { parent, legacyKey } = matches[0];
       if (!runtime.catalog.contractVariants(parent).length) {
-        if (runtime.catalog.legacySurface(legacyKey) && !runtime.catalog.surface(legacyKey)) return res.sendStatus(403);
+        const retained = runtime.catalog.surface(legacyKey);
+        if (selected.some(candidate => runtime.catalog.registeredDispatchSurface(candidate.parent))
+            && (!retained || runtime.catalog.registeredDispatchSurface(legacyKey))) return res.sendStatus(403);
+        if (runtime.catalog.legacySurface(legacyKey) && !retained) return res.sendStatus(403);
+        return legacy.call(this, req, res, next);
+      }
+      const joined = runtime.catalog.registeredDispatchSurface(parent);
+      if (joined) {
+        if (runtime.catalog.legacySurface(legacyKey) !== joined || req.headers['x-explorer-assumption'] !== undefined) return res.sendStatus(403);
         return legacy.call(this, req, res, next);
       }
       const selectKey = () => selectHttpContract(runtime.catalog, parent, req);

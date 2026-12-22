@@ -1,3 +1,5 @@
+import { matchesRegisteredDispatch } from './registeredDispatch.mjs';
+
 const key = row => JSON.stringify([row.surfaceId, row.channel, row.operation, row.variant ?? '']);
 const compare = (a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b), 'en');
 
@@ -11,12 +13,16 @@ export function inventory(capture) {
     owner: row.owner ?? row.sourceOwner ?? null, surfaceId: row.surfaceId ?? null, channel: row.channel ?? null,
     variant: row.variant ?? '', action: row.action ?? row.inheritedPolicy?.action ?? null, ...(row.reason ? { reason: row.reason } : {}) });
   const registered = new Map();
+  const surfaces = new Map();
   for (const row of registrations) {
     if (registered.has(key(row))) report('duplicate', row);
-    else registered.set(key(row), row);
+    else {
+      registered.set(key(row), row);
+      surfaces.set(key(row), row);
+    }
   }
   for (const row of capture.registrations.contracts ?? []) {
-    if (registered.has(key(row))) report('duplicate', row);
+    if (registered.has(key(row)) && !matchesRegisteredDispatch(row, surfaces.get(key(row)))) report('duplicate', row);
     else registered.set(key(row), row);
   }
   const observed = new Map();
@@ -43,8 +49,9 @@ export function inventory(capture) {
       const alias = row.mountedOperation && registered.get(key(row));
       const owner = entry?.owner ?? row.owner ?? row.sourceOwner ?? null;
       if (!owner) report('missing-owner', row);
+      const registeredBinding = surfaces.get(identity);
       const observation = { owner, surfaceId: row.surfaceId, channel: row.channel, operation: row.mountedOperation ?? row.operation,
-        variant, action: entry?.action ?? null, ...(row.status ? { status: row.status } : {}), ...(alias ? { legacyOperation: alias.operation, legacyAction: alias.action ?? null } : {}), source: row.source ?? entry?.source ?? null, observed: true, ...(row.unboundTerminal ? { unboundTerminal: true } : {}) };
+        variant, action: entry?.action ?? null, ...(row.status ? { status: row.status } : {}), ...(alias ? { legacyOperation: alias.operation, legacyAction: alias.action ?? null } : {}), source: row.source ?? entry?.source ?? null, observed: true, ...(row.sourceOwner ? { sourceOwner: row.sourceOwner } : {}), ...(registeredBinding ? { registeredBinding } : {}), ...(row.unboundTerminal ? { unboundTerminal: true } : {}) };
       rows.push(observation);
       observed.set(identity, observation);
     }

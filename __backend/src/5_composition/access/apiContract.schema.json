@@ -90,6 +90,22 @@
         "operationId": {"$ref": "#/definitions/id"},
         "access": {"enum": ["protected", "public", "refused", "unresolved"]},
         "reason": {"type": "string", "minLength": 1},
+        "registeredDispatch": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["owner", "kind"],
+          "properties": {
+            "owner": {"$ref": "#/definitions/id"},
+            "kind": {"enum": ["data", "command"]},
+            "projectionId": {"$ref": "#/definitions/id"},
+            "effectTarget": {"$ref": "#/definitions/id"}
+          },
+          "allOf": [{
+            "if": {"properties": {"kind": {"const": "data"}}},
+            "then": {"required": ["projectionId"], "not": {"required": ["effectTarget"]}},
+            "else": {"required": ["effectTarget"], "not": {"required": ["projectionId"]}}
+          }]
+        },
         "additionalActions": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/definitions/id"}},
         "selector": {
           "type": "object",

@@ -259,3 +259,43 @@ it('treats missing historical authority conservatively during baseline migration
     code: 'invalid-authority', severity: 'error', action: permission.id,
   }));
 });
+
+it('checks reviewed registered dispatch independently of the installed contract DTO', () => {
+  const key = { surfaceId: 'fixture', channel: 'http', operation: 'POST /fixture/write', variant: '' };
+  const policy = { scope: 'household', callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
+  const catalog = new ActionCatalog([{ id: 'fixture.write', ...policy }]);
+  catalog.registerSurface({ ...key, owner: 'fixture', action: 'fixture.write', kind: 'command', effectTarget: 'fixture.target' });
+  const mounted = [{ ...key, source: '__backend/fixture.mjs', sourceOwner: '__backend' }];
+  const rows = normalizeInventory({ mounted, registrations: catalog.inventory() }).rows;
+  const manifest = { version: 1, owner: '__backend', permissions: [{ id: 'fixture.write', ...policy,
+    resolver: 'registered.dispatch', resourceType: 'fixture', serviceId: 'fixture', effects: ['write'], defaultRoles: [], sensitive: false }],
+  operations: [{ ...key, action: 'fixture.write', operationId: 'fixture.write', access: 'protected',
+    registeredDispatch: { owner: 'fixture', kind: 'command', effectTarget: 'fixture.target' },
+    http: { security: [{ session: [] }], responses: { 200: { description: 'OK' } } } }] };
+  const compiled = compileContracts({ catalog, manifests: [manifest], rows });
+  expect(compiled.issues).toEqual([]);
+  const capture = JSON.parse(JSON.stringify({ mounted, registrations: catalog.inventory() }));
+  const normalized = normalizeInventory(capture);
+  const input = { inventory: { ...normalized, bindings: capture.registrations.contracts,
+    registeredSurfaces: capture.registrations.surfaces }, compiled, baseline: { permissions: compiled.permissions }, mode: 'ci' };
+  expect(checkApiContracts(input).exitCode).toBe(0);
+  for (const tamper of [
+    inventory => { inventory.registeredSurfaces = []; },
+    inventory => { inventory.registeredSurfaces.push(inventory.registeredSurfaces[0]); },
+    inventory => { inventory.registeredSurfaces[0].effectTarget = 'fixture.other'; },
+    inventory => { inventory.registeredSurfaces[0].action = 'fixture.other'; },
+    inventory => { inventory.registeredSurfaces[0].owner = 'other'; },
+    inventory => { inventory.rows[0].registeredBinding = undefined; },
+  ]) {
+    const damaged = structuredClone(input.inventory);
+    tamper(damaged);
+    const result = checkApiContracts({ ...input, inventory: damaged });
+    expect(result.issues).toContainEqual(expect.objectContaining({ code: 'invalid_registered_dispatch', severity: 'error', operation: key.operation }));
+  }
+  const counterfeit = structuredClone(capture);
+  counterfeit.registrations.surfaces = [];
+  expect(checkSurfaceCoverage({ catalog: inventoryCatalog(counterfeit.registrations), mounted }).ok).toBe(false);
+  const damaged = structuredClone(rows);
+  damaged[0].registeredBinding.effectTarget = 'fixture.drift';
+  expect(compileContracts({ catalog, manifests: [manifest], rows: damaged }).issues).toContainEqual(expect.objectContaining({ code: 'invalid_registered_dispatch' }));
+});

@@ -136,6 +136,42 @@ it('binds exact proxy prefixes and refuses unsupported methods and alternate mou
       { access: 'protected', action: 'media.play', http: { security: [{ session: [] }], responses: { 200: { description: 'OK' } } } });
     expect(compileContracts({ catalog, rows, manifests: [invalid], resolvers }).issues.map(issue => issue.code))
       .toEqual(expect.arrayContaining(['invalid_refusal', 'invalid_http_operation']));
+    const reviewed = structuredClone(manifest);
+    reviewed.permissions[0].resolver = 'registered.dispatch';
+    for (const operation of reviewed.operations.filter(row => row.action)) {
+      operation.registeredDispatch = { owner: 'proxy', kind: 'command', effectTarget: 'media.delivery' };
+    }
+    const originalBinding = catalog.surface(rows.find(row => row.action));
+    const joined = compileContracts({ catalog, rows, manifests: [reviewed], resolvers });
+    expect(joined.issues).toEqual([]);
+    expect(catalog.surface(originalBinding)).toBe(originalBinding);
+    scoped = true; current = true; target = '/plex/movie'; delivery = 'play';
+    await request(capture.result).get(`${canonical}${target}`).expect(200);
+    const joinedEffects = structuredClone(effects);
+    await request(capture.result).get(`${canonical}${target}?changed=1`).expect(403);
+    await request(capture.result).get(`/alias${target}`).expect(403);
+    await request(capture.result).get(`${canonical}${target}`).set('x-no-proof', 'true').expect(403);
+    expect(effects).toEqual(joinedEffects);
+    const joinedInventory = inventory({ mounted: observed, registrations: catalog.inventory() });
+    expect(joinedInventory.issues).toEqual([]);
+    expect(joinedInventory.rows).toHaveLength(rows.length);
+    expect(checkSurfaceCoverage({ catalog, mounted: observed }).ok).toBe(true);
+    for (const mutate of [
+      m => { m.operations.find(row => row.action).registeredDispatch.owner = 'other'; },
+      m => { m.operations.find(row => row.action).registeredDispatch.effectTarget = 'other'; },
+      m => { m.operations.find(row => row.action).action = 'other'; },
+      m => { m.permissions[0].proof = ['device']; },
+      m => { m.permissions[0].scope = 'person'; },
+      m => { m.permissions[0].effects = ['read']; },
+      m => { m.permissions[0].defaultRoles = ['member']; },
+      m => { m.operations.find(row => row.action).registeredDispatch.kind = 'data'; },
+      m => { m.owner = '__capabilities/device-dispatch'; },
+    ]) {
+      const mismatch = structuredClone(reviewed);
+      mutate(mismatch);
+      expect(compileContracts({ catalog, rows, manifests: [mismatch], resolvers }).issues.length).toBeGreaterThan(0);
+      expect(catalog.surface(originalBinding)).toBe(originalBinding);
+    }
     const compiled = compileContracts({ catalog, rows, manifests: [manifest], resolvers });
     expect(compiled.issues).toEqual([]);
     expect(validateApiDocument(compiled.openApi)).toEqual([]);

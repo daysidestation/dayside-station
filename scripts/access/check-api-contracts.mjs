@@ -9,6 +9,7 @@ import { describeRoles } from '../../__capabilities/iam/server/domain/roleGrants
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
+import { matchesRegisteredDispatch } from '#composition/access/registeredDispatch.mjs';
 import { installedContracts } from '#composition/access/foundation.mjs';
 import { validateApiDocument } from '#composition/access/openApiValidation.mjs';
 
@@ -55,7 +56,12 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
   const observed = new Map(rows.map(row => [operationKey(row), row]));
   const declarations = new Map((compiled.operations ?? compiled.declarations ?? []).map(row => [operationKey(row), row]));
   const bindings = new Map((inventory.bindings ?? []).map(row => [operationKey(row), row]));
-  const bindingFields = ['action', 'owner', 'access', 'operationId', 'selector'];
+  const bindingFields = ['action', 'owner', 'access', 'operationId', 'selector', 'registeredDispatch'];
+  const registered = new Map();
+  for (const surface of inventory.registeredSurfaces ?? []) {
+    const id = operationKey(surface);
+    registered.set(id, registered.has(id) ? null : surface);
+  }
   if (!compiled.issues?.length) bindingFields.push('resourceType', 'scope', 'resolver', 'effects', 'serviceId', 'additionalPermissions');
   const permissions = new Map((compiled.permissions ?? []).map(row => [row.id, row]));
   const legacy = new Map((baseline.gaps ?? []).map(entry => [JSON.stringify(entry.key), entry.count]));
@@ -82,6 +88,10 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
     if (!binding || bindingFields.some(field => !isDeepStrictEqual(binding[field], declaration[field]))
         || JSON.stringify(sort(binding.additionalActions ?? [])) !== JSON.stringify(sort(declaration.additionalActions ?? []))) {
       report('missing-binding', { ...declaration, source: row.source });
+    }
+    if (declaration.registeredDispatch && (!matchesRegisteredDispatch(declaration, registered.get(id))
+        || !isDeepStrictEqual(row.registeredBinding, registered.get(id)))) {
+      report('invalid_registered_dispatch', { ...declaration, source: row.source });
     }
     if (!['protected', 'public', 'refused'].includes(declaration.access)) report('unresolved', { ...declaration, source: row.source });
     if (declaration.access === 'protected' && !compiled.issues?.length) {
@@ -199,7 +209,11 @@ export function compileInventory(inventory) {
     .split('\n').filter(path => path && existsSync(path)).map(path => path.slice(0, -'/api.contract.yml'.length));
   const owners = sort(new Set([...installedContracts.owners, ...declaredOwners]));
   const manifests = loadContractManifests(owners);
-  const result = compileContracts({ catalog: new ActionCatalog(inventory.actions ?? []), manifests, rows: inventory.rows, resolvers: installedContracts.resolvers });
+  const catalog = new ActionCatalog(inventory.actions ?? []);
+  for (const projection of inventory.projections ?? []) catalog.registerProjection(projection);
+  for (const surface of inventory.registeredSurfaces ?? []) catalog.registerSurface(surface);
+  const result = compileContracts({ catalog, manifests, rows: inventory.rows, resolvers: installedContracts.resolvers,
+    httpAdapters: installedContracts.httpAdapters });
   // A rejected compiler result deliberately publishes no permissions or
   // executable bindings. Keep source declarations for drift diagnostics.
   return { ...result, declarations: manifests.flatMap(manifest => Array.isArray(manifest.operations)
