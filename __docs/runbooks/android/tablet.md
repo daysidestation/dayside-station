@@ -322,14 +322,98 @@ button, or home's screen power (`POST /screen {on:true}`, which the phone's devi
 the admin console use). The hardware volume keys do nothing on the home; volume from home or
 the phone still works.
 
-### USB key (build 40)
+### Household USB keys
 
-Build 40 adds the shell half of a USB key (`usb-key`): plugging in a security key or a flash
-drive reaches the app, and `GET /usb-key` shows it. Nothing is unlocked by a key yet; that
-comes as a payload swap. Pair a new key once with owner policy released, because Android's
-"open with" dialog is System UI and lock task is expected to keep it out (not yet checked on
-the tablet): `tablet owner release`, plug the key in, tick
-"Always" for Dayside, `tablet owner resume`.
+A flash drive carrying a signed file, `DAYSIDE.KEY`, opens the same household chooser as the
+parent code. The file is bound to one drive (vendor ID, product ID and serial number), so a
+copy on another drive is refused. A Yubico key is only noticed and logged; it unlocks nothing.
+
+Use a FAT32 drive that reports a USB serial number. The tablet needs a build whose shell reads
+the file and whose payload verifies it, and `usbKey.publicKey` set in `tablet.yml`. After an
+update, check `tablet get /payload` for the active payload, then plug the drive in and look
+for `household certificate verified` under `USBKEY` in the shell log. A refusal names its
+reason: `no-file`, `no-permission`, `signature`, `mismatch`, `revoked` or `expired`.
+
+A drive issued before 2026-12-15 carries the file under its earlier name, `DAYLIGHT.KEY`.
+Current builds do not look for that name: issue the drive again.
+
+#### What is kept where
+
+| Item | Location |
+| --- | --- |
+| Household signing key (P-256 PEM, stored as Base64) | A secret in the household's Infisical project. The app never needs it. |
+| Matching public key | `usbKey.publicKey` in the household's `tablet.yml` |
+| Issued and revoked key IDs | `usb-keys.json` beside `tablet.yml` |
+| Signed file | `DAYSIDE.KEY` at the root of the drive |
+| Android's pairing with the drive | The tablet's USB defaults. Pair again after a factory reset or on another tablet. |
+
+Keep the signing key when rebuilding a tablet or replacing a drive. A new signing key means a
+new public key on the tablet and a new file on every drive.
+
+#### Issue a key
+
+Read the drive's vendor ID, product ID and serial (macOS: `system_profiler SPUSBDataType`;
+Linux: `lsusb -v`), then run this from `__platforms/android`. Set `INFISICAL_PROJECT_ID`,
+`USB_SIGNING_SECRET` and `USB_SIGNING_PATH` (the secret's name and folder), `ANDROID_CONFIG`
+(the folder holding `tablet.yml`), and `USB_VOLUME`, `USB_VENDOR_ID`, `USB_PRODUCT_ID`,
+`USB_SERIAL` and `USB_LABEL`. IDs may be decimal or `0x` hex.
+
+```bash
+(
+  set -o pipefail
+  umask 077
+  scratch=$(mktemp -d)
+  trap 'rm -rf "$scratch"' EXIT
+  infisical secrets get "$USB_SIGNING_SECRET" --projectId "$INFISICAL_PROJECT_ID" \
+    --env prod --path "$USB_SIGNING_PATH" --plain --silent \
+    | openssl base64 -d -A > "$scratch/household.pem" || exit 1
+  public_key=$(openssl pkey -in "$scratch/household.pem" -pubout -outform DER \
+    | openssl base64 -A) || exit 1
+  if ! grep -Fq "usbKey.publicKey: \"$public_key\"" "$ANDROID_CONFIG/tablet.yml"; then
+    printf '%s\n' 'The signing key does not match the public key in tablet.yml.' >&2
+    exit 1
+  fi
+  node cli/usb-key.mjs issue --registry "$ANDROID_CONFIG/usb-keys.json" \
+    --signing-key "$scratch/household.pem" --volume "$USB_VOLUME" \
+    --vendor "$USB_VENDOR_ID" --product "$USB_PRODUCT_ID" \
+    --serial "$USB_SERIAL" --label "$USB_LABEL"
+)
+```
+
+It writes `DAYSIDE.KEY` and prints the key ID. Issuing again for the same drive revokes its
+earlier ID in the registry. `--expires DATE` is optional; without it the key does not expire.
+
+#### Pair the drive with the tablet
+
+1. `tablet owner release`. Android asks once which app handles a new drive, and lock task is
+   expected to keep that dialog out.
+2. Plug the drive in, choose Dayside, tick **Always** and confirm. To check, look for the
+   drive's serial beside `dev.daysidestation.dayside.tablet` in
+   `adb -s <serial> shell dumpsys usb`.
+3. `tablet owner resume`. Run it before leaving the tablet, even if pairing was interrupted.
+4. Plug the drive in again with the lock on: the household chooser opens.
+
+#### Revoke a lost key
+
+```bash
+node cli/usb-key.mjs list --registry "$ANDROID_CONFIG/usb-keys.json"
+node cli/usb-key.mjs revoke --registry "$ANDROID_CONFIG/usb-keys.json" --key-id <id>
+# DAYSIDE_USB_TABLET_TOKEN: the tablet's control token, from the environment
+node cli/usb-key.mjs sync --registry "$ANDROID_CONFIG/usb-keys.json" --tablet http://<tablet>:8780
+```
+
+A key is not revoked on the tablet until a `sync` succeeds. `--every-seconds 60` keeps trying
+until the tablet is reachable. The tablet adds the IDs to its saved `usbKey.revoked` and
+checks them offline.
+
+#### The record of an unlock
+
+A successful key unlock takes a front-camera photo and an eight-second audio clip, and the
+chooser says so. The app needs `CAMERA` and `RECORD_AUDIO` granted for this; without them the
+unlock still works and the missing part is skipped. Records stay in the app's private storage.
+Those older than seven days are removed at the next unlock or review. `GET /home/key-evidence`
+lists them, and `?id=<id>&media=photo` or `media=audio` downloads one. It answers loopback
+only, so reach it through `adb forward` with the usual control token.
 
 ### Photo panels (build 39)
 
