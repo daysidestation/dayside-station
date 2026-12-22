@@ -387,7 +387,11 @@ screen-framework screen, so it carries its own receiver,
   WS-first path;
 - acks a `queue` play-now of a `plex:` id on receipt, then plays it through
   the normal `/fitness/play/:id` path (any open module, such as an ambience,
-  closes first);
+  closes first). With something already open, the cast replaces its queue and
+  `FitnessApp` remounts the player once the new queue's first item is the cast
+  one (`fitness.cast.player_remount`; `lib/castReplace.js`): the player seeds its
+  current item only when it has none, so before this it stayed on the old item
+  and the cast "played" nothing (2026-12-21);
 - refuses adds, other commands and non-Plex sources with a coded ack.
 
 "Now playing" is confirmed by the `DeviceStatePublisher` above. On the

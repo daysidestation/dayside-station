@@ -6323,6 +6323,10 @@ public final class BrowseActivity extends Activity {
                 // The first frame's face (Starting.faceKnown): a Movies or Shows page's item is a video.
                 .putExtra(Starting.EXTRA_VIDEO, MediaKind.isVideo(kind) && !shuffle)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP), mediaId, name, by, cover));
+        // The load goes from Now playing, which never reports back here, so nothing else would release the guard:
+        // after one play on a screen this page refused the same item until it was closed (22 dead taps, 2026-12-21).
+        // The repeat window still drops a real double tap.
+        playGuard.done();
     }
 
     private void enqueue(String mediaId, boolean next, String name) {

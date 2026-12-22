@@ -1,3 +1,4 @@
+import { queueStartsWith } from './lib/castReplace.js';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { PlaybackSurfaceProvider } from '../../../../__capabilities/playback/browser/public.mjs';
 import { MantineProvider, Text } from '@mantine/core';
@@ -1010,6 +1011,17 @@ const FitnessApp = () => {
   // its own music playing underneath otherwise), then take the same path as
   // /fitness/play/:id so governance, presence gate and unlock still apply.
   const handlePlayFromUrlRef = useRef(null);
+  // A cast that replaced a queue the player already held: the cast item, until the new queue shows it, then a bump
+  // of the player's key so it starts on that item instead of the one it was on.
+  const castReplaceTargetRef = useRef(null);
+  const [playerKey, setPlayerKey] = useState(0);
+  useEffect(() => {
+    const target = castReplaceTargetRef.current;
+    if (target == null || !queueStartsWith(fitnessPlayQueue, target)) return;
+    castReplaceTargetRef.current = null;
+    logger.info('fitness.cast.player_remount', { plexId: target });
+    setPlayerKey((k) => k + 1);
+  }, [fitnessPlayQueue, logger]);
   const playQueueLengthRef = useRef(0);
   playQueueLengthRef.current = fitnessPlayQueue.length;
   handlePlayFromUrlRef.current = handlePlayFromUrl;
@@ -1025,7 +1037,14 @@ const FitnessApp = () => {
     // With an empty queue the /fitness/play effect starts it; calling here as
     // well fetched and queued it twice (2026-10-31). Something already playing
     // keeps that effect quiet, so replace it directly.
-    if (playQueueLengthRef.current > 0) handlePlayFromUrlRef.current?.(plexId);
+    if (playQueueLengthRef.current > 0) {
+      // The player keeps the item it already holds when the queue is replaced under it: remount it once the
+      // replacement queue arrives (see the effect below), so the cast item is what plays.
+      castReplaceTargetRef.current = String(plexId);
+      // A cast of the item already first in the queue changes no queue: do not leave the target armed for a later one.
+      setTimeout(() => { if (castReplaceTargetRef.current === String(plexId)) castReplaceTargetRef.current = null; }, 15000);
+      handlePlayFromUrlRef.current?.(plexId);
+    }
   }, [logger, navigate]);
 
   // Home and Back from a phone, and the move card's "it started over there": stop what
@@ -1910,6 +1929,7 @@ const FitnessApp = () => {
               }}>
                 <ScreenDataActionsContext.Provider value={playerScreenDataActions}>
                 <FitnessPlayer
+                  key={playerKey}
                   playQueue={fitnessPlayQueue}
                   setPlayQueue={setFitnessPlayQueue}
                   viewportRef={viewportRef}

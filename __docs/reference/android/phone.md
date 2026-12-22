@@ -4099,7 +4099,9 @@ only horizontal gesture.
 
 Playing goes through the media session (the same media ids the car uses) and opens
 Now playing. A second tap on the same Play or Shuffle within a second, or while the
-player is still connecting, is dropped (shell-kit `TapGuard`), and taps while the
+player is still connecting, is dropped (shell-kit `TapGuard`; a play on a screen releases the
+in-flight hold at once, since Now playing sends the load and never reports back, so only the
+one-second window drops a repeat), and taps while the
 controller connects share its one connection. Every Now playing launch from Browse and
 the phone home carries `SINGLE_TOP | CLEAR_TOP`, so an open Now playing takes the new
 item rather than a second one opening; the home's cards use the same guard. Play on… is
