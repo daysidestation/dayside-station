@@ -1,4 +1,4 @@
-import { chapterTarget, useChapters } from '../../../../../__capabilities/playback/browser/chapters.mjs';
+import { chapterTarget } from '../../../../../__capabilities/playback/browser/chapters.mjs';
 // shell/TransportBar.jsx
 // The one control bar bound to any session controller — Now Playing (this
 // device) and a screen's Remote (Peek). Now Playing ruling (2026-11-27): one
@@ -12,7 +12,7 @@ import { chapterTarget, useChapters } from '../../../../../__capabilities/playba
 // Every command is issued through the selected session controller. The
 // optional command adapter lets Peek retain its pending-state policy without
 // creating a second surface.
-import { usePlaybackPosition } from '../controller/usePlaybackPosition.js';
+import { useSessionTimeline } from '../controller/useSessionTimeline.js';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { ActionIcon, Drawer, Menu, Tooltip, UnstyledButton } from '@mantine/core';
 import {
@@ -382,9 +382,7 @@ export function TransportBar({
   const currentIndex = shownQueueIndex(snapshot, itemIntent);
   // Neighbor checks mirror advancement.js: skipPrev never wraps; skipNext
   // wraps only under repeat='all'.
-  const chapters = useChapters(currentItem);
-  const live = usePlaybackPosition(session.controller);
-  const position = live.seconds ?? snapshot?.position ?? 0;
+  const { chapters, position } = useSessionTimeline(session.controller, snapshot, target);
   const jump = forward => capabilities?.seekable ? chapterTarget(chapters, position, forward) : undefined;
   const previousChapter = jump(false);
   const nextChapter = jump(true);

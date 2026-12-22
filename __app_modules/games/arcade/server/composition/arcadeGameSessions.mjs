@@ -129,6 +129,16 @@ export function buildBezelTable(gamesConfig = null, logger = console) {
  * @returns {{ trackers: ArcadeGameSessionTracker[], sessions, intents, start(): Promise<void>, stop(): void,
  *   deviceReconciliation: Promise<void> }}
  */
+/** True for an address that only means "this machine" (localhost, 127.x, ::1, 0.0.0.0). */
+export function isLoopbackUrl(url) {
+  try {
+    const host = new URL(String(url)).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    return host === 'localhost' || host === '::1' || host === '0.0.0.0' || /^127\./.test(host);
+  } catch {
+    return false;
+  }
+}
+
 export function createArcadeGameSessionTracking(config) {
   const {
     devicesConfig, gamesConfig, gamesCatalog = null, arcadeOverlayConfig = null, configService, eventBus, httpClient,
@@ -185,7 +195,10 @@ export function createArcadeGameSessionTracking(config) {
   // The film is a web page the Android kiosk app renders over other apps,
   // through its web overlay route.
   const overlayDevices = polledDevices.filter(([, d]) => d?.arcade_session_overlay === true).map(([id]) => id);
-  const overlayAnnouncer = (overlayDevices.length && daysideHost)
+  // The film page loads in the device's own WebView, so a loopback address names the device, not this server:
+  // nothing listens there, and the window would show a browser error page over the game. Never arm one.
+  const overlayHostUsable = !!daysideHost && !isLoopbackUrl(daysideHost);
+  const overlayAnnouncer = (overlayDevices.length && overlayHostUsable)
     ? new OverlayArcadeGameSessionAnnouncer({
       overlay: new DaysideAndroidArcadeGameOverlay({
         clientsByDevice: new Map(overlayDevices.map((id) => [id, kioskByDevice.get(id)])),
@@ -198,6 +211,8 @@ export function createArcadeGameSessionTracking(config) {
     : null;
   if (overlayDevices.length && !daysideHost) {
     logger.warn?.('arcade.overlay.no_host', { devices: overlayDevices });
+  } else if (overlayDevices.length && !overlayHostUsable) {
+    logger.warn?.('arcade.overlay.loopback_host', { devices: overlayDevices, host: daysideHost });
   }
 
   // Enforcement is an explicit operational mode. Observation, persistence and

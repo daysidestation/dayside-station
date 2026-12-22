@@ -34,8 +34,11 @@
  *                          playlist position changes. A non-empty queue is
  *                          what makes a remote offer next/previous/jump.
  *   - config.volume        the hub volume
- *   - config.playbackRate  mpv speed for remaining time, even while paused.
- *                          Changing speed stays locked.
+ *   - config.playbackRate  mpv speed for remaining time, even while paused;
+ *                          1 when the hub reports none (a speaker plays at 1x).
+ *                          Always present, so a remote can work out time left.
+ *                          The speed CONTROL is hidden by `config.locked`
+ *                          holding `rate`, not by the rate being absent.
  *   - config.locked        every lockable control (shuffle, repeat,
  *                          queueEdit, rate, subtitles, input): a speaker
  *                          answers each with 422.
@@ -60,6 +63,7 @@ import {
   LOCKABLE_CONTROLS,
 } from '../../../../../../../shared/contracts/media/shapes.mjs';
 import { HUB_SPEAKER_ID_PREFIX } from '../../../../../../../shared/contracts/media/hubSpeaker.mjs';
+import { presentedMedia } from '../../../../../../../shared/contracts/media/itemMedia.mjs';
 
 export const SPEAKER_DEVICE_ID_PREFIX = HUB_SPEAKER_ID_PREFIX;
 
@@ -187,8 +191,9 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null) {
       queue: queueSnapshot,
       config: {
         shuffle: false, repeat: 'off', shader: null, volume, locked: [...SPEAKER_LOCKED_CONTROLS],
-        ...(active && Number.isFinite(lane.playbackRate) && lane.playbackRate > 0
-          ? { playbackRate: lane.playbackRate } : {}),
+        // A speaker always plays at 1x unless the hub says otherwise; a remote that reads no rate shows
+        // "speed unconfirmed" and drops the time left. The locked `rate` is what stops it offering speed.
+        playbackRate: Number.isFinite(lane.playbackRate) && lane.playbackRate > 0 ? lane.playbackRate : 1,
       },
       meta: { ownerId: deviceId, updatedAt: nowIso },
     },
@@ -197,6 +202,10 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null) {
 
 /** How long a read of a slot's queue stands while its playlist position holds. */
 export const QUEUE_REFRESH_MS = 15000;
+
+/** A track whose words could not be read is asked about again after this long, at most this many times in all. */
+export const WORDS_RETRY_MS = 30000;
+export const WORDS_MAX_TRIES = 5;
 
 export class HubFleetBridge {
   /** @type {{ observeHubStatus: Function, publishDeviceState: Function }} */ #realtimeGateway;
@@ -222,11 +231,16 @@ export class HubFleetBridge {
    */
   #lanes = new Map();
   #readCredits;
+  #readWords;
   #credits = new Map();
 
-  /** Optional catalog lookup for hub cache files stripped of their audio tags. */
-  attachTrackCredits(readCredits) {
+  /**
+   * Optional catalog lookup for hub cache files stripped of their audio tags, and another for what home says
+   * the track is (itemMedia.mjs). The credits are published as soon as they are read; the words follow.
+   */
+  attachTrackCredits(readCredits, readWords = null) {
     this.#readCredits = readCredits;
+    this.#readWords = readWords;
     this.#credits.clear();
   }
 
@@ -308,6 +322,7 @@ export class HubFleetBridge {
       }
       const nowMs = this.#clock.now();
       const nowIso = new Date(nowMs).toISOString();
+      this.#forgetMissing(devices);
       for (const lane of devices) {
         this.#handleLane(lane, nowMs, nowIso);
       }
@@ -315,6 +330,20 @@ export class HubFleetBridge {
       this.#logger.warn?.('playback-hub.fleet-bridge.handle_error', {
         error: err?.message,
       });
+    }
+  }
+
+  /**
+   * Drops what is kept or being read of speakers the hub no longer lists, so a late answer does not publish
+   * one again. A status that is empty, or has a lane without a name, does not say who left: it drops nothing.
+   * @private
+   */
+  #forgetMissing(devices) {
+    const colors = new Set(devices.map((lane) => lane?.color));
+    if (colors.size === 0 || [...colors].some((color) => !nonEmpty(color))) return;
+    for (const color of this.#queues.keys()) if (!colors.has(color)) this.#queues.delete(color);
+    for (const deviceId of this.#credits.keys()) {
+      if (!colors.has(deviceId.slice(SPEAKER_DEVICE_ID_PREFIX.length))) this.#credits.delete(deviceId);
     }
   }
 
@@ -403,7 +432,7 @@ export class HubFleetBridge {
     }
     let entry = this.#credits.get(deviceId);
     if (entry?.id !== id || nowMs >= entry.retryAt) {
-      entry = { id, retryAt: Infinity };
+      entry = { id, retryAt: Infinity, words: null, wordsAt: 0, wordsTries: 0 };
       this.#credits.set(deviceId, entry);
       const read = this.#readCredits;
       Promise.resolve().then(() => read(id)).then(credits => {
@@ -413,7 +442,7 @@ export class HubFleetBridge {
           return;
         }
         entry.credits = credits;
-        this.#handleLane(entry.lane, entry.at, new Date(entry.at).toISOString());
+        this.#republish(entry);
       }).catch(() => { entry.retryAt = this.#clock.now() + 60000; });
     }
     entry.lane = lane;
@@ -421,6 +450,39 @@ export class HubFleetBridge {
     for (const field of ['artist', 'album']) {
       if (nonEmpty(entry.credits?.[field])) item[field] = entry.credits[field];
     }
+    // What home says the track is, so a remote names it as the phone's own player does.
+    Object.assign(item, entry.words);
+    this.#readWordsWhenDue(deviceId, entry, nowMs);
+  }
+
+  /**
+   * Starts a read of the track's words when one is due: its credits stand, it has no words yet, and it has not
+   * been asked about too often. Never throws and is never waited for.
+   */
+  #readWordsWhenDue(deviceId, entry, nowMs) {
+    if (!this.#readWords || !entry.credits || entry.words) return;
+    if (entry.wordsTries >= WORDS_MAX_TRIES || nowMs < entry.wordsAt) return;
+    entry.wordsTries += 1;
+    entry.wordsAt = Infinity;
+    const read = this.#readWords;
+    Promise.resolve().then(() => read(entry.id)).then(answer => {
+      if (this.#credits.get(deviceId) !== entry) return;
+      const words = presentedMedia(answer);
+      if (!words.terms) {
+        entry.wordsAt = this.#clock.now() + WORDS_RETRY_MS;
+        return;
+      }
+      entry.words = words;
+      this.#republish(entry);
+    }).catch((err) => {
+      entry.wordsAt = this.#clock.now() + WORDS_RETRY_MS;
+      this.#logger.debug?.('playback-hub.fleet-bridge.words_error', { deviceId, trackId: entry.id, error: err?.message });
+    });
+  }
+
+  /** The entry's lane again, as last polled, with what has been read of its track since. */
+  #republish(entry) {
+    this.#handleLane(entry.lane, entry.at, new Date(entry.at).toISOString());
   }
 
   /** Where the last published position should have reached by now. @private */

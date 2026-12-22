@@ -18,6 +18,8 @@
  * timeline. See __docs/reference/fitness/item-identity-vs-launch-context.md.
  */
 
+import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
+
 /** Containers whose items belong to other shows. */
 const AGGREGATE_TYPES = new Set(['playlist', 'collection']);
 
@@ -116,6 +118,8 @@ export function buildEpisodeQueueItem({
     watchSeconds: resumeSeconds || undefined,
     watchProgress: Number.isFinite(watchProgress) ? watchProgress : undefined,
     nogovern: nogovern || undefined,
+    // What home says it is, when the answer that listed it says so (itemMedia.mjs).
+    ...presentedMedia(episode),
   };
 }
 

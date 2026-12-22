@@ -3,6 +3,7 @@ const normalizeLabel = (value) => {
   return value.trim().toLowerCase();
 };
 
+import { createObservationLog } from "../../../../../../frontend/src/lib/logging/observationLog.js";
 import getLogger from "../../../../../../frontend/src/lib/logging/Logger.js";
 import { CadenceFilter } from "./CadenceFilter.js";
 import { resolveCycleAudioCue } from "./challengeAudioCues.js";
@@ -250,7 +251,15 @@ export const normalizeRequirements = (rawReqs, comparator = compareSeverity, opt
  */
 const INERT_REQUIREMENT_GRACE_MS = 60_000;
 
+export function zoneEvidenceStatus(id, zoneMap, activityIds, stalled) {
+  if (stalled) return 'stalled';
+  if (zoneMap?.[id]) return 'zone';
+  return activityIds.has(id) ? 'activity' : 'missing';
+}
+
 export class GovernanceEngine {
+  _zoneMisses = new Map();
+
   constructor(session = null, options = {}) {
     // Injectable clock and RNG for deterministic testing.
     // Defaults preserve existing behavior (Date.now / Math.random).
@@ -264,6 +273,8 @@ export class GovernanceEngine {
     this.config = {};
     this.policies = [];
     this.media = null;
+    this._steadyLog = createObservationLog(data => getLogger().info('governance.steadystate_eval', data));
+    this._challengeLog = createObservationLog(data => getLogger().info('governance.challenge_eval', data));
     // True while an ungoverned takeover (e.g. the CycleGame race) owns the
     // screen. A suspended engine goes idle every evaluate() WITHOUT dropping
     // this.media, so governance resumes cleanly when the takeover unmounts.
@@ -1524,12 +1535,18 @@ export class GovernanceEngine {
     return normalized;
   }
 
+  _flushEvaluationLogs() {
+    this._steadyLog.reset();
+    this._challengeLog.reset();
+  }
+
   setMedia(media) {
     const previousMediaId = this.media?.id ?? null;
     this.media = media;
     if (previousMediaId !== (media?.id ?? null)) this._playbackEvidence = null;
     const nextMediaId = media?.id ?? null;
     if (previousMediaId !== nextMediaId) {
+      this._flushEvaluationLogs();
       // A join grace belongs to the video it was joined in.
       [...(this._joinGrace?.keys() ?? [])].forEach((id) => this._endJoinGrace(id, 'media_changed'));
       this._unattendedPolicyState = {
@@ -2037,6 +2054,10 @@ export class GovernanceEngine {
    * no-policy branch and would let the alarm fire again within one session.
    */
   resetSessionAlarms() {
+    for (const [key, gap] of this._zoneMisses) {
+      this._reportZoneMisses(key, gap, 'session_end');
+    }
+    this._zoneMisses.clear();
     this._requirementLiveness = null;
     this._supervisedVideo = null;
     // Session end: everyone in the next session is seen for the first time.
@@ -2046,6 +2067,7 @@ export class GovernanceEngine {
   }
 
   reset() {
+    this._flushEvaluationLogs();
     this._clearTimers();
     this._cleanupPlaybackSubscription();
     if (this._zoneChangeDebounceTimer) {
@@ -2116,6 +2138,7 @@ export class GovernanceEngine {
    * to ensure zone label fallbacks work even when no media/participants are present.
    */
   _resetToIdle() {
+    this._flushEvaluationLogs();
     // Preserve an active cycle challenge across reset. Cycle has its own
     // lifecycle (rider + RPM + phases) driven by equipment cadence, not by
     // media governance, so it should survive transitions to non-governed
@@ -3945,6 +3968,35 @@ export class GovernanceEngine {
     };
   }
 
+  _reportZoneMisses(key, gap, reason) {
+    getLogger().info('participant.zone.misses', { key, count: gap.count, reason });
+  }
+
+  _trackZoneEvidence(key, status) {
+    // A transport hold proves neither another miss nor a recovery.
+    if (status === 'stalled') return;
+    const gap = this._zoneMisses.get(key);
+    if (status !== 'missing') {
+      if (gap) {
+        this._reportZoneMisses(key, gap, status);
+        this._zoneMisses.delete(key);
+      }
+      return;
+    }
+
+    const now = this._now();
+    if (!gap) {
+      getLogger().sampled('participant.zone.lookup_failed', { key },
+        { maxPerMinute: 6, aggregate: true, level: 'warn' });
+      this._zoneMisses.set(key, { since: now, count: 1 });
+    } else if (now - gap.since >= 60000) {
+      this._reportZoneMisses(key, gap, 'interval');
+      this._zoneMisses.set(key, { since: now, count: 1 });
+    } else {
+      gap.count++;
+    }
+  }
+
   _evaluateZoneRequirement(zoneKey, rule, activeParticipants, userZoneMap, zoneRankMap, zoneInfoMap, totalCount) {
     const zoneId = zoneKey ? String(zoneKey).toLowerCase() : null;
     if (!zoneId) return null;
@@ -3956,22 +4008,15 @@ export class GovernanceEngine {
     const metViaActivity = [];
     let subjectMetCount = 0;
     const activityMet = this._activityParticipants();
+    const stalled = this.session?.transportCollectionHeld;
     activeParticipants.forEach((participantId) => {
       const participantZoneId = userZoneMap[participantId];
-      if (!participantZoneId) {
-        // Runs every tick (~5-10Hz). A rider with no committed zone yet (just
-        // joined, untagged strap, a guest) used to log a warn on EVERY tick —
-        // ~50 per session for one guest. A non-subject can't satisfy or be
-        // blamed by steady-state, so its miss is debug; a subject's stays a
-        // warn, rate-limited.
-        // (Separate event names: sampling budgets are per event name, so a
-        // guest's misses must not spend a subject's warn budget.)
-        const subject = isSubject(participantId);
-        getLogger().sampled(subject ? 'participant.zone.lookup_failed' : 'participant.zone.lookup_failed_nonsubject', {
-          key: participantId,
-          availableKeys: Object.keys(userZoneMap),
-          caller: 'GovernanceEngine._evaluateZoneRequirement'
-        }, { maxPerMinute: subject ? 6 : 1, aggregate: true, level: subject ? 'warn' : 'debug' });
+      const status = zoneEvidenceStatus(participantId, userZoneMap, activityMet, stalled);
+      if (isSubject(participantId)) {
+        this._trackZoneEvidence(participantId, status);
+      } else if (status === 'missing') {
+        getLogger().sampled('participant.zone.lookup_failed_nonsubject', { key: participantId },
+          { maxPerMinute: 1, aggregate: true, level: 'debug' });
       }
       const participantRank = this._getZoneRank(participantZoneId);
       // STEPPING COUNTS. A zone is a heart-rate band, and a heart-rate band is
@@ -4013,7 +4058,8 @@ export class GovernanceEngine {
     // unmet (the interesting cases), so a real session can verify guests/exempt
     // neither satisfy nor get blamed here. Rate-limited (runs ~5-10Hz).
     if (cls.guests.length || cls.exempt.length || !satisfied) {
-      getLogger().sampled('governance.steadystate_eval', {
+      this._steadyLog.observe({
+        contentId: this.media?.id ?? null,
         zone: zoneId,
         rule,
         requiredCount,
@@ -4023,7 +4069,7 @@ export class GovernanceEngine {
         guests: cls.guests,     // never blamed; do NOT satisfy steady-state
         exempt: cls.exempt,     // never blamed; do NOT satisfy steady-state
         missingUsers            // subjects-only
-      }, { maxPerMinute: 12, aggregate: true });
+      });
     }
 
     return {
@@ -4136,7 +4182,8 @@ export class GovernanceEngine {
       (id) => cls.guests.includes(id) || cls.exempt.includes(id)
     );
     if (cls.guests.length || cls.exempt.length || !satisfied) {
-      getLogger().sampled('governance.challenge_eval', {
+      this._challengeLog.observe({
+        contentId: this.media?.id ?? null,
         zone: zoneId,
         rule: challenge.rule,
         requiredCount,
@@ -4150,7 +4197,7 @@ export class GovernanceEngine {
         subjects: cls.subjects,
         guests: cls.guests,
         exempt: cls.exempt
-      }, { maxPerMinute: 12, aggregate: true });
+      });
     }
 
     return {

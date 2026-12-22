@@ -279,3 +279,11 @@ describe('saved queries are containers', () => {
     expect(await expandContainerInput({ contentId: 'query:x', title: 'x' }, { fetchImpl })).toBeNull();
   });
 });
+
+it('a child keeps what home says it is', async () => {
+  const block = { terms: { unit: 'track' }, relations: { credits: [] }, art: { shape: 'square' } };
+  const fetchImpl = vi.fn(async () => ok({ items: [{ ...track(1), ...block }, track(2)] }));
+  const out = await expandContainerInput({ contentId: 'plex:9', itemType: 'container', title: 'Album' }, { fetchImpl });
+  expect(out[0]).toMatchObject(block);
+  expect(out[1]).not.toHaveProperty('terms');
+});

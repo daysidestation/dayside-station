@@ -1381,7 +1381,9 @@ remain generic filesystem media.
 - **Every container page has a header** (`browse/BrowseHeader.jsx`): picture
   (round for an author or artist, square for an album or book, 2:3 for a show
   or season), the name, the parent as a linked chip with its picture (a book's
-  author, an album's artist, a season's show), one muted facts line
+  author, an album's artist, a season's show) also when the breadcrumb above
+  names the same parent, a chip for any other container the page is in only
+  where neither the breadcrumb nor that chip shows it, one muted facts line
   (`browseHeaderModel.headerFacts`: kind, year, content rating, up to three
   genres, country for people, seasons/episodes, books/albums, a book's length),
   and the summary clamped to 3 lines on the Mac and 2 on a phone, with **Show
@@ -1389,7 +1391,9 @@ remain generic filesystem media.
 - **The header's buttons are the info view's row 1** (`browse/ItemActionRow.jsx`,
   shared with `DetailView`): the one Play control (its main part, **▶ Play on
   <dest>**, and its ▾ destination list for this one play) and More ⋯ from
-  `actions/itemMenuTable.js` (Shuffle and Add to Queue live there). With a
+  `actions/itemMenuTable.js` (Shuffle and Add to Queue live there; a course, a
+  book or another work that plays in order has no Shuffle; a playlist made of
+  such works has it, and it shuffles them). With a
   saved spot PLAY names it — **Resume on <dest> · 42:10**, or **Continue S3E7
   on <dest>** for a show under way — and **From the start** moves into More
   (`itemMenuTable.resumeLabel`). A collection plays whole and replaces the
@@ -1407,8 +1411,12 @@ remain generic filesystem media.
   address the content's own parents (`ancestorsOf`). Every part is a link (the
   current page's goes to its top). It never names the app area you came from
   ("Devices") and never shows a raw id — "…" until the title arrives.
-- **One tap to the parent** from the info view: the parent chip under the
-  title opens the author, artist or show page.
+- **One tap to what an item is in** from the info view: a chip under the title
+  for each (its album and artist, its season and show). Above them the item's
+  place ("Night Songs · Track 3 of 12"), below them its makers when the chips do
+  not name them. The words are the server's (media tech doc, `ContentInfo`).
+  A poem's collection opens its Library page (`text:poem/<collection>`), which
+  has a header and lists the poems. A talk's page has no such chip.
 - **Focus on arrival**: Back returns to the row you left, scrolled where you
   left it; otherwise a container page puts focus on its PLAY (unless you are
   typing).
@@ -2396,8 +2404,9 @@ held) replays from the start of that item when you press Play after a restore.
 ### J9. External trigger
 An external system opens `/media?play=<contentId>` (plus optional shuffle/
 shader/volume) and the content autoplays locally — exactly once, idempotent
-across refreshes. Remote dispatch from external systems goes through the
-Device API, never through this app's URL.
+across refreshes. A course or a book opened with `shuffle=1` still plays in its
+order. Remote dispatch from external systems goes through the Device API, never
+through this app's URL.
 
 ---
 

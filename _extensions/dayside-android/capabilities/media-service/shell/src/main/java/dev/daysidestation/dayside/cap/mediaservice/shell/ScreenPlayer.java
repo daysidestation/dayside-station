@@ -1,5 +1,6 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.MediaFacts;
 import dev.daysidestation.dayside.shellkit.ShowContext;
 import dev.daysidestation.dayside.shellkit.ShareRef;
 import dev.daysidestation.dayside.shellkit.SeriesLine;
@@ -128,6 +129,8 @@ final class ScreenPlayer extends SimpleBasePlayer {
     private boolean reading;
     private String commandLine = "";
     private long commandLineAt;
+    /** When the workout's lock last refused a play (elapsed ms), 0 for never: the next play inside PLAY_ANYWAY_MS asks to override. */
+    private long governedAt;
     private String shownLine;
     /** Failed reads in a row; while 1..MISS_LIMIT-1 the last good answer stays, without commands. */
     private int misses;
@@ -369,6 +372,8 @@ final class ScreenPlayer extends SimpleBasePlayer {
 
     /** The picture report last published with the line. */
     private String shownDisplay = "";
+    /** Whether Play anyway was on offer when the line was last published. */
+    private boolean shownOffer;
 
     /** The context last published with the line. */
     private String shownContext = "";
@@ -384,14 +389,16 @@ final class ScreenPlayer extends SimpleBasePlayer {
                 : !intentLine().isEmpty() ? intentLine()
                 : !commandLine.isEmpty() && SystemClock.elapsedRealtime() - commandLineAt < COMMAND_LINE_MS
                 ? commandLine : snap.statusLine(name, startedHere(), place);
+        boolean offer = playAnywayOffered();
         String locked = lockedWords(), reach = reach().name(), context = contextWords(), rate = rateWords(), display = displayWords();
         // The reach rides with the line (Now playing's header reads it): a ready screen's line is the same
         // before and after its first answer, so a change of reach alone is published too. So does the item's
         // show and season (View season / View show), which change with the item and not the line.
         if (line.equals(shownLine) && locked.equals(shownLocked) && reach.equals(shownReach) && context.equals(shownContext)
-                && rate.equals(shownRate) && display.equals(shownDisplay)) return;
+                && rate.equals(shownRate) && display.equals(shownDisplay) && offer == shownOffer) return;
         shownRate = rate;
         shownDisplay = display;
+        shownOffer = offer;
         shownLine = line;
         shownLocked = locked;
         shownReach = reach;
@@ -446,45 +453,19 @@ final class ScreenPlayer extends SimpleBasePlayer {
         MediaMetadata.Builder meta = new MediaMetadata.Builder()
                 .setTitle(e.title).setArtist(by).setDisplayTitle(e.title);
         if (!e.album.isEmpty()) meta.setAlbumTitle(e.album);
-        // A video says so (Now playing then shows its poster, not music's controls); a share this phone started keeps its own art.
-        if (e.video) {
+        java.util.Map<String, Object> said = itemExtras(e);
+        if (!said.isEmpty()) {
             android.os.Bundle extras = new android.os.Bundle();
-            extras.putBoolean(NodeItems.EXTRA_VIDEO, true);
-            if (!e.backdrop.isEmpty()) extras.putString(NodeItems.EXTRA_BACKDROP, e.backdrop);
-            // The share the screen says the item carries (currentItem.share): Now playing follows a share by it, never by the id alone.
-            if (e.share != null) {
-                if (!e.share.jobId.isEmpty()) extras.putString(ShareRef.EXTRA_JOB, e.share.jobId);
-                if (e.share.playlist()) {
-                    extras.putString(ShareRef.EXTRA_PLAYLIST, e.share.playlistId);
-                    extras.putInt(ShareRef.EXTRA_INDEX, e.share.index);
-                }
-                // The screen's own provisional frame (currentItem.share.upgrade): the phone's HD mark mirrors it exactly.
-                if (e.share.upgrade) {
-                    extras.putBoolean(ShareRef.EXTRA_UPGRADE, true);
-                    extras.putFloat(ShareRef.EXTRA_UPGRADE_PROGRESS, e.share.upgradeProgress);
-                }
-                // Media3 compares metadata without its extras, so an item whose only change is the upgrade (the screen's
-                // swap dropping it, or its progress) would reach no controller and the mark would stay. The same state in
-                // a compared field nothing draws makes it a change.
-                meta.setStation(upgradeStamp(e.share));
+            for (java.util.Map.Entry<String, Object> x : said.entrySet()) {
+                Object v = x.getValue();
+                if (v instanceof Boolean) extras.putBoolean(x.getKey(), (Boolean) v);
+                else if (v instanceof Integer) extras.putInt(x.getKey(), (Integer) v);
+                else if (v instanceof Float) extras.putFloat(x.getKey(), (Float) v);
+                else extras.putString(x.getKey(), String.valueOf(v));
             }
-            // Its place in its series (currentItem.series): the remote's context block says it as the phone does.
-            if (!e.series.isEmpty()) extras.putString(SeriesLine.EXTRA, e.series);
             meta.setExtras(extras);
-        } else {
-            // A text item carries its kind (and a talk its picture) as the phone's own queue does: Now playing shows
-            // its text following the screen, and the preloader warms that text (spec 7.7).
-            java.util.Map<String, Object> text = textExtras(e);
-            if (!e.series.isEmpty()) text.put(SeriesLine.EXTRA, e.series);
-            if (!text.isEmpty()) {
-                android.os.Bundle extras = new android.os.Bundle();
-                for (java.util.Map.Entry<String, Object> x : text.entrySet()) {
-                    if (x.getValue() instanceof Boolean) extras.putBoolean(x.getKey(), (Boolean) x.getValue());
-                    else extras.putString(x.getKey(), String.valueOf(x.getValue()));
-                }
-                meta.setExtras(extras);
-            }
         }
+        meta.setStation(stamp(e));
         String art = ScreenShareHint.art(e);
         if (art.startsWith("https://")) meta.setArtworkUri(Uri.parse(art));
         MediaItem media = new MediaItem.Builder().setMediaId(e.mediaId()).setMediaMetadata(meta.build()).build();
@@ -495,6 +476,36 @@ final class ScreenPlayer extends SimpleBasePlayer {
                 .build();
     }
 
+    /** A row's extras: what the screen says of its item beyond its title and art. Empty for none. Pure. */
+    static java.util.Map<String, Object> itemExtras(ScreenSnapshot.Entry e) {
+        // A text item carries its kind (and a talk its picture) as the phone's own queue does: Now playing shows
+        // its text following the screen, and the preloader warms that text (spec 7.7).
+        java.util.Map<String, Object> x = e.video ? new java.util.LinkedHashMap<>() : textExtras(e);
+        // A video says so (Now playing then shows its poster, not music's controls); a share this phone started keeps its own art.
+        if (e.video) {
+            x.put(NodeItems.EXTRA_VIDEO, true);
+            if (!e.backdrop.isEmpty()) x.put(NodeItems.EXTRA_BACKDROP, e.backdrop);
+            // The share the screen says the item carries (currentItem.share): Now playing follows a share by it, never by the id alone.
+            if (e.share != null) {
+                if (!e.share.jobId.isEmpty()) x.put(ShareRef.EXTRA_JOB, e.share.jobId);
+                if (e.share.playlist()) {
+                    x.put(ShareRef.EXTRA_PLAYLIST, e.share.playlistId);
+                    x.put(ShareRef.EXTRA_INDEX, e.share.index);
+                }
+                // The screen's own provisional frame (currentItem.share.upgrade): the phone's HD mark mirrors it exactly.
+                if (e.share.upgrade) {
+                    x.put(ShareRef.EXTRA_UPGRADE, true);
+                    x.put(ShareRef.EXTRA_UPGRADE_PROGRESS, e.share.upgradeProgress);
+                }
+            }
+        }
+        // Its place in its series (currentItem.series): the remote's context block says it as the phone does.
+        if (!e.series.isEmpty()) x.put(SeriesLine.EXTRA, e.series);
+        String facts = factsExtra(e);
+        if (facts != null) x.put(MediaFacts.EXTRA, facts);
+        return x;
+    }
+
     /** A screen item's text extras ({@link TextFields}): its kind, and the picture for a talk; empty for anything else. Pure. */
     static java.util.Map<String, Object> textExtras(ScreenSnapshot.Entry e) {
         java.util.Map<String, Object> x = new java.util.LinkedHashMap<>();
@@ -502,6 +513,22 @@ final class ScreenPlayer extends SimpleBasePlayer {
         x.put(TextFields.EXTRA_TEXT, e.textKind);
         if (e.picture) x.put(TextFields.EXTRA_PICTURE, true);
         return x;
+    }
+
+    /** What home says the item is, as its extra: read as the phone's own item's is (NodeItems.media). Null for nothing said; written out once per entry (MediaFacts.encode). Pure. */
+    static String factsExtra(ScreenSnapshot.Entry e) { return e.media == MediaFacts.NONE ? null : e.media.encode(); }
+
+    /**
+     * What an item's extras say that can change while it plays, as a compared metadata value nothing draws; null for
+     * none. Media3 compares metadata without its extras, so an item whose only change is its share's upgrade (the
+     * screen's swap dropping it, or its progress) or home's words (they can come after the item) would reach no
+     * controller. The two parts stand side by side, so neither hides a change of the other. Pure.
+     */
+    static String stamp(ScreenSnapshot.Entry e) {
+        String upgrade = upgradeStamp(e.share), facts = factsExtra(e);
+        if (facts == null) return upgrade;
+        String said = "facts:" + Integer.toHexString(facts.hashCode());
+        return upgrade == null ? said : upgrade + " " + said;
     }
 
     /** A share's upgrade as a compared metadata value: null with none, else its whole percent (or "?" when unknown). Pure. */
@@ -574,6 +601,14 @@ final class ScreenPlayer extends SimpleBasePlayer {
     @Override protected ListenableFuture<?> handleSetPlayWhenReady(boolean playWhenReady) {
         playIntent.ask(playWhenReady);
         tickIntents();
+        // Play anyway: a play pressed again right after the workout's lock refused one asks home to lift it. The
+        // screen decides: it asks for a fingerprint at its own reader and plays only on a match.
+        if (playWhenReady && playAnywayArmed(governedAt, SystemClock.elapsedRealtime())) {
+            governedAt = 0;
+            commandLine = "Touch the fingerprint reader at " + name + " to play anyway";
+            commandLineAt = SystemClock.elapsedRealtime();
+            return send(ScreenCommands.playAnyway(device), "play-anyway");
+        }
         return send(ScreenCommands.playWhenReady(device, playWhenReady), "play-pause");
     }
 
@@ -771,6 +806,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
 
     private void noteCommand(String what, JSONObject reply) {
         String line = commandLine(reply, name);
+        if (isGoverned(reply)) governedAt = SystemClock.elapsedRealtime();
         Log.i(TAG, "remote command " + what.trim() + " -> "
                 + (reply == null ? "unreachable" : reply.optInt("status", 0) + " " + reply.optString("code", "")).trim());
         if (line.isEmpty()) return;
@@ -778,10 +814,34 @@ final class ScreenPlayer extends SimpleBasePlayer {
         commandLineAt = SystemClock.elapsedRealtime();
     }
 
+    /** How long after the workout's lock refused a play a second play asks to play anyway. */
+    static final long PLAY_ANYWAY_MS = 20_000;
+
+    /** The screen refused a play because the workout has the video locked (its ack code GOVERNED, home's 502). */
+    static boolean isGoverned(JSONObject reply) {
+        return reply != null && "GOVERNED".equals(reply.optString("code", ""));
+    }
+
+    /** "1" while a button for Play anyway should be offered (the same window as the second press), else "". */
+    static String playAnywayOffer(long governedAt, long now) {
+        return playAnywayArmed(governedAt, now) ? "1" : "";
+    }
+
+    /** What the service publishes beside the status line: whether Play anyway is on offer right now. */
+    boolean playAnywayOffered() {
+        return playAnywayArmed(governedAt, SystemClock.elapsedRealtime());
+    }
+
+    /** A play now is a Play anyway: the lock refused one {@code governedAt} ago (0: never) and not too long ago. */
+    static boolean playAnywayArmed(long governedAt, long now) {
+        return governedAt > 0 && now - governedAt <= PLAY_ANYWAY_MS;
+    }
+
     /** What the status line says about one command's answer; empty when it was done. */
     static String commandLine(JSONObject reply, String screen) {
         if (reply == null || "unreachable".equals(reply.optString("error"))) return "Can't reach home";
         String code = reply.optString("code", "");
+        if (isGoverned(reply)) return "The workout has the video locked. Press play again to play anyway";
         // Speed: a live stream or an embedded page cannot change; a screen with nothing playing says so.
         if ("RATE_UNSUPPORTED".equals(code)) {
             String why = reply.optString("message", "");
@@ -795,13 +855,24 @@ final class ScreenPlayer extends SimpleBasePlayer {
         if ("no_answer".equals(code)) return screen + " did not answer in time; it may still happen";
         int status = reply.optInt("status", 0);
         if (status == 409 && "IDEMPOTENCY_CONFLICT".equals(code)) return "";
-        if (status == 409 && "DEVICE_OFFLINE".equals(code)) return screen + " is off";
+        if (status == 409 && !refusedWhy(code, screen).isEmpty()) return refusedWhy(code, screen);
         // DEVICE_NOT_FOUND is a screen not heard from; any other 404 is a route this
         // backend does not have yet (a newer phone than server).
         if (status == 404) return "DEVICE_NOT_FOUND".equals(code) ? screen + " is not on" : "Home needs an update for this";
         if (!said.isEmpty()) return said;
         if (status == 409) return screen + " is off";
         return "Not confirmed by " + screen;
+    }
+
+    /**
+     * Why home refused a command at once (409 with one of the shared error codes), in words; "" for any other code.
+     * NO_RECEIVER: the screen is on but nothing is mounted to hear commands, so home answers without waiting.
+     */
+    static String refusedWhy(String code, String screen) {
+        if ("NO_RECEIVER".equals(code)) return screen + " can't hear commands right now. Open the app there.";
+        if ("DEVICE_OFFLINE".equals(code)) return screen + " is off";
+        if ("DEVICE_REFUSED".equals(code)) return screen + " refused it";
+        return "";
     }
 
     /** Longest server sentence shown on the status line. */

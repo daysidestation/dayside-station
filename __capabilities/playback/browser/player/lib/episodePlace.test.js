@@ -23,9 +23,9 @@ describe('episodePlace', () => {
     const { bus, opened } = screenBus();
     const place = episodePlaceToOpen(episode, bus);
     expect(openEpisodePlace(place, 'season', bus)).toBe(true);
-    expect(opened).toHaveBeenCalledWith({ menuId: 'plex:59494' });
+    expect(opened).toHaveBeenCalledWith({ menuId: 'plex:59494', returnToPaused: true });
     openEpisodePlace(place, 'show', bus);
-    expect(opened).toHaveBeenLastCalledWith({ menuId: 'plex:59493' });
+    expect(opened).toHaveBeenLastCalledWith({ menuId: 'plex:59493', returnToPaused: true });
   });
 
   it('nothing for a film, or where no screen menu listens (the Media app)', () => {

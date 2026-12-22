@@ -138,7 +138,7 @@ describe('Videos mode', () => {
       if (path === 'api/v1/list/plex/440630') {
         return Promise.resolve({ items: [{ id: 'plex:1', title: 'Beethoven Sonatas' }] });
       }
-      if (path === 'api/v1/fitness/show/1/playable') {
+      if (path === 'api/v1/piano/courses/1/playable?userId=guest') {
         return Promise.resolve({ info: { title: 'Beethoven Sonatas' }, items: [
           { plex: '10', label: 'Lecture 1' },
           { plex: '11', label: 'Lecture 2' },
@@ -152,12 +152,12 @@ describe('Videos mode', () => {
     // Now on /videos/1 — CourseDetail with visible lecture captions.
     expect(await screen.findByText('Lecture 1')).toBeTruthy();
     expect(screen.getByText('Lecture 2')).toBeTruthy();
-    expect(api).toHaveBeenCalledWith('api/v1/fitness/show/1/playable');
+    expect(api).toHaveBeenCalledWith('api/v1/piano/courses/1/playable?userId=guest');
   });
 
   it('renders CourseDetail directly from a deep-link to /videos/:courseId', async () => {
     api.mockImplementation((path) => {
-      if (path === 'api/v1/fitness/show/1/playable') {
+      if (path === 'api/v1/piano/courses/1/playable?userId=guest') {
         return Promise.resolve({ info: { title: 'Beethoven Sonatas' }, items: [
           { plex: '10', label: 'Lecture 1' },
         ] });
@@ -168,6 +168,6 @@ describe('Videos mode', () => {
     renderVideos('plex:440630', '/videos/1');
     // Cold deep-link straight into the course detail (no grid click).
     expect(await screen.findByText('Lecture 1')).toBeTruthy();
-    expect(api).toHaveBeenCalledWith('api/v1/fitness/show/1/playable');
+    expect(api).toHaveBeenCalledWith('api/v1/piano/courses/1/playable?userId=guest');
   });
 });

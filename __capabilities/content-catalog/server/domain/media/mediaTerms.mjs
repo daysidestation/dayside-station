@@ -31,11 +31,11 @@ const ROWS = Object.freeze({
   film:       { collection: 'film', collections: 'films', unit: 'film', units: 'films', parent: 'collection', grandparent: null, next: null, style: 'yearRuntime', roles: { maker: 'Director' } },
   clip:       { collection: 'album', collections: 'albums', unit: 'clip', units: 'clips', parent: 'event', grandparent: 'year', next: 'Next clip', style: 'date', roles: {} },
   collection: { collection: 'collection', collections: 'collections', unit: 'video', units: 'videos', parent: 'collection', grandparent: 'library', next: 'Next', style: 'bareOf', roles: {} },
-  sessions:   { collection: 'collection', collections: 'collections', unit: 'session', units: 'sessions', parent: 'collection', grandparent: 'library', next: 'Next session', style: 'unitOf', roles: { maker: 'Instructor' } },
+  sessions:   { collection: 'collection', collections: 'collections', unit: 'session', units: 'sessions', parent: 'season', grandparent: 'show', next: 'Next session', style: 'unitOf', roles: { maker: 'Instructor' } },
   music:      { collection: 'album', collections: 'albums', unit: 'track', units: 'tracks', parent: 'album', grandparent: 'album artist', next: 'Next track', style: 'unitOf', group: 'Disc', roles: { maker: 'Artist', owner: 'Album artist' } },
   book:       { collection: 'book', collections: 'books', unit: 'chapter', units: 'chapters', parent: 'book', grandparent: 'series', next: 'Next chapter', style: 'unitOf', group: 'Part', roles: { maker: 'Author', narrator: 'Narrator' } },
   talks:      { collection: 'series', collections: 'series', unit: 'talk', units: 'talks', parent: 'series', grandparent: 'speaker', next: 'Next talk', style: 'unitOf', roles: { maker: 'Speaker', owner: 'Publisher' } },
-  poems:      { collection: 'collection', collections: 'collections', unit: 'poem', units: 'poems', parent: 'collection', grandparent: 'anthology', next: 'Next poem', style: 'unitOf', roles: { maker: 'Poet', owner: 'Editor' } },
+  poems:      { collection: 'poem collection', collections: 'poem collections', unit: 'poem', units: 'poems', parent: 'poem collection', grandparent: 'anthology', next: 'Next poem', style: 'unitOf', roles: { maker: 'Poet', owner: 'Editor' } },
   scripture:  { collection: 'book', collections: 'books', unit: 'chapter', units: 'chapters', parent: 'book', grandparent: 'volume', next: 'Next chapter', style: 'unitOnly', roles: {} },
   hymns:      { collection: 'hymnbook', collections: 'hymnbooks', unit: 'hymn', units: 'hymns', parent: 'hymnbook', grandparent: null, next: 'Next hymn', style: 'unitOnly', roles: { maker: 'Composer', owner: 'Author' } },
   songs:      { collection: 'songbook', collections: 'songbooks', unit: 'song', units: 'songs', parent: 'songbook', grandparent: null, next: 'Next song', style: 'unitOf', roles: { maker: 'Composer', owner: 'Author' } },
@@ -154,20 +154,47 @@ export function renderOrdinal(row, position = {}) {
   }
 }
 
+/** The kinds whose show has a word of its own: the row's grandparent. */
+const SHOW_IS_GRANDPARENT = new Set(['course', 'sessions']);
+
+/**
+ * A row's words for a container at a level its source states: a season is its
+ * kind's parent ("season", "course"), a show of courses or of sessions its
+ * grandparent ("collection", "show"), a playlist a playlist, an artist its kind's maker, holding that kind's
+ * collections, a source's collection a collection of the kind's units. Any other
+ * level keeps the row.
+ */
+function atLevel(row, kind, level) {
+  const named = (collection, more = {}) => ({
+    ...row, collection, collections: collection === row.collection ? row.collections : `${collection}s`, ...more,
+  });
+  switch (level) {
+    case 'season': return row.parent ? named(row.parent) : row;
+    case 'show': return SHOW_IS_GRANDPARENT.has(kind) && row.grandparent ? named(row.grandparent) : row;
+    case 'playlist': return named('playlist');
+    case 'collection': return named('collection');
+    case 'artist': return named((row.roles.maker ?? 'artist').toLowerCase(), { unit: row.collection, units: row.collections });
+    default: return row;
+  }
+}
+
 /**
  * The terms sent with an item or container.
  * @param {string} kind - a resolved kind (resolveKind)
- * @param {{override?: Object, defaultTerms?: Object, position?: Object}} [opts]
+ * @param {{override?: Object, defaultTerms?: Object, position?: Object, level?: string|null}} [opts]
  *   override: a source's `terms:`; defaultTerms: play_on_demand.default_terms (the
- *   unknown row only); position: what renderOrdinal reads
+ *   unknown row only); position: what renderOrdinal reads; level: a container's own
+ *   type (season, show, playlist, collection, artist); any other, or null for a leaf,
+ *   keeps the kind's row
  * @returns {{kind: string, collection: string, collections: string, unit: string,
  *   units: string, parent: string|null, grandparent: string|null, ordinal: string|null,
  *   next: string|null, inOrder: boolean, roles: Object}}
  */
-export function termsFor(kind, { override = null, defaultTerms = null, position = {} } = {}) {
+export function termsFor(kind, { override = null, defaultTerms = null, position = {}, level = null } = {}) {
   const resolved = normalizeKind(kind) ?? 'unknown';
   let row = termsRow(resolved);
   if (resolved === 'unknown') row = withOverrides(row, defaultTerms);
+  row = atLevel(row, resolved, level);
   row = withOverrides(row, override);
   return {
     kind: resolved,

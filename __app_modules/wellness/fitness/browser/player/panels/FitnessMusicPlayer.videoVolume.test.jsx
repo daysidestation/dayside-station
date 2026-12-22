@@ -18,12 +18,12 @@ vi.mock('../../../../../../__capabilities/playback/browser/player/Player.jsx', a
   return {
     default: React.forwardRef((props, ref) => {
       playerProps.push(props);
-      React.useImperativeHandle(ref, () => ({ getMediaElement: () => media.audio }));
+      React.useImperativeHandle(ref, () => ({ getMediaElement: () => media.audio, pause: () => media.audio?.pause(), play: () => media.audio?.play() }));
       return null;
     }),
   };
 });
-vi.mock('../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
+vi.mock('../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn(), ContentDisplayUrl: () => 'data:,' }));
 vi.mock('../../../../../../frontend/src/services/WebSocketService.js', () => {
   const wsService = { subscribe: vi.fn(() => () => {}), onStatusChange: vi.fn(() => () => {}) };
   return { wsService, default: wsService };
@@ -101,4 +101,26 @@ it('the music row shows and moves the playlist\'s loudness: its own trim, else t
   expect(view.contentTrims['playlist:*']).toBe(-10);
   expect(view.channels.music.level).toBe(90);
   expect(document.getElementById('music-volume-label').textContent).toBe('Music Volume: 50%');
+});
+
+it.each(['manual', 'memo', 'replacement', 'track change'])('music resumes only its own pause on the same audio element (%s)', intent => {
+  const makeAudio = paused => ({
+    paused, pause: vi.fn(function () { this.paused = true; }), play: vi.fn(),
+  });
+  media.audio = makeAudio(intent === 'manual');
+  const tree = () => <MixProvider app="fitness" declaration={fitnessMixDeclaration(null)} defaults={{ master: 100 }} toast={false}>
+    <FitnessMusicPlayer selectedPlaylistId="playlist-1" />
+  </MixProvider>;
+  state.voiceMemoOverlayState = { open: false };
+  const view = render(tree());
+  state.voiceMemoOverlayState = { open: true };
+  view.rerender(tree());
+  expect(media.audio.paused).toBe(true);
+  if (intent === 'replacement') media.audio = makeAudio(true);
+  if (intent === 'track change') {
+    act(() => playerProps.at(-1).onProgress({ paused: true, media: { contentId: 'second' } }));
+  }
+  state.voiceMemoOverlayState = { open: false };
+  view.rerender(tree());
+  expect(media.audio.play).toHaveBeenCalledTimes(intent === 'memo' ? 1 : 0);
 });

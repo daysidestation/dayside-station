@@ -113,7 +113,7 @@ export default function FitnessSuggestionsWidget() {
   const handleBrowse = useCallback((suggestion) => {
     if (!onNavigate) return;
     const { localId } = parseContentId(suggestion.showId);
-    onNavigate('show', { id: localId, episodeId: suggestion.contentId });
+    onNavigate('show', { id: localId, episodeId: suggestion.contentId, source: 'suggestion' });
   }, [onNavigate]);
 
   if (rawData === null) return <SuggestionsGridSkeleton />;

@@ -712,3 +712,13 @@ describe('share routes: a link played from the household site', () => {
     expect(handler.accept).not.toHaveBeenCalled();
   });
 });
+
+it('accepts JSON previews without starting a job', async () => {
+  const { app, handler } = build();
+  const url = 'https://video.example/watch?v=abc';
+  const res = await request(app).post('/api/v1/share/preview').set('X-Dayside-Share-Features', 'queue').send({ url });
+  expect(res.status).toBe(200);
+  expect(handler.preview).toHaveBeenCalledWith(url, { features: ['queue'] });
+  expect(handler.accept).not.toHaveBeenCalled();
+  expect((await request(app).post('/api/v1/share/preview').type('form').send({ url })).status).toBe(415);
+});

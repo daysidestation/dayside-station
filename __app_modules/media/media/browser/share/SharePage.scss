@@ -1,0 +1,22 @@
+.share-page {
+  width: min(100%, 37rem);
+  margin: clamp(1rem, 9vh, 6rem) auto;
+  padding-inline: 1rem;
+  overflow-wrap: anywhere;
+  &__cover {
+    width: min(28%, 8rem);
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    border-radius: var(--mantine-radius-md);
+  }
+  summary { cursor: pointer; font-size: .875rem; }
+  &__notes { border-top: 1px solid var(--mantine-color-default-border); padding-top: 1rem; }
+  @media (max-width: 28rem) {
+    margin-block: 1rem;
+    padding-inline: 0;
+    &__queue, &__notes { display: grid; grid-template-columns: 1fr; }
+    &__queue > button, &__notes > button { max-width: none; width: 100%; }
+  }
+  .mantine-Button-label { white-space: normal; }
+  .mantine-Button-root { min-height: 2.75rem; height: auto; padding-block: .5rem; }
+}

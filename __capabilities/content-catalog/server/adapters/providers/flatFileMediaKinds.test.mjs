@@ -76,7 +76,7 @@ describe('readalong poems', () => {
   it('a poem: its place in the collection, the poet as maker, the anthology editor', async () => {
     const poem = await readalong.getItem('readalong:poetry/quiet-hours/02');
     const { terms, relations } = describeMedia(poem);
-    expect(terms).toMatchObject({ kind: 'poems', ordinal: 'Poem 2 of 3', collection: 'collection', inOrder: true });
+    expect(terms).toMatchObject({ kind: 'poems', ordinal: 'Poem 2 of 3', collection: 'poem collection', inOrder: true });
     expect(relations.tree).toEqual([{ role: 'parent', kind: 'collection', id: 'readalong:poetry/quiet-hours', title: 'Quiet Hours' }]);
     expect(relations.credits).toEqual([
       { role: 'maker', label: 'Poet', name: 'Wren Halloway' },

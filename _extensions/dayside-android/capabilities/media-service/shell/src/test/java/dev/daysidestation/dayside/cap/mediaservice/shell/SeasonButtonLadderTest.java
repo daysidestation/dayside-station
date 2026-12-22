@@ -58,7 +58,7 @@ public class SeasonButtonLadderTest {
         ItemPage.Episode e1 = new ItemPage.Episode(1, 3600, 0, true, "");
         ItemPage.Episode e2 = new ItemPage.Episode(2, 3600, 1200, false, "2026-12-11 07:00:00");
         ItemPage.SeasonButton b = ItemPage.seasonPrimary(Arrays.asList(e1, e2), 1f);
-        ItemPage.ladder(b, e2, "Log Fireplace", false);
+        ItemPage.ladder(b, e2, "Log Fireplace", HomeWords.SEASON.words());
         return b;
     }
 
@@ -73,7 +73,7 @@ public class SeasonButtonLadderTest {
         ItemPage.Episode e3 = new ItemPage.Episode(3, 600, 0, false, "");
         ItemPage.SeasonButton b = ItemPage.seasonPrimary(Arrays.asList(new ItemPage.Episode(1, 600, 0, true, ""),
                 new ItemPage.Episode(2, 600, 0, true, ""), e3), 1f);
-        ItemPage.ladder(b, e3, "Boundaries", true);
+        ItemPage.ladder(b, e3, "Boundaries", HomeWords.COURSE.words());
         assertEquals("Play 3 · Boundaries", b.headTitled);
         assertEquals("Lesson 3", b.headLong);
         assertEquals("Play", b.head);
@@ -110,7 +110,6 @@ public class SeasonButtonLadderTest {
         String browse = new String(Files.readAllBytes(Paths.get(
                 "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/BrowseActivity.java")), StandardCharsets.UTF_8);
         assertTrue(browse.contains("ItemPage.ladder(b, list.get(b.index)"));
-        assertTrue("a one-season page's course-ness is its season's own title",
-                browse.contains("ItemPage.isCourse(onlySeason ? seasonOwnTitle : title)"));
+        assertFalse("the page's title decides nothing", browse.contains("isCourse("));
     }
 }

@@ -198,4 +198,24 @@ public class VideoStageTest {
         s.onTransition();
         assertEquals(VideoStage.State.POSTER, s.state());
     }
+
+    /** The player keeps the last video's size until the next is decoded: an upright clip's box was drawn round a wide video (2026-12-21). */
+    @Test public void theLastVideosSizeIsNotTheNextOnes() {
+        VideoStage s = new VideoStage();
+        s.setItem(true, false, "plex:1");
+        assertFalse("opened on a video already playing: its size is its own", s.sizeStale());
+        s.setItem(true, false, "plex:2");
+        assertTrue(s.sizeStale());
+        s.surfaceAttached(5);
+        assertTrue("a new surface says nothing of the size", s.sizeStale());
+        s.onSize();
+        assertFalse(s.sizeStale());
+        s.onTransition();
+        assertTrue(s.sizeStale());
+        s.onFirstFrame();
+        assertFalse("the same size again is not announced; its first frame is", s.sizeStale());
+        s.onTransition();
+        s.setItem(false, false, "plex:3");
+        assertFalse("sound has no picture", s.sizeStale());
+    }
 }

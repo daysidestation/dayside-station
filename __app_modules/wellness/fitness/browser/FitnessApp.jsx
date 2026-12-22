@@ -1,14 +1,16 @@
+import { queueStartsWith } from './lib/castReplace.js';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { PlaybackSurfaceProvider } from '../../../../__capabilities/playback/browser/public.mjs';
 import { MantineProvider, Text } from '@mantine/core';
 import '@mantine/core/styles.css';
 import "./FitnessApp.scss";
 import { DaysideAPI, DaysideMediaPath } from "../../../../frontend/src/lib/api.mjs";
+import { createRingProfiler } from "./hooks/fitness/buildSessionSummary.js";
 import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
 import FitnessMenu from "./nav/FitnessMenu.jsx";
 import FitnessAppLoading from "./nav/FitnessAppLoading.jsx";
 import FitnessNavbar from "./nav/FitnessNavbar.jsx";
-import FitnessShow from "./player/FitnessShow.jsx";
+import FitnessShow, { useDeniedShows } from "./player/FitnessShow.jsx";
 import FitnessPlayer from "./player/FitnessPlayer.jsx";
 import HRSimTrigger from "./nav/HRSimTrigger.jsx";
 import FitnessModuleContainer from "./player/FitnessModuleContainer.jsx";
@@ -63,6 +65,7 @@ import GemCeremony from '@/lib/economy/GemBoard/GemCeremony.jsx';
 import { useGemCeremony } from '@/lib/economy/GemBoard/useGemCeremony.js';
 import { GAME_ACHIEVEMENT_RECORDED_EVENT } from "../../../../__capabilities/gaming/browser/platform/realtime/index.js";
 import { useWorkoutCoinCeremony, isRunOnScreen, WORKOUT_FINISHED_EVENT } from "./player/overlays/useWorkoutCoinCeremony.js";
+import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
 import { getPlayerQueueOpRegistry } from "../../../../__capabilities/playback/browser/contracts.mjs";
 import { ScreenMoveProgress } from "../../../../frontend/src/composition/screens/move/ScreenMoveProgress.jsx";
 
@@ -106,6 +109,7 @@ const FitnessApp = () => {
   // Sticky governance bypass — persists across route changes within the session
   const [nogovern] = useState(() => new URLSearchParams(window.location.search).has('nogovern'));
   const [fitnessConfiguration, setFitnessConfiguration] = useState({});
+  const deniedShows = useDeniedShows(fitnessConfiguration);
   const [fetchError, setFetchError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [currentView, setCurrentView] = useState('menu'); // 'screen', 'menu', 'users', 'show', 'module'
@@ -152,7 +156,7 @@ const FitnessApp = () => {
   const playerScreenDataActions = useMemo(() => ({
     refetch: (key) => screenDataActionsRef.current?.refetch(key),
   }), []);
-  const logger = useMemo(() => getLogger().child({ app: 'fitness', sessionLog: true }), []);
+  const logger = useMemo(() => getLogger().child({ app: 'fitness', sessionLog: true, ...(FLEET_DEVICE_ID ? { deviceId: FLEET_DEVICE_ID } : {}) }), []);
 
   // The app's sound declaration: config `audio.mix` over the code default, key by key.
   // Keyed by the block's content so a config refresh that changes nothing does not redeclare.
@@ -237,6 +241,7 @@ const FitnessApp = () => {
   // Memory/timer/FPS profiling for crash debugging and performance correlation
   useEffect(() => {
     const startTime = Date.now();
+    const profileRings = createRingProfiler(logger);
     let sampleCount = 0;
     let baselineMemory = null;
     let baselineTimers = null;
@@ -479,12 +484,7 @@ const FitnessApp = () => {
           snapshotSeriesPoints: sessionStats.snapshotSeriesPoints
         });
       }
-      if (sessionStats.treasureBoxCumulativeLen > 800) {
-        logger.warn('fitness-profile-treasurebox-warning', {
-          cumulativeLen: sessionStats.treasureBoxCumulativeLen,
-          perColorPoints: sessionStats.treasureBoxPerColorPoints
-        });
-      }
+      profileRings(window.__fitnessSession?.sessionId, sessionStats);
       if (sessionStats.tickTimerRunning && !sessionStats.sessionActive) {
         logger.error('fitness-profile-orphan-timer', {
           tickTimerRunning: true,
@@ -987,6 +987,8 @@ const FitnessApp = () => {
         labels: response.labels || response.metadata?.labels || [],
         summary: response.metadata?.summary || null,
         duration: Number(response.duration ?? response.metadata?.duration ?? 0) || null,
+        // What home says it is, for whoever controls this screen (itemMedia.mjs).
+        ...presentedMedia(response),
         ...(schoolSegment ? { schoolSegment } : {}),
         ...handoffFields(handoff),
       };
@@ -1007,6 +1009,17 @@ const FitnessApp = () => {
   // its own music playing underneath otherwise), then take the same path as
   // /fitness/play/:id so governance, presence gate and unlock still apply.
   const handlePlayFromUrlRef = useRef(null);
+  // A cast that replaced a queue the player already held: the cast item, until the new queue shows it, then a bump
+  // of the player's key so it starts on that item instead of the one it was on.
+  const castReplaceTargetRef = useRef(null);
+  const [playerKey, setPlayerKey] = useState(0);
+  useEffect(() => {
+    const target = castReplaceTargetRef.current;
+    if (target == null || !queueStartsWith(fitnessPlayQueue, target)) return;
+    castReplaceTargetRef.current = null;
+    logger.info('fitness.cast.player_remount', { plexId: target });
+    setPlayerKey((k) => k + 1);
+  }, [fitnessPlayQueue, logger]);
   const playQueueLengthRef = useRef(0);
   playQueueLengthRef.current = fitnessPlayQueue.length;
   handlePlayFromUrlRef.current = handlePlayFromUrl;
@@ -1022,7 +1035,14 @@ const FitnessApp = () => {
     // With an empty queue the /fitness/play effect starts it; calling here as
     // well fetched and queued it twice (2026-10-31). Something already playing
     // keeps that effect quiet, so replace it directly.
-    if (playQueueLengthRef.current > 0) handlePlayFromUrlRef.current?.(plexId);
+    if (playQueueLengthRef.current > 0) {
+      // The player keeps the item it already holds when the queue is replaced under it: remount it once the
+      // replacement queue arrives (see the effect below), so the cast item is what plays.
+      castReplaceTargetRef.current = String(plexId);
+      // A cast of the item already first in the queue changes no queue: do not leave the target armed for a later one.
+      setTimeout(() => { if (castReplaceTargetRef.current === String(plexId)) castReplaceTargetRef.current = null; }, 15000);
+      handlePlayFromUrlRef.current?.(plexId);
+    }
   }, [logger, navigate]);
 
   // Home and Back from a phone, and the move card's "it started over there": stop what
@@ -1190,7 +1210,15 @@ const FitnessApp = () => {
   }, [navigate]);
 
   const handleNavigate = (type, target, _item) => {
-    logger.info('fitness-navigate', { type, target });
+    // Where the navigation came from and who was working out, so a launch is traceable.
+    const memory = window.__fitnessSession?.getMemoryStats?.() || null;
+    logger.info('fitness-navigate', {
+      type,
+      source: target?.source ?? (_item ? 'menu' : 'unknown'),
+      title: _item?.label ?? _item?.title ?? target?.title ?? null,
+      rosterSize: memory?.rosterSize ?? null,
+      target,
+    });
 
     switch (type) {
       case 'collection':
@@ -1835,6 +1863,7 @@ const FitnessApp = () => {
                 )}
                 {currentView === 'show' && selectedShow && (
                   <FitnessShow
+                    deniedShows={deniedShows}
                     showId={selectedShow}
                     episodeId={selectedEpisodeId}
                     onBack={handleBackToMenu}
@@ -1851,6 +1880,7 @@ const FitnessApp = () => {
                 {currentView === 'menu' && (
                   <>
                     <FitnessMenu
+                      deniedShows={deniedShows}
                       activeCollection={activeCollection}
                       onContentSelect={handleNavigate}
                     />
@@ -1899,6 +1929,7 @@ const FitnessApp = () => {
               }}>
                 <ScreenDataActionsContext.Provider value={playerScreenDataActions}>
                 <FitnessPlayer
+                  key={playerKey}
                   playQueue={fitnessPlayQueue}
                   setPlayQueue={setFitnessPlayQueue}
                   viewportRef={viewportRef}
@@ -2074,7 +2105,6 @@ const GlobalOverlays = ({ moduleLive = false }) => {
         onAddMemo={fitnessCtx.addVoiceMemoToSession}
         onReplaceMemo={fitnessCtx.replaceVoiceMemoInSession}
         sessionId={fitnessCtx.fitnessSession?.sessionId || fitnessCtx.fitnessSessionInstance?.sessionId}
-        playerRef={fitnessCtx.videoPlayerRef}
         preferredMicrophoneId={fitnessCtx.preferredMicrophoneId}
       />
       <FitnessToast toast={fitnessCtx.fitnessToast} onDone={fitnessCtx.dismissFitnessToast} />

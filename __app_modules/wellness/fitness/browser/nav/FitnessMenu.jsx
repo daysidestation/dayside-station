@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Alert, Text } from '@mantine/core';
 import MenuGridSkeleton, { MenuGridSkeletonCards } from './MenuGridSkeleton.jsx';
 import { DaysideAPI, normalizeImageUrl } from '@/lib/api.mjs';
+import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
 import FitnessModuleMenu from "./FitnessModuleMenu.jsx";
 import "./FitnessMenu.scss";
 
@@ -24,8 +25,8 @@ const getItemKey = (item) => {
   return getPlexId(item) || item?.id || null;
 };
 
-const FitnessMenu = ({ activeCollection, onContentSelect, setFitnessPlayQueue }) => {
-  const [shows, setShows] = useState([]);
+const FitnessMenu = ({ deniedShows, activeCollection, onContentSelect, setFitnessPlayQueue }) => {
+  const [menuItems, setShows] = useState([]);
   const [loading, setLoading] = useState(true); // initial config loading
   const [showsLoading, setShowsLoading] = useState(true); // loading shows list
   const [error, setError] = useState(null);
@@ -202,7 +203,7 @@ const FitnessMenu = ({ activeCollection, onContentSelect, setFitnessPlayQueue })
 
         const listResponses = await Promise.all(idsToFetch.map(async (collectionId) => {
           try {
-            const response = await DaysideAPI(`/api/v1/list/plex/${collectionId}`);
+            const response = await DaysideAPI(`/api/v1/fitness/menu/${collectionId}`);
             return Array.isArray(response?.items) ? response.items : [];
           } catch (apiErr) {
             console.error(`🎬 ERROR: Error loading shows for collection ${collectionId}:`, apiErr);
@@ -262,6 +263,11 @@ const FitnessMenu = ({ activeCollection, onContentSelect, setFitnessPlayQueue })
     );
   }
 
+  const shows = menuItems.filter(item => {
+    if (item.type && item.type !== 'show') return true;
+    const id = String(item.contentId || item.plex || item.id).replace(/^[a-z]+:/i, '');
+    return !deniedShows?.has(id);
+  });
   const collectionName = selectedCollection?.name || 'Fitness Shows';
 
   const handleShowClick = (e, show) => {
@@ -318,6 +324,7 @@ const FitnessMenu = ({ activeCollection, onContentSelect, setFitnessPlayQueue })
         image: show.image,
         labels: show.labels,
         type: show.type || null,
+        ...presentedMedia(show),
         ...resumeMeta
       }]);
     }

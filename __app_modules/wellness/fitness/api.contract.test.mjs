@@ -16,6 +16,7 @@ import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.m
 import { createVerifiedDispatch } from '#composition/access/verifiedDispatch.mjs';
 import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
 import { verifyRegisteredOwnerContract } from '../../../tests/_lib/api-contract/verifyOwnerContract.mjs';
+import { FitnessVoiceMemoService } from './server/application/services/FitnessVoiceMemoService.mjs';
 import { createFitnessRouter } from './server/api/fitness.mjs';
 import { createFitnessPlaybackBudgetsRouter } from './server/api/fitnessPlaybackBudgets.mjs';
 import { createFitnessRemoteButtonsRouter } from './server/api/fitnessRemoteButtons.mjs';
@@ -43,7 +44,7 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   const directory = new MembershipDirectory({ memberships: { read: () => ({ members: [member] }) } });
   const grants = ['fitness.participant.read', 'fitness.participant.write', 'fitness.receipt.print.write',
     'fitness.shared.lock.write', 'fitness.shared.lock.read', 'fitness.shared.unlock.write',
-    'fitness.shared.budgets.read', 'fitness.shared.observe.write', 'fitness.unlock.skyline-glider.write',
+    'fitness.shared.memo-review.write', 'fitness.shared.budgets.read', 'fitness.shared.observe.write', 'fitness.unlock.skyline-glider.write',
     'fitness.unlock.skyline-invaders.write', 'fitness.write', 'fitness.read'].map(action => ({
     id: action, action, effect: 'allow', scope: action.startsWith('fitness.shared.') || action.startsWith('fitness.unlock.') || ['fitness.write','fitness.read'].includes(action) ? 'household' : 'self',
     grantee: { kind: 'account', id: 'a' },
@@ -145,6 +146,18 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   const garageHumanActivity = new GarageHumanActivityService({ logger, now: () => 1,
     gateway: { callService: (...args) => { hardwareCalls.push(args); return { ok: true }; } },
   });
+  let menuLibraries = new Set();
+  const fitnessConfigService = { getMenuLibraries: () => menuLibraries, showScopeDenial: () => null };
+  const fitnessContentService = { listMenu: async () => ({ kind: 'found', items: [] }) };
+  const memoArtifacts = new Map([['vm_mine', { ref: 'vm_mine', householdId: 'home', sessionId: '20260101000000' }],
+    ['vm_other', { ref: 'vm_other', householdId: 'other', sessionId: '20260101000000' }]]);
+  const memoDecisions = {};
+  const voiceMemoOperations = new FitnessVoiceMemoService({ logger, clock: { now: () => 1 },
+    artifacts: { get: (_home, ref) => memoArtifacts.get(ref) ?? null, purgeAudio: () => {},
+      update: (_home, ref, fields) => memoArtifacts.set(ref, { ...memoArtifacts.get(ref), ...fields }) },
+    sessions: { memoDecision: (_session, _home, ref) => memoDecisions[ref] ?? null,
+      reviewVoiceMemo: async (_session, _home, { ref }) => { memoDecisions[ref] = { deleted: true }; return { ok: true, activeRef: null }; } },
+  });
   const db = new DatabaseSync(':memory:');
   onTestFinished(() => db.close());
   const seats = new ActivitySeats({
@@ -177,7 +190,7 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
       });
       app.use('/api/v1', roomAccess({ registry: { verifyStation: token => token === 'station-fixture' ? station : null },
         stationOrigin: origin, scopedAuth: runtime, installationHousehold: 'home', activitySeats: seats }));
-      const router = createFitnessRouter({ defaultHouseholdId: 'home', logger, skylineGliderRuns, printFitnessReceipt, skylineGliderProgress,
+      const router = createFitnessRouter({ defaultHouseholdId: 'home', logger, fitnessConfigService, fitnessContentService, voiceMemoOperations, skylineGliderRuns, printFitnessReceipt, skylineGliderProgress,
         skylineGliderCourses, skylineInvadersProgress, skylineInvadersLevels, browseExerciseLibrary,
         sessionLockService, fitnessWebhookService, garageHumanActivity, fitnessSchoolCourseService: school, sessionService: { getSession: id => ({ participants: { [id]: {} } }) } });
       router.use('/playback-budgets', createFitnessPlaybackBudgetsRouter({ service: playbackBudgets, householdId: 'home' }));
@@ -191,9 +204,9 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   const document = JSON.stringify(manifest);
   expect(document.match(/Session data saved successfully/g)).toHaveLength(1);
   expect(document).not.toContain('"fixture"');
-  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, count: 158,
+  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, count: 161,
     owned: row => row.sourceOwner === owner && row.surfaceId === 'http.fitness' });
-  expect(compiled.permissions).toHaveLength(40);
+  expect(compiled.permissions).toHaveLength(41);
   expect(compiled.openApi.paths[prefix + '/provider/webhook'].get.parameters.find(p => p.name === 'hub.verify_token').example).toBe('[redacted]');
   expect(compiled.permissions.every(p => p.defaultRoles.length === 0)).toBe(true);
   const app = request(capture.result);
@@ -218,6 +231,37 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   expect(validateApiPayload(exercise404.schema, { ...missingIndex.body, library: { available: false, builtAt: null, counts: { exercises: 0, muscles: 0, muscleGroups: 0, equipment: 0 } } }, compiled.openApi)).not.toEqual([]);
   await account(app.head(exercisePath)).expect(404);
   expect(compiled.openApi.paths[prefix + '/exercises/{slug}'].head.responses['404'].content).toBeUndefined();
+  const menuResponse = status => compiled.openApi.paths[prefix + '/menu/{id}'].get.responses[status].content['application/json'].schema;
+  await app.get(prefix + '/menu/77').expect(401);
+  const noMenu = await account(app.get(prefix + '/menu/77')).expect(403);
+  expect(noMenu.body.code).toBe('menus_disabled');
+  expect(validateApiPayload(menuResponse('403'), noMenu.body, compiled.openApi)).toEqual([]);
+  menuLibraries = new Set(['14']);
+  const listed = await account(app.get(prefix + '/menu/77')).expect(200, { id: '77', items: [] });
+  expect(validateApiPayload(menuResponse('200'), listed.body, compiled.openApi)).toEqual([]);
+  await account(app.head(prefix + '/menu/77')).expect(200);
+  // A review can delete a recording: it needs its own grant and stays inside the household.
+  const memoReview = prefix + '/voice_memo/review';
+  const memoOperation = compiled.openApi.paths[memoReview].post;
+  const discard = { sessionId: '20260101000000', ref: 'vm_mine', action: 'delete' };
+  const reviewGrant = grants.findIndex(grant => grant.action === 'fitness.shared.memo-review.write');
+  const [savedReviewGrant] = grants.splice(reviewGrant, 1);
+  await account(app.post(memoReview)).send(discard).expect(403);
+  expect(memoDecisions).toEqual({});
+  grants.push(savedReviewGrant);
+  // The grant alone is not enough: this is an administrator operation.
+  await account(app.post(memoReview)).send(discard).expect(403);
+  member.roles = ['admin'];
+  await app.post(memoReview).send(discard).expect(401);
+  await account(app.post(memoReview)).send({ ...discard, ref: '../vm_mine' }).expect(403);
+  await account(app.post(memoReview)).send({ ...discard, ref: 'vm_other' }).expect(404);
+  await account(app.post(memoReview)).send({ ...discard, action: 'erase' }).expect(400);
+  expect(memoDecisions).toEqual({});
+  const reviewed = await account(app.post(memoReview)).send(discard).expect(200, { ok: true, activeRef: null });
+  member.roles = ['member'];
+  expect(memoArtifacts.get('vm_mine')).toMatchObject({ discarded: true, transcript: null });
+  expect(validateApiPayload(memoOperation.requestBody.content['application/json'].schema, discard, compiled.openApi)).toEqual([]);
+  expect(validateApiPayload(memoOperation.responses['200'].content['application/json'].schema, reviewed.body, compiled.openApi)).toEqual([]);
   const schoolPath = prefix + '/school-attempts/{workSessionId}';
   const schoolUrl = prefix + '/school-attempts/work-1';
   const schoolResponse = (operation, method = 'post') => compiled.openApi.paths[schoolPath + '/' + operation][method].responses['200'].content['application/json'];

@@ -105,6 +105,7 @@ const sharedFitness = new Map([
   ['DELETE session_lock', 'unlock'], ['GET session_lock/:sessionId', 'lock'],
   ['POST save_session', 'save'], ['POST sessions/:sessionId/strength', 'strength'],
   ['POST save_screenshot', 'screenshot'], ['POST voice_memo', 'memo'],
+  ['POST voice_memo/review', 'memo-review'],
   ['GET voice_memo/artifacts', 'artifacts'], ['POST voice_memo/artifacts/:ref/retry', 'retry'],
   ['GET playback-budgets', 'budgets'], ['POST playback-budgets/observe', 'observe'],
 ]);

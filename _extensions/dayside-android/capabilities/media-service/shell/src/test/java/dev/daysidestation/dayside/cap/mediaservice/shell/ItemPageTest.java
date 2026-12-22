@@ -168,15 +168,17 @@ public class ItemPageTest {
     }
 
     @Test public void theEpisodeLineIsThePlaceAndTheSeasonApart() throws Exception {
-        assertArrayEquals(new String[] { "Lesson 12 of 31", "How to Talk to Kids" }, ItemPage.episodeLine(course()));
-        assertArrayEquals(new String[] { "", "" }, ItemPage.episodeLine(null));
+        assertArrayEquals(new String[] { "Lesson 12 of 31", "How to Talk to Kids" }, ItemPage.episodeLine(course(), HomeWords.COURSE.words()));
+        assertArrayEquals(new String[] { "", "" }, ItemPage.episodeLine(null, HomeWords.SHOW.words()));
     }
 
-    @Test public void aNamedSeasonIsACourseANumberedOneASeason() throws Exception {
-        assertEquals("In this course", ItemPage.listHeading(course()));
-        SeriesLine numbered = SeriesLine.parse(new JSONObject("{\"title\":\"Show\",\"season\":{\"number\":2,\"title\":\"Season 2\"},\"episode\":{\"number\":3}}"));
-        assertEquals("In this season", ItemPage.listHeading(numbered));
-        assertEquals("In this season", ItemPage.listHeading(null));
+    /** An episode's own collection is its show: the list is headed by what the episode is directly in. */
+    @Test public void theListIsHeadedByWhatHomeSaysTheEpisodeIsIn() throws Exception {
+        assertEquals("In this course", ItemPage.listHeading(HomeWords.COURSE.parentWords()));
+        JSONObject episode = HomeWords.block(HomeWords.SHOW).put("relations", new JSONObject("{\"tree\":[{\"role\":\"parent\",\"kind\":\"season\",\"id\":\"plex:20\"}]}"));
+        assertEquals("In this season", ItemPage.listHeading(dev.daysidestation.dayside.shellkit.MediaFacts.of(episode).parentWords()));
+        assertEquals("from its row, which has no tree", "In this season", ItemPage.listHeading(HomeWords.SHOW.parentWords()));
+        assertEquals("In this collection", ItemPage.listHeading(dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT));
     }
 
     @Test public void seeAllCountsTheSeasonWhenKnown() {
@@ -319,13 +321,6 @@ public class ItemPageTest {
         assertEquals(-1, b.index);
     }
 
-    @Test public void aNamedSeasonIsACourseWhichIsNeverShuffled() {
-        assertTrue(ItemPage.isCourse("How to Talk to Kids"));
-        assertFalse(ItemPage.isCourse("Season 2"));
-        assertFalse(ItemPage.isCourse("Specials"));
-        assertFalse(ItemPage.isCourse(""));
-    }
-
     @Test public void aRowsProgressIsItsPlaceOverItsLength() {
         assertEquals(0.5f, ItemPage.progress(960, 1920, false), 0.001f);
     }
@@ -419,13 +414,50 @@ public class ItemPageTest {
         assertTrue("seasons too", ItemPage.listViewportDp(915) >= 3 * ItemPage.SEASON_ROW_DP);
     }
 
+    @Test public void aSeasonRowsOpenNamesWhatItOpens() {
+        assertEquals("Open season", ItemPage.openSeasonWords(HomeWords.SEASON.words()));
+        assertEquals("Open course", ItemPage.openSeasonWords(HomeWords.COURSE.words()));
+        assertEquals("Open season", ItemPage.openSeasonWords(dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT));
+    }
+
+    /** A season may be shuffled only once home has said what it is, and that it does not play in order. */
+    @Test public void aSeasonOffersShuffleOnlyByHomesWord() throws Exception {
+        assertFalse("no words yet", ItemPage.seasonShuffles(dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT));
+        assertFalse("a course", ItemPage.seasonShuffles(HomeWords.COURSE.words()));
+        assertTrue("a show's season", ItemPage.seasonShuffles(HomeWords.SEASON.words()));
+        assertFalse("home is not sure it is one: it may be a course", ItemPage.seasonShuffles(unsureSeason()));
+        assertTrue("home does not know its kind, and says so", ItemPage.seasonShuffles(
+                HomeWords.facts("unknown", "collection", "collections", "track", "tracks", "", false).words()));
+        String browse = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/BrowseActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
+        int at = browse.indexOf("private void seasonHeader()");
+        String header = browse.substring(at, browse.indexOf("\n    }\n", at));
+        assertTrue("both the menu and the button", header.contains("boolean mayShuffle = season ? ItemPage.seasonShuffles(pageWords()) : ItemPage.showShuffles(pageWords());")
+                && header.contains("actionRow(R.drawable.dayside_np_play, w, true, mayShuffle,")
+                && header.contains("mayShuffle ? java.util.Collections.singletonList(MediaKind.Action.SHUFFLE_ON)") && header.contains("actionRow(glyph, b, true, mayShuffle,"));
+    }
+
+    private static dev.daysidestation.dayside.shellkit.Lexicon.Words unsureSeason() throws Exception {
+        org.json.JSONObject block = HomeWords.block(HomeWords.SEASON);
+        block.getJSONObject("terms").put("unsure", true);
+        return dev.daysidestation.dayside.shellkit.MediaFacts.of(block).words();
+    }
+
+    /** A show may be shuffled unless home says it plays in order: home would play a course in order whatever was asked. */
+    @Test public void aCoursesShowOffersNoShuffle() throws Exception {
+        assertFalse(ItemPage.showShuffles(HomeWords.COURSES.words()));
+        assertFalse(ItemPage.showShuffles(HomeWords.COURSE.words()));
+        assertTrue(ItemPage.showShuffles(HomeWords.SHOW.words()));
+        assertTrue("before home has said", ItemPage.showShuffles(dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT));
+    }
+
     // ── the list header ──
 
     private static List<ItemPage.Episode> eps(ItemPage.Episode... e) { return Arrays.asList(e); }
 
     @Test public void theHeaderSaysCountsAndTimeLeft() {
         ItemPage.Progress p = ItemPage.progress(eps(ep(1, 600, 0, true, ""), ep(2, 1200, 300, false, "x"), ep(3, 1800, 0, false, "")), 0);
-        assertEquals("3 episodes", ItemPage.countWords(p.count));
+        assertEquals("3 episodes", ItemPage.countWords(p.count, HomeWords.SEASON.words()));
         assertEquals(900 + 1800, p.leftSec);
         assertEquals(Arrays.asList(nb("1 watched") + DOT + nb("1 in progress") + DOT + nb("45 min left"), nb("1 watched") + DOT + nb("45 min left"), nb("1 watched")),
                 Arrays.asList(ItemPage.summaries(p)));
@@ -437,7 +469,9 @@ public class ItemPageTest {
                 Arrays.asList(ItemPage.summaries(ItemPage.progress(eps(ep(1, 600, 0, false, ""), ep(2, 1800, 0, false, "")), 0))));
         assertEquals("only in progress", nb("1 in progress") + DOT + nb("5 min left"),
                 ItemPage.summaries(ItemPage.progress(eps(ep(1, 600, 300, false, "x")), 0))[0]);
-        assertEquals("31 episodes", ItemPage.countWords(ItemPage.progress(eps(ep(1, 600, 0, false, "")), 31).count));
+        assertEquals("31 episodes", ItemPage.countWords(ItemPage.progress(eps(ep(1, 600, 0, false, "")), 31).count, HomeWords.SEASON.words()));
+        assertEquals("31 lessons", ItemPage.countWords(31, HomeWords.COURSE.words()));
+        assertEquals("nothing until home says what they are", "", ItemPage.countWords(31, dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT));
     }
 
     @Test public void whenShortInProgressGoesThenTheTimeLeft() {
@@ -501,9 +535,10 @@ public class ItemPageTest {
     }
 
     @Test public void talkBackReadsTheNumberTitleStateAndDescription() {
-        assertEquals("Episode 12, The Goal, 5 minutes left. An intro.", ItemPage.rowSpokenFull(12, "The Goal", 1925, 1617, false, "An intro."));
-        assertEquals("Episode 3, Title, 4 minutes", ItemPage.rowSpokenFull(3, "Title", 240, 0, false, ""));
-        assertEquals("Title, watched, 4 minutes", ItemPage.rowSpokenFull(0, "Title", 240, 0, true, ""));
+        assertEquals("Episode 12, The Goal, 5 minutes left. An intro.", ItemPage.rowSpokenFull(HomeWords.SHOW.words(), 12, "The Goal", 1925, 1617, false, "An intro."));
+        assertEquals("Lesson 12, The Goal, 5 minutes left", ItemPage.rowSpokenFull(HomeWords.COURSE.words(), 12, "The Goal", 1925, 1617, false, ""));
+        assertEquals("Episode 3, Title, 4 minutes", ItemPage.rowSpokenFull(HomeWords.SHOW.words(), 3, "Title", 240, 0, false, ""));
+        assertEquals("Title, watched, 4 minutes", ItemPage.rowSpokenFull(HomeWords.SHOW.words(), 0, "Title", 240, 0, true, ""));
     }
 
     @Test public void aSeasonRowsBadgeIsItsEpisodes() {
@@ -563,8 +598,12 @@ public class ItemPageTest {
     }
 
     @Test public void aShowsHeaderCountsSeasons() {
-        assertEquals("5 seasons", ItemPage.seasonCountWords(5));
-        assertEquals("1 season", ItemPage.seasonCountWords(1));
+        assertEquals("5 seasons", ItemPage.seasonCountWords(5, HomeWords.SHOW.words()));
+        assertEquals("1 season", ItemPage.seasonCountWords(1, HomeWords.SHOW.words()));
+        assertEquals("a show of courses, never its lessons", "5 courses", ItemPage.seasonCountWords(5, HomeWords.COURSES.words()));
+        assertEquals("before home's words", "5 seasons", ItemPage.seasonCountWords(5, dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT));
+        assertEquals("Seasons", ItemPage.seasonsHeading(HomeWords.SHOW.words()));
+        assertEquals("Courses", ItemPage.seasonsHeading(HomeWords.COURSES.words()));
         assertEquals("2 finished", ItemPage.showSummary(2, 5));
         assertEquals("All watched", ItemPage.showSummary(5, 5));
         assertEquals("", ItemPage.showSummary(0, 5));

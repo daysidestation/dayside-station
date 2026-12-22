@@ -9,6 +9,7 @@ import { MantineProvider } from '@mantine/core';
 const dispatchContent = vi.fn();
 const dispatchLeafVerb = vi.fn();
 const resetScope = vi.fn();
+const noteSearchWords = vi.fn();
 vi.mock("./useContentDispatch.js", () => ({
   useContentDispatch: () => ({ dispatch: dispatchContent, dispatchLeafVerb, playContainerAsQueue: vi.fn() }),
 }));
@@ -23,7 +24,7 @@ vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => navState }));
 vi.mock("./useSearchContext.js", () => ({
   useSearchContext: () => ({
     scopes: [{ key: 'all', label: 'All', params: '' }],
-    currentScopeKey: 'all', currentScope: { key: 'all', label: 'All', params: '' }, scopeError: null, resetScope,
+    currentScopeKey: 'all', currentScope: { key: 'all', label: 'All', params: '' }, scopeError: null, resetScope, noteSearchWords,
   }),
 }));
 vi.mock("./ScopeChips.jsx", () => ({ ScopeChips: () => <div data-testid="scope-chips" /> }));
@@ -90,7 +91,7 @@ function renderSearch({ onBaseDismiss = vi.fn() } = {}) {
     <MantineProvider>
       <DismissStackProvider onBaseDismiss={onBaseDismiss}>
         <LocalSessionContext.Provider value={{ controller }}>
-          <MediaContentSearch />
+          <FleetContext.Provider value={zoomFleet}><MediaContentSearch /></FleetContext.Provider>
           <div data-testid="outside-surface" />
           <Button bare data-testid="outside-focus">Outside</Button>
         </LocalSessionContext.Provider>
@@ -312,4 +313,44 @@ describe('MediaContentSearch: select opens the info view, Back returns to the sa
     expect(screen.queryByRole('listbox')).toBeNull();
     void input;
   });
+});
+
+import { FleetContext } from '../fleet/FleetProvider.jsx';
+import { joinZoom } from '../meetings/zoomApi.js';
+import { fetchLinkPreview, playLinkOn } from './link/shareLinkApi.js';
+const zoomFleet = { devices: [{ id: 'tv', name: 'Living Room TV' }, { id: 'office', name: 'Office' }] };
+vi.mock('../meetings/zoomApi.js', () => ({
+  zoomAvailability: async id => ({ available: id === 'tv', wakeable: true }),
+  joinZoom: vi.fn(async () => ({ status: 'busy' })),
+}));
+vi.mock('./link/shareLinkApi.js', () => ({
+  fetchShareTargets: async () => ({ phone: true, targets: [{ id: 'living', device: 'tv' }, { id: 'office', device: 'office' }] }),
+  fetchLinkPreview: vi.fn(), playLinkOn: vi.fn(),
+}));
+
+it('keeps Zoom out of search and joins only an eligible room on explicit confirmation', async () => {
+  sessionStorage.clear();
+  noteSearchWords.mockClear();
+  dispatchLeafVerb.mockClear();
+  renderSearch();
+  const input = screen.getByRole('textbox', { name: 'Search media…' });
+  const url = 'https://zoom.us/j/123456789?pwd=opaque';
+  const invite = 'Meet here\n' + url + '\nPasscode: private';
+  fireEvent.paste(input, { clipboardData: { getData: () => invite } });
+  const join = await screen.findByText('Join on Living Room TV');
+  expect(screen.queryByText('This phone')).toBeNull();
+  expect(screen.queryByText('Join on Office')).toBeNull();
+  expect(joinZoom).not.toHaveBeenCalled();
+  fireEvent.click(join);
+  expect(joinZoom).toHaveBeenCalledTimes(1);
+  expect(joinZoom).toHaveBeenCalledWith('tv', expect.objectContaining({ url }));
+  expect(await screen.findByText('Living Room TV is busy')).toBeTruthy();
+  fireEvent.click(screen.getByText('Clear invitation'));
+  fireEvent.input(screen.getByRole('textbox', { name: 'Search media…' }), { target: { value: 'https://zoom.us/register/private' } });
+  expect(noteSearchWords.mock.calls.flat().filter(Boolean)).toEqual([]);
+  expect(screen.getByText(/Paste one direct Zoom/)).toBeTruthy();
+  expect(fetchLinkPreview).not.toHaveBeenCalled();
+  expect(playLinkOn).not.toHaveBeenCalled();
+  expect(sessionStorage.getItem('media-app.last-search')).toBeNull();
+  expect(dispatchLeafVerb).not.toHaveBeenCalled();
 });

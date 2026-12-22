@@ -7,7 +7,7 @@ import org.junit.Test;
 public class SpeedChipTest {
     /** The chip says the rate the target plays at, in its fixed treatment, when nothing contradicts it. */
     @Test public void itShowsTheActualRate() {
-        SpeedChip c = SpeedChip.of(2f, -1f, 2f, false, "Office Screen", dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.COURSE));
+        SpeedChip c = SpeedChip.of(2f, -1f, 2f, false, "Office Screen", HomeWords.COURSE.words());
         assertEquals("2×", c.label);
         assertFalse(c.warn);
         assertEquals("", c.line);
@@ -17,15 +17,15 @@ public class SpeedChipTest {
 
     /** The approved frame: a TV that plays at 1× when 2× is saved for the course says so, and offers Retry 2×. */
     @Test public void aTargetPlayingBelowTheSavedRateTurnsAmberAndOffersARetry() {
-        SpeedChip c = SpeedChip.of(1f, -1f, 2f, false, "Office Screen", dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.COURSE));
+        SpeedChip c = SpeedChip.of(1f, -1f, 2f, false, "Office Screen", HomeWords.COURSE.words());
         assertEquals("1×", c.label);
         assertTrue(c.warn);
         assertEquals("Office Screen is playing at 1×. 2× is saved for this course.", c.line);
         // The words are the item's kind's (the lexicon): a show's, a poem collection's.
         assertEquals("Office Screen is playing at 1×. 2× is saved for this show.",
-                SpeedChip.of(1f, -1f, 2f, false, "Office Screen", dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.SHOW)).line);
+                SpeedChip.of(1f, -1f, 2f, false, "Office Screen", HomeWords.SHOW.words()).line);
         assertEquals("Office Screen is playing at 1×. 2× is saved for this poem collection.",
-                SpeedChip.of(1f, -1f, 2f, false, "Office Screen", dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.POEMS)).line);
+                SpeedChip.of(1f, -1f, 2f, false, "Office Screen", HomeWords.POEMS.words()).line);
         assertEquals("Retry 2×", c.retry);
         assertEquals(2f, c.retryRate, 0.001f);
         assertTrue(c.description.contains("playing at 1×"));
@@ -33,29 +33,29 @@ public class SpeedChipTest {
 
     /** What this phone asked of the target for this item wins over what home remembers, and is said as asked. */
     @Test public void anAskedRateIsTheOneThatCounts() {
-        SpeedChip c = SpeedChip.of(1f, 1.5f, 2f, false, "Office Screen", dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.COURSE));
+        SpeedChip c = SpeedChip.of(1f, 1.5f, 2f, false, "Office Screen", HomeWords.COURSE.words());
         assertTrue(c.warn);
         assertEquals("Office Screen is playing at 1×. You asked for 1.5×.", c.line);
         assertEquals("Retry 1.5×", c.retry);
-        assertFalse("asked and playing agree", SpeedChip.of(1.5f, 1.5f, 2f, false, "Office Screen", dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.COURSE)).warn);
+        assertFalse("asked and playing agree", SpeedChip.of(1.5f, 1.5f, 2f, false, "Office Screen", HomeWords.COURSE.words()).warn);
     }
 
     /** While a speed change is on its way the target has not had its say yet: no amber. */
     @Test public void aPendingChangeIsNotAMismatch() {
-        assertFalse(SpeedChip.of(1f, 2f, 2f, true, "Office Screen", dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.COURSE)).warn);
+        assertFalse(SpeedChip.of(1f, 2f, 2f, true, "Office Screen", HomeWords.COURSE.words()).warn);
     }
 
     /** A target that has not reported its rate: no number made up, and no mismatch claimed. */
     @Test public void anUnreportedRateIsUnconfirmed() {
-        SpeedChip c = SpeedChip.of(-1f, -1f, 2f, false, "Office Screen", dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.COURSE));
+        SpeedChip c = SpeedChip.of(-1f, -1f, 2f, false, "Office Screen", HomeWords.COURSE.words());
         assertEquals("—", c.label);
         assertFalse(c.warn);
         assertEquals("Speed, Office Screen hasn’t reported it", c.description);
     }
 
     @Test public void thisPhoneNeverWarns() {
-        assertFalse(SpeedChip.of(1.25f, -1f, -1f, false, "This phone", dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.COURSE)).warn);
-        assertEquals("1.25×", SpeedChip.of(1.25f, -1f, -1f, false, "This phone", dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.COURSE)).label);
+        assertFalse(SpeedChip.of(1.25f, -1f, -1f, false, "This phone", HomeWords.COURSE.words()).warn);
+        assertEquals("1.25×", SpeedChip.of(1.25f, -1f, -1f, false, "This phone", HomeWords.COURSE.words()).label);
     }
 
     @Test public void aScreensRateReportRidesAsOneExtra() {

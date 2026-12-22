@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.MediaFacts;
+
 import org.json.JSONObject;
 
 /**
@@ -196,26 +198,27 @@ final class RowLine {
      * Rock · 9 albums". The count has one source, home's about answer (its books, from every
      * track): before it answers there is no count at all, never the rows' or a search row's
      * (2026-11-27: "36 books" jumped to "29 books"). An artist's rows count only once home
-     * answered without a count of its own. A number and its unit never break apart.
+     * answered without a count of its own. The count waits for home's word for what is counted: an about kept
+     * from before home sent words has none, and "12 tracks" would be wrong. A number and its unit never break apart.
      */
     static String facts(String kind, JSONObject about, int childrenShown) {
         if (about == null) return "";
         StringBuilder b = new StringBuilder();
         org.json.JSONArray countries = about.optJSONArray("countries");
         if (countries != null && countries.length() > 0) b.append(countries.optString(0));
+        MediaFacts person = MediaFacts.of(about.optJSONObject("media"));
         int n = about.optInt("children", 0);
-        if (MediaKind.aboutPerson(kind) && !MediaKind.hasBooks(kind)) {
+        boolean artist = MediaKind.aboutPerson(kind) && !MediaKind.hasBooks(kind);
+        if (artist) {
             if (n <= 0) n = childrenShown;
             org.json.JSONArray styles = about.optJSONArray("styles");
             org.json.JSONArray genres = about.optJSONArray("genres");
             String g = styles != null && styles.length() > 0 ? styles.optString(0) : genres != null && genres.length() > 0 ? genres.optString(0) : "";
             if (!g.isEmpty()) sep(b).append(g);
-            if (n > 0) sep(b).append(n).append(NB).append(n == 1 ? "album" : "albums");
-            return b.toString();
         }
-        // A speaker's children are talk series; an author's books (the lexicon's words).
-        dev.daysidestation.dayside.shellkit.Lexicon.Words w = dev.daysidestation.dayside.shellkit.Lexicon.of("speaker".equals(MediaKind.normal(kind)) ? dev.daysidestation.dayside.shellkit.Lexicon.Kind.TALKS : dev.daysidestation.dayside.shellkit.Lexicon.Kind.AUDIOBOOK);
-        if (n > 0) sep(b).append(n).append(NB).append(n == 1 ? w.collection : w.collections);
+        // Home's units for a person are what they made: an artist's albums, an author's books, a speaker's series.
+        if (n > 0 && person.hasWords()) sep(b).append(n).append(NB).append(person.words().unitFor(n));
+        if (artist) return b.toString();
         long total = about.optLong("totalSec", 0);
         if (total >= 3600) sep(b).append(Math.round(total / 3600.0)).append(NB).append("h");
         else if (total > 0) sep(b).append(Math.max(1, total / 60)).append(NB).append("min");

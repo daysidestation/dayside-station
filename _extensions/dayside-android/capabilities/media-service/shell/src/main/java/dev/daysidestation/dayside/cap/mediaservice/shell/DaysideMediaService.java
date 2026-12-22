@@ -1002,6 +1002,15 @@ public class DaysideMediaService extends MediaLibraryService {
         applyVideoTrack("built");
         queue = new QueueController(this, player, queueHost(), io);
         Player sessionPlayer = new QueuePlayer(player, queue) {
+            private MediaItem wordsOf;
+            private dev.daysidestation.dayside.shellkit.Lexicon.Words words;
+
+            /** Home's words for {@code item}, read once an item: the session asks for its metadata often. */
+            private dev.daysidestation.dayside.shellkit.Lexicon.Words wordsFor(MediaItem item) {
+                if (item != wordsOf || words == null) { words = NodeItems.media(item).words(); wordsOf = item; }
+                return words;
+            }
+
             // A chaptered book: the subtitle names the chapter (notification, lock screen, car).
             // An episode: the subtitle and the artist say where it sits in its series, "Episode 2 of 31 ·
             // Talking With Kids · Sample Courses" (SeriesLine): the car reads the subtitle, the notification
@@ -1016,7 +1025,7 @@ public class DaysideMediaService extends MediaLibraryService {
                 SeriesLine series = showsStarting() ? null : NodeItems.series(cur);
                 if (series == null) return base;
                 CharSequence by = cur.mediaMetadata.artist;
-                String line = series.withBy(series.title.isEmpty() ? (by == null ? "" : by.toString()) : series.title);
+                String line = series.withBy(series.title.isEmpty() ? (by == null ? "" : by.toString()) : series.title, wordsFor(cur));
                 return base.buildUpon().setSubtitle(line).setArtist(line).build();
             }
 

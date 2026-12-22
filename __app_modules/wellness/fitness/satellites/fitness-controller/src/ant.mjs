@@ -54,6 +54,7 @@ export class ANTPlusManager {
     // broadcasting an HR page (wildcard scan), so dying straps and bike sensors
     // that emit a junk HR packet (e.g. 11, 10, 214 bpm) leak phantom series into
     // a session. Drop ANT+ HR readings outside a physiological window.
+    this._missingPulse = new Map();
     this._minHr = 50;
     this._maxHr = 230;
 
@@ -95,11 +96,23 @@ export class ANTPlusManager {
     }
   }
 
+  _flushMissingPulse(deviceId, now) {
+    const outage = this._missingPulse.get(deviceId);
+    if (!outage) return;
+    this._missingPulse.delete(deviceId);
+    this._logEvent?.('info', 'fitness.ant.hr_missing', {
+      deviceId, count: outage.count, durationMs: now - outage.start
+    });
+  }
+
   /** Sensors that have stopped broadcasting. Runs on a timer, not on data. */
   _sweepPresence() {
     const now = Date.now();
     for (const [deviceId, seen] of this._presence.entries()) {
+      const outage = this._missingPulse.get(deviceId);
+      if (outage && now - outage.start >= 60000) this._flushMissingPulse(deviceId, now);
       if (now - seen.lastSeen < this._absentAfterMs) continue;
+      this._flushMissingPulse(deviceId, now);
       this._presence.delete(deviceId);
       const silentFor = Math.round((now - seen.lastSeen) / 1000);
       console.log(`[${new Date(now).toISOString().slice(11, 19)}] ${deviceId} ${seen.profile}: SENSOR DOWN (silent ${silentFor}s)`);
@@ -218,10 +231,10 @@ export class ANTPlusManager {
     }
   }
 
-  async setupSensorScanning(device, deviceIndex) {
+  async setupSensorScanning(device, deviceIndex, sensorClasses) {
     try {
       // Dynamically import all available sensor classes from incyclist-ant-plus
-      const ant = require('incyclist-ant-plus');
+      const ant = sensorClasses ?? require('incyclist-ant-plus');
       
       console.log(`🔗 Getting ANT+ channel for device ${deviceIndex}...`);
       const channel = device.getChannel();
@@ -282,6 +295,16 @@ export class ANTPlusManager {
             console.log(`[${timestamp}] ${deviceId} HR beat-gate kept open across a ${beat.resumedAfterMs}ms gap (beats counted through it; ${packetHr} bpm)`);
           }
         }
+        if (packetHr === 0) {
+          const now = Date.now();
+          const outage = this._missingPulse.get(deviceId) ?? { start: now, count: 0 };
+          outage.count++;
+          this._missingPulse.set(deviceId, outage);
+          if (now - outage.start >= 60000) this._flushMissingPulse(deviceId, now);
+          rawHr = null;
+          if ('ComputedHeartRate' in data) data.ComputedHeartRate = null;
+          if ('heartRate' in data) data.heartRate = null;
+        }
         // Reject physiologically implausible HR (phantom straps / bike sensors
         // leaking a junk HR page). Strip it from `data` so downstream consumers
         // (the app's DeviceManager) never see the ghost reading.
@@ -300,7 +323,7 @@ export class ANTPlusManager {
         // be implausible. Every verdict but a plain accept is logged
         // UNTHROTTLED — the 1 Hz line below is how a 2026-10-22 spike slipped
         // between log lines and could never be proven.
-        const spike = this._hrSpikeGate.gate(deviceId, {
+        const spike = packetHr === 0 ? { verdict: null } : this._hrSpikeGate.gate(deviceId, {
           heartRate: hr,
           now: Date.now(),
           beatCount: Number.isFinite(data.BeatCount) ? data.BeatCount : null,
@@ -322,6 +345,7 @@ export class ANTPlusManager {
           // strap's last accepted value instead of seeing a null blip.
           return;
         }
+        if (hr !== null) this._flushMissingPulse(deviceId, Date.now());
         const rawCadence = data.CalculatedCadence ?? data.cadence ?? null;
         const revolutionCount = Number.isFinite(data.CumulativeCadenceRevolutionCount)
           ? data.CumulativeCadenceRevolutionCount
@@ -439,6 +463,8 @@ export class ANTPlusManager {
 
   // Cleanup method
   async cleanup() {
+    this.stopPresenceSweep();
+    for (const id of this._missingPulse.keys()) this._flushMissingPulse(id, Date.now());
     for (const [deviceIndex, device] of this.devices) {
       try {
         await device.close();

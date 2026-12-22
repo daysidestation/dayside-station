@@ -32,6 +32,7 @@ export class CommandHandlerLivenessService {
   #lastSeenAt = new Map();
   #dispatch;
   #started = false;
+  #startedAt = 0;
 
   constructor(deps = {}) {
     if (typeof deps.presenceGateway?.subscribeHandlerActivity !== 'function') {
@@ -78,6 +79,7 @@ export class CommandHandlerLivenessService {
   start() {
     if (this.#started) return;
     this.#started = true;
+    this.#startedAt = this.#clock.now();
     this.#logger.info?.('command-handler-liveness.start', { freshnessMs: this.#freshnessMs });
   }
 
@@ -93,6 +95,14 @@ export class CommandHandlerLivenessService {
     if (!ts) return false;
     const limit = typeof windowMs === 'number' && windowMs > 0 ? windowMs : this.#freshnessMs;
     return (this.#clock.now() - ts) <= limit;
+  }
+
+  /**
+   * True once the tracker has run a full freshness window. Right after a backend restart no heartbeat has
+   * arrived yet, so "not fresh" proves nothing: callers that refuse on staleness wait for this.
+   */
+  isWarm() {
+    return this.#started && (this.#clock.now() - this.#startedAt) > this.#freshnessMs;
   }
 
   snapshot() {

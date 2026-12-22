@@ -4,6 +4,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createFleetStore } from "../fleet/fleetStore.js";
 import { createLocalSessionController } from "../session/LocalSessionController.js";
+import { withRowMedia } from '@shared-contracts/media/itemMedia.mjs';
 import { moveScreenPlayback, moveFailureReason, createLoadAdoptDestination, createScreenMoveDestination } from "./screenMove.js";
 
 vi.mock("../logging/mediaLog.js", () => {
@@ -80,6 +81,25 @@ describe('moveScreenPlayback', () => {
     local.onNativeObservationEvent(decoder, 'seeked');
     await expect(pending).resolves.toMatchObject({ ok: true, sourceStopped: true });
     expect(http).toHaveBeenCalledWith('api/v1/device/kitchen/session/claim', expect.any(Object), 'POST');
+    local.disposeRecovery();
+  });
+
+  it('a playlist moved here keeps the list it was started from on every item, and who made the current one', async () => {
+    const source = (ordinal) => ({ kind: 'playlist', id: 'plex:9', title: 'Sunday', ordinal, count: 3 });
+    const credits = [{ role: 'maker', label: 'Artist', name: 'Ada Quill' }];
+    const art = { url: '/art/1', shape: 'square' };
+    const items = [1, 2, 3].map((n) => ({ queueItemId: `q${n}`, contentId: `plex:${n}`, title: `Item ${n}`, format: 'audio', duration: 200,
+      terms: { unit: 'track', ordinal: `Track ${n} of 3` }, relations: { tree: [], credits, source: source(n) }, art }));
+    const { queueItemId: _id, ...currentItem } = items[0];
+    const snapshot = withRowMedia(published({ state: 'paused', currentItem, queue: { items, currentIndex: 0, upNextCount: 0 } }));
+    const local = createLocalSessionController({ clientId: 'me', sessionControls: { storage: null } });
+    moveScreenPlayback({ sourceId: 'kitchen', destinationId: 'local', fleetStore: storeWith(snapshot), http: vi.fn(async () => ({ ok: true })), localController: local });
+    await Promise.resolve();
+    const moved = local.getSnapshot();
+    expect(moved.queue.items[0]).toMatchObject({ relations: { credits, source: source(1) }, art });
+    expect(moved.queue.items[1].relations).toEqual({ source: source(2) });
+    local.transport.skipNext();
+    expect(local.getSnapshot().currentItem).toMatchObject({ contentId: 'plex:2', terms: { ordinal: 'Track 2 of 3' }, relations: { source: source(2) } });
     local.disposeRecovery();
   });
 

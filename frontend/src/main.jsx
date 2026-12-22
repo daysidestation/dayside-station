@@ -1,3 +1,4 @@
+import { takeShareEntry } from './shareEntry.js';
 import React, { useEffect } from 'react';
 import {SupervisionHost} from '../../__app_modules/household/supervision/browser/index.js';
 import ReactDOM from 'react-dom/client';
@@ -52,6 +53,8 @@ const loadCallApp = () => import("../../__app_modules/household/homeline/browser
 const CallApp = React.lazy(loadCallApp);
 const loadMediaApp = () => import("../../__app_modules/media/media/browser/kiosk.mjs");
 const MediaApp = React.lazy(loadMediaApp);
+const loadShare = () => import("../../__app_modules/media/media/browser/share/SharePage.jsx");
+const SharePage = React.lazy(loadShare);
 const loadLiveStreamApp = () => import("../../__app_modules/media/livestream/browser/kiosk.mjs");
 const LiveStreamApp = React.lazy(loadLiveStreamApp);
 const loadPianoApp = () => import('../../__app_modules/learning/piano/browser/kiosk.mjs');
@@ -79,7 +82,7 @@ const ROUTE_CHUNKS = [
   [/^\/notes\/?$/, loadNotesApp], [/^\/auto(\/|$)/, loadAutoApp], [/^\/home$/, loadHomeApp], [/^\/media$/, loadMediaApp],
   [/^\/media\/channels\//, loadLiveStreamApp], [/^\/feed(\/|$)/, loadFeedApp], [/^\/call$/, loadCallApp],
   [/^\/(admin(\/|$)|$)/, loadAdminApp], [/^\/app\//, loadAppContainer], [/^\/games\/play\//, loadGamePage],
-  [/^\/scan$/, loadScanPage],
+  [/^\/scan$/, loadScanPage], [/^\/share$/, loadShare],
 ];
 ROUTE_CHUNKS.find(([pattern]) => pattern.test(window.location.pathname))?.[1]().catch(() => { /* the route's own lazy import surfaces the failure (chunkReload.js) */ });
 // A screen's config fetch starts here too, in parallel with the setup and
@@ -222,6 +225,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="/notes" element={<PhoneServiceAuth><NotesApp /></PhoneServiceAuth>} />
           <Route path="/life/*" element={<PhoneServiceAuth><LifeApp /></PhoneServiceAuth>} />
           <Route path="/feed/*" element={<FeedApp />} />
+          <Route path="/share" element={<PhoneServiceAuth><SharePage takeEntry={takeShareEntry} Notes={NotesApp} /></PhoneServiceAuth>} />
           <Route path="/media" element={<PhoneServiceAuth><MediaApp /></PhoneServiceAuth>} />
           <Route path="/budget" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><FinanceApp /></AuthGate>} />
           <Route path="/finances" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><FinanceApp /></AuthGate>} />

@@ -700,3 +700,17 @@ describe('buildPlaybackStateBroadcast', () => {
     });
   });
 });
+
+describe('a transport play that asks to override the workout lock', () => {
+  const play = (extra) => buildCommandEnvelope({ targetDevice: 'tv-1', command: 'transport', commandId: 'c1', params: { action: 'play', ...extra } });
+  it('accepts override "governance" on play only', () => {
+    expect(validateCommandEnvelope(play({ override: 'governance' })).valid).toBe(true);
+    expect(validateCommandEnvelope(play()).valid).toBe(true);
+  });
+  it('refuses any other override word, and an override on any other action', () => {
+    expect(validateCommandEnvelope(play({ override: 'everything' })).valid).toBe(false);
+    expect(validateCommandEnvelope(play({ override: true })).valid).toBe(false);
+    const pause = buildCommandEnvelope({ targetDevice: 'tv-1', command: 'transport', commandId: 'c2', params: { action: 'pause', override: 'governance' } });
+    expect(validateCommandEnvelope(pause).valid).toBe(false);
+  });
+});

@@ -17,6 +17,7 @@
 /** Metadata types that mark a container in search/browse rows. */
 import { daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
 import { normalizePlaybackQuality } from '@shared-contracts/media/playbackQuality.mjs';
+import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
 
 export const CONTAINER_TYPES = new Set([
   'show', 'season', 'album', 'artist', 'collection', 'playlist',
@@ -89,6 +90,7 @@ function childToQueueInput(item, { containerTitle, containerContentId, inherited
     // The container that was played (the root, never a nested season), so the
     // phone's "Add to home screen" can pin the playlist rather than one track.
     containerContentId: containerContentId ?? null,
+    ...presentedMedia(item),
     // The next-episode countdown recognises episodes (RQ-STEER-20).
     ...(typeOf(item) === 'episode' ? { type: 'episode' } : {}),
     // How the container's play started: every child carries it to the Player

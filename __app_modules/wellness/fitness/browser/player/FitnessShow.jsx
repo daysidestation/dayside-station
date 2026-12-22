@@ -158,8 +158,18 @@ const deriveResumeMeta = (episode) => {
 
 // The presence-gate prompt waits longer than a casual unlock: it is the only way in.
 const PRESENCE_PROMPT_TIMEOUT_MS = 30000;
+const SHOW_UNAVAILABLE = Symbol('out_of_scope');
 
-const FitnessShow = ({ showId: rawShowId, episodeId: preSelectEpisodeId, onBack: _onBack, viewportRef, setFitnessPlayQueue, onPlay }) => {
+// Owned by FitnessApp so returning to the menu retains denials. Replacing
+// the config also isolates any late refusals from the previous household.
+export function useDeniedShows(config) {
+  const root = config.fitness || config;
+  const household = config.householdId ?? root.householdId;
+  const revision = config.revision ?? root.revision;
+  return useMemo(() => new Set(), [config, household, revision]);
+}
+
+const FitnessShow = ({ deniedShows, showId: rawShowId, episodeId: preSelectEpisodeId, onBack: _onBack, viewportRef, setFitnessPlayQueue, onPlay }) => {
   // Parse showId - strip any prefix (e.g., "plex:662027" -> "662027")
   // The fitness API assumes plex source, so we only need the numeric ID
   const showId = rawShowId?.replace(/^[a-z]+:/i, '') || rawShowId;
@@ -261,7 +271,16 @@ const FitnessShow = ({ showId: rawShowId, episodeId: preSelectEpisodeId, onBack:
     onDismiss: _onBack,
   });
 
+  const requestId = useRef(0);
   const fetchShowData = useCallback(async () => {
+    const request = ++requestId.current;
+    setError(null);
+    if (deniedShows?.has(showId)) {
+      setError(SHOW_UNAVAILABLE);
+      setMusicAutoEnabled?.(false);
+      setLoading(false);
+      return;
+    }
     if (!showId) {
       setLoading(false);
       if (typeof setMusicAutoEnabled === 'function') {
@@ -274,6 +293,7 @@ const FitnessShow = ({ showId: rawShowId, episodeId: preSelectEpisodeId, onBack:
       setLoading(true);
       // Fitness API assumes plex source - no need to specify it in URL
       const response = await DaysideAPI(`/api/v1/fitness/show/${showId}/playable`);
+      if (request !== requestId.current) return;
       // If this is a playlist, create virtual seasons for pagination and
       // sort episodes by rating DESC so the top-starred ones appear first.
       if (response.info?.type === 'playlist') {
@@ -324,19 +344,23 @@ const FitnessShow = ({ showId: rawShowId, episodeId: preSelectEpisodeId, onBack:
         setSelectedEpisode(preSelected || response.items[0]);
       }
     } catch (err) {
-      console.error('🎬 ERROR: Error fetching show data:', err);
-      setError(err.message);
+      const forbidden = err.status === 403 && err.body?.code === 'out_of_scope';
+      if (forbidden) deniedShows?.add(showId);
+      if (request !== requestId.current) return;
+      setError(forbidden ? SHOW_UNAVAILABLE : err.message);
+      if (!forbidden) getLogger().child({ component: 'FitnessShow' }).warn('fitness.show.load_failed', { status: err.status });
       if (typeof setMusicAutoEnabled === 'function') {
         setMusicAutoEnabled(false);
       }
     } finally {
-      setLoading(false);
+      if (request === requestId.current) setLoading(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- setMusicAutoEnabled is stable
-  }, [showId, preSelectEpisodeId, nomusicLabelSet, plexConfig]);
+  }, [deniedShows, showId, preSelectEpisodeId, nomusicLabelSet, plexConfig]);
 
   useEffect(() => {
     fetchShowData();
+    return () => { requestId.current++; };
   }, [fetchShowData]);
 
   // Sync viewed show with global context for AI transcription context injection (BUG-07)
@@ -1262,6 +1286,15 @@ const FitnessShow = ({ showId: rawShowId, episodeId: preSelectEpisodeId, onBack:
         </div>
         </div>
       </div>
+      </div>
+    );
+  }
+
+  if (error === SHOW_UNAVAILABLE) {
+    return (
+      <div className="fitness-show error">
+        <Alert>This show is unavailable in Fitness.</Alert>
+        <button type="button" onClick={_onBack}>Back</button>
       </div>
     );
   }

@@ -20,6 +20,7 @@
 
 import { HubFleetBridge } from "../application/playback-hub/runtime/HubFleetBridge.mjs";
 import { EventBusHubFleetRealtimeAdapter } from "../adapters/playback-hub/EventBusHubFleetRealtimeAdapter.mjs";
+import { presentedMedia } from "../../../../../shared/contracts/media/itemMedia.mjs";
 
 /** @type {HubFleetBridge | null} */
 let instance = null;
@@ -31,6 +32,26 @@ export function hubTrackCredits(plex) {
     const track = response?.MediaContainer?.Metadata?.[0];
     if (track?.type !== 'track') return null;
     return { artist: track.originalTitle || track.grandparentTitle, album: track.parentTitle };
+  };
+}
+
+/** How long a speaker's words may take to read: as Plex's other optional reads (PlexAdapter). */
+const WORDS_DEADLINE_MS = 800;
+/** After that, how long the read has to answer with the track alone: it gives up only the album's count. */
+const WORDS_GRACE_MS = 200;
+
+/**
+ * What home says a speaker's track is (terms, relations, art: shared/contracts/media/itemMedia.mjs), read apart
+ * from its credits, which never wait for it. Null when the track could not be read in time; the bridge asks again.
+ */
+export function hubTrackWords(plex, describer, { timeoutMs = WORDS_DEADLINE_MS } = {}) {
+  return async id => {
+    const signal = AbortSignal.timeout(timeoutMs);
+    const late = new Promise(resolve => {
+      signal.addEventListener('abort', () => setTimeout(() => resolve(null), WORDS_GRACE_MS), { once: true });
+    });
+    const item = await Promise.race([plex.getItem(`plex:${id}`, { signal }), late]);
+    return item ? presentedMedia(describer.describe(item)) : null;
   };
 }
 

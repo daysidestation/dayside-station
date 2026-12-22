@@ -117,9 +117,9 @@ final class QueueRows {
      * A queue row's by line: an episode's series line ("Episode 2 of 31 · Talking With Kids"), then
      * {@code by} unless the line already ends with it (spec S6); anything else, {@code by} alone.
      */
-    static String byWords(SeriesLine series, CharSequence by) {
+    static String byWords(SeriesLine series, CharSequence by, dev.daysidestation.dayside.shellkit.Lexicon.Words words) {
         String b = by == null ? "" : by.toString();
-        return series == null ? b : series.withBy(b);
+        return series == null ? b : series.withBy(b, words);
     }
 
     /** "2 h 48 min left", "34 min left": the book from its place at 1× (TimeLeft). */

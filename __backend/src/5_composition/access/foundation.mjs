@@ -10,17 +10,17 @@ import { ScopedPolicyBindings } from '#apps/auth/ScopedPolicyBindings.mjs';
 import { createMembershipRuntime } from './memberships.mjs';
 import { compileContracts } from './contractCatalog.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
-import { nfcContracts, createNfcAssignmentDirectory } from './deviceDispatch.mjs';
+import { nfcContracts, meetingContracts, createNfcAssignmentDirectory } from './deviceDispatch.mjs';
 import { iamContracts } from './policyAdministration.mjs';
 
 // The complete boot assembly selects installed owners explicitly after migration review.
 const reviewedServerOwners = Object.freeze(['__backend', '__app_modules/learning/school', '__app_modules/wellness/health',
   '__capabilities/content-catalog', '__app_modules/household/agenda', '__capabilities/learning', '__app_modules/money/finance', '__capabilities/audio-mix', 'frontend', 'tools', '__app_modules/wellness/fitness', '__app_modules/media/media',
-  '__app_modules/learning/piano', '__app_modules/games/chess', '__app_modules/money/economy', '__app_modules/household/home', '__app_modules/personal/life', '__capabilities/lifelog']);
+  '__app_modules/learning/piano', '__app_modules/games/chess', '__app_modules/money/economy', '__app_modules/household/home', '__app_modules/personal/life', '__capabilities/lifelog', '__app_modules/household/share']);
 const pilotContracts = Object.freeze({
   owners: Object.freeze([...iamContracts.owners, ...nfcContracts.owners]),
-  resolvers: Object.freeze({ ...iamContracts.resolvers, ...nfcContracts.resolvers }),
-  httpAdapters: Object.freeze({ ...iamContracts.httpAdapters, ...nfcContracts.httpAdapters }),
+  resolvers: Object.freeze({ ...iamContracts.resolvers, ...nfcContracts.resolvers, ...meetingContracts.resolvers }),
+  httpAdapters: Object.freeze({ ...iamContracts.httpAdapters, ...nfcContracts.httpAdapters, ...meetingContracts.httpAdapters }),
 });
 export const installedContracts = Object.freeze({
   ...pilotContracts,
@@ -60,7 +60,11 @@ export function selectInstalledContracts({ configService, dataService, scopedHou
   // Never downgrade a previously activated household to legacy NFC authorization.
   if (!enabled) return emptyContracts;
   const review = dataService.system.readStrictEntry(reviewPath);
-  if (!review.found) return iamContracts;
+  if (!review.found) return {
+    ...iamContracts, meetingsOnly: true,
+    resolvers: { ...iamContracts.resolvers, ...meetingContracts.resolvers },
+    httpAdapters: { ...iamContracts.httpAdapters, ...meetingContracts.httpAdapters },
+  };
   const receipt = review.value;
   const credentialStore = new YamlServiceCredentialStore({ dataService, householdIds: () => configService.getAllHouseholdIds() });
   const secrets = new NodeServiceCredentialSecrets();
@@ -132,6 +136,14 @@ export function createAccessFoundation({
   let ready = !deferContractInstall && !contractRegistry.owners.length;
   function installContracts(rows) {
     const manifests = loadContractManifests(contractRegistry.owners);
+    // Install just the two meeting permissions without activating legacy phone routes.
+    if (contractRegistry.meetingsOnly) {
+      const [device] = loadContractManifests(nfcContracts.owners);
+      const actions = new Set(['device.meetings.read', 'device.meetings.join']);
+      manifests.push({ version: device.version, owner: device.owner,
+        permissions: device.permissions.filter(row => actions.has(row.id)),
+        operations: device.operations.filter(row => actions.has(row.action)) });
+    }
     if (!manifests.length) {
       ready = true;
       return { permissions: catalog.permissions(), openApi: catalog.openApi(), issues: [] };

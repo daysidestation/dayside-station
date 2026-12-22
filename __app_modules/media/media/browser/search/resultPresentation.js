@@ -5,7 +5,7 @@
 import { looksLikeMachineTitle } from "../../../../../frontend/src/hooks/useStreamingSearch.js";
 import { sourceLabel } from "../../../../../__capabilities/content-catalog/browser/source-labels.mjs";
 import { parseDateTitle, presentTitle } from "../browse/tilePresentation.js";
-import { kindLabel } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
+import { isBook, kindLabel, unitWords, wordsOf } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 
 const TYPE_LABELS = {
   movie: 'Movie',
@@ -105,11 +105,24 @@ export function displayTitle(row) {
 }
 
 /**
+ * What a library's name says of a kind word: `same` when it is that word or its plural
+ * ("Lessons" over a Lesson), `includes` when it only ends in one ("TV Shows" over a
+ * Show), else null.
+ */
+function sectionSays(section, label, plural) {
+  const name = section.trim().toLowerCase();
+  const words = [label, plural].filter(Boolean).map((word) => word.toLowerCase());
+  if (words.includes(name)) return 'same';
+  return words.some((word) => name.endsWith(` ${word}`)) ? 'includes' : null;
+}
+
+/**
  * Context line under the title: library section + human type + count/length.
  * e.g. "Music · Album · 47 min", "TV Show · 155 episodes", "Audiobook".
- * Never a raw source id, never a mediaType slug.
+ * Never a raw source id, never a mediaType slug. `context: false` leaves out a
+ * track's artist and album, for a page that says them itself.
  */
-export function resultSubtitle(row) {
+export function resultSubtitle(row, { context: withContext = true } = {}) {
   const parts = [];
   const type = rawType(row);
   let section = row?.metadata?.librarySectionTitle
@@ -118,7 +131,13 @@ export function resultSubtitle(row) {
   // A film library's name says no more than the kind: "Film", once.
   if (section && type === 'movie' && /^(movie|film)$/i.test(section)) section = null;
   // By library kind (2026-11-27): an audiobook is "Audiobook", a song "Song".
+  const words = wordsOf(row);
   let typeLabel = kindLabel(row) ?? (type ? (TYPE_LABELS[type] ?? capitalize(type)) : null);
+
+  const says = section && words && typeLabel
+    ? sectionSays(section, typeLabel, typeLabel.toLowerCase() === words.unit ? words.units : words.collections) : null;
+  // The library is named for the kind: the kind's own word, once.
+  if (says === 'same') section = null;
 
   if (section) {
     parts.push(section);
@@ -126,7 +145,8 @@ export function resultSubtitle(row) {
     // "TV Shows" + show) — no "Audiobook · Album" noise.
     const redundant = typeLabel && (
       typeLabel.toLowerCase() === section.toLowerCase()
-      || (section.toLowerCase() === 'audiobook' && ['album', 'book', 'track'].includes(type))
+      || says === 'includes'
+      || (section.toLowerCase() === 'audiobook' && isBook(row) && ['album', 'book', 'track'].includes(type))
     );
     if (redundant) typeLabel = null;
   }
@@ -135,7 +155,7 @@ export function resultSubtitle(row) {
   // For a music track, the artist/album is what actually distinguishes two
   // rows with the same title ("Hey Jude" the single vs the album cut). Show
   // it right after the type so identical titles are never ambiguous.
-  if (type === 'track') {
+  if (type === 'track' && withContext) {
     const artist = row?.metadata?.artist ?? row?.metadata?.grandparentTitle;
     const album = row?.metadata?.album ?? row?.metadata?.parentTitle;
     const context = [artist, album].filter(Boolean).join(' — ');
@@ -143,9 +163,9 @@ export function resultSubtitle(row) {
   }
 
   const childCount = row?.childCount ?? row?.metadata?.childCount;
-  const noun = CHILD_NOUNS[type];
+  const [noun, nouns] = unitWords(row) ?? [CHILD_NOUNS[type], `${CHILD_NOUNS[type]}s`];
   if (typeof childCount === 'number' && childCount > 0 && noun) {
-    parts.push(`${childCount} ${noun}${childCount === 1 ? '' : 's'}`);
+    parts.push(`${childCount} ${childCount === 1 ? noun : nouns}`);
   } else {
     const duration = formatDuration(row?.duration);
     if (duration) parts.push(duration);

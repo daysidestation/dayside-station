@@ -4,8 +4,6 @@ import static org.junit.Assert.*;
 
 import org.junit.Test;
 
-import dev.daysidestation.dayside.shellkit.Lexicon;
-
 /** A row's horizontal swipe (phone 370): left drills down to the row's page, right drills up to the page's parent. */
 public class RowSwipeTest {
     private static final int SLOP = 24, WIDTH = 1000;
@@ -53,13 +51,14 @@ public class RowSwipeTest {
         assertNull(unknown.id);
     }
 
-    /** The hint under the row, by the parent's noun from the lexicon. */
+    /** The hint under the row, by the parent's noun from home (PageWords.parentNoun). */
     @Test public void theHintSaysWhereItGoes() {
-        assertEquals("Open ›", RowSwipe.hint(RowSwipe.Drill.DOWN, Lexicon.of(Lexicon.Kind.SHOW)));
-        assertEquals("‹ Up to show", RowSwipe.hint(RowSwipe.Drill.UP, Lexicon.of(Lexicon.Kind.SHOW)));
-        assertEquals("‹ Up to course", RowSwipe.hint(RowSwipe.Drill.UP, Lexicon.of(Lexicon.Kind.COURSE)));
-        assertEquals("Up to course", RowSwipe.upAction(Lexicon.of(Lexicon.Kind.COURSE)));
-        assertEquals("", RowSwipe.hint(RowSwipe.Drill.NONE, Lexicon.of(Lexicon.Kind.SHOW)));
+        assertEquals("Open ›", RowSwipe.hint(RowSwipe.Drill.DOWN, "show"));
+        assertEquals("‹ Up to show", RowSwipe.hint(RowSwipe.Drill.UP, "show"));
+        assertEquals("‹ Up to course", RowSwipe.hint(RowSwipe.Drill.UP, "course"));
+        assertEquals("Up to course", RowSwipe.upAction("course"));
+        assertEquals("home has not named it", "Up", RowSwipe.upAction(""));
+        assertEquals("", RowSwipe.hint(RowSwipe.Drill.NONE, "show"));
     }
 
     /** A drag that starts on a list row is the row's; the header and anywhere else page to the neighbours. */

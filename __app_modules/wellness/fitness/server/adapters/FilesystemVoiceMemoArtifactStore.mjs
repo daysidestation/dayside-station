@@ -183,6 +183,8 @@ export class FilesystemVoiceMemoArtifactStore {
       nextAttemptAt: null,
       audioPurgedAt: null,
       transcribedAt: null,
+      reviewReason: null,
+      reviewUntil: null,
       lastFailure: null,
       context: sanitizeContext(context),
     };
@@ -255,7 +257,7 @@ export class FilesystemVoiceMemoArtifactStore {
    * @returns {boolean} whether a file was actually removed
    */
   purgeAudio(householdId, ref, now = this.#clock()) {
-    const file = this.resolveAudioPath(householdId, ref);
+    const file = this.#audioPath(householdId, ref);
     const removed = file ? deleteFile(file) : false;
     this.update(householdId, ref, { audioPurgedAt: now });
     return removed;
@@ -263,7 +265,7 @@ export class FilesystemVoiceMemoArtifactStore {
 
   /** Remove the record AND any audio still beside it. Terminal, for retention only. */
   deleteRecord(householdId, ref) {
-    const audio = this.resolveAudioPath(householdId, ref);
+    const audio = this.#audioPath(householdId, ref);
     if (audio) deleteFile(audio);
     const file = this.#recordPath(householdId, ref);
     return file ? deleteFile(file) : false;
@@ -313,6 +315,16 @@ export class FilesystemVoiceMemoArtifactStore {
    * "there is no recording here", which callers turn into a 404.
    */
   resolveAudioPath(householdId, ref) {
+    const record = this.get(householdId, ref);
+    if (!record || record.audioPurgedAt != null) return null;
+    if (record.reviewUntil != null && this.#clock() >= record.reviewUntil) {
+      this.purgeAudio(householdId, ref);
+      return null;
+    }
+    return this.#audioPath(householdId, ref);
+  }
+
+  #audioPath(householdId, ref) {
     if (!isValidArtifactRef(ref)) return null;
     const dir = this.#dir(householdId);
     for (const ext of AUDIO_EXTENSIONS) {
@@ -344,7 +356,7 @@ export class FilesystemVoiceMemoArtifactStore {
 }
 
 /**
- * Keep only the context fields the retry's Whisper prompt actually uses.
+ * Keep only the quality enum and fields needed for a retry prompt.
  * Everything else the browser sends is dropped rather than persisted next to
  * somebody's voice recording for a week.
  */
@@ -355,6 +367,7 @@ function sanitizeContext(context) {
     : undefined);
   const text = (value) => (typeof value === 'string' && value ? value.slice(0, 200) : undefined);
   return JSON.parse(JSON.stringify({
+    signalQuality: ['quiet', 'present', 'unknown'].includes(context.signalQuality) ? context.signalQuality : undefined,
     currentShow: text(context.currentShow),
     currentEpisode: text(context.currentEpisode),
     recentShows: strings(context.recentShows),

@@ -50,4 +50,11 @@ public class GameLaunchActivityTest {
         assertTrue(GameLaunchActivity.quitsOnLeaving(37));
         assertEquals("QUITFOCUS", GameLaunchActivity.QUITFOCUS);
     }
+
+    @Test public void aSessionsGameQuitsWhenItLeavesTheScreenOnEveryAndroid() {
+        assertTrue(GameLaunchActivity.quitsOnLeaving(29, true));    // the tablet, Android 10: a session's hard stop
+        assertFalse(GameLaunchActivity.quitsOnLeaving(29, false));  // an ordinary start keeps the old behaviour
+        assertTrue(GameLaunchActivity.quitsOnLeaving(34, false));
+        assertEquals("dev.daysidestation.dayside.QUIT_WHEN_LEFT", GameLaunchActivity.QUIT_WHEN_LEFT_EXTRA);
+    }
 }

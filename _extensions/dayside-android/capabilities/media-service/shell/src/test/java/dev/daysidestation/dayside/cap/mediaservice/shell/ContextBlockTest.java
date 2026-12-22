@@ -1,5 +1,6 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.MediaFacts;
 import dev.daysidestation.dayside.shellkit.ShowContext;
 import dev.daysidestation.dayside.shellkit.SeriesLine;
 
@@ -17,7 +18,7 @@ public class ContextBlockTest {
     /** The course over the title, then "Lesson 10 of 31 · Talking With Kids"; the course and the season open their pages. */
     @Test public void anEpisodeSaysItsCourseAndItsPlaceAndBothLevelsOpen() throws Exception {
         ContextBlock b = ContextBlock.of(SeriesLine.parse(SERIES),
-                ctx("{\"showId\":\"plex:800\",\"seasonId\":\"plex:801\",\"showTitle\":\"Sample Courses\",\"seasonTitle\":\"Talking With Kids\"}"), "");
+                ctx("{\"showId\":\"plex:800\",\"seasonId\":\"plex:801\",\"showTitle\":\"Sample Courses\",\"seasonTitle\":\"Talking With Kids\"}"), "", HomeWords.COURSE);
         assertEquals("Sample Courses", b.course);
         assertEquals("Lesson 10 of 31", b.place);
         assertEquals("Talking With Kids", b.detail);
@@ -28,10 +29,10 @@ public class ContextBlockTest {
 
     /** A line opens only a level whose id the item names: one that could open nothing is plain text. */
     @Test public void aLineOpensOnlyWithItsId() throws Exception {
-        ContextBlock b = ContextBlock.of(SeriesLine.parse(SERIES), ctx("{\"showId\":\"plex:800\"}"), "");
+        ContextBlock b = ContextBlock.of(SeriesLine.parse(SERIES), ctx("{\"showId\":\"plex:800\"}"), "", HomeWords.COURSE);
         assertTrue(b.courseOpens);
         assertFalse(b.seasonOpens);
-        ContextBlock none = ContextBlock.of(SeriesLine.parse(SERIES), ShowContext.NONE, "");
+        ContextBlock none = ContextBlock.of(SeriesLine.parse(SERIES), ShowContext.NONE, "", HomeWords.COURSE);
         assertFalse(none.courseOpens);
         assertFalse(none.seasonOpens);
         assertTrue("the place alone still makes it an episode", none.episode());
@@ -40,24 +41,24 @@ public class ContextBlockTest {
     /** A season the series line does not name is named by its own title; with neither there is nothing to tap. */
     @Test public void theSeasonWordsComeFromTheSeriesOrTheSeasonTitle() throws Exception {
         ContextBlock b = ContextBlock.of(SeriesLine.parse("{\"season\":{\"number\":2},\"episode\":{\"number\":4}}"),
-                ctx("{\"showId\":\"plex:800\",\"seasonId\":\"plex:801\"}"), "");
+                ctx("{\"showId\":\"plex:800\",\"seasonId\":\"plex:801\"}"), "", HomeWords.COURSE);
         assertEquals("Season 2", b.detail);
         assertTrue(b.seasonOpens);
         assertEquals("", b.course);
         assertFalse("no course words, nothing to tap", b.courseOpens);
-        ContextBlock titled = ContextBlock.of(null, ctx("{\"seasonId\":\"plex:801\",\"seasonTitle\":\"Year One\"}"), "");
+        ContextBlock titled = ContextBlock.of(null, ctx("{\"seasonId\":\"plex:801\",\"seasonTitle\":\"Year One\"}"), "", HomeWords.COURSE);
         assertEquals("Year One", titled.episodeLine());
         assertTrue(titled.seasonOpens);
     }
 
     /** No series block: the course is the show's title or the by-line, and there is no place line. */
     @Test public void withoutASeriesTheCourseComesFromTheShowOrTheByLine() throws Exception {
-        ContextBlock b = ContextBlock.of(null, ctx("{\"showId\":\"plex:800\",\"showTitle\":\"A Show\"}"), "Someone");
+        ContextBlock b = ContextBlock.of(null, ctx("{\"showId\":\"plex:800\",\"showTitle\":\"A Show\"}"), "Someone", HomeWords.COURSE);
         assertEquals("A Show", b.course);
         assertEquals("", b.place);
         assertEquals("", b.detail);
-        assertEquals("Someone", ContextBlock.of(null, ShowContext.NONE, "Someone").course);
-        assertFalse(ContextBlock.of(null, ShowContext.NONE, "Someone").episode());
+        assertEquals("Someone", ContextBlock.of(null, ShowContext.NONE, "Someone", HomeWords.COURSE).course);
+        assertFalse(ContextBlock.of(null, ShowContext.NONE, "Someone", HomeWords.COURSE).episode());
         assertTrue(b.episode());
     }
 
@@ -73,7 +74,7 @@ public class ContextBlockTest {
         int marked = 0;
         for (String c : contexts) for (String sr : series) for (String by : new String[] { "", "Someone" }) {
             ShowContext ctx = c.equals("{}") ? ShowContext.NONE : ctx(c);
-            ContextBlock b = ContextBlock.of(sr == null ? null : SeriesLine.parse(sr), ctx, by);
+            ContextBlock b = ContextBlock.of(sr == null ? null : SeriesLine.parse(sr), ctx, by, HomeWords.COURSE);
             for (ContextBlock.Line line : ContextBlock.Line.values()) {
                 if (!b.marked(line)) { assertEquals(ContextBlock.Opens.NONE, b.tap(line)); continue; }
                 marked++;
@@ -102,17 +103,18 @@ public class ContextBlockTest {
     /** phone 381: the show first, then the season and the episode; it taps to the season (phone 386), else the show. */
     @Test public void theContextLineIsTheShowThenTheSeasonThenThePlace() throws Exception {
         ContextBlock b = ContextBlock.of(SeriesLine.parse(SERIES),
-                ctx("{\"showId\":\"plex:800\",\"seasonId\":\"plex:801\",\"showTitle\":\"Sample Courses\",\"seasonTitle\":\"Talking With Kids\"}"), "");
+                ctx("{\"showId\":\"plex:800\",\"seasonId\":\"plex:801\",\"showTitle\":\"Sample Courses\",\"seasonTitle\":\"Talking With Kids\"}"), "", HomeWords.COURSE);
         assertEquals("Sample Courses · Talking With Kids · Lesson 10 of 31", b.contextLine());
-        assertNull("a named season has no short form", b.compactLine());
+        assertNull("a course's lesson has no short form", b.compactLine());
+        assertEquals("Talking With Kids", b.opensName());
         assertEquals("phone 386: the current season, not the show", ContextBlock.Opens.SEASON, b.contextTap());
-        ContextBlock noSeason = ContextBlock.of(null, ctx("{\"showId\":\"plex:800\",\"showTitle\":\"A Show\"}"), "");
+        ContextBlock noSeason = ContextBlock.of(null, ctx("{\"showId\":\"plex:800\",\"showTitle\":\"A Show\"}"), "", HomeWords.COURSE);
         assertEquals("A Show", noSeason.contextLine());
         assertEquals(ContextBlock.Opens.SHOW, noSeason.contextTap());
-        ContextBlock seasonOnly = ContextBlock.of(null, ctx("{\"seasonId\":\"plex:801\",\"seasonTitle\":\"Year One\"}"), "");
+        ContextBlock seasonOnly = ContextBlock.of(null, ctx("{\"seasonId\":\"plex:801\",\"seasonTitle\":\"Year One\"}"), "", HomeWords.COURSE);
         assertEquals("Year One", seasonOnly.contextLine());
         assertEquals("no show: the season", ContextBlock.Opens.SEASON, seasonOnly.contextTap());
-        assertEquals(ContextBlock.Opens.NONE, ContextBlock.of(null, ctx("{}"), "Someone").contextTap());
+        assertEquals(ContextBlock.Opens.NONE, ContextBlock.of(null, ctx("{}"), "Someone", HomeWords.COURSE).contextTap());
     }
 
     /** The living room TV's "Log Fireplace" (phone 381): its screen session, as the backend sends it. */
@@ -122,7 +124,7 @@ public class ContextBlockTest {
 
     private static ContextBlock ambient() throws Exception {
         JSONObject item = new JSONObject(AMBIENT);
-        return ContextBlock.of(SeriesLine.parse(item.getJSONObject("series")), ShowContext.of(item), "");
+        return ContextBlock.of(SeriesLine.parse(item.getJSONObject("series")), ShowContext.of(item), "", HomeWords.SHOW);
     }
 
     /** A character a unit: wide enough for the short form, or for nothing but a cut show name. */
@@ -135,12 +137,30 @@ public class ContextBlockTest {
         assertEquals("the short form when it fits", "Ambient · S1 E2 of 11", b.contextLine(CHARS, 40, ContextBlock.MARK));
         assertEquals("exactly fits, the mark too", "Ambient · S1 E2 of 11", b.contextLine(CHARS, 23, ContextBlock.MARK));
         assertEquals("phone 386: tapping it opens the season (the show's only one)", ContextBlock.Opens.SEASON, b.contextTap());
+        assertEquals("the page a tap opens, by its name", "Season 1", b.opensName());
+    }
+
+    /** The words are home's, whatever the season is titled: a named season of a show has episodes, a numbered one of a course lessons. */
+    @Test public void theUnitIsHomesNotTheSeasonsTitle() throws Exception {
+        ShowContext c = ctx("{\"showId\":\"plex:800\",\"seasonId\":\"plex:801\",\"showTitle\":\"A Show\"}");
+        ContextBlock named = ContextBlock.of(SeriesLine.parse(SERIES), c, "", HomeWords.SHOW);
+        assertEquals("Episode 10 of 31", named.place);
+        assertNull("a season's own name is never dropped for its number", named.compactLine());
+        String numbered = "{\"season\":{\"number\":2},\"episode\":{\"number\":4}}";
+        ContextBlock lesson = ContextBlock.of(SeriesLine.parse(numbered), c, "", HomeWords.COURSE);
+        assertEquals("Lesson 4", lesson.place);
+        assertNull("only a show's episode is an E", lesson.compactLine());
+        ContextBlock unsaid = ContextBlock.of(SeriesLine.parse(numbered), c, "", MediaFacts.NONE);
+        assertEquals("Track 4", unsaid.place);
+        assertNull(unsaid.compactLine());
+        assertEquals("A Show", ContextBlock.of(null, ctx("{\"showId\":\"plex:800\",\"showTitle\":\"A Show\"}"), "", HomeWords.SHOW).opensName());
+        assertEquals("", ContextBlock.of(null, ShowContext.NONE, "Someone", HomeWords.SHOW).opensName());
     }
 
     @Test public void tooNarrowTheLongFormEllipsizesTheShowOnly() throws Exception {
         JSONObject item = new JSONObject(AMBIENT.replace("\"showTitle\":\"Ambient\"", "\"showTitle\":\"Ambient Fireplaces of the World\"")
                 .replace("\"title\":\"Ambient\"", "\"title\":\"Ambient Fireplaces of the World\""));
-        ContextBlock b = ContextBlock.of(SeriesLine.parse(item.getJSONObject("series")), ShowContext.of(item), "");
+        ContextBlock b = ContextBlock.of(SeriesLine.parse(item.getJSONObject("series")), ShowContext.of(item), "", HomeWords.SHOW);
         String line = b.contextLine(CHARS, 40, ContextBlock.MARK);
         assertTrue(line, line.endsWith(" · Season 1 · Episode 2 of 11"));
         assertTrue(line, line.startsWith("Ambient") && line.contains(ContextBlock.ELLIPSIS));
@@ -157,7 +177,7 @@ public class ContextBlockTest {
         assertEquals("plex:663032", c.showId);
         assertEquals("Ambient", c.showTitle);
         assertEquals("plex:663033", c.seasonId);
-        ContextBlock b = ContextBlock.of(SeriesLine.parse("{\"season\":{\"number\":1},\"episode\":{\"number\":2,\"of\":11}}"), c, "");
+        ContextBlock b = ContextBlock.of(SeriesLine.parse("{\"season\":{\"number\":1},\"episode\":{\"number\":2,\"of\":11}}"), c, "", HomeWords.SHOW);
         assertEquals("Ambient · Season 1 · Episode 2 of 11", b.contextLine());
         assertEquals("Ambient · S1 E2 of 11", b.compactLine());
         // Music's tree (album, artist) is no show.

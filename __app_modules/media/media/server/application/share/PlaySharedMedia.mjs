@@ -778,13 +778,13 @@ export class PlaySharedMedia {
     // The same video already loading or playing on that screen: no second fetch, no restart.
     if (target !== PHONE_TARGET && !playlist) {
       const running = this.#attachable({ target, provider: found.provider, sourceId: found.sourceId });
-      if (running) {
+      if (running && (!found.startSeconds || running.startSeconds === found.startSeconds)) {
         this.#logger.info?.('share.video.attached', { jobId: running.id, target });
         const id = this.#canonicalOf(found.source, found.sourceId);
         return { kind: 'video', provider: found.provider, jobId: running.id, target, ...(id ? { canonicalContentId: id } : {}), attached: true };
       }
     }
-    const job = this.#jobs.create({ provider: found.provider, sourceId: found.sourceId, target, username, sourceUrl: url, inputId, origin });
+    const job = this.#jobs.create({ provider: found.provider, sourceId: found.sourceId, target, username, sourceUrl: url, inputId, origin, startSeconds: found.startSeconds });
     if (playlist) this.#jobs.inPlaylist(job.id, playlist);
     this.#pruneSources();
     this.#sourceOf.set(job.id, found.source);
@@ -990,6 +990,7 @@ export class PlaySharedMedia {
     }
     return {
       kind: 'video', provider: found.provider,
+      ...(features.includes('queue') && { contentId: this.#canonicalOf(found.source, found.sourceId), startSeconds: found.startSeconds ?? null }),
       title: p?.title ?? null, channel: p?.channel ?? null,
       // Deterministic from the id, so a still exists even when every lookup failed.
       thumbnail: p?.thumbnail ?? this.#stillOf(found.source, found.sourceId), durationSec: p?.durationSec ?? null,
@@ -1389,7 +1390,7 @@ export class PlaySharedMedia {
       // makes its Player queue the whole container (a share with a jobId and no clearRest is taken for ONE item).
       const play = job.direct && job.load === 'queue'
         ? { queue: canonical, clearRest: true }
-        : { play: canonical || `share:${job.id}` };
+        : { play: canonical || `share:${job.id}`, ...(job.startSeconds && { startSeconds: job.startSeconds }) };
       // A direct job keeps its items' own resume (a shared book plays from its playhead); a shared video from 0.
       const share = canonical ? { share: { jobId: job.id, ...(job.direct ? { resume: true } : {}) } } : {};
       let result = await this.#screens.load(target, play, { origin: this.#originOf(job), ...share });

@@ -190,3 +190,17 @@ describe('load failures never show a raw error', () => {
     noHttp();
   });
 });
+
+it.each(['Read Later', 'Journal'])('opens a private %s draft without adding a query or posting', async collection => {
+  DaysideAPI.mockClear();
+  DaysideAPI.mockImplementation(async path => path.endsWith('/notebooks')
+    ? { notebooks: [{ id: 'inbox', title: 'Inbox' }, { id: 'chosen', title: collection }] }
+    : { notes: [] });
+  render(<MemoryRouter initialEntries={['/share']}>
+    <NotesApp capture={{ text: 'A thought', collection }} /><CaptureLocation />
+  </MemoryRouter>);
+  expect(await screen.findByLabelText('Markdown')).toHaveValue('A thought');
+  expect(screen.getByLabelText('Notebook')).toHaveValue('chosen');
+  expect(screen.getByLabelText('Current query').textContent).not.toContain('thought');
+  expect(DaysideAPI.mock.calls.some(([, , method]) => method === 'POST')).toBe(false);
+});

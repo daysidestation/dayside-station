@@ -85,6 +85,8 @@ export class PunchingBallDecoder {
   static CHARACTERISTIC = '12340003-b5a3-f393-e0a9-e50e24dcca9e';
   static NAME_PREFIX = 'FitBos Ball_';
   static WS_TYPE = 'ble_punching_ball';
+  /** The ball counts while nobody listens: its last counter outlives the monitor process. */
+  static KEEPS_COUNT = true;
   /**
    * Monitor pacing. The ball has no bond and sleeps a second or three after
    * the last punch; it wakes on a punch, and a player is standing there

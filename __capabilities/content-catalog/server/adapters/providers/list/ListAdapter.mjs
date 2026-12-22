@@ -470,7 +470,7 @@ export class ListAdapter {
         if (resolved?.adapter?.getItem) {
           try {
             const canonicalId = `${resolved.adapter.source}:${resolved.localId}`;
-            const childItem = await resolved.adapter.getItem(canonicalId);
+            const childItem = await resolved.adapter.getItem(canonicalId, { inheritKind: false });
             if (childItem?.thumbnail) thumbnail = childItem.thumbnail;
           } catch { /* thumbnail is decorative */ }
         }
@@ -649,7 +649,7 @@ export class ListAdapter {
       const adapter = this.registry.get('plex');
       if (!adapter?.getItem) return false;
 
-      const item = await adapter.getItem(`plex:${plexId}`);
+      const item = await adapter.getItem(`plex:${plexId}`, { inheritKind: false });
       const labels = item?.metadata?.labels || [];
 
       const normalizedLabels = labels

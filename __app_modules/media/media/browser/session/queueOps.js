@@ -12,6 +12,7 @@
 //    both reason about the band, never about a global upNext count.
 
 import { normalizePlaybackQuality } from '@shared-contracts/media/playbackQuality.mjs';
+import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
 import { withInitiation } from "../../../../../__capabilities/playback/browser/play-context.mjs";
 
 function uid() {
@@ -45,6 +46,8 @@ function toQueueItem(input, { priority = 'queue' } = {}) {
     // above — omitted when absent so non-music items are unchanged.
     ...(input.artist != null ? { artist: input.artist } : {}),
     ...(input.album != null ? { album: input.album } : {}),
+    // What home says it is (itemMedia.mjs): a screen this queue moves to reports it.
+    ...presentedMedia(input),
     ...(input.mediaType != null ? { mediaType: input.mediaType } : {}),
     ...(input.contentTimeline ? { contentTimeline: { ...input.contentTimeline } } : {}),
     ...(input.segment ? { segment: { ...input.segment } } : {}),
@@ -127,6 +130,7 @@ function itemFields(entry) {
     ...(entry.containerContentId != null ? { containerContentId: entry.containerContentId } : {}),
     ...(entry.artist != null ? { artist: entry.artist } : {}),
     ...(entry.album != null ? { album: entry.album } : {}),
+    ...presentedMedia(entry),
     ...(entry.mediaType != null ? { mediaType: entry.mediaType } : {}),
     ...(entry.contentTimeline ? { contentTimeline: { ...entry.contentTimeline } } : {}),
     ...(entry.segment ? { segment: { ...entry.segment } } : {}),

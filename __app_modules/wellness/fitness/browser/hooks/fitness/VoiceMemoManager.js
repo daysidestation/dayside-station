@@ -2,6 +2,7 @@ export class VoiceMemoManager {
   constructor(sessionRef) {
     this.sessionRef = sessionRef; // reference to owning FitnessSession
     this.memos = [];
+    this.retiredIds = new Set();
     // External mutation callback (set by context) to trigger UI re-render
     this._mutationCb = null;
     // Eligible-user gate for the session-end auto-popup (from fitness.yml
@@ -66,27 +67,14 @@ export class VoiceMemoManager {
       sessionElapsedSeconds: memo.sessionElapsedSeconds ?? this._getSessionElapsedSeconds()
     };
 
+    if (this.retiredIds.has(String(newMemo.memoId))) return null;
     // Duplicate prevention: Check for same memoId
     const existingById = this.memos.find(m => String(m.memoId) === String(newMemo.memoId));
     if (existingById) {
       return existingById; // Already exists, return existing
     }
 
-    // Duplicate prevention: Check for same transcript within 5 seconds
-    const DUPLICATE_WINDOW_MS = 5000;
-    const transcriptToMatch = newMemo.transcriptRaw || newMemo.transcriptClean || '';
-    if (transcriptToMatch) {
-      const existingByContent = this.memos.find(m => {
-        const existingTranscript = m.transcriptRaw || m.transcriptClean || '';
-        if (!existingTranscript || existingTranscript !== transcriptToMatch) return false;
-        const timeDiff = Math.abs((m.createdAt || 0) - (newMemo.createdAt || 0));
-        return timeDiff < DUPLICATE_WINDOW_MS;
-      });
-      if (existingByContent) {
-        return existingByContent; // Duplicate content within time window
-      }
-    }
-
+    // Identical words can be separate takes. Replay is identified by ref.
     this.memos.push(newMemo);
     const session = this.sessionRef;
     if (session && typeof session.logEvent === 'function') {
@@ -94,6 +82,8 @@ export class VoiceMemoManager {
         const transcriptPreview = newMemo.transcriptClean || newMemo.transcriptRaw || null;
         session.logEvent('voice_memo_start', {
           memoId: newMemo.memoId,
+          ...(newMemo.reviewPending ? { reviewPending: true } : {}),
+          reviewReason: newMemo.reviewReason ?? null,
           elapsedSeconds: newMemo.sessionElapsedSeconds ?? null,
           videoTimeSeconds: newMemo.videoTimeSeconds ?? null,
           durationSeconds: newMemo.durationSeconds ?? null,
@@ -111,28 +101,27 @@ export class VoiceMemoManager {
   }
 
   removeMemo(memoId) {
-    if (!memoId) return;
-    const initialLength = this.memos.length;
-    this.memos = this.memos.filter(m => String(m.memoId) !== String(memoId));
-    if (this.memos.length !== initialLength) {
-      this._notifyMutation();
-    }
+    if (!memoId) return null;
+    const index = this.memos.findIndex(m => String(m.memoId) === String(memoId));
+    if (index < 0) return null;
+    const [removed] = this.memos.splice(index, 1);
+    this.retiredIds.add(String(memoId));
+    this._notifyMutation();
+    return removed;
   }
 
   replaceMemo(targetId, newMemo) {
     if (!targetId || !newMemo) return null;
     const index = this.memos.findIndex(m => String(m.memoId) === String(targetId));
-    
-    if (index === -1) {
-      return this.addMemo(newMemo);
-    }
-
+    if (index < 0) return null;
+    const memoId = newMemo.memoId || newMemo.artifactRef || `memo_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    if (this.retiredIds.has(String(memoId))) return null;
+    if (String(memoId) !== String(targetId)) this.retiredIds.add(String(targetId));
     const updatedMemo = {
-      ...this.memos[index],
-      ...newMemo,
-      memoId: targetId // Preserve ID
+      ...newMemo, memoId,
+      createdAt: newMemo.createdAt || Date.now(),
+      sessionElapsedSeconds: newMemo.sessionElapsedSeconds ?? this._getSessionElapsedSeconds()
     };
-    
     this.memos[index] = updatedMemo;
     this._notifyMutation();
     return updatedMemo;
@@ -143,6 +132,7 @@ export class VoiceMemoManager {
   }
 
   reset() {
+    this.retiredIds.clear();
     if (this.memos.length > 0) {
       this.memos = [];
       this._notifyMutation();

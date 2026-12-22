@@ -29,6 +29,7 @@ import { usePhoneKeeps } from "../cast/usePhoneKeeps.jsx";
 import { containerLaunch } from "../lib/mediaPlayContext.js";
 import { DestinationMenu, currentRowId } from "../search/DestinationList.jsx";
 import { useContainerShuffle } from "./containerShuffle.js";
+import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 
 // More ⋯ entries keep the test ids their buttons had before the owner's
 // 2026-11-26 ruling moved them here.
@@ -122,10 +123,11 @@ const DEFAULT_TEST_IDS = Object.freeze({
  * `testIds` renames the controls for another page (Browse keeps its
  * `browse-dispatch-*` ids); `stopPreview` runs before any verb that sends the
  * item anywhere; `entry`/`pendingResume` are the household entry for a leaf.
+ * `infoPending`: `item` is the tapped row and the page's own info is on its way.
  */
 export function ItemActionRow({
   item, contentId, collection = false, entry = null, pendingResume = false,
-  playRef = null, stopPreview = () => {}, testIds = DEFAULT_TEST_IDS, surface = 'detail',
+  playRef = null, stopPreview = () => {}, testIds = DEFAULT_TEST_IDS, surface = 'detail', infoPending = false,
 }) {
   const chapters = useChapters(collection ? null : { ...item, contentId });
   const [oneShot, setOneShot] = useState(null);
@@ -167,10 +169,14 @@ export function ItemActionRow({
   // A container page's Shuffle switch (remembered per container): when on,
   // the Play control's main part and its ▾ both play shuffled.
   const [shuffleOn, setShuffleOn] = useContainerShuffle(collection ? contentId : null);
-  const shuffled = collection && shuffleOn && !on;
+  // A work that plays in its own order offers none, whatever was remembered for it.
+  const shuffles = collection && offersShuffle(item);
+  // Only the page's info says that it does: until then a remembered switch waits.
+  const switchedOn = shuffleOn && !infoPending;
+  const shuffled = shuffles && switchedOn && !on;
   const plainLabel = cont ? `${cont.label}${elsewhere ? ` on ${whereName}` : where.source === 'ask' ? ' on…' : ' here'}`
     : resumable ? resumeLabel(sentence, resumeAt) : sentence;
-  const shuffleLabel = collection ? labelsFor(item, { verb: 'Shuffle' }).sentence : null;
+  const shuffleLabel = shuffles ? labelsFor(item, { verb: 'Shuffle' }).sentence : null;
   const playLabel = on ? `Start over on ${on.name}` : shuffled ? shuffleLabel : plainLabel;
   // The Shuffle switch flips the label; the other one is laid in the same
   // cell, unseen, so the control keeps the wider width and nothing beside it
@@ -258,13 +264,14 @@ export function ItemActionRow({
             )}
           />
         </Button.Group>
-        {collection && (
+        {shuffles && (
           <Switch
             className="detail-shuffle-switch"
             data-testid={ids.shuffleSwitch}
             label="Shuffle"
             size="md"
-            checked={shuffleOn}
+            checked={switchedOn}
+            disabled={infoPending}
             onChange={(event) => setShuffleOn(event.currentTarget.checked)}
           />
         )}
@@ -274,6 +281,7 @@ export function ItemActionRow({
           entries={itemMenuEntries({
             surface: 'detail',
             kind: menuItemKind({ collection }),
+            shuffle: shuffles,
             where: { elsewhere, short: whereName },
             favourite,
             quality: !!quality && supportsQualityOverrides(item),

@@ -337,4 +337,33 @@ public class QueueMapperTest {
         assertEquals("", QueueMapper.recording(new JSONObject("{}")));
         assertEquals("", QueueMapper.recording(null));
     }
+
+    private static final String WORDS = "\"terms\":{\"kind\":\"music\",\"unit\":\"track\",\"ordinal\":\"Track 3 of 12\"},"
+            + "\"relations\":{\"credits\":[{\"role\":\"maker\",\"label\":\"Artist\",\"name\":\"Ada Quill\"}]},"
+            + "\"art\":{\"url\":\"/a.jpg\",\"shape\":\"square\"}";
+
+    /** Home's words, relations and shape go wherever the track goes: under another id, to the shell, and kept offline. */
+    @Test public void homesWordsStayWithTheTrack() throws Exception {
+        Track t = QueueMapper.fromItem(new JSONObject("{\"contentId\":\"plex:11\",\"title\":\"A Song\",\"mediaType\":\"audio\","
+                + "\"mediaUrl\":\"/s/11\"," + WORDS + "}"), backend, "s");
+        String block = t.media.toString();
+        assertEquals("track", t.media.getJSONObject("terms").getString("unit"));
+        assertEquals("square", t.media.getString("shape"));
+        assertEquals("a share's own id", block, t.withId("share:s1").media.toString());
+        JSONObject sent = new JSONObject(t.toJson().toString());
+        assertEquals(block, sent.getJSONObject("media").toString());
+        assertEquals("kept", block, Offline.tracks(new JSONArray().put(sent)).get(0).media.toString());
+    }
+
+    @Test public void aTrackWithoutHomesWordsOrWithBrokenOnesStillPlays() throws Exception {
+        Track none = QueueMapper.fromItem(new JSONObject("{\"contentId\":\"plex:12\",\"mediaType\":\"audio\",\"mediaUrl\":\"/s/12\"}"), backend, "s");
+        assertNull(none.media);
+        assertFalse(none.toJson().has("media"));
+        assertNull(Offline.tracks(new JSONArray().put(none.toJson())).get(0).media);
+        Track broken = QueueMapper.fromItem(new JSONObject("{\"contentId\":\"plex:13\",\"mediaType\":\"audio\",\"mediaUrl\":\"/s/13\","
+                + "\"terms\":\"x\",\"relations\":7,\"art\":[]}"), backend, "s");
+        assertEquals("plex:13", broken.id);
+        assertNull(broken.media);
+        assertNull(Offline.tracks(new JSONArray().put(broken.toJson().put("media", "x"))).get(0).media);
+    }
 }

@@ -112,6 +112,28 @@ public class MediaServiceCapabilityTest {
         assertEquals(1, stale.getJSONArray("items").length());
     }
 
+    private static String season(String kind, boolean unsure) {
+        String terms = "\"terms\":{\"kind\":\"" + kind + "\"" + (unsure ? ",\"unsure\":true" : "") + "}";
+        return "{\"total\":1," + terms + ",\"items\":[{\"id\":\"plex:21\",\"title\":\"One\",\"itemType\":\"leaf\",\"type\":\"episode\"," + terms + "}]}";
+    }
+
+    private JSONObject seasonLevel() throws Exception {
+        return cap.call(new JSONObject().put("op", "browse").put("parent", "c:plex:20").put("kind", "season")).body;
+    }
+
+    /** Home could not read what would name the kind: the next look at the level asks it again, and a sure answer is held. */
+    @Test public void aLevelHomeWasUnsureOfIsAskedForAgain() throws Exception {
+        api.responses.put("list plex:20 50 0", season("show", true));
+        JSONObject first = seasonLevel();
+        assertTrue(first.toString(), first.getJSONObject("media").getJSONObject("terms").getBoolean("unsure"));
+        int asked = api.calls.size();
+        api.responses.put("list plex:20 50 0", season("course", false));
+        assertEquals("course", seasonLevel().getJSONObject("media").getJSONObject("terms").getString("kind"));
+        assertEquals(asked * 2, api.calls.size());
+        seasonLevel();
+        assertEquals("a sure one is held for its minute", asked * 2, api.calls.size());
+    }
+
     @Test public void whenTheBackendIsOutOfReachAndNothingIsKnownBrowseFailsInsteadOfShowingAnEmptyShelf() throws Exception {
         api.down = true;
         JSONObject r = browse("recent", 0, 50);

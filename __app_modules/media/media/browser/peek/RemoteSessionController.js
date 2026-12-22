@@ -11,7 +11,7 @@ import { createIntentStore, rateMatches } from "./intent.js";
 import { logIntentEvent } from "./intentLog.js";
 import {
   CONTROL_SPECS, createSerializer, playStateOf, itemOf, itemTarget, stepItemTarget,
-  queueOf, queueEditTarget, tracksAsked, putBackSpec, PUT_BACK_PREFIX, seekTarget, elsewhereNotes, selfOriginIds,
+  queueOf, queueEditTarget, tracksAsked, putBackSpec, PUT_BACK_PREFIX, createSeekControls, elsewhereNotes, selfOriginIds,
 } from "./intentControls.js";
 import { playbackRateLabel } from "../shell/stateCopy.js";
 import { addResultFromSnapshot } from "../session/queueOps.js";
@@ -181,12 +181,12 @@ export function createRemoteSessionController({
   };
 
   /** Hold the bar at `target` and send the seek; the intent follows the screen's answer. */
-  const seekTo = (target, send) => {
+  const seekTo = (target, send, spec) => {
     const at = nowFn();
     const anchor = clock.anchor();
     held = { position: target, at, rate: anchor?.rate ?? 1, playing: anchor?.playing === true };
     heldShowing = true;
-    return store.open(deviceId, 'seek', { ...CONTROL_SPECS.seek, value: target, send });
+    return store.open(deviceId, 'seek', { ...spec, value: target, send });
   };
 
   const samePlayback = (left, right) => left?.sessionId === right?.sessionId
@@ -648,18 +648,11 @@ export function createRemoteSessionController({
       // `keepMusic` is the sender's explicit answer to "Keep the music?" for a
       // slideshow with music behind it; omitted, the screen infers from origin.
       stop: stopIntent,
-      seekAbs: (seconds) => seekTo(seekTarget(snapshot(), seconds), () => transportPost('seekAbs', seconds)),
-      // A relative step starts from what the bar shows: the held intent while
-      // one is open, else the screen's clock (intent.value ?? actual).
-      seekRel: (delta) => seekTo(
-        seekTarget(snapshot(), drawn(nowFn()) + (Number(delta) || 0)),
-        () => transportPost('seekRel', delta),
-      ),
+      ...createSeekControls({ snapshot, position: () => drawn(nowFn()), send: transportPost, hold: seekTo }),
       goLive: () => transportPost('goLive'),
       // Item intents (CONTROL_SPECS.item); a second press steps from the first.
       skipNext: () => stepItem(1, 'skipNext'),
       skipPrev: () => stepItem(-1, 'skipPrev'),
-      restartCurrent: () => transportPost('seekAbs', 0),
       retry: (target) => transportPost('retry', target),
     },
 

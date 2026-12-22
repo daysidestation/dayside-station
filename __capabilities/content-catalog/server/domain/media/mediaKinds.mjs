@@ -87,6 +87,12 @@ export function kindFromLabels(labels) {
   return null;
 }
 
+/** The one `kind:<kind>` label that names the kind of these labels' item, or null. */
+export function kindLabelIn(labels) {
+  const kind = kindFromLabels(labels);
+  return kind ? `${KIND_LABEL_PREFIX}${kind}` : null;
+}
+
 /** The kind the item's source declares (`metadata.mediaKind`, else `metadata.libraryKind`), or null. */
 export function declaredKind(meta) {
   return normalizeKind(meta?.mediaKind) ?? normalizeKind(meta?.libraryKind);
@@ -142,5 +148,5 @@ export function audioFamilyOf(kind) {
 
 export default {
   MEDIA_KINDS, IN_ORDER_KINDS, normalizeKind, isInOrderKind, libraryKindsMap,
-  kindFromLabels, declaredKind, configuredLibraryKind, resolveKind, resolveKindWithSource, audioFamilyOf,
+  kindFromLabels, kindLabelIn, declaredKind, configuredLibraryKind, resolveKind, resolveKindWithSource, audioFamilyOf,
 };

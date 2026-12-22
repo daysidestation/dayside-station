@@ -37,6 +37,7 @@ import dev.daysidestation.dayside.shellkit.DaysideTheme.Type;
 import dev.daysidestation.dayside.shellkit.DrivingRadioSettings;
 import dev.daysidestation.dayside.shellkit.Buttons;
 import dev.daysidestation.dayside.shellkit.ListItem;
+import dev.daysidestation.dayside.shellkit.Relations;
 import dev.daysidestation.dayside.shellkit.Space;
 import dev.daysidestation.dayside.shellkit.UiTelemetry;
 
@@ -146,6 +147,11 @@ final class QueueStage {
     }
 
     View view() { return root; }
+
+    /** Opens a place a row's item leads to (GoTo), on what Now playing controls. */
+    private java.util.function.BiConsumer<Relations.Target, MediaItem> goToOpener = (to, item) -> { };
+
+    void onGoTo(java.util.function.BiConsumer<Relations.Target, MediaItem> open) { goToOpener = open; }
 
     /** ‹ in the queue's header: back to the player. */
     void onClose(Runnable close) { this.onClose = close; }
@@ -462,9 +468,8 @@ final class QueueStage {
             int part = Math.max(1, q.model().at(r.index).order + 1);
             long left = -q.position();
             for (int i = r.index; i < r.index + r.count && i < q.model().size(); i++) left += NodeItems.durationMs(itemAt(i), 0);
-            // Its words are the Lexicon's, from what the queue knows (phone 378: "Part 70 of 74"; the time is the book's).
-            dev.daysidestation.dayside.shellkit.Lexicon.Words w = dev.daysidestation.dayside.shellkit.Lexicon.of(
-                    q.model().sourceLong() ? "book" : "", NodeItems.textKind(item), q.model().sourceId());
+            // Its words are home's for the item ("Poem 70 of 74", "in this poem collection"); the time is the book's.
+            dev.daysidestation.dayside.shellkit.Lexicon.Words w = NodeItems.media(item).words();
             StringBuilder s = new StringBuilder();
             if (parts > 1) s.append(w.ordinal(part, parts));
             if (left > 0) s.append(s.length() > 0 ? " · " : "").append(QueueRows.left(left)).append(" in ").append(w.thisCollection());
@@ -731,11 +736,16 @@ final class QueueStage {
         }
         SeriesLine series = NodeItems.series(item);
         String cid = BrowseActivity.contentIdOf(item.mediaId);
-        if (series != null && !cid.isEmpty()) {
+        List<Relations.Target> goTo = GoTo.queueList(NodeItems.media(item).relations(), OneSeason.onlySeason(series));
+        boolean details = series != null && !cid.isEmpty();
+        if (details) {
             // Details: the episode's own page (its description, its course and season).
             sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_open, "Details",
                     () -> BrowseActivity.open(activity, "level", cid, "episode", name, by, cover));
-        } else if (!remote && !spoken) {
+        }
+        if (!goTo.isEmpty()) {
+            GoTo.rows(sheet, goTo, to -> goToOpener.accept(to, item));
+        } else if (!details && !remote && !spoken) {
             sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_album, "Go to album", () -> goTo(item, "albums"));
             sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_person, "Go to artist", () -> goTo(item, "artists"));
         }

@@ -93,6 +93,7 @@ final class QueueController implements QueueModel.Sink<MediaItem> {
         this.model = new QueueModel<>(item -> item.mediaId, NodeItems::longFormKind, NodeItems::isVideo, new Random());
         // A collection of readings (home's text kind) lists its items as rows: each is a piece of its own.
         model.listParts(item -> !NodeItems.textKind(item).isEmpty());
+        model.listFacts(NodeItems::withFactsOf);
         model.attach(this);
         player.addListener(new Player.Listener() {
             @Override public void onMediaItemTransition(MediaItem item, int reason) {
@@ -113,6 +114,16 @@ final class QueueController implements QueueModel.Sink<MediaItem> {
     }
 
     QueueModel<MediaItem> model() { return model; }
+
+    /**
+     * {@code playing} as this phone's queue knows it: the same item, with what home's list said of it when the track
+     * was started alone and its list came after (the player keeps the item it started with). Main thread.
+     */
+    static MediaItem known(MediaItem playing) {
+        QueueController q = live;
+        QueueModel.Entry<MediaItem> now = q == null ? null : q.model.nowEntry();
+        return playing != null && QueueModel.nowIs(now, playing.mediaId) ? now.item : playing;
+    }
 
     void release() {
         main.removeCallbacks(save);
@@ -581,14 +592,13 @@ final class QueueController implements QueueModel.Sink<MediaItem> {
         if (player.isPlaying()) main.postDelayed(positionTick, POSITION_SAVE_MS);
     }
 
-    /** Main thread: the snapshot is taken here, written on io. */
+    /** Main thread: the snapshot is taken here, made text and written on io. */
     private void saveNow() {
         if (restoring) return;
-        final String json;
-        try { json = QueueState.encode(model, player.getCurrentPosition()).toString(); }
+        final JSONObject snapshot;
+        try { snapshot = QueueState.encode(model, player.getCurrentPosition()); }
         catch (Exception broken) { Log.w(TAG, "save: " + broken.getClass().getSimpleName()); return; }
-        final File file = stateFile;
-        Runnable write = () -> QueueState.write(file, json);
+        Runnable write = QueueState.saveTask(stateFile, snapshot);
         try { io.execute(write); } catch (RuntimeException stopping) { write.run(); }
     }
 

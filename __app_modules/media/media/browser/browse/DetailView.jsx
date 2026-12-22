@@ -35,8 +35,8 @@ import { usePhoneKeeps, useWatchPhoneKeeps } from "../cast/usePhoneKeeps.jsx";
 import { KEEP_PROBLEM_STATES } from "../cast/phoneKeeps.js";
 import { ItemActionRow } from "./ItemActionRow.jsx";
 import mediaLog from "../logging/mediaLog.js";
-import { ParentChip, ClampedSummary } from "./HeaderParts.jsx";
-import { parentOf, pathFor } from "./browseHeaderModel.js";
+import { GoToLinks, ClampedSummary } from "./HeaderParts.jsx";
+import { goToOf, pathFor, placeLine } from "./browseHeaderModel.js";
 
 // `focusPlay`: opened from search — PLAY takes focus once it can be pressed,
 // so a second Enter plays by that button's own activation (no key handler
@@ -107,23 +107,26 @@ export function DetailView({ contentId, focusPlay = false }) {
         ?? [formatLeft(entry.playhead, entry.duration), whereLine(entry, nameFor)].filter(Boolean).join(' · '))
       : null;
     // FIND.8a/AC2: what kind of thing it is and how long, in words ("Movie · 1 hr 56 min").
-    const facts = resultSubtitle(detailItem);
+    // Lines of their own say where it stands and who made it, once the server has said so:
+    // the facts line then leaves out a track's artist and album.
+    const place = placeLine(detailItem, { showLinked: true });
+    const { tree, credits } = (detailItem.terms && detailItem.relations) || {};
+    const facts = resultSubtitle(detailItem, { context: !(tree?.length || credits?.length) });
     const description = info.description || info.metadata?.summary || null;
     const keep = phoneKeeps.forItem(detailItem);
-    // One tap to the author, artist or show this item belongs to.
-    const parent = parentOf(detailItem);
+    // One tap to each thing this item is in, and to a maker with a page.
+    const { links, person } = goToOf(detailItem);
 
     body = (
       <>
         <InfoPreview ref={previewRef} item={detailItem} />
         <Title order={1}>{info.title ?? contentId}</Title>
-        {parent && (
-          <ParentChip parent={parent} testId="detail-parent"
-            onOpen={() => {
-              mediaLog.parentOpened({ from: contentId, to: parent.contentId, surface: 'detail' });
-              push('browse', { path: pathFor(parent.contentId), label: parent.title });
-            }} />
-        )}
+        {place && <Text size="sm" data-testid="detail-place">{place}</Text>}
+        <GoToLinks links={links} person={person} testId="detail"
+          onOpen={(to) => {
+            mediaLog.parentOpened({ from: contentId, to: to.contentId, surface: 'detail' });
+            push('browse', { path: pathFor(to.contentId), label: to.title });
+          }} />
         {facts && <Text size="sm" c="dimmed" data-testid="detail-facts">{facts}</Text>}
         {description && <ClampedSummary text={description} testId="detail-summary" />}
         {progress && <Text size="sm" data-testid="detail-progress">{progress}</Text>}

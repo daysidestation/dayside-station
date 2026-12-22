@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Share to Dayside</title>
+<style>
+  :root { color-scheme: dark; font: 16px system-ui; background: #141519; color: #f4f4f6 }
+  body { max-width: 30rem; margin: 12vh auto; padding: 1rem }
+  input, button { font: inherit; border-radius: .6rem; padding: .8rem 1rem }
+  input { display:block; box-sizing:border-box; width:100%; margin: .5rem 0 1rem; background:#1f2026; border:1px solid #878794 }
+  button { background:#e5ab3a; color:#181818; font-weight:600; border:0; cursor:pointer }
+  p { line-height:1.6; color:#c2c4cd }
+</style>
+<h1>Share to Dayside</h1>
+<p>Enter your station’s HTTPS address. Links and selected text open there for review. Only this address is saved.</p>
+<form>
+  <label>Station address<input type="url" placeholder="https://dayside.example.org" required autocomplete="off"></label>
+  <button>Save station</button>
+</form>
+<p role="status"></p>
+<script type="module" src="options.js"></script>
+</html>

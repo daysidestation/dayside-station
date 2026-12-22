@@ -676,7 +676,8 @@ export class ContentQueryService extends IContentQueryPort {
       }
 
       if (this.#contentCatalog.supports(resolution, 'getItem')) {
-        const item = await this.#within(this.#contentCatalog.getItem(resolution, id), this.#timeoutFor(source), `${source} id-lookup`);
+        // A search reads an item's own record only, never its parent for its kind.
+        const item = await this.#within(this.#contentCatalog.getItem(resolution, id, { inheritKind: false }), this.#timeoutFor(source), `${source} id-lookup`);
         if (item) {
           // matchReason is a public field (survives to the API response) so UIs
           // can label ID-pinned results; _idMatch is internal and stripped later.

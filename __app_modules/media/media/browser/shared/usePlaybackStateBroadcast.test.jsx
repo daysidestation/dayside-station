@@ -31,6 +31,25 @@ describe('usePlaybackStateBroadcast', () => {
     expect(msg.currentItem.contentId).toBe('p:1');
   });
 
+  it('publishes each queue row with its words, picture shape and list, and the current item whole', () => {
+    const source = { kind: 'playlist', id: 'plex:9', title: 'Sunday', ordinal: 1, count: 2 };
+    const block = { terms: { unit: 'track' }, relations: { tree: [], credits: [{ role: 'maker', name: 'Ada Quill' }], source }, art: { url: '/a', shape: 'square' } };
+    const currentItem = { contentId: 'p:1', format: 'audio', title: 'T', duration: 60, ...block };
+    renderHook(() => usePlaybackStateBroadcast({
+      send, clientId: 'c1', displayName: 'D',
+      snapshot: {
+        sessionId: 's1', state: 'playing', currentItem, position: 2,
+        queue: { items: [{ queueItemId: 'q1', ...currentItem }], currentIndex: 0, upNextCount: 0 },
+        config: { shuffle: false, repeat: 'off', shader: null, volume: 50, playbackRate: 1 },
+      },
+    }));
+    const msg = send.mock.calls[0][0];
+    expect(msg.currentItem).toMatchObject(block);
+    expect(msg.queue.items[0]).toMatchObject({ queueItemId: 'q1', terms: block.terms });
+    expect(msg.queue.items[0].relations).toEqual({ source });
+    expect(msg.queue.items[0].art).toEqual({ shape: 'square' });
+  });
+
   it('re-emits when snapshot.state changes', () => {
     const { rerender } = renderHook(({ snap }) => usePlaybackStateBroadcast({
       send, clientId: 'c1', displayName: 'D', snapshot: snap,

@@ -291,3 +291,43 @@ describe('without an artifact store wired', () => {
     expect(result.artifact).toBeUndefined();
   });
 });
+
+it('provider retry', async () => {
+  const sessions = endedSessions();
+  const now = 1000000;
+  store = new FilesystemVoiceMemoArtifactStore({ configService: makeConfigService(dataDir), clock: () => now, logger: recordingLogger(logs) });
+  let credit = false;
+  const service = makeService({
+    clock: { now: () => 1000000 },
+    sessions,
+    transcribeVoiceMemo: vi.fn(async ({ audioBuffer }) => {
+      if (!credit) throw quotaError();
+      return { transcriptRaw: 'fixture', transcriptClean: 'fixture',
+        durationSeconds: audioBuffer.length === 155028 ? 38 : 25 };
+    }),
+  });
+  const inputs = [9455, 6951].map((ms, index) => ({
+    audioBuffer: Buffer.alloc([155028, 101736][index]),
+    sessionId: SESSION_ID, startedAt: 1000, endedAt: 1000 + ms,
+  }));
+  const failed = await Promise.all(inputs.map(input => service.transcribe(input)));
+  expect(failed.map(result => result.kind)).toEqual(['transcription_failed', 'transcription_failed']);
+  credit = true;
+  const results = [];
+  const worker = new VoiceMemoRetryWorker({
+    artifacts: store,
+    memos: { available: true, runAttempt: async (...args) => {
+      const result = await service.runAttempt(...args);
+      results.push(result);
+      return result;
+    } },
+    clock: { now: () => 1000000 + 31 * 60000 },
+    logger: recordingLogger(logs),
+  });
+  expect((await worker.tick()).transcribed).toBe(2);
+  const interactive = await Promise.all(inputs.map(input => service.transcribe(input)));
+  expect(interactive.map(result => result.memo.durationSeconds)).toEqual([9, 7]);
+  expect(failed.map(({ artifact }) => results.find(result => result.memo.memoId === artifact.ref).memo.durationSeconds)).toEqual([9, 7]);
+  expect(failed.map(result => store.get(null, result.artifact.ref).transcript.durationSeconds)).toEqual([9, 7]);
+  expect(failed.map(({ artifact }) => sessions.appendVoiceMemo.mock.calls.find(call => call[2].memoId === artifact.ref)[2].durationSeconds)).toEqual([9, 7]);
+});

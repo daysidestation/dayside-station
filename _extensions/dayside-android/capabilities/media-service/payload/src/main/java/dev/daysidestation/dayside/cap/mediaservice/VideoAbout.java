@@ -15,7 +15,7 @@ import org.json.JSONObject;
  * (an episode's place: {@link Series}), show? (an episode's), season? (an episode's number, only without a series),
  * seasonId?, showId?, seasonTitle? (an episode's season and show as content ids, for its page's course list; a
  * season's showId, for a swipe up),
- * children? (a season's episodes), seasons? (a show's), watched? and resumeSec? only when the
+ * children? (a season's episodes), seasons? (a show's), media? (home's words: {@link MediaBlock}), watched? and resumeSec? only when the
  * answer has any watch state}.
  */
 final class VideoAbout {
@@ -58,6 +58,7 @@ final class VideoAbout {
         if (!title.isEmpty()) out.put("title", title);
         String kind = VideoRows.kindOf(info);
         if (kind != null) out.put("kind", kind);
+        MediaBlock.onto(info, out);
         String summary = Descriptions.clean(pick(info, meta, "summary"));
         if (!summary.isEmpty()) out.put("summary", summary);
         // Now playing's info block (phone 387): who made it and who is in it, and a clip's channel and day, when

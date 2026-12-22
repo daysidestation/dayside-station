@@ -8,9 +8,11 @@ import { createInfoRouter } from "../../../../__capabilities/content-catalog/ser
 import { resolveFormat } from "../../../../__capabilities/content-catalog/server/domain/utils/resolveFormat.mjs";
 import { ContentAccessService } from "../../../../__capabilities/content-catalog/server/application/ContentAccessService.mjs";
 import { RegistryContentCatalogGateway } from "../../../../__capabilities/content-catalog/server/adapters/RegistryContentCatalogGateway.mjs";
+import { MediaDescriber } from "../../../../__capabilities/content-catalog/server/media-describer.mjs";
 
 describe('Info Router', () => {
   let app;
+  let describedApp;
   let mockRegistry;
   let mockAdapter;
   let mockLogger;
@@ -48,6 +50,7 @@ describe('Info Router', () => {
 
     // Create Express app with the router
     app = express();
+    describedApp = express();
     // The router takes a ContentAccessService now. Both real collaborators are
     // used with the existing registry/resolver mocks behind them, so format and
     // capability derivation stay the production ones rather than a test copy.
@@ -58,6 +61,51 @@ describe('Info Router', () => {
       }),
       logger: mockLogger
     }));
+    describedApp.use('/info', createInfoRouter({
+      contentAccessService: new ContentAccessService({
+        contentIdResolver: mockContentIdResolver,
+        contentCatalog: new RegistryContentCatalogGateway({ registry: mockRegistry, logger: mockLogger }),
+      }),
+      mediaDescriber: new MediaDescriber(),
+      logger: mockLogger
+    }));
+  });
+
+  describe('media terms', () => {
+    const episode = () => ({
+      id: 'plex:12345', title: 'Test Episode', type: 'episode', mediaUrl: '/stream/plex/12345',
+      thumbnail: '/image/plex/12345', metadata: { type: 'episode', defaultKind: 'show' },
+    });
+    beforeEach(() => {
+      mockRegistry.get.mockReturnValue(mockAdapter);
+      mockAdapter.getItem.mockResolvedValue(episode());
+    });
+
+    it('answers terms, relations and art', async () => {
+      const { body } = await request(describedApp).get('/info/plex/12345').expect(200);
+      expect(body.terms.unit).toBe('episode');
+      expect(body.relations).toEqual({ tree: [], credits: [] });
+      expect(body.art).toEqual({ url: '/image/plex/12345', shape: 'tall' });
+    });
+
+    it('without a describer the answer is as before', async () => {
+      const { body: described } = await request(describedApp).get('/info/plex/12345').expect(200);
+      const { body: plain } = await request(app).get('/info/plex/12345').expect(200);
+      const { terms, relations, art, ...rest } = described;
+      expect(plain).toEqual(rest);
+    });
+
+    it('a description that fails leaves the answer standing', async () => {
+      const failing = express();
+      failing.use('/info', createInfoRouter({
+        contentAccessService: { info: async () => ({ kind: 'found', item: episode(), source: 'plex', localId: '12345', format: 'video', capabilities: [] }) },
+        mediaDescriber: { attach() { throw new Error('boom'); } },
+        logger: mockLogger,
+      }));
+      const { body } = await request(failing).get('/info/plex/12345').expect(200);
+      expect(body.id).toBe('plex:12345');
+      expect(mockLogger.warn).toHaveBeenCalledWith('info.describe_failed', { contentId: 'plex:12345', error: 'boom' });
+    });
   });
 
   describe('GET /info/:source/*', () => {

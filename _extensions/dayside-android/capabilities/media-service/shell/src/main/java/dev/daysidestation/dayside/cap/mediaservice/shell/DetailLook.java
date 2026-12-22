@@ -51,25 +51,12 @@ final class DetailLook {
     }
 
     /**
-     * The line over the list: "13 tracks · 1 h 3 min", a book's "5 chapters · 3 h 2 min" (Lexicon), a
-     * series' lectures. "" with no rows; the count alone when no row has a length.
+     * The line over the list, in the page's own units: "13 tracks · 1 h 3 min", "5 chapters · 3 h 2 min", "33 talks".
+     * A show's rows are its seasons, which its units do not name. "" with no rows; the count alone when no row has a length.
      */
-    static String countLine(String kind, int n, long totalSec) {
+    static String countLine(String kind, dev.daysidestation.dayside.shellkit.Lexicon.Words page, int n, long totalSec) {
         if (n <= 0) return "";
-        String noun;
-        switch (MediaKind.normal(kind)) {
-            case "book": noun = dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.AUDIOBOOK).count(n).substring(String.valueOf(n).length() + 1); break;
-            case "series": noun = n == 1 ? "lecture" : "lectures"; break;
-            case "show": noun = n == 1 ? "season" : "seasons"; break;
-            case "season": noun = n == 1 ? "episode" : "episodes"; break;
-            // The text library's pages count what they hold (readalong spec 8.2).
-            case "chapter": noun = n == 1 ? "chapter" : "chapters"; break;
-            case "talk": noun = n == 1 ? "talk" : "talks"; break;
-            case "poem": noun = n == 1 ? "poem" : "poems"; break;
-            case "hymn": noun = n == 1 ? "hymn" : "hymns"; break;
-            default: noun = n == 1 ? "track" : "tracks";
-        }
-        String count = n + RowLine.NB + noun;
+        String count = "show".equals(MediaKind.normal(kind)) ? ItemPage.seasonCountWords(n, page).replace(" ", RowLine.NB) : n + RowLine.NB + page.unitFor(n);
         return totalSec > 0 ? count + " · " + RowLine.spokenLength(totalSec) : count;
     }
 
@@ -79,11 +66,9 @@ final class DetailLook {
         return MediaKind.spoken(pageKind) ? RowLine.spokenLength(seconds) : RowLine.length(seconds);
     }
 
-    /** What TalkBack reads for a compact row: "Track 3, Workin' Them Angels, 4 minutes 46 seconds". */
-    static String rowSpoken(String pageKind, int number, String title, long seconds) {
-        String k = MediaKind.normal(pageKind);
-        String what = "book".equals(k) ? "Part" : "series".equals(k) ? "Lecture" : "Track";
-        StringBuilder b = new StringBuilder(what).append(' ').append(number).append(", ").append(title);
+    /** What TalkBack reads for a compact row: "Track 3, Workin' Them Angels, 4 minutes 46 seconds", by the page's own unit. */
+    static String rowSpoken(dev.daysidestation.dayside.shellkit.Lexicon.Words page, String pageKind, int number, String title, long seconds) {
+        StringBuilder b = new StringBuilder(page.ordinal(number, 0)).append(", ").append(title);
         if (seconds > 0) b.append(", ").append(spokenDuration(seconds, MediaKind.spoken(pageKind)));
         return b.toString();
     }

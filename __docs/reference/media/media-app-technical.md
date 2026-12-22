@@ -387,7 +387,11 @@ screen-framework screen, so it carries its own receiver,
   WS-first path;
 - acks a `queue` play-now of a `plex:` id on receipt, then plays it through
   the normal `/fitness/play/:id` path (any open module, such as an ambience,
-  closes first);
+  closes first). With something already open, the cast replaces its queue and
+  `FitnessApp` remounts the player once the new queue's first item is the cast
+  one (`fitness.cast.player_remount`; `lib/castReplace.js`): the player seeds its
+  current item only when it has none, so before this it stayed on the old item
+  and the cast "played" nothing (2026-12-21);
 - refuses adds, other commands and non-Plex sources with a coded ack.
 
 "Now playing" is confirmed by the `DeviceStatePublisher` above. On the
@@ -2635,7 +2639,11 @@ all six. The Media app does not offer a locked control
 (`controller/lockedControls.js`): the queue panel hides Shuffle, Repeat,
 Clear and the row edits (move, remove; Play now stays), the remote reports
 speed unavailable ("This speaker plays at normal speed"), and the track menu
-offers no subtitles.
+offers no subtitles. A speaker's snapshot always carries
+`config.playbackRate` (1 unless the hub reports another rate), so a remote can work out
+time left; the speed control is hidden by `rate` in `config.locked`, never by the rate
+being absent. A client that reads no rate shows "Playback speed unconfirmed" and drops
+the time left (the phone did for every speaker until 2026-12-22).
 
 **Origin on every session route.** `transport`, `queue/:op`, the config PUTs,
 `claim` and the routes above accept `origin`. A fleet device naming itself in
@@ -3094,6 +3102,14 @@ shape consumed by `useScreenCommands`):
   "keepMusic": true     /* optional boolean, `stop` only: the sender's explicit answer to
                            "Keep the music playing?" for a slideshow with music behind it */ }
 ```
+**Play anyway (`override`).** `POST /device/:id/session/transport` takes an optional `override: "governance"` on a
+`play` (any other word, or on any other action, is a 400; `TRANSPORT_OVERRIDES`, `shared/contracts/media/commands.mjs`).
+It asks the screen to lift a lock it put on the video (the garage's workout lock); it lifts nothing by itself. Home logs
+`session-control.governance-override-requested` {deviceId, commandId, origin, at}. The garage acks `ok` with
+`appliedAs: "fingerprint-requested"` once it has asked for a governance_bypass fingerprint at its own reader (see
+`fitness/fingerprint-unlock.md`), or `OVERRIDE_UNAVAILABLE` when its player cannot ask. A video that is not locked just plays. The request carries no verified person (`X-Dayside-Device` only), so home cannot limit
+it to a parent; the garage's fingerprint is the check.
+
 `keepMusic` is additive: the Media app's stop guard sends it on every Stop it
 issues (true after Keep; false after "Stop music too", with nothing to ask,
 from a house row's Stop, "Stop and turn the screen off", Stop all and a
@@ -3113,6 +3129,12 @@ Device routes to the active renderer via the ActionBus. Seek values in seconds.
   "clearRest": <bool>
 }
 ```
+
+A screen applies every op above and acks it on the outcome. `reorder`, `remove`, `clear`, `jump` and `add-up-next` go
+through the screen's item-action owner (one undoable queue operation, acked once the new queue is readable); `play-now`,
+`play-next` and `add` go to the Player. `jump` starts the chosen row even on a stopped screen, and refuses a row that is
+gone (`QUEUE_ITEM_NOT_FOUND`). `remove`, `clear` and undo on a stopped screen never start playback. An op the screen has
+no handler for is answered `QUEUE_OP_UNSUPPORTED`, never acked.
 
 #### 6.2.3 `command: "config"`
 ```json
@@ -3353,6 +3375,12 @@ names its show (▲) and season (▼); Up opens the show and Down the season in
 the screen's browse menu (`menu:open` with its content id, as `?list=` does).
 Offered only where a screen handles `menu:open`, so a Player in the Media app
 keeps its arrows (`__capabilities/playback/browser/player/lib/episodePlace.js`).
+The menu replaces the Player (the screen's overlay is one slot), so `menu:open` carries
+`returnToPaused: true` and the screen keeps the paused snapshot (item, position, queue). When the
+menu closes with nothing newer started (the screen's start epoch is unchanged), it puts the paused
+episode back, still paused, through `media:restore-snapshot` (`reason: 'menu-return'`; logs
+`menu.return-to-paused`). A start while the menu was up (the viewer picked something) is never
+overridden (`menu.return-skipped`). A menu opened any other way is left alone.
 
 **Next episode and stop after this one (RQ-STEER-20).** At the natural end of
 an episode whose next queue item is also an episode, the screen shows a
@@ -3631,7 +3659,7 @@ emits `reason: "initial"` with a fresh snapshot.
 |---|---|---|
 | `play` | contentId | On load, replace any current local session with this content and autoplay. |
 | `queue` | contentId | On load, resolve via Queue API and append to the local queue. No auto-start. |
-| `shuffle` | `1` | Apply shuffle when starting from `play` or `queue`. |
+| `shuffle` | `1` | With `play`: the `shuffle` item action (9.13 Shuffle), so a course or a book named by the link plays in its order; a single item plays as it is, with shuffle on. Without `play`: turns the session's shuffle on. |
 | `shader` | string | Initial shader. |
 | `volume` | `0..1` float | Initial volume. |
 
@@ -3639,7 +3667,7 @@ emits `reason: "initial"` with a fresh snapshot.
 Remote-dispatch parameters (e.g., `device=<id>`) MUST NOT be honored (C8.2).
 
 **Precedence.** If both `play` and `queue` are supplied, `play` wins;
-`queue` is appended after the played item.
+`queue` is appended after the played item (after the whole list, when `play` is shuffled).
 
 **Idempotency.** URL-command processing MUST be idempotent across refreshes.
 The app persists `media-app.url-command-token` in `localStorage` and dedupes
@@ -3687,6 +3715,24 @@ so `GET /api/v1/device/:id/session` answers, for an episode of Bluey:
 Absent for anything that is not an episode (a film, a song: an album and an
 artist are a parent and grandparent too, never a show). The validator refuses
 an id without its source (`shared/contracts/media/episodeContext.mjs`).
+
+An item also carries what home says it is: `terms` (its words), `relations`
+(what it belongs to, who made it, the list it was started from) and `art` (its
+picture and shape). A session snapshot has all three on `currentItem`. Each queue
+row has `terms`, `art.shape` and `relations.source` (the list it was started from)
+and nothing else of them, so a moved session still says "From Sunday · 3 of 40" on
+every item. Adoption (`preparePlaybackOwnerAdoption`) gives the current row the
+current item's `relations` and `art` back. All are optional, a broken one reads as
+missing, and none is validated: words never make a snapshot invalid
+(`shared/contracts/media/itemMedia.mjs`). The phone's payload turns them into the
+same block its own queue carries (`ScreenRemote`, `MediaBlock`).
+
+Three reports leave some or all of this out:
+
+- A hub speaker's queue rows have none; only its `currentItem` does, and it can
+  come a moment after the artist and album.
+- The phone's own report to the house inbox has none.
+- An arcade game has none.
 
 ### 9.2 `SessionSnapshot`
 Central portable type.
@@ -3971,6 +4017,53 @@ Not a strict shape — adapter-specific. Minimum:
   /* adapter-specific */
 }
 ```
+
+It also carries `terms`, `relations` and `art` (the media kinds spec), as list rows
+do. The web app's pages say those words:
+
+- **Kind** (`kindLabel`, `__capabilities/content-catalog/browser/lib/kindLabel.js`): a
+  playable item is its `unit` ("Lesson"), a container its `collection` ("Course", "Poem
+  collection"), a movie "Film". A still picture stays an Image.
+- **Counts** (`unitWords`, `browseHeaderModel.headerFacts`): "31 lessons"; a show's
+  rows are counted in its `parent` word ("3 courses"). A source's collection, and a text
+  page above its kind's collections (all poem collections, a volume), count items.
+- **Place** (`placeLine`): the container's title and `ordinal`, "How to Listen · Lesson
+  2 of 31". A season with only a number gives way to its show ("Harbor Lane · S1 E3",
+  "Morning Stretch · Session 3 of 12"); past the first it is named after the show where
+  the ordinal does not say it ("Morning Stretch · Season 2 · Session 3 of 12"). A film
+  gives its year, a clip its date. The info view links the show beside this line
+  (`showLinked`), so there an episode of a numbered season is "S1 E3" alone.
+- **Person** (`personOf`): the credits with role `maker`, never the container's owner.
+- **Links** (`goToOf`): each `tree` entry with an id, and a maker with an id, each once.
+  A maker with no id is plain text: no route opens a search with words in it. The info
+  view shows every link. In Browse the parent chip (`parentOf`: the artist, author or show)
+  is always shown, also under a breadcrumb that names it; any other container only where
+  neither the breadcrumb nor that chip has it.
+- **Library pages** (`textLibraryPageOf`): a poem's `tree` names its folder
+  (`readalong:poetry/<collection>`), which has no info; the link opens
+  `text:poem/<collection>`. A talk maps to `text:talk/<series>/<conference>` by the same
+  rule, but its `tree` is empty, so it has no link.
+- **Shuffle** (`offersShuffle`): not offered where `terms.inOrder` is true, unless the
+  words are `unsure`. A Browse page opened from a row ignores its remembered switch until
+  the page's info arrives or fails. This device and every screen shuffle for themselves, so
+  the owner they share (`actions/itemActionOwner.js`) has the rule too: a `shuffle` whose
+  expanded items are all `inOrder`, none `unsure`, keeps their order and sets
+  `config.shuffle` false. One item in any other order, or without `terms`, and the list is
+  shuffled. A list someone made has no order of its own: a `shuffle` whose `item.type` is
+  `playlist`, or `collection` with a `plex:` id, is always shuffled (a text library level is
+  also a `collection`, and keeps its order). A `?play=` link has only an id, so a playlist
+  it names follows its items. `/api/v1/queue` knows no such exception: a playlist of only
+  in-order items keeps its order where the server builds the queue (a speaker, or a screen
+  opened by a `play`/`queue` address with `shuffle=1` and no item action).
+  The queue's own Shuffle button is not covered: it is asked for what is playing.
+- **Now Playing and a screen's Remote** (`nowPlayingModel.heroSubtitle`): the makers and
+  the place, for an item that carries its `relations`. With no maker, an item whose parent
+  in the `tree` is a season is named by its show, whatever its library's kind ("Harbor Lane ·
+  Named · 3 of 12"); a lesson by its course, and by its show only where
+  the place names no course. With no place, what the item is in ("Ada Quill · Lantern EP").
+
+Without `terms` (search rows, older answers), and for a kind of `unknown` or a library's
+own page, an item is labelled by its type and its library's name.
 
 ### 9.14 `SessionSnapshot.controls`
 Validated by `validateSessionControls` (`shared/contracts/media/sessionControls.mjs`).
@@ -4342,7 +4435,9 @@ All 4xx/5xx JSON responses from the APIs defined in §2 and §4 MUST use:
 | `SEARCH_TEXT_TOO_SHORT` | 400 | Search query < 2 chars. |
 | `DEVICE_NOT_FOUND` | 404 | Unknown device ID. |
 | `DEVICE_OFFLINE` | 503 / 409 | Device unreachable; last-known snapshot included. |
+| `NO_RECEIVER` | 409 | The device publishes state but no command handler is mounted on it (no `command-handler-presence` heartbeat or ack for 30 s, once the backend has been up that long). Answered at once instead of after the ack timeout; not sent. Applies to screens; a playback-hub speaker is served by the hub. |
 | `DEVICE_REFUSED` | 502 | Device reached, command rejected/errored. |
+| `SCREEN_BUSY` | 409 | `GET /device/:id/load?ifBusy=ask` found the screen with an open item (playing, buffering or paused). Nothing is loaded; the body carries `showing {title, state, contentId}`. `replaceOk=1` (with `ifBusy=ask`) is the caller's yes and loads. A caller that sends neither word replaces unasked, as before. Neither word reaches the player. |
 | `DEVICE_BUSY` | 409 | Device in a state that cannot accept the command. |
 | `WAKE_FAILED` | 502 | Dispatch failed at a step; `failedStep` identifies which. |
 | `ATOMICITY_VIOLATION` | 502 | `claim` or atomic op failed to restore state. |

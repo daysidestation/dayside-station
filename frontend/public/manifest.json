@@ -18,6 +18,12 @@
       "sizes": "any"
     }
   ],
+  "share_target": {
+    "action": "/share",
+    "method": "POST",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  },
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

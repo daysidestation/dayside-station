@@ -71,6 +71,14 @@ final class RecordingSink implements SurfaceSink {
         launched.add(game.id + " " + g.extras().get("ROM"));
     }
 
+    /** The games started with the quit-when-left flag, as `<action id> quit-when-left`. */
+    final List<String> endsWhenLeft = new ArrayList<>();
+
+    @Override public void launch(Action game, boolean quitWhenLeft) {
+        if (quitWhenLeft) endsWhenLeft.add(game.id + " quit-when-left");
+        launch(game);
+    }
+
     @Override public boolean canPin() { return pinSupported; }
 
     /** The confirmation token of the last request; null for a pin of a configured action. */

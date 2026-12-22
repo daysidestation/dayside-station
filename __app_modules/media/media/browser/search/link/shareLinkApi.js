@@ -10,6 +10,17 @@ export async function fetchLinkPreview(url, { signal, fetcher } = {}) {
   return res.json().catch(() => null);
 }
 
+// The dedicated share surface accepts arbitrary URLs, including private ones.
+// Keep them out of the request path and ask the source for queue identity.
+export async function describeShare(url, { signal } = {}) {
+  const res = await daysideApiResponse('api/v1/share/preview', {
+    method: 'POST', signal, data: { url }, headers: { 'X-Dayside-Share-Features': 'playlist,queue' },
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error('Preview unavailable');
+  return res.json();
+}
+
 /** `{ defaultTarget, targets: [{ id, label, device }] }`, or null. */
 export async function fetchShareTargets({ signal, fetcher } = {}) {
   const res = await daysideApiResponse('api/v1/share/targets', { signal, withContentType: false }, fetcher);

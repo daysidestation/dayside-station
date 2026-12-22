@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { IFitnessHistoryRepository } from "../application/ports/IFitnessHistoryRepository.mjs";
-import { deleteFile, dirExists, ensureDir, fileExists, listYamlFiles, loadYamlSafe, readFile, saveYaml, writeFile } from '#system/utils/FileIO.mjs';
+import { deleteFile, dirExists, ensureDir, fileExists, listYamlFiles, loadYamlCachedEntry, loadYamlSafe, readFile, saveYaml, writeFile } from '#system/utils/FileIO.mjs';
+import { reconcileMemoEvents } from '../domain/services/reconcileMemoEvents.mjs';
 import { stampIntegrity } from "../domain/services/sessionIntegrity.mjs";
 
 const ID = /^\d{14}$/;
@@ -89,7 +90,11 @@ export class YamlFitnessHistoryRepository extends IFitnessHistoryRepository {
     const date = `${sessionId.slice(0,4)}-${sessionId.slice(4,6)}-${sessionId.slice(6,8)}`;
     ensureDir(path.join(this.#root, date));
     const locator = path.join(this.#root, date, `${sessionId}.yml`);
-    const record = stampIntegrity(dehydrateFitnessSessionRecord(session), new Date());
+    // Provider reconciliation and repair also write history. Decisions on
+    // disk outrank any snapshot taken before an asynchronous provider call.
+    const previous = loadYamlCachedEntry(path.join(this.#root, date, sessionId)).value;
+    const current = previous ? reconcileMemoEvents(session, previous.metadata?.memoDecisions, previous) : session;
+    const record = stampIntegrity(dehydrateFitnessSessionRecord(current), new Date());
     if (record?.integrity) {
       this.#logger?.warn?.('fitness.session.integrity_violation', {
         sessionId,
@@ -97,7 +102,7 @@ export class YamlFitnessHistoryRepository extends IFitnessHistoryRepository {
         violations: record.integrity.violations,
       });
     }
-    saveYaml(locator, record);
+    saveYaml(locator, record, { durable: !!record.metadata?.memoDecisions });
     return { locator, integrity: record?.integrity || null };
   }
   /**

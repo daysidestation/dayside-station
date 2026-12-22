@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { describeMedia, positionOf } from './describeMedia.mjs';
-import { splitMakerNames, credit, isCompilationOwner, launchSource } from './mediaRelations.mjs';
+import { splitMakerNames, makersWithOwner, credit, isCompilationOwner, launchSource } from './mediaRelations.mjs';
 import { shapeFromSize, artOf } from './mediaArt.mjs';
 
 describe('position', () => {
@@ -48,6 +48,25 @@ describe('relations rules', () => {
   it('splits a maker line into separate names', () => {
     expect(splitMakerNames('Ada Quill feat. Bo Lantern & Cy Ember; Dee Harrow')).toEqual(['Ada Quill', 'Bo Lantern', 'Cy Ember', 'Dee Harrow']);
   });
+  it.each([
+    ['Simon & Garfunkel', 'Simon & Garfunkel', ['*Simon & Garfunkel']],
+    ['Simon & Garfunkel feat. Ada Quill', 'Simon & Garfunkel', ['*Simon & Garfunkel', 'Ada Quill']],
+    ['Mara Fenwick & Simon & Garfunkel; Ada Quill', 'Simon & Garfunkel', ['Mara Fenwick', '*Simon & Garfunkel', 'Ada Quill']],
+    ['Earth, Wind & Fire', 'Earth, Wind & Fire', ['*Earth, Wind & Fire']],
+    ['Earth, Wind & Fire', 'Wind & Fire', ['Earth, Wind', 'Fire']],
+    ['Ada Quill & Mara Fenwick', 'Ada Quill', ['*Ada Quill', 'Mara Fenwick']],
+    ['Adam & Eve', 'Ada', ['Adam', 'Eve']],
+    ['Ada Quill & Eve', 'Ada', ['Ada Quill', 'Eve']],
+    ['simon  &  GARFUNKEL ft. Ada Quill', 'Simon & Garfunkel', ['*Simon & Garfunkel', 'Ada Quill']],
+    ['Simon & Garfunkel & simon & garfunkel', 'Simon & Garfunkel', ['*Simon & Garfunkel']],
+    ['Ada (Live) + Co. & Eve', 'Ada (Live) + Co.', ['*Ada (Live) + Co.', 'Eve']],
+    ['Various Artists; Ada Quill', 'Various Artists', ['Ada Quill']],
+    ['Various Artists', 'Various Artists', []],
+    ['Ada Quill & Eve', null, ['Ada Quill', 'Eve']],
+    [null, 'Ada Quill', []],
+  ])('the makers of "%s", owner %s', (line, owner, expected) => {
+    expect(makersWithOwner(line, owner).map((m) => (m.isOwner ? `*${m.name}` : m.name))).toEqual(expected);
+  });
   it('Various Artists is never a person', () => {
     expect(isCompilationOwner('Various Artists')).toBe(true);
     expect(splitMakerNames('Various Artists')).toEqual([]);
@@ -70,5 +89,85 @@ describe('art shapes', () => {
     expect(artOf({ thumbnail: '/a', metadata: { artShape: 'tall' } }, 'music').shape).toBe('tall');
     expect(artOf({ thumbnail: '/a', metadata: {} }, 'music').shape).toBe('square');
     expect(artOf({ metadata: {} }, 'film')).toEqual({ url: null, shape: 'tall' });
+  });
+});
+
+describe('a count from where it was started, and a container\'s own words', () => {
+  const track = {
+    itemType: 'leaf',
+    metadata: { mediaKind: 'music', itemIndex: 3, relations: { tree: [{ role: 'parent', kind: 'album', id: 'plex:100', title: 'An Album' }], credits: [] } },
+  };
+  it('a track started from its own album counts in it', () => {
+    expect(describeMedia(track, { source: { kind: 'album', id: 'plex:100', ordinal: 3, count: 12 } }).terms.ordinal).toBe('Track 3 of 12');
+  });
+  it('a playlist\'s count is never the album\'s', () => {
+    expect(describeMedia(track, { source: { kind: 'playlist', id: 'plex:9', ordinal: 1, count: 40 } }).terms.ordinal).toBe('Track 3');
+  });
+  it('a container has no ordinal of its own', () => {
+    const season = { itemType: 'container', metadata: { type: 'season', defaultKind: 'show', itemIndex: 2 } };
+    expect(describeMedia(season).terms).toMatchObject({ collection: 'season', ordinal: null });
+  });
+  it('a playlist its source marks as a leaf is still a container', () => {
+    const playlist = { itemType: 'leaf', type: 'playlist', metadata: { mediaKind: 'music' } };
+    expect(describeMedia(playlist, { context: { index: 2, count: 9 } }).terms).toMatchObject({ collection: 'playlist', ordinal: null });
+  });
+});
+
+describe('what a container\'s source says it stands for', () => {
+  const section = (type, mediaKind) => ({ itemType: 'container', metadata: { type, sourceType: 'librarySection', mediaKind } });
+  it.each([
+    ['artist', 'music', 'album', 'tracks'],
+    ['artist', 'book', 'book', 'chapters'],
+    ['show', 'course', 'course', 'lessons'],
+  ])('a library section of type %s keeps its kind\'s own words (%s)', (type, kind, collection, units) => {
+    expect(describeMedia(section(type, kind)).terms).toMatchObject({ kind, collection, units, ordinal: null });
+  });
+  it.each([
+    ['playlist', 'music', 'playlist'],
+    ['season', 'show', 'season'],
+    ['season', 'course', 'course'],
+  ])('a %s shown as a show (%s) says %s', (sourceType, mediaKind, collection) => {
+    expect(describeMedia({ itemType: 'container', metadata: { type: 'show', sourceType, mediaKind } }).terms)
+      .toMatchObject({ collection, ordinal: null });
+  });
+  it('a Plex collection of films is a collection of films', () => {
+    const collection = { itemType: 'container', metadata: { type: 'collection', mediaKind: 'film', year: 1999 } };
+    expect(describeMedia(collection).terms).toMatchObject({ kind: 'film', collection: 'collection', collections: 'collections', unit: 'film', units: 'films', ordinal: null });
+  });
+  it('a collection its source marks as a leaf has no ordinal either', () => {
+    const collection = { itemType: 'leaf', metadata: { type: 'collection', mediaKind: 'show' } };
+    expect(describeMedia(collection, { context: { index: 2, count: 9 } }).terms).toMatchObject({ collection: 'collection', ordinal: null });
+  });
+  it('a browse level named collection (a top-level type) keeps its kind\'s word', () => {
+    const level = (mediaKind) => describeMedia({ itemType: 'container', type: 'collection', metadata: { mediaKind } }).terms.collection;
+    expect(level('poems')).toBe('poem collection');
+    expect(level('hymns')).toBe('hymnbook');
+  });
+  it('any other sourceType leaves the type to name the level', () => {
+    expect(describeMedia({ itemType: 'container', metadata: { type: 'season', sourceType: 'plexFilter', mediaKind: 'show' } }).terms.collection).toBe('season');
+  });
+});
+
+describe('a person is named by the kind\'s own word', () => {
+  const people = (mediaKind, extra = {}) => describeMedia({
+    metadata: {
+      mediaKind, ...extra,
+      relations: { credits: [{ role: 'maker', label: 'Artist', name: 'Ada Quill', id: 'plex:1' }, { role: 'composer', label: 'Composer', name: 'Bo Reed' }] },
+    },
+  }).relations.credits;
+  it.each([
+    ['music', 'Artist'],
+    ['book', 'Author'],
+    ['talks', 'Speaker'],
+    ['course', 'Presenter'],
+    ['clip', 'Artist'], // a kind with no word for its maker keeps the source's
+  ])('%s: %s', (kind, label) => {
+    expect(people(kind)).toEqual([
+      { role: 'maker', label, name: 'Ada Quill', id: 'plex:1' },
+      { role: 'composer', label: 'Composer', name: 'Bo Reed' },
+    ]);
+  });
+  it('a source\'s own role word wins', () => {
+    expect(people('book', { mediaTerms: { roles: { maker: 'Storyteller' } } })[0].label).toBe('Storyteller');
   });
 });

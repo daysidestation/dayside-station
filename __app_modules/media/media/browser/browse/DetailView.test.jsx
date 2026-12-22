@@ -127,6 +127,57 @@ describe('DetailView parent chip (browse headers 2026-11-27)', () => {
   });
 });
 
+describe('DetailView in the server\'s words', () => {
+  const lesson = {
+    title: 'Rhythm', type: 'episode', duration: 720, metadata: { type: 'episode', grandparentTitle: 'Great Lessons', grandparentId: '11' },
+    terms: { kind: 'course', unit: 'lesson', units: 'lessons', collection: 'course', collections: 'courses', parent: 'course', ordinal: 'Lesson 2 of 31', roles: { maker: 'Presenter' } },
+    relations: {
+      tree: [{ role: 'parent', kind: 'season', id: 'plex:12', title: 'How to Listen' }, { role: 'grandparent', kind: 'show', id: 'plex:11', title: 'Great Lessons' }],
+      credits: [{ role: 'maker', label: 'Presenter', name: 'Ada Quill' }, { role: 'maker', label: 'Presenter', name: 'Mara Fenwick', id: 'plex:77' }],
+    },
+  };
+  it('says the kind, the place and the makers, and links each thing it is in', () => {
+    contentState.info = lesson;
+    render(<MantineProvider><DetailView contentId="plex:13" /></MantineProvider>);
+    expect(screen.getByTestId('detail-facts')).toHaveTextContent(/^Lesson · 12 min$/);
+    expect(screen.getByTestId('detail-place')).toHaveTextContent(/^How to Listen · Lesson 2 of 31$/);
+    expect(screen.getByTestId('detail-person')).toHaveTextContent(/^Presenter: Ada Quill & Mara Fenwick$/);
+    expect(screen.queryByRole('button', { name: 'Ada Quill' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Course: How to Listen' }));
+    expect(navPush).toHaveBeenLastCalledWith('browse', { path: 'plex/12', label: 'How to Listen' });
+    fireEvent.click(screen.getByRole('button', { name: 'Show: Great Lessons' }));
+    expect(navPush).toHaveBeenLastCalledWith('browse', { path: 'plex/11', label: 'Great Lessons' });
+    fireEvent.click(screen.getByRole('button', { name: 'Mara Fenwick' }));
+    expect(navPush).toHaveBeenLastCalledWith('browse', { path: 'plex/77', label: 'Mara Fenwick' });
+  });
+  it('says a track\'s artist and album once; without relations the facts line still has them', () => {
+    const track = { title: 'Lantern', type: 'track', duration: 180, metadata: { type: 'track', artist: 'Ada Quill', album: 'Night Songs' }, terms: { kind: 'music', unit: 'track', collection: 'album', ordinal: 'Track 3 of 12' } };
+    contentState.info = { ...track, relations: { tree: [{ role: 'parent', kind: 'album', id: 'plex:2', title: 'Night Songs' }], credits: [{ role: 'maker', label: 'Artist', name: 'Ada Quill' }] } };
+    const { unmount } = render(<MantineProvider><DetailView contentId="plex:3" /></MantineProvider>);
+    expect(screen.getByTestId('detail-facts')).toHaveTextContent(/^Track · 3 min$/);
+    unmount();
+    contentState.info = { ...track, relations: { tree: [], credits: [] } };
+    render(<MantineProvider><DetailView contentId="plex:3" /></MantineProvider>);
+    expect(screen.getByTestId('detail-facts')).toHaveTextContent('Track · Ada Quill — Night Songs · 3 min');
+  });
+  it('an episode\'s show is said once, by its link', () => {
+    contentState.info = { title: 'The Kite', type: 'episode', duration: 720, metadata: { type: 'episode' },
+      terms: { kind: 'show', unit: 'episode', units: 'episodes', collection: 'show', parent: 'season', ordinal: 'S1 E3' },
+      relations: { tree: [{ role: 'parent', kind: 'season', id: 'plex:12', title: 'Season 1' }, { role: 'grandparent', kind: 'show', id: 'plex:11', title: 'Harbor Lane' }], credits: [] } };
+    render(<MantineProvider><DetailView contentId="plex:13" /></MantineProvider>);
+    expect(screen.getByTestId('detail-place')).toHaveTextContent(/^S1 E3$/);
+    expect(screen.getByRole('button', { name: 'Show: Harbor Lane' })).toBeInTheDocument();
+  });
+  it('without words there is no place and no person line', () => {
+    const { terms: _t, relations: _r, ...bare } = lesson;
+    contentState.info = bare;
+    render(<MantineProvider><DetailView contentId="plex:13" /></MantineProvider>);
+    expect(screen.queryByTestId('detail-place')).toBeNull();
+    expect(screen.queryByTestId('detail-person')).toBeNull();
+    expect(screen.getByTestId('detail-parent')).toHaveTextContent('Great Lessons');
+  });
+});
+
 describe('DetailView facts (FIND.8a/AC2)', () => {
   it('states the kind and the length in words, and the summary as the description', () => {
     contentState.info = { title: 'Arrival', type: 'movie', duration: 6983, metadata: { type: 'movie', librarySectionTitle: 'Movies', summary: 'Linguist meets aliens.' } };

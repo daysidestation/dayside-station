@@ -283,13 +283,7 @@ export class FitnessActivityEnrichmentService {
       // Record provenance of what we pushed so reconciliation can later tell
       // our pushes apart from manual Strava edits (and propagate local
       // corrections without clobbering the user's hand edits).
-      if (!session.strava) session.strava = {};
-      session.strava.pushed = {
-        name: updatePayload.name ?? session.strava.pushed?.name ?? currentActivity.name ?? null,
-        description: updatePayload.description ?? session.strava.pushed?.description ?? currentActivity.description ?? null,
-        at: new Date().toISOString(),
-      };
-      this.#historyRepository.save(match.sessionId, session);
+      this.#recordPush(match.sessionId, activityId, currentActivity, updatePayload);
 
       // Mark complete + cooldown
       this.#jobStore.update(activityId, {
@@ -678,7 +672,7 @@ export class FitnessActivityEnrichmentService {
 
   /**
    * Re-enrich a Strava activity description after a voice memo is added.
-   * Loads the session from disk, injects the new memo into timeline events,
+   * Loads the persisted timeline from disk,
    * rebuilds the description, and pushes to Strava if it changed.
    *
    * Fire-and-forget — callers should .catch() errors.
@@ -690,7 +684,7 @@ export class FitnessActivityEnrichmentService {
    * @param {number} [newMemo.durationSeconds] - Memo duration
    */
   async reEnrichDescription(sessionId, newMemo) {
-    if (!sessionId || !newMemo?.transcriptClean) return;
+    if (!sessionId || !newMemo?.transcriptClean || newMemo.reviewPending || newMemo.reviewReason) return;
 
     // Derive date directory from sessionId (first 8 chars = YYYYMMDD)
     const session = this.#historyRepository.find(sessionId)?.data;
@@ -707,25 +701,6 @@ export class FitnessActivityEnrichmentService {
       return;
     }
 
-    // Inject the new memo into a copy of timeline events (session on disk doesn't have it yet)
-    const augmentedSession = {
-      ...session,
-      timeline: {
-        ...session.timeline,
-        events: [
-          ...(session.timeline?.events || []),
-          {
-            timestamp: newMemo.startedAt || Date.now(),
-            type: 'voice_memo',
-            data: {
-              transcript: newMemo.transcriptClean,
-              duration_seconds: newMemo.durationSeconds || 0,
-            },
-          },
-        ],
-      },
-    };
-
     // Build selection config for primary media selection
     const selectionConfig = this.#selectionConfig;
 
@@ -733,8 +708,15 @@ export class FitnessActivityEnrichmentService {
     await this._ensureAuth();
     const currentActivity = await this.#activityGateway.getActivity(activityId);
 
-    // Build fresh description with the new memo included
-    const enrichment = buildActivityDescription(augmentedSession, {}, selectionConfig, {
+    // The attachment is already on disk. A review can change it during
+    // either await, so never inject the caller's copy into this timeline.
+    const latest = this.#historyRepository.find(sessionId)?.data;
+    if (!latest || this.#extractActivityId(latest) !== activityId) return;
+    if (newMemo.memoId && !latest.timeline?.events?.some(e =>
+      e.type === 'voice_memo' && e.data?.memoId === newMemo.memoId && !e.data.reviewPending && !e.data.reviewReason)) return;
+    const description = currentActivity?.description;
+    if (description?.trim() && description !== latest.strava?.pushed?.description) return;
+    const enrichment = buildActivityDescription(latest, {}, selectionConfig, {
       window: activityWindowOf(currentActivity),
     });
     if (!enrichment?.description) {
@@ -750,21 +732,25 @@ export class FitnessActivityEnrichmentService {
     // Push description only
     await this.#activityGateway.updateActivity(activityId, { description: enrichment.description });
 
-    // Record provenance of the pushed description so a later reconcile treats
-    // it as ours rather than a manual edit.
-    if (!session.strava) session.strava = {};
-    session.strava.pushed = {
-      name: session.strava.pushed?.name ?? currentActivity?.name ?? null,
-      description: enrichment.description,
-      at: new Date().toISOString(),
-    };
-    this.#historyRepository.save(sessionId, session);
+    this.#recordPush(sessionId, activityId, currentActivity, { description: enrichment.description });
 
     this.#logger.info?.('strava.voice_memo_backfill.pushed', {
       sessionId,
       activityId,
       descriptionLength: enrichment.description.length,
     });
+  }
+
+  #recordPush(sessionId, activityId, activity, payload) {
+    const current = this.#historyRepository.find(sessionId)?.data;
+    if (!current || this.#extractActivityId(current) !== String(activityId)) return;
+    current.strava ??= {};
+    current.strava.pushed = {
+      name: payload.name ?? current.strava.pushed?.name ?? activity?.name ?? null,
+      description: payload.description ?? current.strava.pushed?.description ?? activity?.description ?? null,
+      at: new Date().toISOString(),
+    };
+    this.#historyRepository.save(sessionId, current);
   }
 
   /**

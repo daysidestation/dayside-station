@@ -96,3 +96,10 @@ describe('rows for the empty box', () => {
     expect(rows[1].tag).toBeNull();
   });
 });
+
+it('excludes previous invitations and refuses to save new Zoom searches', () => {
+  localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify([{ text: 'https://zoom.us/register/private' }, { text: 'arrival' }]));
+  expect(recentSearches().map(entry => entry.text)).toEqual(['arrival']);
+  expect(rememberSearch({ text: 'meet https://zoom.us/j/123456789' })).toHaveLength(1);
+  expect(localStorage.getItem(RECENT_SEARCHES_KEY)).not.toContain('zoom.us');
+});

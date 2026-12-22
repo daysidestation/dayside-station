@@ -1,0 +1,50 @@
+# Share preview registrations. The remaining Share routes are still listed as legacy gaps:
+# their per-target paths follow each household's configured targets.
+version: 1
+owner: __app_modules/household/share
+components:
+  schemas:
+    SharePreview: {"type": "object", "properties": {"kind": {"enum": ["video", "audio", "playlist", "text"]}, "castable": {"type": "boolean"}, "provider": {"type": "string"}, "title": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "channel": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "thumbnail": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "durationSec": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "contentId": {"type": "string"}, "startSeconds": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "count": {"anyOf": [{"type": "integer"}, {"type": "null"}]}, "capped": {"type": "boolean"}, "note": {"type": "string"}, "reason": {"type": "string"}, "failure": {"type": "string"}, "message": {"type": "string"}, "playlist": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "count": {"anyOf": [{"type": "integer"}, {"type": "null"}]}, "capped": {"type": "boolean"}}, "required": ["id"]}, "destination": {"anyOf": [{"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}}, "required": ["id", "label"]}, {"type": "null"}]}, "destinations": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}}, "required": ["id", "label"]}}}, "required": []}
+permissions:
+- {"id": "share.read", "serviceId": "share", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "share.write", "serviceId": "share", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+operations:
+- surfaceId: http.share
+  channel: http
+  operation: "GET /api/v1/share/preview"
+  variant: ""
+  operationId: share.preview.get
+  action: share.read
+  access: protected
+  registeredDispatch: {"owner": "share", "kind": "data", "projectionId": "share.read.response"}
+  http:
+    description: "Describe a link for the share sheet without playing it."
+    security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    parameters: [{"name": "url", "in": "query", "required": false, "schema": {"type": "string"}, "example": "https://video.example/a"}, {"name": "text", "in": "query", "required": false, "schema": {"enum": ["1"]}, "example": "1"}]
+    responses: {"200": {"description": "What the link is. Nothing is fetched to play or started.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SharePreview"}, "examples": {"video": {"value": {"kind": "video", "provider": "example", "title": "Garden tour", "channel": "Example", "thumbnail": null, "durationSec": 90}}, "text": {"value": {"kind": "text", "castable": false, "title": null, "destination": null, "destinations": []}}}}}}, "400": {"description": "Not a link", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "bad url"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused"}, "404": {"description": "Nothing takes this link", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "no_handler"}}}}}}}
+- surfaceId: http.share
+  channel: http
+  operation: "HEAD /api/v1/share/preview"
+  variant: ""
+  operationId: share.preview.head
+  action: share.read
+  access: protected
+  registeredDispatch: {"owner": "share", "kind": "data", "projectionId": "share.read.response"}
+  http:
+    description: "Describe a link for the share sheet without playing it."
+    security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    parameters: [{"name": "url", "in": "query", "required": false, "schema": {"type": "string"}, "example": "https://video.example/a"}, {"name": "text", "in": "query", "required": false, "schema": {"enum": ["1"]}, "example": "1"}]
+    responses: {"200": {"description": "What the link is. Nothing is fetched to play or started."}, "400": {"description": "Not a link"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused"}, "404": {"description": "Nothing takes this link"}}
+- surfaceId: http.share
+  channel: http
+  operation: "POST /api/v1/share/preview"
+  variant: ""
+  operationId: share.preview.post
+  action: share.write
+  access: protected
+  registeredDispatch: {"owner": "share", "kind": "command", "effectTarget": "share.write"}
+  http:
+    description: "Describe a link for the share sheet without playing it. The link stays out of the address."
+    security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"url": {"type": "string"}, "text": {"enum": ["1"]}}, "required": []}, "examples": {"link": {"value": {"url": "https://video.example/a"}}}}}}
+    responses: {"200": {"description": "What the link is. Nothing is fetched to play or started.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SharePreview"}, "examples": {"video": {"value": {"kind": "video", "provider": "example", "title": "Garden tour", "channel": "Example", "thumbnail": null, "durationSec": 90}}, "text": {"value": {"kind": "text", "castable": false, "title": null, "destination": null, "destinations": []}}}}}}, "400": {"description": "Not a link", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "bad url"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused"}, "404": {"description": "Nothing takes this link", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "no_handler"}}}}}}, "415": {"description": "JSON required", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unsupported_media_type"}}}}}}}

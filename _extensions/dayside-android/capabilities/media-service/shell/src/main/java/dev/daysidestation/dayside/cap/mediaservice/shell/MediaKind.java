@@ -118,6 +118,22 @@ final class MediaKind {
     }
 
     /**
+     * {@code set} without Shuffle on a work home says plays in order (a poem collection). A list someone made
+     * ({@link #handMade}) keeps it, and so does a page whose words are not home's sure answer.
+     */
+    static ActionSet inOrder(ActionSet set, dev.daysidestation.dayside.shellkit.Lexicon.Words words, boolean handMade) {
+        if (handMade || !words.said() || words.unsure || !words.inOrder || !set.secondary.contains(Action.SHUFFLE)) return set;
+        List<Action> secondary = new java.util.ArrayList<>(set.secondary);
+        secondary.remove(Action.SHUFFLE);
+        return new ActionSet(set.primary, secondary, set.overflow);
+    }
+
+    /** A list someone put together: a playlist page of the media server's, whatever its items are. */
+    static boolean handMade(String kind, String contentId) {
+        return "playlist".equals(normal(kind)) && contentId != null && contentId.startsWith("plex:");
+    }
+
+    /**
      * A text row's press and hold on a page of the text library (readalong spec 8.2): a
      * chapter, a conference talk (a lecture), a hymn, a poem. The search sheet's verbs without
      * Go to album (the page is the album) or Copy (no verse was found). Empty for anything else.
@@ -324,14 +340,14 @@ final class MediaKind {
         }
     }
 
-    /** "First book" / "Last book" at a swipe's edge, by the kind being paged. */
-    static String edgeWord(String kind, boolean first) {
+    /** "First book" / "Last book" at a swipe's edge, by the kind being paged; a series by what home calls the page ({@code page}). */
+    static String edgeWord(String kind, boolean first, dev.daysidestation.dayside.shellkit.Lexicon.Words page) {
         String what;
         switch (normal(kind)) {
             case "author": what = "author"; break;
             case "speaker": case "talk-speaker": what = "speaker"; break;
             case "book": what = "book"; break;
-            case "series": what = dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.TALKS).collection; break;
+            case "series": what = page.collection; break;
             case "movie": what = "film"; break;
             case "show": what = "show"; break;
             case "season": what = "season"; break;

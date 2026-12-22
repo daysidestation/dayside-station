@@ -1,0 +1,389 @@
+#!/usr/bin/env node
+/**
+ * Refresh rolling synthetic calendar and journal activity for the rendered
+ * demo household. No model or network calls are used; a fixed authored bank
+ * plus the current local date determines the activity.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parse, stringify } from 'yaml';
+
+const MARKER_NAME = 'demo-seed.marker';
+const MARKER_VALUE = 'dayside-demo-seed-v1';
+const SEED_ID_PREFIX = 'dayside-demo-seed__';
+const DEFAULT_PAST_DAYS = 14;
+const DEFAULT_FUTURE_DAYS = 14;
+
+const DAILY_BANK = {
+  0: [
+    { summary: 'Weekly plan', time: '17:30', minutes: 30, colorId: '#33b679' },
+    { summary: 'Family reading hour', time: '10:30', minutes: 45, colorId: '#7986cb' },
+    { summary: 'Art and sketching', time: '15:00', minutes: 60, colorId: '#e67c73' },
+  ],
+  1: [
+    { summary: 'School reading', time: '16:00', minutes: 40, colorId: '#4285f4' },
+    { summary: 'Piano practice', time: '17:00', minutes: 30, colorId: '#8e24aa' },
+    { summary: 'Evening walk', time: '18:00', minutes: 35, colorId: '#33b679' },
+  ],
+  2: [
+    { summary: 'Creative writing', time: '16:15', minutes: 45, colorId: '#7986cb' },
+    { summary: 'Fitness circuit', time: '17:30', minutes: 35, colorId: '#4285f4' },
+    { summary: 'Library visit', time: '15:30', minutes: 60, colorId: '#e67c73' },
+  ],
+  3: [
+    { summary: 'Piano practice', time: '16:30', minutes: 35, colorId: '#8e24aa' },
+    { summary: 'Science project', time: '17:00', minutes: 45, colorId: '#4285f4' },
+    { summary: 'Family game', time: '18:00', minutes: 50, colorId: '#f4511e' },
+  ],
+  4: [
+    { summary: 'Lesson review', time: '16:00', minutes: 40, colorId: '#4285f4' },
+    { summary: 'Stretch and move', time: '17:30', minutes: 30, colorId: '#33b679' },
+    { summary: 'Art workshop', time: '15:45', minutes: 50, colorId: '#e67c73' },
+  ],
+  5: [
+    { summary: 'Week in review', time: '17:00', minutes: 25, colorId: '#7986cb' },
+    { summary: 'Music practice', time: '16:30', minutes: 35, colorId: '#8e24aa' },
+    { summary: 'Movie night', time: '19:00', minutes: 100, colorId: '#f4511e' },
+  ],
+  6: [
+    { summary: 'Park walk', time: '10:30', minutes: 50, colorId: '#33b679' },
+    { summary: 'Piano practice', time: '14:00', minutes: 35, colorId: '#8e24aa' },
+    { summary: 'Reading hour', time: '15:30', minutes: 45, colorId: '#7986cb' },
+  ],
+};
+
+const EXTRA_BANK = [
+  { summary: 'Garden project', time: '11:00', minutes: 45, colorId: '#33b679' },
+  { summary: 'Board game session', time: '16:00', minutes: 50, colorId: '#f4511e' },
+  { summary: 'Listening practice', time: '18:00', minutes: 25, colorId: '#8e24aa' },
+  { summary: 'Nature journal', time: '15:00', minutes: 30, colorId: '#7986cb' },
+  { summary: 'Movement break', time: '13:30', minutes: 20, colorId: '#4285f4' },
+];
+
+const JOURNAL_BANK = [
+  'I finished a focused reading session and saved one idea to revisit.',
+  'I practiced a short music passage and noticed a smoother transition.',
+  'I tried a new movement routine and recorded how it felt.',
+  'I worked through a lesson and wrote down the next small step.',
+  'I spent time making something and noted what I want to try next.',
+  'I reviewed the week and picked one goal for tomorrow.',
+  'I listened to a new piece of music and wrote down what stood out.',
+  'I took a walk and saved a few observations from the day.',
+  'I tried a puzzle and wrote down the strategy that helped.',
+  'I read a chapter and marked a passage to discuss later.',
+  'I practiced a skill slowly, then repeated it at a comfortable pace.',
+  'I made a simple plan for the next few days.',
+];
+
+function usage() {
+  return [
+    'Usage: node tools/config/seed-demo-activity.mjs --data-dir <rendered-demo-data> [options]',
+    '',
+    'Options:',
+    '  --seed=<text>          Authored-bank selection seed (default: dayside-demo-v1)',
+    '  --today=YYYY-MM-DD     Use a fixed local date for repeatable review',
+    '  --past-days=<number>   Calendar days before today (default: 14)',
+    '  --future-days=<number> Calendar days after today (default: 14)',
+    '  --dry-run              Print counts without writing files',
+  ].join('\n');
+}
+
+function parseArgs(argv) {
+  const options = {
+    dataDir: null,
+    seed: 'dayside-demo-v1',
+    today: null,
+    pastDays: DEFAULT_PAST_DAYS,
+    futureDays: DEFAULT_FUTURE_DAYS,
+    dryRun: false,
+  };
+
+  const args = [...argv];
+  while (args.length > 0) {
+    let arg = args.shift();
+    // Accept "--name value" as well as "--name=value".
+    if (/^--(data-dir|seed|today|past-days|future-days)$/.test(arg)) {
+      if (args.length === 0 || args[0].startsWith('--')) throw new Error(arg + ' needs a value');
+      arg += '=' + args.shift();
+    }
+    if (arg === '--help' || arg === '-h') {
+      console.log(usage());
+      process.exit(0);
+    }
+    if (arg === '--dry-run') {
+      options.dryRun = true;
+      continue;
+    }
+    const match = arg.match(/^--(data-dir|seed|today|past-days|future-days)=(.*)$/);
+    if (!match) throw new Error('Unknown option: ' + arg);
+    const [, key, value] = match;
+    if (key === 'data-dir') options.dataDir = value;
+    else if (key === 'seed') options.seed = value;
+    else if (key === 'today') options.today = value;
+    else if (key === 'past-days') options.pastDays = Number(value);
+    else if (key === 'future-days') options.futureDays = Number(value);
+  }
+
+  if (!options.dataDir) throw new Error('--data-dir is required');
+  for (const [name, value] of [['past-days', options.pastDays], ['future-days', options.futureDays]]) {
+    if (!Number.isInteger(value) || value < 0 || value > 365) {
+      throw new Error('--' + name + ' must be an integer from 0 to 365');
+    }
+  }
+  if (options.today && !/^\d{4}-\d{2}-\d{2}$/.test(options.today)) {
+    throw new Error('--today must use YYYY-MM-DD');
+  }
+  return options;
+}
+
+function readYaml(filePath, fallback) {
+  if (!fs.existsSync(filePath)) return fallback;
+  return parse(fs.readFileSync(filePath, 'utf8')) ?? fallback;
+}
+
+function datePartsInZone(date, timeZone) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return value;
+}
+
+function todayInZone(timeZone) {
+  const parts = datePartsInZone(new Date(), timeZone);
+  return parts.year + '-' + parts.month + '-' + parts.day;
+}
+
+function validateDate(date) {
+  const parsed = new Date(date + 'T00:00:00.000Z');
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+    throw new Error('Invalid local date: ' + date);
+  }
+  return parsed;
+}
+
+function addDays(date, amount) {
+  const next = new Date(date.getTime());
+  next.setUTCDate(next.getUTCDate() + amount);
+  return next.toISOString().slice(0, 10);
+}
+
+function hashSeed(value) {
+  let hash = 2166136261;
+  for (const char of value) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  return hash >>> 0;
+}
+
+function makeRandom(seed) {
+  let state = hashSeed(seed) || 1;
+  return () => {
+    state += 0x6D2B79F5;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function pick(random, choices) {
+  return choices[Math.floor(random() * choices.length)];
+}
+
+function zonedTimestamp(date, time, timeZone) {
+  const [year, month, day] = date.split('-').map(Number);
+  const [hour, minute] = time.split(':').map(Number);
+  const target = Date.UTC(year, month - 1, day, hour, minute, 0);
+  let guess = target;
+  for (let iteration = 0; iteration < 3; iteration += 1) {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(new Date(guess));
+    const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+    const represented = Date.UTC(
+      Number(values.year),
+      Number(values.month) - 1,
+      Number(values.day),
+      Number(values.hour),
+      Number(values.minute),
+      Number(values.second),
+    );
+    guess += target - represented;
+  }
+  return new Date(guess);
+}
+
+function formatCalendarDateTime(date, time, timeZone) {
+  return zonedTimestamp(date, time, timeZone).toISOString();
+}
+
+function calendarEvent(date, template, slot, users, timeZone, random) {
+  const duration = template.minutes;
+  const [hour, minute] = template.time.split(':').map(Number);
+  const endTotal = hour * 60 + minute + duration;
+  const endTime = String(Math.floor(endTotal / 60) % 24).padStart(2, '0')
+    + ':' + String(endTotal % 60).padStart(2, '0');
+  const attendeeCount = template.summary.startsWith('Family') && users.length > 1 ? 2 : 1;
+  const attendeeUsers = [];
+  while (attendeeUsers.length < Math.min(attendeeCount, users.length)) {
+    const user = pick(random, users);
+    if (!attendeeUsers.some((existing) => existing.id === user.id)) attendeeUsers.push(user);
+  }
+  return {
+    id: SEED_ID_PREFIX + 'calendar__' + date + '__' + slot,
+    summary: template.summary,
+    start: { dateTime: formatCalendarDateTime(date, template.time, timeZone), timeZone },
+    end: { dateTime: formatCalendarDateTime(date, endTime, timeZone), timeZone },
+    attendees: attendeeUsers.map((user) => ({
+      email: user.id + '@demo.local',
+      displayName: user.name,
+      responseStatus: 'accepted',
+    })),
+    colorId: template.colorId,
+    status: 'confirmed',
+  };
+}
+
+function generateCalendarEvents(today, options, users, timeZone) {
+  const events = [];
+  for (let offset = -options.pastDays; offset <= options.futureDays; offset += 1) {
+    const date = addDays(today, offset);
+    const random = makeRandom(options.seed + ':calendar:' + date);
+    const weekday = new Date(date + 'T00:00:00.000Z').getUTCDay();
+    const bank = DAILY_BANK[weekday];
+    const selected = [pick(random, bank)];
+    if (random() < 0.28) selected.push(pick(random, EXTRA_BANK));
+    selected.forEach((template, index) => {
+      events.push(calendarEvent(date, template, index, users, timeZone, random));
+    });
+  }
+  return events.sort((a, b) => a.start.dateTime.localeCompare(b.start.dateTime));
+}
+
+function generateJournalMessages(today, options, users, timeZone) {
+  const messages = [];
+  const days = Math.min(options.pastDays, 13);
+  for (let offset = -days; offset <= 0; offset += 1) {
+    const date = addDays(today, offset);
+    const random = makeRandom(options.seed + ':journal:' + date);
+    const user = users[Math.floor(Math.abs(offset) % users.length)];
+    const messageId = SEED_ID_PREFIX + 'journal__' + user.id + '__' + date + '__0';
+    messages.push({
+      id: messageId,
+      role: 'user',
+      content: pick(random, JOURNAL_BANK),
+      senderId: user.id,
+      senderName: user.name,
+      timestamp: zonedTimestamp(date, offset === 0 ? '12:00' : '19:00', timeZone).toISOString(),
+    });
+  }
+  return messages.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+}
+
+function userProfiles(dataDir, household) {
+  const ids = household.users ?? household.members;
+  if (!Array.isArray(ids) || ids.length === 0) throw new Error('demo household has no users array');
+  return ids.map((id) => {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error('Unsafe demo username: ' + id);
+    const profile = readYaml(path.join(dataDir, 'users', id, 'profile.yml'), {});
+    return {
+      id,
+      name: profile.display_name || profile.name || id.replaceAll('-', ' '),
+    };
+  });
+}
+
+function writeAtomically(filePath, contents) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const temporaryPath = filePath + '.tmp-' + process.pid;
+  fs.writeFileSync(temporaryPath, contents, { mode: 0o600 });
+  fs.renameSync(temporaryPath, filePath);
+}
+
+function writeCalendar(dataDir, events, dryRun) {
+  const filePath = path.join(dataDir, 'household', 'calendar', 'calendar.yml');
+  const existing = readYaml(filePath, []);
+  if (!Array.isArray(existing)) throw new Error('Expected calendar.yml to contain an event array');
+  const kept = existing.filter((event) => !String(event?.id || '').startsWith(SEED_ID_PREFIX));
+  const merged = [...kept, ...events].sort((a, b) => {
+    const aTime = a.start?.dateTime || a.start?.date || '';
+    const bTime = b.start?.dateTime || b.start?.date || '';
+    return aTime.localeCompare(bTime);
+  });
+  if (!dryRun) writeAtomically(filePath, stringify(merged));
+  return { filePath, kept: kept.length, generated: events.length };
+}
+
+function writeJournals(dataDir, messages, users, dryRun) {
+  const generatedByUser = new Map();
+  for (const message of messages) {
+    if (!generatedByUser.has(message.senderId)) generatedByUser.set(message.senderId, []);
+    generatedByUser.get(message.senderId).push(message);
+  }
+  const results = [];
+  for (const user of users) {
+    const generated = generatedByUser.get(user.id) || [];
+    const filePath = path.join(dataDir, 'users', user.id, 'lifelog', 'journalist', 'messages.yml');
+    const exists = fs.existsSync(filePath);
+    if (!exists && generated.length === 0) continue;
+    const document = readYaml(filePath, { messages: [] });
+    if (!Array.isArray(document.messages)) throw new Error('Expected messages.yml to contain a messages array: ' + filePath);
+    const kept = document.messages.filter((message) => !String(message?.id || '').startsWith(SEED_ID_PREFIX));
+    const merged = [...kept, ...generated].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+    if (!dryRun && (exists || generated.length > 0)) {
+      writeAtomically(filePath, stringify({ ...document, messages: merged }));
+    }
+    results.push({ filePath, kept: kept.length, generated: generated.length });
+  }
+  return results;
+}
+
+function main() {
+  const options = parseArgs(process.argv.slice(2));
+  const dataDir = path.resolve(options.dataDir);
+  const marker = path.join(dataDir, MARKER_NAME);
+  if (!fs.existsSync(marker) || fs.readFileSync(marker, 'utf8').trim() !== MARKER_VALUE) {
+    throw new Error('Refusing to seed: rendered demo marker is missing or invalid: ' + marker);
+  }
+  const householdPath = path.join(dataDir, 'household', 'household.yml');
+  if (!fs.existsSync(householdPath)) throw new Error('Rendered demo household is missing household/household.yml');
+  const household = readYaml(householdPath, {});
+  const system = readYaml(path.join(dataDir, 'system', 'config', 'system.yml'), {});
+  const timeZone = system.timezone || 'America/Los_Angeles';
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone });
+  } catch {
+    throw new Error('Invalid household time zone: ' + timeZone);
+  }
+  const today = options.today || todayInZone(timeZone);
+  const todayDate = validateDate(today);
+
+  const users = userProfiles(dataDir, household);
+  const events = generateCalendarEvents(todayDate, options, users, timeZone);
+  const messages = generateJournalMessages(todayDate, options, users, timeZone);
+  const calendarResult = writeCalendar(dataDir, events, options.dryRun);
+  const journalResults = writeJournals(dataDir, messages, users, options.dryRun);
+
+  console.log((options.dryRun ? 'Would write' : 'Wrote') + ' rolling demo activity');
+  console.log('  local date: ' + today + ' (' + timeZone + ')');
+  console.log('  calendar: ' + calendarResult.generated + ' generated, ' + calendarResult.kept + ' preserved');
+  console.log('  journal: ' + messages.length + ' generated across ' + journalResults.length + ' users');
+  console.log('  seed: ' + options.seed);
+}
+
+try {
+  main();
+} catch (error) {
+  console.error('Demo activity seed failed: ' + error.message);
+  process.exitCode = 1;
+}

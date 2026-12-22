@@ -215,7 +215,13 @@ Every item and container in these answers carries three objects:
 | `GET /api/v1/list/...` (content catalog browse) | each `items[]` entry, and the answer itself (the container) |
 | `GET /api/v1/queue/...` | each `items[]` entry, and the answer itself (the queue's container) |
 | `GET /api/v1/play/...` | the answer (the item played) |
+| `GET /api/v1/info/...` | the answer (the item or container asked about) |
+| `GET /api/v1/text/browse` | each row that has media facts, and the answer itself (the level) |
 | `GET /api/v1/media/household/continue` and `/carry-on` | each row (the part it plays) |
+
+Search answers carry none of them. A screen's session snapshot passes them on (see
+[media-app-technical.md](../media/media-app-technical.md) §9.1). Clients draw words, people
+and links from these objects and do not work out a kind of their own.
 
 ### Kind
 
@@ -224,7 +230,10 @@ One of `show`, `course`, `film`, `clip`, `collection`, `sessions`, `music`, `boo
 itself; no kind is read from an id prefix, a library title pattern or a season name.
 First answer wins:
 
-1. a Plex label `kind:<kind>` on the item (an episode also reads its show's labels);
+1. a Plex label `kind:<kind>`: the item's own, else its season's, else its show's. An episode
+   and a season take only the `kind:` label from above them, never other labels. A season's row
+   in its show's list sees the show's label but not the season's own. Episodes listed by a
+   playlist, a collection or a whole library do not read their show's label;
 2. the source's own declaration: a flat-file manifest's `kind:`, an adapter's constant
    (Libby `book`, Immich `clip`), as `metadata.mediaKind` (older `metadata.libraryKind`);
 3. `play_on_demand.library_kinds` (library title or Plex section id → kind);
@@ -234,11 +243,16 @@ First answer wins:
 
 Old values still read: `books` → `book`. `talks` is unchanged.
 
+A season's list and page read their show once, within 800 ms; the answer is kept for 10
+minutes, and a failed read for 5 seconds. When that read failed and the kind is only the Plex
+type default, `terms` also carries `unsure: true`: a client shows the words but does not save
+them over sure ones, and does not offer Shuffle because of them.
+
 ### `terms`
 
 ```json
-{ "kind": "poems", "collection": "collection", "collections": "collections",
-  "unit": "poem", "units": "poems", "parent": "Collection", "grandparent": null,
+{ "kind": "poems", "collection": "poem collection", "collections": "poem collections",
+  "unit": "poem", "units": "poems", "parent": "poem collection", "grandparent": "anthology",
   "ordinal": "Poem 70 of 74", "next": "Next poem", "inOrder": true,
   "roles": { "maker": "Poet", "owner": "Editor" } }
 ```
@@ -247,7 +261,13 @@ The words come from a table per kind. `ordinal` is rendered on the server: "Trac
 12", "Disc 2 · Track 3", "S1 E3", "Hymn 12", "Chapter 2 of 3", "1999 · 2h 16m",
 "Jul 4, 2024". It uses the item's own number (`itemIndex`, an episode's number) and
 count; an item with no number of its own takes its place in the list it came in.
-A container has no ordinal. `inOrder` is the ordered-work rule above.
+A container has no ordinal. `inOrder` is the ordered-work rule above. An ordinal is not always
+a position: a film's is its year and length, a clip's its date.
+
+A container says the word for its own level: a season its kind's `parent` ("season", or
+"course"), a show of courses "collection", a show of sessions (Fitness) "show", a playlist "playlist", an artist its kind's maker
+("artist", "author", "speaker") holding that kind's collections. `units` names what a
+container plays, which is not always what its page lists: a show lists seasons.
 
 Overrides:
 
@@ -271,7 +291,8 @@ A manifest whose `kind` or `terms` is not valid is logged once at startup:
 - `tree`: the item's containers, nearest first (album/artist, season/show,
   book/series, collection or volume, event/year).
 - `credits`: people, labelled with the kind's role words. A Plex track's makers come
-  from its `originalTitle` (split on feat., `&`, `;`), else the album artist. "Various
+  from its `originalTitle` (split on feat., `&`, `;`), else the album artist. The album
+  artist's own name is kept whole, with its id ("Simon & Garfunkel" is one maker). "Various
   Artists" is never a person. Libby lists authors as makers and narrators as
   `narrator`. Readalong poems list the poet and the collection's editor.
 - `source`: where play was started from (queue and play answers), absent for a
@@ -281,7 +302,8 @@ A manifest whose `kind` or `terms` is not valid is logged once at startup:
 
 `{url, shape}`, `shape` one of `square`, `tall`, `landscape`, `vertical`: from the
 picture's size when known, else the source's hint (Plex track/album square, episode
-landscape, movie tall), else the kind's default.
+landscape, movie tall, or landscape when no agent matched the film, which has a frame of the
+video for a picture), else the kind's default.
 
 ---
 

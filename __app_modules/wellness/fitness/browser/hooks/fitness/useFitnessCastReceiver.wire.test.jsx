@@ -288,6 +288,53 @@ describe('useFitnessCastReceiver on the wire', () => {
       unmount();
     });
 
+    describe('Play anyway (override: governance)', () => {
+      const playAnyway = (commandId, extra = {}) => onWire(SCREEN_COMMAND_TOPIC(DEVICE), { command: 'transport', commandId, params: { action: 'play', override: 'governance', ...extra } });
+
+      it('on a locked video asks the player for a fingerprint, acks that it asked, and plays nothing yet', async () => {
+        let grant;
+        player.playIsGoverned = vi.fn(() => true);
+        player.requestGovernanceOverride = vi.fn(() => new Promise((resolve) => { grant = resolve; }));
+        const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
+        wsService._dispatch(playAnyway('o-1'));
+        expect(player.requestGovernanceOverride).toHaveBeenCalledTimes(1);
+        expect(acks(send)).toEqual([expect.objectContaining({ commandId: 'o-1', ok: true, appliedAs: 'fingerprint-requested' })]);
+        expect(ops).toEqual([]);
+        await act(async () => { grant({ granted: true, userId: 'u1' }); });
+        await waitFor(() => expect(ops).toEqual([expect.objectContaining({ op: 'play', commandId: 'o-1' })]));
+        unmount();
+      });
+
+      it('a finger that is not accepted (denied, cancelled, timed out) leaves the video locked and unplayed', async () => {
+        player.playIsGoverned = vi.fn(() => true);
+        player.requestGovernanceOverride = vi.fn(() => Promise.resolve({ granted: false, reason: 'denied' }));
+        const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
+        wsService._dispatch(playAnyway('o-2'));
+        await act(async () => { await Promise.resolve(); });
+        expect(ops).toEqual([]);
+        unmount();
+      });
+
+      it('on a screen whose player cannot ask for a fingerprint it is refused at once, lock untouched', () => {
+        player.playIsGoverned = vi.fn(() => true);
+        const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
+        wsService._dispatch(playAnyway('o-3'));
+        expect(acks(send)).toEqual([expect.objectContaining({ commandId: 'o-3', ok: false, code: 'OVERRIDE_UNAVAILABLE' })]);
+        expect(ops).toEqual([]);
+        unmount();
+      });
+
+      it('on a video that is not locked it just plays, and never asks for a finger', () => {
+        player.playIsGoverned = vi.fn(() => false);
+        player.requestGovernanceOverride = vi.fn();
+        const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
+        wsService._dispatch(playAnyway('o-4'));
+        expect(player.requestGovernanceOverride).not.toHaveBeenCalled();
+        expect(ops).toEqual([expect.objectContaining({ op: 'play', commandId: 'o-4' })]);
+        unmount();
+      });
+    });
+
     it("the phone's Play on an unlocked video still plays", () => {
       player.playIsGoverned = vi.fn(() => false);
       const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));

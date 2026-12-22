@@ -54,6 +54,7 @@ import express from 'express';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 import { toListItem } from "../../../../../__capabilities/content-catalog/server/api/list.mjs";
 import { presentPublicResources } from "#api/v1/presenters/publicResourceRefs.mjs";
+import { filterMenuItems, filterLaunchableShows } from "../application/contentScope.mjs";
 
 const EXERCISE_FACETS = Object.freeze(['group', 'muscle', 'equipment', 'q']);
 function parseExerciseFacets(query = {}) {
@@ -209,6 +210,8 @@ export function createFitnessRouter(config) {
     fitnessSessionOperations,
     defaultHouseholdId = null,
     fitnessContentService,
+    // MediaDescriber (terms, relations, art) for the menu's items; without one they have none.
+    mediaDescriber = null,
     fitnessHardwareService,
     garageHumanActivity = null,
     garageSpeakerHealth = null,
@@ -581,6 +584,38 @@ export function createFitnessRouter(config) {
     res.status(403).json({ error: 'Show is not in the fitness library', code: 'out_of_scope' });
     return true;
   };
+
+  /**
+   * GET /api/fitness/menu/:id - the items of a browsable menu (collection),
+   * limited to the libraries allowed by `content_scope.menus`. The fitness menu
+   * reads this instead of the generic list route, which the Media app still uses.
+   */
+  router.get('/menu/:id', asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const household = req.query.household || defaultHouseholdId;
+    const allowed = fitnessConfigService?.getMenuLibraries?.(household);
+    if (!allowed || allowed.size === 0) {
+      logger.warn?.('fitness.content_scope.denied', { kind: 'menu', menuId: String(id), reason: 'menus_disabled' });
+      return res.status(403).json({ error: 'Menus are not available here', code: 'menus_disabled' });
+    }
+    const result = await fitnessContentService.listMenu(id);
+    if (result.kind === 'registry_unconfigured') return res.status(503).json({ error: 'Content registry not configured' });
+    if (result.kind === 'adapter_unconfigured') return res.status(503).json({ error: 'Fitness content adapter not configured' });
+    const menu = filterMenuItems(result.items, allowed);
+    const kept = filterLaunchableShows(menu.kept, fitnessConfigService.showScopeDenial?.bind(fitnessConfigService, household));
+    const dropped = menu.dropped + menu.kept.length - kept.length;
+    if (dropped > 0) {
+      logger.warn?.('fitness.content_scope.menu_filtered', { menuId: String(id), dropped, kept: kept.length, allowed: [...allowed] });
+    }
+    const items = kept.map(item => toListItem(item));
+    // A description that fails leaves the menu as it was; it still lists.
+    if (mediaDescriber) try {
+      items.forEach((entry, i) => mediaDescriber.attach(entry, kept[i]));
+    } catch (error) {
+      logger.warn?.('fitness.menu.describe_failed', { menuId: String(id), error: error?.message });
+    }
+    res.json({ id: String(id), items });
+  }));
 
   router.get('/show/:id/playable', asyncHandler(async (req, res) => {
     if (!fitnessPlayableService) {
@@ -1196,6 +1231,13 @@ export function createFitnessRouter(config) {
     }
   }));
 
+  router.post('/voice_memo/review', asyncHandler(async (req, res) => {
+    if (!voiceMemoOperations?.durable) return res.status(503).json({ ok: false });
+    const result = await voiceMemoOperations.review(req.body || {}, req.householdId || defaultHouseholdId);
+    if (!result.ok) return res.status(result.status).json({ ok: false });
+    return res.json(result);
+  }));
+
   /**
    * POST /api/fitness/voice_memo - Persist a capture, then transcribe it.
    *
@@ -1231,9 +1273,14 @@ export function createFitnessRouter(config) {
       sessionId,
       startedAt,
       endedAt,
-      context: sessionContext,
+      context: {
+        ...sessionContext,
+        householdId: req.householdId || defaultHouseholdId,
+        signalQuality: ['quiet', 'present'].includes(req.body.signalQuality) ? req.body.signalQuality : 'unknown',
+      },
     }, defaultHouseholdId);
 
+    if (result.kind === 'not_found') return res.status(404).json({ ok: false });
     if (result.kind === 'transcription_failed') {
       // 502: the provider failed, not the caller. The capture survived, and
       // the body says so — `artifact.state` tells the UI whether a retry is
@@ -1271,9 +1318,9 @@ export function createFitnessRouter(config) {
     if (!voiceMemoOperations?.durable) {
       return res.status(503).json({ ok: false, error: 'Voice memo artifact store not configured' });
     }
-    const { sessionId, state, householdId, limit } = req.query || {};
+    const { sessionId, state, limit } = req.query || {};
     const artifacts = voiceMemoOperations.listArtifacts({
-      householdId: householdId || defaultHouseholdId,
+      householdId: req.householdId || defaultHouseholdId,
       sessionId: sessionId || undefined,
       states: state ? String(state).split(',').filter(Boolean) : undefined,
       limit: limit ? Math.min(Number(limit) || 0, 500) : 200,
@@ -1292,7 +1339,7 @@ export function createFitnessRouter(config) {
     if (!voiceMemoOperations?.durable) {
       return res.status(503).json({ ok: false, error: 'Voice memo artifact store not configured' });
     }
-    const householdId = req.body?.householdId || defaultHouseholdId;
+    const householdId = req.householdId || defaultHouseholdId;
     const outcome = await voiceMemoOperations.retryArtifact(householdId, req.params.ref);
     if (outcome.kind === 'not_found') {
       return res.status(404).json({ ok: false, error: 'No such voice memo artifact' });

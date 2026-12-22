@@ -36,10 +36,12 @@ final class HowSheet {
         }
     }
 
-    /** A shuffleable collection gets a Shuffle switch; one that plays in order says so in one row, with the lexicon's reason. */
+    /** A shuffleable collection gets a Shuffle switch; one that plays in order says so in one row, with the lexicon's reason.
+     * Null for neither: home has not said what the page is, so nothing is known of its order. */
     static Order order(boolean canShuffle, Lexicon.Words words) {
         if (canShuffle) return new Order(true, "Shuffle", "", "");
-        String note = words == null ? "" : words.inOrderNote();
+        if (words == null || !words.said()) return null;
+        String note = words.inOrderNote();
         return new Order(false, "Order", "In order", note.isEmpty() ? "Plays in order" : note);
     }
 

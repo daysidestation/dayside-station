@@ -58,4 +58,15 @@ public interface ActionList {
     default JSONObject run(String actionId) throws Exception {
         throw new UnsupportedException("actions cannot be run in process by this build");
     }
+
+    /**
+     * Runs a GAME action as a session's game (the tablet's session player): started so that
+     * RetroArch quits, saving its state, as soon as it leaves the screen. That is how a
+     * session's hard stop autosaves: the lock screen comes to the front and the game ends
+     * itself. Throws IllegalArgumentException for an id that is not a game. The default is
+     * {@link #run(String)}, for a build whose games cannot quit on leaving.
+     */
+    default JSONObject runSessionGame(String actionId) throws Exception {
+        return run(actionId);
+    }
 }

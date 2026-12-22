@@ -40,7 +40,7 @@ import { buildFireToast } from "../player/overlays/buildFireToast.js";
 import { planFireToasts } from "../player/overlays/fireToastQueue.js";
 import { evaluateFireCeremony } from "../player/overlays/fireCeremonyEligibility.js";
 import { createRingCelebrationTracker, normalizeRingCelebrationsConfig, ringCelebrationsForAward, seedRingCelebrationTracker } from "../player/overlays/ringCelebrations.js";
-import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI, DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 import { playRingCelebrationCue } from "../player/overlays/ringCelebrationAudio.js";
 import { normalizePressureMatMessage, pressureMatFitnessEvent } from "./fitnessPressureMat.js";
 
@@ -477,8 +477,15 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
   const emptyRosterRef = useRef([]);
   const rosterCacheRef = useRef({ signature: null, value: emptyRosterRef.current });
   const [version, setVersion] = useState(0); // Trigger re-render
-  const scheduledUpdateRef = useRef(false);
-  const updateThrottleRef = useRef({ lastUpdateTime: 0, timer: null });
+  const updateThrottleRef = useRef({ lastUpdateTime: 0, timer: null, frame: null });
+  useEffect(() => {
+    const throttle = updateThrottleRef.current;
+    return () => {
+      if (throttle.frame != null) cancelAnimationFrame(throttle.frame);
+      if (throttle.timer != null) clearTimeout(throttle.timer);
+      throttle.frame = throttle.timer = null;
+    };
+  }, []);
   const sensorSignatureRef = useRef(null);
   const fitnessStoreRef = useRef(null);
   
@@ -543,29 +550,22 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
     const MIN_UPDATE_INTERVAL_MS = 250;
     const elapsed = now - updateThrottleRef.current.lastUpdateTime;
 
-    if (elapsed >= MIN_UPDATE_INTERVAL_MS) {
-      // Enough time has passed — schedule immediately via RAF
-      if (scheduledUpdateRef.current) return;
-      scheduledUpdateRef.current = true;
-      requestAnimationFrame(() => {
-        scheduledUpdateRef.current = false;
-        updateThrottleRef.current.lastUpdateTime = Date.now();
+    const throttle = updateThrottleRef.current;
+    const scheduleFrame = () => {
+      if (throttle.frame != null) return;
+      throttle.frame = requestAnimationFrame(() => {
+        throttle.frame = null;
+        throttle.lastUpdateTime = Date.now();
         forceUpdate();
       });
-    } else if (!updateThrottleRef.current.timer) {
-      // Too soon — schedule a trailing update after the remaining interval
-      const delay = MIN_UPDATE_INTERVAL_MS - elapsed;
-      updateThrottleRef.current.timer = setTimeout(() => {
-        updateThrottleRef.current.timer = null;
-        if (!scheduledUpdateRef.current) {
-          scheduledUpdateRef.current = true;
-          requestAnimationFrame(() => {
-            scheduledUpdateRef.current = false;
-            updateThrottleRef.current.lastUpdateTime = Date.now();
-            forceUpdate();
-          });
-        }
-      }, delay);
+    };
+    if (elapsed >= MIN_UPDATE_INTERVAL_MS) {
+      scheduleFrame();
+    } else if (!throttle.timer) {
+      throttle.timer = setTimeout(() => {
+        throttle.timer = null;
+        scheduleFrame();
+      }, MIN_UPDATE_INTERVAL_MS - elapsed);
     }
     // Otherwise: RAF already scheduled or throttle timer pending — drop this call
   }, [forceUpdate]);
@@ -1134,20 +1134,27 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
     });
   }, [logVoiceMemo]);
 
+  const submitReview = React.useCallback(async (input, options) => {
+    const response = await DaysideAPI('api/v1/fitness/voice_memo/review', input, 'POST', options);
+    if (response?.ok !== true) throw new Error('Voice memo review unavailable');
+    return response;
+  }, []);
+
   const addVoiceMemoToSession = React.useCallback((memo) => {
     if (!memo) return null;
     logVoiceMemo('memo-add-request', { memoId: memo.memoId || null });
-    let stored = memo;
+    const existing = fitnessSessionRef.current?.voiceMemoManager?.memos.find(m => m.memoId === memo.memoId);
+    let stored = null;
     try {
-      stored = fitnessSessionRef.current?.addVoiceMemo?.(memo) || memo;
+      stored = fitnessSessionRef.current?.addVoiceMemo?.(memo) || null;
     } catch (error) {
       logVoiceMemo('memo-add-error', {
         memoId: memo.memoId || null,
         error: error?.message || String(error)
       }, { level: 'warn' });
     }
-    setVoiceMemoVersion((version) => version + 1);
-    if (stored) {
+    if (stored && stored !== existing) {
+      setVoiceMemoVersion((version) => version + 1);
       const memoId = stored.memoId || memo.memoId || null;
       logVoiceMemo('memo-added', { memoId });
       emitVoiceMemoTelemetry('voice_memo_added', { memoId });
@@ -1196,7 +1203,7 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
     return stored;
   }, [emitVoiceMemoTelemetry, logVoiceMemo]);
 
-  const closeVoiceMemoOverlay = React.useCallback(() => {
+  const closeVoiceMemoOverlay = React.useCallback(({ completed = true } = {}) => {
     // Fix 5 (bugbash 4B): Capture onComplete before resetting state
     const { onComplete } = voiceMemoOverlayState;
     emitVoiceMemoTelemetry('voice_memo_overlay_close', {
@@ -1208,18 +1215,11 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
       memoId: voiceMemoOverlayState.memoId
     });
     
-    // Clear pause state when closing overlay (BUG-08)
-    setVideoPlayerPaused(false);
-    musicPlayerRef.current?.resume?.();
-    
-    // Directly resume video playback via player ref
-    if (videoPlayerRef.current?.play) {
-      videoPlayerRef.current.play();
-    }
-
+    // Closing releases the memo hold only. Each player knows whether it
+    // paused its own element and whether that content is still current.
     setVoiceMemoOverlayStateGuarded(VOICE_MEMO_OVERLAY_INITIAL);
     // Fire onComplete callback after state reset
-    if (typeof onComplete === 'function') {
+    if (completed && typeof onComplete === 'function') {
       try {
         onComplete();
       } catch (_) {
@@ -1229,10 +1229,6 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
   }, [emitVoiceMemoTelemetry, logVoiceMemo, setVoiceMemoOverlayStateGuarded, voiceMemoOverlayState]);
 
   const openVoiceMemoReview = React.useCallback((memoOrId, { autoAccept, fromRecording = false } = {}) => {
-    // Pause video and music when opening voice memo review
-    setVideoPlayerPaused(true);
-    musicPlayerRef.current?.pause?.();
-
     // Allow optimistic review opens when we have the memo object, even if it hasn't landed in voiceMemos yet.
     const isObject = memoOrId && typeof memoOrId === 'object';
     const id = isObject ? memoOrId.memoId : memoOrId;
@@ -1282,10 +1278,6 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
   }, [emitVoiceMemoTelemetry, getVoiceMemoById, logVoiceMemo, setVoiceMemoOverlayStateGuarded, voiceMemos.length]);
 
   const openVoiceMemoList = React.useCallback(() => {
-    // Pause video and music when opening voice memo list
-    setVideoPlayerPaused(true);
-    musicPlayerRef.current?.pause?.();
-
     setVoiceMemoOverlayStateGuarded({
       open: true,
       mode: 'list',
@@ -1298,10 +1290,6 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
   }, [emitVoiceMemoTelemetry, logVoiceMemo, setVoiceMemoOverlayStateGuarded]);
 
   const openVoiceMemoCapture = React.useCallback((memoOrId, { autoAccept = false, fromFitnessVideoEnd = false, onComplete, sessionId: overrideSessionId = null } = {}) => {
-    // Pause video and music when opening voice memo overlay
-    setVideoPlayerPaused(true);
-    musicPlayerRef.current?.pause?.();
-
     const id = typeof memoOrId === 'string' ? memoOrId : memoOrId?.memoId;
     if (id) {
       const existing = getVoiceMemoById(id);
@@ -3192,6 +3180,7 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
     resetAllUserSessions: () => session?.userManager?.resetAllSessions(),
     
     voiceMemos,
+    submitReview,
     addVoiceMemoToSession,
     removeVoiceMemoFromSession,
     replaceVoiceMemoInSession,

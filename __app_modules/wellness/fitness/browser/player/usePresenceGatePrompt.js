@@ -38,8 +38,11 @@ export default function usePresenceGatePrompt(gate, key, { kind, onDismiss } = {
 
   // Admit the entry as soon as the gate lets it through.
   useEffect(() => {
-    if (key != null && admittedKey !== key && !gate.required) setAdmittedKey(key);
-  }, [key, admittedKey, gate.required]);
+    if (key != null && admittedKey !== key && !gate.required) {
+      logger().info('fitness.presence_gate.allowed', { kind, key, reason: gate.reason ?? 'not_required' });
+      setAdmittedKey(key);
+    }
+  }, [key, admittedKey, gate.required, gate.reason, kind]);
 
   const startPrompt = useCallback(() => {
     const reqKey = keyRef.current;
@@ -56,6 +59,7 @@ export default function usePresenceGatePrompt(gate, key, { kind, onDismiss } = {
         return;
       }
       logger().info('fitness.presence_gate.dismissed', { kind, key: reqKey });
+      logger().info('fitness.presence_gate.denied', { kind, key: reqKey, reason: 'dismissed' });
       onDismissRef.current?.();
     });
   }, [registerAdmin, clearUnlock, gate, kind]);

@@ -245,10 +245,14 @@ export class BLEManager {
       return false;
     }
 
-    const decoder = new DecoderClass();
+    const previous = this.monitorState.get(deviceConfig.address);
+    // A device that counts for itself keeps its decoder through a supervised
+    // restart: what it counted meanwhile shows in its next counter.
+    const decoder = previous?.decoder ?? new DecoderClass();
     this.decoders.set(deviceConfig.address, decoder);
     const monitored = { ...deviceConfig, key: deviceKey };
-    const telemetry = this.createTelemetry(monitored);
+    // Keep per-device retry totals through supervised process replacement.
+    const telemetry = previous?.telemetry ?? this.createTelemetry(monitored);
     if (telemetry) {
       this.telemetry.set(deviceConfig.address, telemetry);
       telemetry.onMonitorStarted();
@@ -259,8 +263,7 @@ export class BLEManager {
     const pythonProcess = this.spawnProcess('python3', ['-c', pythonScript], {
       stdio: ['pipe', 'pipe', 'pipe']
     });
-    const previous = this.monitorState.get(deviceConfig.address);
-    const state = { key: deviceKey, process: pythonProcess, lastLineAt: this.now(), link: 'scanning', deliberate: false, restarts: previous?.restarts ?? 0 };
+    const state = { telemetry, key: deviceKey, process: pythonProcess, lastLineAt: this.now(), link: 'scanning', deliberate: false, restarts: previous?.restarts ?? 0 };
     this.monitorState.set(deviceConfig.address, state);
 
     let lastStatus = null; // Track last status to avoid spam
@@ -278,10 +281,12 @@ export class BLEManager {
           const message = JSON.parse(line);
           if (message.type === 'data' || LINK_UP.has(message.status)) state.link = 'connected';
           else if (message.status && message.status !== 'alive' && message.status !== 'fatal') state.link = 'scanning';
-          if (message.status === 'alive') return; // heartbeat: only proves the monitor is not hung
+          if (message.status === 'alive' || message.type === 'data') telemetry?.onHealthyLink();
+          if (message.status === 'alive') return;
           if (message.status === 'fatal') {
             console.log(`⚠️  BLE monitor for ${deviceConfig.name} gave up: ${message.message}; starting a fresh one`);
-            this.logEvent?.('warn', 'fitness.ble.monitor_wedged', { deviceId: deviceKey, address: deviceConfig.address, message: message.message ?? null });
+            telemetry?.onStatus(message);
+            this.logEvent?.('warn', 'fitness.ble.monitor_wedged', { phase: message.phase, consecutive: message.consecutive, deviceId: deviceKey, address: deviceConfig.address, message: message.message ?? null });
             return;
           }
           // Only log if status changed (devices with telemetry see every line)
@@ -309,7 +314,10 @@ export class BLEManager {
       this.telemetry.get(deviceConfig.address)?.stop(`monitor exited (code ${code})`);
       this.telemetry.delete(deviceConfig.address);
       const decoder = this.decoders.get(deviceConfig.address);
-      if (decoder && typeof decoder.reset === 'function') {
+      if (decoder && DecoderClass.KEEPS_COUNT && !state.deliberate) {
+        state.decoder = decoder;
+        this.handleMessage(deviceConfig.address, { status: 'disconnected', message: 'monitor exited', wall_ms: this.now() }, decoder);
+      } else if (decoder && typeof decoder.reset === 'function') {
         decoder.reset();
       }
       this.activeMonitors.delete(deviceConfig.address);
@@ -322,7 +330,7 @@ export class BLEManager {
       state.restarts += 1;
       console.log(`↻ BLE monitor for ${deviceConfig.name} exited (code: ${code}); starting it again in ${Math.round(this.respawnDelayMs / 1000)}s`);
       this.logEvent?.('warn', 'fitness.ble.monitor_restarted', { deviceId: deviceKey, address: deviceConfig.address, code, restarts: state.restarts });
-      setTimeout(() => {
+      state.restartTimer = setTimeout(() => {
         if (this.monitorState.get(deviceConfig.address) !== state || state.deliberate) return;
         // A failed restart leaves nothing watching the device: drop its state
         // so it reads not-watched instead of restarting forever.
@@ -440,6 +448,15 @@ HEARTBEAT_S = 10
 # the bridge starts it again on a fresh D-Bus connection.
 MAX_CONSECUTIVE_ERRORS = 5
 
+# The adapter's own reason for each disconnect, when this host can hear it.
+sys.dont_write_bytecode = True
+sys.path.insert(0, ${JSON.stringify(__dirname)})
+try:
+    from hci_disconnects import open_watch
+    hci = open_watch()
+except Exception:
+    hci = None
+
 BACKOFF_MIN_S = ${pacing.backoffMinS}
 BACKOFF_MAX_S = ${pacing.backoffMaxS}
 CLEAR_BLUEZ_CACHE = ${pacing.clearBluezCache ? 'True' : 'False'}
@@ -516,22 +533,21 @@ def advert_fields(device, adv):
 
 async def find_and_monitor_device():
     print(json.dumps({"status": "scanning"}), flush=True)
-    backoff = BACKOFF_MIN_S
     attempt = 0
-    errors_in_a_row = 0
+    scan_errors = link_errors = 0
     scan = TargetScanner()
 
     while True:
         try:
+            phase = "scan"
             if not scan.running:
                 # Clear stale BlueZ cache before a scan session (devices without a bond skip it)
                 if CLEAR_BLUEZ_CACHE:
                     clear_bluez_cache(TARGET_ADDRESS)
                     await asyncio.sleep(1)
                 await scan.start()
-            errors_in_a_row = 0
-
             hit = await scan.wait(SCAN_SLICE_S)
+            scan_errors = 0
             if not hit:
                 # Still scanning: discovery stays on, no stop/start between looks.
                 print(json.dumps({"status": "waiting", "message": "Device not seen yet, still scanning...", "continuous": True}), flush=True)
@@ -543,14 +559,26 @@ async def find_and_monitor_device():
             attempt += 1
             print(json.dumps({"status": "connecting", "attempt": attempt}), flush=True)
 
-            client = BleakClient(device, timeout=20.0)
+            phase = "connect"
+            dropped = {"at": None}
+            if hci:
+                hci.begin()
+            client = BleakClient(device, timeout=20.0, disconnected_callback=lambda _client: dropped.update(at=time.time() * 1000.0))
             try:
                 await asyncio.wait_for(client.connect(), timeout=CONNECT_TIMEOUT_S)
-                print(json.dumps({"status": "connected"}), flush=True)
-                received = {"any": False}
+                up_at = time.time() * 1000.0
+                if hci:
+                    hci.locate(TARGET_ADDRESS)
+                print(json.dumps({"status": "connected", "wall_ms": up_at}), flush=True)
+                phase = "notify"
+                healthy = False
 
                 def notification_handler(sender, data):
-                    received["any"] = True
+                    nonlocal healthy, link_errors
+                    if not data:
+                        return
+                    healthy = True
+                    link_errors = 0
                     output = {
                         "type": "data",
                         "timestamp": datetime.now().isoformat(),
@@ -567,13 +595,18 @@ async def find_and_monitor_device():
                 last_beat = time.monotonic()
                 while client.is_connected:
                     await asyncio.sleep(1)
-                    if time.monotonic() - last_beat >= HEARTBEAT_S:
+                    if client.is_connected and time.monotonic() - last_beat >= HEARTBEAT_S:
+                        healthy = True
+                        link_errors = 0
                         print(json.dumps({"status": "alive"}), flush=True)
                         last_beat = time.monotonic()
 
-                print(json.dumps({"status": "disconnected", "message": "Device disconnected, will retry..."}), flush=True)
-                if received["any"]:
-                    backoff = BACKOFF_MIN_S
+                # The loop looks once a second; the callback knows when it happened.
+                down_at = dropped["at"] or time.time() * 1000.0
+                print(json.dumps({"status": "disconnected", "message": "Device disconnected, will retry...", "wall_ms": down_at,
+                                  "link_ms": max(0, round(down_at - up_at)), "reason_code": hci.reason() if hci else None}), flush=True)
+                if not healthy:
+                    raise ConnectionError("Disconnected before notification or heartbeat")
                 attempt = 0
             finally:
                 try:
@@ -584,13 +617,21 @@ async def find_and_monitor_device():
         except Exception as e:
             message = str(e) or type(e).__name__
             await scan.stop()
-            errors_in_a_row += 1
-            if errors_in_a_row >= MAX_CONSECUTIVE_ERRORS:
-                print(json.dumps({"status": "fatal", "message": f"{errors_in_a_row} errors in a row: {message}"}), flush=True)
+            if phase == "scan":
+                scan_errors += 1
+                consecutive = scan_errors
+            else:
+                link_errors += 1
+                consecutive = link_errors
+            failure = {"phase": phase, "consecutive": consecutive}
+            if phase != "scan":
+                failure["reason_code"] = hci.reason() if hci else None
+            if consecutive >= MAX_CONSECUTIVE_ERRORS:
+                print(json.dumps({"status": "fatal", **failure, "message": f"{consecutive} errors in a row: {message}"}), flush=True)
                 sys.exit(3)
-            print(json.dumps({"status": "error", "message": message, "retry": True, "retry_s": backoff}), flush=True)
+            backoff = min(BACKOFF_MAX_S, BACKOFF_MIN_S * 2 ** (consecutive - 1))
+            print(json.dumps({"status": "error", **failure, "message": message, "retry": True, "retry_s": backoff}), flush=True)
             await asyncio.sleep(backoff)
-            backoff = min(BACKOFF_MAX_S, backoff * 2)
             continue
 
 if __name__ == "__main__":
@@ -601,7 +642,7 @@ if __name__ == "__main__":
   /** Telemetry for a device type that has one, else null. */
   createTelemetry(deviceConfig) {
     const Telemetry = TELEMETRY_MAP[deviceConfig?.type];
-    return Telemetry ? new Telemetry(deviceConfig, { logEvent: this.logEvent }) : null;
+    return Telemetry ? new Telemetry(deviceConfig, { logEvent: this.logEvent, now: this.now }) : null;
   }
 
   /** One parsed monitor line: telemetry sees status lines first, then the usual handling. */
@@ -698,9 +739,13 @@ if __name__ == "__main__":
 
   async stopMonitoring(deviceAddress) {
     const process = this.activeMonitors.get(deviceAddress);
-    if (process) {
+    const state = this.monitorState.get(deviceAddress);
+    if (process || state) {
       this._markDeliberate(deviceAddress);
-      process.kill();
+      clearTimeout(state?.restartTimer);
+      this.telemetry.get(deviceAddress)?.stop();
+      this.telemetry.delete(deviceAddress);
+      process?.kill();
       this.activeMonitors.delete(deviceAddress);
       this.monitorState.delete(deviceAddress);
       this._stopWatchdogIfIdle();
@@ -993,6 +1038,7 @@ if __name__ == "__main__":
     for (const telemetry of this.telemetry.values()) telemetry.stop('cleanup');
     this.telemetry.clear();
     this.activeMonitors.clear();
+    for (const state of this.monitorState.values()) clearTimeout(state.restartTimer);
     this.monitorState.clear();
     this.decoders.clear();
     this.devices.clear();

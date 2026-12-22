@@ -257,6 +257,7 @@ let providerWebhookAdapters = {};
     fitnessConfig: loadFitnessConfig(householdId),
     contentRegistry,
     contentQueryService: contentServices.contentQueryService,
+    mediaDescriber: contentServices.mediaDescriber,
     createReceiptCanvas: dependencies.createFitnessReceiptCanvas,
     printerRegistry: hardwareAdapters.printerRegistry,
     providerWebhookAdapters,

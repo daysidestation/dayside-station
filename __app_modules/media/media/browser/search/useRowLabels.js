@@ -15,6 +15,7 @@
 import { useCallback } from 'react';
 import { useCollectionContinue } from "../household/collectionContinue.js";
 import { isShowItem } from "./showOn.js";
+import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
 import { useStartingOn } from "../cast/useStartingOn.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
@@ -59,6 +60,7 @@ export function useRowExtras() {
     const menu = splitItemMenu(itemMenuEntries({
       surface: 'row',
       kind: menuItemKind({ collection: isContainer(item), show: isShowItem(item) }),
+      shuffle: offersShuffle(item),
       where: { elsewhere, short, sentence: where.source === 'ask' ? null : sentence },
       playingOn: on,
       favourite: favourites.has(item.id),

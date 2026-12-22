@@ -1146,6 +1146,8 @@ There is no version picker: home's default text and recording per volume. Offlin
 lists what is kept, the text among it under the Read along heading (`Lookup.offlineLibrary`),
 and a kept text collection opens from the phone when its level was never read.
 
+**Play from the start on a screen.** The screen chosen on the Play button gets it, from the long-press and from the ⋮ menu: Browse hands Now playing `Starting.EXTRA_AT` (0 = from the start), and the load carries `startSeconds` (`ScreenCommands.startingAt`: only the place, none of a hand-off's replace, speed or pause). Without a place the screen resumes where home says the item was left. The ⋮ "Play from the start" used to start on this phone whatever screen was chosen.
+
 **Search** (spec 10; `Lookup.groups`, `TextRows`, `StreamedSearch`). The phone's `lookup` is one
 streamed request to home, `GET /api/v1/content/query/search/stream` with
 `source=list,query,readalong,singalong,local,text,plex` and `singalong.collection=hymn`, read
@@ -1167,6 +1169,7 @@ does not send `stream` gets one answer that waits for every source (up to 15 s);
 without the stream route (a refused status) is asked the old way, Plex and the text sources
 at once (`searchHalves`, which the car's voice search still uses). Unreachable home is the
 offline answer, as before.
+A Plex **collection** (a container of type `collection`, such as a seasonal list of films) is kept in search and opens like a playlist (`Lookup.kindOf`); it used to be dropped, because only albums, artists and playlists were kept among containers. Shows and seasons are still not offered.
 
 The **Lists** group is first: a row per watchlist, program, menu or saved query (ids
 `watchlist:`, `program:`, `menu:`, `query:`) with a line such as "Watchlist · 12 items" (the
@@ -1301,6 +1304,36 @@ or the text stage's compact transport: `QueueSnackbar.Anchor`), its Undo takes a
 screen offers no Undo. Shuffle on a hub speaker (`config.locked` has `shuffle`) stays dimmed,
 and a tap says why in the status line: the hub cannot reshuffle what it plays; start the
 playlist again with Shuffle.
+
+**A start on a screen holds "Starting on <screen>…" until the screen reports the item (CU-14ymvzxfja2).**
+A screen that keeps playing what it played before the tap has not taken the start: `Starting.landed` never counts
+"playing for a while" as landing for a screen (only for this phone); the screen has to hold the tapped id, change its
+item after the tap, or carry its name. While the old item plays on, the line adds what is playing there
+(`Starting.line(now, where, playingThere)`: "Starting on Garage… It is playing Rocky now"; this phone's start never
+says it). A start that cannot succeed says why at once, from home's own answer (`ScreenPlayer.refusedWhy`, used by
+`NowPlayingActivity.startLine` and `ScreenPlayer.commandLine`): 409 `NO_RECEIVER` (the screen publishes state but no
+command handler is mounted; home refuses without waiting for the ack) reads "<screen> can't hear commands right now.
+Open the app there.", `DEVICE_OFFLINE` "<screen> is off", `DEVICE_REFUSED` "<screen> refused it"; a sentence home
+wrote for a person still wins.
+
+**Play anyway and "Replace it?" (CU-14ymvzxfja2; owner decisions: a fingerprint is required, the override lasts until
+that video ends or is replaced, ask "Replace it?" before interrupting).** The phone only asks; home and the screen
+decide (`fitness/fingerprint-unlock.md`, "Play anyway").
+- *Replace it?* `NowPlayingActivity.startOnScreen` (any start that is not a Move, and not a hub speaker, whose own start
+  already asks) sends the load with `askIfBusy` (`ScreenCommands.askingIfBusy`; the payload adds `ifBusy=ask`). A screen
+  with an open item answers 409 `SCREEN_BUSY` with `showing {title, state}` and loads nothing; the phone says "<screen> is
+  showing <title>" with a "Replace it?" action (`offerReplace`, the Snack the speaker offer uses, 30 s). Tapping it sends
+  the same start again with `replaceOk` (`ScreenCommands.replaceConfirmed`). An idle screen starts at once.
+- *Play anyway.* When the workout's lock refuses a play (ack `GOVERNED`, home 502), the status line says "The workout
+  has the video locked. Press play again to play anyway" (`ScreenPlayer.commandLine`, `isGoverned`). A play pressed
+  again within 20 s (`playAnywayArmed`, `PLAY_ANYWAY_MS`) is sent as `ScreenCommands.playAnyway` (transport play,
+  `override: "governance"`) and the line reads "Touch the fingerprint reader at <screen> to play anyway". The phone
+  lifts nothing; the screen asks for a fingerprint at its own reader.
+- *The button.* While the second press is armed, the service publishes `EXTRA_PLAY_ANYWAY` ("1", `ScreenPlayer.playAnywayOffer`)
+  beside the status line; Now playing (`offerPlayAnyway`) raises a Snack "The workout has the video locked" with a
+  "Play anyway" action for `PLAY_ANYWAY_MS`. A tap is `controller.play()`, i.e. the same second press as above.
+- Not built: gating the offer on a parent's profile. The phone knows no signed-in person and home cannot verify one
+  (a device header and a configured owner only), so a child's phone can ask but cannot lift the lock: the fingerprint is the check.
 
 **An episode on a screen plays in its show.** Every start of one item on a screen goes
 through `startOnScreen` with `Starting.screenLoad`'s {how, content id, start item}: `c:<list>`
@@ -1601,14 +1634,37 @@ run full bleed with square corners.
 
 | Shape | Ratio (w/h) | Handling |
 |---|---|---|
-| landscape | ≥ 1.3 (1.2 and up) | full width; height from the ratio, clamped 16:9 to 2.39:1; letterboxed fit; full bleed, square corners |
+| landscape | ≥ 1.3 (1.2 and up) | full width; full bleed, square corners. The box is 16:9 where home gave the shape, else the picture's ratio clamped 16:9 to 2.39:1. A still taller than it is cropped above and below; one more than 5 % wider is shown whole over the fill (`MediaShape.wider`) |
 | square | 0.9 to 1.1 | inset 16 dp from the window's edges; side = min(width − 32 dp, height the words and transport leave); fitted; rounded |
 | tall | ≤ 0.8 | inset; capped at the square's height (so narrower); fitted, never cropped to landscape; rounded |
 | vertical video | ≤ 0.6, video only | inset; about 45 % of the screen; blurred fill beside it; rounded |
 | none | | the kind's default shape with its glyph |
 
 A loaded picture whose shape is not its box's (more than 5 % off) is fitted inside it with a blurred fill
-(itself shrunk to 8 px and stretched, at 55 %). The box never reshapes after the first frame. The square's
+(itself shrunk to 8 px and stretched, at 55 %).
+
+**Home's shape (`MediaShape.ofHome`).** Home sends the shape of an item's picture with its words (`MediaFacts.shape`),
+so a video's art on a screen's view, or at Audio only here, has its box on the first frame: an episode's still is
+landscape, one with no still is its season's poster, a clip held upright is vertical. The box is then that shape's
+own whatever the picture measures; one of another shape (a poster set as an episode's still) is shown whole in it
+over the fill (`MediaShape.disagrees`). "Tall" is the exception: home says it for what Plex files the item as, and a
+clip or a lesson filed as a film may have a frame of itself, so a picture that is not tall takes the box
+(`MediaShape.settled`). A film from a library whose Plex agent looks nothing up is "landscape" (`plexArtShape`), and
+that is taken. Not taken from home:
+
+- a moving picture on this phone keeps its own shape;
+- a landscape `backdrop` makes a landscape box, since home describes the cover;
+- audio is always the square;
+- a film's "tall" and an unknown kind's "square": home says these for the kind without looking at the picture. The
+  box is the kind's own, then the measured picture's.
+
+The fill lies over the video's surface, so only art with no moving picture in its box is fitted: a screen's view, or
+Audio only here. Turning Audio only on or off draws the art again (`renderArtwork`'s key). A swipe draws the next
+item's picture in that item's box before the player says it moved (`showIncoming`); when it does not move, the next
+render brings back the old item's picture and box.
+
+Facts that come after the item shape the box only while the glyph is in it (`MediaShape.held`): once a picture shows,
+its box stays until the art changes. Without home's shape the measured picture still decides. The square's
 side is decided in the measure pass: `AspectFrame` measures the deck under it at its least (its leftover
 none) and takes what is left, so a short screen never pushes the bar off and nothing moves after layout.
 
@@ -1864,7 +1920,11 @@ from the phone, under 2 s from home).
   once, and that is the start landing, never the previous item (2026-11-27: it was, and
   the album showed "Starting…" with a blank cover over its own playing track until the
   track changed or the start "failed"). With the previous item unknown, a change after
-  the tap, a matching name or playing for 1.5 s counts as landed. Once the media service
+  the tap, a matching name or playing for 1.5 s counts as landed. A change is another item
+  id or another playlist (`Starting.itemChanged`): words, art or a length that come late for
+  the same item are none, though the controller raises an item transition for them. Nor do they close an open speed sheet
+  or start the video's stage again (`Starting.moved`): another id does, the same item at another place in the queue, or
+  on this phone the same one loaded again. Once the media service
   has answered the tap (`Starting.answered`, in process, stamped once the player has taken
   the items; only for a start on this phone with a known id) and the player has changed since,
   what it holds is the answer, even the item that played before: a re-tapped album
@@ -1889,11 +1949,12 @@ from the phone, under 2 s from home).
   that shows a start shows that start.
 - **Mini player long-press** (`MiniPlayer.longPress`, `MiniPlayerMenu`, `ItemSheet`). A long-press on the bar (haptic tick; the bar's description still ends "Open Now playing") opens the item sheet: the item (cover, title, by-line, Playing / Paused / Starting…), **Open Now playing**, **Play on…** (opens Now playing with the target picker up: `MiniPlayer.EXTRA_PICKER`), and last, destructive, **Stop and clear** for this phone or **Stop on <screen>** when the bar shows a screen. A start still showing "Starting…" has no stop row. Stop and clear acts on the bar's own target through its `NowPlayingNote.Transport.stopAndClear()`: on this phone `QueueController.stopAndClear` stops the player, clears the whole queue (the item playing too) and returns a `StopUndo` (a `QueueModel.QueueSnapshot` of every region, source, shuffle, repeat, plus the place and whether it was playing); the bar leaves at once and a 6 s **Undo** line shows ("Stopped and cleared"). Undo (`Transport.restore`) brings back the same queue, item and place (playing again if it was) while the token is live (`StopUndo.WINDOW_MS`, 8 s) and nothing else changed the queue (a new play or an add makes it stale: "Couldn't bring it back"). The empty queue is saved at once and the Undo snapshot lives in memory only, so a cleared queue stays cleared after a restart (a lost process loses the Undo). If the queue controller has nothing to snapshot but the player still holds an item, Stop and clear falls back to the player's own stop and clear (no Undo); a transport that cannot stop says "Couldn't stop it", so the bar never stays up silently. The Undo line sits above any bottom nav (`Snack`'s bottom inset). **TalkBack:** every long-press surface offers a "More options for <title>" action (`MoreOptions`): the mini player, queue rows, library rows, and home's Continue cards, kept cards and playlist tiles. A screen's stop is the screen's own stop with no Undo (its state is the screen's to keep).
 - **Switching to a screen.** The picker reads each screen's session as it opens; that
-  answer goes with the pick into Now playing and the remote (`ScreenPlayer` starts from
-  it, greyed and with no commands, "Checking <screen>…", until its own first read).
+  answer is kept (`ScreenMemory`) before the row can be picked, and Now playing and the remote read it there
+  (`ScreenPlayer` starts from it, greyed and with no commands, "Checking <screen>…", until its own first read).
   Each screen's last answer is kept on the phone with its time (`ScreenMemory`, 30
   minutes), from the picker's checks and the remote's own reads, so a screen opened
-  later starts from it too.
+  later starts from it too. No Intent carries an answer: it holds the screen's whole queue, and Android
+  refuses an Intent near 1 MB.
 - **Play on…** opens at once from the cached screens list, every screen row
   "Checking…" and refreshed in place, all checked at the same time; the list itself is
   refreshed behind it. A tap on a row still being checked says "Checking… plays here
@@ -3473,7 +3534,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   backend words it, `PLAYBACK_OWNER_UNAVAILABLE` as "<screen> isn't playing anything".
 - **Speed reaches the screen (shell 267).** The payload's `ScreenRemote` whitelists the transport actions it sends; `rate`
   was missing, so a speed change was refused as a bad request before any call. `rate` is now a transport action with its
-  value checked (0.5 to 2.0 in steps of 0.05) and goes out as `POST /api/v1/device/<id>/session/transport`
+  value checked (0.5 to 3.0 in steps of 0.05) and goes out as `POST /api/v1/device/<id>/session/transport`
   `{action:'rate', value, commandId, origin}`; a value outside the range or step is refused before any call. Tested at the
   HTTP call (method, path, body), with every other transport action (play, pause, skips, seeks) checked to still go out.
 - **Later playlist items on this phone, rate limits, queued shares (shell 266).** The player's data source is wrapped in a
@@ -3543,15 +3604,16 @@ One screen, `BrowseActivity` (not exported), in three modes:
   acknowledgement it ends the gap as arrived-unconfirmed (no cue, no failure line; the target stays shown and runs on
   from there while the screen plays, `PendingSeek.shown`) until a report with evidence replaces it. A timeout with an
   acknowledgement and no evidence ends the same way; a timeout with no acknowledgement reads "<screen> didn't answer".
-- **Speed on a screen.** `ScreenCommands.rate` sends `transport` action `rate` (0.5 to 2.0); the snapshot's
+- **Speed on a screen.** `ScreenCommands.rate` sends `transport` action `rate` (0.5 to 3.0); the snapshot's
   `playbackRate` is the screen's real rate. The speed control is offered only when the snapshot carries it
   (`COMMAND_SET_SPEED_AND_PITCH`), runs through the speed intent ("Changing speed…", "<screen> didn't change speed"),
-  and is otherwise greyed with TalkBack "Speed, not available on this screen".
-- **Art frame (`ArtFrame`).** A video's art is never cropped: a landscape `backdrop` (the snapshot's optional
+  and is otherwise greyed with TalkBack "Speed, not available on this screen". The sheet's line names the item's
+  collection ("Remembered for this course"), or "this video" for a video home sent no words for (`SpeedSteps.screenLine`).
+- **Art frame (`ArtFrame`).** A video's art is never cropped at its sides: a landscape `backdrop` (the snapshot's optional
   `backdrop` field, carried as the item extra `backdrop`) is preferred for the 16:9 frame; otherwise the art is
-  shown whole in a frame of its own measured shape, limited to 16:9 and 2:3, with the blurred page behind. Before the
-  bitmap is measured the frame is a placeholder of the expected shape (portrait for a film without a backdrop, 16:9 for
-  an episode or a share), so nothing jumps. Square art stays square. The screen note for a pause says nothing when this
+  shown in the shape home gave it ("Home's shape" above), else in a box of its own measured shape. A landscape still
+  taller than 16:9 is cropped above and below; one more than 5 % wider than its box is whole over the blurred fill. Before the bitmap is measured the frame is a placeholder of the expected
+  shape (portrait for a film without a backdrop, 16:9 for a share). Square art stays square. The screen note for a pause says nothing when this
   phone paused it (the play button shows the pause; a screen's view never says "this phone", phone 369) and names
   the screen with PlaceLabel otherwise ("Paused in office": the screens list's short name and preposition,
   `ScreenSnapshot.pausedWords`, `ScreenPlayer.setPlace`).
@@ -3875,7 +3937,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   `browse.az_seek {letter, skip}`.
 - **Searching one level** (owner, 2026-12-15: "enter hymns and songs, search for something,
   then see results"; `LevelSearch`): a browse level and a songbook have a search field at the
-  top ("Search Audiobooks"; a songbook's says "Hymn number or title"). Words find titles of this
+  top ("Search Audiobooks"; a songbook's says "Hymn number or title", or "Song number or title", by the page's words). Words find titles of this
   level only, every word anywhere in the title, accents and "&" folded, 250 ms after typing
   stops. A level all loaded is searched as it is; one of up to 1,000 titles (the size rides
   with its More row as `total`), or one not in title order, is read whole once, a page at a
@@ -3930,7 +3992,7 @@ buttons.
 
 | Kind | Primary | Icons | ⋮ | Row tap | Row long-press |
 |---|---|---|---|---|---|
-| Album, playlist | Play | Shuffle · Play on · Keep | Add to Your playlists | plays from that track | Play next · Add to queue · Go to album · Go to artist |
+| Album, playlist | Play | Shuffle (not on a work that plays in order, such as a poem collection; a playlist someone made keeps it) · Play on · Keep | Add to Your playlists | plays from that track | Play next · Add to queue · Go to album · Go to artist |
 | Station | Play | Play on · Keep | | (no rows) | |
 | Music artist | Shuffle this artist | | | opens the album | |
 | Author, speaker | "Continue <book>" when one is started, else none | | | opens the book | |
@@ -4076,7 +4138,9 @@ only horizontal gesture.
 
 Playing goes through the media session (the same media ids the car uses) and opens
 Now playing. A second tap on the same Play or Shuffle within a second, or while the
-player is still connecting, is dropped (shell-kit `TapGuard`), and taps while the
+player is still connecting, is dropped (shell-kit `TapGuard`; a play on a screen releases the
+in-flight hold at once, since Now playing sends the load and never reports back, so only the
+one-second window drops a repeat), and taps while the
 controller connects share its one connection. Every Now playing launch from Browse and
 the phone home carries `SINGLE_TOP | CLEAR_TOP`, so an open Now playing takes the new
 item rather than a second one opening; the home's cards use the same guard. Play on… is
@@ -4167,49 +4231,45 @@ never the words), `browse.action` (verb, kind), `browse.swipe` (kind, direction,
 
 ### Lexicon: what a collection and its items are called
 
-Owner, 2026-12-11: "for this course" was said of things that are not courses. `shell-kit`'s `Lexicon` is the only
-source of the collection nouns on the phone. `Lexicon.classify(kind, textKind, contentId)` reads what the app
-already knows: a text kind first (poem, scripture, talk, hymn), then the id's shape (`text:poem/…`,
-`text:scripture/…`, `text:talk/…`, `readalong:poetry/…`, `readalong:…`), then Browse's level kind; a season is
-a course when its title is a name (`Lexicon.season`). Unknown is "collection" / "item", never "course".
+Owner, 2026-12-11: "for this course" was said of things that are not courses. What an item is called is home's to
+say: it resolves the kind and sends the words (`terms`) with every item and container, from the one table in
+`__capabilities/content-catalog/server/domain/media/mediaTerms.mjs`. The phone never works a kind out from an id, a
+title or a library. `shell-kit`'s `Lexicon` reads the words (`Lexicon.of(terms)`), and `MediaFacts` is the block they
+travel in. What home sent no words for says `Lexicon.DEFAULT`: "collection" / "track", never "course".
 
-| Kind | Collection | "this ___" | Unit | Ordinal | Plays in order |
-|---|---|---|---|---|---|
-| show | show / shows | this show | episode | Episode 12 of 31 | no |
-| season | season / seasons | this season | episode | Episode 12 of 31 | no |
-| course (named season) | course / courses | this course | lesson | Lesson 2 of 31 | yes |
-| album | album / albums | this album | track | Track 3 of 12 | no |
-| artist | artist / artists | this artist | album | Album 2 of 9 | no |
-| playlist | playlist / playlists | this playlist | track | Track 3 of 12 | no |
-| audiobook | book / books | this book | chapter | Chapter 4 of 20 | yes |
-| poems | poem collection / poem collections | this poem collection | poem | Poem 70 of 74 | yes |
-| scripture | book / books | this book | chapter | Chapter 4 of 20 | yes |
-| talks | series / series | this series | talk | Talk 3 of 33 | yes |
-| hymns | hymnbook / hymnbooks | this hymnbook | hymn | Hymn 12 of 341 | no |
-| readalong | collection / collections | this collection | reading | Reading 2 of 9 | yes |
-| music | library / libraries | this library | track | Track 3 of 12 | no |
-| sessions (fitness, slow TV) | collection / collections | this collection | session | Session 4 of 12 | yes |
-| unknown | collection / collections | this collection | item | 2 of 9 (no noun) | no |
+- **The playing item** says its own (`NodeItems.media`): the settings scope ("Kept for this poem collection", "2× is
+  saved for this show"), the Quality reasons, the queue's "Poem 70 of 74 · 1 min left in this poem collection".
+- **A page** says its own (`PageWords`): its about's words, else its level's (an answer from this visit before one
+  kept from an earlier), else those of the row, the item or the Continue card that opened it. Its count line, the HOW sheet's in-order note ("Courses play in order"), a swipe's "Last series",
+  and whether a season may shuffle come from there: until home has said what a season is, its page offers no Shuffle
+  and claims no order (`ItemPage.seasonShuffles`). Words that arrive after the first frame are said again
+  (`BrowseActivity.sayWordsAgain`).
+- **Words home is not sure of.** Home marks words `unsure` when it could not read what would name the kind, so they
+  are only its default for one. They are said when nothing better is known and are never saved: a saved queue keeps such an item's relations and
+  shape without them (`QueueState.writeMedia`), and a shelf warmed ahead is not held when its level or a row has them
+  (`ShelfWarm.keeps`). They never replace sure
+  ones: the page's level (`LevelFacts.keep`, `MediaFacts.or`), its about (`PageWords.aboutAfter`), the Continue card's
+  item, or a queue entry's facts, which take only the source from an unsure list (`MediaFacts.learned`). A season of
+  them offers no Shuffle. The payload asks home again for a level that has any (`BrowseCache.askAgain`). A show's one
+  season opens with its row's words, which are not saved as the season's own.
+- **A course's show page** offers no Shuffle, on the button or in ⋮, once home has said it plays in order
+  (`ItemPage.showShuffles`); a show home has said nothing of still offers it.
+- **An episode page's list** is headed by what the episode is directly in (`MediaFacts.parentWords`): "In this
+  season", "In this course". A row's way up names the page's parent ("Up to course"), or "Up" until home names it.
+- **A show's page** counts its rows, which its units (episodes) do not name: "5 seasons", or "5 courses" for a show
+  of courses.
+- **Places.** `Words.ordinal(n, of)` makes "Lesson 2 of 31" from the unit. `Words.place` is home's own text for the
+  item ("S1 E3", "1999 · 2h 16m"), used as it is only for music's "Album · Track 3 of 12".
 
-Every sentence that names one asks it with the current item's or page's kind: the settings scope
-("Kept for this poem collection", "2× is saved for this show", "Remembered for this album: 2×", the Quality
-reasons), the HOW sheet's in-order note ("Courses play in order", "Poem collections play in order"), the episode
-list's heading ("In this course" / "In this season"), the series line's "Episode 12 of 31", Continue's text part
-("Poem 70 of 74 · 1 min left in poem"), a speaker's count of series, a swipe's "Last series", and TalkBack's
-"Open the show". `LexiconGuardTest` fails on a string literal saying "course" in the shells' main code outside
-the Lexicon.
-
-**Item labels** (owner, 2026-12-11: "the lexicon should have labels for items too"). The unit is the item's
-label: a course's items are lessons, a book's chapters, a fitness or slow-TV collection's sessions, and an
-unknown kind's place has no noun ("3 of 12"). `Words.openThis()` ("Open this lesson") and `Words.upTo()` ("Up to
-the course") say them in TalkBack's actions. The series line follows its season: a named season (a course) says
-"Lesson 2 of 31", a numbered one "Episode 3 of 10" (`SeriesLine.place`). A book's count line is "5 chapters".
-Fitness is classified by the item's library section, `Lexicon.classify(kind, textKind, contentId,
-librarySection)` with "Fitness"; the phone's items do not carry the section yet, and home's `library_kinds`
-(each library's kind, server side) is pending, so today a fitness item is still unknown. Still to move onto the
-lexicon: `ItemPage.rowSpokenFull` ("Episode 12, The Goal, …") and `DetailLook.countLine`'s season and series
-nouns. The payload's own Continue line (`BrowseTree.textContinueLine`, the car's) is in a module without
-shell-kit; the phone's Play tab says the lexicon's words over it.
+`LexiconGuardTest` fails on a string literal saying "course" in the shells' main code outside the Lexicon, on the
+old classifier's names, and on a role word ("Author", "Speaker") that is not on its short list of labels that name no
+person. In the shells' and the payload's main code it also fails on a new `startsWith`, `contains`, `equals`,
+`matches` or compiled pattern on a text or song id's prefix (`text:`, `singalong:`, `readalong:`, …), and on a new
+pattern over "season" or a title compared with "Season …" or "Specials"; the ones that exist are listed there with
+what each decides. It reads one line at a time and sees only a literal written in the test itself: a prefix held in a
+constant or a variable, or a pattern spelled another way, is not seen. The list is by file and literal, so a second
+use of a listed literal in the same file passes too. The payload's own Continue line (`BrowseTree.textContinueLine`, the car's) is in a module without shell-kit;
+the phone's Play tab says the lexicon's words over it.
 
 ### The series line: where an episode sits
 
@@ -5245,6 +5305,22 @@ IPTC blocks and removes the camera source after processing. Upload uses the
 processed image and the capture timestamp kept separately.
 
 ### Sharing from other apps
+
+**Zoom** uses the HomePlay share sheet. Follow the [room and enrolled phone setup](../iam/devices.md#zoom-on-a-room-screen)
+first. Share one HTTPS meeting or webinar link on `zoom.us` or its subdomains
+with a `/j/` or `/w/` path and a 9–11 digit ID. A direct shortcut can select an
+eligible room. Always tap **Join on {room}** to confirm, including when a room
+can wake from Off. If a shortcut is unavailable, choose a room explicitly.
+Personal rooms, registration pages and ambiguous invitations stop at the sheet.
+
+The quick-input payload asks for eligible rooms online with `meeting-targets`.
+It uses the enrolled phone credential and device header for availability and
+`meeting-join`. The invitation stays out of previews, drafts, Journal and Now
+Playing. An offline or uncertain attempt never retries. “Launch sent” confirms
+dispatch and “Zoom opened” confirms the foreground app. Check Zoom on the TV
+for admission, sign-in or host approval prompts.
+
+**Other shares**
 
 The app is in Android's share sheet for plain text (`SEND`, `text/plain`): a link
 from YouTube, a browser or any other app, often with a title around it.
@@ -6440,7 +6516,7 @@ then on every activity of the app is covered without code of its own. It records
 | `placement.request`, `placement.added`, `placement.refused`, `placement.unconfirmed`, `placement.busy` | A shortcut placement: `id`, `request`, `kind` (`action` or `bookmark`), `launcher`; `added` (from Android's callback) adds `waitedMs`; `refused` adds `why`; `unconfirmed` is logged once per request when Android never answered; `busy` when another placement was still waiting |
 | `placement.added_sheet`, `placement.added_sheet.go_home`, `placement.added_sheet.add_again` | The sheet a ✓ row opens and its two buttons, with `id` |
 | `remote.command`, `remote.command.failed` | Every command to another device, from the one place they all pass (`PayloadMedia.screenCommand`: Now playing, the remote service, speaker starts, queue verbs; ⋮'s power and the volume buttons through `PayloadMedia.screenPower` / `screenVolume`, `command` `screen-power` / `screen-volume`, `control` `power`, `volume-up`, `volume-down`): `device`, `command`, `control`, `action`, `status`, `accepted`, `code`, `ms`; a failure has `error` |
-| `remote.session` | What a screen or speaker said when it changed (`PayloadMedia.screenSession`, a transition, never every poll): `device`, `from`, `to` (`<status>:<state>`, or `unreachable`), `item` (content id), `ms` |
+| `remote.session` | What a screen or speaker said when it changed (`PayloadMedia.screenSession`, a transition, never every poll): `device`, `from`, `to` (`<status>:<state>`, `unreachable`, or `restarting:<502|503|504>` when the proxy answered a backend restart; the read itself still folds that to status 500, with `backendStatus` and `restarting` beside it), `item` (content id), `ms` |
 | `device.state` | A Devices tile's state when it changes: `device`, `from`, `to` (`playing`, `paused`, `ready`, `asleep`, `off`, `unknown`), `status`, `wakeable` |
 | `device.open` (`state`, `pad`), `device.choice` (`choice`: `play-something`, `turn-on`, `another-device`, `open-anyway`), `device.wake` / `device.wake.answer` (`woken`, `status`, `ms`) / `device.wake.failed` | What a tap on a tile led to, and each wake request with its outcome |
 | `watch.add`, `watch.remove` (`device`, `watched`), `mini.rails` (`rails`, `folded`, on change) | Which remote players are watched and how the mini player stack is drawn |

@@ -56,6 +56,27 @@ describe('playback owner contract', () => {
     });
   });
 
+  it("gives the current entry the current item's relations and picture, which its published row leaves out", () => {
+    const source = { kind: 'playlist', id: 'plex:9', title: 'Sunday', ordinal: 1, count: 3 };
+    const credits = [{ role: 'maker', label: 'Artist', name: 'Ada Quill' }];
+    const art = { url: '/art/1', shape: 'square' };
+    const published = structuredClone(snapshot);
+    Object.assign(published.currentItem, { relations: { tree: [], credits }, art });
+    published.queue.items = published.queue.items.map((item) => ({ ...item, relations: { source }, art: { shape: 'square' } }));
+
+    const { items } = preparePlaybackOwnerAdoption(published).snapshot.queue;
+    expect(items[0]).toMatchObject({ relations: { tree: [], credits, source }, art });
+    // The same content queued again is its own entry.
+    expect(items[2]).toMatchObject({ relations: { source }, art: { shape: 'square' } });
+    expect(items[2].relations).not.toHaveProperty('credits');
+    expect(published.queue.items[0].relations).toEqual({ source });
+
+    Object.assign(published.currentItem, { relations: 'x', art: 3 });
+    const broken = preparePlaybackOwnerAdoption(published);
+    expect(broken.valid).toBe(true);
+    expect(broken.snapshot.queue.items[0]).toMatchObject({ relations: { source }, art: { shape: 'square' } });
+  });
+
   it('rejects missing base fields and current playable identity that disagrees with the queue', () => {
     const wrongCurrent = structuredClone(snapshot);
     wrongCurrent.currentItem = { contentId: 'plex:wrong', format: 'video' };

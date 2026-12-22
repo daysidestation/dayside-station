@@ -82,6 +82,8 @@ final class Offline {
             out.get(out.size() - 1).recording = t.optString("recording", "");
             // A kept episode keeps its place in its series (the series line).
             if (t.optJSONObject("series") != null) out.get(out.size() - 1).series = Series.of(t);
+            // Kept as Track.toJson wrote it: home's words show offline too.
+            out.get(out.size() - 1).media = t.optJSONObject("media");
         }
         return out;
     }

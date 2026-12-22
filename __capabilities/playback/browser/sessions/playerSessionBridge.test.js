@@ -98,6 +98,15 @@ describe('normalizePlayableItem', () => {
     expect(normalizePlayableItem({ id: 'plex:1', format: 'audio', parentTitle: 'An Album' })).not.toHaveProperty('showId');
   });
 
+  it('an item publishes what home says it is, from the /play answer or its own hint, never from its container\'s', () => {
+    const block = { terms: { unit: 'track' }, relations: { tree: [] }, art: { shape: 'square' } };
+    expect(normalizePlayableItem({ id: 'plex:1', ...block })).toMatchObject(block);
+    expect(normalizePlayableItem(null, { contentId: 'plex:1', ...block })).toMatchObject(block);
+    expect(normalizePlayableItem({ id: 'plex:1' }, { contentId: 'plex:1', ...block })).toMatchObject(block);
+    const other = normalizePlayableItem({ id: 'plex:1' }, { contentId: 'plex:10', ...block });
+    for (const field of ['terms', 'relations', 'art']) expect(other).not.toHaveProperty(field);
+  });
+
   it("an episode publishes its place in its series from the /play answer, its metadata, or the hint", () => {
     const series = { title: 'Sample Course', season: { number: 2, title: 'Second Unit', of: 3 }, episode: { number: 4, of: 12 } };
     const fromPlay = normalizePlayableItem({ id: 'plex:1', format: 'hls_video', title: 'Lesson', series });
@@ -162,6 +171,62 @@ describe('createPlayerSessionBridge', () => {
     const bridge = startBridge(() => makeHandle({ meta, queueSnapshot }));
     vi.advanceTimersByTime(1000);
     expect(registry.getCurrent().queueController.getCurrentItem().series).toEqual(series);
+    bridge.stop();
+  });
+
+  const TERMS = { kind: 'poems', collection: 'poem collection', unit: 'poem', units: 'poems', ordinal: 'Poem 70' };
+  const RELATIONS = { tree: [{ role: 'parent', kind: 'collection', id: 'readalong:poetry/sample', title: 'Sample Poems' }], credits: [] };
+  const SOURCE = { kind: 'poems', id: 'text:poem/sample', title: 'Sample Poems', ordinal: 70, count: 74 };
+  const ART = { url: '/t/70', shape: 'square' };
+
+  it('a currentItem says what home said the item is, with the list the queue started it from', () => {
+    const meta = { contentId: 'readalong:poetry/sample/70', format: 'readalong', title: 'A Poem', terms: TERMS, relations: RELATIONS, art: ART };
+    const queueSnapshot = { currentIndex: 0, upNextCount: 0, items: [{ queueItemId: 'g1', contentId: meta.contentId,
+      terms: { ...TERMS, ordinal: 'Poem 70 of 74' }, relations: { ...RELATIONS, source: SOURCE }, art: ART }] };
+    const bridge = startBridge(() => makeHandle({ meta, queueSnapshot }));
+    vi.advanceTimersByTime(1000);
+    const item = registry.getCurrent().queueController.getCurrentItem();
+    expect(item.terms.ordinal).toBe('Poem 70 of 74');
+    expect(item.relations).toEqual({ ...RELATIONS, source: SOURCE });
+    expect(item.art).toEqual(ART);
+    bridge.stop();
+  });
+
+  it('takes the block from the queue entry when the media info has none, and never from another entry', () => {
+    const queueSnapshot = { currentIndex: 0, upNextCount: 0, items: [{ queueItemId: 'g1', contentId: 'plex:1', terms: TERMS, art: ART }] };
+    let meta = { contentId: 'plex:1', format: 'audio' };
+    const bridge = startBridge(() => makeHandle({ meta, queueSnapshot }));
+    vi.advanceTimersByTime(1000);
+    const { queueController } = registry.getCurrent();
+    expect(queueController.getCurrentItem()).toMatchObject({ terms: TERMS, art: ART });
+    meta = { contentId: 'plex:2', format: 'audio' };
+    expect(queueController.getCurrentItem()).not.toHaveProperty('terms');
+    bridge.stop();
+  });
+
+  it("a quality change never gives a track its container's words", () => {
+    const current = { queueItemId: 'g1', contentId: 'plex:1', format: 'audio', qualityOverrides: { maxResolution: 480 } };
+    const queueSnapshot = { currentIndex: 0, upNextCount: 0, items: [current] };
+    const hint = { contentId: 'plex:10', title: 'An Album', terms: { unit: 'album' }, relations: RELATIONS, art: ART };
+    const bridge = startBridge(() => makeHandle({ meta: { contentId: 'plex:1', format: 'audio' }, queueSnapshot }), { getItemHint: () => hint });
+    vi.advanceTimersByTime(1000);
+    const item = registry.getCurrent().queueController.getCurrentItem(current);
+    expect(item).toMatchObject({ contentId: 'plex:1', qualityOverrides: expect.any(Object) });
+    for (const field of ['terms', 'relations', 'art']) expect(item).not.toHaveProperty(field);
+    bridge.stop();
+  });
+
+  it('words that come after the item are a queue change, once', () => {
+    let meta = { contentId: 'plex:1', format: 'audio', title: 'A' };
+    const bridge = startBridge(() => makeHandle({ meta }));
+    vi.advanceTimersByTime(1000);
+    const changed = vi.fn();
+    registry.getCurrent().queueController.subscribe(changed);
+    vi.advanceTimersByTime(2000);
+    const before = changed.mock.calls.length;
+    meta = { ...meta, terms: TERMS };
+    vi.advanceTimersByTime(3000);
+    expect(changed.mock.calls.length).toBe(before + 1);
     bridge.stop();
   });
 

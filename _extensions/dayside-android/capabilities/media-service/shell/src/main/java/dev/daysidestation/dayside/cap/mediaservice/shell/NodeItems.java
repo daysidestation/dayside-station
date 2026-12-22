@@ -1,5 +1,6 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.MediaFacts;
 import dev.daysidestation.dayside.shellkit.ShowContext;
 import dev.daysidestation.dayside.shellkit.ShareRef;
 import dev.daysidestation.dayside.shellkit.SeriesLine;
@@ -149,6 +150,28 @@ final class NodeItems {
         return ShowContext.decode(item.mediaMetadata.extras.getString(ShowContext.EXTRA));
     }
 
+    /**
+     * What home said the item is, as its item carries it (MediaFacts.EXTRA); NONE when it said nothing.
+     * Reads the text each time: ask once per bind and keep the answer.
+     */
+    static MediaFacts media(MediaItem item) {
+        if (item == null || item.mediaMetadata.extras == null) return MediaFacts.NONE;
+        return MediaFacts.decode(item.mediaMetadata.extras.getString(MediaFacts.EXTRA));
+    }
+
+    /**
+     * {@code own} (its address, session and words) with what home said of {@code listed}, where that is as sure
+     * ({@link MediaFacts#learned}); {@code own} itself when it says nothing new.
+     */
+    static MediaItem withFactsOf(MediaItem own, MediaItem listed) {
+        MediaFacts had = media(own), now = had.learned(media(listed));
+        String facts = now.encode();
+        Bundle extras = own.mediaMetadata.extras == null ? new Bundle() : new Bundle(own.mediaMetadata.extras);
+        if (now == had || facts.equals(had.encode())) return own;
+        extras.putString(MediaFacts.EXTRA, facts);
+        return own.buildUpon().setMediaMetadata(own.mediaMetadata.buildUpon().setExtras(extras).build()).build();
+    }
+
     static String listId(MediaItem item) {
         if (item == null || item.mediaMetadata.extras == null) return "";
         String id = item.mediaMetadata.extras.getString(EXTRA_LIST_ID);
@@ -280,6 +303,8 @@ final class NodeItems {
         if (!t.series.isEmpty()) x.put(SeriesLine.EXTRA, t.series);
         // Its show and season: Now playing's chips open them.
         if (!t.context.isEmpty()) x.put(ShowContext.EXTRA, t.context);
+        // Home's words, relations and picture shape.
+        if (!t.media.isEmpty()) x.put(MediaFacts.EXTRA, t.media);
         return x;
     }
 

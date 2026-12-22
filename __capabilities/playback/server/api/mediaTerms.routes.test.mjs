@@ -56,7 +56,21 @@ describe('GET /api/v1/queue with media terms', () => {
   });
   it('the container carries terms too: its own kind, or the kind its items share', async () => {
     const { body } = await makeApp([track(3), track(7)]).get('/api/v1/queue/plex/440001').expect(200);
-    expect(body.terms).toMatchObject({ kind: 'music', collection: 'album' });
+    expect(body.terms).toMatchObject({ kind: 'music', collection: 'playlist' });
+  });
+  it('a limited album queue still counts the whole album', async () => {
+    const album = new ListableItem({ id: 'plex:100', source: 'plex', localId: '100', title: 'An Invented Album', itemType: 'container', metadata: { type: 'album', defaultKind: 'music' } });
+    const items = [1, 2, 3].map((n) => track(n, { itemCount: null }));
+    const { body } = await makeApp(items, { container: album }).get('/api/v1/queue/plex/100?limit=1').expect(200);
+    expect(body.items).toHaveLength(1);
+    expect(body.items[0].terms.ordinal).toBe('Track 1 of 3');
+  });
+  it('a limited mixed playlist says the same kind as the whole one', async () => {
+    const mixed = makeApp([track(1), track(2, { defaultKind: 'film' })]);
+    const whole = await mixed.get('/api/v1/queue/plex/440001').expect(200);
+    const limited = await mixed.get('/api/v1/queue/plex/440001?limit=1').expect(200);
+    expect(whole.body.terms).toMatchObject({ kind: 'unknown', collection: 'playlist' });
+    expect(limited.body.terms).toEqual(whole.body.terms);
   });
   it('library_kinds decides over the Plex default; old values still read (books → book)', async () => {
     const items = [track(1, { librarySectionTitle: 'Audiobooks' })];

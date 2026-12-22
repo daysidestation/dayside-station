@@ -26,19 +26,18 @@ const missingWords = names => {
   return words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0];
 };
 
-function captureDraft(searchParams, notebooks) {
-  const body = searchParams.get('new');
+function captureDraft(body, notebooks, collection = 'Inbox') {
   if (!body?.trim()) return null;
   const firstLine = body.split(/\r\n|[\r\n]/).map(line => line.trim()).find(Boolean);
-  const inboxes = notebooks.filter(item => !item.parent_id && item.title === 'Inbox');
+  const matches = notebooks.filter(item => !item.parent_id && item.title === collection);
   return {
     title: Array.from(firstLine).slice(0, 120).join(''),
     body,
-    parent_id: inboxes.length === 1 ? inboxes[0].id : '',
+    parent_id: matches.length === 1 ? matches[0].id : '',
   };
 }
 
-export default function NotesApp() {
+export default function NotesApp({ capture: sharedDraft } = {}) {
   useDocumentTitle('Notes');
   const [notebooks, setNotebooks] = useState(null);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -124,7 +123,8 @@ export default function NotesApp() {
 
   useEffect(() => {
     if (!notebooks || busy || handledCapture.current === locationKey) return;
-    const capture = captureDraft(searchParams, notebooks);
+    if (sharedDraft && handledCapture.current != null) return;
+    const capture = captureDraft(sharedDraft?.text ?? searchParams.get('new'), notebooks, sharedDraft?.collection);
     if (!capture) return;
     handledCapture.current = locationKey;
     if (!leaveEditor()) return;
@@ -132,10 +132,11 @@ export default function NotesApp() {
     setNote(null);
     originalDraft.current = null;
     setDraft(capture);
+    if (sharedDraft) return;
     const cleaned = new URLSearchParams(searchParams);
     cleaned.delete('new');
     setSearchParams(cleaned, { replace: true });
-  }, [notebooks, busy, dirty, locationKey, searchParams, setSearchParams]);
+  }, [notebooks, busy, dirty, locationKey, searchParams, setSearchParams, sharedDraft]);
 
   async function openNote(id) {
     if (!leaveEditor()) return;

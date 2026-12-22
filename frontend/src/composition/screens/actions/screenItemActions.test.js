@@ -31,6 +31,22 @@ describe('screen item actions', () => {
     expect(snap.queue.items.map(item => item.playContext.initiation)).toEqual(['sent', 'queue']);
     expect(snap.queue.items[1].playContext.launchedFrom).toEqual(playContext.launchedFrom);
   });
+  it('a course sent to the screen as a shuffle plays in its order', async () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    try {
+      const c = createLocalSessionController({ clientId: 'screen' });
+      const actions = createScreenItemActions({ source: {
+        capture: c.portability.capture,
+        applyQueue: queue => { c.store.replace({ ...c.getSnapshot(), queue }); return { ok: true }; },
+        adopt: c.portability.adopt,
+      }, targetId: 'screen' });
+      const collectionItems = [1, 2, 3].map(n => ({ contentId: `plex:${n}`, format: 'video', terms: { kind: 'course', unit: 'lesson', inOrder: true } }));
+      expect(await actions.execute({ kind: 'shuffle', clearRest: true, operationId: 'course', tappedAt: Date.now(),
+        item: { contentId: 'plex:9', itemType: 'container' }, collectionItems })).toMatchObject({ ok: true });
+      expect(c.getSnapshot().queue.items.map(item => item.contentId)).toEqual(['plex:1', 'plex:2', 'plex:3']);
+      expect(c.getSnapshot().config.shuffle).toBe(false);
+    } finally { random.mockRestore(); }
+  });
   it('serializes rapid queue mutations across the actual asynchronous owner commit', async () => {
     const c = createLocalSessionController({ clientId: 'screen' });
     c.queue.playNow({ contentId: 'old', format: 'video' });

@@ -133,4 +133,16 @@ describe('CommandHandlerLivenessService', () => {
     expect(() => new CommandHandlerLivenessService({ presenceGateway: {} }))
       .toThrow(/requires presenceGateway/);
   });
+
+  it('is warm only after a full freshness window since start', () => {
+    expect(svc.isWarm()).toBe(false); // not started
+    svc.start();
+    expect(svc.isWarm()).toBe(false);
+    now += 30_000;
+    expect(svc.isWarm()).toBe(false);
+    now += 1;
+    expect(svc.isWarm()).toBe(true);
+    svc.stop();
+    expect(svc.isWarm()).toBe(false);
+  });
 });

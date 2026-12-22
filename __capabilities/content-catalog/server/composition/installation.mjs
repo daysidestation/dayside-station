@@ -18,6 +18,7 @@ import { TextCollectionAdapter } from "../adapters/providers/text/TextCollection
 import { TextSearchIndex } from "../application/text/TextSearchIndex.mjs";
 import { KomgaAdapter } from "../adapters/providers/readable/komga/KomgaAdapter.mjs";
 import { QueryAdapter } from "../adapters/providers/query/QueryAdapter.mjs";
+import { mediaLibraryKinds } from "../domain/library/library.mjs";
 import { SavedQueryService } from "../application/SavedQueryService.mjs";
 import { YamlSavedQueryDatastore } from "../adapters/persistence/YamlSavedQueryDatastore.mjs";
 import { YamlRotationStore } from "../adapters/persistence/YamlRotationStore.mjs";
@@ -74,6 +75,7 @@ export function createCatalogSources(config, deps = {}, { curriculumEnrichment }
         token: config.plex.token,
         mediaProgressMemory,  // Inject MediaProgressMemory for watch state persistence
         mediaKeyResolver,     // Inject MediaKeyResolver for normalizing media keys
+        libraryKinds: () => mediaLibraryKinds(deps.configService?.getHouseholdAppConfig?.(null, 'media')),
         logger: deps.logger?.child?.({ module: 'plex-adapter' }) || deps.logger || console,
       }, { httpClient, curriculumEnrichment }),
       { category: plexManifest.capability, provider: plexManifest.provider }

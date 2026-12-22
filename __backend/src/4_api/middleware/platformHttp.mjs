@@ -61,7 +61,8 @@ export function createFrontendStaticRouter({ frontendPath, frameAncestors = null
   router.use((req, res, next) => {
     if (req.path.startsWith('/api/v1') || req.path.startsWith('/ws')) return next();
     const lastSegment = req.path.slice(req.path.lastIndexOf('/') + 1);
-    if (STATIC_ASSET_EXTENSION.test(lastSegment)) return next();
+    if (/^\/share(?:\/|$)/.test(req.path)) res.set('Referrer-Policy', 'no-referrer');
+    else if (STATIC_ASSET_EXTENSION.test(lastSegment)) return next();
     setFrontendDocumentHeaders(res, { frameAncestors });
     return res.sendFile(`${frontendPath}/index.html`);
   });

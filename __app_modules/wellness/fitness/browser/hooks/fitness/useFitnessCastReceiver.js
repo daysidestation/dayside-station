@@ -37,6 +37,7 @@ const PLAY_PAUSE_DONE = new Set(['play', 'pause', 'toggle']);
 
 const NOTHING_PLAYING = Object.freeze({ ok: false, code: 'PLAYBACK_OWNER_UNAVAILABLE', error: 'Nothing is playing on the garage screen' });
 const GOVERNED = Object.freeze({ ok: false, code: 'GOVERNED', error: 'The workout has the video locked' });
+const OVERRIDE_UNAVAILABLE = Object.freeze({ ok: false, code: 'OVERRIDE_UNAVAILABLE', error: 'This screen cannot unlock the video with a fingerprint' });
 
 const finite = (v) => (v == null || v === '' ? null : (Number.isFinite(Number(v)) ? Number(v) : null));
 
@@ -63,7 +64,8 @@ export function interpretCastCommand(msg, deviceId) {
     const op = TRANSPORT_OPS[params.action];
     if (!op) return { reject: { code: 'UNSUPPORTED', error: `The garage screen does not take "${params.action}"` } };
     const move = params.action === 'pause' ? pickMoveParams(params) : {};
-    return { transport: { op, ...(params.value !== undefined ? { value: params.value } : {}), ...(move.moveId ? { move } : {}) } };
+    return { transport: { op, ...(params.value !== undefined ? { value: params.value } : {}), ...(move.moveId ? { move } : {}),
+      ...(op === 'play' && params.override === 'governance' ? { override: 'governance' } : {}) } };
   }
   if (command === 'input') {
     if (params.action === 'home' || params.action === 'escape') return { input: params.action };
@@ -200,10 +202,25 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
         return;
       }
       if (decision.transport) {
-        const { op, value, move } = decision.transport;
+        const { op, value, move, override } = decision.transport;
         // Play is the one transport that can undo the workout's lock: refuse it the
         // way the D-pad's OK is refused. Pause, stop and seek leave the lock alone.
         if (op === 'play' && getPlaybackTarget()?.playIsGoverned?.() === true) {
+          // Play anyway: the phone's word lifts nothing. The player asks for a fingerprint at this
+          // screen's own reader, from a person the household authorised for governance_bypass; only
+          // that match lifts the lock, for this video, and the play follows it. The ack says the
+          // question was asked (the answer can take a minute: the person is at the reader, not the phone).
+          if (override === 'governance') {
+            const target = getPlaybackTarget();
+            logger().info('fitness.cast.override', { commandId, requested: typeof target?.requestGovernanceOverride === 'function' });
+            if (typeof target?.requestGovernanceOverride !== 'function') { ack(commandId, OVERRIDE_UNAVAILABLE); return; }
+            ack(commandId, { ok: true, appliedAs: 'fingerprint-requested' });
+            Promise.resolve(target.requestGovernanceOverride({ commandId })).then((verdict) => {
+              logger().info('fitness.cast.override_result', { commandId, granted: verdict?.granted === true, reason: verdict?.reason ?? null, userId: verdict?.userId ?? null });
+              if (verdict?.granted === true) getPlayerQueueOpRegistry().dispatch({ op: 'play', commandId });
+            }).catch((err) => logger().warn('fitness.cast.override_failed', { commandId, error: String(err?.message ?? err) }));
+            return;
+          }
           logger().info('fitness.cast.transport', { commandId, op, dispatched: false, governed: true });
           ack(commandId, GOVERNED);
           return;

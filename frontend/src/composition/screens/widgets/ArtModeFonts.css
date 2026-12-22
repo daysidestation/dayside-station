@@ -1,0 +1,19 @@
+/* Local SIL OFL 1.1 fonts for ArtMode. License notices are retained in
+ * frontend/public/fonts/surround/OFL-Cormorant-Garamond.txt and
+ * frontend/public/fonts/surround/OFL-EB-Garamond.txt.
+ */
+@font-face {
+  font-family: "Cormorant Garamond";
+  font-style: italic;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/surround/cormorant-garamond-500-italic-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "EB Garamond";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/surround/eb-garamond-500-normal-latin.woff2") format("woff2");
+}

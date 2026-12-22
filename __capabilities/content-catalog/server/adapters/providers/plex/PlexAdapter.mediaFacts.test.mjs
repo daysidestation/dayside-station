@@ -37,6 +37,17 @@ describe('Plex track relations', () => {
     const relations = plexTrackRelations({ ...CHOPIN_ON_COMPILATION, originalTitle: null, grandparentTitle: 'Ada Quill' });
     expect(relations.credits).toEqual([{ role: 'maker', label: 'Artist', name: 'Ada Quill', id: 'plex:8999' }]);
   });
+  it('a band is one maker with its page, and a guest beside it is another', () => {
+    const makers = (track) => adapter()._toPlayableItem({ ...CHOPIN_ON_COMPILATION, ...track })
+      .metadata.relations.credits.map((c) => [c.name, c.id]);
+    const band = { grandparentTitle: 'Simon & Garfunkel' };
+    expect(makers({ ...band, originalTitle: null })).toEqual([['Simon & Garfunkel', 'plex:8999']]);
+    expect(makers({ ...band, originalTitle: 'Simon & Garfunkel feat. Ada Quill' }))
+      .toEqual([['Simon & Garfunkel', 'plex:8999'], ['Ada Quill', undefined]]);
+    expect(makers({ grandparentTitle: 'Ada Quill', originalTitle: 'Ada Quill & Mara Fenwick' }))
+      .toEqual([['Ada Quill', 'plex:8999'], ['Mara Fenwick', undefined]]);
+    expect(makers({ grandparentTitle: 'Ada', originalTitle: 'Adam & Eve' })).toEqual([['Adam', undefined], ['Eve', undefined]]);
+  });
   it('splits a performer line, and reads a composer tag', () => {
     const relations = plexTrackRelations({ ...CHOPIN_ON_COMPILATION, originalTitle: 'Ada Quill feat. Bo Lantern', Composer: [{ tag: 'Cy Ember' }] });
     expect(relations.credits.map((c) => [c.role, c.name])).toEqual([['maker', 'Ada Quill'], ['maker', 'Bo Lantern'], ['composer', 'Cy Ember']]);
@@ -52,6 +63,50 @@ describe('Plex media facts', () => {
   it('states its type defaults: show, film, music', () => {
     expect(['show', 'season', 'episode', 'movie', 'artist', 'album', 'track', 'clip', 'playlist'].map(plexDefaultKind))
       .toEqual(['show', 'show', 'show', 'film', 'music', 'music', 'music', null, null]);
+  });
+});
+
+describe('the shape of a film\'s picture', () => {
+  const film = (guid, more = {}) => ({ ratingKey: '7001', type: 'movie', title: 'A Sample Film', thumb: '/t/1', ...(guid ? { guid } : {}), ...more });
+
+  it('is a frame of the film where the library matches nothing, else a poster', () => {
+    expect([
+      'com.plexapp.agents.none://7001?lang=xn',
+      'plex://movie/5d77',
+      'local://7001',
+      'tv.plex.agents.none://7001',
+      'com.plexapp.agents.imdb://tt0000001',
+      null,
+    ].map((guid) => plexMediaFacts(film(guid)).artShape)).toEqual(['landscape', 'tall', 'tall', 'tall', 'tall', 'tall']);
+  });
+
+  it('says so of a clip kept in a movie library, by its label or its library', () => {
+    const item = adapter()._toPlayableItem(film('com.plexapp.agents.none://7001?lang=xn', { librarySectionID: 14, librarySectionTitle: 'Sample Clips' }));
+    expect(describeMedia(item, { libraryKinds: { 14: 'clip' } })).toMatchObject({ terms: { kind: 'clip' }, art: { shape: 'landscape' } });
+    const labelled = adapter()._toPlayableItem(film('local://7001', { Label: [{ tag: 'kind:clip' }] }));
+    expect(describeMedia(labelled)).toMatchObject({ terms: { kind: 'clip' }, art: { shape: 'tall' } });
+  });
+
+  it('changes nothing else: an episode with no match keeps its own rule', () => {
+    const episode = { type: 'episode', guid: 'com.plexapp.agents.none://1/1/1' };
+    expect(plexMediaFacts({ ...episode, thumb: '/t/1' }).artShape).toBe('landscape');
+    expect(plexMediaFacts(episode).artShape).toBe('tall');
+    expect(plexMediaFacts({ type: 'show', guid: 'com.plexapp.agents.none://1' }).artShape).toBe('tall');
+  });
+
+  it('is the same from an item, a list and a queue, with no read of its own', async () => {
+    const item = film('com.plexapp.agents.none://7001?lang=xn', { duration: 1000 });
+    const plex = adapter();
+    plex.client = {
+      getMetadata: vi.fn(async () => ({ MediaContainer: { Metadata: [item] } })),
+      getContainer: vi.fn(async () => ({ MediaContainer: { size: 1, Metadata: [item] } })),
+    };
+    expect((await plex.getItem('plex:7001')).metadata.artShape).toBe('landscape');
+    expect(plex.client.getMetadata).toHaveBeenCalledTimes(1);
+    expect((await plex.getList('library/sections/14/all')).map((i) => i.metadata.artShape)).toEqual(['landscape']);
+    expect((await plex.resolvePlayables('library/sections/14/all')).map((i) => i.metadata.artShape)).toEqual(['landscape']);
+    expect(plex.client.getMetadata).toHaveBeenCalledTimes(1);
+    expect(plex.client.getContainer).toHaveBeenCalledTimes(2);
   });
 });
 

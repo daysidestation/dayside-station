@@ -694,13 +694,9 @@ final class LibraryCallback implements MediaLibrarySession.Callback {
 
     /** {@code request}, asking that home's place not be stepped back (EXTRA_NO_STEP_BACK); its other extras kept. */
     static MediaItem withoutStepBack(MediaItem request) {
-        MediaItem.RequestMetadata m = request.requestMetadata;
-        Bundle extras = m == null || m.extras == null ? new Bundle() : new Bundle(m.extras);
+        Bundle extras = RequestExtras.of(request);
         extras.putBoolean(EXTRA_NO_STEP_BACK, true);
-        return request.buildUpon().setRequestMetadata(new MediaItem.RequestMetadata.Builder()
-                .setMediaUri(m == null ? null : m.mediaUri)
-                .setSearchQuery(m == null ? null : m.searchQuery)
-                .setExtras(extras).build()).build();
+        return RequestExtras.put(request, extras);
     }
 
     /** Whether one of this app's pages asked that home's place not be stepped back (EXTRA_NO_STEP_BACK). */

@@ -44,7 +44,8 @@ function anchorBody(body) {
  *   200 `{id, title, kind, parents: [{id, title}], items: [{id, title, line2, kind, playable,
  *       browsable, durationSec?, progress?, listId?, session?, number?}], total}`; `progress`
  *       is how much of a row was heard, 0..1 (absent when not started; a scripture chapter
- *       counts in any version), `durationSec` only when its length is known
+ *       counts in any version), `durationSec` only when its length is known. The level and
+ *       each row with media facts also carry `terms`, `relations` and `art`
  *   404 no path, a path that is no level, or no browse service composed
  *   502 the level could not be read (logged by TextBrowseService as text.browse.failed)
  *

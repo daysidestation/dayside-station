@@ -24,12 +24,13 @@ const listPaths = [];
 let browseState = { items: [], total: 0, loading: false, error: null };
 const loadMore = vi.fn();
 let pageInfo = null;
+let pageInfoLoading = false;
 let unwatchedById = {};
 vi.mock("./unwatchedCounts.js", async (importOriginal) => {
   const real = await importOriginal();
   return { ...real, useUnwatchedCount: (item) => unwatchedById[item?.id] ?? null };
 });
-vi.mock("./useContentInfo.js", () => ({ useContentInfo: () => ({ info: pageInfo, loading: false, error: null, reload: () => {} }) }));
+vi.mock("./useContentInfo.js", () => ({ useContentInfo: () => ({ info: pageInfo, loading: pageInfoLoading, error: null, reload: () => {} }) }));
 vi.mock("./useListBrowse.js", () => ({
   useListBrowse: (path) => { listPaths.push(path); return { ...browseState, loadMore }; },
 }));
@@ -115,6 +116,7 @@ beforeEach(() => {
   dispatchLeafVerbMock.mockClear();
   navBack = 'Devices';
   pageInfo = null;
+  pageInfoLoading = false;
   unwatchedById = {};
   fleetDevices = [];
   localStorage.clear(); seedHabits().recordScreen('video', []);
@@ -135,6 +137,98 @@ describe('BrowseView — container dispatch header (Task 15)', () => {
     fireEvent.click(screen.getByTestId('browse-crumb-parent-0'));
     expect(navReplace).toHaveBeenCalledWith('browse', expect.objectContaining({ path: 'plex/59493', label: 'Bluey (2018)', breadcrumbs: [] }));
     expect(screen.getByTestId('browse-crumb-current').tagName).toBe('BUTTON');
+  });
+  describe('in the server\'s words', () => {
+    const course = {
+      title: 'How to Listen', type: 'season', metadata: { type: 'season', leafCount: 31, parentTitle: 'Great Lessons', parentRatingKey: '11' },
+      terms: { kind: 'course', unit: 'lesson', units: 'lessons', collection: 'course', collections: 'courses', parent: 'course', inOrder: true },
+      relations: { tree: [{ role: 'parent', kind: 'show', id: 'plex:11', title: 'Great Lessons' }], credits: [] },
+    };
+    const album = {
+      title: 'Night Songs', type: 'album', metadata: { type: 'album', leafCount: 12, parentTitle: 'Ada Quill', parentRatingKey: '1' },
+      terms: { kind: 'music', unit: 'track', units: 'tracks', collection: 'album', collections: 'albums', parent: 'album', inOrder: false, roles: { maker: 'Artist', owner: 'Album artist' } },
+      relations: { tree: [{ role: 'parent', kind: 'artist', id: 'plex:1', title: 'Ada Quill' }], credits: [{ role: 'maker', label: 'Artist', name: 'Ada Quill', id: 'plex:1' }] },
+    };
+    it.each([['season', course, 'ShowGreat Lessons', '11'], ['album', album, 'ArtistAda Quill', '1']])(
+      'the %s page keeps its parent chip and picture under a breadcrumb that names the parent, and says it nowhere else', (_type, info, chip, key) => {
+        pageInfo = info;
+        renderBrowse({ path: 'plex/12', label: undefined });
+        expect(screen.getByTestId('browse-crumb-parent-0')).toHaveTextContent(info.metadata.parentTitle);
+        expect(screen.getByTestId('browse-header-parent')).toHaveTextContent(chip);
+        expect(screen.getByTestId('browse-header-parent').querySelector('img')).toHaveAttribute('src', `/api/v1/proxy/plex/library/metadata/${key}/thumb`);
+        expect(screen.queryByTestId('browse-header-parent-2')).toBeNull();
+        expect(screen.queryByTestId('browse-header-person')).toBeNull();
+        expect(screen.getAllByText(info.metadata.parentTitle)).toHaveLength(2);
+      });
+    it('another container the breadcrumb names is not repeated in the header', () => {
+      pageInfo = { ...course, relations: { credits: [], tree: [...course.relations.tree, { role: 'grandparent', kind: 'collection', id: 'plex:42', title: 'Lectures' }] } };
+      const { unmount } = renderBrowse({ path: 'plex/12', breadcrumbs: [{ path: 'plex/42', label: 'Lectures' }] });
+      expect(screen.getByTestId('browse-header-parent')).toHaveTextContent('Great Lessons');
+      expect(screen.queryByTestId('browse-header-parent-2')).toBeNull();
+      unmount();
+      renderBrowse({ path: 'plex/12', breadcrumbs: [{ path: 'plex/library/sections/5/all', label: 'Courses' }] });
+      expect(screen.getByTestId('browse-header-parent-2')).toHaveTextContent('Lectures');
+    });
+    it('a poem collection\'s Library page has a header and lists its poems', () => {
+      pageInfo = {
+        id: 'text:poem/hearth', source: 'text', title: 'Hearth', type: 'series', itemCount: 0, metadata: { mediaKind: 'poems' },
+        terms: { kind: 'poems', unit: 'poem', units: 'poems', collection: 'poem collection', collections: 'poem collections', parent: 'poem collection', inOrder: true },
+        relations: { tree: [], credits: [] },
+      };
+      browseState = { items: [{ id: 'readalong:poetry/hearth/01', title: 'Embers', itemType: 'leaf', itemIndex: 1 }], total: 1, loading: false, error: null };
+      renderBrowse({ path: 'text/poem/hearth', label: undefined });
+      expect(listPaths.at(-1)).toBe('text/poem/hearth');
+      expect(screen.getByTestId('browse-header-title')).toHaveTextContent('Hearth');
+      expect(screen.getByTestId('browse-header-facts')).toHaveTextContent('Poem collection · 1 poem');
+      expect(screen.getByTestId('browse-row-readalong:poetry/hearth/01')).toHaveTextContent('Embers');
+      expect(screen.queryByTestId('browse-header-parent')).toBeNull();
+    });
+    it('the parent chip opens its page', () => {
+      pageInfo = course;
+      renderBrowse({ path: 'plex/12', breadcrumbs: [{ path: 'plex/library/sections/5/all', label: 'Courses' }] });
+      fireEvent.click(screen.getByTestId('browse-header-parent'));
+      expect(navPush).toHaveBeenCalledWith('browse', expect.objectContaining({ path: 'plex/11', label: 'Great Lessons' }), expect.anything());
+    });
+    it('a page without words shows both, as it did', () => {
+      const { terms: _t, relations: _r, ...bare } = course;
+      pageInfo = bare;
+      renderBrowse({ path: 'plex/12' });
+      expect(screen.getByTestId('browse-crumb-parent-0')).toBeInTheDocument();
+      expect(screen.getByTestId('browse-header-parent')).toHaveTextContent('Great Lessons');
+    });
+    it('a remembered Shuffle waits for the page\'s info: the tapped row cannot say that the page is a course', () => {
+      localStorage.setItem('media-app.container-shuffle', JSON.stringify({ 'plex:12': true }));
+      const row = { id: 'plex:12', title: 'How to Listen', type: 'season', itemType: 'container' };
+      const page = () => (
+        <MantineProvider><CastTargetProvider><BrowseView path="plex/12" label="How to Listen" containerItem={row} /></CastTargetProvider></MantineProvider>
+      );
+      pageInfoLoading = true;
+      const { rerender } = render(page());
+      expect(screen.getByTestId('browse-dispatch-shuffle-switch')).not.toBeChecked();
+      expect(screen.getByTestId('browse-dispatch-shuffle-switch')).toBeDisabled();
+      expect(screen.getByTestId('browse-dispatch-play')).toHaveTextContent(/^Play here/);
+      fireEvent.click(screen.getByTestId('browse-dispatch-play'));
+      expect(playContainerAsQueueMock.mock.calls[0][2]).not.toHaveProperty('shuffle');
+      // The info failed: the remembered choice stands.
+      pageInfoLoading = false;
+      rerender(page());
+      expect(screen.getByTestId('browse-dispatch-shuffle-switch')).toBeChecked();
+      expect(screen.getByTestId('browse-dispatch-shuffle-switch')).toBeEnabled();
+      expect(screen.getByTestId('browse-dispatch-play')).toHaveTextContent(/^Shuffle/);
+    });
+    it('a course offers no Shuffle, whatever was remembered; unsure words still do', () => {
+      localStorage.setItem('media-app.container-shuffle', JSON.stringify({ 'plex:12': true }));
+      pageInfo = course;
+      const { unmount } = renderBrowse({ path: 'plex/12' });
+      expect(screen.queryByTestId('browse-dispatch-shuffle-switch')).toBeNull();
+      expect(screen.getByTestId('browse-dispatch-play')).toHaveTextContent('Play here');
+      fireEvent.click(screen.getByTestId('browse-dispatch-more'));
+      expect(screen.queryByTestId('browse-dispatch-shuffle')).toBeNull();
+      unmount();
+      pageInfo = { ...course, terms: { ...course.terms, unsure: true } };
+      renderBrowse({ path: 'plex/12' });
+      expect(screen.getByTestId('browse-dispatch-shuffle-switch')).toBeChecked();
+    });
   });
   it('a page opened by its address shows no raw id while its title loads', () => {
     render(<MantineProvider><CastTargetProvider><BrowseView path="plex/457029" /></CastTargetProvider></MantineProvider>);

@@ -64,15 +64,15 @@ public final class SeriesLine {
     /** The block as text, for a media item's extra. */
     public String json() { return block.toString(); }
 
-    /** "Episode 2 of 31 · Talking With Kids", "Episode 12 of 36 · Season 2", "Episode 3". */
-    public String line() {
-        String place = place();
+    /** "Lesson 2 of 31 · Talking With Kids", "Episode 12 of 36 · Season 2", "Episode 3", in the item's own words. */
+    public String line(Lexicon.Words words) {
+        String place = place(words);
         String s = seasonWords();
         return s.isEmpty() ? place : place + DOT + s;
     }
 
-    /** The place alone: "Episode 2 of 31", or a course's (a named season) "Lesson 2 of 31" (Lexicon). */
-    public String place() { return Lexicon.of(Lexicon.season(seasonTitle)).ordinal(episode, episodes); }
+    /** The place alone, by the item's unit: "Episode 2 of 31", "Lesson 2 of 31". Never {@link Lexicon.Words#place}, which says "S1 E2" for a show. */
+    public String place(Lexicon.Words words) { return words.ordinal(episode, episodes); }
 
     /** The episode's number in its season (the queue row's number badge); 0 when not known. */
     public int episode() { return episode; }
@@ -110,8 +110,8 @@ public final class SeriesLine {
     public String season() { return seasonWords(); }
 
     /** The line, then the series' name ({@code by}) unless the line already ends with it. */
-    public String withBy(String by) {
-        String line = line();
+    public String withBy(String by, Lexicon.Words words) {
+        String line = line(words);
         String b = by == null ? "" : by.trim();
         if (b.isEmpty() || line.toLowerCase(Locale.ROOT).endsWith(b.toLowerCase(Locale.ROOT))) return line;
         return line + DOT + b;

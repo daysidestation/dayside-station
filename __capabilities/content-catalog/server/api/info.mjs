@@ -81,11 +81,12 @@ function transformToInfoResponse(item, source, format, capabilities) {
  *
  * @param {Object} config - Router configuration
  * @param {Object} config.contentAccessService - Semantic content metadata query
+ * @param {Object|null} [config.mediaDescriber] - MediaDescriber (terms, relations, art); without one the answer has none
  * @param {Object} [config.logger] - Logger instance (defaults to console)
  * @returns {express.Router} Express router instance
  */
 export function createInfoRouter(config) {
-  const { contentAccessService, logger = console } = config;
+  const { contentAccessService, mediaDescriber = null, logger = console } = config;
   const router = express.Router();
 
   /**
@@ -170,6 +171,12 @@ export function createInfoRouter(config) {
     const trimmed = stripEmpty(rest);
     if (content !== undefined) trimmed.content = content;
     if (style !== undefined) trimmed.style = style;
+    // A description that fails leaves the answer as it was.
+    if (mediaDescriber) try {
+      mediaDescriber.attach(trimmed, item);
+    } catch (error) {
+      logger.warn?.('info.describe_failed', { contentId: item.id, error: error.message });
+    }
     res.json(trimmed);
   });
 

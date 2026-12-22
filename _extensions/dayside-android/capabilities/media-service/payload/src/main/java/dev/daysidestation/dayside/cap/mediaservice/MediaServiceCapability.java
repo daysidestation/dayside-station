@@ -119,7 +119,8 @@ public final class MediaServiceCapability implements Capability {
     private final ProgressReporter reporter = new ProgressReporter();
     /** This phone's own last places, laid over home's Continue answer (audit H7). */
     private final HeardHere heardHere = new HeardHere();
-    private final BrowseCache cache = new BrowseCache(64, FRESH_MS);
+    private static final int LEVELS_HELD = 64;
+    private final BrowseCache cache = new BrowseCache(LEVELS_HELD, FRESH_MS);
     private final PayloadPort port = PayloadPort.named(PORT);
     private final long mediaGeneration = dev.daysidestation.dayside.api.MediaPartition.generation();
     private boolean currentBinding() {
@@ -1015,7 +1016,8 @@ public final class MediaServiceCapability implements Capability {
             if ("parents".equals(op)) {
                 String cid = Json.str(request, "id");
                 if (!ContentId.valid(cid)) return failure(400, "bad_request");
-                return new Outcome(200, Replies.ok().put("parents", Lookup.parents(api.info(cid), kinds())));
+                JSONObject info = api.info(cid);
+                return new Outcome(200, Replies.ok().put("type", Lookup.type(info)).put("parents", Lookup.parents(info, kinds())));
             }
             if ("progress".equals(op)) {
                 JSONArray ids = request.optJSONArray("ids");
@@ -1284,7 +1286,7 @@ public final class MediaServiceCapability implements Capability {
         } else if (videoKind != null && id.kind == MediaId.Kind.CONTAINER) {
             // Movies and Shows: the phone's own pages only (a car sends no kind). Video is never kept,
             // so a level that cannot be read says so; it never shows what is kept instead.
-            nodes = cache.get(BrowseCache.VIDEO_PREFIX + videoKind + "|" + parent, clock.getAsLong(), () -> loadVideo(id, videoKind, pageSize));
+            nodes = heldWhenSure(id, BrowseCache.VIDEO_PREFIX + videoKind + "|" + parent, () -> loadVideo(id, videoKind, pageSize));
         } else if (id.kind == MediaId.Kind.ROOT) {
             nodes = BrowseTree.roots((String) core.settings().get(ROOTS));
         } else if (id.kind == MediaId.Kind.CONTAINER && BrowseTree.isTextLevel(id.contentId)) {
@@ -1294,7 +1296,7 @@ public final class MediaServiceCapability implements Capability {
         } else if (!BrowseCache.cacheable(id.kind)) {
             nodes = load(id, pageSize);
         } else {
-            nodes = cache.get(parent, clock.getAsLong(), () -> load(id, pageSize));
+            nodes = heldWhenSure(id, parent, () -> load(id, pageSize));
         }
         JSONArray items = new JSONArray();
         for (MediaNode n : nodes) items.put(n.toJson());
@@ -1304,6 +1306,9 @@ public final class MediaServiceCapability implements Capability {
         // A canon level's edition switch (spec 2026-12-15): the page offers it in its bar.
         JSONObject editions = BrowseTree.isTextLevel(id.contentId) ? textEditions.get(id.contentId) : null;
         if (editions != null) reply.put("editions", editions);
+        // The level's own words and relations: what its page is called.
+        JSONObject media = id.kind == MediaId.Kind.CONTAINER || id.kind == MediaId.Kind.AUDIO_LIST ? levelMedia.get(id.contentId) : null;
+        if (media != null) reply.put(MediaBlock.KEY, media);
         // A shelf in panels (Collections, Movies, Genres, Decades): the phone's tabs over it.
         String shelf = id.kind == MediaId.Kind.CONTAINER ? LibraryShelves.keyOf(id.contentId) : null;
         JSONArray panels = shelf == null ? null : shelfPanels.get(shelf);
@@ -1320,6 +1325,18 @@ public final class MediaServiceCapability implements Capability {
         return new Outcome(200, reply);
     }
 
+    /**
+     * A level from the browse cache, held for its minute only when home was sure of its words and of every row's:
+     * one whose kind could not be read is asked for again at the next look.
+     */
+    private List<MediaNode> heldWhenSure(MediaId id, String key, BrowseCache.Loader loader) throws Exception {
+        List<MediaNode> nodes = cache.get(key, clock.getAsLong(), loader);
+        boolean unsure = MediaBlock.unsure(levelMedia.get(id.contentId));
+        for (MediaNode n : nodes) unsure |= n.facts != null && MediaBlock.unsure(n.facts.optJSONObject(MediaBlock.KEY));
+        if (unsure) cache.askAgain(key);
+        return nodes;
+    }
+
     /** A video level from home: a library's movies or shows, a show's seasons, a season's episodes (with expand). */
     /** What the phone has listed as video, so a request for it that forgot to say so is still video (VideoIds). */
     private final VideoIds videoIds = new VideoIds();
@@ -1327,6 +1344,7 @@ public final class MediaServiceCapability implements Capability {
     private List<MediaNode> loadVideo(MediaId id, String levelKind, int pageSize) throws Exception {
         try {
             JSONObject answer = listOrShelf(id.contentId, pageSize, id.skip);
+            noteLevel(id, answer);
             List<MediaNode> nodes = BrowseTree.paged(BrowseTree.fromVideoList(answer, id.contentId, levelKind, backend), id.contentId, id.skip, pageSize);
             health.answered();
             videoIds.note(id.contentId);
@@ -1380,10 +1398,13 @@ public final class MediaServiceCapability implements Capability {
         } else if (id.kind == MediaId.Kind.AUDIO_SOURCE) {
             return BrowseTree.fromAudioListCatalog(api.audioLists(id.contentId, id.skip), id.contentId, id.skip, backend);
         } else if (id.kind == MediaId.Kind.AUDIO_LIST) {
-            return BrowseTree.fromAudioQueue(api.queue(id.contentId), id.contentId, id.skip, pageSize, backend);
+            JSONObject answer = api.queue(id.contentId);
+            noteLevel(id, answer);
+            return BrowseTree.fromAudioQueue(answer, id.contentId, id.skip, pageSize, backend);
         } else {
-            return BrowseTree.paged(BrowseTree.fromList(listOrShelf(id.contentId, pageSize, id.skip), id.contentId, backend),
-                    id.contentId, id.skip, pageSize);
+            JSONObject answer = listOrShelf(id.contentId, pageSize, id.skip);
+            noteLevel(id, answer);
+            return BrowseTree.paged(BrowseTree.fromList(answer, id.contentId, backend), id.contentId, id.skip, pageSize);
         }
         return nodes.size() > pageSize ? new ArrayList<>(nodes.subList(0, pageSize)) : nodes;
     }
@@ -3387,6 +3408,17 @@ public final class MediaServiceCapability implements Capability {
     /** A canon level's edition switch as home last answered it (BrowseTree.textEditions), by content id. */
     private final java.util.Map<String, JSONObject> textEditions = new java.util.concurrent.ConcurrentHashMap<>();
 
+    /** Each level's own block as home last answered it: the browse cache keeps only a level's rows. As many as it holds. */
+    private final LevelMedia levelMedia = new LevelMedia(LEVELS_HELD);
+
+    /**
+     * Keeps a level's own block from its first page. A later page does not speak for the level: a shelf home
+     * gathers from several sources takes its kind from the rows of the page answered.
+     */
+    private void noteLevel(MediaId id, JSONObject answer) {
+        if (id.skip == 0) levelMedia.note(id.contentId, MediaBlock.of(answer));
+    }
+
     private List<MediaNode> loadText(MediaId id) throws Exception {
         String path = id.contentId.substring(BrowseTree.TEXT.length());
         BackendMediaApi.browsePath(path);
@@ -3394,6 +3426,7 @@ public final class MediaServiceCapability implements Capability {
             JSONObject answer = api.textBrowse(path);
             JSONObject editions = BrowseTree.textEditions(answer);
             if (editions != null) textEditions.put(id.contentId, editions); else textEditions.remove(id.contentId);
+            levelMedia.note(id.contentId, MediaBlock.of(answer));
             List<MediaNode> nodes = BrowseTree.fromTextBrowse(answer, backend).nodes;
             health.answered();
             return nodes;

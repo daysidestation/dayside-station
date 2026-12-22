@@ -20,7 +20,7 @@ export const STILL_ABSENT_INTERVAL_MS = 10 * 60_000;
 const TICK_MS = 5_000;
 
 const secs = (ms) => `${Math.round(ms / 1000)}s`;
-const emptyWindow = () => ({ punches: [], connects: 0, disconnects: 0, linkMs: 0, startedAt: null });
+const emptyWindow = () => ({ punches: [], attempts: [], connects: 0, disconnects: 0, linkMs: 0, startedAt: null });
 
 export class PunchingBallTelemetry {
   constructor(device, { log = console.log, logEvent = null, now = () => Date.now(), timers = true } = {}) {
@@ -39,6 +39,8 @@ export class PunchingBallTelemetry {
     this.lastAttempt = null;
     this.lastBattery = null;
     this.lastAdvert = null;
+    this.lastRssi = null;
+    this.attempt = null;
 
     // Episode: from the ball coming back to it staying away 60 s.
     this.present = false;
@@ -51,6 +53,7 @@ export class PunchingBallTelemetry {
     // Absence: backoff growth, then a reminder every 10 min.
     this.absence = null;
 
+    this.failures = null;
     this.window = emptyWindow();
     this.total = { punches: 0, missed: 0, rejected: 0, connects: 0, disconnects: 0 };
   }
@@ -85,6 +88,7 @@ export class PunchingBallTelemetry {
           name: message.name ?? null, rssi: Number.isFinite(message.rssi) ? message.rssi : null,
           manufacturerData: message.manufacturer_data || null,
         };
+        this.lastRssi = advert.rssi;
         const key = JSON.stringify([advert.name, advert.manufacturerData]);
         this.log(`advertising: name=${advert.name ?? '?'} rssi=${advert.rssi ?? 'n/a'} mfr=${JSON.stringify(advert.manufacturerData || {})}`);
         if (key !== this.lastAdvert) this._event('info', 'advertised', advert);
@@ -93,23 +97,88 @@ export class PunchingBallTelemetry {
       }
       case 'connecting':
         this.lastAttempt = Number.isFinite(message.attempt) ? message.attempt : this.lastAttempt;
+        this.attempt = { startedAt: this.now(), rssi: this.lastRssi, setupMs: null };
         this.log(`connecting (attempt ${message.attempt ?? '?'})`);
         return;
       case 'connected':
         this._connected();
         return;
       case 'disconnected':
+        this._endAttempt('disconnected', message);
         this._linkClosed(message.message || 'link lost');
         return;
       case 'waiting':
         this._miss(message, 'not_found');
         return;
+      case 'fatal':
       case 'error':
+        if (message.phase) {
+          this._endAttempt(message.phase, message);
+          this._linkClosed(message.phase);
+          this._failure(message);
+          return;
+        }
+        this._endAttempt('error', message);
         this._linkClosed(message.message || 'error');
         this._miss(message, 'error');
         return;
       default:
     }
+  }
+
+  /**
+   * One record per link attempt, sent with the 30 s window: the ball's signal
+   * when found, how long setup took, how long the link held, the hits heard on
+   * it, and how it ended. `code` is the adapter's disconnect reason (see
+   * hci_disconnects.py), null when unknown.
+   */
+  _endAttempt(end, message = {}) {
+    const a = this.attempt;
+    if (!a) return;
+    this.attempt = null;
+    const upMs = a.setupMs == null ? 0 : (message.link_ms ?? this.now() - this.linkStartedAt);
+    const code = Number.isInteger(message.reason_code) ? message.reason_code : null;
+    this._windowOpen();
+    this.window.attempts.push({
+      at: new Date(a.startedAt).toISOString(), rssi: a.rssi, setupMs: a.setupMs, upMs,
+      punches: a.setupMs == null ? 0 : this.linkPunches, end, code,
+    });
+    const why = code == null ? '' : ` reason=0x${code.toString(16).padStart(2, '0')}`;
+    this.log(`link attempt: rssi=${a.rssi ?? 'n/a'} up=${upMs}ms end=${end}${why}`);
+  }
+
+  // A successful connect does not prove notification setup worked. Keep this
+  // counter separate from advertising misses and short-lived link episodes.
+  _failure({ phase, consecutive, retry_s: retryS, status }) {
+    const now = this.now();
+    if (!this.failures) {
+      this.failures = { since: now, reportedAt: now, count: 0, pending: 0, phase };
+      if (status !== 'fatal') {
+        this.log(`${phase} error, retry in ${retryS}s`);
+        this._event('warn', 'scan_error', { phase, consecutive, retryS });
+        this._event('info', 'reconnect_scheduled', { phase, reason: 'error', retryS });
+      }
+    }
+    const f = this.failures;
+    f.phase = phase;
+    f.count++;
+    f.pending++;
+    this._reportFailures(now);
+  }
+
+  _reportFailures(now) {
+    const f = this.failures;
+    if (!f?.pending || now - f.reportedAt < SUMMARY_INTERVAL_MS) return;
+    this._event('warn', 'retry_summary', { phase: f.phase, count: f.pending, total: f.count });
+    f.pending = 0;
+    f.reportedAt = now;
+  }
+
+  onHealthyLink() {
+    const f = this.failures;
+    if (!f) return;
+    this._event('info', 'recovered', { phase: f.phase, count: f.count, durationMs: this.now() - f.since });
+    this.failures = null;
   }
 
   _connected() {
@@ -119,6 +188,7 @@ export class PunchingBallTelemetry {
     this.connected = true;
     this.linkStartedAt = now;
     this.linkPunches = 0;
+    if (this.attempt) this.attempt.setupMs = now - this.attempt.startedAt;
     this.absence = null;
     this._windowOpen();
     this.window.connects += 1;
@@ -230,6 +300,7 @@ export class PunchingBallTelemetry {
   /** Periodic work (every 5 s from the timer; tests call it directly). */
   tick() {
     const now = this.now();
+    this._reportFailures(now);
     if (this.window.startedAt != null && now - this.window.startedAt >= PUNCH_WINDOW_MS) this._flushWindow();
     if (!this.present) return;
     if (!this.connected && this.lastDisconnectAt != null && now - this.lastDisconnectAt >= SUMMARY_INTERVAL_MS) {
@@ -247,13 +318,14 @@ export class PunchingBallTelemetry {
     const now = this.now();
     if (this.connected) w.linkMs += now - Math.max(this.linkStartedAt, w.startedAt);
     this.window = emptyWindow();
-    if (!w.punches.length && !w.connects && !w.disconnects) return;
+    if (!w.punches.length && !w.connects && !w.disconnects && !w.attempts.length) return;
     this.lastWindowAt = now;
     this._event('info', 'punch.aggregated', {
       count: w.punches.length, windowMs: now - w.startedAt,
       peakForce: w.punches.length ? Math.max(...w.punches.map((p) => p.force)) : null,
       links: { connects: w.connects, disconnects: w.disconnects, linkMs: w.linkMs },
       punches: w.punches,
+      attempts: w.attempts,
     });
   }
 
@@ -298,6 +370,7 @@ export class PunchingBallTelemetry {
 
   /** Monitor process ended: close the link and the episode, send what is pending. */
   stop(reason = 'monitor stopped') {
+    this._endAttempt('monitor_exit');
     this._linkClosed(reason);
     if (this.present) this._endEpisode(reason);
     else this._flushWindow();

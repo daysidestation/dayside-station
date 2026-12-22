@@ -1,3 +1,4 @@
+import { sessionTimeline } from '../controller/sessionTimeline.js';
 import { createRecoveryIdentity, recoverySessionKey, sameRecoveryTarget, getRecoveryLedger, readContentPosition } from '../../../../../__capabilities/playback/browser/contracts.mjs';
 // frontend/src/modules/Media/session/LocalSessionController.js
 // The local half of the controller symmetry seam (controllerShape.js): a thin
@@ -21,6 +22,7 @@ import { withInitiation, withCurrentInitiation } from "../../../../../__capabili
 import { createItemActionOwner } from "../actions/itemActionOwner.js";
 import { createLocalSessionControls } from "./localSessionControls.js";
 import { normalizePlaybackQuality, playbackQualityChange } from '@shared-contracts/media/playbackQuality.mjs';
+import { presentedMedia, withStartedFrom } from '@shared-contracts/media/itemMedia.mjs';
 
 function defaultUuid() {
   try {
@@ -46,6 +48,7 @@ function itemFromQueueEntry(entry) {
     ...(entry.containerContentId != null ? { containerContentId: entry.containerContentId } : {}),
     ...(entry.artist != null ? { artist: entry.artist } : {}),
     ...(entry.album != null ? { album: entry.album } : {}),
+    ...presentedMedia(entry),
     ...(entry.mediaType != null ? { mediaType: entry.mediaType } : {}),
     ...(entry.contentTimeline ? { contentTimeline: { ...entry.contentTimeline } } : {}),
     ...(entry.segment ? { segment: { ...entry.segment } } : {}),
@@ -60,13 +63,28 @@ function itemFromQueueEntry(entry) {
   };
 }
 
-function observedItemPatch(observation = {}) {
+/**
+ * What home says the playing item is, as its /play answer has it, with the list its queue entry was started
+ * from. A field that says what `current` already says keeps its object: the same facts are not a change.
+ */
+function observedMedia(source, current, entry) {
+  const said = presentedMedia(source);
+  const block = withStartedFrom(said, entry);
+  if (!said.relations) delete block.relations;
+  for (const field of Object.keys(block)) {
+    if (JSON.stringify(block[field]) === JSON.stringify(current?.[field])) block[field] = current[field];
+  }
+  return block;
+}
+
+function observedItemPatch(observation = {}, current = null, entry = null) {
   const { duration, media } = observation;
   const patch = {};
   const source = media && typeof media === 'object' ? media : {};
   for (const key of ['format', 'mediaType', 'title', 'thumbnail']) {
     if (source[key] != null) patch[key] = source[key];
   }
+  Object.assign(patch, observedMedia(source, current, entry));
   if (source.contentTimeline && typeof source.contentTimeline === 'object') patch.contentTimeline = source.contentTimeline;
   if (typeof source.isLive === 'boolean') patch.isLive = source.isLive;
   if (source.isLive === true) patch.duration = null;
@@ -962,8 +980,9 @@ export function createLocalSessionController({
         store.dispatch({ type: 'STOP' });
         position.set(0);
       },
-      seekAbs: (seconds) => {
+      seekAbs: (requested) => {
         beginAction();
+        const seconds = sessionTimeline(snap()).bound(Number(requested) || 0);
         const opOrigin = pendingOrigin;
         recoveryIdentity.acceptUserIntent('seek');
         mediaLog.transportCommand({ action: 'seekAbs', value: seconds, target: 'local' });
@@ -986,7 +1005,7 @@ export function createLocalSessionController({
         const current = typeof mediaTime === 'number' && Number.isFinite(mediaTime)
           ? mediaTime
           : (position.get().seconds ?? snap().position ?? 0);
-        controller.transport.seekAbs(Math.max(0, current + delta));
+        controller.transport.seekAbs(sessionTimeline(snap()).step(current, delta));
       },
       // STEER.4a/AC3: return a live stream to its live edge. The media element
       // owns the edge (its newest seekable moment), so the move is made there.
@@ -1234,6 +1253,8 @@ export function createLocalSessionController({
     onNativeObservationEvent,
     onPlayerObservation: (contentId, observation = {}) => {
       if (snap().currentItem?.contentId !== contentId) return;
+      const { currentItem, queue } = snap();
+      const entry = queue.items[queue.currentIndex];
       const playerState = observation.stalled === true && observation.paused === false
         ? 'buffering'
         : (observation.paused === true
@@ -1248,7 +1269,7 @@ export function createLocalSessionController({
       store.dispatch({
         type: 'PLAYER_OBSERVATION',
         contentId,
-        itemPatch: observedItemPatch(observation),
+        itemPatch: observedItemPatch(observation, currentItem, entry?.contentId === contentId ? entry : currentItem),
         playerState,
         __playerDriven: true,
       });

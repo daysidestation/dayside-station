@@ -180,6 +180,8 @@ final class NowPlayingFrame {
         boolean session, episode, iconRow, lyrics;
         /** Music whose icon row gave Repeat's slot to Text (a hymn): Repeat is a ⋮ row. */
         boolean repeatInMore;
+        /** The item leads somewhere (Relations.goTo): its containers and the people who are not its makers. */
+        boolean goTo;
         /** The queue can be cleared. */
         boolean clearable;
     }
@@ -187,7 +189,7 @@ final class NowPlayingFrame {
     /**
      * ⋮: every action for the device shown, in the owner's order (phone 381, header vs ⋮): Stop and go home (screens
      * only), power, volume, quality (when choosable), captions (when there are any), search; then what it plays (shuffle
-     * and repeat, never for a course or a show and not for music, whose icon row has them; lyrics when that row is full),
+     * and repeat, never for a course or a show and not for music, whose icon row has them; lyrics when that row is full; where it leads, "go-to"),
      * this phone's own rows ("phone": sleep timer, text size, progress bar, keep, crossfade), and Clear queue last. Never a
      * way to show another device (the header's) or Move (the bottom row's).
      */
@@ -206,6 +208,7 @@ final class NowPlayingFrame {
         if (m.session && m.iconRow && m.repeatInMore) r.add("repeat");
         // Music's lyrics (phone 374): the icon row's four are Queue · Shuffle · Repeat · Move, so lyrics are a ⋮ row.
         if (m.session && m.iconRow && m.lyrics) r.add("lyrics");
+        if (m.session && m.goTo) r.add("go-to");
         if (!m.screen) r.add("phone");
         if (m.session && m.clearable) r.add("clear-queue");
         return r;
@@ -353,13 +356,13 @@ final class NowPlayingFrame {
     /** The kinds of audio Now playing knows: each must be mapped in AudioLayoutTest's table. */
     enum AudioKind { MUSIC, POEMS, BOOK, TALKS, SCRIPTURE, EPISODE }
 
-    /** The kind from the face and the lexicon: an episode by its block, a poem or scripture by its words, music by its face. */
-    static AudioKind audioKind(Face face, dev.daysidestation.dayside.shellkit.Lexicon.Kind k) {
+    /** The kind from the face and home's kind ({@code Lexicon.Words.kind}): an episode by its block, a poem, scripture or a talk by home's kind, the rest by the face. */
+    static AudioKind audioKind(Face face, String kind) {
         if (face == Face.EPISODE) return AudioKind.EPISODE;
-        if (k != null) switch (k) {
-            case POEMS: case READALONG: return AudioKind.POEMS;
-            case SCRIPTURE: return AudioKind.SCRIPTURE;
-            case TALKS: return AudioKind.TALKS;
+        switch (kind) {
+            case "poems": return AudioKind.POEMS;
+            case "scripture": return AudioKind.SCRIPTURE;
+            case "talks": return AudioKind.TALKS;
             default: break;
         }
         return face == Face.MUSIC ? AudioKind.MUSIC : AudioKind.BOOK;
@@ -403,12 +406,14 @@ final class NowPlayingFrame {
                 + Math.round((MUSIC_GAP_WORK_DP + MUSIC_GAP_TITLE_DP + MUSIC_GAP_ARTIST_DP) * density);
     }
 
-    /** Music's context line (phone 371): "Album · Track 3 of 12", the album alone when the ordinal is unknown. */
-    static String musicContext(String album, int track, int of) {
+    /** Home's place for a track in its album, never another kind's: a film's is its year and length, a clip's a date. */
+    static String musicPlace(dev.daysidestation.dayside.shellkit.Lexicon.Words words) { return "music".equals(words.kind) ? words.place : ""; }
+
+    /** Music's context line (phone 371): "Album · Track 3 of 12", home's own place for the track; the album alone when it gave none. */
+    static String musicContext(String album, String place) {
         String a = album == null ? "" : album.trim();
-        String ord = track > 0 ? dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.ALBUM).ordinal(track, of) : "";
-        if (a.isEmpty()) return ord;
-        return ord.isEmpty() ? a : a + " \u00B7 " + ord;
+        if (a.isEmpty()) return place;
+        return place.isEmpty() ? a : a + " \u00B7 " + place;
     }
 
     /**

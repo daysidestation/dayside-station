@@ -2,6 +2,8 @@ package dev.daysidestation.dayside.cap.mediaservice.shell;
 
 import static org.junit.Assert.*;
 
+import dev.daysidestation.dayside.shellkit.Lexicon;
+
 import org.json.JSONObject;
 import org.junit.Test;
 
@@ -73,5 +75,20 @@ public class HymnNumberTest {
         assertEquals("3 is missing", -1, HymnNumber.find(rows, "3"));
         assertEquals(3, HymnNumber.find(rows, "10"));
         assertEquals("past what is loaded: the next page", HymnNumber.LOAD_MORE, HymnNumber.find(rows, "245"));
+    }
+
+    /** A songbook's songs are called what home calls them; before it says, as they always were. */
+    @Test public void aSongIsCalledByItsPagesWords() {
+        Lexicon.Words hymns = HomeWords.facts("hymns", "hymnbook", "hymnbooks", "hymn", "hymns", "hymnbook", false).words();
+        Lexicon.Words songs = HomeWords.facts("songs", "songbook", "songbooks", "song", "songs", "songbook", false).words();
+        assertEquals("Hymn 5", HymnNumber.spoken(hymns, 5));
+        assertEquals("Song 5", HymnNumber.spoken(songs, 5));
+        assertEquals("Hymn 5", HymnNumber.spoken(Lexicon.DEFAULT, 5));
+        assertEquals("Hymn number or title", HymnNumber.hint(hymns));
+        assertEquals("Song number or title", HymnNumber.hint(songs));
+        assertEquals("Hymn number or title", HymnNumber.hint(Lexicon.DEFAULT));
+        assertEquals("Find a hymn", HymnNumber.searchName(hymns));
+        assertEquals("Find a song", HymnNumber.searchName(songs));
+        assertEquals("Find a hymn", HymnNumber.searchName(Lexicon.DEFAULT));
     }
 }

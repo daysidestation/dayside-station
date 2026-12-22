@@ -117,7 +117,7 @@ export function createApiRouters(config) {
   const passthroughHandlers = createProxyPassthroughHandlers(proxyService);
   const { legacyLocalContentService } = createLegacyContentOperations({ registry, dataPath, mediaBasePath, mediaProgressMemory, logger });
   // Readalong text for the phone (blocks + timing + anchors): /api/v1/text.
-  const { textRouter } = createTextApi({ contentCatalog, configService, dataPath, logger });
+  const { textRouter } = createTextApi({ contentCatalog, mediaDescriber, configService, dataPath, logger });
   // The Library page (media/library.yml shelves): /api/v1/library.
   const imgBasePath = configService?.getPath?.('img') || (mediaBasePath ? `${mediaBasePath}/img` : null);
   const { libraryRouter } = createLibraryApi({ contentCatalog, listBrowse, mediaDescriber, configService, imgBasePath, viewerForRequest, logger });
@@ -162,6 +162,7 @@ export function createApiRouters(config) {
       contentQueryService,
       contentIdResolver,
       contentCatalog,
+      mediaDescriber,
       savedQueryService,
       userVideoProgressStore,
       lessonExpectations,

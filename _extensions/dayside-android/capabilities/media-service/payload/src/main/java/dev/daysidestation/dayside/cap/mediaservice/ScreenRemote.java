@@ -422,15 +422,19 @@ final class ScreenRemote {
         Http.Reply r = http.get(url.apply(base(device) + "?view=remote"));
         JSONObject reply = Replies.ok().put("status", r.status);
         if (r.status == 200) {
-            reply.put("snapshot", artwork(new JSONObject(r.body)));
+            reply.put("snapshot", forShell(new JSONObject(r.body)));
         } else if (r.status == 503 && parse(r.body).optBoolean("offline", false)) {
             JSONObject off = parse(r.body);
-            if (off.optJSONObject("lastKnown") != null) reply.put("snapshot", artwork(off.getJSONObject("lastKnown")));
+            if (off.optJSONObject("lastKnown") != null) reply.put("snapshot", forShell(off.getJSONObject("lastKnown")));
             reply.put("lastSeenAt", off.optString("lastSeenAt", ""));
         } else if (r.status >= 500) {
             // The backend failed (or its sessions are not set up: a 503 without "offline").
             // Not the screen being off: the installed player keeps its last answer for a while.
+            // `backendStatus` keeps the raw answer, and `restarting` marks the proxy's 502/503/504 a deploy
+            // restart gives, so the log can tell "backend restarting" from a server error.
             reply.put("status", 500);
+            reply.put("backendStatus", r.status);
+            if (r.status == 502 || r.status == 503 || r.status == 504) reply.put("restarting", true);
         } else if (r.status != 204 && r.status != 404) {
             throw new MediaApi.Refused("device session", r.status);
         }
@@ -463,6 +467,12 @@ final class ScreenRemote {
                     double rate = finite(request, "value");
                     if (rate < 0.5 || rate > 3.0 || Math.abs(rate * 20 - Math.round(rate * 20)) > 1e-6) throw new IllegalArgumentException("rate");
                     body.put("value", rate);
+                }
+                // Play anyway: a play may ask home to lift the workout's lock. The screen lifts it only for a fingerprint at its own reader.
+                String override = request.optString("override", "");
+                if (!override.isEmpty()) {
+                    if (!action.equals("play") || !override.equals("governance")) throw new IllegalArgumentException("override");
+                    body.put("override", override);
                 }
                 path = "/transport";
                 body.put("origin", origin());
@@ -703,6 +713,11 @@ final class ScreenRemote {
                 .append("&dispatchId=").append(java.net.URLEncoder.encode(commandId, "UTF-8"))
                 .append("&deferredRetry=0");
         if (request.optBoolean("shuffle", false)) q.append("&shuffle=1");
+        // "Replace it?": ask home to say what the screen is showing, once, instead of replacing it unasked; replaceOk is the yes.
+        if (request.optBoolean("askIfBusy", false)) {
+            q.append("&ifBusy=ask");
+            if (request.optBoolean("replaceOk", false)) q.append("&replaceOk=1");
+        }
         // A list handed off mid-way: the item to start it at (the screen asks /queue with start=).
         String startItem = request.optString("startItem", "");
         if (!queue.isEmpty() && !startItem.isEmpty()) {
@@ -744,6 +759,12 @@ final class ScreenRemote {
             reply.put("code", answer.optString("code", answer.optString("failedStep", "")));
             reply.put("error", capped(answer.optString("error", "")));
             words(answer, reply);
+            // What a busy screen is showing (SCREEN_BUSY): its title and state, capped; never its content id.
+            JSONObject showing = answer.optJSONObject("showing");
+            if (showing != null) {
+                reply.put("showing", new JSONObject().put("title", capped(showing.optString("title", "")))
+                        .put("state", capped(showing.optString("state", ""))));
+            }
         }
         return reply;
     }
@@ -777,16 +798,38 @@ final class ScreenRemote {
     }
 
     /**
-     * A snapshot's thumbnails are backend paths ("/api/v1/display/…"). They become URLs on
+     * A snapshot as the installed player reads it: its artwork, and what home says each item is ({@link #media}).
+     * Its thumbnails are backend paths ("/api/v1/display/…"). They become URLs on
      * the backend's own origin here; any other value is dropped, so the installed player
      * never loads an image from somewhere a snapshot named.
      */
-    private JSONObject artwork(JSONObject snapshot) throws Exception {
-        absolute(snapshot.optJSONObject("currentItem"));
-        JSONObject queue = snapshot.optJSONObject("queue");
+    private JSONObject forShell(JSONObject snapshot) throws Exception {
+        JSONObject current = snapshot.optJSONObject("currentItem"), queue = snapshot.optJSONObject("queue");
+        absolute(current);
+        // Its relations stay as home wrote them too: the item's show and season are read there (ShowContext).
+        Object relations = current == null ? null : current.opt("relations");
+        media(current, false);
+        if (relations != null) current.put("relations", relations);
         JSONArray items = queue == null ? null : queue.optJSONArray("items");
-        for (int i = 0; items != null && i < items.length(); i++) absolute(items.optJSONObject(i));
+        int playing = queue == null ? -1 : queue.optInt("currentIndex", -1);
+        for (int i = 0; items != null && i < items.length(); i++) {
+            absolute(items.optJSONObject(i));
+            // The row playing keeps its relations: a screen may say them there and not on its current item.
+            media(items.optJSONObject(i), i != playing);
+        }
         return snapshot;
+    }
+
+    /**
+     * What home says the item is, as the phone's own queue carries it ({@link MediaBlock#KEY}), in place of the
+     * fields home wrote: one mapping for both players. {@code row}: the row form.
+     */
+    private static void media(JSONObject item, boolean row) throws Exception {
+        if (item == null) return;
+        JSONObject block = MediaBlock.of(item);
+        for (String raw : new String[] { MediaBlock.KEY, "terms", "relations", "art" }) item.remove(raw);
+        if (row) block = MediaBlock.asRow(block);
+        if (block != null) item.put(MediaBlock.KEY, block);
     }
 
     private void absolute(JSONObject item) throws Exception {

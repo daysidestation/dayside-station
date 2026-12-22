@@ -1,5 +1,5 @@
 // Small pieces the info view and the Browse header share (2026-11-27): the
-// parent chip (author, artist or show — one tap to its page) and a summary
+// links to what an item is in and who made it (one tap to a page) and a summary
 // clamped to a few lines with More / Less.
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Avatar, Button, Group, Text, UnstyledButton } from '@mantine/core';
@@ -15,7 +15,7 @@ export function ParentChip({ parent, onOpen, testId = 'parent-chip', onPrefetch 
     <UnstyledButton
       className="media-parent-chip"
       data-testid={testId}
-      aria-label={`${parent.role}: ${parent.title}`}
+      aria-label={parent.role ? `${parent.role}: ${parent.title}` : parent.title}
       onClick={onOpen}
       onPointerEnter={onPrefetch ?? undefined}
       onFocus={onPrefetch ?? undefined}
@@ -23,11 +23,43 @@ export function ParentChip({ parent, onOpen, testId = 'parent-chip', onPrefetch 
       <Group gap="xs" wrap="nowrap">
         <Avatar src={parent.thumbnail} alt="" size={32} radius="xl">{parent.title.charAt(0)}</Avatar>
         <span className="media-parent-chip__text">
-          <Text component="span" size="xs" c="dimmed" className="media-parent-chip__role">{parent.role}</Text>
+          {parent.role && <Text component="span" size="xs" c="dimmed" className="media-parent-chip__role">{parent.role}</Text>}
           <Text component="span" size="sm" fw={600} className="media-parent-chip__name">{parent.title}</Text>
         </span>
       </Group>
     </UnstyledButton>
+  );
+}
+
+/**
+ * What an item is in, as chips, and who made it, as a line: "Artist: Ada Quill & Mara
+ * Fenwick". A maker with a page is a link in the line. Both wrap; neither is shown empty.
+ */
+export function GoToLinks({ links = [], person = null, onOpen, onPrefetch = null, testId }) {
+  return (
+    <>
+      {links.length > 0 && (
+        <Group gap="xs" className="media-go-to">
+          {links.map((link, index) => (
+            <ParentChip key={link.contentId} parent={link} testId={`${testId}-parent${index ? `-${index + 1}` : ''}`}
+              onOpen={() => onOpen(link)} onPrefetch={onPrefetch ? () => onPrefetch(link) : null} />
+          ))}
+        </Group>
+      )}
+      {person && (
+        <Text size="sm" className="media-person-line" data-testid={`${testId}-person`}>
+          {person.label && <Text component="span" inherit c="dimmed">{person.label}: </Text>}
+          {person.names.map(({ name, contentId }, index) => (
+            <React.Fragment key={name}>
+              {index > 0 && ' & '}
+              {contentId
+                ? <UnstyledButton className="media-person-link" onClick={() => onOpen({ contentId, title: name })}>{name}</UnstyledButton>
+                : name}
+            </React.Fragment>
+          ))}
+        </Text>
+      )}
+    </>
   );
 }
 

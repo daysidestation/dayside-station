@@ -56,6 +56,7 @@ function LocalAudioPlayer(props) {
     onProgress,
     onMediaRef,
     onController,
+    onPlaybackMetrics: resilienceBridge?.onPlaybackMetrics,
     recoverySessionKey: resilienceBridge?.playbackSessionKey || null,
     recoveryIdentity: resilienceBridge?.recoveryIdentity || null,
     // Threaded from Player.jsx's forceSinglePlayerRemount diagnostics via

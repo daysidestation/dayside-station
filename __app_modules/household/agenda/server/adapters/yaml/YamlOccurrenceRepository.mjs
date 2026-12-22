@@ -132,7 +132,9 @@ export class YamlOccurrenceRepository {
     for (const name of names.sort()) {
       const match = DATE_FILE.exec(name);
       if (!match) continue;
-      const id = OccurrenceId.tryParse(`${seriesId}/${match[1]}-${match[2]}-${match[3]}${match[4] ? `-${match[4]}` : ''}`);
+      const fileDate = `${match[1]}-${match[2]}-${match[3]}`;
+      let id = null;
+      try { id = OccurrenceId.of(seriesId, fileDate, match[4] ? Number(match[4]) : 0); } catch { id = null; }
       if (!id) continue;
       try {
         found.push(this.readStored({ file: path.join(dir, name), rel: `${seriesId}/${name}` }, id));

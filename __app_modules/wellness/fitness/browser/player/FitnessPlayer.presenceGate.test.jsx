@@ -133,6 +133,14 @@ describe('FitnessPlayer presence gate', () => {
     expect(fixture.identity.registerAdmin).not.toHaveBeenCalled();
   });
 
+  it('open voice memo → a player mounted during it does not autoplay', async () => {
+    fixture.context.voiceMemoOverlayState = { open: true };
+    render(node());
+    await waitFor(() => expect(presenceCalls().length).toBeGreaterThan(0));
+    await act(async () => {});
+    expect(autoplay()).toBe('false');
+  });
+
   it('adult away → held and the admin unlock prompt opens', async () => {
     fixture.presence = presence(false);
     render(node());

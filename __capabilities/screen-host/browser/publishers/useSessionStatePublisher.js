@@ -56,6 +56,24 @@ export function useSessionStatePublisher({ deviceId, getSnapshot, subscribe } = 
     const stallWatch = createPlaybackStallWatch({
       onStall: (detail) => {
         logger().warn('playback-stall-observed', { deviceId, ...detail });
+        // The stall line carries no element state. This one does, so the next frozen playhead (a black video
+        // reporting "playing" at 0:00) is searchable with what the decoder was doing: readyState 0 means no
+        // data, networkState 3 means no source, a tiny videoWidth means no picture.
+        try {
+          const el = document.querySelector('video, audio');
+          logger().warn('playback.playhead-frozen', {
+            deviceId,
+            contentId: detail.contentId ?? null,
+            position: detail.position ?? null,
+            stalledForMs: detail.stalledForMs ?? null,
+            readyState: el ? el.readyState : null,
+            networkState: el ? el.networkState : null,
+            paused: el ? el.paused : null,
+            currentTime: el && Number.isFinite(el.currentTime) ? el.currentTime : null,
+            videoWidth: el && 'videoWidth' in el ? el.videoWidth : null,
+            tag: el ? el.tagName.toLowerCase() : null,
+          });
+        } catch { /* diagnostics must never break the stall report */ }
         autoReport({
           reason: 'playback-stall',
           dedupeKey: `${deviceId}:${detail.contentId || 'unknown'}`,

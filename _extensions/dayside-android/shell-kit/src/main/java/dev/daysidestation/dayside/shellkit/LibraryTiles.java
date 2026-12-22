@@ -120,12 +120,10 @@ public final class LibraryTiles {
         if (kind == null) return "ALBUM";
         switch (kind) {
             case "film": case "show": case "clip": return "VIDEO";
-            case "book": case "talks": case "sessions": case "poems": case "scripture": return "BOOK";
+            case "book": case "talks": case "sessions": case "poems": case "scripture": case Lexicon.COURSE: return "BOOK";
             case "hymns": case "songs": return "HYMN";
             case "collection": return "PLAYLIST";
-            default:
-                // A course is a book of lessons (its word is the Lexicon's to say).
-                return Lexicon.classify(kind, "", "") == Lexicon.Kind.COURSE ? "BOOK" : "ALBUM";
+            default: return "ALBUM";
         }
     }
 }

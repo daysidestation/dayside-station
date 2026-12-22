@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.widgets.shell;
 
+import dev.daysidestation.dayside.shellkit.Lexicon;
+import dev.daysidestation.dayside.shellkit.MediaFacts;
 import dev.daysidestation.dayside.shellkit.PlayButton;
 
 import org.json.JSONObject;
@@ -21,7 +23,7 @@ final class ContinueRow {
 
     /** "Part 2 of 5 · 1 h 30 min left", or the time left alone for a single item. */
     static String progress(JSONObject row) {
-        // A text collection's part, in the lexicon's words ("Poem 70 of 74 · 1 min left in poem", readalong spec 8.4).
+        // A text collection's part, in home's words ("Poem 70 of 74 · 1 min left in poem", readalong spec 8.4).
         String said = textLine(row);
         if (!said.isEmpty()) return said;
         // Else the payload's (a scripture part home names itself: "Chapter 32 of 63", a D&C "Section 4 of 138").
@@ -34,6 +36,9 @@ final class ContinueRow {
         return part.isEmpty() ? left : left.isEmpty() ? part : part + " · " + left;
     }
 
+    /** What home said the part the row plays is (the payload's {@code media} block); NONE when it said nothing. */
+    private static MediaFacts media(JSONObject row) { return MediaFacts.of(row.optJSONObject("media")); }
+
     /**
      * A text collection's counted part (a poem, a talk; Lexicon.ordinal) and what is left of it; "" when home names
      * the part itself (a scripture chapter's partTitle), the part is not counted or its length is not known.
@@ -44,8 +49,7 @@ final class ContinueRow {
         int n = row.optInt("partIndex", 0), of = row.optInt("partCount", 0);
         long duration = row.optLong("duration", 0);
         if (n <= 0 || of <= 1 || duration <= 0) return "";
-        dev.daysidestation.dayside.shellkit.Lexicon.Words w = dev.daysidestation.dayside.shellkit.Lexicon.of(
-                "", textKind, row.optString("playContentId", row.optString("contentId", "")));
+        Lexicon.Words w = media(row).words();
         long left = Math.max(0, duration - row.optLong("playhead", 0));
         return w.ordinal(n, of) + " · " + dev.daysidestation.dayside.shellkit.TimeLeft.amount(left) + " left in " + w.unit;
     }
@@ -91,6 +95,8 @@ final class ContinueRow {
         boolean lookup;
         /** What the button resumes: its play node, its content id, its words and its text kind ("" for none). */
         String armId = "", armContent = "", armHead = "", armTime = "", armTextKind = "";
+        /** Home's words for what the button resumes, so the page has them on its first frame. */
+        MediaFacts media = MediaFacts.NONE;
         /** Where it plays: a screen's target id or {@link #PHONE}, and the screen's full name ("" for the phone). */
         String target = PHONE, targetName = "";
     }
@@ -105,6 +111,7 @@ final class ContinueRow {
         p.art = row.optString("art", "");
         p.armId = id;
         p.armContent = cid;
+        p.media = media(row);
         if (!targetOf(row).isEmpty()) { p.target = targetOf(row); p.targetName = targetNameOf(row); }
         if (video) {
             int bar = id.indexOf('|');
@@ -135,9 +142,9 @@ final class ContinueRow {
             p.lookup = true;
         }
         int n = row.optInt("partIndex", 0);
-        // "Resume poem 70": the part by the Lexicon's word for it, from what the row says it is (phone 378: "Resume 70").
+        // "Resume poem 70": the part by home's word for it (phone 378: "Resume 70").
         if (n > 0 && row.optInt("partCount", 0) > 1) {
-            String place = dev.daysidestation.dayside.shellkit.Lexicon.of(p.kind, textKind, cid).ordinal(n, 0);
+            String place = p.media.words().ordinal(n, 0);
             p.armHead = "Resume " + Character.toLowerCase(place.charAt(0)) + place.substring(1);
         } else p.armHead = "Resume";
         // What is left of the part it resumes when its length is known (a poem's minute), else of the whole.

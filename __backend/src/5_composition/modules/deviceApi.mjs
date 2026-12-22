@@ -1,3 +1,6 @@
+import { isIPv4 } from 'node:net';
+import { JoinMeetingService } from '#apps/devices/services/JoinMeetingService.mjs';
+import { AndroidMeetingLauncher } from '#adapters/devices/AndroidMeetingLauncher.mjs';
 import { androidCredentialSource } from '#adapters/devices/androidCredentials.mjs';
 import { createPianoScreenHoldPolicy } from "../../../../__app_modules/learning/piano/server/application/screenHoldPolicy.mjs";
 // __backend/src/5_composition/modules/deviceApi.mjs
@@ -88,6 +91,98 @@ export function createDeviceFleetControlService({ deviceServices, configService,
   });
 }
 
+// A stalled adapter must not leave a room reserved or schedule a later launch.
+// Bound each read and wake independently, in addition to the readiness deadline.
+async function meetingStep(operation) {
+  let timer;
+  try {
+    return await Promise.race([operation, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Meeting control timeout')), 10000);
+    })]);
+  } finally { clearTimeout(timer); }
+}
+
+function createMeetings({ householdId, configService, shareTargets, httpClient, callControl, sessionControlService,
+  phoneNfcTokenCheck, otpRegistry, deviceServices }, screenCatalog, fleet) {
+  function target(id) {
+    if (!householdId || householdId !== configService?.getDefaultHouseholdId?.() || !httpClient
+        || !shareTargets?.some(t => t.id === id)) return null;
+    const screen = screenCatalog.list(householdId).find(s => s.screenId === id);
+    const control = configService.getDeviceConfig(id, householdId)?.content_control;
+    if (!screen || screen.type === 'speaker' || control?.provider !== 'dayside-android'
+        || control.meetings?.zoom !== true || !control.auth_ref) return null;
+    // Plain HTTP control is restricted to explicitly commissioned RFC1918
+    // literals. No names, DNS changes, embedded ports, proxies or redirects.
+    const { host, port, auth_ref } = control;
+    if (!isIPv4(host) || !/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host)
+        || (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535))) return null;
+    const token = androidCredentialSource(configService, auth_ref, id, householdId);
+    return token.read(false) ? { host, port, token, screen } : null;
+  }
+  const launcher = new AndroidMeetingLauncher({
+    clientFor(id, options) {
+      const configured = target(id);
+      if (!configured) return null;
+      const { host, port, token } = configured;
+      // The fleet status probe refreshes credentials. Read the current value
+      // synchronously after the final grant check, with no delayed refresh.
+      return new DaysideAndroidRestClient({ host, port, token: token.read, ...options }, { httpClient, logger: {} });
+    },
+  });
+  const service = new JoinMeetingService({
+    launcher,
+    idempotency: new DispatchIdempotencyService({ clock: { now: Date.now }, logger: {} }),
+    fleet: {
+      async powerOn(id, displayId) {
+        const configured = target(id);
+        if (!configured) return null;
+        if (configured.screen.power === 'screen') {
+          const result = await meetingStep(deviceServices.deviceService.get(id)?.setScreen(true));
+          return result?.ok ? { kind: 'ok' } : null;
+        }
+        const wake = await meetingStep(fleet.powerOn(id, displayId));
+        return wake?.result?.ok === false ? null : wake;
+      },
+    },
+    async inspect(id, selectedDisplay) {
+      const configured = target(id);
+      if (!configured || !sessionControlService || !callControl) return null;
+      const { state } = await meetingStep(fleet.state(id));
+      const { content, power } = state ?? {};
+      const snapshot = sessionControlService.getSnapshot(id);
+      const occupied = snapshot?.online === true && !['idle', 'ended'].includes(snapshot.snapshot?.state);
+      const busy = callControl.hasActive(id) !== false || occupied
+        || (content?.screenOn !== false && content?.kioskInForeground === false);
+      // Aggregate power includes unrelated displays such as projectors.
+      // Keep the first selected display through wake, polling and delivery.
+      const displays = power?.displays ?? {};
+      const ids = Object.keys(displays);
+      const displayId = selectedDisplay ?? ['monitor', 'tv'].find(key => Object.hasOwn(displays, key))
+        ?? (ids.length === 1 ? ids[0] : undefined);
+      const ownScreen = configured.screen.power === 'screen';
+      if (!ownScreen && ((ids.length && !displayId) || (displayId && !Object.hasOwn(displays, displayId)))) return null;
+      const display = ownScreen
+        ? (content?.screenOn === true ? 'on' : content?.screenOn === false ? 'off' : null)
+        : (displayId ? displays[displayId] : power?.state);
+      const ready = content?.ready === true && content.kioskInForeground === true && content.screenOn !== false;
+      return { allowed: true, busy, displayId, wakeable: configured.screen.wakeable, power: display === 'on' && !ready ? null : display };
+    },
+  });
+  return {
+    capability: id => target(id)?.screen,
+    join: input => service.join(input),
+    async phone(req, id, ownerKey, principal) {
+      const device = configService.getDeviceConfig(id, householdId);
+      const credential = /^Bearer (\S+)$/i.exec(req.headers.authorization)?.[1];
+      if (!credential || device?.content_control?.provider !== 'phone-inbox' || !ownerKey || device.owner !== ownerKey
+          || phoneNfcTokenCheck?.(id, credential) !== true) return false;
+      const phone = await otpRegistry?.verify({ credential, usage: 'phone-inbox', originHouseholdId: householdId });
+      return phone?.credentialId === principal.credentialId && phone.id === id && phone.version === principal.version
+        && phone.bindingRevision === principal.bindingRevision;
+    },
+  };
+}
+
 /**
  * Create device API router
  * @param {Object} config
@@ -137,7 +232,9 @@ export function createDeviceApiRouter(config) {
   const idempotency = dispatchIdempotencyService
     ?? new DispatchIdempotencyService({ clock: { now: () => Date.now() }, logger });
 
+  const fleet = fleetService ?? createDeviceFleetControlService({ deviceServices, configService, callControl, logger });
   return createDeviceRouter({
+    meetings: createMeetings(config, screenCatalog, fleet),
     phoneInbox: getPhoneInboxService({ logger }),
     phoneNfcTaps,
     phoneNfcAdmin,
@@ -151,7 +248,7 @@ export function createDeviceApiRouter(config) {
     // The audio mix capability (__capabilities/audio-mix): /device/:id/mix routes
     // and the offline fallback for a phone's mix command.
     audioMix: config.audioMix ?? null,
-    fleetService: fleetService ?? createDeviceFleetControlService({ deviceServices, configService, callControl, logger }),
+    fleetService: fleet,
     presenceService: new DevicePresenceService({
       store: config.presenceStore ?? null,
       readGate: config.readGate ?? null,

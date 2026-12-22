@@ -10,7 +10,7 @@ import { buildErrorBody, ERROR_CODES } from '#shared-contracts/media/errors.mjs'
 import { validateHandoffCommandAck, validateHandoffParams } from '#shared-contracts/media/handoff.mjs';
 import { validateSessionSnapshot } from '#shared-contracts/media/shapes.mjs';
 import { buildCommandEnvelope, validateCommandEnvelope } from '#shared-contracts/media/envelopes.mjs';
-import { TRANSPORT_ACTIONS, QUEUE_OPS, REPEAT_MODES, INPUT_ACTIONS, INPUT_DIRECTIONS, isTransportAction, isPlaybackRate, isKeepMusicParam, isQueueOp, isRepeatMode, isInputAction, isInputDirection, FIT_MODES, isFitMode } from '#shared-contracts/media/commands.mjs';
+import { TRANSPORT_ACTIONS, QUEUE_OPS, REPEAT_MODES, INPUT_ACTIONS, INPUT_DIRECTIONS, isTransportAction, isPlaybackRate, isKeepMusicParam, isQueueOp, isRepeatMode, isInputAction, isInputDirection, FIT_MODES, isFitMode, TRANSPORT_OVERRIDES } from '#shared-contracts/media/commands.mjs';
 import { END_OF_QUEUE_MODES, isEndOfQueueMode, validateSessionActionParams } from '#shared-contracts/media/sessionControls.mjs';
 import { normalizePlaybackQuality, normalizePlaybackQualityChange } from '#shared-contracts/media/playbackQuality.mjs';
 import { pickMoveParams } from '#shared-contracts/media/move.mjs';
@@ -118,6 +118,8 @@ function mapCommand(result, res) {
     if (result.lastKnown !== undefined) body.lastKnown = result.lastKnown;
     return res.status(409).json(body);
   }
+  // Online, but no command handler is mounted to hear it: answered at once instead of after the ack timeout.
+  if (code === ERROR_CODES.NO_RECEIVER) return res.status(409).json(buildErrorBody({ error, code }));
   if (code === ERROR_CODES.IDEMPOTENCY_CONFLICT) return res.status(409).json(buildErrorBody({ error, code }));
   // The device cannot do this at all (a playback-hub speaker asked to shuffle,
   // change speed, take a D-pad press, …): retrying will not help.
@@ -179,7 +181,62 @@ function nfcAuthorization(req, phoneInbox, deviceId, checkToken) {
   }, effect) };
 }
 
-export function createDeviceRouter({ fleetService, presenceService, sessionService, screenService,
+const meetingAccess = new WeakMap();
+export function bindMeetingAccess(req, access) { meetingAccess.set(req, access); }
+
+const parseMeeting = express.json({ limit: '4kb', inflate: false });
+const invalidMeeting = res => res.status(400).json({ status: 'invalid' });
+// Before the general parsers and request logging. Body-parser exceptions may
+// themselves contain invitation data and must not reach error reporters.
+export function meetingBody(req, res, next) {
+  if (!/^\/api\/v1\/device\/[^/]+\/meetings\/zoom\/?$/i.test(req.path)) return next();
+  res.set('Cache-Control', 'private, no-store');
+  if (req.originalUrl.includes('?')) return invalidMeeting(res);
+  if (req.method !== 'POST') {
+    return req.headers['transfer-encoding'] || Number(req.headers['content-length']) > 0 ? invalidMeeting(res) : next();
+  }
+  if (!req.is('application/json')) return invalidMeeting(res);
+  return parseMeeting(req, res, error => error ? invalidMeeting(res) : next());
+}
+
+const meetingStatuses = new Map([
+  ['launched', 200], ['invalid', 400], ['forbidden', 403], ['busy', 409], ['conflict', 409],
+  ['not_installed', 422], ['not_allowed', 422], ['refused', 422], ['unavailable', 503], ['unconfirmed', 504],
+]);
+
+function meetingHandler(meetings) {
+  return async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const access = meetingAccess.get(req);
+    if (!access) return res.status(403).json({ status: 'forbidden' });
+    const { deviceId } = req.params;
+    const { body } = req;
+    if (req.originalUrl.includes('?') || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(deviceId)) return invalidMeeting(res);
+    if (req.method === 'POST' && (!req.is('application/json') || !isRecord(body)
+        || Object.keys(body).length !== 2 || typeof body.url !== 'string' || typeof body.dispatchId !== 'string'
+        || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(body.dispatchId)
+        || Buffer.byteLength(JSON.stringify(body)) > 4096)) return invalidMeeting(res);
+    if (!meetings) return res.status(503).json({ status: 'unavailable' });
+    const authorize = () => access.authorize(meetings.phone);
+    try {
+      if (!await authorize()) return res.status(403).json({ status: 'forbidden' });
+      const capability = meetings.capability(deviceId);
+      if (!capability) return res.status(422).json({ status: 'unsupported' });
+      if (req.method !== 'POST') return res.json({ available: true, wakeable: capability.wakeable === true });
+      const { dispatchId, url } = body;
+      const result = await meetings.join({ deviceId, url, dispatchId, principalId: access.principalId, authorize });
+      const status = meetingStatuses.has(result?.status) ? result.status : 'unconfirmed';
+      const receipt = { status, dispatchId };
+      if (status === 'launched') receipt.observedInFront = result.observedInFront === true || null;
+      if (status === 'unconfirmed' && ['timeout', 'not_observed'].includes(result?.reason)) receipt.reason = result.reason;
+      return res.status(meetingStatuses.get(status)).json(receipt);
+    } catch {
+      return res.status(503).json({ status: 'unavailable' });
+    }
+  };
+}
+
+export function createDeviceRouter({ meetings, fleetService, presenceService, sessionService, screenService,
   dispatchService, recoveryService, kioskFrictionTracker, excursionGuard, startStatusService, prepareService,
   phoneInbox = null, phoneNfcTaps = null, phoneNfcAdmin = null, phoneNfcTokenCheck = null,
   tabletEscape = null, parentUnlocks = null,
@@ -188,6 +245,8 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
   // and the direct write a phone's mix command falls back to when the screen is offline.
   audioMix = null } = {}) {
   const router = express.Router();
+  router.get('/:deviceId/meetings/zoom', meetingHandler(meetings));
+  router.post('/:deviceId/meetings/zoom', meetingHandler(meetings));
 
   // Never dispatch a station id through broad fleet routes (including /config).
   router.use(asyncHandler(async (req, res, next) => {
@@ -707,7 +766,7 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
 
   router.post('/:deviceId/session/transport', asyncHandler(async (req, res) => {
     if (!requireSessions(sessionService, res)) return;
-    const { action, value, commandId, keepMusic } = req.body || {};
+    const { action, value, commandId, keepMusic, override } = req.body || {};
     if (!nonEmpty(commandId)) return res.status(400).json(buildErrorBody({ error: 'commandId required (non-empty string)' }));
     if (keepMusic !== undefined && !isKeepMusicParam(keepMusic)) return res.status(400).json(buildErrorBody({ error: 'keepMusic must be a boolean when present' }));
     if (!isTransportAction(action)) return res.status(400).json(buildErrorBody({ error: `action must be one of: ${TRANSPORT_ACTIONS.join(', ')}` }));
@@ -717,12 +776,16 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     if (action === 'rate' && !isPlaybackRate(value)) {
       return res.status(400).json(buildErrorBody({ error: 'value must be a playback rate from 0.25 to 4 in steps of 0.05 for action "rate"' }));
     }
+    // Play anyway: only a play may ask to lift the workout's lock, and only by that one word.
+    if (override !== undefined && !(action === 'play' && TRANSPORT_OVERRIDES.includes(override))) {
+      return res.status(400).json(buildErrorBody({ error: `override must be one of ${TRANSPORT_OVERRIDES.join(', ')}, and only on a play` }));
+    }
     const { origin, error: originError } = commandOrigin(req);
     if (originError) return badRequest(res, originError);
     // A move's pause (the phone's Move): moveId and the target ride to the screen,
     // which shows "Playing on <target>" and goes home once the target starts.
     const move = pickMoveParams(req.body);
-    return mapCommand(await sessionService.transport(req.params.deviceId, { action, value, commandId, origin, ...(keepMusic !== undefined && action === 'stop' ? { keepMusic } : {}), ...(Object.keys(move).length ? { move } : {}) }), res);
+    return mapCommand(await sessionService.transport(req.params.deviceId, { action, value, commandId, origin, ...(keepMusic !== undefined && action === 'stop' ? { keepMusic } : {}), ...(Object.keys(move).length ? { move } : {}), ...(override !== undefined ? { override } : {}) }), res);
   }));
 
   // A remote-control press from another device (the phone's D-pad). The screen gets it
@@ -1047,8 +1110,19 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
 
   router.get('/:deviceId/load', asyncHandler(async (req, res) => {
     const { deviceId } = req.params; const query = parseLoadQuery(req.query);
+    // "Replace it?": a caller that sends ifBusy=ask is told what the screen is showing, once, instead of
+    // interrupting it; replaceOk=1 is its yes. Neither word reaches the player. Callers that send neither
+    // (Home Assistant, scripts, older phones) replace without a word, as before.
+    const askIfBusy = query.ifBusy === 'ask'; const replace = query.replaceOk === '1' || query.replaceOk === 'true' || query.replaceOk === true;
+    delete query.ifBusy; delete query.replaceOk;
     dispatchService.logLoadStart(deviceId, query);
     if (!dispatchService.configured()) return sendInternalError(res, buildErrorBody({ error: 'WakeAndLoadService not configured' }));
+    if (askIfBusy && !replace) {
+      const open = sessionService?.busyWith?.(deviceId) ?? null;
+      if (open) {
+        return res.status(409).json({ ...buildErrorBody({ error: `The screen is showing ${open.title || 'something'}. Replace it?`, code: ERROR_CODES.SCREEN_BUSY }), deviceId, showing: open });
+      }
+    }
     const input = dispatchService.checkInput(deviceId);
     if (!input.ok) {
       dispatchService.logInputFailure(deviceId, input);

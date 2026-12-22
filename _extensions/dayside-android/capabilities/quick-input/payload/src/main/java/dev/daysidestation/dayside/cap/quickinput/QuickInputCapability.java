@@ -140,8 +140,10 @@ public final class QuickInputCapability implements Capability {
         if (!"status".equals(op) && !"retry".equals(op) && !"replace".equals(op)
                 && !"view".equals(op) && !"health".equals(op) && !"share-targets".equals(op)
                 && !"share-destinations".equals(op) && !"share-remember".equals(op)
+                && !"meeting-targets".equals(op) && !"meeting-join".equals(op)
                 && !"share-preview".equals(op) && !"share-send".equals(op)) return Replies.err("bad_request").toString();
         if (owner == null || !owner.equals(body.optString("owner"))) return Replies.err("account_unavailable").toString();
+        if ("meeting-targets".equals(op) || "meeting-join".equals(op)) return meeting(owner, body).toString();
         // The share sheet's choices: ids and labels only, never a route.
         if ("share-targets".equals(op)) return shareTargets().toString();
         if ("share-destinations".equals(op)) return shareDestinations().toString();
@@ -805,6 +807,28 @@ public final class QuickInputCapability implements Capability {
         if (id == null || !(ShareDestinations.PHONE_ID.equals(id) || Destinations.ID.matcher(id).matches())) return Replies.err("bad_request");
         shares().remember(id);
         return Replies.ok();
+    }
+
+    private JSONObject meeting(String owner, JSONObject body) {
+        try {
+            String credential = Backend.phoneCredential(core);
+            if (credential == null || credential.isEmpty() || InputUploader.blocked(backend) != null) {
+                return Replies.err("account_unavailable");
+            }
+            if (!(link == null ? networkUp() : link.up())) return Replies.err("offline");
+            String origin = backend.baseUrl(), header = backend.deviceHeader();
+            boolean join = "meeting-join".equals(body.optString("op"));
+            // BackendHttp's usual read deadline is shorter than the server's 45s wake window.
+            Http transport = http instanceof BackendHttp
+                    ? BackendHttp.fast(() -> header, 5000, join ? 75000 : 5000) : http;
+            MeetingClient client = new MeetingClient(transport, origin, header, credential,
+                    () -> owner.equals(captureOwner.get()) && header.equals(backend.deviceHeader())
+                            && credential.equals(Backend.phoneCredential(core)) && origin.equals(backend.baseUrl()));
+            if (!join) return client.targets(shares());
+            return client.join(body.getString("deviceId"), body.getString("url"), body.getString("dispatchId"));
+        } catch (Exception | LinkageError unavailable) {
+            return Replies.err("unavailable");
+        }
     }
 
     private ShareClient shareClient;

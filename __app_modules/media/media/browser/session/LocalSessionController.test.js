@@ -167,6 +167,18 @@ describe('LocalSessionController — transport', () => {
     expect(c.getSnapshot().currentItem).toBeNull();
   });
 
+  it('keeps relative steps and restart inside the active cut', () => {
+    const c = makeController();
+    c.store.dispatch({ type: 'LOAD_ITEM', item: { contentId: 'p:1', format: 'video', segment: { start: 25, end: 31 } } });
+    const handle = { seek: vi.fn() };
+    c.setPlayerHandle(handle);
+    c.onPlayerPositionTick(28);
+    c.transport.seekRel(10);
+    expect(handle.seek).toHaveBeenLastCalledWith(31);
+    c.transport.restartCurrent();
+    expect(handle.seek).toHaveBeenLastCalledWith(25);
+  });
+
   it('seek position changes only after real Player evidence; seekRel resolves from the hot tier', () => {
     const c = makeController();
     const handle = { play: vi.fn(), pause: vi.fn(), seek: vi.fn() };
@@ -420,6 +432,28 @@ describe('LocalSessionController — player events', () => {
     expect(c.getSnapshot().queue.items[0]).toEqual(expect.objectContaining({
       queueItemId: originalQueueItemId, contentId: 'plex:1', duration: 5400, format: 'video', mediaType: 'dash_video',
     }));
+  });
+
+  it('takes what home says the item is from the Player, keeping the list the queue started it from', () => {
+    const c = makeController();
+    const source = { kind: 'playlist', id: 'plex:9', title: 'Sunday', ordinal: 3, count: 40 };
+    c.queue.playNow({ contentId: 'plex:1', title: 'A', format: 'audio', terms: { unit: 'track', ordinal: 'Track 3 of 40' }, relations: { source } });
+    const credits = [{ role: 'maker', label: 'Artist', name: 'Ada Quill' }];
+    const media = () => ({ contentId: 'plex:1', terms: { unit: 'track', ordinal: 'Track 1', units: 'tracks' }, relations: { tree: [], credits }, art: { url: '/a', shape: 'square' } });
+    c.onPlayerObservation('plex:1', { media: media() });
+    const seen = c.getSnapshot();
+    for (const item of [seen.currentItem, seen.queue.items[0]]) {
+      expect(item).toMatchObject({ terms: { units: 'tracks', ordinal: 'Track 3 of 40' }, relations: { tree: [], credits, source }, art: { url: '/a', shape: 'square' } });
+    }
+    // The same facts again are no change.
+    c.onPlayerObservation('plex:1', { media: media() });
+    expect(c.getSnapshot()).toBe(seen);
+    // Words alone take the place in the list and leave the relations as they are.
+    c.onPlayerObservation('plex:1', { media: { contentId: 'plex:1', terms: { unit: 'track', ordinal: 'Track 1', units: 'tracks' } } });
+    expect(c.getSnapshot()).toBe(seen);
+    // An observation without them takes nothing away.
+    c.onPlayerObservation('plex:1', { media: { contentId: 'plex:1', terms: 'x' } });
+    expect(c.getSnapshot()).toBe(seen);
   });
 
   it.each([0, Number.POSITIVE_INFINITY])(

@@ -72,14 +72,15 @@ public class AudioLayoutTest {
     }
 
     /** The kind from what the app knows: the face, then the lexicon's kind. */
-    @Test public void theKindFromTheFaceAndTheLexicon() {
-        assertEquals(NowPlayingFrame.AudioKind.EPISODE, NowPlayingFrame.audioKind(NowPlayingFrame.Face.EPISODE, dev.daysidestation.dayside.shellkit.Lexicon.Kind.COURSE));
-        assertEquals(NowPlayingFrame.AudioKind.MUSIC, NowPlayingFrame.audioKind(NowPlayingFrame.Face.MUSIC, dev.daysidestation.dayside.shellkit.Lexicon.Kind.ALBUM));
-        assertEquals(NowPlayingFrame.AudioKind.POEMS, NowPlayingFrame.audioKind(NowPlayingFrame.Face.SPOKEN, dev.daysidestation.dayside.shellkit.Lexicon.Kind.POEMS));
-        assertEquals(NowPlayingFrame.AudioKind.POEMS, NowPlayingFrame.audioKind(NowPlayingFrame.Face.MUSIC, dev.daysidestation.dayside.shellkit.Lexicon.Kind.POEMS));
-        assertEquals(NowPlayingFrame.AudioKind.SCRIPTURE, NowPlayingFrame.audioKind(NowPlayingFrame.Face.SPOKEN, dev.daysidestation.dayside.shellkit.Lexicon.Kind.SCRIPTURE));
-        assertEquals(NowPlayingFrame.AudioKind.TALKS, NowPlayingFrame.audioKind(NowPlayingFrame.Face.SPOKEN, dev.daysidestation.dayside.shellkit.Lexicon.Kind.TALKS));
-        assertEquals(NowPlayingFrame.AudioKind.BOOK, NowPlayingFrame.audioKind(NowPlayingFrame.Face.SPOKEN, dev.daysidestation.dayside.shellkit.Lexicon.Kind.UNKNOWN));
+    @Test public void theKindFromTheFaceAndHomesKind() {
+        assertEquals(NowPlayingFrame.AudioKind.EPISODE, NowPlayingFrame.audioKind(NowPlayingFrame.Face.EPISODE, "course"));
+        assertEquals(NowPlayingFrame.AudioKind.MUSIC, NowPlayingFrame.audioKind(NowPlayingFrame.Face.MUSIC, "music"));
+        assertEquals(NowPlayingFrame.AudioKind.POEMS, NowPlayingFrame.audioKind(NowPlayingFrame.Face.SPOKEN, "poems"));
+        assertEquals(NowPlayingFrame.AudioKind.POEMS, NowPlayingFrame.audioKind(NowPlayingFrame.Face.MUSIC, "poems"));
+        assertEquals(NowPlayingFrame.AudioKind.SCRIPTURE, NowPlayingFrame.audioKind(NowPlayingFrame.Face.SPOKEN, "scripture"));
+        assertEquals(NowPlayingFrame.AudioKind.TALKS, NowPlayingFrame.audioKind(NowPlayingFrame.Face.SPOKEN, "talks"));
+        assertEquals(NowPlayingFrame.AudioKind.BOOK, NowPlayingFrame.audioKind(NowPlayingFrame.Face.SPOKEN, "unknown"));
+        assertEquals("a book by its face", NowPlayingFrame.AudioKind.BOOK, NowPlayingFrame.audioKind(NowPlayingFrame.Face.SPOKEN, "book"));
     }
 
     /** A poem with art shows the art on open: the text is opened from its slot, never instead of the cover. */

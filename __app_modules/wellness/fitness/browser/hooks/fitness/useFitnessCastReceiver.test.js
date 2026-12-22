@@ -81,3 +81,16 @@ describe('interpretCastCommand', () => {
     expect(c('shuffle', true).reject.code).toBe('UNSUPPORTED');
   });
 });
+
+describe('interpretCastCommand: Play anyway', () => {
+  const play = (params) => ({
+    type: 'command', command: 'transport', commandId: 'p1', ts: '2026-12-22T00:00:00.000Z', targetDevice: 'garage-tv', params: { action: 'play', ...params },
+  });
+  it('a play that asks to override the workout lock carries the word', () => {
+    expect(interpretCastCommand(play({ override: 'governance' }), 'garage-tv')).toEqual({ transport: { op: 'play', override: 'governance' } });
+  });
+  it('a plain play carries none, and an unknown word is no command for this screen', () => {
+    expect(interpretCastCommand(play({}), 'garage-tv')).toEqual({ transport: { op: 'play' } });
+    expect(interpretCastCommand(play({ override: 'all' }), 'garage-tv')).toBeNull();
+  });
+});

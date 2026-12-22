@@ -649,7 +649,6 @@
     {"key":["missing-declaration","share","http.share","http","GET /api/v1/share/playlists/:pl","","share.read","__app_modules/household/share/server/api/share.mjs",null],"count":1},
     {"key":["missing-declaration","share","http.share","http","GET /api/v1/share/playlists/:pl/items/:i/media","","share.read","__app_modules/household/share/server/api/share.mjs",null],"count":1},
     {"key":["missing-declaration","share","http.share","http","GET /api/v1/share/playlists/:pl/items/:i/thumbnail","","share.read","__app_modules/household/share/server/api/share.mjs",null],"count":1},
-    {"key":["missing-declaration","share","http.share","http","GET /api/v1/share/preview","","share.read","__app_modules/household/share/server/api/share.mjs",null],"count":1},
     {"key":["missing-declaration","share","http.share","http","GET /api/v1/share/targets","","share.read","__app_modules/household/share/server/api/share.mjs",null],"count":1},
     {"key":["missing-declaration","share","http.share","http","HEAD /api/v1/share/jobs/:id","","share.read","__app_modules/household/share/server/api/share.mjs",null],"count":1},
     {"key":["missing-declaration","share","http.share","http","HEAD /api/v1/share/jobs/:id/media","","share.read","__app_modules/household/share/server/api/share.mjs",null],"count":1},
@@ -657,7 +656,6 @@
     {"key":["missing-declaration","share","http.share","http","HEAD /api/v1/share/playlists/:pl","","share.read","__app_modules/household/share/server/api/share.mjs",null],"count":1},
     {"key":["missing-declaration","share","http.share","http","HEAD /api/v1/share/playlists/:pl/items/:i/media","","share.read","__app_modules/household/share/server/api/share.mjs",null],"count":1},
     {"key":["missing-declaration","share","http.share","http","HEAD /api/v1/share/playlists/:pl/items/:i/thumbnail","","share.read","__app_modules/household/share/server/api/share.mjs",null],"count":1},
-    {"key":["missing-declaration","share","http.share","http","HEAD /api/v1/share/preview","","share.read","__app_modules/household/share/server/api/share.mjs",null],"count":1},
     {"key":["missing-declaration","share","http.share","http","HEAD /api/v1/share/targets","","share.read","__app_modules/household/share/server/api/share.mjs",null],"count":1},
     {"key":["missing-declaration","share","http.share","http","OPTIONS /api/v1/share/text","","share.write","__app_modules/household/share/server/api/share.mjs",null],"count":1},
     {"key":["missing-declaration","share","http.share","http","OPTIONS /api/v1/share/to/journal/text","","share.write","__app_modules/household/share/server/api/share.mjs",null],"count":1},
@@ -1307,6 +1305,14 @@
           "operation": "/admin/content/sheet-music/view/*",
           "variant": "",
           "operationId": "browser.admin.content.sheet.music.view.splat"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/director/audio",
+          "variant": "",
+          "operationId": "browser.admin.director.audio"
         },
         {
           "owner": "frontend",
@@ -9069,6 +9075,13 @@
           "operation": "/scan",
           "variant": "",
           "operationId": "browser.scan"
+        },
+        {
+          "surfaceId": "personal",
+          "channel": "spa",
+          "operation": "/share",
+          "variant": "",
+          "operationId": "browser.share"
         }
       ],
       "sensitive": true,
@@ -10955,6 +10968,20 @@
       "scope": "household",
       "defaultRoles": [],
       "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/menu/:id",
+          "variant": "",
+          "operationId": "fitness.menu.id.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/menu/:id",
+          "variant": "",
+          "operationId": "fitness.menu.id.head"
+        },
         {
           "surfaceId": "http.fitness",
           "channel": "http",
@@ -18072,6 +18099,129 @@
         "write"
       ],
       "serviceId": "life",
+      "authority": null
+    },
+    {
+      "id": "device.meetings.join",
+      "resourceType": "device",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "POST /api/v1/device/:deviceId/meetings/zoom",
+          "variant": "",
+          "operationId": "device.meetings.join"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "execute"
+      ],
+      "serviceId": "device",
+      "authority": null
+    },
+    {
+      "id": "device.meetings.read",
+      "resourceType": "device",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "HEAD /api/v1/device/:deviceId/meetings/zoom",
+          "variant": "",
+          "operationId": "device.meetings.head"
+        },
+        {
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "GET /api/v1/device/:deviceId/meetings/zoom",
+          "variant": "",
+          "operationId": "device.meetings.read"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "device",
+      "authority": null
+    },
+    {
+      "id": "fitness.shared.memo-review.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/voice_memo/review",
+          "variant": "",
+          "operationId": "fitness.voice_memo.review.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "share.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.share",
+          "channel": "http",
+          "operation": "GET /api/v1/share/preview",
+          "variant": "",
+          "operationId": "share.preview.get"
+        },
+        {
+          "surfaceId": "http.share",
+          "channel": "http",
+          "operation": "HEAD /api/v1/share/preview",
+          "variant": "",
+          "operationId": "share.preview.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "share",
+      "authority": null
+    },
+    {
+      "id": "share.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.share",
+          "channel": "http",
+          "operation": "POST /api/v1/share/preview",
+          "variant": "",
+          "operationId": "share.preview.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "share",
       "authority": null
     }
   ]

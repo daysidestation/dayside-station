@@ -107,6 +107,17 @@ public class LookupTest {
         assertEquals("Boethius", first.getJSONArray("items").getJSONObject(0).getString("subtitle"));
     }
 
+    @Test public void anAuthorsBookCarriesHomesWords() throws Exception {
+        JSONObject children = new JSONObject().put("items", new JSONArray()
+                .put(MediaBlockTest.described(new JSONObject().put("id", "plex:500").put("title", "A Sample Book").put("itemType", "container"),
+                        MediaBlockTest.DESCRIBED_BOOK))
+                .put(new JSONObject().put("id", "plex:501").put("title", "Another").put("itemType", "container")));
+        JSONArray books = Lookup.booksOf(children, "Ada Quill", null, 8);
+        assertEquals("chapter", MediaBlockTest.unit(books.getJSONObject(0)));
+        assertFalse(books.getJSONObject(0).getJSONObject("media").has("relations"));
+        assertFalse(books.getJSONObject(1).has("media"));
+    }
+
     /** Now playing's lines open pages: a track's album and artist from its info. */
     @Test public void aTracksParentsComeFromItsInfo() throws Exception {
         JSONObject info = new JSONObject().put("contentId", "plex:731397").put("metadata", new JSONObject()
@@ -118,6 +129,14 @@ public class LookupTest {
         assertEquals("c:plex:731395", p.getJSONObject("artist").getString("id"));
         assertEquals("author", p.getJSONObject("artist").getString("kind"));
         assertEquals(0, Lookup.parents(new JSONObject(), KINDS).length());
+    }
+
+    /** Home's own word for what an item is, where it says one. */
+    @Test public void anItemsTypeIsHomes() throws Exception {
+        assertEquals("album", Lookup.type(new JSONObject().put("type", "album")));
+        assertEquals("playlist", Lookup.type(new JSONObject().put("metadata", new JSONObject().put("type", "playlist"))));
+        assertEquals("", Lookup.type(new JSONObject()));
+        assertEquals("", Lookup.type(null));
     }
 
     /** A screen start of an episode queues its show: the show and season come from the episode's info. */
@@ -341,6 +360,10 @@ public class LookupTest {
     }
 
     @Test public void textKindDecidesBeforeTheMediaType() throws Exception {
+        // A Plex collection is a container too: it is kept and opens like a playlist, not dropped from search.
+        assertEquals("playlist", Lookup.kindOf(new JSONObject("{\"itemType\":\"container\",\"metadata\":{\"type\":\"collection\"}}"), KINDS));
+        // Other containers (a show, a season) are still not for this player.
+        assertNull(Lookup.kindOf(new JSONObject("{\"itemType\":\"container\",\"metadata\":{\"type\":\"show\"}}"), KINDS));
         assertEquals("chapter", Lookup.kindOf(new JSONObject("{\"mediaType\":\"audio\",\"mediaUrl\":\"/s\",\"metadata\":{\"textKind\":\"scripture\"}}"), KINDS));
         assertEquals("verse", Lookup.kindOf(new JSONObject("{\"mediaType\":\"audio\",\"mediaUrl\":\"/s\",\"metadata\":{\"textKind\":\"scripture\",\"match\":{\"kind\":\"reference\",\"verse\":\"21\"}}}"), KINDS));
         assertEquals("lecture", Lookup.kindOf(new JSONObject("{\"mediaType\":\"video\",\"mediaUrl\":\"/t.mp4\",\"metadata\":{\"textKind\":\"talk\",\"picture\":true}}"), KINDS));

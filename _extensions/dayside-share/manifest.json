@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Share to Dayside",
+  "version": "1.0.0",
+  "description": "Send a link or selected text to your Dayside Station for review.",
+  "permissions": ["activeTab", "contextMenus", "storage"],
+  "action": { "default_title": "Share to Dayside" },
+  "background": { "service_worker": "worker.js", "type": "module" },
+  "options_page": "options.html",
+  "content_scripts": [{
+    "matches": ["https://www.youtube.com/*", "https://music.youtube.com/*"],
+    "js": ["youtube.js"]
+  }]
+}

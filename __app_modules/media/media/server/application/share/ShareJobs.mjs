@@ -37,12 +37,12 @@ export class ShareJobs {
   setProtector(fn) { if (typeof fn === 'function') this.#protected = fn; }
 
   /** @returns {object} the new job (a copy) */
-  create({ provider, sourceId, target, username = null, sourceUrl = null, inputId = null, origin = null }) {
+  create({ provider, sourceId, target, startSeconds = null, username = null, sourceUrl = null, inputId = null, origin = null }) {
     const id = this.#newId();
     if (!SHARE_JOB_ID.test(id)) throw new Error('bad share job id');
     const now = this.#clock();
     const job = {
-      id, provider, sourceId, sourceUrl, target, username, inputId, origin,
+      id, provider, sourceId, sourceUrl, target, username, inputId, origin, ...(startSeconds && { startSeconds }),
       retries: 0, retriedAs: null, generation: 0, supersededBy: null, held: null, quickstart: false, fileReady: false, fileHeight: null, streamHeight: null, backgroundFetch: null, seenOnScreen: false, playlist: null,
       state: 'downloading', progress: 0, progressAt: now,
       title: null, duration: null, thumbnail: null, channel: null, media: null, streamContentId: null, error: null,

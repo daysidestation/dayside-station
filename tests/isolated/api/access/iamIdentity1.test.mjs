@@ -54,6 +54,7 @@ it.each([
         return { coverage: { complete: true }, unknown, callers: [] };
       } }),
       fetchImpl: async url => {
+        if (url === env.DAYSIDE_OPERATOR_URL + '/authorize-cli') return { ok: true, json: async () => ({ authorized: true }) };
         expect(url).toBe(env.DAYSIDE_OPERATOR_URL + '/surface-inventory');
         return { ok: true, json: async () => ({ mounted, registrations: { ...registrations, surfaces }, opaque: [] }) };
       },

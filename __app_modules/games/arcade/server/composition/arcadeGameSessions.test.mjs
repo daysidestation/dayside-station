@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { createArcadeGameSessionTracking, buildBezelTable } from "./arcadeGameSessions.mjs";
+import { createArcadeGameSessionTracking, buildBezelTable, isLoopbackUrl } from "./arcadeGameSessions.mjs";
 
 const quiet = { info() {}, warn() {}, debug() {}, error() {} };
 const httpClient = { get: async () => ({ status: 200, data: {} }), post: async () => ({ status: 200, data: {} }), delete: async () => ({ status: 200, data: {} }) };
@@ -240,6 +240,35 @@ describe('overlay is a separate declaration from metering', () => {
     // No daysideHost means no URL can be built; metering must not depend on it.
     const r = build({ 'livingroom-tv': meteredWithOverlay }, { daysideHost: null });
     expect(r.trackers).toHaveLength(1);
+  });
+
+  it('never arms a film whose host is a loopback address: it would load on the device itself', async () => {
+    const warn = [];
+    const logger = { ...quiet, warn: (event, data) => warn.push([event, data]) };
+    const posts = [];
+    const recording = {
+      get: async () => ({ status: 200, data: { ok: true } }),
+      post: async (url, body) => { posts.push([url, body]); return { status: 200, data: { ok: true } }; },
+      delete: async () => ({ status: 200, data: { ok: true } }),
+    };
+    for (const host of ['http://localhost:3111', 'http://127.0.0.1:3111', 'http://[::1]:3111']) {
+      posts.length = 0; warn.length = 0;
+      const r = build({ 'livingroom-tv': meteredWithOverlay }, { daysideHost: host, logger, httpClient: recording });
+      expect(r.trackers).toHaveLength(1); // metering does not depend on the film
+      await r.start();
+      r.stop();
+      expect(posts.filter(([url]) => url.endsWith('/kiosk/overlay'))).toEqual([]);
+      expect(warn).toContainEqual(['arcade.overlay.loopback_host', { devices: ['livingroom-tv'], host }]);
+    }
+  });
+
+  it('recognises loopback addresses and nothing else', () => {
+    for (const url of ['http://localhost:3111', 'http://LOCALHOST', 'http://127.0.0.1', 'http://127.1.2.3:80', 'http://[::1]:3111', 'http://0.0.0.0:3111']) {
+      expect(isLoopbackUrl(url), url).toBe(true);
+    }
+    for (const url of ['https://host', 'http://192.0.2.5:3111', 'http://app-container:3111', 'https://app.example.test', '', null, 'not a url']) {
+      expect(isLoopbackUrl(url), String(url)).toBe(false);
+    }
   });
 
   it('starts cleanly with an overlay-declared device', async () => {

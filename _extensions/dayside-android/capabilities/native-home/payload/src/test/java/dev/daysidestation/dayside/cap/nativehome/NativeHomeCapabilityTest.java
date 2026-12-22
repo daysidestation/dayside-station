@@ -173,6 +173,8 @@ public class NativeHomeCapabilityTest {
     private final List<String> launched = new ArrayList<>();
 
     /** Owner, lock on, RetroArch installed, a downloaded game and a player. */
+    private boolean failLaunch;
+
     private void locked() throws Exception {
         dpm = new dev.daysidestation.dayside.core.testing.FakeDevicePolicy();
         dpm.installed.add("com.retroarch.ra32");
@@ -182,6 +184,11 @@ public class NativeHomeCapabilityTest {
             @Override public org.json.JSONArray actions() { return new org.json.JSONArray(); }
             @Override public String gameActionId(String gameId) { return "pokemon-red".equals(gameId) ? "g-gb-pokemon-red" : null; }
             @Override public JSONObject run(String id) { launched.add("game " + id); return new JSONObject(); }
+            @Override public JSONObject runSessionGame(String id) throws Exception {
+                if (failLaunch) throw new IllegalStateException("RetroArch did not open");
+                launched.add("session-game " + id);
+                return new JSONObject();
+            }
         });
         core.services().provide(dev.daysidestation.dayside.core.spi.LinkHandler.class, new dev.daysidestation.dayside.core.spi.LinkHandler() {
             @Override public String kind() { return "media"; }
@@ -446,7 +453,7 @@ public class NativeHomeCapabilityTest {
         JSONObject r = post("/session", game(5, 120_000));
         assertEquals(200, r.getInt("_status"));
         assertEquals(5, r.getJSONObject("session").getLong("rev"));
-        assertEquals(java.util.Collections.singletonList("game g-gb-pokemon-red"), launched);
+        assertEquals(java.util.Collections.singletonList("session-game g-gb-pokemon-red"), launched);
         assertTrue(dpm.lockTaskPackages.contains("com.retroarch.ra32"));
         assertFalse(dpm.hidden.contains("com.retroarch.ra32"));
 
@@ -459,9 +466,47 @@ public class NativeHomeCapabilityTest {
         clock.advance(61_000);
         cap.tick();
         assertFalse(TestCore.get(core, "/session").getBoolean("active"));
+        assertEquals("the lock screen is in front at once", 1, clock.homeBrought);
+        // The hard stop: RetroArch has left the screen and quits, saving its state. It stays
+        // allowed and visible until it has had time to, and only then is it hidden.
+        assertTrue(dpm.lockTaskPackages.contains("com.retroarch.ra32"));
+        assertFalse(dpm.hidden.contains("com.retroarch.ra32"));
+        clock.advance(NativeHomeCapability.GAME_STOP_MS - 1_000);
+        cap.tick();
+        assertFalse("not hidden before its autosave window is over", dpm.hidden.contains("com.retroarch.ra32"));
+        clock.advance(6_000);
+        cap.tick();
         assertFalse(dpm.lockTaskPackages.contains("com.retroarch.ra32"));
         assertTrue(dpm.hidden.contains("com.retroarch.ra32"));
         assertEquals(1, clock.homeBrought);
+    }
+
+    @Test public void homeEndingAGameSessionAlsoWaitsForTheAutosaveAndANewStartCancelsTheWait() throws Exception {
+        locked();
+        assertEquals(200, post("/session", game(5, 600_000)).getInt("_status"));
+        assertTrue(post("/session/end", "{\"rev\":5}").getBoolean("ended"));
+        assertEquals(1, clock.homeBrought);
+        assertFalse(dpm.hidden.contains("com.retroarch.ra32"));
+        // A newer session starts inside the window: RetroArch is wanted, and stays.
+        assertEquals(200, post("/session", game(6, 600_000)).getInt("_status"));
+        clock.advance(NativeHomeCapability.GAME_STOP_MS + 6_000);
+        cap.tick();
+        assertFalse(dpm.hidden.contains("com.retroarch.ra32"));
+        assertTrue(dpm.lockTaskPackages.contains("com.retroarch.ra32"));
+    }
+
+    @Test public void aSessionThatNeverStartedItsGameHasNothingToWaitFor() throws Exception {
+        locked();
+        failLaunch = true;
+        assertEquals(502, post("/session", game(5, 600_000)).getInt("_status"));
+        assertTrue(dpm.hidden.contains("com.retroarch.ra32"));
+    }
+
+    @Test public void aVideoSessionsEndDoesNotWaitForARetroArch() throws Exception {
+        locked();
+        post("/session", "{\"rev\":5,\"for\":\"kid\",\"experience\":{\"kind\":\"video\",\"ref\":\"plex:42\"},\"durationMs\":60000}");
+        post("/session/end", "{\"rev\":5}");
+        assertTrue(dpm.hidden.contains("com.retroarch.ra32"));
     }
 
     @Test public void revisionsAreNewerWinsAndAStartAfterItsEndIsIgnored() throws Exception {
@@ -694,11 +739,14 @@ public class NativeHomeCapabilityTest {
         assertEquals(20 * 60_000L, TestCore.get(core, "/session").getJSONObject("session").getLong("durationMs"));
         // A game with the parent present: RetroArch joins the lock for the space's life.
         assertNull(kid.playGame("pokemon-red", "Pokemon Red", "parent"));
-        assertEquals(java.util.Collections.singletonList("game g-gb-pokemon-red"), launched);
+        assertEquals(java.util.Collections.singletonList("session-game g-gb-pokemon-red"), launched);
         assertTrue(dpm.lockTaskPackages.contains("com.retroarch.ra32"));
         assertNotNull("a game not on the tablet", kid.playGame("not-here", "Not here", "code"));
         kid.endAndLock();
         assertFalse(TestCore.get(core, "/session").getBoolean("active"));
+        assertTrue("RetroArch gets its autosave window", dpm.lockTaskPackages.contains("com.retroarch.ra32"));
+        clock.advance(NativeHomeCapability.GAME_STOP_MS + 1_000);
+        cap.tick();
         assertFalse("RetroArch leaves with the space", dpm.lockTaskPackages.contains("com.retroarch.ra32"));
         assertNull(kid.id());
     }

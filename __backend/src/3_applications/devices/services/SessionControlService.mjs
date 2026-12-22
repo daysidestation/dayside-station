@@ -54,6 +54,7 @@ const DEFAULT_IDEMPOTENCY_TTL_MS   = 60000;
 export class SessionControlService extends ISessionControl {
   #transport;
   #livenessService;
+  #handlerLiveness = null;
   #logger;
   #clock;
   #ackTimeoutMs;
@@ -100,6 +101,14 @@ export class SessionControlService extends ISessionControl {
    * @param {Object} envelope - Structured command envelope (per §6.2).
    * @returns {Promise<AckResult>}
    */
+  /**
+   * Hand over the command-handler tracker (built after this service). With it, a device that publishes state
+   * but has no live command handler is refused at once (`NO_RECEIVER`) rather than after the ack timeout.
+   */
+  setHandlerLiveness(handlerLiveness) {
+    this.#handlerLiveness = handlerLiveness ?? null;
+  }
+
   async sendCommand(envelope) {
     // 1. Validate envelope shape.
     const validation = this.#transport.validateCommand(envelope);
@@ -155,6 +164,20 @@ export class SessionControlService extends ISessionControl {
       };
     }
 
+    // 4b. Receiver gate. The device is online (it publishes state) but no command handler heartbeat or ack has
+    // been heard from it for a full freshness window: nothing would ack this command, so answer now, not after
+    // the ack timeout. Only once the tracker is warm (a restart empties it) and the device has a snapshot.
+    const handlers = this.#handlerLiveness;
+    if (cached && handlers?.isWarm?.() && !handlers.isFresh(targetDevice)) {
+      this.#logger.warn?.('session-control.no_receiver', { targetDevice, commandId, command: envelope.command });
+      return {
+        ok: false,
+        code: ERROR_CODES.NO_RECEIVER,
+        error: 'No command handler is mounted on this device',
+        lastKnown: cached.snapshot,
+      };
+    }
+
     const result = await this.#routineDedupe.run({
       triggerId: envelope.origin?.triggerId,
       targetId: targetDevice,
@@ -200,9 +223,17 @@ export class SessionControlService extends ISessionControl {
     return this.#livenessService.getLastSnapshot(deviceId);
   }
 
-  transport(deviceId, { action, value, commandId, origin, keepMusic, move }) {
+  transport(deviceId, { action, value, commandId, origin, keepMusic, move, override }) {
+    // Play anyway: the request is logged (who, of what screen, when) whatever the screen answers.
+    // The screen lifts the lock only on a fingerprint of a person the household authorised.
+    if (override !== undefined) {
+      this.#logger.info?.('session-control.governance-override-requested', {
+        deviceId, commandId, override, originKind: origin?.kind ?? null, originId: origin?.id ?? null, at: new Date(this.#clock.now()).toISOString(),
+      });
+    }
     return this.sendCommand(this.#transport.buildCommand({ targetDevice: deviceId, command: 'transport', commandId,
-      params: { action, ...(value !== undefined ? { value } : {}), ...(typeof keepMusic === 'boolean' ? { keepMusic } : {}), ...(move ?? {}) }, ...originField(origin) }));
+      params: { action, ...(value !== undefined ? { value } : {}), ...(typeof keepMusic === 'boolean' ? { keepMusic } : {}), ...(move ?? {}),
+        ...(override !== undefined ? { override } : {}) }, ...originField(origin) }));
   }
 
   /**

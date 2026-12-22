@@ -1,5 +1,6 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.MediaFacts;
 import dev.daysidestation.dayside.shellkit.ShowContext;
 import dev.daysidestation.dayside.shellkit.SeriesLine;
 
@@ -16,6 +17,9 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * The queue's saved copy (spec §7): every region, the source's label and order, shuffle,
@@ -144,6 +148,8 @@ final class QueueState {
             if (series != null) t.put(SeriesLine.EXTRA, series.json());
             String context = NodeItems.context(m).encode();
             if (!context.isEmpty()) t.put(ShowContext.EXTRA, context);
+            // Home's words, so a restored queue still has them.
+            writeMedia(t, x == null ? null : x.getString(MediaFacts.EXTRA));
             return t;
         }
 
@@ -163,6 +169,7 @@ final class QueueState {
             SeriesLine series = SeriesLine.parse(t.optString(SeriesLine.EXTRA, ""));
             track.series = series == null ? "" : series.json();
             track.context = ShowContext.decode(t.optString(ShowContext.EXTRA, "")).encode();
+            track.media = readMedia(t);
             List<TrackAnswer.Track> one = new ArrayList<>();
             one.add(track);
             MediaItem item = NodeItems.tracks(one).get(0);
@@ -176,9 +183,52 @@ final class QueueState {
         }
     };
 
+    /**
+     * What home says an item is, for a queue restored without home ("" and null for nothing). Copied as text: it is not
+     * parsed on the main thread, but for the rare block whose words home was not sure of ({@link MediaFacts#unsure}),
+     * which are left out; its relations and shape are saved.
+     */
+    static void writeMedia(JSONObject saved, String media) throws org.json.JSONException {
+        String text = media != null && media.contains("\"unsure\":true") ? MediaFacts.decode(media).withoutUnsureWords().encode() : media;
+        if (text != null && !text.isEmpty()) saved.put(MediaFacts.EXTRA, text);
+    }
+
+    /** The saved block as it was written, "" for none; broken text reads as {@link MediaFacts#NONE} later. */
+    static String readMedia(JSONObject saved) { return saved.optString(MediaFacts.EXTRA, ""); }
+
     private static String str(CharSequence s) { return s == null ? "" : s.toString(); }
 
-    static void write(File file, String json) {
+    /** One file's saves in the order they were taken. The lock is held while a save is written. */
+    private static final class Order {
+        /** Counted without the lock: the main thread takes a save and never waits for a write. */
+        final AtomicLong taken = new AtomicLong();
+        /** The newest save written. Guarded by the lock. */
+        long written;
+    }
+
+    /** By path, for the process: a stopped service's last save and the next service's first keep their order. */
+    private static final Map<String, Order> ORDERS = new ConcurrentHashMap<>();
+
+    /**
+     * Returns the write; nothing is saved until it runs. The save's place in the order is taken now; the text of
+     * {@code o} is made where the write runs, on any thread. A save that runs after a newer one of the same file is
+     * dropped, so it never replaces it (nor brings back a cleared queue), and one writer at a time uses the temp
+     * file. {@code o} is the save's own: nobody changes it after this.
+     */
+    static Runnable saveTask(File file, JSONObject o) {
+        Order order = ORDERS.computeIfAbsent(file.getPath(), path -> new Order());
+        long mine = order.taken.incrementAndGet();
+        return () -> {
+            String json = o.toString();
+            synchronized (order) {
+                if (mine <= order.written) return;
+                order.written = mine;
+                write(file, json);
+            }
+        };
+    }
+
+    private static void write(File file, String json) {
         try {
             File dir = file.getParentFile();
             if (dir != null && !dir.isDirectory() && !dir.mkdirs()) return;

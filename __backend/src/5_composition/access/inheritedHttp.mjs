@@ -49,15 +49,26 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     const phoneNfcAdmin = operation === 'POST /api/v1/device/:deviceId/nfc/admin'
       && deviceBinding(path, policy, layer) === 'phone'
       && contractAdapter === nfcContracts.httpAdapters[contractParentKey(selector)];
-    // A selected NFC rollout dispatches the observed commands through its own
-    // adapter. Reserve the mount without a broad legacy parent operation.
-    if ((householdNfc || phoneNfcAdmin) && layer?.route && contractAdapter) {
+    const meeting = path === '/api/v1/device/:deviceId/meetings/zoom';
+    // A selected NFC rollout and the meeting contract dispatch through their own
+    // adapters. Reserve the mount without a broad legacy parent operation: a
+    // meeting read under device.read would claim that action's projection first.
+    if ((householdNfc || phoneNfcAdmin || meeting) && layer?.route && contractAdapter) {
       // Previously persisted grants must still decode. Keep the old action
       // descriptor available without any executable surface or default grant.
       if (!catalog.action(action)) catalog.registerAction(policy);
       nativeLayers.add(layer);
       addRule(layer, method, path, selector, policy, { nativeContract: true });
       return selector;
+    }
+    // Without its contract the meeting route has no caller it could admit, so
+    // record it as refused instead of leaving it under a device-wide policy.
+    if (meeting && !contractAdapter && enforce && layer?.route) {
+      const refused = 'device.meetings.refused';
+      if (!catalog.action(refused)) catalog.registerAction({ ...policy, id: refused });
+      if (!catalog.surface(selector)) catalog.registerSurface({ ...selector, owner, action: refused, kind: 'command', effectTarget: refused });
+      addRule(layer, method, path, selector, policy, { nativeContract: true });
+      return { ...row, surfaceId };
     }
     row.inheritedPolicy = {
       action, kind, owner, scope: policy.scope, authority: policy.authority,

@@ -135,6 +135,21 @@ public class ScreenRemoteTest {
         JSONObject r = remote.session("office-tv");
         assertEquals(500, r.getInt("status"));
         assertFalse(r.has("snapshot"));
+        assertEquals(503, r.getInt("backendStatus"));
+        assertTrue(r.getBoolean("restarting"));
+    }
+
+    /** A deploy restart's proxy answer keeps its raw status and is marked as a restart; a real 500 is not. */
+    @Test public void aProxyAnswerDuringARestartIsMarkedRestarting() throws Exception {
+        status = 502; body = "<html>Bad Gateway</html>";
+        JSONObject r = remote.session("office-tv");
+        assertEquals(500, r.getInt("status"));
+        assertEquals(502, r.getInt("backendStatus"));
+        assertTrue(r.getBoolean("restarting"));
+        status = 500; body = "boom";
+        r = remote.session("office-tv");
+        assertEquals(500, r.getInt("backendStatus"));
+        assertFalse(r.has("restarting"));
     }
 
     @Test(expected = MediaApi.Refused.class)
@@ -764,5 +779,89 @@ public class ScreenRemoteTest {
         assertEquals("output", byId.get("screen-a").getJSONObject("mix").getString("phoneVolume"));
         assertEquals(2, byId.get("screen-a").getJSONObject("mix").getJSONArray("channels").length());
         assertFalse("no mix, no advertisement", byId.get("screen-b").has("mix"));
+    }
+
+    /** One item each of what a screen plays, described as home describes it: terms, relations and art. */
+    private static final String[] DESCRIBED = { MediaBlockTest.DESCRIBED_POEM, MediaBlockTest.DESCRIBED_BOOK, MediaBlockTest.DESCRIBED_COURSE,
+            MediaBlockTest.DESCRIBED_CHAPTER, MediaBlockTest.DESCRIBED_TALK,
+            MediaBlockTest.TRACK.substring(1, MediaBlockTest.TRACK.length() - 1) };
+
+    /** The same block the phone's own queue gives the same item: one mapping (MediaBlock) for both players. */
+    @Test public void aScreensItemHasTheBlockThePhonesOwnQueueGivesIt() throws Exception {
+        for (String described : DESCRIBED) {
+            JSONObject item = MediaBlockTest.described(new JSONObject().put("contentId", "plex:1").put("title", "A"), described);
+            body = new JSONObject().put("state", "playing").put("currentItem", item).toString();
+            JSONObject seen = remote.session("office-tv").getJSONObject("snapshot").getJSONObject("currentItem");
+            assertEquals(MediaBlockTest.sorted(MediaBlock.of(new JSONObject(item.toString()))), MediaBlockTest.sorted(seen.getJSONObject("media")));
+            for (String raw : new String[] { "terms", "art" }) assertFalse(raw + " is said once", seen.has(raw));
+            assertTrue("the show and season are read from them", seen.has("relations"));
+        }
+    }
+
+    /** A queue row has its words and shape; the row playing keeps its relations, for a screen whose current item has no block. */
+    @Test public void aScreensRowHasTheRowFormAndTheOnePlayingTheWholeBlock() throws Exception {
+        JSONObject row = MediaBlockTest.described(new JSONObject().put("contentId", "plex:1"), DESCRIBED[0]);
+        body = new JSONObject().put("state", "playing").put("currentItem", new JSONObject().put("contentId", "plex:1"))
+                .put("queue", new JSONObject().put("currentIndex", 1).put("items", new org.json.JSONArray()
+                        .put(new JSONObject(row.toString())).put(new JSONObject(row.toString())).put(new JSONObject().put("contentId", "plex:3")))).toString();
+        JSONObject snap = remote.session("office-tv").getJSONObject("snapshot");
+        org.json.JSONArray items = snap.getJSONObject("queue").getJSONArray("items");
+        assertFalse(items.getJSONObject(0).getJSONObject("media").has("relations"));
+        assertFalse(items.getJSONObject(0).has("relations"));
+        assertEquals("square", items.getJSONObject(0).getJSONObject("media").getString("shape"));
+        assertTrue(items.getJSONObject(1).getJSONObject("media").has("relations"));
+        assertFalse(items.getJSONObject(2).has("media"));
+        assertFalse(snap.getJSONObject("currentItem").has("media"));
+    }
+
+    @Test public void aBrokenBlockNeverStopsTheAnswer() throws Exception {
+        body = "{\"state\":\"playing\",\"currentItem\":{\"contentId\":\"plex:1\",\"terms\":7,\"relations\":[],\"art\":\"x\",\"media\":\"x\"},"
+                + "\"queue\":{\"currentIndex\":\"x\",\"items\":[null,{\"terms\":[]}]}}";
+        JSONObject current = remote.session("office-tv").getJSONObject("snapshot").getJSONObject("currentItem");
+        assertEquals("plex:1", current.getString("contentId"));
+        assertFalse(current.has("media"));
+    }
+
+    // ── Play anyway and "Replace it?" ────────────────────────────────────────
+
+    /** A play may ask home to lift the workout's lock: the one word, and only on a play. */
+    @Test public void aPlayAnywayCarriesOverrideGovernanceOnAPlay() throws Exception {
+        remote.command(new JSONObject().put("device", "office-tv").put("command", "transport").put("action", "play").put("override", "governance"));
+        JSONObject sent = new JSONObject(calls.get(0).substring(calls.get(0).indexOf('{')));
+        assertEquals("play", sent.getString("action"));
+        assertEquals("governance", sent.getString("override"));
+        remote.command(new JSONObject().put("device", "office-tv").put("command", "transport").put("action", "play"));
+        assertFalse(new JSONObject(calls.get(1).substring(calls.get(1).indexOf('{'))).has("override"));
+    }
+
+    @Test public void anOverrideOnAnythingButAPlayOrWithAnotherWordIsRefusedBeforeSending() throws Exception {
+        String[][] bad = { {"pause", "governance"}, {"play", "everything"}, {"seekAbs", "governance"} };
+        for (String[] b : bad) {
+            JSONObject r = new JSONObject().put("device", "office-tv").put("command", "transport").put("action", b[0]).put("override", b[1]);
+            if (b[0].startsWith("seek")) r.put("value", 3);
+            try { remote.command(r); fail(r.toString()); } catch (IllegalArgumentException expected) { }
+        }
+        assertTrue(calls.isEmpty());
+    }
+
+    /** A start that asks first: home answers 409 SCREEN_BUSY with what the screen is showing, and nothing loads. */
+    @Test public void aLoadThatAsksIfBusyCarriesTheQuestionAndHandsBackWhatIsShowing() throws Exception {
+        status = 409;
+        body = "{\"ok\":false,\"error\":\"The screen is showing Forza. Replace it?\",\"code\":\"SCREEN_BUSY\","
+                + "\"showing\":{\"title\":\"Forza\",\"state\":\"paused\",\"contentId\":\"plex:7\"}}";
+        JSONObject reply = remote.command(new JSONObject().put("device", "office-tv").put("command", "load")
+                .put("play", "plex:1").put("askIfBusy", true));
+        assertEquals("GET https://home.example/api/v1/device/office-tv/load?play=plex%3A1&dispatchId=cmd-1&deferredRetry=0&ifBusy=ask", calls.get(0));
+        assertFalse(reply.getBoolean("accepted"));
+        assertEquals("SCREEN_BUSY", reply.getString("code"));
+        assertEquals("Forza", reply.getJSONObject("showing").getString("title"));
+        assertEquals("paused", reply.getJSONObject("showing").getString("state"));
+        assertFalse("no content id of the screen's item goes back", reply.getJSONObject("showing").has("contentId"));
+    }
+
+    @Test public void theAnswerReplaceItSendsReplaceOkAndAsksNoMore() throws Exception {
+        remote.command(new JSONObject().put("device", "office-tv").put("command", "load")
+                .put("play", "plex:1").put("askIfBusy", true).put("replaceOk", true));
+        assertEquals("GET https://home.example/api/v1/device/office-tv/load?play=plex%3A1&dispatchId=cmd-1&deferredRetry=0&ifBusy=ask&replaceOk=1", calls.get(0));
     }
 }

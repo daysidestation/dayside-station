@@ -168,6 +168,7 @@ export function buildSummary({ participants, series, events, treasureBox, interv
   const voiceMemos = (events || [])
     .filter(e => e.type === 'voice_memo')
     .map(e => ({
+      ...(e.data?.reviewReason ? { reviewReason: e.data.reviewReason } : {}),
       transcript: e.data?.transcript || e.data?.transcriptPreview || null,
       durationSeconds: e.data?.durationSeconds ?? e.data?.duration_seconds ?? null,
       timestamp: e.timestamp

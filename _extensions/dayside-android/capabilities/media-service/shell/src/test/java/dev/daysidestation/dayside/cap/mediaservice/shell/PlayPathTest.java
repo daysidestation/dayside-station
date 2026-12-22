@@ -260,4 +260,52 @@ public class PlayPathTest {
         assertEquals(PlayStart.Why.HOME_SLOW, PlayStart.whyOf(new java.io.IOException("unreachable"), true));
         assertEquals(PlayStart.Why.NOT_FOUND, PlayStart.whyOf(new IllegalStateException("not_found"), true));
     }
+
+    /**
+     * An Intent passes through Android's 1 MB limit for one call and a screen's answer holds its whole queue, so no
+     * Intent carries one: the picker keeps the answer (ScreenMemory) before it can be picked, and Now playing reads it.
+     */
+    @Test public void noIntentCarriesAScreensAnswer() throws Exception {
+        java.util.List<String> off = new java.util.ArrayList<>();
+        java.util.regex.Pattern put = java.util.regex.Pattern.compile("(?i)putExtras?\\([^;]*?(snapshot|ScreenMemory)|get\\w*Extra\\([^;]*?EXTRA_SNAPSHOT");
+        for (String root : new String[] { "../../../capabilities", "../../../shell-kit", "../../../shell", "../../../payload" }) {
+            java.nio.file.Path from = java.nio.file.Paths.get(root);
+            if (!java.nio.file.Files.isDirectory(from)) continue;
+            try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.walk(from)) {
+                for (java.nio.file.Path f : (Iterable<java.nio.file.Path>) files::iterator) {
+                    String name = f.toString();
+                    if (!name.endsWith(".java") || !name.contains("/src/main/")) continue;
+                    seen++;
+                    if (put.matcher(read(f)).find()) off.add(f.getFileName().toString());
+                }
+            }
+        }
+        assertTrue("the sources were read", seen > 100);
+        assertEquals(new java.util.ArrayList<String>(), off);
+    }
+    private int seen;
+
+    private static String read(java.nio.file.Path f) throws Exception {
+        return new String(java.nio.file.Files.readAllBytes(f), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /** A picked screen's answer is kept before its row can be picked, and both readers fall back on what is kept. */
+    @Test public void thePickersAnswerIsKeptBeforeAPick() throws Exception {
+        String main = "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/";
+        String picker = read(java.nio.file.Paths.get("../../../shell-kit/src/main/java/dev/daysidestation/dayside/shellkit/TargetPicker.java"));
+        int kept = picker.indexOf("ScreenMemory.remember(a, id, reply);"), shown = picker.indexOf("answer[0] = encoded;");
+        assertTrue(kept > 0 && kept < shown);
+        String np = read(java.nio.file.Paths.get(main + "NowPlayingActivity.java"));
+        assertTrue(np.contains("r = ScreenMemory.recall(this, id);"));
+        assertTrue(read(java.nio.file.Paths.get(main + "RemoteControlService.java")).contains("seed = ScreenMemory.recall(this, device);"));
+    }
+
+    /** The session command that names the screen may carry its answer: its service is this app's own, in its own process. */
+    @Test public void theRemotesServiceIsInThisProcess() throws Exception {
+        String manifest = read(java.nio.file.Paths.get("src/main/AndroidManifest.xml"));
+        int at = manifest.indexOf("shell.RemoteControlService\"");
+        String service = manifest.substring(manifest.lastIndexOf("<service", at), manifest.indexOf(">", at));
+        assertTrue(service.contains("android:exported=\"false\""));
+        assertFalse("no process of its own, nor the screen's or the app's", manifest.contains("android:process"));
+    }
 }

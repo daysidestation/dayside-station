@@ -6,6 +6,11 @@ import org.json.JSONObject;
 import org.junit.Test;
 
 public class ContinueRowTest {
+    /** The block the payload puts on a row (MediaBlock), for a unit and its kind. */
+    private static JSONObject media(String kind, String unit) throws Exception {
+        return new JSONObject().put("terms", new JSONObject().put("kind", kind).put("unit", unit).put("units", unit + "s"));
+    }
+
     @Test public void aBooksRowSaysItsPartAndWhatIsLeftInTheBook() throws Exception {
         JSONObject row = new JSONObject().put("contentId", "plex:500").put("playContentId", "plex:502")
                 .put("title", "Henry VI Part 3").put("subtitle", "William Shakespeare")
@@ -42,15 +47,20 @@ public class ContinueRowTest {
         assertEquals("Book of Mormon · Chapter 32 of 63 · 6 min left in chapter", ContinueRow.line(row));
     }
 
-    /** A poem collection's part is said by the lexicon: "Poem 70 of 74 · 1 min left in poem", never the payload's guess. */
-    @Test public void aPoemsLineIsTheLexicons() throws Exception {
+    /** A text collection's part is said in home's word: "Poem 70 of 74 · 1 min left in poem", never the row's own line. */
+    @Test public void aPoemsLineIsInHomesWord() throws Exception {
         JSONObject row = new JSONObject().put("contentId", "text:poem/remedy").put("playContentId", "readalong:poetry/remedy/70")
                 .put("title", "Remedy").put("textKind", "poem").put("partIndex", 70).put("partCount", 74)
-                .put("playhead", 10).put("duration", 88).put("textLine", "Item 70 of 74 · stale words");
+                .put("playhead", 10).put("duration", 88).put("textLine", "Item 70 of 74 · stale words")
+                .put("media", media("poems", "poem"));
         assertEquals("Poem 70 of 74 · 1 min left in poem", ContinueRow.progress(row));
         JSONObject talk = new JSONObject().put("contentId", "text:talk/2025/10").put("textKind", "talk").put("partIndex", 3)
-                .put("partCount", 33).put("playhead", 0).put("duration", 480);
+                .put("partCount", 33).put("playhead", 0).put("duration", 480).put("media", media("talks", "talk"));
         assertEquals("Talk 3 of 33 · 8 min left in talk", ContinueRow.progress(talk));
+        talk.put("media", media("talks", "lecture"));
+        assertEquals("Lecture 3 of 33 · 8 min left in lecture", ContinueRow.progress(talk));
+        talk.remove("media");
+        assertEquals("no words from home", "Track 3 of 33 · 8 min left in track", ContinueRow.progress(talk));
     }
 
     private static JSONObject office() throws Exception {
@@ -109,7 +119,7 @@ public class ContinueRowTest {
         JSONObject row = new JSONObject().put("id", "p:readalong:poetry/remedy/70").put("contentId", "text:poem/remedy")
                 .put("playContentId", "readalong:poetry/remedy/70").put("title", "Remedy").put("subtitle", "Poems")
                 .put("textKind", "poem").put("partIndex", 70).put("partCount", 74).put("playhead", 10).put("duration", 88)
-                .put("art", "https://x/remedy.jpg").put("device", office()).put("deviceState", "paused");
+                .put("art", "https://x/remedy.jpg").put("device", office()).put("deviceState", "paused").put("media", media("poems", "poem"));
         ContinueRow.Page p = ContinueRow.page(row, false);
         assertEquals("c:text:poem/remedy", p.parent);
         assertEquals("series", p.kind);
@@ -117,7 +127,8 @@ public class ContinueRowTest {
         assertEquals("https://x/remedy.jpg", p.art);
         assertFalse(p.lookup);
         assertEquals("p:readalong:poetry/remedy/70", p.armId);
-        assertEquals("the Lexicon's word for the part (phone 378)", "Resume poem 70", p.armHead);
+        assertEquals("home's word for the part (phone 378)", "Resume poem 70", p.armHead);
+        assertEquals("the page has its words before it asks home", "poem", p.media.words().unit);
         assertEquals("1 min left", p.armTime);
         assertEquals("poem", p.armTextKind);
         assertEquals("office-tv", p.target);
@@ -141,7 +152,7 @@ public class ContinueRowTest {
     @Test public void aScriptureBookLeftHereOpensItsBookOnThisPhone() throws Exception {
         JSONObject row = new JSONObject().put("id", "p:text:scripture/bom/alma/32").put("contentId", "text:scripture/bom/alma")
                 .put("playContentId", "text:scripture/bom/alma/32").put("title", "Alma").put("textKind", "scripture")
-                .put("partIndex", 32).put("partCount", 63).put("playhead", 60).put("duration", 420);
+                .put("partIndex", 32).put("partCount", 63).put("playhead", 60).put("duration", 420).put("media", media("scripture", "chapter"));
         ContinueRow.Page p = ContinueRow.page(row, false);
         assertEquals("c:text:scripture/bom/alma", p.parent);
         assertEquals("scripture-book", p.kind);
@@ -154,13 +165,18 @@ public class ContinueRowTest {
     /** An audiobook's part opens the book; a single item with no book of its own is looked up (its album). */
     @Test public void aBookPartOpensTheBookAndASingleItemIsLookedUp() throws Exception {
         JSONObject book = new JSONObject().put("id", "p:plex:502").put("contentId", "plex:500").put("playContentId", "plex:502")
-                .put("title", "Henry VI Part 3").put("partIndex", 2).put("partCount", 5).put("playhead", 600).put("duration", 1500);
+                .put("title", "Henry VI Part 3").put("partIndex", 2).put("partCount", 5).put("playhead", 600).put("duration", 1500)
+                .put("media", media("book", "chapter"));
         ContinueRow.Page p = ContinueRow.page(book, false);
         assertEquals("c:plex:500", p.parent);
         assertEquals("book", p.kind);
         assertFalse(p.lookup);
         assertEquals("Resume chapter 2", p.armHead);
         assertEquals("15 min left", p.armTime);
+        // A row with no words from home (kept before home sent them): the default row's, and no block to carry.
+        book.remove("media");
+        assertEquals("Resume track 2", ContinueRow.page(book, false).armHead);
+        assertEquals("", ContinueRow.page(book, false).media.encode());
         JSONObject single = new JSONObject().put("id", "p:plex:600").put("contentId", "plex:600").put("playContentId", "plex:600")
                 .put("title", "Snakes").put("playhead", 300).put("duration", 3000);
         ContinueRow.Page s = ContinueRow.page(single, false);
@@ -192,5 +208,18 @@ public class ContinueRowTest {
         assertEquals("movie", f.kind);
         assertEquals("Snakes", f.title);
         assertEquals("local", f.target);
+    }
+
+    private static String src(String file) throws Exception {
+        return new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(file)), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /** The armed page's words cross to Browse by the extra's name: both sides must spell it the same. */
+    @Test public void theArmedPagesWordsCrossUnderOneName() throws Exception {
+        assertTrue(src("src/main/java/dev/daysidestation/dayside/cap/widgets/shell/PhoneHomeActivity.java")
+                .contains(".putExtra(\"arm.media\", p.media.encode())"));
+        String browse = src("../../media-service/shell/src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/BrowseActivity.java");
+        assertTrue(browse.contains("EXTRA_ARM_MEDIA = \"arm.media\""));
+        assertTrue("broken or missing text is NONE", browse.contains("armMedia = MediaFacts.decode(in.getStringExtra(EXTRA_ARM_MEDIA));"));
     }
 }

@@ -65,7 +65,7 @@ final class SpeedChip {
      * @param target     the target's name
      */
     static SpeedChip of(float actual, float asked, float remembered, boolean pending, String target, dev.daysidestation.dayside.shellkit.Lexicon.Words words) {
-        dev.daysidestation.dayside.shellkit.Lexicon.Words w = words == null ? dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.UNKNOWN) : words;
+        dev.daysidestation.dayside.shellkit.Lexicon.Words w = words == null ? dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT : words;
         if (actual <= 0) return new SpeedChip("—", false, "", null, 0f, "Speed, " + target + " hasn’t reported it");
         String label = LongForm.speedLabel(actual);
         float wanted = asked > 0 ? asked : remembered;

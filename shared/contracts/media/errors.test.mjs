@@ -30,6 +30,10 @@ describe('ERROR_CODES', () => {
     expect(ERROR_CODES.DEVICE_BUSY).toBe('DEVICE_BUSY');
   });
 
+  it('defines SCREEN_BUSY', () => {
+    expect(ERROR_CODES.SCREEN_BUSY).toBe('SCREEN_BUSY');
+  });
+
   it('defines WAKE_FAILED', () => {
     expect(ERROR_CODES.WAKE_FAILED).toBe('WAKE_FAILED');
   });

@@ -51,4 +51,10 @@ interface SurfaceSink {
 
     /** Start a game: action's emulator. Throw UnsupportedException when it is not installed. */
     default void launch(Action game) { throw new dev.daysidestation.dayside.core.UnsupportedException("games are not available here"); }
+
+    /**
+     * Start a game that quits, saving its state, as soon as it leaves the screen
+     * ({@code quitWhenLeft}): a session's game. The default is the ordinary start.
+     */
+    default void launch(Action game, boolean quitWhenLeft) { launch(game); }
 }

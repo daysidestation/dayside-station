@@ -154,6 +154,18 @@ describe('device router capability seams — preserved HTTP semantics', () => {
     expect(offline.body.lastKnown).toEqual(phone.body);
   });
 
+  it("a phone's view keeps what home says each item is", async () => {
+    const terms = { unit: 'track' };
+    const currentItem = { contentId: 'plex:1', terms, relations: { credits: [] }, art: { url: '/a', shape: 'square' }, surround: { cues: 'x' } };
+    const row = { queueItemId: 'q1', contentId: 'plex:1', terms, art: { shape: 'square' } };
+    const snapshot = { state: 'playing', currentItem, queue: { items: [row], currentIndex: 0 } };
+    const { app } = harness({ sessionControl: { getSnapshot: () => ({ online: true, snapshot }) } });
+    const { body } = await request(app).get('/device/tv/session?view=remote');
+    const { surround: _surround, ...kept } = currentItem;
+    expect(body.currentItem).toEqual(kept);
+    expect(body.queue.items).toEqual([row]);
+  });
+
   it('preserves session unavailable, unknown, offline, and idle status precedence', async () => {
     const unavailable = harness({ sessionControl: null }).app;
     expect((await request(unavailable).post('/device/tv/session/transport').send({})).status).toBe(501);

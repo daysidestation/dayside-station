@@ -10,17 +10,17 @@ function logger() {
 }
 
 /**
- * Per-user course data for the piano kiosk. When a userId is supplied, calls the
- * piano courses endpoint (returns user-keyed userPercent/userWatched/etc. plus an
- * isSequential flag); otherwise falls back to the device-level fitness show endpoint.
+ * Per-user course data for the piano kiosk, always from the piano courses endpoint
+ * (user-keyed userPercent/userWatched/etc. plus an isSequential flag). A guest asks as
+ * `userId=guest`: the same lectures, no per-user credit. The fitness show endpoint is not
+ * used here, so the fitness app's content scope never has to admit the course library.
  */
 export function usePianoCoursePlayable(courseId, userId) {
   const [state, setState] = useState({ data: null, loading: !!courseId, error: null });
 
-  // Guest behaves like "no user": the piano endpoint 400s unknown users
-  // (audit F5 — guests got a dead 'No lectures found'), while the fitness
-  // device-level endpoint lets them watch without per-user credit.
-  const effectiveUserId = isPersistentUser(userId) ? userId : null;
+  // Guest behaves like "no user": the piano endpoint 400s unknown ids (audit F5 —
+  // guests got a dead 'No lectures found'), but accepts `guest` and skips credit.
+  const effectiveUserId = isPersistentUser(userId) ? userId : 'guest';
 
   useEffect(() => {
     if (!courseId) {
@@ -30,9 +30,7 @@ export function usePianoCoursePlayable(courseId, userId) {
     let cancelled = false;
     setState((s) => ({ ...s, loading: true, error: null }));
 
-    const url = effectiveUserId
-      ? `api/v1/piano/courses/${courseId}/playable?userId=${encodeURIComponent(effectiveUserId)}`
-      : `api/v1/fitness/show/${courseId}/playable`;
+    const url = `api/v1/piano/courses/${courseId}/playable?userId=${encodeURIComponent(effectiveUserId)}`;
 
     DaysideAPI(url)
       .then((r) => {

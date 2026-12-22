@@ -1023,12 +1023,25 @@ $amber-ink: $on-accent;
 // The parent link (author, artist, show): a small picture and the name.
 .media-parent-chip {
   align-self: flex-start;
+  max-width: 100%;
   border-radius: var(--mantine-radius-xl);
   padding: 2px 10px 2px 2px;
   min-height: 36px;
   @include media-focus-ring;
   &:hover .media-parent-chip__name { text-decoration: underline; }
-  .media-parent-chip__text { display: inline-flex; flex-direction: column; line-height: 1.1; }
+  .media-parent-chip__text { display: inline-flex; flex-direction: column; line-height: 1.1; min-width: 0; }
+  .media-parent-chip__name { overflow-wrap: anywhere; }
+}
+
+// Who made it: names in a line that wraps; one with a page is a link.
+.media-person-line { overflow-wrap: anywhere; }
+.media-person-link {
+  display: inline;
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: 600;
+  @include media-focus-ring;
+  &:hover { text-decoration: underline; }
 }
 
 .media-summary {

@@ -245,6 +245,26 @@ final class Starting {
     }
 
     /**
+     * Whether a controller's events mean another item or playlist, rather than the same one with new words, art or
+     * length. {@code timelineReason}: why the timeline changed in them, -1 when it did not. A player that keeps its
+     * items' uids gives SOURCE_UPDATE for new metadata, but a controller raises an item transition for it too (it
+     * compares whole items, metadata included), so a transition counts only by the item's id. The id, since a
+     * controller's timeline carries no uids. Pure.
+     */
+    static boolean itemChanged(int timelineReason, String heldId, String nowId) {
+        return timelineReason == androidx.media3.common.Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED || !heldId.equals(nowId);
+    }
+
+    /**
+     * Whether a controller's item transition ends the item on the stage: another item, the same one at another place
+     * (a track twice in a row), or the playlist loaded again ({@code timelineReason}, -1 when not). The same item in
+     * its place with new words is none. A screen's playlist changes with its queue, so its reason is not asked. Pure.
+     */
+    static boolean moved(int timelineReason, String heldId, int heldIndex, String nowId, int nowIndex) {
+        return heldIndex != nowIndex || itemChanged(timelineReason, heldId, nowId);
+    }
+
+    /**
      * Whether the player now holds the tapped item: never while it shows our own request or
      * still holds the previous item; at once when its item or list is the tapped id; else on
      * a change after the tap, a matching name, or (connected after the change) playing a while.
@@ -274,7 +294,9 @@ final class Starting {
         if (currentId != null && !currentId.isEmpty() && !suppresses(currentId)) return true;
         if (listId != null && !listId.isEmpty() && mediaId.startsWith("c:") && !suppresses(listId)) return true;
         if (previous != null && !previous.isEmpty() && previous.equals(bareId(currentId))) return false;
-        return changedSinceTap || nameMatches || playingAWhile;
+        // A screen that plays on is playing what it played before the tap, so "playing a while" proves nothing there;
+        // it holds the item only by its id, a change after the tap or its name (CU-14ymvzxfja2).
+        return changedSinceTap || nameMatches || (playingAWhile && NowPlayingActivity.LOCAL.equals(target));
     }
 
     /** The tapped item's own content id: "plex:2" for "c:plex:2" and for "p:plex:2|plex:1". */
@@ -302,6 +324,12 @@ final class Starting {
         s.faceKnown = intent.hasExtra(EXTRA_LONG) || intent.hasExtra(EXTRA_VIDEO) || intent.hasExtra(EXTRA_TEXT_KIND);
         return s.withTextKind(intent.getStringExtra(EXTRA_TEXT_KIND));
     }
+
+    /**
+     * Whether a tap on a starting item's by-line may search for its words, by home's type for the item: a track's or an
+     * album's names an artist. A playlist's or a show's says something else, and an unknown one is not guessed at.
+     */
+    static boolean lineSearches(String type) { return "track".equals(type) || "album".equals(type); }
 
     /** Sets the tapped item's text kind: one of home's four, else "". */
     Starting withTextKind(String kind) {
@@ -476,10 +504,17 @@ final class Starting {
     }
 
     /** The status line while starting; {@code where} is "" on this phone, or a screen's name. */
-    String line(long now, String where) {
+    String line(long now, String where) { return line(now, where, ""); }
+
+    /**
+     * As above; {@code playingThere}: the title of what the screen still plays, "" for nothing. A start
+     * on a screen that plays something else says so until the screen reports the tapped item.
+     */
+    String line(long now, String where, String playingThere) {
         if (!live.isEmpty()) return live;
-        if (phase(now) == Phase.SLOW) return where.isEmpty() ? "Still starting… home is slow" : "Still starting on " + where + "…";
-        return where.isEmpty() ? "Starting…" : "Starting on " + where + "…";
+        String also = where.isEmpty() || playingThere == null || playingThere.trim().isEmpty() ? "" : " It is playing " + playingThere.trim() + " now";
+        if (phase(now) == Phase.SLOW) return where.isEmpty() ? "Still starting… home is slow" : "Still starting on " + where + "…" + also;
+        return where.isEmpty() ? "Starting…" : "Starting on " + where + "…" + also;
     }
 
     /** The line shown under the real state once starting failed (tappable to retry on this phone). */

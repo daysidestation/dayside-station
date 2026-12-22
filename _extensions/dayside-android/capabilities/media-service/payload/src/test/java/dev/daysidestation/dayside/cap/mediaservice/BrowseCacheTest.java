@@ -36,6 +36,17 @@ public class BrowseCacheTest {
         assertEquals("it was tried", 2, loads);
     }
 
+    @Test public void anAnswerToAskAgainForStandsInOnlyWhenHomeIsAway() throws Exception {
+        load("a", 0);
+        cache.askAgain("a");
+        assertEquals("Loaded 2", load("a", 1).get(0).title);
+        cache.askAgain("a");
+        down = true;
+        assertEquals("Loaded 2", load("a", 2).get(0).title);
+        cache.askAgain("never loaded");
+        assertFalse(cache.has("never loaded"));
+    }
+
     @Test public void withNothingKnownTheFailureIsTheAnswer() {
         down = true;
         try { load("recent", 0); fail("an empty shelf would look like an empty library"); }

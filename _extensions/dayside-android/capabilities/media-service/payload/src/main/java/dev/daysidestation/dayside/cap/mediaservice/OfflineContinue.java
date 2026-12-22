@@ -68,6 +68,8 @@ final class OfflineContinue {
                     .put("legacy", false).put("offline", true);
             if (known) o.put("remainingSec", remaining);   // never a made-up time left
             if (tracks.size() > 1) o.put("partTitle", tracks.get(part).title).put("partIndex", part + 1).put("partCount", tracks.size());
+            // Home's words, as they were kept with the part.
+            if (tracks.get(part).media != null) o.put(MediaBlock.KEY, tracks.get(part).media);
             String art = k.optString("art", "");
             if (!art.isEmpty()) o.put("art", art);
             // Newest listened first (insertion sort by time).

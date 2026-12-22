@@ -1,6 +1,16 @@
 import * as queueOps from "../session/queueOps.js";
 import { createUndoLedger } from "../session/undoLedger.js";
 import { expandContainerInput, isContainerInput } from "../session/containerExpansion.js";
+import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
+
+/**
+ * A list someone put together (a playlist, a Plex collection), which has no order of its
+ * own whatever is in it. A text library level is also typed `collection`, and is a work.
+ */
+function isHandMadeList(item) {
+  const type = item?.type ?? item?.metadata?.type;
+  return type === 'playlist' || (type === 'collection' && String(item.contentId).startsWith('plex:'));
+}
 
 /** Shared owner algorithm, used by the local controller and screen owner. */
 export function createItemActionOwner({ targetId, capture, revision, apply, getPendingCommit, fetchImpl, now = Date.now }) {
@@ -48,19 +58,27 @@ export function createItemActionOwner({ targetId, capture, revision, apply, getP
       let next;
       if (kind === 'playNow' || kind === 'shuffle') {
         const ordered = [...inputs];
-        if (kind === 'shuffle') {
+        // A work the server is sure plays in its own order (a course, a book) keeps it,
+        // whoever asked: only a list someone made, or one with some other item in it, is shuffled.
+        const shuffle = kind === 'shuffle' && (isHandMadeList(item) || ordered.some(offersShuffle));
+        if (shuffle) {
           for (let i = ordered.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
             [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
           }
         }
         next = queueOps.playNowMany(before, ordered, { clearRest });
-        if (collection || kind === 'shuffle') next.config = { ...next.config, shuffle: kind === 'shuffle' };
+        if (collection || kind === 'shuffle') next.config = { ...next.config, shuffle };
       } else if (kind === 'playNext') next = queueOps.addUpNextMany(before, inputs);
       else if (kind === 'playFirst') next = queueOps.playNextMany(before, inputs);
       else if (kind === 'add') next = queueOps.addMany(before, inputs);
       else if (kind === 'remove') next = queueOps.remove(before, command.queueItemId);
       else if (kind === 'clear') next = queueOps.clear(before);
+      // A remote's Jump: play this queue row now. The queue keeps its other rows; a row that is gone is refused, not acked.
+      else if (kind === 'jump') {
+        if (!before.queue.items.some(entry => entry.queueItemId === command.queueItemId)) return { ok: false, code: 'QUEUE_ITEM_NOT_FOUND', operationId };
+        next = queueOps.jump(queueOps.markInitiation(before, command.queueItemId, 'picked'), command.queueItemId);
+      }
       // A queue reorder ({from,to} or {items}) is an item action too, so a screen gets the same undo ledger for it.
       else if (kind === 'reorder') next = queueOps.reorder(before, command);
       else return { ok: false, code: 'INVALID_ITEM_ACTION' };
@@ -70,6 +88,7 @@ export function createItemActionOwner({ targetId, capture, revision, apply, getP
         ? entry : { ...entry, itemActionId: operationId });
       const currentQueueItemId = before.queue.items[before.queue.currentIndex]?.queueItemId;
       const playbackChanged = kind === 'playNow' || kind === 'shuffle'
+        || kind === 'jump'
         || (kind === 'remove' && currentQueueItemId === command.queueItemId);
       // Clear mutates the queue only: its current visit keeps running while
       // unlinked from the queue. Its Undo nevertheless must restore the
@@ -98,7 +117,7 @@ export function createItemActionOwner({ targetId, capture, revision, apply, getP
         return recorded?.then ? recorded.then(result) : result(recorded);
       };
       ledger.applying(operationId, { playbackChanged, restorePlaybackSnapshot });
-      const applied = apply(next, { playbackChanged, replacesPlayback, operationId });
+      const applied = apply(next, { playbackChanged, replacesPlayback, operationId, startsPlayback: kind === 'jump' });
       ledger.issued(operationId);
       return applied?.then ? applied.then(complete) : complete(applied);
     };

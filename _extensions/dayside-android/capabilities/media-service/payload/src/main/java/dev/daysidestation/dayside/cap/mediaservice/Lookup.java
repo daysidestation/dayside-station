@@ -271,6 +271,9 @@ final class Lookup {
                 case "album": return albumKind(library);
                 case "artist": return artistKind(library);
                 case "playlist": return "playlist";
+                // A curated collection (Plex "Christmas", 147 films) lists and opens like a playlist. Search used to
+                // drop it, so a parent looking for the collection never saw it (2026-12-21).
+                case "collection": return "playlist";
                 default: return null;   // shows, seasons, films: not for this player
             }
         }
@@ -564,6 +567,7 @@ final class Lookup {
             if (author != null && !author.isEmpty()) o.put("subtitle", author);
             String year = Json.str(c, "year");
             if (!year.isEmpty() && !"0".equals(year)) o.put("year", year);
+            MediaBlock.rowOnto(c, o);
             String art = backend == null ? null : BrowseTree.art(backend, Json.str(c, "thumbnail"));
             if (art != null) o.put("artUrl", art);
             out.put(o);
@@ -649,6 +653,11 @@ final class Lookup {
         JSONArray reordered = new JSONArray().put(new JSONObject().put("key", "books").put("title", "Books").put("items", merged).put("more", 0));
         for (int g = 0; g < groups.length(); g++) reordered.put(groups.get(g));
         body.put("groups", reordered);
+    }
+
+    /** What an item is, in home's word ("track", "album", "playlist"); "" when it gave none. */
+    static String type(JSONObject info) {
+        return Json.first(Json.str(info, "type"), Json.str(info == null ? null : info.optJSONObject("metadata"), "type"));
     }
 
     /**

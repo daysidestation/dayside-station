@@ -4,12 +4,20 @@ import asyncio
 import json
 import os
 import sys
+import time
 
 COUNTS = {"start": 0, "stop": 0}
 
 
 def _report(event):
     print(json.dumps({"fake": event, **COUNTS}), flush=True)
+
+
+SCENARIOS = os.environ.get("FAKE_STEPS", "").split(",")
+
+
+def step():
+    return SCENARIOS[min(COUNTS["start"], len(SCENARIOS)) - 1]
 
 
 class _Device:
@@ -26,6 +34,13 @@ class BleakScanner:
     async def start(self):
         COUNTS["start"] += 1
         _report("start")
+        if COUNTS["start"] > 20:
+            raise SystemExit(8)
+        if step() == "scan":
+            raise RuntimeError("GATT error 14")
+        if step() and step() != "missing":
+            self._callback(_Device(os.environ["FAKE_TARGET"]), None)
+            return
         seen_after = os.environ.get("FAKE_SEEN_AFTER_S")
         if seen_after is not None:
             async def later():
@@ -39,15 +54,36 @@ class BleakScanner:
 
 
 class BleakClient:
-    def __init__(self, device, timeout=20.0):
-        self.is_connected = False
+    def __init__(self, device, timeout=20.0, disconnected_callback=None):
+        self._connected = False
+
+    @property
+    def is_connected(self):
+        return self._connected and (step() != "stable" or time.monotonic() - self.started < 11)
+
+    async def pair(self, *args, **kwargs):
+        raise SystemExit(9)
+
+    async def write_gatt_char(self, *args, **kwargs):
+        raise SystemExit(9)
 
     async def connect(self):
+        if step() == "connect":
+            raise RuntimeError("GATT error 14")
+        if step():
+            self.started = time.monotonic()
+            self._connected = True
+            return
         # The link fails at once, so the monitor goes back to scanning.
         raise RuntimeError("fake connect failure")
 
     async def disconnect(self):
         return None
 
-    async def start_notify(self, *_args):
-        return None
+    async def start_notify(self, uuid, handler):
+        if step() == "notify":
+            raise RuntimeError("GATT error 14")
+        if step() == "data":
+            handler(None, bytes.fromhex("fe 01 05 af 00 01 64 01 c4 5a 5a"))
+        if step() in ("drop", "data"):
+            self._connected = False

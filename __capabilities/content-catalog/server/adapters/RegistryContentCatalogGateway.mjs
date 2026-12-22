@@ -174,10 +174,15 @@ export class RegistryContentCatalogGateway extends IContentCatalogGateway {
       || null;
   }
 
-  async getItem(resolution, contentRef = null) {
+  /**
+   * @param {{inheritKind?: boolean}} [options] - passed through only when given.
+   *   `inheritKind: false` answers the item without reading its parent for its kind.
+   */
+  async getItem(resolution, contentRef = null, options) {
     const source = this.#source(resolution);
     if (typeof source?.getItem !== 'function') return null;
-    return source.getItem(contentRef ?? resolution.localId);
+    const ref = contentRef ?? resolution.localId;
+    return options === undefined ? source.getItem(ref) : source.getItem(ref, options);
   }
 
   /**

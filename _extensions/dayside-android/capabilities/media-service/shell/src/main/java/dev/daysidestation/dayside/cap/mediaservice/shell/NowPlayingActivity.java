@@ -5,6 +5,8 @@ import dev.daysidestation.dayside.shellkit.MediaHistory;
 import dev.daysidestation.dayside.shellkit.ShowContext;
 import dev.daysidestation.dayside.shellkit.ShareRef;
 import dev.daysidestation.dayside.shellkit.TextIds;
+import dev.daysidestation.dayside.shellkit.Lexicon;
+import dev.daysidestation.dayside.shellkit.MediaFacts;
 import dev.daysidestation.dayside.shellkit.SeriesLine;
 
 import dev.daysidestation.dayside.shellkit.PlayButton;
@@ -67,6 +69,7 @@ import dev.daysidestation.dayside.shellkit.ShareHandoff;
 import dev.daysidestation.dayside.shellkit.PayloadReady;
 import dev.daysidestation.dayside.shellkit.PlaylistArtwork;
 import dev.daysidestation.dayside.shellkit.Motion;
+import dev.daysidestation.dayside.shellkit.Relations;
 import dev.daysidestation.dayside.shellkit.Space;
 import dev.daysidestation.dayside.shellkit.ThemeColors;
 import dev.daysidestation.dayside.shellkit.UiTelemetry;
@@ -192,6 +195,9 @@ public class NowPlayingActivity extends Activity {
         remoteContext = ShowContext.decode(extras.getString(RemoteControlService.EXTRA_CONTEXT, ""));
         remoteRate = SpeedChip.decode(extras.getString(RemoteControlService.EXTRA_RATE, ""));
         remoteDisplay = DisplayReport.decode(extras.getString(RemoteControlService.EXTRA_DISPLAY, ""));
+        boolean offer = offersPlayAnyway(extras.getString(RemoteControlService.EXTRA_PLAY_ANYWAY, ""));
+        if (offer && !playAnywayShown) offerPlayAnyway();
+        playAnywayShown = offer;
         render();
     }
     /** The screen's rate report (RemoteControlService.EXTRA_RATE, SpeedChip.decode): actual, asked on this item, pending. */
@@ -211,25 +217,44 @@ public class NowPlayingActivity extends Activity {
         return c == null ? 1f : c.getPlaybackParameters().speed;
     }
 
-    /**
-     * What the current item's collection is called (the lexicon), for the sentences that name it ("2× is saved for
-     * this show", "Remembered for this poem collection"): a text item by its text kind and id; an episode by its season
-     * (a named one is a course, a numbered one is the show's); a book by its parts; music by its album.
-     */
-    private dev.daysidestation.dayside.shellkit.Lexicon.Words lexiconNow() {
+    /** What home said the current item is (NodeItems.media), read once an item: a render asks for it many times. */
+    private MediaFacts mediaNow() {
         MediaController c = controller;
         MediaItem item = c == null || c.getMediaItemCount() == 0 ? null : c.getCurrentMediaItem();
-        if (item == null) return dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.UNKNOWN);
-        dev.daysidestation.dayside.shellkit.Lexicon.Kind k = dev.daysidestation.dayside.shellkit.Lexicon.classify("", NodeItems.textKind(item), item.mediaId);
-        if (k != dev.daysidestation.dayside.shellkit.Lexicon.Kind.UNKNOWN) return dev.daysidestation.dayside.shellkit.Lexicon.of(k);
-        ShowContext show = NodeItems.context(item);
-        if (show.hasShow() || show.hasSeason()) {
-            dev.daysidestation.dayside.shellkit.Lexicon.Kind season = dev.daysidestation.dayside.shellkit.Lexicon.season(show.seasonTitle);
-            return dev.daysidestation.dayside.shellkit.Lexicon.of(season == dev.daysidestation.dayside.shellkit.Lexicon.Kind.COURSE ? season : dev.daysidestation.dayside.shellkit.Lexicon.Kind.SHOW);
-        }
-        if (isVideo()) return dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.UNKNOWN);
-        return dev.daysidestation.dayside.shellkit.Lexicon.of(longForm() ? dev.daysidestation.dayside.shellkit.Lexicon.Kind.AUDIOBOOK : dev.daysidestation.dayside.shellkit.Lexicon.Kind.ALBUM);
+        if (!remote()) item = QueueController.known(item);
+        if (item != mediaOf) { mediaRead = NodeItems.media(item); mediaOf = item; }
+        return mediaRead;
     }
+    /** The queue learned more of the item playing (a list that came after its track): no player event says so. */
+    private void drawLearned() {
+        MediaController c = controller;
+        if (remote() || c == null || starting != null || namesMeta == null) return;
+        MediaItem item = c.getMediaItemCount() == 0 ? null : c.getCurrentMediaItem();
+        QueueController q = QueueController.live();
+        // At a change of track the queue is ahead of this controller: the old track's own copy would be drawn without
+        // what the queue knew of it. The controller's own event draws the new one.
+        if (item == null || q == null || !QueueModel.nowIs(q.model().nowEntry(), item.mediaId)) return;
+        if (namesMedia != mediaNow()) render();
+    }
+    private final Runnable queueLearned = this::drawLearned;
+    /** The queue {@link #queueLearned} listens to; null for none. */
+    private QueueController heardQueue;
+
+    private void hearQueue(QueueController q) {
+        if (heardQueue == q) return;
+        if (heardQueue != null) heardQueue.unlisten(queueLearned);
+        heardQueue = q;
+        if (q != null) q.listen(queueLearned);
+    }
+
+    private MediaItem mediaOf;
+    private MediaFacts mediaRead = MediaFacts.NONE;
+
+    /**
+     * What the current item and its collection are called, for the sentences that name them ("2× is saved for this
+     * show", "Remembered for this poem collection").
+     */
+    private Lexicon.Words lexiconNow() { return mediaNow().words(); }
 
     /** The speed chip's state now (SpeedChip). {@code item}: an item with speed is loaded. */
     private SpeedChip speedChip(boolean item) {
@@ -342,7 +367,7 @@ public class NowPlayingActivity extends Activity {
     private static volatile boolean startShown;
 
     static boolean showingStart() { return startShown; }
-    /** When the player's current item last changed (elapsed ms), to tell a new item from the one before the tap. */
+    /** When the player's current item or playlist last changed (elapsed ms; {@link Starting#itemChanged}), to tell a new item from the one before the tap. */
     private long itemChangedAt = -1;
     /** When the controller connected (elapsed ms): what it saw from then on, it saw at that time or later. */
     private long connectedAt = -1;
@@ -370,14 +395,21 @@ public class NowPlayingActivity extends Activity {
     private MediaMetadata namesMeta;
     /** The playing episode's place in its series (from the item itself, never the session's display words), or null. */
     private SeriesLine namesSeries;
+    /** What home said the item in the name lines is: the playing one, or the one a screen that is off had. */
+    private MediaFacts namesMedia = MediaFacts.NONE;
     /** The playing item's own artist: the session shows an episode's series line in its artist field. */
     private String namesBy = "";
+    /** Who the person line names, when it is home's makers; empty when it is the item's own by-line. */
+    private List<Relations.Target> namesPeople = java.util.Collections.emptyList();
+    /** What the context line names, when it says where the item was started from; null when it names the album. */
+    private Relations.Target namesSource;
     /** The playing item's show and season: this phone's from its item, a screen's from its snapshot. */
     private ShowContext namesContext = ShowContext.NONE;
     /** What the screen last reported playing (ScreenOff.Place), with its names: its off state shows them. */
     private ScreenOff.Place screenPlace;
     private MediaMetadata placeMeta;
     private SeriesLine placeSeries;
+    private MediaFacts placeMedia = MediaFacts.NONE;
     private ShowContext placeContext = ShowContext.NONE;
     /** Resume on this phone / Choose device, in place of the transport while the screen is off (ScreenOff). */
     private LinearLayout offActions;
@@ -625,10 +657,7 @@ public class NowPlayingActivity extends Activity {
         if (saved == null && !fromHistory) { if (!takeShare(getIntent())) takeStarting(getIntent()); }
         else if (saved != null) { starting = Starting.restore(saved); restoreShare(saved); }
         else stripShare(getIntent());
-        // The first frame: what the mini player (or a screen's last answer) already showed.
-        if (saved == null && remote() && getIntent() != null && target.equals(getIntent().getStringExtra(EXTRA_TARGET))) {
-            pickedSnapshot = getIntent().getStringExtra(RemoteControlService.EXTRA_SNAPSHOT);
-        }
+        // The first frame: what the mini player (or a screen's last answer, openingFrame) already showed.
         if (starting == null) starting = fromNote(target);
         if (starting == null) frame = openingFrame(target);
         loadScreens();
@@ -700,7 +729,7 @@ public class NowPlayingActivity extends Activity {
         }
         setIntent(intent);
         String asked = intent == null ? "" : intent.getStringExtra(EXTRA_TARGET);
-        if (asked != null && !asked.isEmpty() && !asked.equals(target)) switchTo(asked, namedIn(intent, asked), intent.getStringExtra(RemoteControlService.EXTRA_SNAPSHOT));
+        if (asked != null && !asked.isEmpty() && !asked.equals(target)) switchTo(asked, namedIn(intent, asked), null);
         else if (controller == null && pending == null && started) connect();
         if (!takeShare(intent)) takeStarting(intent);
         if (intent != null && intent.getBooleanExtra(EXTRA_PAD, false) && padHere()) showPad(true);
@@ -1720,11 +1749,21 @@ public class NowPlayingActivity extends Activity {
                     frame = null;
                     connectionLine = "";
                     reconnectMs = 1000;
+                    final String connectedTo = idOf(c.getCurrentMediaItem());
                     c.addListener(new Player.Listener() {
+                        /** The item held at the last events and its place, and why the timeline changed in these (-1: it did not). */
+                        private String heldId = connectedTo;
+                        private int heldIndex = c.getCurrentMediaItemIndex();
+                        private int timelineReason = -1;
+                        @Override public void onTimelineChanged(androidx.media3.common.Timeline timeline, int reason) {
+                            if (timelineReason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) timelineReason = reason;
+                        }
                         @Override public void onEvents(Player player, Player.Events events) {
-                            if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) || events.contains(Player.EVENT_TIMELINE_CHANGED)) {
-                                itemChangedAt = SystemClock.elapsedRealtime();
-                            }
+                            String now = idOf(player.getCurrentMediaItem());
+                            if (Starting.itemChanged(timelineReason, heldId, now)) itemChangedAt = SystemClock.elapsedRealtime();
+                            heldId = now;
+                            heldIndex = player.getCurrentMediaItemIndex();
+                            timelineReason = -1;
                             render();
                         }
                         @Override public void onRenderedFirstFrame() { videoStage.onFirstFrame(); pictureFirstFrame(); trimFromFrame(); render(); }
@@ -1734,16 +1773,22 @@ public class NowPlayingActivity extends Activity {
                             render();
                         }
                         @Override public void onIsPlayingChanged(boolean isPlaying) { if (isPlaying) videoStage.onPlaying(); render(); }
-                        @Override public void onMediaItemTransition(MediaItem item, int reason) { closeSpeedSheet(); videoStage.onTransition(); render(); }
+                        @Override public void onMediaItemTransition(MediaItem item, int reason) {
+                            // Raised for the same item's new words too: those are only drawn.
+                            if (Starting.moved(remote() ? -1 : timelineReason, heldId, heldIndex, idOf(item), c.getCurrentMediaItemIndex())) { closeSpeedSheet(); videoStage.onTransition(); }
+                            render();
+                        }
                         @Override public void onPlayerError(androidx.media3.common.PlaybackException error) { videoStage.onError(); talkPictureError(error); render(); }
-                        @Override public void onVideoSizeChanged(androidx.media3.common.VideoSize size) { render(); }
+                        @Override public void onVideoSizeChanged(androidx.media3.common.VideoSize size) { if (size.width > 0 && size.height > 0) videoStage.onSize(); render(); }
                     });
                     // Every connect: a fresh controller has no surface (a rotation or onStart builds a new one).
                     syncVideoSurface();
+                    hearQueue(remote() ? null : QueueController.live());
                     if (remote()) {
                         Bundle args = new Bundle();
                         args.putString(RemoteControlService.EXTRA_DEVICE, target);
                         args.putString(RemoteControlService.EXTRA_NAME, targetName);
+                        // In this process only (RemoteControlService is not exported and has no process of its own): no size limit.
                         if (pickedSnapshot != null) args.putString(RemoteControlService.EXTRA_SNAPSHOT, pickedSnapshot);
                         pickedSnapshot = null;
                         c.sendCustomCommand(new SessionCommand(RemoteControlService.TARGET, Bundle.EMPTY), args);
@@ -1763,6 +1808,8 @@ public class NowPlayingActivity extends Activity {
         }
     }
 
+    private static String idOf(MediaItem item) { return item == null ? "" : item.mediaId; }
+
     private void watch(MediaController c, boolean on) {
         Bundle args = new Bundle();
         args.putBoolean(RemoteControlService.EXTRA_ON, on);
@@ -1770,6 +1817,7 @@ public class NowPlayingActivity extends Activity {
     }
 
     private void disconnect() {
+        hearQueue(null);
         if (pending != null) { MediaController.releaseFuture(pending); pending = null; }
         MediaController c = controller;
         controller = null;
@@ -2175,23 +2223,45 @@ public class NowPlayingActivity extends Activity {
     /** A video's art once its bitmap is measured (width over height, raw); 0 until then: the resolver's art shape. */
     private float remoteArtWh;
     private boolean remoteArtBackdrop;
+    /**
+     * What home says of the art in the box ({@link MediaShape#ofHome}), NONE when it does not. Decided when the art
+     * is asked for and held for as long as its picture shows: neither the picture nor facts that come later change it.
+     */
+    private MediaShape.Shape homeShape = MediaShape.Shape.NONE;
+
+    /** {@link #homeShape} for the item whose art is drawn now; NONE while a start is shown (the player still holds the item before it). */
+    private MediaShape.Shape homeShapeNow(boolean hasItem) {
+        MediaController c = controller;
+        if (!hasItem || starting != null || c == null || c.getMediaItemCount() == 0) return MediaShape.Shape.NONE;
+        return MediaShape.ofHome(mediaNow(), isVideo(), remoteArtBackdrop);
+    }
+
+    /** The picture's width over height for its box; 0 where home gave the shape: the box is then that shape's own. */
+    private float boxArtWh() { return homeShape != MediaShape.Shape.NONE ? 0f : remoteArtWh; }
 
     /** The item's art: a video's landscape backdrop when it has one (ArtFrame.pick), else its cover. */
-    private Uri pickArt(androidx.media3.common.MediaMetadata meta) {
+    private Uri pickArt(androidx.media3.common.MediaMetadata meta) { return pickArt(meta, isVideo()); }
+
+    private Uri pickArt(androidx.media3.common.MediaMetadata meta, boolean video) {
         String backdrop = meta.extras == null ? "" : meta.extras.getString(NodeItems.EXTRA_BACKDROP, "");
         remoteArtBackdrop = backdrop != null && backdrop.startsWith("https://");
-        String url = ArtFrame.pick(isVideo(), backdrop, meta.artworkUri == null ? "" : meta.artworkUri.toString());
+        String url = ArtFrame.pick(video, backdrop, meta.artworkUri == null ? "" : meta.artworkUri.toString());
         return url == null || url.isEmpty() ? null : Uri.parse(url);
     }
 
     /**
      * The presentation (Presentation, the owner's MECE table): every layout path asks this and nothing else for
      * what the stage is. Idle: the start panel is up. The art's shape: a moving picture here its own; this phone's
-     * video before it plays the landscape box its picture will fill; else the art's measured shape.
+     * video before it plays the landscape box its picture will fill; else the shape home gave the art, else its measured one.
      */
     private Presentation presentation() {
         boolean idle = !startShownFor.isEmpty() && stage == Stage.ART;
         return Presentation.of(artShape(), kindShape(), remote() ? Presentation.Place.SCREEN : Presentation.Place.PHONE, idle);
+    }
+
+    /** The size of the picture of the item shown; unknown while a start is shown or the player still gives the last video's. */
+    private androidx.media3.common.VideoSize pictureSize(MediaController c) {
+        return c == null || starting != null || videoStage.sizeStale() ? androidx.media3.common.VideoSize.UNKNOWN : c.getVideoSize();
     }
 
     private MediaShape.Shape artShape() {
@@ -2199,17 +2269,19 @@ public class NowPlayingActivity extends Activity {
         MediaController c = controller;
         if (!remote() && videoStage.state() != VideoStage.State.HIDDEN) {
             // A live picture keeps its own shape: portrait is vertical, anything else the landscape box (cropped to it).
-            androidx.media3.common.VideoSize size = c == null ? androidx.media3.common.VideoSize.UNKNOWN : c.getVideoSize();
+            androidx.media3.common.VideoSize size = pictureSize(c);
             float wh = size.width > 0 && size.height > 0 ? size.width * size.pixelWidthHeightRatio / size.height : 0f;
             return wh > 0 && wh < 1f ? MediaShape.Shape.VERTICAL : MediaShape.Shape.LANDSCAPE;
         }
         if (!remote() && !audioOnlyHere()) return MediaShape.Shape.LANDSCAPE;
-        return remoteArtWh > 0 ? MediaShape.bucket(remoteArtWh, false) : MediaShape.Shape.NONE;
+        if (!(remoteArtWh > 0)) return MediaShape.Shape.NONE;
+        return homeShape != MediaShape.Shape.NONE ? homeShape : MediaShape.bucket(remoteArtWh, false);
     }
 
-    /** The item's own shape before its art is known: a film with no backdrop is its poster; other video landscape. */
+    /** The item's own shape before its art is known: home's word for it; without one, a film with no backdrop is its poster; other video landscape. */
     private MediaShape.Shape kindShape() {
         if (!isVideo()) return MediaShape.Shape.SQUARE;
+        if (homeShape != MediaShape.Shape.NONE) return homeShape;
         MediaController c = controller;
         MediaItem item = c == null ? null : c.getCurrentMediaItem();
         boolean film = item != null && item.mediaId != null && shareOf(item) == null;
@@ -2232,8 +2304,9 @@ public class NowPlayingActivity extends Activity {
         // A video at Audio only here: its art at its own shape (measured, 16:9 until then), not music's square.
         boolean artOnly = !video && audioOnlyHere();
         // The box's shape is the presentation's; a live picture keeps its own.
-        artFrame.setRatio(video && !remoteVideo ? VideoStage.frameRatio(size.width, size.height, size.pixelWidthHeightRatio)
-                : presentation().boxRatio(remoteArtWh));
+        androidx.media3.common.VideoSize own = pictureSize(c);
+        artFrame.setRatio(video && !remoteVideo ? VideoStage.frameRatio(own.width, own.height, own.pixelWidthHeightRatio)
+                : presentation().boxRatio(boxArtWh()));
         // A live picture keeps its shape; a drawn one (cover, still, poster) is cropped to the full-bleed box.
         artFrame.setLive(state != VideoStage.State.HIDDEN && !remoteVideo);
         placeMedia();
@@ -2457,7 +2530,7 @@ public class NowPlayingActivity extends Activity {
             // An episode says where it sits in its series, then the series (SeriesLine).
             SeriesLine series = NodeItems.series(item);
             String sub = by == null ? "" : by.toString();
-            if (series != null) sub = series.withBy(series.title.isEmpty() ? sub : series.title);
+            if (series != null) sub = series.withBy(series.title.isEmpty() ? sub : series.title, mediaNow().words());
             fsLayer.setItem(item.mediaId == null ? "" : item.mediaId, t == null ? "" : t.toString(), sub, Autoplay.keyOf(item));
         }
         fsLayer.setVideoSize(c.getVideoSize());
@@ -2862,7 +2935,7 @@ public class NowPlayingActivity extends Activity {
             CharSequence t = item.mediaMetadata.title;
             if (t != null) b.setTitle(t);
             SeriesLine series = NodeItems.series(item);
-            if (series != null) b.setSubtitle(series.withBy(series.title));
+            if (series != null) b.setSubtitle(series.withBy(series.title, mediaNow().words()));
         }
         return b.build();
     }
@@ -3288,6 +3361,8 @@ public class NowPlayingActivity extends Activity {
             }
             if (load != null) {
                 note("player.starting", "how", "screen");
+                // Play from the start (EXTRA_AT 0) or a chosen place rides the load; absent, home's place stands.
+                screenStartAtMs = Starting.playAt(intent.hasExtra(Starting.EXTRA_AT), intent.getLongExtra(Starting.EXTRA_AT, -1));
                 startOnScreen(load, shuffle, s.title, s.art, s.longForm);
                 return;
             }
@@ -3379,14 +3454,21 @@ public class NowPlayingActivity extends Activity {
 
     /** {@code video}: a Movies or Shows page's play, resolved as video (LibraryCallback.EXTRA_VIDEO); a video is never shuffled. */
     static MediaItem playRequest(String mediaId, boolean shuffle, boolean video) {
-        MediaItem.Builder b = new MediaItem.Builder().setMediaId(mediaId);
-        if (shuffle || video) {
-            Bundle extras = new Bundle();
-            if (shuffle && !video) extras.putBoolean(LibraryCallback.EXTRA_SHUFFLE, true);
-            if (video) extras.putBoolean(LibraryCallback.EXTRA_VIDEO, true);
-            b.setRequestMetadata(new MediaItem.RequestMetadata.Builder().setExtras(extras).build());
-        }
-        return b.build();
+        MediaItem item = new MediaItem.Builder().setMediaId(mediaId).build();
+        if (!shuffle && !video) return item;
+        Bundle extras = new Bundle();
+        if (shuffle && !video) extras.putBoolean(LibraryCallback.EXTRA_SHUFFLE, true);
+        if (video) extras.putBoolean(LibraryCallback.EXTRA_VIDEO, true);
+        return RequestExtras.put(item, extras);
+    }
+
+    /** What a screen still holds while a start on it has not landed: its current item's title, "" for none. */
+    private static String playingThere(MediaController c, MediaMetadata meta) {
+        if (c == null || !c.isConnected() || c.getMediaItemCount() == 0) return "";
+        MediaItem current = c.getCurrentMediaItem();
+        if (current == null || isRequest(current.mediaId)) return "";
+        CharSequence t = meta.title != null ? meta.title : meta.displayTitle;
+        return t == null ? "" : t.toString().trim();
     }
 
     /** Connected after the change, playing, and long enough after the tap: playing is the only sign the start landed. */
@@ -3605,7 +3687,7 @@ public class NowPlayingActivity extends Activity {
         int top = dp(NowPlayingFrame.GAP_UNDER_MEDIA_DP);
         // The box's height: what the deck leaves, at the presentation's shape (Presentation.stackHeight).
         int sideNow = Presentation.stackHeight(width + col.getPaddingLeft() + col.getPaddingRight(), dp(MediaShape.INSET_DP), height, deckH, top,
-                presentation().boxRatio(remoteArtWh));
+                presentation().boxRatio(boxArtWh()));
         artFrame.setSideQuiet(Math.max(1, sideNow));
         if (stageLp != null) stageLp.height = Math.max(0, sideNow) + top;
     }
@@ -3845,6 +3927,8 @@ public class NowPlayingActivity extends Activity {
         final Starting begun = starting;
         startShown = started && begun != null;
         if (begun != null) {
+            namesPeople = java.util.Collections.emptyList();
+            namesSource = null;
             // The tapped item, from the first frame: its name, who by, its cover, and how starting is going.
             // Laid out exactly as the playing frame is (every line keeps its place), so nothing moves when it lands.
             // A book's frame is a book's from the first draw (StartFrame): title, the book line kept,
@@ -3859,7 +3943,7 @@ public class NowPlayingActivity extends Activity {
             showStart(begun.shareFailed() ? "share-failed" : "");
             statusIsSleep = false;
             String line = begun.shareFailed() ? begun.shareWords() : begun.title.isEmpty() && begun.phase(nowMs) == Starting.Phase.STARTING ? ""
-                    : begun.line(nowMs, remote() ? targetName : "");
+                    : begun.line(nowMs, remote() ? targetName : "", remote() ? playingThere(c, meta) : "");
             status.setTextColor(begun.shareFailed() ? theme.attention : theme.inkMuted);
             status.setText(line);
             status.setVisibility(line.isEmpty() ? View.INVISIBLE : View.VISIBLE);
@@ -3939,6 +4023,7 @@ public class NowPlayingActivity extends Activity {
             MediaItem own = c == null ? null : c.getCurrentMediaItem();
             // The same context block on this phone and on a screen (the screen's snapshot carries the series block).
             namesSeries = own == null ? null : NodeItems.series(own);
+            namesMedia = mediaNow();
             namesContext = remote() ? remoteContext : NodeItems.context(own);
             namesBy = own == null || (remote() && isVideo()) ? ""
                     : TitleLines.artist(own.mediaMetadata.artist, remote() ? targetName : null);
@@ -3946,11 +4031,15 @@ public class NowPlayingActivity extends Activity {
         } else if (screenOff) {
             namesMeta = placeMeta;
             namesSeries = placeSeries;
+            namesMedia = placeMedia;
             namesContext = placeContext;
             namesBy = "";
             renderNames();
         } else {
             namesMeta = null;
+            namesMedia = MediaFacts.NONE;
+            namesPeople = java.util.Collections.emptyList();
+            namesSource = null;
             namesContext = ShowContext.NONE;
             // Idle says nothing (phone 375): the screen's name is in the header, its start panel below.
             setNameLine(offScreen ? targetName + " is off" : "", false);
@@ -4148,6 +4237,8 @@ public class NowPlayingActivity extends Activity {
         boolean live = f.why == FirstFrame.Why.CONNECTING;
         title.setText(e.title);
         title.setTextColor(live ? theme.ink : theme.inkMuted);
+        namesPeople = java.util.Collections.emptyList();
+        namesSource = null;
         // A film's first frame is its face already: no cast line, its year and length to come under the title.
         placeByLine(BY_UNDER_TITLE);
         show(artistLine, e.video ? null : TitleLines.artist(e.artist, remote() ? targetName : null));
@@ -4203,12 +4294,14 @@ public class NowPlayingActivity extends Activity {
         // An episode: the series line ("Episode 2 of 31 · Talking With Kids") where the album would be, the
         // series under it. Both from the item: the session's artist carries the series line for the lock screen.
         SeriesLine series = namesSeries;
-        ContextBlock block = ContextBlock.of(series, namesContext, by);
+        ContextBlock block = ContextBlock.of(series, namesContext, by, namesMedia);
         NowPlayingFrame.Face face = NowPlayingFrame.face(isVideo(), block.episode(), book);
         // An episode's section: the words before " - " its season's other episodes share (TitleParts, phone 370).
         TitleParts parts = block.episode() ? TitleParts.split(name == null ? "" : name.toString(), siblingTitles()) : null;
         namesSection = parts == null ? "" : parts.section;
         styleDetail(face);
+        namesPeople = java.util.Collections.emptyList();
+        namesSource = null;
         if (block.episode()) {
             // An episode, here or on a screen (phone 370): parent to child. "How to Talk to Kids · Episode 2 of 31 ›"
             // (muted, taps up to the parent), the section when there is one, then the title. No grandparent here.
@@ -4234,12 +4327,19 @@ public class NowPlayingActivity extends Activity {
             return;
         }
         if (albumLine.getVisibility() == View.GONE) albumLine.setVisibility(View.INVISIBLE);
+        // Who made it is home's to say, and with no maker named the line is empty: the item's own artist may be its
+        // album's owner. A text item's line says its place in its book or its recording, and stays.
+        Relations relations = namesMedia.relations();
+        boolean withText = controller != null && !NodeItems.textKind(controller.getCurrentMediaItem()).isEmpty();
+        if (relations.known() && !withText && face != NowPlayingFrame.Face.MOVIE) {
+            namesPeople = relations.people();
+            by = relations.personLine();
+        }
         if (face == NowPlayingFrame.Face.SPOKEN) {
             // Spoken word (phone 374): the same stack as music. The book or collection, the section (a poem's
             // remedy), the part or item, the author.
             TitleLines l = TitleLines.of(true, chapterName, name == null ? "" : name.toString(), album, by, 0);
-            boolean poems = NowPlayingFrame.audioKind(face, dev.daysidestation.dayside.shellkit.Lexicon.classify("",
-                    namesTextKind(), namesMediaId())) == NowPlayingFrame.AudioKind.POEMS;
+            boolean poems = NowPlayingFrame.audioKind(face, namesMedia.words().kind) == NowPlayingFrame.AudioKind.POEMS;
             // A poem's remedy (its section in the book) is not shown: the book over the title says where it is.
             namesSection = "";
             namesAlbum = l.album;
@@ -4259,16 +4359,18 @@ public class NowPlayingActivity extends Activity {
             TitleParts tp = TitleParts.split(name == null ? "" : name.toString(), siblingTitles());
             namesSection = tp.section;
             namesAlbum = album.trim();
-            int n = meta.trackNumber == null ? 0 : meta.trackNumber, of = meta.totalTrackCount == null ? 0 : meta.totalTrackCount;
-            // A song with its book's text (a hymn) says its place on its own line ("Hymn 140"): the file's own
-            // track tag (an mp3's ID3 "Track 1", read by the player) is not its place in the book, so no ordinal.
-            if (controller != null && !NodeItems.textKind(controller.getCurrentMediaItem()).isEmpty()) { n = 0; of = 0; }
+            // Home's place for it, never the file's own track tag (an mp3's ID3 "Track 1", read by the player). A song
+            // with its book's text (a hymn) says its place on its own line ("Hymn 140"), so not here.
+            String place = withText ? "" : NowPlayingFrame.musicPlace(namesMedia.words());
+            // Started from a list: the line says the list, and the album is under Go to.
+            namesSource = withText ? null : relations.source();
             placeByLine(BY_MUSIC);
             setNameLine(tp.title.isEmpty() ? namesAlbum : tp.title, false);
-            show(albumLine, NowPlayingFrame.musicContext(namesAlbum, n, of));
+            show(albumLine, namesSource != null ? relations.sourceLine() : NowPlayingFrame.musicContext(namesAlbum, place));
             workLine.setText(tp.section);
             workLine.setVisibility(tp.split() ? View.VISIBLE : View.GONE);
-            String byLine = TitleLines.same(by.trim(), namesAlbum) ? "" : by.trim();
+            // The artist is not said twice: only where the line over the title is the album's.
+            String byLine = namesSource == null && TitleLines.same(by.trim(), namesAlbum) ? "" : by.trim();
             MediaItem playingNow = controller == null ? null : controller.getCurrentMediaItem();
             String recording = NodeItems.recording(playingNow);
             if (!NodeItems.textKind(playingNow).isEmpty() && !byLine.isEmpty()) {
@@ -4326,18 +4428,6 @@ public class NowPlayingActivity extends Activity {
         // and every line under it (2026-11-27, Inferno).
     }
 
-    private String namesTextKind() {
-        MediaController c = controller;
-        MediaItem item = c == null || c.getMediaItemCount() == 0 ? null : c.getCurrentMediaItem();
-        return item == null ? "" : NodeItems.textKind(item);
-    }
-
-    private String namesMediaId() {
-        MediaController c = controller;
-        MediaItem item = c == null || c.getMediaItemCount() == 0 ? null : c.getCurrentMediaItem();
-        return item == null ? "" : item.mediaId;
-    }
-
     /** An episode's section shown now ("" for none): the block reserves its line only when there is one. */
     private String namesSection = "";
 
@@ -4358,7 +4448,7 @@ public class NowPlayingActivity extends Activity {
 
     /**
      * The name lines as touch targets: an episode's course and episode lines when they open a page, a sleeve's
-     * artist and album on this phone (lookupLine). A tappable line is a 48 dp row; a plain one is its text's height.
+     * artist and album on this phone (lookupLine), and on a screen too when home said who or what they are. A tappable line is a 48 dp row; a plain one is its text's height.
      */
     private void setLinks(ContextBlock b) {
         // A line left from an item whose lines opened pages (shown while the next one starts) loses its mark:
@@ -4372,14 +4462,13 @@ public class NowPlayingActivity extends Activity {
         links = b;
         // An episode's context line taps up to the parent it names; its section line is words only (phone 370).
         ContextBlock.Opens up = b == null ? ContextBlock.Opens.NONE : b.contextTap();
-        boolean course = b != null ? up != ContextBlock.Opens.NONE : !remote() && !TextUtils.isEmpty(artistLine.getText());
-        boolean season = b == null && !remote() && !TextUtils.isEmpty(albumLine.getText());
+        boolean course = b != null ? up != ContextBlock.Opens.NONE : (!remote() || !namesPeople.isEmpty()) && !TextUtils.isEmpty(artistLine.getText());
+        boolean season = b == null && (!remote() || namesSource != null) && !TextUtils.isEmpty(albumLine.getText());
         lineTarget(artistLine, course);
         lineTarget(albumLine, season);
-        dev.daysidestation.dayside.shellkit.Lexicon.Kind level = up == ContextBlock.Opens.SEASON
-                ? dev.daysidestation.dayside.shellkit.Lexicon.season(b.detail) : dev.daysidestation.dayside.shellkit.Lexicon.Kind.SHOW;
-        artistLine.setContentDescription(up != ContextBlock.Opens.NONE ? b.contextLine() + ". " + dev.daysidestation.dayside.shellkit.Lexicon.of(level).openThe() : null);
-        albumLine.setContentDescription(null);
+        artistLine.setContentDescription(up != ContextBlock.Opens.NONE ? b.contextLine() + ". Open " + b.opensName()
+                : b == null ? GoTo.sayPeople(artistLine.getText().toString(), namesPeople.size()) : null);
+        albumLine.setContentDescription(b == null ? GoTo.saySource(namesSource) : null);
     }
 
     private void lineTarget(TextView line, boolean tappable) {
@@ -4472,13 +4561,9 @@ public class NowPlayingActivity extends Activity {
         if (audio && title.getGravity() != (Gravity.CENTER_HORIZONTAL | Gravity.TOP)) title.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
     }
 
-    /** The audio kind now (NowPlayingFrame.AudioKind): from the face and the lexicon; it picks slots and words only. */
+    /** The audio kind now (NowPlayingFrame.AudioKind): from the face and home's kind; it picks slots and words only. */
     private NowPlayingFrame.AudioKind audioKindNow() {
-        MediaController c = controller;
-        MediaItem item = c == null || c.getMediaItemCount() == 0 ? null : c.getCurrentMediaItem();
-        dev.daysidestation.dayside.shellkit.Lexicon.Kind k = item == null ? dev.daysidestation.dayside.shellkit.Lexicon.Kind.UNKNOWN
-                : dev.daysidestation.dayside.shellkit.Lexicon.classify("", NodeItems.textKind(item), item.mediaId);
-        return NowPlayingFrame.audioKind(faceNow(), k);
+        return NowPlayingFrame.audioKind(faceNow(), mediaNow().words().kind);
     }
 
     private void styleWork() {
@@ -4505,7 +4590,7 @@ public class NowPlayingActivity extends Activity {
             if (block.getMinimumHeight() != h) block.setMinimumHeight(h);
             return;
         }
-        ContextBlock b = face == NowPlayingFrame.Face.EPISODE ? ContextBlock.of(namesSeries, namesContext, namesBy) : null;
+        ContextBlock b = face == NowPlayingFrame.Face.EPISODE ? ContextBlock.of(namesSeries, namesContext, namesBy, namesMedia) : null;
         int lines = NowPlayingFrame.TITLE_LINES;
         int h = NowPlayingFrame.blockPx(face, lines, title.getLineHeight(), artistLine.getLineHeight(), dp(NowPlayingFrame.TARGET_DP),
                 b != null ? b.contextTap() != ContextBlock.Opens.NONE : face == NowPlayingFrame.Face.MUSIC && !remote(),
@@ -5371,9 +5456,14 @@ public class NowPlayingActivity extends Activity {
         boolean video = hasItem && isVideo();
         // A text item with no cover shows the open book (its glyph), not a music note.
         boolean textItem = hasItem && !NodeItems.textKind(controller == null ? null : controller.getCurrentMediaItem()).isEmpty();
-        String key = (uri == null ? "" : uri.toString()) + "|" + hasItem + "|" + target + "|" + video + "|" + textItem;
-        if (key.equals(shownArtwork)) return;
+        String key = (uri == null ? "" : uri.toString()) + "|" + hasItem + "|" + target + "|" + video + "|" + textItem + "|" + audioOnlyHere();
+        MediaShape.Shape says = homeShapeNow(hasItem);
+        if (key.equals(shownArtwork)) {
+            homeShape = MediaShape.held(homeShape, says, !glyphShown);
+            return;
+        }
         shownArtwork = key;
+        homeShape = says;
         MediaItem now = controller == null ? null : controller.getCurrentMediaItem();
         resetTrim(now == null ? "" : now.mediaId);
         String url = uri == null ? "" : uri.toString();
@@ -5409,16 +5499,26 @@ public class NowPlayingActivity extends Activity {
         // The box has the media's own shape (a cover square from the first draw, a video's art measured: ArtFrame)
         // and the picture fills it, cropped to it, so nothing letterboxes; no card or fill behind it (full bleed).
         boolean pictureArt = isVideo();
-        // A video's still fills its box (it is the box's shape); a cover is fitted inside its square, never cropped,
-        // and one that is not square has a blurred fill beside it (MediaShape.fitWithFill, phone 371).
-        art.setScaleType(pictureArt ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
-        boolean fill = !pictureArt && MediaShape.fitWithFill(1f, bitmap.getHeight() > 0 ? bitmap.getWidth() / (float) bitmap.getHeight() : 0f);
+        // A video's still fills its box unless home gave the box another shape or the still is wider than it; a cover is
+        // fitted inside its square, never cropped. What is fitted and leaves room has a blurred fill beside it (phone 371).
+        float wh = bitmap.getHeight() > 0 ? bitmap.getWidth() / (float) bitmap.getHeight() : 0f;
+        boolean artBox = pictureArt && (remote() || audioOnlyHere());
+        if (artBox && wh > 0) {
+            remoteArtWh = wh;
+            homeShape = MediaShape.settled(homeShape, wh);
+        }
+        // Only where no moving picture shares the box: the fill lies over the video's surface.
+        boolean other = artBox && (MediaShape.disagrees(homeShape, wh) || MediaShape.wider(boxArtWh(), wh));
+        art.setScaleType(pictureArt && !other ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
+        boolean fill = pictureArt ? other : MediaShape.fitWithFill(1f, wh);
         artFill.setImageBitmap(fill ? android.graphics.Bitmap.createScaledBitmap(bitmap, 8, 8, true) : null);
         artFill.setVisibility(fill ? View.VISIBLE : View.GONE);
-        if (pictureArt && (remote() || audioOnlyHere()) && bitmap.getHeight() > 0) {
-            remoteArtWh = bitmap.getWidth() / (float) bitmap.getHeight();
-            artFrame.setRatio(presentation().boxRatio(remoteArtWh));
+        if (artBox && wh > 0) {
+            artFrame.setRatio(presentation().boxRatio(boxArtWh()));
             placeLeftover();
+        } else if (!artBox && (starting != null || videoStage.state() == VideoStage.State.HIDDEN)) {
+            // A picture in memory is drawn before anything else shapes the box: a video's start stood in a square one.
+            artFrame.setRatio(presentation().boxRatio(boxArtWh()));
         }
         // A course's still with a baked-in border: the poster drawn as its window, and the surface cropped to match.
         art.setImageBitmap(pictureArt && !remote() ? trimWith(bitmap, "thumb") : bitmap);
@@ -5439,7 +5539,7 @@ public class NowPlayingActivity extends Activity {
         artFrame.setRatio(presentation().boxRatio(0f));
     }
 
-    /** The blurred fill behind a cover that is not square (MediaShape.fitWithFill). */
+    /** The blurred fill behind a cover that is not square (MediaShape.fitWithFill) or a still of another shape than its box (disagrees) or wider than it (wider). */
     private ImageView artFill;
 
     /** A stand-in glyph is in the box (not a picture): it is sized to the box, see {@link #padGlyph}. */
@@ -5485,28 +5585,34 @@ public class NowPlayingActivity extends Activity {
         String words = line == albumLine && !namesAlbum.isEmpty() ? namesAlbum
                 : String.valueOf(line.getText()).replaceAll("\\s*\\(\\d{4}\\)\\s*$", "").trim();
         MediaItem item = controller == null ? null : controller.getCurrentMediaItem();
-        String cid = item == null ? "" : BrowseActivity.contentIdOf(item.mediaId);
+        // While a tapped item starts, the lines are its own and the player still holds the one before it.
+        Starting begun = starting;
+        String cid = begun != null ? BrowseActivity.contentIdOf(begun.mediaId) : item == null ? "" : BrowseActivity.contentIdOf(item.mediaId);
         // A song with its book's text (a hymn): both lines name its book ("Hymns", "Hymn 140"), so both open the
         // book, and a name is never searched (a search on "Hymns" found some other album).
-        final boolean book = !NodeItems.textKind(item).isEmpty();
+        final boolean book = !(begun != null ? begun.textKind : NodeItems.textKind(item)).isEmpty();
         final String kind = book ? "albums" : kindAsked;
         note("player.lookup", "kind", kind, "book", book);
-        if (cid.isEmpty() || io == null) { if (!words.isEmpty() && !book) BrowseActivity.search(this, words, kind); return; }
+        if (cid.isEmpty() || io == null) { if (begun == null && !words.isEmpty() && !book) BrowseActivity.search(this, words, kind); return; }
         io.execute(() -> {
             JSONObject page = null, artist = null;
+            String type = "";
             try {
-                JSONObject parents = new JSONObject(media.parents(cid, 6000)).optJSONObject("parents");
+                JSONObject answer = new JSONObject(media.parents(cid, 6000));
+                type = answer.optString("type", "");
+                JSONObject parents = answer.optJSONObject("parents");
                 page = parents == null ? null : parents.optJSONObject("albums".equals(kind) ? "album" : "artist");
                 artist = parents == null ? null : parents.optJSONObject("artist");
             } catch (Exception unreachable) { /* the search on the name instead */ }
             JSONObject p = page;
+            final boolean search = !words.isEmpty() && !book && (begun == null || Starting.lineSearches(type));
             // The album's page pages through its artist's albums (the parent's children).
             String pagesIn = "albums".equals(kind) && artist != null ? artist.optString("id", null) : null;
             main.post(() -> {
                 if (isFinishing()) return;
                 if (p != null && !p.optString("id").isEmpty()) {
                     BrowseActivity.open(this, "level", p.optString("id"), p.optString("kind"), p.optString("title"), "", "", pagesIn);
-                } else if (!words.isEmpty() && !book) {
+                } else if (search) {
                     BrowseActivity.search(this, words, kind);
                 }
             });
@@ -6020,6 +6126,9 @@ public class NowPlayingActivity extends Activity {
      * {@code load} is {how, content id, start item} (Starting.screenLoad). One Plex item is first asked of home
      * for its show (EpisodeContext): an episode goes as its show's queue started at itself, never alone.
      */
+    /** The place a start on a screen asked for, in ms (-1: none); consumed by the next startOnScreen. */
+    private long screenStartAtMs = -1;
+
     private void startOnScreen(String[] load, boolean shuffle, String title, String art, boolean longForm) {
         startOnScreen(load, shuffle, title, art, longForm, -1, 0f, false);
     }
@@ -6040,6 +6149,14 @@ public class NowPlayingActivity extends Activity {
     private void startOnScreen(String[] load, boolean shuffle, String title, String art, boolean longForm,
                                long atMs, float rate, boolean paused, String moveId, String moveFrom, String moveFromName) {
         final String device = target, name = targetName;
+        // A Play from the start / chosen place from Browse (Starting.EXTRA_AT), read once; a Move or resume sets none.
+        final long startAt = screenStartAtMs;
+        screenStartAtMs = -1;
+        // "Replace it?": a start that is not a Move asks home what the screen is showing before it interrupts it
+        // (never a hub speaker: its own start already asks). The person's yes sends it again with replaceOk.
+        final boolean replaceYes = replaceConfirmedNext;
+        replaceConfirmedNext = false;
+        final boolean asks = moveId.isEmpty() && !speakerTarget(prefs().getString("type:" + device, ""), device);
         final Starting mine = new Starting(device, "", title, "", art, SystemClock.elapsedRealtime());
         mine.longForm = longForm;
         // One budget: the command's wait and the Starting give-up are the same number, so
@@ -6066,7 +6183,9 @@ public class NowPlayingActivity extends Activity {
                 }
                 JSONObject request = ScreenCommands.load(device, sent[0], sent[1], shuffle, sent[2]);
                 if (atMs >= 0) request = ScreenCommands.handedOff(request, atMs, rate, paused);
+                else if (startAt >= 0) request = ScreenCommands.startingAt(request, startAt);
                 request = ScreenCommands.moveLoad(request, moveId, moveFrom, moveFromName, title, art);
+                if (asks) request = replaceYes ? ScreenCommands.replaceConfirmed(request) : ScreenCommands.askingIfBusy(request);
                 // A Move from another screen takes its volume and picture fit along (not from this phone: its
                 // volume is its own, and it has no fit).
                 if (!moveId.isEmpty() && !moveFrom.isEmpty()) {
@@ -6084,6 +6203,15 @@ public class NowPlayingActivity extends Activity {
                 }
                 boolean ok = reply.optBoolean("accepted", false);
                 line = startLine(reply, name);
+                if (isBusy(reply)) {
+                    // Home did not replace it: say what is showing and let the person decide.
+                    final String busyLine = line;
+                    main.post(() -> offerReplace(busyLine, device, mine, () -> {
+                        replaceConfirmedNext = true;
+                        screenStartAtMs = startAt;
+                        startOnScreen(load, shuffle, title, art, longForm, atMs, rate, paused, moveId, moveFrom, moveFromName);
+                    }));
+                }
                 if (!ok) Log.w(TAG, "start on screen refused " + reply.optInt("status") + " " + reply.optString("code")
                         + (reply.optString("refusal", "").isEmpty() ? "" : " " + reply.optString("refusal")));
             } catch (Exception failed) {
@@ -6105,6 +6233,46 @@ public class NowPlayingActivity extends Activity {
                 if (!said.isEmpty()) main.postDelayed(() -> { if (said.equals(volumeLine)) { volumeLine = ""; render(); } }, 6000);
             });
         });
+    }
+
+    /** The next start on a screen is the answer yes to "Replace it?" (consumed by startOnScreen). */
+    private boolean replaceConfirmedNext;
+
+    static final String PLAY_ANYWAY_ACTION = "Play anyway";
+
+    /** The remote service says the lock's refusal can be answered with Play anyway. */
+    static boolean offersPlayAnyway(String extra) { return "1".equals(extra); }
+
+    /** The offer is already up (an extras update that repeats it does not raise it again). */
+    private boolean playAnywayShown;
+
+    /**
+     * The workout's lock refused a play: say so on a button. A tap is the second press of play the line
+     * already asks for (ScreenPlayer sends the override); the screen then asks for a fingerprint at its own reader.
+     */
+    private void offerPlayAnyway() {
+        View host = findViewById(android.R.id.content);
+        if (!(host instanceof FrameLayout) || isFinishing() || isDestroyed() || !remote()) return;
+        final String device = target;
+        note("player.play-anyway-offered");
+        dev.daysidestation.dayside.shellkit.Snack.show((FrameLayout) host, theme, "The workout has the video locked", PLAY_ANYWAY_ACTION, () -> {
+            MediaController c = controller;
+            if (isFinishing() || isDestroyed() || c == null || !device.equals(target)) return;
+            note("player.play-anyway-taken");
+            c.play();
+        }, ScreenPlayer.PLAY_ANYWAY_MS);
+    }
+
+    /** "Garage is showing X" with a "Replace it?" action; a tap sends the same start again with the yes. */
+    private void offerReplace(String line, String device, Starting mine, Runnable replace) {
+        View host = findViewById(android.R.id.content);
+        if (!(host instanceof FrameLayout) || isFinishing() || isDestroyed() || !device.equals(target)) return;
+        note("player.replace-offered");
+        dev.daysidestation.dayside.shellkit.Snack.show((FrameLayout) host, theme, line, "Replace it?", () -> {
+            if (isFinishing() || isDestroyed() || !device.equals(target)) return;
+            note("player.replace-taken");
+            replace.run();
+        }, SpeakerBusy.OFFER_MS);
     }
 
     /** The source screen's volume (0 to 100) a relayed Move takes along; -1 when it did not report one. */
@@ -6469,9 +6637,21 @@ public class NowPlayingActivity extends Activity {
      */
     static String startLine(JSONObject reply, String name) {
         if (reply.optBoolean("accepted", false)) return "";
+        if (isBusy(reply)) {
+            JSONObject showing = reply.optJSONObject("showing");
+            String title = showing == null ? "" : showing.optString("title", "").trim();
+            return name + " is showing " + (title.isEmpty() || "null".equals(title) ? "something" : title);
+        }
         if ("no_answer".equals(reply.optString("code"))) return name + " has not answered yet";
         String said = ScreenPlayer.sentence(reply);
-        return said.isEmpty() ? name + " could not start it" : said;
+        if (!said.isEmpty()) return said;
+        String why = ScreenPlayer.refusedWhy(reply.optString("code", ""), name);
+        return why.isEmpty() ? name + " could not start it" : why;
+    }
+
+    /** Home asked back instead of replacing: the screen is showing something (409 SCREEN_BUSY). */
+    static boolean isBusy(JSONObject reply) {
+        return reply != null && !reply.optBoolean("accepted", false) && "SCREEN_BUSY".equals(reply.optString("code", ""));
     }
 
     // ── targets, menus ───────────────────────────────────────────────────────
@@ -6793,7 +6973,7 @@ public class NowPlayingActivity extends Activity {
         row.setPaddingRelative(dp(20), dp(4), dp(20), dp(8));
         TextView whole = new TextView(this), one = new TextView(this);
         whole.setText("Whole queue");
-        one.setText("Just this " + lexiconNow().unit);
+        one.setText(SpeedSteps.justThis(isVideo(), lexiconNow()));
         TextView[] both = { whole, one };
         Runnable paint = () -> {
             for (TextView t : both) {
@@ -7036,6 +7216,7 @@ public class NowPlayingActivity extends Activity {
                 c.getCurrentPosition());
         placeMeta = meta;
         placeSeries = NodeItems.series(own);
+        placeMedia = NodeItems.media(own);
         placeContext = remoteContext;
     }
 
@@ -7085,7 +7266,7 @@ public class NowPlayingActivity extends Activity {
         // Every action for the device shown, in the owner's order (phone 381, header vs ⋮; NowPlayingFrame.moreRows):
         // Stop and go home, power and volume on a screen, quality, captions, search, then what it plays, this
         // phone's own rows, and Clear queue. Showing another device is the header's; Move is the bottom row's.
-        boolean episode = any && ContextBlock.of(namesSeries, namesContext, "").episode();
+        boolean episode = any && ContextBlock.of(namesSeries, namesContext, "", namesMedia).episode();
         if (any && !quality.isEmpty() && Chrome.showsQuality(kind()))
             sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_tune, "Format", quality, () -> { });
         ContextQuality q = remote() || !isVideo() ? null : DaysideMediaService.qualityNow();
@@ -7105,6 +7286,11 @@ public class NowPlayingActivity extends Activity {
         m.iconRow = !isVideo();
         m.repeatInMore = m.iconRow && !NowPlayingFrame.audioSlots(audioKindNow(), any && !NodeItems.textKind(controller == null ? null : controller.getCurrentMediaItem()).isEmpty()).contains("repeat");
         m.lyrics = !lyrics.isEmpty();
+        MediaFacts facts = any ? mediaNow() : MediaFacts.NONE;
+        boolean onlySeason = OneSeason.onlySeason(NodeItems.series(current));
+        List<Relations.Target> goTo = GoTo.list(facts.relations(), onlySeason);
+        String contentId = current == null ? "" : BrowseActivity.contentIdOf(current.mediaId);
+        m.goTo = !goTo.isEmpty();
         m.clearable = can(Player.COMMAND_CHANGE_MEDIA_ITEMS);
         String shortName = TargetPicker.shortNameOf(knownTargets(), target);
         note("player.more-open", "device", remote() ? target : "local");
@@ -7161,6 +7347,9 @@ public class NowPlayingActivity extends Activity {
                 case "lyrics":
                     sheet.row(R.drawable.dayside_np_lyrics, stage == Stage.LYRICS ? "Hide the lyrics" : "Lyrics",
                             () -> setStage(stage == Stage.LYRICS ? Stage.ART : Stage.LYRICS));
+                    break;
+                case "go-to":
+                    GoTo.rows(sheet, goTo, to -> openTarget(to, facts, contentId, onlySeason));
                     break;
                 case "phone":
                     phoneRows(sheet, any, current, kept);
@@ -7287,7 +7476,7 @@ public class NowPlayingActivity extends Activity {
         float opened = remote() ? remoteRate[0] : controller.getPlaybackParameters().speed;
         final float[] picked = { -1f };
         // The one speed control (SpeedControl, as the playback options sheet's), with one scope line from the lexicon.
-        String scope = remote() ? (contentId.isEmpty() ? "" : lexiconNow().scoped(SpeedSteps.VERB)) : SpeedSteps.scopeLine(speedScope(), lexiconNow());
+        String scope = remote() ? (contentId.isEmpty() ? "" : SpeedSteps.screenLine(isVideo(), lexiconNow())) : SpeedSteps.scopeLine(speedScope(), lexiconNow());
         SpeedControl.Sheet sheet = SpeedControl.sheet(this, speedButton, opened > 0 ? opened : 1f, scope, s -> {
             if (controller == null) return;
             controller.setPlaybackSpeed(s);
@@ -8538,6 +8727,7 @@ public class NowPlayingActivity extends Activity {
         queueBox.addView(queueScroll, new LinearLayout.LayoutParams(-1, 0, 1));
         queueStage = new QueueStage(this, () -> theme);
         queueStage.onClose(() -> setStage(Stage.ART));
+        queueStage.onGoTo((to, item) -> openTarget(to, NodeItems.media(item), BrowseActivity.contentIdOf(item.mediaId), OneSeason.onlySeason(NodeItems.series(item))));
         queueBox.addView(queueStage.view(), new LinearLayout.LayoutParams(-1, 0, 1));
         queueBox.setVisibility(View.GONE);
         clipToOwnBounds(queueBox);
@@ -9167,7 +9357,7 @@ public class NowPlayingActivity extends Activity {
                         note("player.swipe-skip", "direction", forward ? "next" : "previous");
                         float out = (forward ? -1 : 1) * view.getWidth();
                         // The cover that slides in is the next (or previous) item's, never the old one again.
-                        final Uri incoming = incomingArt(forward);
+                        final MediaItem incoming = incomingItem(forward);
                         view.animate().translationX(out).alpha(0f).setDuration(160).withEndAction(() -> {
                             if (controller == null) return;
                             if (forward) skipNext(); else controller.seekToPrevious();
@@ -9190,22 +9380,27 @@ public class NowPlayingActivity extends Activity {
     }
 
     /**
-     * The cover of the item a swipe goes to: Uri.EMPTY when it has none (a neutral box), null
-     * when the swipe stays on this item (a chapter, a restart).
+     * The item a swipe goes to; null when the swipe stays on this one (a chapter, a restart).
      */
-    private Uri incomingArt(boolean forward) {
+    private MediaItem incomingItem(boolean forward) {
         MediaController c = controller;
         if (c == null || !chapters.isEmpty()) return null;
         int to = forward ? c.getNextMediaItemIndex() : c.getPreviousMediaItemIndex();
         // Previous past 3 s restarts this item (Media3's rule): the same cover stays.
         if (!forward && c.getCurrentPosition() > 3000) return null;
         if (to == C.INDEX_UNSET || to < 0 || to >= c.getMediaItemCount()) return null;
-        Uri u = c.getMediaItemAt(to).mediaMetadata.artworkUri;
-        return u == null ? Uri.EMPTY : u;
+        return c.getMediaItemAt(to);
     }
 
-    /** Draws the incoming item's cover from memory (or a neutral box) before the player says it moved. */
-    private void showIncoming(Uri uri) {
+    /**
+     * Draws the incoming item's cover from memory (or a neutral box) before the player says it moved, in that item's
+     * own box. When the player does not move after all, the next render draws its item and box again.
+     */
+    private void showIncoming(MediaItem item) {
+        boolean video = NodeItems.isVideo(item);
+        Uri uri = pickArt(item.mediaMetadata, video);
+        remoteArtWh = 0f;
+        homeShape = MediaShape.ofHome(NodeItems.media(item), video, remoteArtBackdrop);
         String url = uri == null ? "" : uri.toString();
         Bitmap seen = url.isEmpty() ? null : PlaylistArtwork.cachedAny(url, 900);
         if (seen != null) showArtwork(seen); else placeholder(R.drawable.dayside_np_note);
@@ -9583,17 +9778,40 @@ public class NowPlayingActivity extends Activity {
 
     /**
      * A tap on a line of the context block: an episode's course or season line opens its page by the block's own
-     * rule (ContextBlock.tap, the same rule that drew its mark); a sleeve's artist or album looks it up by name.
+     * rule (ContextBlock.tap, the same rule that drew its mark); a sleeve's lines open the makers and the source home
+     * named, else look the artist or album up by name.
      */
     private void tapLine(ContextBlock.Line line, TextView view, String lookupKind) {
         ContextBlock b = links;
-        if (b == null) { lookupLine(view, lookupKind); return; }
+        if (b == null) {
+            if (line == ContextBlock.Line.COURSE && !namesPeople.isEmpty()) openPeople();
+            else if (line == ContextBlock.Line.EPISODE && namesSource != null) openTarget(namesSource, namesMedia, "", false);
+            else lookupLine(view, lookupKind);
+            return;
+        }
         // An episode's lines: the context (the by-line's place) goes up to its parent; the section opens nothing.
         switch (line == ContextBlock.Line.COURSE ? b.contextTap() : ContextBlock.Opens.NONE) {
             case SHOW: openContext(false); return;
             case SEASON: openContext(true); return;
             default: note("player.line-tap", "line", line.name().toLowerCase(Locale.ROOT), "opens", "none");
         }
+    }
+
+    /** The person line's tap: its one maker, or a sheet of them, each a full row (a name in a line of text is too small to press). */
+    private void openPeople() {
+        List<Relations.Target> people = namesPeople;
+        MediaFacts media = namesMedia;
+        if (people.size() == 1) { openTarget(people.get(0), media, "", false); return; }
+        CharSequence name = title.getText();
+        dev.daysidestation.dayside.shellkit.ItemSheet sheet = dev.daysidestation.dayside.shellkit.ItemSheet.of(this, "NowPlaying").heading(name == null ? "" : name.toString(), "");
+        for (Relations.Target p : people) sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_person, p.title, () -> openTarget(p, media, "", false));
+        sheet.show();
+    }
+
+    /** Opens a place an item leads to (GoTo): on a screen it is scoped to the screen, as openContext's pages are. Playback goes on. */
+    private void openTarget(Relations.Target to, MediaFacts media, String contentId, boolean onlySeason) {
+        note("player.go-to", "kind", to.kind, "opens", to.id.isEmpty() ? "search" : "page", "target", remote() ? "screen" : "local");
+        GoTo.open(this, to, media, contentId, onlySeason, remote() ? target : "", remote() ? targetName : "");
     }
 
     /**
@@ -9610,7 +9828,7 @@ public class NowPlayingActivity extends Activity {
         note("player.view-context", "level", season ? "season" : "show", "target", remote() ? "screen" : "local", "onlySeason", only);
         if (season) {
             BrowseActivity.openSeason(this, ShowContext.page(id), ctx.showTitle, ctx.seasonTitle, only,
-                    remote() ? target : "", remote() ? targetName : "");
+                    remote() ? target : "", remote() ? targetName : "", PageWords.container(namesMedia, id));
             return;
         }
         if (remote()) BrowseActivity.openOn(this, ShowContext.page(id), season ? "season" : "show",
@@ -9622,7 +9840,7 @@ public class NowPlayingActivity extends Activity {
     private ShuffleControl shuffleControl(boolean hasItem, boolean jumps) {
         MediaController c = controller;
         // An episode (a show or series context, here or on a screen) is watched in order: no shuffle.
-        boolean episode = hasItem && ContextBlock.of(namesSeries, namesContext, "").episode();
+        boolean episode = hasItem && ContextBlock.of(namesSeries, namesContext, "", namesMedia).episode();
         return ShuffleControl.of(episode, deviceKind() == DeviceSurface.Kind.SCREEN, jumps, hasItem,
                 c == null ? 0 : c.getMediaItemCount(), shuffleRefused(), can(Player.COMMAND_SET_SHUFFLE_MODE));
     }

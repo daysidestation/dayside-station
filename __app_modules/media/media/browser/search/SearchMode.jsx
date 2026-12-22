@@ -26,6 +26,8 @@
 // rest (Play here, Play Next, Up Next, Add to Queue, Open detail). Results
 // this person picked for these words before come first (habits/). Tapping a row dispatches via the
 // same useContentDispatch path MediaContentSearch already uses.
+import { classifyZoom } from '../../../../../__capabilities/device-dispatch/shared/zoomInvite.mjs';
+import { useZoomSearch } from './link/ZoomLinkResult.jsx';
 import { useWatchPhoneKeeps } from "../cast/usePhoneKeeps.jsx";
 import { isKeepable } from "../cast/phoneKeeps.js";
 import { LoadErrorLine } from "../shared/LoadErrorLine.jsx";
@@ -358,7 +360,8 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
     streamError, retrySource = () => {}, fellBackToAll, searchSettled,
     scopeEmpty = false, widenSearch = () => {}, crossScope = null,
   } = combo;
-  const searchText = state.search ?? '';
+  const zoom = useZoomSearch(() => handleInput(''));
+  const searchText = zoom.result ? '' : state.search ?? '';
   searchTextRef.current = searchText;
   // A pasted YouTube link or video id: one result for it, above the rest.
   const link = useLinkResult(addTo ? '' : searchText);
@@ -395,7 +398,10 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
     // Reopening search shows the last words and what they find: going back to
     // the same search is the common case; ✕ in the box clears it.
     const last = lastSearchText();
-    if (last && !addTo) handleInput(last);
+    if (last && !addTo) {
+      if (classifyZoom(last).kind === 'other') handleInput(last);
+      else rememberSearchText('');
+    }
     restoredRef.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally once per mount
   }, []);
@@ -423,7 +429,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
   }, [retrySource, searchText, log]);
 
   // The empty box: Continue, then recent searches, at once from cache.
-  const idleActive = !addTo && searchText === '' && (recents.continueItems.length + recents.searches.length) > 0;
+  const idleActive = !zoom.result && !addTo && searchText === '' && (recents.continueItems.length + recents.searches.length) > 0;
   const idleShownRef = useRef(false);
   useEffect(() => {
     if (!idleActive) { idleShownRef.current = false; return; }
@@ -490,7 +496,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
 
   return (
     <div ref={dialogRef} onKeyDown={handleDialogKeys} className="search-mode" data-testid="search-mode" role="dialog" aria-modal="true" aria-label="Search media">
-      <div className="search-mode-header">
+      <div className="search-mode-header" {...zoom.handlers}>
         <DsButton bare
           type="button"
           className="search-mode-close"
@@ -500,7 +506,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
         >
           <UiIcon name="close" size={22} />
         </DsButton>
-        <input
+        {!zoom.result && <input
           ref={searchInputRef}
           data-autofocus
           type="search"
@@ -523,8 +529,8 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
             }
             if (e.key === 'ArrowDown' && idleActive) { if (moveInRecents(1)) e.preventDefault(); }
           }}
-        />
-        {!addTo && (
+        />}
+        {!zoom.result && !addTo && (
           <DestinationControl
             compact
             open={destListOpen}
@@ -534,6 +540,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
         )}
       </div>
 
+      {zoom.result || <>
       {addTo && (
         <div className="search-mode-add-to" data-testid="search-add-to-banner" role="status">
           Adding to the queue on <strong>{addTo.name ?? 'this screen'}</strong> — just this once; your aim doesn&apos;t change.
@@ -753,6 +760,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
           </li>
         )}
       </ul>
+      </>}
       <ItemDestinationPicker
         action={oneShotAction}
         onClose={() => setOneShotAction(null)}

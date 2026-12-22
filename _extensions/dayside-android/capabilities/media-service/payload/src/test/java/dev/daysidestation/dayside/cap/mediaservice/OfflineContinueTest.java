@@ -103,4 +103,16 @@ public class OfflineContinueTest {
         assertTrue("no time left is stated", !r.has("remainingSec"));
         assertEquals(100, r.getLong("playhead"));
     }
+
+    /** The row says what the part it plays was kept with; a book kept without words has none. */
+    @Test public void aRowCarriesTheWordsItsPartWasKeptWith() throws Exception {
+        JSONObject kept = book("plex:10", "A Long Book", "book", 3, 3_000_000L);
+        JSONObject media = MediaBlock.of(new JSONObject("{" + MediaBlockTest.DESCRIBED_BOOK + "}"));
+        kept.getJSONArray("tracks").getJSONObject(1).put("media", media);
+        JSONObject row = OfflineContinue.rows(Arrays.asList(kept), heard("plex:102", 600, 5)::get, ALL, 6).getJSONObject(0);
+        assertEquals("chapter", MediaBlockTest.unit(row));
+        assertTrue("a Continue row keeps the whole block", row.getJSONObject("media").has("relations"));
+        JSONObject without = OfflineContinue.rows(Arrays.asList(kept), heard("plex:101", 600, 5)::get, ALL, 6).getJSONObject(0);
+        assertTrue(!without.has("media"));
+    }
 }

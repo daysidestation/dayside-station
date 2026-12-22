@@ -9,7 +9,7 @@ Drain the app-wide voice-feedback inbox: read each captured note, turn it into o
 or more **actionable, spec-ready docs** under `ops:docs/_wip/bugs/` or
 `ops:docs/_wip/audits/`, then mark the inbox item **filed** with a pointer back to what
 you created. The goal is that every raw feedback item ends up as a concrete unit of
-work ready for `/brainstorm` (spec) or a plan, and the inbox returns to empty.
+work ready for the `superpowers:brainstorming` skill (spec) or a plan, and the inbox returns to empty.
 
 Feedback comes from the in-app Feedback panel (`frontend/src/modules/Feedback/`):
 the user records a spoken note, it's transcribed by Whisper, and stored per app.
@@ -59,8 +59,8 @@ report; `logs.appLogDir` points at the persisted session log for deeper detail.
    - Filename: `YYYY-MM-DD-<app>-<kebab-slug>.md`, where the date is the feedback
      item's `created` date (traceability to when it was reported) and the slug is a
      short topic (e.g. `piano-studio-staff-bar-styling`).
-   - Follow CLAUDE.md doc rules: `_wip/` subfolder, date-prefixed, **no instance
-     -specific values** (hosts/ports/paths → placeholders).
+   - Docs go in the `_wip/` subfolder, date-prefixed, with **no instance-specific
+     values** (hosts/ports/paths → placeholders).
 
 5. **Mark the item filed** via PATCH with `status: "filed"` and `notes` listing every
    doc path you created from it. Never `DELETE` — we keep the audio + record. Do this
@@ -72,7 +72,7 @@ report; `logs.appLogDir` points at the persisted session log for deeper detail.
 ## Doc template
 
 Each doc must be self-sufficient input for a spec or plan — someone should be able to
-`/brainstorm` or write a plan from it without re-listening to the audio.
+the `superpowers:brainstorming` skill or write a plan from it without re-listening to the audio.
 
 ```markdown
 # <Concise title of the concern>
@@ -116,4 +116,3 @@ Pointer for more: `logs.appLogDir`.>
 - One feedback item legitimately fans out to multiple docs across both folders.
 - Keep titles and slugs specific (`...staff-bar-not-black`, not `...studio-styling`).
 - After filing, re-list the inbox to confirm it's drained (only `filed` items remain).
-```

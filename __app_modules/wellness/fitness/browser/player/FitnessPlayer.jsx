@@ -20,7 +20,7 @@ import FitnessChartBackButton from "./FitnessChartBackButton.jsx";
 import { resolvePostEpisodeRedirect } from "./postEpisodeRedirect.js";
 import { makeCloseGuard } from "./closeGuard.js";
 import { useGovernanceProgressEnforcer } from "./governanceProgressEnforcer.js";
-import { decideVoiceMemoPause } from "./voiceMemoPauseDecision.js";
+import { useVoiceMemoPause } from "./useVoiceMemoPause.js";
 import { useCloseWatchdog } from "../../../../../__capabilities/playback/browser/lifecycle.mjs";
 import { offerPlaybackFullscreen, reportPlaybackFullscreen } from "../../../../../__capabilities/playback/browser/playback-fit.mjs";
 import { useMediaAmplifier } from "../components/useMediaAmplifier.js";
@@ -28,6 +28,7 @@ import { FitnessPlayerFrame } from "./frames/index.js";
 import { useGovernanceAudioDuck } from "./hooks/useGovernanceAudioDuck.js";
 import { installCueAudioUnlock } from "./hooks/audioCuePlayer.js";
 import UnlockPrompt from "./overlays/UnlockPrompt.jsx";
+import GovernanceOverrideBadge from "./overlays/GovernanceOverrideBadge.jsx";
 import { registerPlaybackTarget } from "../lib/remoteButtons/remotePlaybackTarget.js";
 import { decideFooterPlayPause } from "./footer/footerPlayPause.js";
 import { useAudioChannel } from "../../../../../__capabilities/audio-mix/browser/public.js";
@@ -54,6 +55,7 @@ import { originTileImage, browseContainerIdOf } from "./episodeQueueItem.js";
 import { fitnessPlayContext, riderIdsOf } from "./fitnessPlayContext.js";
 import { useRewardEpisodeCompletion } from "./useRewardEpisodeCompletion.js";
 import StudyControls from "./footer/StudyControls.jsx";
+import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
 
 // Helper function to generate Plex thumbnail URLs for specific timestamps
 const generateThumbnailUrl = (plexObj, timeInSeconds) => {
@@ -202,6 +204,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     setFitnessPlayQueue,
     sidebarSizeMode,
     videoPlayerPaused,
+    emergencyPlaybackHold,
     setVideoPlayerPaused,
     setVideoLoading,
     setGovernanceMedia,
@@ -352,6 +355,8 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   const [bypassActive, setBypassActive] = useState(false);
   const { registerUnlock, registerAdmin, unlockState, unlockedUser, clearUnlock, phase: emergencyPhase } = useIdentity();
   const [unlockPromptOpen, setUnlockPromptOpen] = useState(false);
+  // The open governance scan was asked for by a remote (Play anyway), not tapped here: the prompt says so.
+  const [overrideAsked, setOverrideAsked] = useState(false);
 
   // GovernanceEngine is the sole authority for lock decisions (SSoT). Governance
   // is bypassed when the sticky `nogovern` prop is set, a runtime fingerprint
@@ -397,30 +402,37 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   // release the current lock by flipping the runtime bypass. Denied/cancel/
   // timeout leaves governance locked. Guarded so a tap is ignored while a prompt
   // is already open.
-  const openGovernanceUnlock = useCallback(() => {
-    if (unlockPromptOpen) return;
+  // One governance_bypass scan, for the in-player button and for a remote's Play anyway. Resolves
+  // { granted, userId?, reason? }; a match lifts the lock for the CURRENT item only (the bypass
+  // clears on the next item), anything else leaves it locked.
+  const askGovernanceBypass = useCallback(({ remote = false } = {}) => {
+    if (unlockPromptOpen) return Promise.resolve({ granted: false, reason: 'busy' });
     const reqItemId = currentItemIdRef.current; // guard against a post-item-change resolve
     logger.info('governance.unlock_tap', { lock: 'governance_bypass', contentId: currentItem?.id || null });
     setUnlockPromptOpen(true);
-    registerUnlock('governance_bypass').then((result) => {
+    setOverrideAsked(remote);
+    return Promise.resolve(registerUnlock('governance_bypass')).then((result) => {
+      setOverrideAsked(false);
       // The item changed while scanning — don't grant a bypass to the new item.
       if (currentItemIdRef.current !== reqItemId) {
         setUnlockPromptOpen(false);
         clearUnlock();
-        return;
+        return { granted: false, reason: 'item-changed' };
       }
       if (result?.matched) {
         logger.info('governance.bypass_granted', { userId: result.userId, contentId: currentItem?.id || null });
         setBypassActive(true);
         setUnlockPromptOpen(false);
         clearUnlock();
-      } else {
-        logger.info('governance.bypass_denied', { reason: result?.reason || null });
+        return { granted: true, userId: result.userId ?? null };
       }
+      logger.info('governance.bypass_denied', { reason: result?.reason || null });
       // matched:false — leave the prompt showing the denied state; the user
       // dismisses via cancel/close (closeGovernanceUnlock).
+      return { granted: false, reason: result?.reason || 'denied' };
     });
   }, [unlockPromptOpen, registerUnlock, clearUnlock, currentItem, logger]);
+  const openGovernanceUnlock = useCallback(() => { void askGovernanceBypass(); }, [askGovernanceBypass]);
 
   // Playback-budget admin unlock: the cover over a budget hold ("checking",
   // "unavailable", "exhausted") always offers it, so a child is never left on a
@@ -739,48 +751,12 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     };
   }, [governancePaused]);
   
-  // Handled manual pause/resume for voice memos (BUG-08), emergency, and module
-  // pause requests. videoPlayerPaused is also a mirror of element state (the
-  // enforcer writes it every tick), so only a false -> true TRANSITION pauses;
-  // a new element or a governance change while it is already true does nothing.
-  // See voiceMemoPauseDecision.js.
-  const wasPlayingBeforeVoiceMemoRef = useRef(false);
-  const prevVideoPlayerPausedRef = useRef(false);
-  useEffect(() => {
-    const requested = Boolean(videoPlayerPaused);
-    const { action, wePausedIt, nextPrev } = decideVoiceMemoPause({
-      prevRequested: prevVideoPlayerPausedRef.current,
-      requested,
-      hasElement: Boolean(mediaElement),
-      elementPaused: Boolean(mediaElement?.paused),
-      wePausedIt: wasPlayingBeforeVoiceMemoRef.current,
-      // If governance is locked, the governance unlock effect will handle resume.
-      governanceLocked: governancePaused || externalHold,
-    });
-
-    if (action === 'pause') {
-      const elapsed = Date.now() - lastPauseToggleRef.current;
-      // Debounced: leave the request unconsumed (prev stays false) so the next
-      // run can still honour it, as the original effect did.
-      if (elapsed < PAUSE_DEBOUNCE_MS) return;
-      prevVideoPlayerPausedRef.current = nextPrev;
-      lastPauseToggleRef.current = Date.now();
-      wasPlayingBeforeVoiceMemoRef.current = wePausedIt;
-      mediaElement.pause();
-      return;
-    }
-
-    prevVideoPlayerPausedRef.current = nextPrev;
-    wasPlayingBeforeVoiceMemoRef.current = wePausedIt;
-    if (action === 'resume') {
-      const elapsed = Date.now() - lastPauseToggleRef.current;
-      if (elapsed < PAUSE_DEBOUNCE_MS) return;
-      lastPauseToggleRef.current = Date.now();
-      mediaElement.play().catch(() => {
-        // Ignore play errors (e.g. user gesture requirements which should already be met)
-      });
-    }
-  }, [videoPlayerPaused, mediaElement, governancePaused, externalHold]);
+  useVoiceMemoPause({
+    mediaElement, contentId: currentItem?.contentId ?? currentItemId,
+    memoOpen: Boolean(voiceMemoOverlayState?.open), videoPlayerPaused,
+    locked: governancePaused || externalHold || emergencyPlaybackHold,
+    lastPauseToggleRef, debounceMs: PAUSE_DEBOUNCE_MS,
+  });
 
   // What the lost feed paused, its return plays again.
   const resumeAfterFeedRef = useRef(false);
@@ -1640,7 +1616,8 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     // SSoT: GovernanceEngine is sole authority for lock decisions.
     // videoLocked=true when media is governed AND phase is pending/locked.
     // Autoplay is allowed when video is not locked (ungoverned, unlocked, or warning phase).
-    const canAutoplay = !videoHeld;
+    // An open voice memo also refuses autoplay: its microphone would hear the video.
+    const canAutoplay = !videoHeld && !voiceMemoOverlayState?.open;
     const stableGuid = String(
       enhancedCurrentItem.guid
         || enhancedCurrentItem.contentId
@@ -1659,6 +1636,8 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
       mediaType: 'video',
       assetId: enhancedCurrentItem.assetId,
       title: enhancedCurrentItem.title,
+      // Its words reach the session report with it (itemMedia.mjs).
+      ...presentedMedia(enhancedCurrentItem),
       seconds: enhancedCurrentItem.seconds,
       shader: 'minimal',
       // The audio mix owns loudness (useMediaAmplifier): the element plays at 1.
@@ -1676,7 +1655,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
         riderIds: riderIdsOf(playRosterRef.current),
       })
     };
-  }, [enhancedCurrentItem, currentItem?.launchContext, currentItem?.playbackRate, videoHeld]);
+  }, [enhancedCurrentItem, currentItem?.launchContext, currentItem?.playbackRate, videoHeld, voiceMemoOverlayState?.open]);
 
   const autoplayEnabled = Boolean(playObject?.autoplay);
 
@@ -2051,6 +2030,13 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   remoteControlsRef.current = {
     playIsGoverned: Boolean(effectiveGovernanceState?.videoLocked), hasNext, hasPrev, handleNext, handlePrev, masterChannel,
     close: handleClose,
+    // Play anyway (a remote's word): the same fingerprint as the in-player Unlock, and only when this
+    // video is locked and the household has a governance_bypass lock. Nothing else lifts it.
+    requestGovernanceOverride: () => {
+      if (!effectiveGovernanceState?.videoLocked) return Promise.resolve({ granted: false, reason: 'not-governed' });
+      if (!isLockActive('governance_bypass')) return Promise.resolve({ granted: false, reason: 'no-lock' });
+      return askGovernanceBypass({ remote: true });
+    },
   };
   useEffect(() => registerPlaybackTarget({
     id: 'fitness-player',
@@ -2090,6 +2076,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     },
     // The player's own Back (the close the footer's Back runs).
     close: () => remoteControlsRef.current.close?.(),
+    requestGovernanceOverride: (...args) => remoteControlsRef.current.requestGovernanceOverride?.(...args),
   }), [logger]);
 
   // Prepare additional metadata that might be useful for the Player
@@ -2353,6 +2340,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
           <FitnessChart mode="sidebar" onClose={() => {}} />
         </div>
       )}
+      <GovernanceOverrideBadge active={bypassActive} />
       {/* Fullscreen hides the sidebar, taking the red ● record button in the
           camera panel with it — so fullscreen needs its own memo affordance.
           In every other mode that sidebar button is the only one. */}
@@ -2511,7 +2499,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
       <UnlockPrompt
         open={unlockPromptOpen}
         state={unlockState}
-        lockLabel={currentItem?.title || currentItem?.label || 'Governed content'}
+        lockLabel={`${overrideAsked ? 'Play anyway · ' : ''}${currentItem?.title || currentItem?.label || 'Governed content'}`}
         unlockedUser={unlockedUser}
         onCancel={closeGovernanceUnlock}
       />

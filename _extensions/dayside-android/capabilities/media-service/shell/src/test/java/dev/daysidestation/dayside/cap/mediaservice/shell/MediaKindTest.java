@@ -125,8 +125,8 @@ public class MediaKindTest {
     @Test public void childrenAndEdges() {
         assertEquals("speaker", MediaKind.childKind("library-talks", "c:plex:1"));
         assertEquals("series", MediaKind.childKind("speaker", "c:plex:2"));
-        assertEquals("Last book", MediaKind.edgeWord("book", false));
-        assertEquals("First author", MediaKind.edgeWord("author", true));
+        assertEquals("Last book", MediaKind.edgeWord("book", false, dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT));
+        assertEquals("First author", MediaKind.edgeWord("author", true, dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT));
     }
 
     // ── video: movies, shows, seasons, episodes (Phase B1) ─────────────────────
@@ -215,10 +215,10 @@ public class MediaKindTest {
         assertTrue(MediaKind.spoken("scripture-book"));
         assertFalse(MediaKind.spoken("hymn"));
         assertEquals(MediaKind.Tap.PLAY_FROM_HERE, MediaKind.rowTap("book", false, true));
-        assertEquals("Last chapter", MediaKind.edgeWord("chapter", false));
-        assertEquals("First poem", MediaKind.edgeWord("poem", true));
-        // A speaker's series is a series (the lexicon), never a course.
-        assertEquals("Last series", MediaKind.edgeWord("series", false));
+        assertEquals("Last chapter", MediaKind.edgeWord("chapter", false, dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT));
+        assertEquals("First poem", MediaKind.edgeWord("poem", true, dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT));
+        // A series is what home calls the page.
+        assertEquals("Last series", MediaKind.edgeWord("series", false, HomeWords.TALKS.words()));
     }
 
     /** Home's speaker row (text:talk/speaker/<slug>) is a plain list of talks: no person page, no Continue. */
@@ -232,7 +232,7 @@ public class MediaKindTest {
         assertTrue(MediaKind.spoken("talk-speaker"));
         assertEquals(MediaKind.Tap.PLAY_FROM_HERE, MediaKind.rowTap("talk-speaker", false, true));
         assertEquals("lecture", MediaKind.childKind("talk-speaker", "p:talk:ldsgc/ldsgc202510/13"));
-        assertEquals("Last speaker", MediaKind.edgeWord("talk-speaker", false));
+        assertEquals("Last speaker", MediaKind.edgeWord("talk-speaker", false, dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT));
         assertTrue(MediaKind.searchRowMenu("talk-speaker", "talk").isEmpty());
         assertEquals("talk-speaker", MediaKind.normal("talk-speaker"));
     }
@@ -301,5 +301,23 @@ public class MediaKindTest {
         assertFalse(MediaKind.controls(course).repeat);
         assertFalse(Chrome.showsQuality(course));
         assertFalse(Chrome.showsLyrics(course));
+    }
+
+    /** Poems play in order, so their page has no Shuffle (it had one while the web's had none, 2026-12-21). */
+    @Test public void aWorkThatPlaysInOrderHasNoShuffle() throws Exception {
+        MediaKind.ActionSet list = MediaKind.actions("playlist", false);
+        String poems = "{\"kind\":\"poems\",\"collection\":\"poem collection\",\"inOrder\":true";
+        assertEquals(Arrays.asList(Action.PLAY_ON, Action.KEEP), MediaKind.inOrder(list, words(poems + "}"), false).secondary);
+        assertTrue("a list someone made", MediaKind.inOrder(list, words(poems + "}"), true).has(Action.SHUFFLE));
+        assertTrue("not a sure answer", MediaKind.inOrder(list, words(poems + ",\"unsure\":true}"), false).has(Action.SHUFFLE));
+        assertTrue("music", MediaKind.inOrder(list, words("{\"kind\":\"music\"}"), false).has(Action.SHUFFLE));
+        assertTrue("before home says", MediaKind.inOrder(list, dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT, false).has(Action.SHUFFLE));
+        assertTrue(MediaKind.handMade("playlists", "plex:321212"));
+        assertFalse(MediaKind.handMade("playlist", "readalong:poetry"));
+        assertFalse(MediaKind.handMade("album", "plex:50"));
+    }
+
+    private static dev.daysidestation.dayside.shellkit.Lexicon.Words words(String terms) throws Exception {
+        return dev.daysidestation.dayside.shellkit.Lexicon.of(new org.json.JSONObject(terms));
     }
 }

@@ -1,3 +1,4 @@
+import { sessionTimeline } from '../controller/sessionTimeline.js';
 // peek/intentControls.js
 // One place for what each screen control is to the intent store
 // (peek/intent.js): where a report keeps its value (`read`), when that value
@@ -420,15 +421,29 @@ export function elsewhereNotes(snap) {
   return out;
 }
 
-/**
- * A seek's target, kept within the current item. A ±10 s passes the drawn
- * position (the held target counted on while the target plays, else its
- * clock) plus the step, so a screen's Remote and another browser step alike.
- */
-export function seekTarget(snap, seconds) {
-  const duration = snap?.currentItem?.duration;
-  const upper = Number.isFinite(duration) && duration > 0 ? duration : Infinity;
-  return Math.min(upper, Math.max(0, Number(seconds) || 0));
+// Hold recording time until acknowledgement. For a cut, send the bounded
+// absolute target so the receiver cannot step past either boundary.
+export function createSeekControls({ snapshot, position, send, hold }) {
+  const seek = (value, relative) => {
+    const timeline = sessionTimeline(snapshot());
+    const seconds = Number(value) || 0;
+    const target = relative ? timeline.step(position(), seconds) : timeline.bound(seconds);
+    const dispatch = relative && !timeline.isClip
+      ? () => send('seekRel', value) : () => send('seekAbs', target);
+    const time = formatTime(timeline.elapsed(target));
+    return hold(target, dispatch, {
+      ...CONTROL_SPECS.seek,
+      words: {
+        pending: () => `Seeking to ${time}…`,
+        contradicted: ({ screen }) => `${screen} didn't move to ${time}`,
+      },
+    });
+  };
+  return {
+    seekAbs: seconds => seek(seconds, false),
+    seekRel: delta => seek(delta, true),
+    restartCurrent: () => send('seekAbs', sessionTimeline(snapshot()).start),
+  };
 }
 
 export const CONTROL_SPECS = Object.freeze({
@@ -439,10 +454,6 @@ export const CONTROL_SPECS = Object.freeze({
     ctx: (snap) => ({
       playing: snap?.state === 'playing',
       rate: Number.isFinite(snap?.config?.playbackRate) && snap.config.playbackRate > 0 ? snap.config.playbackRate : 1,
-    }),
-    words: Object.freeze({
-      pending: ({ value }) => `Seeking to ${formatTime(value)}…`,
-      contradicted: ({ value, screen }) => `${screen} didn't move to ${formatTime(value)}`,
     }),
   }),
   /** Play / pause: `'playing' | 'paused'`. */

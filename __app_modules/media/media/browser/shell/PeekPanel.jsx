@@ -40,6 +40,29 @@ import { liveRank } from "../fleet/browserLiveness.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { RehearsalPanel } from "../content-filter/rehearsal/RehearsalPanel.jsx";
 
+import { ZoomJoinDialog } from '../meetings/ZoomJoinDialog.jsx';
+import { zoomAvailability } from '../meetings/zoomApi.js';
+
+function PeekZoom({ deviceId, name }) {
+  const [available, setAvailable] = useState(false);
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    zoomAvailability(deviceId, { signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted) setAvailable(result.available);
+    });
+    return () => controller.abort();
+  }, [deviceId]);
+
+  if (!available) return null;
+  return (
+    <>
+      <Button variant="light" onClick={() => setOpened(true)}>Join Zoom</Button>
+      <ZoomJoinDialog deviceId={deviceId} deviceName={name} opened={opened} onClose={() => setOpened(false)} />
+    </>
+  );
+}
+
 export function PeekPanel({ deviceId }) {
   const { enterPeek, exitPeek } = usePeek();
   useEffect(() => {
@@ -188,9 +211,12 @@ export function PeekPanel({ deviceId }) {
         {entry?.offline && <Badge color="gray" variant="light">Offline</Badge>}
       </Group>
 
-      <Title order={1} className="peek-title">
-        <DeviceIcon device={device} size={24} style={{ verticalAlign: 'text-bottom', marginRight: 8 }} />{deviceName(device, deviceId)}
-      </Title>
+      <Group justify="space-between">
+        <Title order={1} className="peek-title">
+          <DeviceIcon device={device} size={24} style={{ verticalAlign: 'text-bottom', marginRight: 8 }} />{deviceName(device, deviceId)}
+        </Title>
+        <PeekZoom key={deviceId} deviceId={deviceId} name={deviceName(device, deviceId)} />
+      </Group>
       {location && <Text size="sm" c="dimmed" className="peek-location">{location}</Text>}
 
       {/* One hero for the far session (Now Playing ruling 2026-11-27): its

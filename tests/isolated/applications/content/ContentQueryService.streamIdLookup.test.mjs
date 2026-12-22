@@ -61,7 +61,7 @@ describe('searchStream direct id interpretation', () => {
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ id: 'plex:697495', matchReason: 'id-lookup' });
     expect(items[0]._idMatch).toBeUndefined();
-    expect(plex.getItem).toHaveBeenCalledWith('697495');
+    expect(plex.getItem).toHaveBeenCalledWith('697495', { inheritKind: false });
     expect(plex.search).toHaveBeenCalled();
     expect(events.at(-1).event).toBe('complete');
   });
@@ -69,7 +69,7 @@ describe('searchStream direct id interpretation', () => {
   it('resolves explicit plex:<n> too', async () => {
     const { plex, svc } = buildPlex();
     await collect(svc, 'plex:697495');
-    expect(plex.getItem).toHaveBeenCalledWith('697495');
+    expect(plex.getItem).toHaveBeenCalledWith('697495', { inheritKind: false });
   });
 
   it('does not look up an id for non-numeric text or a 1-digit number', async () => {
@@ -166,8 +166,8 @@ describe('several adapters match one query', () => {
     const { a, p } = two();
     const { svc } = build([p, a]); // plex registered first, alpha has priority
     const events = await collect(svc, '12345');
-    expect(a.getItem).toHaveBeenCalledWith('12345');
-    expect(p.getItem).toHaveBeenCalledWith('12345');
+    expect(a.getItem).toHaveBeenCalledWith('12345', { inheritKind: false });
+    expect(p.getItem).toHaveBeenCalledWith('12345', { inheritKind: false });
     expect(itemsOf(events).map(i => i.id)).toEqual(['alpha:12345', 'plex:12345']);
   });
 

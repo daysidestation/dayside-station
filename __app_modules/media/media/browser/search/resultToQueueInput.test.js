@@ -30,3 +30,9 @@ describe('resultToQueueInput', () => {
     expect(resultToQueueInput({ id: 'a:b' }).format).toBe(null);
   });
 });
+
+it('keeps what home says the row is', () => {
+  const terms = { unit: 'track' };
+  expect(resultToQueueInput({ id: 'plex:1', terms })).toMatchObject({ terms });
+  expect(resultToQueueInput({ id: 'plex:1' })).not.toHaveProperty('terms');
+});

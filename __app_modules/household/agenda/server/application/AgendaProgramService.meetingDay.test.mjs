@@ -9,6 +9,7 @@
  * a rotation goes on from the last held meeting on the first new date.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { OccurrenceId } from '../domain/ids.mjs';
 import { mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -18,7 +19,7 @@ import {
 
 const TZ = 'America/Los_Angeles';
 const recurrence = (rules) => ({ timezone: TZ, rolloverTime: '03:00', rules: rules.map((rule) => ({ frequency: 'weekly', ...rule })) });
-const occurrencePlain = (seriesId, date, fields = {}) => ({ schema: 'agenda-occurrence/v1', version: 1, id: `${seriesId}/${date}`, origin: 'recurring', status: 'planned', ...fields });
+const occurrencePlain = (seriesId, date, fields = {}) => ({ schema: 'agenda-occurrence/v1', version: 1, id: OccurrenceId.of(seriesId, date).toString(), origin: 'recurring', status: 'planned', ...fields });
 const pick = (value) => ({ selection: { value, mode: 'carry' } });
 
 let dir;

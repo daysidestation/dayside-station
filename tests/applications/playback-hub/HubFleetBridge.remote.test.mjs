@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { HubFleetBridge, mapLaneToSnapshot } from "../../../__app_modules/media/media/server/application/playback-hub/runtime/HubFleetBridge.mjs";
-import { hubTrackCredits } from '../../../__app_modules/media/media/server/composition/hubFleetBridge.mjs';
+import { describe, it, expect, vi } from 'vitest';
+import { HubFleetBridge, mapLaneToSnapshot, WORDS_MAX_TRIES, WORDS_RETRY_MS } from "../../../__app_modules/media/media/server/application/playback-hub/runtime/HubFleetBridge.mjs";
+import { hubTrackCredits, hubTrackWords } from '../../../__app_modules/media/media/server/composition/hubFleetBridge.mjs';
 import { validateSessionSnapshot } from '../../../shared/contracts/media/shapes.mjs';
 
 const NOW = '2026-12-01T12:00:00.000Z';
@@ -33,12 +33,19 @@ describe('mapLaneToSnapshot — what a remote needs', () => {
     expect(idle.currentItem).toBeNull();
   });
 
-  it('carries playback seconds, duration and volume; no playback rate', () => {
+  it('carries playback seconds, duration and volume, and a playback rate of 1 with speed still locked', () => {
     const { snapshot } = mapLaneToSnapshot(lane(), NOW);
     expect(snapshot.position).toBe(42.5);
     expect(snapshot.currentItem.duration).toBe(300);
     expect(snapshot.config.volume).toBe(30);
-    expect('playbackRate' in snapshot.config).toBe(false);
+    expect(snapshot.config.playbackRate).toBe(1);
+    expect(snapshot.config.locked).toContain('rate');
+  });
+
+  it('publishes a rate of 1 for an idle speaker too, and for a rate the hub reports as junk', () => {
+    for (const odd of [{ playing: false }, { playbackRate: 0 }, { playbackRate: NaN }, { playbackRate: null }]) {
+      expect(mapLaneToSnapshot(lane(odd), NOW).snapshot.config.playbackRate, JSON.stringify(odd)).toBe(1);
+    }
   });
 
   it('lists the hub queue with hub:<slot>:<index> ids and the current track', () => {
@@ -93,6 +100,126 @@ describe('HubFleetBridge queue reads', () => {
     await settle();
     expect(ids).toEqual(['222']);
     expect(r.published.at(-1).snapshot.currentItem).toMatchObject({ artist: 'Artist', album: 'Album' });
+  });
+
+  const BLOCK = { terms: { unit: 'track' }, relations: { credits: [] }, art: { url: '/a', shape: 'square' } };
+  const CREDITS = { artist: 'Artist', album: 'Album' };
+  const metadata = { MediaContainer: { Metadata: [{ type: 'track', grandparentTitle: 'Artist', parentTitle: 'Album' }] } };
+  const current = (r) => r.published.at(-1).snapshot.currentItem;
+
+  it("a speaker's artist is published before its words, which follow when they land", async () => {
+    const r = rig();
+    let land;
+    const plex = { getMetadata: async () => metadata, getItem: () => new Promise((resolve) => { land = resolve; }) };
+    r.bridge.attachTrackCredits(hubTrackCredits(plex), hubTrackWords(plex, { describe: () => BLOCK }));
+    r.emit([lane()]);
+    await settle();
+    expect(current(r)).toMatchObject(CREDITS);
+    expect(current(r)).not.toHaveProperty('terms');
+    // Transport and volume go on while the words are read.
+    r.emit([lane({ paused: true, volume: 31 })]);
+    expect(r.published.at(-1).snapshot).toMatchObject({ state: 'paused', config: { volume: 31 }, currentItem: CREDITS });
+    land({ id: 'plex:222' });
+    await settle();
+    expect(r.published.at(-1).snapshot).toMatchObject({ state: 'paused', config: { volume: 31 }, currentItem: { ...CREDITS, ...BLOCK } });
+    expect(validateSessionSnapshot(r.published.at(-1).snapshot).valid).toBe(true);
+  });
+
+  it('a track read that answers when its time is up still gives its words', async () => {
+    const plex = { getItem: (id, { signal }) => new Promise((resolve) => {
+      signal.addEventListener('abort', () => setTimeout(() => resolve({ id }), 10));
+    }) };
+    await expect(hubTrackWords(plex, { describe: () => BLOCK }, { timeoutMs: 5 })('222')).resolves.toEqual(BLOCK);
+  });
+
+  it('the words are given a short time, and a read that hangs is cancelled', async () => {
+    let signal;
+    const plex = { getItem: (_id, opts) => { signal = opts.signal; return new Promise(() => {}); } };
+    await expect(hubTrackWords(plex, { describe: () => BLOCK }, { timeoutMs: 5 })('222')).resolves.toBeNull();
+    expect(signal.aborted).toBe(true);
+  });
+
+  it.each([
+    ['a failed read', { getItem: async () => { throw new Error('away'); }, describe: () => BLOCK }],
+    ['a describe that throws', { getItem: async (id) => ({ id }), describe: () => { throw new Error('no words'); } }],
+    ['an answer without words', { getItem: async () => null, describe: () => BLOCK }],
+  ])('%s keeps the credits, and is tried again a few times and then no more', async (_name, { getItem, describe: describeItem }) => {
+    const r = rig();
+    const plex = { getMetadata: vi.fn(async () => metadata), getItem: vi.fn(getItem) };
+    r.bridge.attachTrackCredits(hubTrackCredits(plex), hubTrackWords(plex, { describe: describeItem }));
+    const poll = async () => { r.emit([lane()]); await settle(); };
+    await poll();
+    expect(current(r)).toMatchObject(CREDITS);
+    r.clock.t = WORDS_RETRY_MS - 1;
+    await poll();
+    expect(plex.getItem).toHaveBeenCalledTimes(1);
+    for (let i = 1; i < WORDS_MAX_TRIES + 4; i += 1) { r.clock.t = i * WORDS_RETRY_MS; await poll(); }
+    expect(plex.getItem).toHaveBeenCalledTimes(WORDS_MAX_TRIES);
+    expect(plex.getMetadata).toHaveBeenCalledTimes(1);
+    expect(current(r)).toMatchObject(CREDITS);
+    expect(current(r)).not.toHaveProperty('terms');
+  });
+
+  it('words that were missing are added when a later try has them, once', async () => {
+    const r = rig();
+    const words = vi.fn().mockResolvedValueOnce(null).mockResolvedValue(BLOCK);
+    r.bridge.attachTrackCredits(async () => CREDITS, words);
+    r.emit([lane()]);
+    await settle();
+    for (const t of [1, 2, 3]) { r.clock.t = t * WORDS_RETRY_MS; r.emit([lane()]); await settle(); }
+    expect(current(r)).toMatchObject({ ...CREDITS, ...BLOCK });
+    expect(words).toHaveBeenCalledTimes(2);
+  });
+
+  it("words that land after a skip are not put on the next track", async () => {
+    const r = rig();
+    let finish;
+    r.bridge.attachTrackCredits(async (id) => ({ artist: id }), (id) => (id === '111' ? new Promise((resolve) => { finish = resolve; }) : null));
+    r.emit([lane({ trackId: '111' })]);
+    await settle();
+    r.emit([lane({ trackId: '222' })]);
+    await settle();
+    finish(BLOCK);
+    await settle();
+    r.emit([lane({ trackId: '222', paused: true })]);
+    expect(current(r).artist).toBe('222');
+    expect(current(r)).not.toHaveProperty('terms');
+  });
+
+  const other = lane({ color: 'blue', position: 6, trackId: '111' });
+
+  it.each(['credits', 'words', 'queue'])('a speaker that left the hub is not published again when its %s land', async (late) => {
+    const r = rig();
+    const finish = [];
+    const hold = (value) => new Promise((resolve) => { finish.push(() => resolve(value)); });
+    const answer = (name, value) => (late === name ? hold(value) : value);
+    r.bridge.attachQueueSource({ getQueue: (slot) => (slot === 5 ? answer('queue', { ok: true, ...QUEUE }) : { ok: true, items: [] }) });
+    r.bridge.attachTrackCredits((id) => (id === '222' ? answer('credits', CREDITS) : CREDITS), (id) => (id === '222' ? answer('words', BLOCK) : BLOCK));
+    r.emit([lane({ trackId: '222' }), other]);
+    await settle();
+    expect(finish).toHaveLength(1);
+    r.emit([other]);
+    const before = r.published.filter((p) => p.deviceId.endsWith('grey')).length;
+    finish[0]();
+    await settle();
+    expect(r.published.filter((p) => p.deviceId.endsWith('grey'))).toHaveLength(before);
+  });
+
+  it.each([
+    ['empty', []],
+    ['with a lane it cannot name', [other, {}]],
+    ['malformed', undefined],
+  ])('a status that is %s takes no speaker\'s credits away', async (_name, devices) => {
+    const r = rig();
+    const reads = [];
+    r.bridge.attachTrackCredits((id) => { reads.push(id); return CREDITS; }, () => BLOCK);
+    r.emit([lane({ trackId: '222' }), other]);
+    await settle();
+    r.emit(devices);
+    r.emit([lane({ trackId: '222', paused: true }), other]);
+    expect(r.published.findLast((p) => p.deviceId.endsWith('grey')).snapshot.currentItem).toMatchObject({ ...CREDITS, ...BLOCK });
+    await settle();
+    expect(reads).toEqual(['222', '111']);
   });
 
   it('reports paused speed without unlocking speed commands', () => {

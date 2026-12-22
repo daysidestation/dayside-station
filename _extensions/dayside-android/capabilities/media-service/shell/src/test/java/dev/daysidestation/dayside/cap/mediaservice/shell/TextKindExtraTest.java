@@ -2,6 +2,8 @@ package dev.daysidestation.dayside.cap.mediaservice.shell;
 
 import static org.junit.Assert.*;
 
+import dev.daysidestation.dayside.shellkit.MediaFacts;
+
 import org.json.JSONObject;
 import org.junit.Test;
 
@@ -67,5 +69,62 @@ public class TextKindExtraTest {
         assertEquals("", back.textKind);
         assertFalse(back.picture);
         assertNull(back.mime);
+    }
+
+    /** Home's words, relations and shape: the answer's block becomes the media item's extra. */
+    @Test public void theAnswersMediaBlockIsAnExtra() throws Exception {
+        TrackAnswer a = TrackAnswer.parse("{\"ok\":true,\"tracks\":[{\"id\":\"plex:1\",\"url\":\"https://h/1\",\"title\":\"T\","
+                + "\"media\":{\"terms\":{\"kind\":\"music\",\"unit\":\"track\"},\"shape\":\"square\"}},"
+                + "{\"id\":\"plex:2\",\"url\":\"https://h/2\",\"title\":\"No block\"},"
+                + "{\"id\":\"plex:3\",\"url\":\"https://h/3\",\"title\":\"Broken\",\"media\":\"{\"}]}");
+        assertEquals("a missing or broken block stops nothing", 3, a.tracks.size());
+        MediaFacts f = MediaFacts.decode((String) NodeItems.extrasOf(a.tracks.get(0)).get(MediaFacts.EXTRA));
+        assertEquals("music", f.words().kind);
+        assertEquals("square", f.shape());
+        assertFalse(NodeItems.extrasOf(a.tracks.get(1)).containsKey(MediaFacts.EXTRA));
+        assertFalse(NodeItems.extrasOf(a.tracks.get(2)).containsKey(MediaFacts.EXTRA));
+        assertSame(MediaFacts.NONE, NodeItems.media(null));
+        String items = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/NodeItems.java")), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue("a list's copy teaches a queue's entry only what it is sure of (MediaFacts.learned)", items.contains("MediaFacts had = media(own), now = had.learned(media(listed));"));
+    }
+
+    @Test public void theSavedQueueKeepsHomesWords() throws Exception {
+        String block = "{\"terms\":{\"kind\":\"music\"},\"shape\":\"square\"}";
+        JSONObject saved = new JSONObject();
+        QueueState.writeMedia(saved, block);
+        assertEquals(block, QueueState.readMedia(new JSONObject(saved.toString())));
+    }
+
+    @Test public void aSavedItemWithoutABlockHasNoExtra() throws Exception {
+        JSONObject saved = new JSONObject();
+        QueueState.writeMedia(saved, null);
+        QueueState.writeMedia(saved, "");
+        assertEquals(0, saved.length());
+        TrackAnswer.Track back = track("plex:1");
+        back.media = QueueState.readMedia(saved);
+        assertFalse(NodeItems.extrasOf(back).containsKey(MediaFacts.EXTRA));
+    }
+
+    /** The saved text is handed over as it is: broken text is an extra that reads as nothing. */
+    @Test public void aBrokenSavedBlockStopsNothing() throws Exception {
+        JSONObject saved = new JSONObject();
+        QueueState.writeMedia(saved, "{");
+        TrackAnswer.Track back = track("plex:1");
+        back.media = QueueState.readMedia(saved);
+        assertSame(MediaFacts.NONE, MediaFacts.decode((String) NodeItems.extrasOf(back, "s1").get(MediaFacts.EXTRA)));
+    }
+
+    /** Words home was not sure of are not saved; where the item is from and its picture's shape are. */
+    @Test public void theSavedQueueDropsUnsureWords() throws Exception {
+        JSONObject saved = new JSONObject();
+        QueueState.writeMedia(saved, "{\"terms\":{\"kind\":\"show\",\"unsure\":true},\"relations\":{\"tree\":[{\"role\":\"parent\",\"id\":\"plex:20\"}]},\"shape\":\"tall\"}");
+        MediaFacts back = MediaFacts.decode(QueueState.readMedia(saved));
+        assertFalse(back.hasWords());
+        assertEquals("plex:20", back.parentId());
+        assertEquals("tall", back.shape());
+        JSONObject none = new JSONObject();
+        QueueState.writeMedia(none, "{\"terms\":{\"kind\":\"show\",\"unsure\":true}}");
+        assertEquals("nothing else to save", 0, none.length());
     }
 }

@@ -478,3 +478,11 @@ describe('MediaContentSearch: a pasted video link', () => {
     expect(dispatchLeafVerb).not.toHaveBeenCalled();
   });
 });
+
+it('blocks an invitation embedded in a search query before video lookup', () => {
+  linkWords.mockClear();
+  render(<MantineProvider><MediaContentSearch /></MantineProvider>);
+  const input = screen.getByTestId('mock-search-input');
+  fireEvent.input(input, { target: { value: 'watch https://youtu.be/jNQXAC9IVRw https://zoom.us/register/private' } });
+  expect(linkWords.mock.calls.flat().filter(Boolean)).toEqual([]);
+});

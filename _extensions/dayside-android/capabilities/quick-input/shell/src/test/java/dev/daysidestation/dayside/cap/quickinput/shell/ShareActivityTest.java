@@ -162,4 +162,78 @@ public class ShareActivityTest {
                 ShareActivity.Finish.cover(new ShareAnswers.Preview("T", null, null, -1), "https://youtu.be/dQw4w9WgXcQ"));
         assertNull(ShareActivity.Finish.cover(null, "https://example.com/x"));
     }
+
+    @Test public void meetingNeedsConfirmationEvenFromShortcutAndCannotRepeatAcrossRotation() throws Exception {
+        String link = "https://zoom.us/j/123456789?pwd=synthetic";
+        ShareSheetState.Meeting meeting = ShareActivity.meeting(new String(new char[40000]).replace('\0','a') + " " + link, null);
+        java.util.List<String> operations = new java.util.ArrayList<>();
+        ShareSheetState.Meeting.Port port = request -> {
+            operations.add(request.getString("op"));
+            if ("meeting-targets".equals(request.getString("op"))) {
+                assertFalse(request.toString().contains("pwd="));
+                return LIVE.replace("screen-b\",\"label", "screen-b\",\"deviceId\":\"tv\",\"label");
+            }
+            assertEquals(link, request.getString("url"));
+            assertEquals("tv", request.getString("deviceId"));
+            java.util.UUID.fromString(request.getString("dispatchId"));
+            throw new java.io.IOException(link);
+        };
+        meeting.load("owner", "send:share-missing", port).run();
+        assertNull(meeting.state.chosen());
+        assertFalse(meeting.begin("owner"));
+        assertTrue(meeting.state.choose("share-screen-b"));
+        java.util.List<Runnable> work = new java.util.ArrayList<>();
+        assertTrue(meeting.submit("owner", port, work::add));
+        java.util.concurrent.CompletableFuture<Void> pending = meeting.pending;
+        assertFalse(meeting.submit("owner", port, work::add));
+        assertSame(pending, meeting.pending);
+        assertEquals(1, work.size());
+        work.get(0).run();
+        pending.get();
+        assertEquals(java.util.Arrays.asList("meeting-targets", "meeting-join"), operations);
+        assertEquals("Couldn’t confirm Zoom opened", meeting.message);
+        assertFalse(meeting.begin("owner"));
+    }
+
+    @Test public void meetingStopsOnChangedOwnerOrUnsupportedInput() {
+        ShareSheetState.Meeting meeting = ShareActivity.meeting(null, "https://zoom.us/w/123456789");
+        meeting.load("owner", null, request -> LIVE.replace("screen-b\",\"label", "screen-b\",\"deviceId\":\"tv\",\"label")).run();
+        assertFalse(meeting.begin("other"));
+        assertFalse(meeting.begin("owner"));
+        assertNotNull(ShareActivity.meeting("https://zoom.us/my/example", null).message);
+        assertNull(ShareActivity.meeting("https://youtu.be/example", null));
+        assertTrue(ShareSheetState.Meeting.feedback("conflict", false, "TV").contains("conflict"));
+    }
+
+    @Test public void dismissedMeetingIgnoresLateSuccessAndDoesNotRememberRoom() {
+        ShareSheetState.Meeting meeting = ShareActivity.meeting("https://zoom.us/j/123456789", null);
+        meeting.load("owner", null, request -> LIVE.replace("screen-b\",\"label", "screen-b\",\"deviceId\":\"tv\",\"label")).run();
+        assertTrue(meeting.begin("owner"));
+        meeting.dispatch(request -> {
+            assertEquals("meeting-join", request.getString("op"));
+            meeting.dismiss();
+            return "{\"ok\":true,\"status\":\"launched\",\"observedInFront\":true}";
+        });
+        assertNull(meeting.message);
+        assertEquals("Launch sent to TV", ShareSheetState.Meeting.feedback("launched", false, "TV"));
+        assertEquals("Zoom opened on TV", ShareSheetState.Meeting.feedback("launched", true, "TV"));
+    }
+
+    @Test public void rotationDuringDiscoveryCannotRebindTheInvitation() {
+        ShareSheetState.Meeting retained = ShareActivity.meeting("https://zoom.us/j/123456789", null);
+        Runnable late = retained.load("first", null, request -> {
+            // Recreation starts a new load before this call returns.
+            retained.load("second", null, unexpected -> {
+                fail("New owner must not receive the first owner’s discovery");
+                return "{}";
+            }).run();
+            return LIVE.replace("screen-b\",\"label", "screen-b\",\"deviceId\":\"tv\",\"label");
+        });
+        late.run();
+        assertEquals("first", retained.owner);
+        assertEquals("Account changed. Share again.", retained.message);
+        assertNull(retained.state.chosen());
+        assertFalse(retained.begin("second"));
+        assertFalse(retained.begin("first"));
+    }
 }

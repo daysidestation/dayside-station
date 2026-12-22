@@ -146,4 +146,13 @@ public class VideoAboutTest {
                 + "\"parentTitle\":\"Ambient\",\"relations\":{\"tree\":[{\"role\":\"parent\",\"kind\":\"show\",\"id\":\"plex:663032\"}]}}}");
         assertEquals("plex:663032", VideoAbout.of(tree, null).getString("showId"));
     }
+
+    /** A page carries home's words, relations and shape; home's {@code art} object is never read as a backdrop. */
+    @Test public void aPageCarriesHomesWords() throws Exception {
+        JSONObject about = VideoAbout.of(MediaBlockTest.described(info("season"), MediaBlockTest.DESCRIBED_COURSE), null);
+        assertEquals("lesson", MediaBlockTest.unit(about));
+        assertEquals("landscape", about.getJSONObject("media").getString("shape"));
+        assertFalse(about.has("backdrop"));
+        assertFalse("home sent none", VideoAbout.of(info("season"), null).has("media"));
+    }
 }

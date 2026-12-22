@@ -112,3 +112,26 @@ describe('SessionControlService — stop keepMusic', () => {
     expect(sent(transportGateway).params).toEqual({ action: 'stop' });
   });
 });
+
+describe('SessionControlService — Play anyway', () => {
+  it('sends override on a play and logs who asked, of what screen, when', async () => {
+    const { service, transportGateway } = makeService();
+    const logger = { info: vi.fn(), warn: vi.fn() };
+    const svc = new SessionControlService({
+      transportGateway, livenessService: { getLastSnapshot: () => ({ online: true, snapshot: { state: 'paused' } }) },
+      clock: { now: () => 1_000 }, logger,
+    });
+    const result = await svc.transport('tv', { action: 'play', override: 'governance', commandId: 'o1', origin });
+    expect(result.ok).toBe(true);
+    expect(sent(transportGateway)).toMatchObject({ command: 'transport', params: { action: 'play', override: 'governance' }, origin });
+    expect(logger.info).toHaveBeenCalledWith('session-control.governance-override-requested', expect.objectContaining({
+      deviceId: 'tv', commandId: 'o1', originId: 'browser:abc', at: expect.any(String) }));
+    expect(service).toBeTruthy();
+  });
+
+  it('never sends or logs an override on a play that did not ask for one', async () => {
+    const { service, transportGateway } = makeService();
+    await service.transport('tv', { action: 'play', commandId: 'o2', origin });
+    expect(sent(transportGateway).params).not.toHaveProperty('override');
+  });
+});

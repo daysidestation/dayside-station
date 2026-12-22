@@ -10,6 +10,7 @@ import { STORAGE_KEYS } from "../constants.js";
 import { PLAYBACK_PARAM_KEYS, NAV_PARAM_KEYS, readPlaybackParams } from "../lib/urlParams.js";
 import mediaLog from "../logging/mediaLog.js";
 import { mediaPlayContext } from "../lib/mediaPlayContext.js";
+import { executeItemAction } from "../actions/itemAction.js";
 
 export const URL_TOKEN_KEY = STORAGE_KEYS.URL_COMMAND_TOKEN;
 const lastCommand = browserPreference(URL_TOKEN_KEY, null);
@@ -60,6 +61,19 @@ function parse(search) {
   return { play, queue, shuffle, shader, volume, quality, unknownKeys };
 }
 
+/**
+ * ?play= with shuffle=1 is the Shuffle item action, so the owner decides whether what the
+ * link names may be shuffled. A link gives an id alone, so it is asked for as a container;
+ * a single item lists nothing and is played as it is, with shuffle on.
+ */
+async function playShuffled(controller, input) {
+  const result = await executeItemAction({ kind: 'shuffle', item: { ...input, itemType: 'container' }, destination: controller })
+    .catch((error) => ({ ok: false, code: 'ITEM_ACTION_FAILED', reason: error?.message }));
+  if (result?.ok !== false || result.code === 'ITEM_ACTION_CANCELLED') return;
+  controller.config.setShuffle(true);
+  controller.queue.playNow(input, { clearRest: true });
+}
+
 export function useUrlCommand(controller, searchString = typeof window !== 'undefined' ? window.location.search : '') {
   const appliedRef = useRef(false);
 
@@ -86,7 +100,7 @@ export function useUrlCommand(controller, searchString = typeof window !== 'unde
       mediaLog.urlCommandIgnored({ reason: 'unknown-key', key: k });
     }
 
-    if (cmd.shuffle) controller.config.setShuffle(true);
+    if (cmd.shuffle && !cmd.play) controller.config.setShuffle(true);
     if (cmd.shader != null) controller.config.setShader(cmd.shader);
     if (cmd.volume != null) controller.config.setVolume(cmd.volume);
 
@@ -94,12 +108,18 @@ export function useUrlCommand(controller, searchString = typeof window !== 'unde
     // item channel"); what it queues is marked `queue` by the queue itself.
     const playContext = mediaPlayContext({ entry: { point: 'link' } });
     // Precedence (§8): play wins; queue appends after the played item.
+    let played = null;
     if (cmd.play) {
-      controller.queue.playNow({ contentId: cmd.play, ...cmd.quality, playContext }, { clearRest: true });
+      const input = { contentId: cmd.play, ...cmd.quality, playContext };
+      if (cmd.shuffle) played = playShuffled(controller, input);
+      else controller.queue.playNow(input, { clearRest: true });
       mediaLog.urlCommandProcessed({ param: 'play', value: cmd.play });
     }
     if (cmd.queue) {
-      controller.queue.add({ contentId: cmd.queue, ...cmd.quality, playContext });
+      const append = () => controller.queue.add({ contentId: cmd.queue, ...cmd.quality, playContext });
+      // A shuffled play replaces the queue once its list is read; the append waits for it.
+      if (played) played.then(append);
+      else append();
       mediaLog.urlCommandProcessed({ param: 'queue', value: cmd.queue });
     }
 

@@ -42,6 +42,8 @@ export function validatePlayableItem(obj) {
   e.push(...seriesShapeErrors(obj));
   // Optional: the item's line and its collection (itemCredits.mjs).
   e.push(...creditsShapeErrors(obj));
+  // Optional and never checked: what home says the item is (`terms`, `relations`, `art`: itemMedia.mjs). A
+  // reader takes a broken one as missing; words must not stop playback control.
   return result(e);
 }
 

@@ -59,10 +59,12 @@ async function captureInstalled(out) {
     schema: 'nfc-contract-rollout/v1', householdId: 'default', approved: true, reviewId: 'synthetic-empty-fleet', phones: [],
   }));
   const reviewed = await capture();
+  // Without a reviewed NFC rollout, only the two meeting permissions are installed.
+  const starterDevice = (starter.registrations.contracts ?? []).filter(row => row.owner === '__capabilities/device-dispatch');
   const owners = report => [...new Set(report.registrations.contracts?.map(row => row.owner) ?? [])].sort();
   if (!owners(starter).includes('__backend') || !owners(reviewed).includes('__backend')
       || !owners(starter).includes('__app_modules/learning/school') || !owners(reviewed).includes('__app_modules/learning/school')
-      || !owners(starter).includes('__capabilities/iam') || owners(starter).includes('__capabilities/device-dispatch')
+      || !owners(starter).includes('__capabilities/iam') || !starterDevice.length || starterDevice.some(row => !row.operation.endsWith('/meetings/zoom'))
       || !owners(reviewed).includes('__capabilities/iam') || !owners(reviewed).includes('__capabilities/device-dispatch')) {
     throw new Error('Unexpected contract owners during starter/reviewed capture');
   }

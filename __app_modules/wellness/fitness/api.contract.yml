@@ -23,6 +23,7 @@ permissions:
 - {"id": "fitness.shared.ladder.read", "serviceId": "fitness", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 - {"id": "fitness.shared.lock.read", "serviceId": "fitness", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 - {"id": "fitness.shared.lock.write", "serviceId": "fitness", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "fitness.shared.memo-review.write", "serviceId": "fitness", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 - {"id": "fitness.shared.memo.write", "serviceId": "fitness", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 - {"id": "fitness.shared.merge.write", "serviceId": "fitness", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 - {"id": "fitness.shared.observe.write", "serviceId": "fitness", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
@@ -47,6 +48,43 @@ permissions:
 - {"id": "fitness.write", "serviceId": "fitness", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
 operations: []
 operationGroups:
+- defaults: &routeMenu
+    surfaceId: http.fitness
+    channel: http
+    variant: ""
+    action: fitness.read
+    access: protected
+    registeredDispatch: {"owner": "fitness", "kind": "data", "projectionId": "fitness.read.response"}
+    http: &httpMenu
+      description: "List a browsable menu, limited to the libraries this household allows."
+      responses: {"200": {"description": "Menu items inside the allowed libraries", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "label": {"type": "string"}, "image": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "type": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["id"]}}}, "required": ["id", "items"]}, "examples": {"sample": {"value": {"id": "77", "items": [{"id": "plex:44", "title": "Movement Basics", "label": "Movement Basics"}]}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Access refused, or no menu libraries are configured", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"disabled": {"value": {"error": "Menus are not available here", "code": "menus_disabled"}}}}}}, "503": {"description": "Content source not configured", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Content registry not configured"}}}}}}}
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "minLength": 1}, "example": "77"}, {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths: &pathsMenu
+  - {"path": "/api/v1/fitness/menu/:id", "id": "fitness.menu.id"}
+- defaults:
+    <<: *routeMenu
+    http:
+      <<: *httpMenu
+      responses: {"200": {"description": "Menu items inside the allowed libraries"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Access refused, or no menu libraries are configured"}, "503": {"description": "Content source not configured"}}
+  methods: [HEAD]
+  paths: *pathsMenu
+- defaults:
+    surfaceId: http.fitness
+    channel: http
+    variant: ""
+    action: fitness.shared.memo-review.write
+    access: protected
+    registeredDispatch: {"owner": "fitness", "kind": "command", "effectTarget": "fitness.shared.memo-review.write"}
+    http:
+      description: "Keep, replace or delete a session's voice memo. Deleting discards its recording and words."
+      responses: {"200": {"description": "Decision saved", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [true]}, "activeRef": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["ok", "activeRef"]}, "examples": {"sample": {"value": {"ok": true, "activeRef": "vm_Abcdef0123456789"}}}}}}, "400": {"description": "Invalid decision", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": false}}}}}}, "404": {"description": "Recording not in this session", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": false}}}}}}, "409": {"description": "Already decided, or no usable words", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": false}}}}}}, "503": {"description": "Recordings are not stored here", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": false}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"sessionId": {"type": "string", "minLength": 1}, "ref": {"type": "string", "minLength": 1}, "action": {"enum": ["keep", "replace", "delete"]}, "nextRef": {"type": "string", "minLength": 1}}, "required": ["sessionId", "ref", "action"]}, "examples": {"keep": {"value": {"sessionId": "20260101000000", "ref": "vm_Abcdef0123456789", "action": "keep"}}, "replace": {"value": {"sessionId": "20260101000000", "ref": "vm_Abcdef0123456789", "action": "replace", "nextRef": "vm_Bcdefa0123456789"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths:
+  - {"path": "/api/v1/fitness/voice_memo/review", "id": "fitness.voice_memo.review"}
 - defaults: &route0
     surfaceId: http.fitness
     channel: http

@@ -66,6 +66,10 @@ registerItemParams({
   Editor: CharadesItemParams,
 });
 
+const StudioCueReview = import.meta.env.VITE_PRIVATE_STUDIO === '1'
+  ? React.lazy(() => import('../modules/DirectorPresentation/StudioCueReview.jsx'))
+  : null;
+
 function AdminApp() {
   useDocumentTitle('Admin');
   const logger = useMemo(() => getLogger().child({ app: 'admin', sessionLog: true }), []);
@@ -85,6 +89,9 @@ function AdminApp() {
             <Route path="test/combobox" element={<ComboboxTestPage />} />
 
             <Route element={<SessionRevocationProvider><AdminLayout /></SessionRevocationProvider>}>
+              {import.meta.env.VITE_PRIVATE_STUDIO === '1' && <Route path="director/audio" element={
+                <React.Suspense fallback={<p>Loading cue review…</p>}><StudioCueReview /></React.Suspense>
+              } />}
               <Route index element={<Navigate to="content/lists/menus" replace />} />
               <Route path="content/lists/:type" element={<ListsIndex />} />
               <Route path="content/lists/:type/:name" element={<ListsFolder resolveListEditor={agendaEditorUrl} agendasIndexUrl={agendaPages.index()} />} />

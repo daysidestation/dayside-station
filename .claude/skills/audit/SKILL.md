@@ -24,7 +24,7 @@ Follow these steps exactly:
 
 Extract scope from user input:
 - No args = full codebase scan
-- Domain name (e.g., "fitness") = scan that domain only
+- Domain name (e.g., "fitness") = scan files under `__backend/src` whose path contains `/<name>/`. The scanner reads only `__backend/src/**/*.mjs`; domain code under `__app_modules/` and browser code are not scanned, so a name that matches nothing there reports 0 files (say so, and read those files directly instead)
 - `--changed` = only files changed since last commit
 - `--changed-from <branch>` = files changed vs specified branch
 
@@ -99,10 +99,7 @@ Create markdown report at `.reports/audit/YYYY-MM-DD-<scope>-audit.md`:
 Add NEW violations to baseline.known (so they show as KNOWN next time).
 Move fixed items to baseline.resolved.
 
-Run:
-```bash
-# The skill should update baseline.yml with new findings
-```
+Update `baseline.yml` directly with the new findings.
 
 ### 7. Present Summary
 
@@ -127,10 +124,11 @@ When user wants to triage NEW violations, for each one ask:
 
 | Layer | Can Import From | Ports? |
 |-------|-----------------|--------|
-| 1_domains | 0_system only | NO - domains are pure |
-| 2_adapters | 1_domains, 0_system, 3_apps/*/ports/ | Implements ports |
-| 3_applications | 1_domains, 2_adapters, 0_system | Defines ports |
-| 4_api | All lower layers | No |
+| 2_domains | 0_system only | NO - domains are pure |
+| 1_adapters | 2_domains, 3_applications/*/ports/, 0_system | Implements ports |
+| 3_applications | 2_domains, application-owned ports, pure 0_system utilities (not adapters) | Defines ports |
+| 4_api | API/shared HTTP utilities and injected dependencies (not applications, domains or adapters) | No |
+| 5_composition | Any layer, solely to wire dependencies | No |
 
 **Common Violations:**
 - `domain-imports-application` - Domain importing from `#apps/` (including re-exporting ports)

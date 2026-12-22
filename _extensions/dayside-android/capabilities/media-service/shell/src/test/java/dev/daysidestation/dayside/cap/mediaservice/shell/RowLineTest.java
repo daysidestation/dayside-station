@@ -37,11 +37,14 @@ public class RowLineTest {
     }
 
     @Test public void theFactsLine() throws Exception {
-        JSONObject author = new JSONObject().put("countries", new JSONArray().put("United Kingdom")).put("children", 12).put("totalSec", 96 * 3600);
+        JSONObject author = new JSONObject().put("countries", new JSONArray().put("United Kingdom")).put("children", 12).put("totalSec", 96 * 3600)
+                .put("media", HomeWords.block(HomeWords.AUTHOR));
         assertEquals("United Kingdom · 12\u00A0books · 96\u00A0h", RowLine.facts("author", author, 0));
-        JSONObject artist = new JSONObject().put("countries", new JSONArray().put("Iceland")).put("styles", new JSONArray().put("Art Pop"));
+        JSONObject artist = new JSONObject().put("countries", new JSONArray().put("Iceland")).put("styles", new JSONArray().put("Art Pop"))
+                .put("media", HomeWords.block(HomeWords.ARTIST));
         assertEquals("Iceland · Art Pop · 9\u00A0albums", RowLine.facts("artist", artist, 9));
-        assertEquals("1\u00A0book", RowLine.facts("author", new JSONObject().put("children", 1), 0));
+        assertEquals("1\u00A0book", RowLine.facts("author", new JSONObject().put("children", 1).put("media", HomeWords.block(HomeWords.AUTHOR)), 0));
+        assertEquals("a speaker's series", "3\u00A0series", RowLine.facts("artist", new JSONObject().put("media", HomeWords.block(HomeWords.SPEAKER)), 3));
     }
 
     /** One source for the count: nothing before home's answer, never the rows (they said 36 where home said 29). */
@@ -49,9 +52,11 @@ public class RowLineTest {
         assertEquals("", RowLine.facts("author", null, 36));
         assertEquals("", RowLine.facts("artist", null, 9));
         assertEquals("United Kingdom · 36\u00A0books", RowLine.facts("author",
-                new JSONObject().put("countries", new JSONArray().put("United Kingdom")).put("children", 36), 29));
+                new JSONObject().put("countries", new JSONArray().put("United Kingdom")).put("children", 36).put("media", HomeWords.block(HomeWords.AUTHOR)), 29));
         // An artist home gave no count for: the rows, once home answered.
-        assertEquals("9\u00A0albums", RowLine.facts("artist", new JSONObject(), 9));
+        assertEquals("9\u00A0albums", RowLine.facts("artist", new JSONObject().put("media", HomeWords.block(HomeWords.ARTIST)), 9));
+        assertEquals("no word for what is counted: no count", "United Kingdom", RowLine.facts("author",
+                new JSONObject().put("countries", new JSONArray().put("United Kingdom")).put("children", 36), 29));
     }
 
     /** An album's header: "Rush · 2007" (2026-11-27 it said nothing under "Snakes & Arrows"). */

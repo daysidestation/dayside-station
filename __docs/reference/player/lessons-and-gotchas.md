@@ -403,3 +403,13 @@ by side whenever two fit on a row.
 It also centres on the *content* box, subtracting `.scrolled-content`'s
 `padding-left`. Centring on the raw panel width parks every block half a padding
 left of true centre.
+
+## A "playing" video at 0:00 is searchable by `playback.playhead-frozen`
+
+`render_fps`, the surround clock and the recovery ledger's "healthy" can all read fine over a black video whose
+playhead never moves (the Shield at 0:00, 2026-12-19). A screen's state publisher already watches the playhead of
+every playing item (`playback-stall-observed` after 60 s and 3 samples). Beside it, it now logs
+`playback.playhead-frozen` with what the media element was doing (`readyState`, `networkState`, `paused`,
+`currentTime`, `videoWidth`, `tag`) plus `contentId`, `position` and `stalledForMs`. `readyState: 0` means the
+decoder was given no data, `networkState: 3` no source, `videoWidth: 0` no picture. Search it first on the next
+report; the log is diagnostic only and does not recover anything (`useSessionStatePublisher.js`).

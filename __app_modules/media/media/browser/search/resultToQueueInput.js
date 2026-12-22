@@ -1,4 +1,5 @@
 import { normalizePlaybackQuality } from '@shared-contracts/media/playbackQuality.mjs';
+import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
 
 export function resultToQueueInput(row) {
   if (!row || typeof row !== 'object') return null;
@@ -15,6 +16,7 @@ export function resultToQueueInput(row) {
     thumbnail: row.thumbnail ?? null,
     duration: typeof row.duration === 'number' ? row.duration : null,
     format,
+    ...presentedMedia(row),
   };
   // Container markers pass through so the session layer can expand an
   // album/show/playlist into its playable children (containerExpansion.js).

@@ -58,7 +58,7 @@ function logger() {
  *   menu:open       - Opens MenuStack as a fullscreen overlay
  *   media:play      - Opens Player with a single content item
  *   media:queue     - Opens Player with a queued content item
- *   media:queue-op  - Queue ops (play-now mounts Player; reorder/clear/remove via item actions; others refused QUEUE_OP_UNSUPPORTED)
+ *   media:queue-op  - Queue ops (play-now mounts Player; reorder/clear/remove via item actions; jump/add-up-next through the item-action owner; others refused QUEUE_OP_UNSUPPORTED)
  *   media:config-set - Remote shuffle/repeat (playback owner); volume/mix (the audio mix)
  *   media:playback  - Play/pause, prev, next, fwd, rew on active media
  *   media:rate      - Cycle playback speed (1x → 1.5x → 2x)
@@ -175,9 +175,20 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   const navPlayerRef = useRef(null);
   usePlayerSessionBinding(() => navPlayerRef.current);
 
+  // A menu opened from a paused episode (Up / Down on its pause overlay) REPLACES the Player. The paused
+  // snapshot is kept here so the screen can put it back when the menu closes with nothing newer started.
+  const menuReturnRef = useRef(null);
+  const startEpochRef = useRef(0);
+
   const handleMenuOpen = useCallback((payload) => {
     // Check if menuId matches a registered app (e.g., "videocall/livingroom-tv")
     const menuId = payload.menuId;
+    if (payload.returnToPaused) {
+      const held = sessionSource?.capture?.()?.snapshot;
+      menuReturnRef.current = held?.currentItem && held.state === 'paused'
+        ? { snapshot: structuredClone(held), epoch: startEpochRef.current, seen: false }
+        : null;
+    }
     const appId = menuId?.split('/')[0];
     if (appId && getApp(appId)) {
       menuRequestRef.current++;pendingMenuLookupRef.current=false;
@@ -224,7 +235,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       showOverlay(MenuOwnershipError,{retry,back},{priority:'high',suspendsNavStack:true});
     });};
     if(typeof menuId==='string' && menuId.startsWith('menu:')) resolveAlias(); else open(menuId);
-  }, [showOverlay, dismissOverlay, actions]);
+  }, [showOverlay, dismissOverlay, actions, sessionSource]);
 
   // --- Media play/queue ---
   const lastMediaRef = useRef(null);
@@ -290,7 +301,6 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   // local input — and must not adopt over it. (`media:adopt-snapshot` bumps it
   // itself, inside handleAdoptSnapshot, so no subscription ordering can make
   // an adopt supersede itself.)
-  const startEpochRef = useRef(0);
   useEffect(() => {
     const bus = getActionBus();
     const bump = () => { startEpochRef.current += 1; };
@@ -298,6 +308,22 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       .map((event) => bus.subscribe(event, bump));
     return () => unsubs.forEach((u) => u());
   }, []);
+
+  // The menu a paused episode opened has closed (no overlay left) and nothing newer started in the meantime
+  // (the start epoch held): put the paused episode back where it was, still paused.
+  useEffect(() => {
+    const held = menuReturnRef.current;
+    if (!held) return;
+    if (fullscreenIdentity) { held.seen = true; return; }
+    if (!held.seen) return;
+    menuReturnRef.current = null;
+    if (startEpochRef.current !== held.epoch) {
+      logger().debug('menu.return-skipped', { reason: 'newer-start' });
+      return;
+    }
+    logger().info('menu.return-to-paused', { contentId: held.snapshot.currentItem?.contentId ?? null, position: held.snapshot.position ?? null });
+    getActionBus().emit('media:restore-snapshot', { snapshot: held.snapshot, autoplay: false, reason: 'menu-return', requestId: `menu-return-${Date.now()}` });
+  }, [fullscreenIdentity]);
 
   const handleRestoreSnapshot = useCallback((payload = {}) => {
     const { snapshot, autoplay = false, reason = 'restore', requestId, onResult } = payload;
@@ -384,6 +410,30 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
         } else {
           logger().warn('media.queue-op.reorder-failed', { operationId, code: result?.code });
           getActionBus().emit('command-handler-error', { commandId: payload.commandId, code: result?.code, error: result?.reason ?? result?.code ?? 'Reorder failed' });
+        }
+      }).catch((error) => getActionBus().emit('command-handler-error', { commandId: payload.commandId, error: error.message }));
+      return;
+    }
+
+    // A remote's Jump ({op:'jump', queueItemId}) and Add up next ({op:'add-up-next', contentId, ...quality}) go
+    // through the same item-action owner as a reorder, so each is one undoable queue operation whose ack waits
+    // for the new queue. A Jump plays the chosen row at once; an Add up next queues behind what is playing.
+    if (op === 'jump' || op === 'add-up-next') {
+      const operationId = payload.operationId ?? `${op}-${payload.commandId ?? Date.now()}`;
+      (async () => {
+        if (!(await ensurePlaybackOwner(`${op}-owner-bootstrap`))) {
+          return { ok: false, code: 'QUEUE_OWNER_UNAVAILABLE', reason: 'The screen playback owner did not become ready.' };
+        }
+        if (op === 'jump') return itemActions.execute({ kind: 'jump', queueItemId: payload.queueItemId, operationId, tappedAt: Date.now() });
+        const { op: _op, commandId: _commandId, operationId: _operationId, ...input } = payload;
+        return itemActions.execute({ kind: 'playNext', item: payload.item ?? input, operationId, tappedAt: Date.now() });
+      })().then((result) => {
+        if (result?.ok) {
+          logger().info('media.queue-op.applied', { op, operationId, queueItemId: payload.queueItemId ?? null, contentId: payload.contentId ?? null });
+          getActionBus().emit('media:queue-op-applied', { ...payload, ...result });
+        } else {
+          logger().warn('media.queue-op.failed', { op, operationId, code: result?.code ?? null });
+          getActionBus().emit('command-handler-error', { commandId: payload.commandId, code: result?.code, error: result?.reason ?? result?.code ?? `${op} failed` });
         }
       }).catch((error) => getActionBus().emit('command-handler-error', { commandId: payload.commandId, error: error.message }));
       return;
@@ -484,7 +534,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       return;
     }
 
-    // No handler applies this op here (jump, add-up-next): say so, so the sender is never
+    // No handler applies this op here: say so, so the sender is never
     // told it was applied.
     logger().warn('media.queue-op.unhandled', { op, contentId: payload?.contentId ?? null });
     getActionBus().emit('command-handler-error', {

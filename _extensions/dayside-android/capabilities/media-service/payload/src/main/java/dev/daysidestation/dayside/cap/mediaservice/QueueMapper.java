@@ -74,6 +74,7 @@ final class QueueMapper {
         t.series = Series.of(item);
         // Its show and season: Now playing's chips open them.
         t.context = Series.context(item);
+        t.media = MediaBlock.of(item);
         qualityOptions(t, item.optJSONArray("qualityOptions"));
         return t;
     }

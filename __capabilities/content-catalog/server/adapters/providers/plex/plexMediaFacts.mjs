@@ -9,7 +9,7 @@
  *
  * @module content-catalog/adapters/providers/plex/plexMediaFacts
  */
-import { credit, treeNode, buildRelations, splitMakerNames, isCompilationOwner } from '../../../domain/media/mediaRelations.mjs';
+import { credit, treeNode, buildRelations, makersWithOwner, isCompilationOwner } from '../../../domain/media/mediaRelations.mjs';
 
 /** Plex item and section types → the kind Plex is by default. */
 const TYPE_DEFAULT_KINDS = Object.freeze({
@@ -23,13 +23,21 @@ export function plexDefaultKind(type) {
   return TYPE_DEFAULT_KINDS[type] ?? null;
 }
 
+/**
+ * The Plex agent that looks nothing up: a film's picture under it is a frame of the film.
+ * The other agents without a match (`local://`, `tv.plex.agents.none`) keep the poster
+ * beside the file, so only this one says so.
+ */
+const FRAME_AGENT = 'com.plexapp.agents.none:';
+
 /** The shape of the picture this adapter hands out for an item. */
 export function plexArtShape(item) {
   switch (item?.type) {
     case 'track': case 'album': case 'artist': return 'square';
     case 'episode': return item.thumb ? 'landscape' : 'tall';
     case 'clip': return 'landscape';
-    case 'movie': case 'show': case 'season': return 'tall';
+    case 'movie': return String(item.guid ?? '').startsWith(FRAME_AGENT) ? 'landscape' : 'tall';
+    case 'show': case 'season': return 'tall';
     default: return null;
   }
 }
@@ -46,7 +54,7 @@ const plexId = (key) => (key != null && key !== '' ? `plex:${key}` : null);
 /**
  * A track's relations: parent = its album, grandparent = the album artist; maker =
  * the track's own performer (`originalTitle`) else the album artist, split into
- * separate names; composer from its tags. "Various Artists" is never a person and
+ * separate names with the album artist's kept whole; composer from its tags. "Various Artists" is never a person and
  * its tree entry says `compilation: true`.
  */
 export function plexTrackRelations(item) {
@@ -60,9 +68,9 @@ export function plexTrackRelations(item) {
     }),
   ];
   const makerLine = (typeof item?.originalTitle === 'string' && item.originalTitle.trim()) ? item.originalTitle : owner;
-  const makers = splitMakerNames(makerLine);
   // The album artist's id belongs to a maker only when the maker is the album artist.
-  const credits = makers.map((name) => credit('maker', 'Artist', name, name === owner ? plexId(item?.grandparentRatingKey) : null));
+  const credits = makersWithOwner(makerLine, owner)
+    .map(({ name, isOwner }) => credit('maker', 'Artist', name, isOwner ? plexId(item?.grandparentRatingKey) : null));
   for (const name of tags(item?.Composer)) credits.push(credit('composer', 'Composer', name));
   return buildRelations({ tree, credits });
 }

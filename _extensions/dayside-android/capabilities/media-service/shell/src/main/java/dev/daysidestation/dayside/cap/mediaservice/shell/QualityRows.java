@@ -19,7 +19,7 @@ final class QualityRows {
 
     /** Why the item plays at its quality: from the answer's source, a ceiling first. "" when it is the default. */
     static String reason(ContextQuality.Answer a, dev.daysidestation.dayside.shellkit.Lexicon.Words words) {
-        dev.daysidestation.dayside.shellkit.Lexicon.Words w = words == null ? dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.Kind.UNKNOWN) : words;
+        dev.daysidestation.dayside.shellkit.Lexicon.Words w = words == null ? dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT : words;
         if (a == null) return "";
         if (a.capped) return "cellular limit";
         switch (a.source) {

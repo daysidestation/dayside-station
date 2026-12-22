@@ -288,7 +288,7 @@ const registeredTests = {
   '__backend': ['__backend/src/5_composition/access/workloadPolicies.test.mjs', 'tests/isolated/api/access/iamRollout3.test.mjs', 'tests/isolated/api/access/scopedDelivery.test.mjs'],
   'tools': ['tests/isolated/api/access/scopedCli.test.mjs'],
   '__capabilities/iam': ['tests/isolated/composition/iamCatalog.test.mjs'],
-  '__capabilities/device-dispatch': ['tests/isolated/composition/otpEnrollment.test.mjs', 'tests/isolated/composition/nfcContract.test.mjs', 'tests/isolated/composition/phoneNfcAdmin.test.mjs', 'tests/isolated/composition/phoneNfcTaps.test.mjs'],
+  '__capabilities/device-dispatch': ['tests/isolated/composition/zoomJoin.test.mjs', 'tests/isolated/composition/otpEnrollment.test.mjs', 'tests/isolated/composition/nfcContract.test.mjs', 'tests/isolated/composition/phoneNfcAdmin.test.mjs', 'tests/isolated/composition/phoneNfcTaps.test.mjs'],
 };
 function runIntegrationTests(operations) {
   const owners = sort(new Set(operations.map(row => row.owner)));

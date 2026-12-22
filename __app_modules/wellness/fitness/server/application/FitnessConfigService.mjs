@@ -12,7 +12,7 @@ const TIMELAPSE_DEFAULTS = Object.freeze({
   title_bar: true, stat_strip: true, archive_frames: false,
 });
 
-import { resolveShowLibraries, isShowInScope, itemLibraryId } from './contentScope.mjs';
+import { resolveShowLibraries, resolveMenuLibraries, isShowInScope, itemLibraryId } from './contentScope.mjs';
 
 export function normalizeFitnessConfig(raw, householdId) {
   if (!raw) return null;
@@ -26,6 +26,7 @@ export function normalizeFitnessConfig(raw, householdId) {
     governance: { ...governance, usage_threshold_seconds: governance.usage_threshold_seconds ?? 300 },
     governedLabels: governance.governed_labels?.length ? governance.governed_labels : plex.governed_labels || [],
     governedTypes: governance.governed_types?.length ? governance.governed_types : plex.governed_types || ['show', 'movie'],
+    voice_memos: { retain_suspect_audio: raw.voice_memos?.retain_suspect_audio === true },
     users: raw.users || {},
     timelapse: {
       ...TIMELAPSE_DEFAULTS,
@@ -133,6 +134,7 @@ export class FitnessConfigService {
   }
 
   getShowLibraries(householdId) { return resolveShowLibraries(this.configProjection.raw(householdId) || {}); }
+  getMenuLibraries(householdId) { return resolveMenuLibraries(this.configProjection.raw(householdId) || {}); }
   getMenuMusicVolume(householdId) { return this.configProjection.raw(householdId)?.menu_music?.volume ?? 0.05; }
   getAccessPolicy(householdId) { return { users: this.configProjection.raw(householdId)?.users || {} }; }
 }

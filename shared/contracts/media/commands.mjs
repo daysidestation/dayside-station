@@ -73,6 +73,11 @@ export const TRANSPORT_INTENTS = Object.freeze(['move']);
 // screen falls back to inferring from the command's origin (legacy senders).
 export const isKeepMusicParam = (v) => typeof v === 'boolean';
 
+// Optional `params.override` on a `play` transport command: the sender asks the screen to lift a
+// lock it put on the video, here the workout's. The screen never lifts it on the sender's word: it
+// asks for a fingerprint at its own reader from a person the household authorised for that lock.
+export const TRANSPORT_OVERRIDES = Object.freeze(['governance']);
+
 export const SYSTEM_ACTIONS = Object.freeze(['reset', 'reload', 'sleep', 'wake']);
 
 export const REPEAT_MODES = Object.freeze(['off', 'one', 'all']);

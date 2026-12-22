@@ -6,7 +6,7 @@ import { useScreenData } from "../../../../../../__capabilities/screen-host/brow
 import { useScreen } from "../../../../../../__capabilities/screen-host/browser/providers.mjs";
 import { DashboardCard } from "../_shared/DashboardCard.jsx";
 import { useFitnessScreen } from "../../useFitnessScreen.js";
-import { useLiveSession, withLiveMemos } from "../../lib/liveSessionStore.js";
+import { memoDisplayText, useLiveSession, withLiveMemos } from "../../lib/liveSessionStore.js";
 import SportIcon from "../_shared/SportIcon.jsx";
 import { formatSportType } from "../_shared/sportIconUtils.js";
 import MiniRouteMap from "./MiniRouteMap.jsx";
@@ -249,7 +249,7 @@ function SessionsCard({ sessions, loading, onSessionClick, selectedSessionId }) 
                       {(() => {
                         const participantIds = s.participants ? Object.keys(s.participants) : [];
                         const memoText = s.voiceMemos?.length > 0
-                          ? s.voiceMemos.map(m => m.transcript).filter(Boolean).join(' \u2022 ')
+                          ? s.voiceMemos.map(memoDisplayText).filter(Boolean).join(' \u2022 ')
                           : null;
                         // From three riders up the per-rider minutes no longer fit
                         // beside the totals; avatars overlap and minutes move to the

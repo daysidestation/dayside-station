@@ -50,3 +50,13 @@ Send JSON to `POST /api/v1/device/:deviceId/tablet-escape` with `Authorization: 
 | cancel | `requestId` | `{ok}` |
 
 Only a successful code check or an approved take for the current foreground request permits release. Keep the bearer and code out of logs and saved state. Approvals expire within 120 seconds and can be collected once by the requesting tablet.
+
+## Zoom on a room screen
+
+Enable [IAM contracts](api-contracts.md#deployment-settings) and scoped sessions for the primary household. Zoom can operate before NFC activation. No role receives meeting rights by default.
+
+1. Verify that the approved Android kiosk can open Zoom and allows `us.zoom.videomeetings`. Use a trusted, isolated control network. The server sends the entire invitation, including any passcode, and the control credential over **unencrypted HTTP** to the configured Android endpoint. Keep the feature disabled where others can observe or redirect that traffic.
+2. Add the device ID to the existing household Share targets. In the device's `devices.yml` entry, use `content_control.provider: dayside-android`, a stable RFC1918 IPv4 literal for `host`, the configured control port (default 8780), and `auth_ref` pointing at the household Android credentials. Set `content_control.meetings.zoom: true` only after verifying that endpoint.
+3. In the household `auth/access` policy's `grants`, activate separate grants for `device.meetings.read` and `device.meetings.join` for each permitted person. Each grant needs a unique ID, `effect: allow`, `scope: resource`, `grantee: {kind: person, id: <person-id>}`, and `resource: {type: device, id: <room-device-id>}`. A current browser session uses those grants.
+4. For a phone, also grant both actions to `grantee: {kind: device, id: <phone-id>}` on the **room** in the same policy. Include the two phone grants in the private household `auth/workloads` entry's `grants` before issuing the credential. Use `kind: device`, the phone ID as `id`, a unique `credentialId`, `usages: [phone-inbox]`, and the linked owner's `ownerPersonId`. Preserve its other required grants. Rotation retains existing grants. Provision the issued credential on the phone and in the matching household phone-inbox auth entry. The configured phone owner must match the linked member's storage key.
+5. Verify availability with authenticated `GET /api/v1/device/<room-device-id>/meetings/zoom` over HTTPS. A phone supplies its bearer credential and `X-Dayside-Device: fleet:<phone-id>`. Only send a link in the JSON body of a user-confirmed POST. A launch receipt cannot establish admission to the meeting.

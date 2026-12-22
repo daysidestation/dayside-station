@@ -222,6 +222,14 @@ export class SessionService {
    * @param {Object} sessionData - Raw session data (v2 or v3 format)
    * @param {string} householdId - Household ID
    */
+  memoDecision(sessionId, householdId, ref) {
+    return this.sessionStore.memoDecision(Session.sanitizeSessionId(sessionId), this.resolveHouseholdId(householdId), ref);
+  }
+
+  reviewVoiceMemo(sessionId, householdId, decision) {
+    return this.sessionStore.reviewVoiceMemo(Session.sanitizeSessionId(sessionId), this.resolveHouseholdId(householdId), decision);
+  }
+
   /**
    * Append a voice memo to a historical session's persisted YAML.
    *

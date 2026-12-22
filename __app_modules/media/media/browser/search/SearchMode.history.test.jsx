@@ -380,3 +380,10 @@ describe('SearchMode history × dispatch', () => {
     expect(window.history.state.mediaSearchMode).toBeUndefined();
   });
 });
+
+it('never restores a sensitive last search into ordinary search', () => {
+  sessionStorage.setItem('media-app.last-search', 'https://zoom.us/register/private');
+  render(<Harness />);
+  expect(sessionStorage.getItem('media-app.last-search')).toBeNull();
+  expect(screen.getByTestId('search-mode-input').value).toBe('');
+});

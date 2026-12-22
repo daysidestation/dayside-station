@@ -17,11 +17,11 @@ describe('usePianoCoursePlayable', () => {
     expect(api).toHaveBeenCalledWith('api/v1/piano/courses/12345/playable?userId=alice');
   });
 
-  it('falls back to fitness endpoint when no userId', async () => {
+  it('asks the piano endpoint as guest when no userId', async () => {
     api.mockResolvedValue({ items: [], info: {} });
     const { result } = renderHook(() => usePianoCoursePlayable('12345', null));
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(api).toHaveBeenCalledWith('api/v1/fitness/show/12345/playable');
+    expect(api).toHaveBeenCalledWith('api/v1/piano/courses/12345/playable?userId=guest');
   });
 
   it('exposes isSequential from response', async () => {
@@ -76,11 +76,11 @@ describe('usePianoCoursePlayable', () => {
     expect(result.current.referenceUnitIds).toEqual([]);
   });
 
-  it('falls back to the fitness endpoint for guest — never a guest-userId piano call (F5)', async () => {
+  it('asks the piano endpoint as guest — the server accepts guest (F5 fixed), no fitness endpoint', async () => {
     api.mockResolvedValue({ items: [], info: {} });
     const { result } = renderHook(() => usePianoCoursePlayable('12345', 'guest'));
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(api).toHaveBeenCalledWith('api/v1/fitness/show/12345/playable');
-    expect(api).not.toHaveBeenCalledWith(expect.stringContaining('userId=guest'));
+    expect(api).toHaveBeenCalledWith('api/v1/piano/courses/12345/playable?userId=guest');
+    expect(api).not.toHaveBeenCalledWith(expect.stringContaining('fitness/show'));
   });
 });

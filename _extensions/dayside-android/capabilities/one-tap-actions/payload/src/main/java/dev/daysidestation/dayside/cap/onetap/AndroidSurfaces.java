@@ -203,6 +203,18 @@ final class AndroidSurfaces implements SurfaceSink {
         context.startActivity(gameIntent(game).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
+    /** Tells the shell's launcher to start RetroArch so it quits when it leaves the screen (GameLaunchActivity reads the same name). */
+    static final String QUIT_WHEN_LEFT_EXTRA = "dev.daysidestation.dayside.QUIT_WHEN_LEFT";
+
+    @Override public void launch(Action game, boolean quitWhenLeft) {
+        if (retroArch() == null) {
+            throw new UnsupportedException("RetroArch (" + String.join(" or ", RetroArchGame.PACKAGES) + ") is not installed");
+        }
+        Intent intent = gameIntent(game).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (quitWhenLeft) intent.putExtra(QUIT_WHEN_LEFT_EXTRA, true);
+        context.startActivity(intent);
+    }
+
     /** The shell half's game launcher (not exported). By name: the payload cannot reference it. */
     /** The games folder, for the shell's launcher (GameLaunchActivity reads the same name). */
     static final String GAMES_DIR_EXTRA = "dev.daysidestation.dayside.GAMES_DIR";

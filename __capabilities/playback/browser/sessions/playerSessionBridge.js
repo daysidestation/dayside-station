@@ -30,6 +30,7 @@ import { readItemShare, shareOfItem } from '../../../../shared/contracts/media/s
 import { presentedEpisodeContext } from '../../../../shared/contracts/media/episodeContext.mjs';
 import { seriesOf } from '../../../../shared/contracts/media/series.mjs';
 import { presentedCredits } from '../../../../shared/contracts/media/itemCredits.mjs';
+import { presentedMedia, withStartedFrom, withoutMedia } from '../../../../shared/contracts/media/itemMedia.mjs';
 import { withCurrentInitiation } from '../player/lib/playContextFields.js';
 
 let _logger;
@@ -126,6 +127,11 @@ export function normalizePlayableItem(meta, hint = null) {
   // Its line and collection ("Hymn 10", "Hymns"; itemCredits.mjs), as the /play answer and the /queue item
   // present them: a remote names it as the phone's own player does.
   Object.assign(item, presentedCredits(src, fallback));
+
+  // What home says it is (terms, relations, art; itemMedia.mjs). The hint speaks only for its own item: a
+  // player mounted on an album must not name each of its tracks with the album's words.
+  const hinted = !src || playableContentId(null, fallback) === contentId ? fallback : null;
+  Object.assign(item, presentedMedia(src, hinted));
 
   // An episode's place in its series ({title?, season?, episode}: shared/contracts/media/series.mjs), as the
   // /play answer carries it: a remote says "Episode 4 of 12 · <season>" from it, as the phone does locally.
@@ -665,7 +671,8 @@ export function createPlayerSessionBridge({
   const getCurrentItem = (current = undefined) => {
     const nowPlaying = readNowPlayingMeta();
     if (nowPlaying?.stopped === true && nowPlaying.item === null) return null;
-    const hint = current?.qualityOverrides ? { ...readHint(), ...current } : readHint();
+    // The hint may be the container the player was mounted on, whose words are not this entry's.
+    const hint = current?.qualityOverrides ? { ...withoutMedia(readHint()), ...current } : readHint();
     const item = normalizePlayableItem(nowPlaying?.item ?? null, hint);
     if (!item) return null;
     if (item.duration == null) {
@@ -687,6 +694,10 @@ export function createPlayerSessionBridge({
     if (entry?.contentId === item.contentId && !item.series) {
       const series = presentedSeries(entry);
       if (series) item.series = series;
+    }
+    // And what home said it is, with the list it was started from, which only the queue entry knows.
+    if (entry?.contentId === item.contentId) {
+      Object.assign(item, withStartedFrom(presentedMedia(item, entry), entry));
     }
     const itemShare = readItemShare(entry?.contentId === item.contentId ? entry.share : null)
       ?? shareOfItem(nowPlaying?.item) ?? shareOfItem(hint);
@@ -935,7 +946,9 @@ export function createPlayerSessionBridge({
       // The config (rate, volume, shuffle, repeat, shader) is part of it as well:
       // a remote Speed or volume change otherwise waited for the 5s heartbeat, and
       // a controller reading the stale rate sent the same step again.
-      const itemKey = `${item ? `${item.contentId}|${item.title ?? ''}|${item.share?.jobId ?? ''}|${item.share?.state ?? ''}|${item.share?.upgrade ? 'upgrade' : ''}` : ''}#${JSON.stringify(getConfig())}`;
+      // Its words can come after it (the /play answer), and are part of it.
+      const words = item?.terms ? `${item.terms.unit ?? ''}|${item.terms.ordinal ?? ''}` : '';
+      const itemKey = `${item ? `${item.contentId}|${item.title ?? ''}|${words}|${item.share?.jobId ?? ''}|${item.share?.state ?? ''}|${item.share?.upgrade ? 'upgrade' : ''}` : ''}#${JSON.stringify(getConfig())}`;
       if (itemKey !== lastItemKey) {
         lastItemKey = itemKey;
         emitQueue();
