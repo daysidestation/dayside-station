@@ -61,6 +61,26 @@ node tools/cli/identity-access.cli.mjs inventory --build "$BUILD" --since "$SINC
 
 Before retiring the bridge, compare both evaluators on the same synthetic workload under load. Capture one Telegram meal twice and verify one personal record. Confirm the shared TV opens without adult login, the visiting child receives only the agreed activity credit and the idle piano refreshes. Revoke the station and subscriptions and check queued and retained deliveries. Exercise sole-owner recovery with independent offline proof. Record denied effects and protected reads, the on/off/on results, restart persistence and release digest. A refusal before an operation reaches its handler leaves the positive case unverified.
 
+## Propose the first policies
+
+Registered services have no default roles. Until a policy grants them, enforcement refuses them to everyone, and an administrator cannot place in a role an action they do not hold. Print a proposal from the running installation:
+
+```bash
+node tools/cli/identity-access.cli.mjs starter-policy
+```
+
+The command writes nothing. Its output has three parts:
+
+- `household` gives owners and administrators every household action. Members keep only their personal records until an administrator assigns them a role.
+- `installation` gives the installation owner the installation settings.
+- `omitted` lists actions that need a separate decision, such as acting as another person or opening a personal record outside the foundation set.
+
+Review each part with the household before saving it, and settle these callers before enforcement:
+
+- E-ink panels send no credential.
+- Trigger routes accept only device and service credentials.
+- Home Assistant pairing does not read saved grants.
+
 ## Controlled activation and rollback
 
 Only after installed acceptance and authorization, use the preview's current revision and source digest with the same household and surface. Recheck the intended adult, an unauthorized caller and a different household after restart. Inspect the backing data and downstream effects. Keep claims, cookies, keys and authenticator secrets out of the evidence.

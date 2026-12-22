@@ -7,6 +7,7 @@ import preludes from '../../../../../shared/contracts/content-segments/__fixture
 
 const calls = [];
 let putReply = null;
+let foldersFail = false;
 const recording = (model = fixture) => ({
   model, contentId: 'plex:457910', title: '1995 Christmas with the Tabernacle Choir', kinds: ['introduction', 'song', 'speech'],
   versions: { sidecar: 'sv1', work: 'wv1' }, sharedBy: [], chapters: [], duration: 2290,
@@ -19,7 +20,7 @@ const FOLDERS = { folders: [
 vi.mock('../../../lib/api.mjs', () => ({
   DaysideAPI: async (path, body, method = 'GET') => {
     calls.push({ path, body, method });
-    if (path.includes('/folders')) return FOLDERS;
+    if (path.includes('/folders')) { if (foldersFail) throw new Error('HTTP 403'); return FOLDERS; }
     if (path.includes('/peaks')) return { state: 'pending' };
     if (path.includes('/recording') && method === 'PUT') { if (putReply) return putReply(body); return recording(body.model); }
     if (path.includes('/recording')) return current;
@@ -406,5 +407,21 @@ describe('Content Segments editor', () => {
     const sent = leavesOfSent(puts()[0].body.model.root);
     expect(sent.slice(0, 3).map((l) => [l.start, l.end])).toEqual([[0, 40], [40, 180.5], [180.5, 246]]);
     expect(sent[2].handSet).toBe(true);
+  });
+});
+
+describe('a load that fails', () => {
+  it('offers a retry that loads the recordings', async () => {
+    foldersFail = true;
+    show('/admin/content/segments');
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    foldersFail = false;
+    fireEvent.click(retry);
+    expect(await screen.findByText('Symphony No. 5')).toBeTruthy();
+  });
+
+  it('says so when the address names no recording', () => {
+    show('/admin/content/segments/edit');
+    expect(screen.getByText('Open a recording from the Content Segments list.')).toBeTruthy();
   });
 });
