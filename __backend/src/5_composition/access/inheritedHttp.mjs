@@ -10,6 +10,7 @@ import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 import { admittedStationRequest, currentStationRequest } from '#api/middleware/screenIdentityResolver.mjs';
 import { contractBinding, contractParentKey } from './contractDispatch.mjs';
 import { learningAssetPolicy } from './registeredDispatch.mjs';
+import { stationBootstrapPolicy } from '#apps/auth/ActionCatalog.mjs';
 import { policyForHttp } from './routerPolicies.mjs';
 
 const personal = /^\/api\/v1\/(?:health|health-dashboard|life|lifelog|journalist|feed|triage)(?:\/|$)/;
@@ -26,7 +27,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
   const admission = Router();
   const { catalog } = runtime;
 
-  function classify(method, path, layer, fixed) {
+  function classify(method, path, layer, fixed, stationIngress = false) {
     const operation = method + ' ' + path;
     if (fixed) {
       const selector = { surfaceId: 'fixed-refusal', operation, channel: 'http' };
@@ -68,6 +69,8 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     const satellite = satelliteBinding(path, policy);
     const boundDevice = deviceBinding(path, policy, layer);
     const assetBinding = policy.id === 'learning.read' && learningAssetBinding(path, layer);
+    const conditionalPolicy = assetBinding ? learningAssetPolicy
+      : stationIngress && boundDevice === 'embedded' && action === 'device.enrollment.write' ? stationBootstrapPolicy(operation) : null;
     const boundPerson = personalBinding(path, policy) || activityBinding(path, policy) || agentBinding(path, policy)
       || (policy.id === 'home.personal.read' && agendaOwner);
     const stationEffect = method === 'POST' && path === '/api/v1/emulator/effects/:effectId';
@@ -101,7 +104,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     if (boundPerson && current.relationship !== 'subject') return hold();
     if (current.scope !== policy.scope || current.authority !== policy.authority) return hold();
     if (!catalog.surface(selector)) {
-      const binding = { ...selector, owner, action, kind, ...(assetBinding ? { conditionalPolicy: learningAssetPolicy } : {}) };
+      const binding = { ...selector, owner, action, kind, ...(conditionalPolicy ? { conditionalPolicy } : {}) };
       if (kind === 'data') {
         const projectionId = action + '.response';
         const permits = boundIntake ? permitsIntake
@@ -120,7 +123,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     }
     if (!isPublic) {
       addRule(layer, method, path, selector, policy, { action, isPersonal, isRoom, boundIntake, satellite, stationEffect, stationActivity,
-        personalBinding: boundPerson, deviceBinding: boundDevice, assetBinding });
+        personalBinding: boundPerson, deviceBinding: boundDevice, assetBinding, conditionalPolicy });
     }
     return { ...row, surfaceId };
   }
@@ -261,7 +264,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     if (rule?.nativeContract || !rule?.keys.some(key => key.surfaceId === selector.surfaceId && key.operation === selector.operation)) return null;
     const entry = catalog.surface(selector);
     return entry?.action === rule.action && entry.kind === rule.policy.kind && entry.owner === rule.policy.owner
-      && (entry.conditionalPolicy ?? null) === (rule.assetBinding ? learningAssetPolicy : null) ? entry : null;
+      && (entry.conditionalPolicy ?? null) === rule.conditionalPolicy ? entry : null;
   }
   return { classify, install, registeredBinding };
 }

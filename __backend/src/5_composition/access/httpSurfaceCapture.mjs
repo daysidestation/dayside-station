@@ -15,6 +15,8 @@ import { refusalForStatus } from '#apps/auth/AccessTelemetry.mjs';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 import { financeHandoffBinding, financeHandoffAdmitted } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { httpRouteGuardBinding } from '#api/middleware/accessGuard.mjs';
+import { isStationIngress } from '#api/middleware/screenIdentityResolver.mjs';
+import { stationBootstrapPolicy } from '#apps/auth/ActionCatalog.mjs';
 
 const capturing = new WeakSet();
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -129,7 +131,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
     uninspectable(path, 'unavailable_handler_unverified');
     return {};
   }
-  function register(method, path, fixedRefusal = false, layer = null, variants = null) {
+  function register(method, path, fixedRefusal = false, layer = null, variants = null, stationIngress = false) {
     const matches = matching(method, path);
     // Bind explicit variant registrations against the dispatcher selector keys
     // before considering the older caller-kind based HTTP distinction.
@@ -158,7 +160,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       uninspectable(path, 'ambiguous_registration');
     }
     if (!matches.length && inherited) {
-      mounted.push(inherited.classify(method, path, layer, fixedRefusal));
+      mounted.push(inherited.classify(method, path, layer, fixedRefusal, stationIngress));
       return;
     }
     const row = matches.length === 1 ? matches[0] : null;
@@ -202,11 +204,11 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
     }
     return matchedBase === base && remaining === path;
   }
-  function observe(method, path, fixed, layer, owningRouter = null, prefixes = [], routePath = path) {
+  function observe(method, path, fixed, layer, owningRouter = null, prefixes = [], routePath = path, stationIngress = false) {
     const start = mounted.length;
     const registry = httpSelectorRegistry(layer?.route, method);
     const variants = registry instanceof Map ? [...registry.keys()] : registry ? Object.keys(registry) : null;
-    register(method, path, fixed, layer, variants);
+    register(method, path, fixed, layer, variants, stationIngress);
     const source = sources.get(layer?.route ?? layer) ?? null;
     const owner = sourceOwner(source);
     const rows = mounted.slice(start);
@@ -228,13 +230,14 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       if (source) row.source = source;
       if (owner) row.sourceOwner = owner;
       const operation = `${method} ${path}`;
+      if (stationIngress && stationBootstrapPolicy(operation)) row.stationIngress = true;
       if (row.operation !== operation) row.mountedOperation = operation;
       if (registry && row.variant === undefined) row.variants = variants;
     }
   }
-  function visit(router, parent = '/', pathRouters = [], prefixes = []) {
+  function visit(router, parent = '/', pathRouters = [], prefixes = [], stationIngress = false) {
     if (pathRouters.includes(router)) return uninspectable(parent, 'cyclic_router_mount');
-    for (const layer of router.stack) {
+    for (const [index, layer] of router.stack.entries()) {
       if (layer.route) {
         const { path, methods, stack } = layer.route;
         if (stack.at(-1)?.handle === routerHandoff) {
@@ -262,12 +265,12 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
           let full = concatenated(parent, route);
           if (!router.strict && full !== '/') full = full.replace(/\/$/, '');
           if (methods._all) {
-            if (hasFixedRefusal(stack)) observe('*', full, true, layer, router, prefixes, route);
+            if (hasFixedRefusal(stack)) observe('*', full, true, layer, router, prefixes, route, stationIngress);
             else opaque.push({ channel: 'http', parentPath: parent, operation: '* ' + full, reason: 'wildcard_method' });
             continue;
           }
-          for (const method of Object.keys(methods)) observe(method.toUpperCase(), full, fixedRefusalFor(method), layer, router, prefixes, route);
-          if (methods.get && !methods.head && !headPaths.has(full)) observe('HEAD', full, fixedRefusalFor('get'), layer, router, prefixes, route);
+          for (const method of Object.keys(methods)) observe(method.toUpperCase(), full, fixedRefusalFor(method), layer, router, prefixes, route, stationIngress);
+          if (methods.get && !methods.head && !headPaths.has(full)) observe('HEAD', full, fixedRefusalFor('get'), layer, router, prefixes, route, stationIngress);
           if (methods.head) headPaths.add(full);
         }
         continue;
@@ -322,7 +325,15 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
           if (matches.length === 1 && matches[0].kind === 'unavailable') observe('*', pattern, true, layer);
           else uninspectable(full, pattern ? 'unverified_fixed_prefix' : 'nonliteral_terminal_mount');
         } else if (terminal) registerTerminalPrefix(full, layer);
-        else visit(child, full, [...pathRouters, router], binding ? [...prefixes, pathMatcher(path, router, true)] : []);
+        else {
+          // The genuine gate and station router must be adjacent layers of
+          // the same router with the same exact, singly mounted literal path.
+          const previous = router.stack[index - 1];
+          const previousMounts = previous && mounts.get(previous);
+          const checkedStationMount = full === '/api/v1/device/station' && mounts.get(layer)?.length === 1
+            && previousMounts?.length === 1 && previousMounts[0] === path && isStationIngress(previous?.handle);
+          visit(child, full, [...pathRouters, router], binding ? [...prefixes, pathMatcher(path, router, true)] : [], checkedStationMount);
+        }
       }
     }
   }

@@ -166,6 +166,7 @@ permissions:
 - {"id": "device.inbox.write","serviceId": "device","resourceType": "device","scope": "household","defaultRoles": [],"sensitive": true,"resolver": "registered.dispatch","effects": ["read","write","execute"],"callerKinds": ["device"],"surfaces": ["kiosk","room","service"],"proof": ["device"],"authority": null,"relationship": null}
 - {"id": "device.manage.write","serviceId": "device","resourceType": "device","scope": "household","defaultRoles": [],"sensitive": true,"resolver": "registered.dispatch","effects": ["read","write","execute"],"callerKinds": ["account","device"],"surfaces": ["browser","kiosk","room"],"proof": ["session","device"],"authority": "admin","relationship": null}
 - {"id": "device.offline.write","serviceId": "device","resourceType": "device","scope": "person","defaultRoles": [],"sensitive": true,"resolver": "registered.dispatch","effects": ["read","write"],"callerKinds": ["device"],"surfaces": ["kiosk","room","service"],"proof": ["device"],"authority": null,"relationship": null}
+- {"id": "device.enrollment.write","serviceId": "device","resourceType": "device","scope": "system","defaultRoles": [],"sensitive": true,"resolver": "registered.dispatch","effects": ["read","write","provision"],"callerKinds": ["anonymous"],"surfaces": ["browser"],"proof": ["open"],"authority": null,"relationship": null}
 operations:
 - {"surfaceId": "browser-socket", "channel": "ws", "operation": "upgrade /ws", "variant": "", "action": "access.sessions.self", "operationId": "socket.upgrade.ws", "access": "protected", "reason": "Mapped origin and current subject session admission.", "registeredDispatch": {"owner": "eventbus", "kind": "data", "socketPolicy": "session", "projectionId": "access.sessions.self"}}
 - {"surfaceId": "browser-socket", "channel": "ws", "operation": "subscribe gaming", "variant": "", "action": "access.sessions.self", "operationId": "socket.subscribe.gaming", "access": "protected", "reason": "Authenticated live session may record topic interest. Delivery requires separate current projection authority.", "registeredDispatch": {"owner": "eventbus", "kind": "data", "socketPolicy": "interest", "projectionId": "access.sessions.self"}}
@@ -3200,6 +3201,57 @@ operations:
       "501": *deviceWriteResponse31
     security: [{"device": []}]
     parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/station/challenge
+  variant: ""
+  operationId: device.station.challenge
+  action: device.enrollment.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.enrollment.write","conditionalPolicy": "station-bootstrap-challenge"}
+  http:
+    description: "Issue a 60-second one-use challenge for a current paired, unrevoked station credential in the request household. The next session request must sign the exact challenge. Requires HTTPS on the configured station origin; native requests may omit Origin, and a supplied Origin must equal the configured origin. The household comes from request context."
+    security: [{}]
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"credentialId": {"type": "string","pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"}},"required": ["credentialId"]}}}}
+    responses:
+      "200": {"description": "Challenge issued, expires in 60 seconds.","content": {"application/json": {"schema": {"type": "object","properties": {"challenge": {"type": "string","pattern": "^dayside\\.station\\.session\\.v1~[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}~[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}~[1-9][0-9]{0,15}~[0-9]+~[A-Za-z0-9_-]{43}$","description": "One-use challenge bound to household, credential, version and expiry."},"expiresAt": {"type": "integer","minimum": 1,"example": 1767225600000}},"required": ["challenge","expiresAt"]},"examples": {"sample": {"value": {"challenge": "dayside.station.session.v1~fixture~fixture-station~2~1767225600000~AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","expiresAt": 1767225600000}}}}},"headers": {"Cache-Control": {"schema": {"const": "no-store"},"description": "Responses containing station proof material are never cached."}}}
+      "401": {"description": "Invalid credential identifier, unknown station, revoked credential or missing paired key.","content": {"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Unauthorized"}}}},"headers": {"Cache-Control": {"schema": {"const": "no-store"},"description": "Responses containing station proof material are never cached."}}}
+      "403": {"description": "HTTPS, configured station host or supplied Origin refused, or scoped dispatch disabled.","content": {"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Credential storage unavailable.","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"const": false},"error": {"type": "object","properties": {"type": {"type": "string"},"message": {"type": "string"},"code": {"type": "string"}},"required": ["type","message","code"]},"traceId": {"type": "string"}},"required": ["ok","error","traceId"]},"examples": {"sample": {"value": {"ok": false,"error": {"type": "InfrastructureError","message": "Household credential store is unavailable","code": "store_unavailable"},"traceId": "00000000-0000-4000-8000-000000000001"}}}}},"headers": {"Cache-Control": {"schema": {"const": "no-store"},"description": "Responses containing station proof material are never cached."}}}
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/station/redeem
+  variant: ""
+  operationId: device.station.redeem
+  action: device.enrollment.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.enrollment.write","conditionalPolicy": "station-bootstrap-claim"}
+  http:
+    description: "Redeem a current unexpired one-use enrollment claim against its bound household and credential version. Validate the P-256 public key and consume the claim with a version-checked atomic write. The returned version is incremented. Requires HTTPS on the configured station origin; native requests may omit Origin, and a supplied Origin must equal the configured origin. The household comes from request context."
+    security: [{}]
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"claim": {"type": "string","maxLength": 324,"pattern": "^dlsc1~[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}~[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}~[1-9][0-9]{0,15}~[A-Za-z0-9_-]{43}$","writeOnly": true,"description": "Single-use enrollment claim scoped to the current household and credential version."},"publicKey": {"type": "string","minLength": 124,"maxLength": 124,"contentEncoding": "base64","description": "Canonical DER SubjectPublicKeyInfo for a P-256 EC public key, base64 encoded."}},"required": ["claim","publicKey"]},"examples": {"sample": {"value": {"claim": "dlsc1~fixture~fixture-station~1~AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEyX2SAxESb3qF8yb6XAKpamHHtdI5MOgP/rMXkJMOrmUO0hLUk81EfHs0nAZCTeWqaLmpXpE4+L5E0t7K6vrM3Q=="}}}}}}
+    responses:
+      "200": {"description": "Claim consumed and public key paired; returns new credential version.","content": {"application/json": {"schema": {"type": "object","properties": {"householdId": {"type": "string","pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$","example": "fixture"},"credentialId": {"type": "string","pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"},"id": {"type": "string","pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$","example": "fixture-station"},"version": {"type": "integer","minimum": 1,"example": 2}},"required": ["householdId","credentialId","id","version"]}}},"headers": {"Cache-Control": {"schema": {"const": "no-store"},"description": "Responses containing station proof material are never cached."}}}
+      "401": {"description": "Invalid, expired, consumed or wrong-household claim, credential version mismatch or invalid public key.","content": {"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Unauthorized"}}}},"headers": {"Cache-Control": {"schema": {"const": "no-store"},"description": "Responses containing station proof material are never cached."}}}
+      "403": {"description": "HTTPS, configured station host or supplied Origin refused, or scoped dispatch disabled.","content": {"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Credential storage unavailable.","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"const": false},"error": {"type": "object","properties": {"type": {"type": "string"},"message": {"type": "string"},"code": {"type": "string"}},"required": ["type","message","code"]},"traceId": {"type": "string"}},"required": ["ok","error","traceId"]},"examples": {"sample": {"value": {"ok": false,"error": {"type": "InfrastructureError","message": "Household credential store is unavailable","code": "store_unavailable"},"traceId": "00000000-0000-4000-8000-000000000001"}}}}},"headers": {"Cache-Control": {"schema": {"const": "no-store"},"description": "Responses containing station proof material are never cached."}}}
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/station/session
+  variant: ""
+  operationId: device.station.session
+  action: device.enrollment.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.enrollment.write","conditionalPolicy": "station-bootstrap-signature"}
+  http:
+    description: "Consume the challenge and verify the exact household, live credential version, expiry, paired P-256 key and signature. Return a station bearer credential valid for five minutes and invalidated by revocation or credential version change. Requires HTTPS on the configured station origin; native requests may omit Origin, and a supplied Origin must equal the configured origin. The household comes from request context."
+    security: [{}]
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"challenge": {"type": "string","pattern": "^dayside\\.station\\.session\\.v1~[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}~[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}~[1-9][0-9]{0,15}~[0-9]+~[A-Za-z0-9_-]{43}$","description": "One-use challenge bound to household, credential, version and expiry."},"signature": {"type": "string","minLength": 1,"maxLength": 100,"contentEncoding": "base64","writeOnly": true,"description": "DER ECDSA SHA-256 signature of the exact UTF-8 challenge, base64 encoded."}},"required": ["challenge","signature"]},"examples": {"sample": {"value": {"challenge": "dayside.station.session.v1~fixture~fixture-station~2~1767225600000~AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","signature": "MAYCAQECAQE="}}}}}}
+    responses:
+      "200": {"description": "Short-lived station credential issued.","content": {"application/json": {"schema": {"type": "object","properties": {"credential": {"type": "string","pattern": "^dss1~[A-Za-z0-9_-]{43}$","description": "Opaque five-minute station bearer credential."},"expiresAt": {"type": "integer","minimum": 1,"example": 1767225600000}},"required": ["credential","expiresAt"]}}},"headers": {"Cache-Control": {"schema": {"const": "no-store"},"description": "Responses containing station proof material are never cached."}}}
+      "401": {"description": "Unknown, expired, already consumed or wrong-household challenge, revoked or changed credential, or invalid signature.","content": {"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Unauthorized"}}}},"headers": {"Cache-Control": {"schema": {"const": "no-store"},"description": "Responses containing station proof material are never cached."}}}
+      "403": {"description": "HTTPS, configured station host or supplied Origin refused, or scoped dispatch disabled.","content": {"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Credential storage unavailable.","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"const": false},"error": {"type": "object","properties": {"type": {"type": "string"},"message": {"type": "string"},"code": {"type": "string"}},"required": ["type","message","code"]},"traceId": {"type": "string"}},"required": ["ok","error","traceId"]},"examples": {"sample": {"value": {"ok": false,"error": {"type": "InfrastructureError","message": "Household credential store is unavailable","code": "store_unavailable"},"traceId": "00000000-0000-4000-8000-000000000001"}}}}},"headers": {"Cache-Control": {"schema": {"const": "no-store"},"description": "Responses containing station proof material are never cached."}}}
 operationGroups:
 - defaults:
     surfaceId: http.proxy

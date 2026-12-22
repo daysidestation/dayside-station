@@ -48,13 +48,23 @@ export function screenIdentityResolver({ isDeclaredScreen, scoped = () => false,
 
 export default screenIdentityResolver;
 
+// Identity evidence for the station bootstrap capture. A replacement at the
+// same mount path cannot attest to this factory's secure-origin gate.
+const stationIngressHandlers = new WeakSet();
+
+export function isStationIngress(handler) {
+  return stationIngressHandlers.has(handler);
+}
+
 // Android's native challenge exchange sends no browser Origin.
 export function stationIngress(stationOrigin) {
-  return markHttpMiddleware((req, res, next) => {
+  const handler = markHttpMiddleware((req, res, next) => {
     if (!stationOrigin || !req.secure || 'https://' + req.get('Host')?.toLowerCase() !== stationOrigin
         || (req.get('Origin') !== undefined && req.get('Origin') !== stationOrigin)) return res.sendStatus(403);
     return next();
   });
+  stationIngressHandlers.add(handler);
+  return handler;
 }
 
 const stationRequests = new WeakMap();

@@ -6,6 +6,18 @@ function allowedValues(values, options) {
   return Array.isArray(values) && values.length > 0 && values.every(value => options.includes(value));
 }
 
+// The station commands are dispatched by the existing checked-handler authority.
+// Distinct descriptors bind each proof step to its sole HTTP selector.
+const stationBootstrapPolicies = Object.freeze({
+  'POST /api/v1/device/station/challenge': 'station-bootstrap-challenge',
+  'POST /api/v1/device/station/redeem': 'station-bootstrap-claim',
+  'POST /api/v1/device/station/session': 'station-bootstrap-signature',
+});
+
+export function stationBootstrapPolicy(operation) {
+  return Object.hasOwn(stationBootstrapPolicies, operation) ? stationBootstrapPolicies[operation] : null;
+}
+
 export class ActionCatalog {
   #actions = new Map();
   #projections = new Map();
@@ -82,13 +94,16 @@ export class ActionCatalog {
     const edge = action === 'platform.read' && ['* /healthz', '* /api/v1/health/live'].includes(operation);
     const validOperation = typeof operation === 'string' && operation.length > 0 && operation.length <= 256
       && (channel !== 'http' || edge || (unavailable && /^(?:\*|[A-Z][A-Z0-9-]*) \/[^\s?]*$/.test(operation)) || /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) \/[^\s?]*$/.test(operation));
+    const stationBootstrap = kind === 'command' && channel === 'http' && owner === 'device'
+      && surfaceId === 'http.device' && action === 'device.enrollment.write' && effectTarget === action
+      && operationIdFor === null && conditionalPolicy === stationBootstrapPolicy(operation);
     if (this.#surfaces.has(key) || !isAccessIdentifier(surfaceId) || !isAccessIdentifier(owner)
       || !['http', 'spa', 'ws', 'mqtt', 'cli', 'job'].includes(channel) || !validOperation || (!unavailable && !this.action(action))
       || (!unavailable && !['data', 'command'].includes(kind))
       || (kind === 'data' && (!this.projection(action, projectionId) || effectTarget !== null || operationIdFor !== null))
       || (kind === 'command' && (!isAccessIdentifier(effectTarget) || projectionId !== null))
       || (operationIdFor !== null && typeof operationIdFor !== 'function')
-      || (conditionalPolicy !== null && (channel !== 'http' || kind !== 'data' || !isAccessIdentifier(conditionalPolicy)))) {
+      || (conditionalPolicy !== null && !stationBootstrap && (channel !== 'http' || kind !== 'data' || !isAccessIdentifier(conditionalPolicy)))) {
       throw new ValidationError('Invalid or duplicate surface operation', { code: 'invalid_binding' });
     }
     const entry = Object.freeze({ ...selector, action, owner, kind, projectionId, effectTarget, operationIdFor, ...(conditionalPolicy ? { conditionalPolicy } : {}) });

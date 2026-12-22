@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import { registerCatalogTelemetry } from '#apps/auth/AccessTelemetry.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { isContractOwnerPath } from '#system/config/apiContractLoader.mjs';
-import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { ActionCatalog, stationBootstrapPolicy } from '#apps/auth/ActionCatalog.mjs';
 import { resolveApiReference, walkApiDocument } from '#system/http/apiDocumentTraversal.mjs';
-import { conditionalLearningPermission, learningAssetPolicy, matchesPermissionReference, registeredResolver, reviewedRegistration, unresolvedRegisteredResource } from './registeredDispatch.mjs';
+import { conditionalOpenPermission, learningAssetPolicy, matchesPermissionReference, registeredResolver, reviewedRegistration, unresolvedRegisteredResource } from './registeredDispatch.mjs';
 import { validBrowserEntry, browserPermissionReference } from './browserEntryContract.mjs';
 import { expandContractManifest } from './contractManifest.mjs';
 const key = ({ surfaceId, channel, operation, variant = '' }) => JSON.stringify([surfaceId, channel, operation, variant]);
@@ -214,7 +214,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
   const operationIds = new Map();
   const groups = new Map();
   const joined = [];
-  const conditional = new Set();
+  const conditional = new Map();
   const declarations = [];
 
   for (const row of rows) {
@@ -266,7 +266,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
       }
       try {
         const action = matchingAction(catalog, permission);
-        if (!action || (action.proof.includes('open') && !conditionalLearningPermission(entry, action)) || (permission.defaultRoles.length && !action.callerKinds.includes('account'))) {
+        if (!action || (action.proof.includes('open') && !conditionalOpenPermission(entry, action)) || (permission.defaultRoles.length && !action.callerKinds.includes('account'))) {
           report('invalid_action_constraints', entry, permission.id);
         } else actions.set(action.id, action);
       } catch {
@@ -297,7 +297,8 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
           report('invalid_browser_entry', entry);
         } else if (entry.browserEntry.retainRegistration) joined.push(binding);
       }
-      if (entry.channel === 'ws' && !entry.registeredDispatch) report('invalid_registered_dispatch', entry);
+      if ((entry.channel === 'ws' || (entry.channel === 'http' && stationBootstrapPolicy(entry.operation)))
+          && !entry.registeredDispatch) report('invalid_registered_dispatch', entry);
       if (entry.registeredDispatch) {
         const binding = catalog.legacySurface(entry);
         if (Object.hasOwn(httpAdapters, JSON.stringify([entry.surfaceId, entry.channel, entry.operation]))
@@ -305,7 +306,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
           report('invalid_registered_dispatch', entry);
         } else {
           joined.push(binding);
-          if (binding.conditionalPolicy === learningAssetPolicy) conditional.add(key(entry));
+          if (binding.conditionalPolicy) conditional.set(key(entry), binding.conditionalPolicy);
         }
       } else if (permission?.resolver === registeredResolver) report('invalid_registered_dispatch', entry);
       if (entry.access === 'protected') {
@@ -313,7 +314,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
           report(entry.permissionRef || permission?.sharedWith ? 'invalid_permission_reference' : 'unknown_action', entry, entry.action);
         } else permission.operations.push({
           ...(permission.sharedWith || permission.browserEntryOwners && owner !== permission.owner ? { owner } : {}),
-          ...(conditional.has(key(entry)) ? { conditionalPolicy: learningAssetPolicy } : {}),
+          ...(conditional.has(key(entry)) ? { conditionalPolicy: conditional.get(key(entry)) } : {}),
           surfaceId: entry.surfaceId, channel: entry.channel, operation: entry.operation, variant: entry.variant, operationId: entry.operationId,
         });
         for (const id of entry.additionalActions ?? []) {
@@ -381,9 +382,12 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
     }
     const conditionalOpen = group.every(row => conditional.has(key(row)));
     const anonymous = http.security?.some(requirement => !Object.keys(requirement).length);
-    if (conditionalOpen && (!anonymous || !http.security.some(requirement => isDeepStrictEqual(requirement, { session: [] }))
-        || !http.security.some(requirement => isDeepStrictEqual(requirement, { sessionCookie: [] }))
-        || http.security.length !== 3)) report('invalid_security', first);
+    if (conditionalOpen) {
+      const learning = group.every(row => conditional.get(key(row)) === learningAssetPolicy);
+      if (learning ? (!anonymous || !http.security.some(requirement => isDeepStrictEqual(requirement, { session: [] }))
+          || !http.security.some(requirement => isDeepStrictEqual(requirement, { sessionCookie: [] }))
+          || http.security.length !== 3) : !isDeepStrictEqual(http.security, [{}])) report('invalid_security', first);
+    }
     if (group.some(row => row.access === 'protected')
         && (!http.security?.length || (anonymous && !conditionalOpen))) {
       report('invalid_security', first);
@@ -402,7 +406,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
         ...(row.selector ? { selector: row.selector } : {}),
         ...(row.additionalActions ? { additionalActions: row.additionalActions } : {}),
         ...(row.permissionRef ? { permissionRef: row.permissionRef } : {}),
-        ...(conditional.has(key(row)) ? { conditionalPolicy: learningAssetPolicy } : {}),
+        ...(conditional.has(key(row)) ? { conditionalPolicy: conditional.get(key(row)) } : {}),
         ...(p ? { serviceId: p.serviceId, effects: p.effects, resourceType: p.resourceType, scope: p.scope } : {}),
       }];
     }));

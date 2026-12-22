@@ -6,10 +6,10 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs, isDeepStrictEqual } from 'node:util';
 import { describeRoles } from '../../__capabilities/iam/server/domain/roleGrants.mjs';
-import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { ActionCatalog, stationBootstrapPolicy } from '#apps/auth/ActionCatalog.mjs';
 import { isContractOwnerPath, loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
-import { matchesPermissionReference, matchesRegisteredDispatch, matchesSocketObservation, matchesWorkloadObservation, registeredResolver } from '#composition/access/registeredDispatch.mjs';
+import { matchesPermissionReference, matchesRegisteredDispatch, matchesStationObservation, matchesSocketObservation, matchesWorkloadObservation, registeredResolver } from '#composition/access/registeredDispatch.mjs';
 import { matchesBrowserRegistration, browserPermissionReference } from '#composition/access/browserEntryContract.mjs';
 import { installedContracts } from '#composition/access/foundation.mjs';
 import { validateApiDocument } from '#composition/access/openApiValidation.mjs';
@@ -98,9 +98,11 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
         || JSON.stringify(sort(binding.additionalActions ?? [])) !== JSON.stringify(sort(declaration.additionalActions ?? []))) {
       report('missing-binding', { ...declaration, source: row.source });
     }
-    if (declaration.registeredDispatch && (!matchesRegisteredDispatch(declaration, registered.get(id))
+    if ((declaration.registeredDispatch || stationBootstrapPolicy(declaration.operation))
+        && (!matchesRegisteredDispatch(declaration, registered.get(id))
         || !isDeepStrictEqual(row.registeredBinding, registered.get(id))
         || !isDeepStrictEqual(row.mountedBinding, registered.get(id))
+        || stationBootstrapPolicy(declaration.operation) && !matchesStationObservation(declaration, row)
         || row.channel === 'ws' && !matchesSocketObservation(declaration, row)
         || ['cli', 'job'].includes(row.channel) && !matchesWorkloadObservation(declaration, row))) {
       report('invalid_registered_dispatch', { ...declaration, source: row.source });

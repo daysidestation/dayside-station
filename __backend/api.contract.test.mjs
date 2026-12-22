@@ -792,3 +792,322 @@ it('retains live device and admin dispatch for the mounted command, inbox, stora
   }
   expect(effects).toHaveLength(before);
 });
+
+import { stationRouter } from '#api/v1/routers/device.mjs';
+import { stationIngress } from '#api/middleware/screenIdentityResolver.mjs';
+import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
+import { requestContextTarget } from '#system/http/middleware/requestContext.mjs';
+import { checkApiContracts } from '../scripts/access/check-api-contracts.mjs';
+
+const stationBase = '/api/v1/device/station';
+const stationPaths = ['challenge', 'redeem', 'session'];
+const stationAction = 'device.enrollment.write';
+const stationPolicies = {
+  challenge: 'station-bootstrap-challenge',
+  redeem: 'station-bootstrap-claim',
+  session: 'station-bootstrap-signature',
+};
+
+async function stationContractFixture(registry, { replace, alias = stationBase, enforce = true, ingress = 'genuine' } = {}) {
+  const catalog = new ActionCatalog();
+  const runtime = { catalog, routes: { enabledFor: () => true } };
+  const result = await captureExpressAssembly({ Router: express.Router, catalog,
+    policyRuntime: () => ({ runtime, primary: 'home', enforce }),
+    assemble() {
+      const app = express().set('trust proxy', 'loopback');
+      app.use(express.json(), (req, _res, next) => {
+        req.householdId = req.get('test-household') ?? 'home';
+        next();
+      });
+      const router = stationRouter(registry);
+      if (replace) {
+        const layer = router.stack.find(row => row.route.path === '/' + replace);
+        layer.route.stack[0].handle = (_req, res) => res.sendStatus(200);
+      }
+      const gate = stationIngress('https://station.example');
+      if (ingress === 'omit') app.use(alias, router);
+      else if (ingress === 'substitute') app.use(alias, markHttpMiddleware((_req, _res, next) => next()), router);
+      else if (ingress === 'wrapper') {
+        const substitute = markHttpMiddleware((_req, _res, next) => next());
+        substitute[requestContextTarget] = gate;
+        app.use(alias, substitute, router);
+      }
+      else if (ingress === 'after') app.use(alias, router, gate);
+      else if (ingress === 'mismatch') { app.use(alias + '-other', gate); app.use(alias, router); }
+      else app.use(alias, gate, router);
+      app.use(errorHandlerMiddleware());
+      return app;
+    } });
+  const rows = inventory({ mounted: result.mounted, registrations: catalog.inventory() }).rows;
+  const [manifest] = loadContractManifests(['__backend']);
+  const { declaration, errors } = expandContractManifest(manifest);
+  expect(errors).toEqual([]);
+  const selected = { ...declaration, permissions: declaration.permissions.filter(p => p.id === stationAction),
+    operations: declaration.operations.filter(op => op.action === stationAction) };
+  const compile = (manifests = [selected], observed = rows) => compileContracts({ catalog, manifests, rows: observed });
+  return { ...result, rows, catalog, selected, compile, runtime };
+}
+
+it('attests exactly the mounted station body-proof commands, rejecting substituted registration and security metadata', async () => {
+  const f = await stationContractFixture({});
+  expect(f.rows).toHaveLength(3);
+  for (const name of stationPaths) {
+    const selector = 'POST ' + stationBase + '/' + name;
+    const observation = f.rows.find(row => row.operation === selector);
+    const binding = { owner: 'device', kind: 'command', action: stationAction, effectTarget: stationAction,
+      conditionalPolicy: stationPolicies[name], surfaceId: 'http.device', channel: 'http', operation: selector };
+    expect(observation).toMatchObject({ sourceOwner: '__backend', source: '__backend/src/4_api/v1/routers/device.mjs',
+      action: stationAction, stationIngress: true, mountedBinding: binding, registeredBinding: binding });
+  }
+  const compiled = f.compile();
+  expect(compiled.issues).toEqual([]);
+  expect(compiled.permissions).toHaveLength(1);
+  expect(compiled.permissions[0]).toMatchObject({ id: stationAction, scope: 'system', defaultRoles: [], sensitive: true,
+    effects: ['read', 'write', 'provision'] });
+  expect(f.catalog.action(stationAction)).toMatchObject({ scope: 'system', proof: ['open'], surfaces: ['browser'], callerKinds: ['anonymous'] });
+  expect(compiled.operations).toHaveLength(3);
+  expect(validateApiDocument(compiled.openApi)).toEqual([]);
+  for (const name of stationPaths) {
+    const op = compiled.openApi.paths[stationBase + '/' + name].post;
+    expect(op.security).toEqual([{}]);
+    expect(op['x-dayside-iam'].variants['']).toMatchObject({ access: 'protected', action: stationAction, conditionalPolicy: stationPolicies[name] });
+    expect(compiled.permissions[0].operations.find(row => row.operation.endsWith('/' + name)).conditionalPolicy).toBe(stationPolicies[name]);
+  }
+  for (const modify of [
+    row => { row.source = '__backend/src/4_api/v1/routers/proxy.mjs'; },
+    row => { row.sourceOwner = '__capabilities/device-dispatch'; },
+    row => { delete row.mountedBinding; },
+    row => { delete row.stationIngress; },
+    row => { row.mountedBinding.conditionalPolicy = 'station-bootstrap-signature'; },
+    row => { row.mountedBinding.effectTarget = 'device.write'; },
+    row => { row.registeredBinding.effectTarget = 'device.write'; },
+    row => { row.operation = row.operation.replace('POST', 'GET'); },
+  ]) {
+    const changed = structuredClone(f.rows);
+    modify(changed.find(row => row.operation.endsWith('/challenge')));
+    expect(f.compile([f.selected], changed).issues.length).toBeGreaterThan(0);
+  }
+  for (const modify of [
+    d => { d.operations[0].registeredDispatch.conditionalPolicy = 'learning-asset-visibility'; },
+    d => { delete d.operations[0].registeredDispatch.conditionalPolicy; },
+    d => { d.operations[0].http.security = [{ session: [] }]; },
+    d => { d.operations[0].http.security = [{}, { device: [] }]; },
+    d => { d.permissions[0].callerKinds = ['account', 'anonymous']; },
+    d => { d.permissions[0].defaultRoles = ['admin']; },
+    d => { d.permissions[0].scope = 'household'; },
+    d => { d.permissions[0].effects = ['read']; },
+    d => { d.permissions[0].resourceType = 'router'; },
+  ]) {
+    const changed = structuredClone(f.selected);
+    modify(changed);
+    expect(f.compile([changed]).issues.length).toBeGreaterThan(0);
+  }
+  const registrations = f.catalog.inventory();
+  const observed = { ...inventory({ mounted: f.mounted, registrations }), registeredSurfaces: registrations.surfaces,
+    bindings: registrations.contracts, actions: registrations.actions };
+  const summary = checkApiContracts({ inventory: observed, compiled });
+  expect(summary.issues.filter(issue => issue.code === 'invalid_registered_dispatch')).toEqual([]);
+  for (const modify of [row => { row.source = '__backend/src/4_api/v1/routers/proxy.mjs'; },
+    row => { delete row.stationIngress; }, row => { row.mountedBinding.effectTarget = 'device.write'; }]) {
+    const changed = structuredClone(observed);
+    modify(changed.rows.find(row => row.operation.endsWith('/challenge')));
+    expect(checkApiContracts({ inventory: changed, compiled }).issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'invalid_registered_dispatch', operation: 'POST ' + stationBase + '/challenge' }),
+    ]));
+  }
+  const descriptor = f.rows.find(row => row.operation.endsWith('/challenge')).registeredBinding;
+  const broadened = new ActionCatalog([{ ...f.catalog.action(stationAction), callerKinds: ['anonymous', 'account'] }]);
+  for (const surface of registrations.surfaces) broadened.registerSurface(surface);
+  expect(compileContracts({ catalog: broadened, manifests: [f.selected], rows: f.rows }).issues.map(i => i.code))
+    .toContain('invalid_action_constraints');
+  const separate = new ActionCatalog([f.catalog.action(stationAction)]);
+  for (const replacement of [
+    { operation: 'POST /api/v1/device/station/other' },
+    { operation: 'GET ' + stationBase + '/challenge' },
+    { conditionalPolicy: stationPolicies.redeem },
+    { owner: 'proxy' }, { effectTarget: 'device.write' },
+  ]) expect(() => separate.registerSurface({ ...descriptor, ...replacement })).toThrow('Invalid or duplicate surface operation');
+  for (const options of [{ replace: 'challenge' }, { alias: '/api/v1/device/station-alias' },
+    ...['omit','substitute','wrapper','after','mismatch'].map(ingress => ({ ingress }))]) {
+    const altered = await stationContractFixture({}, options);
+    expect(altered.compile().issues.length).toBeGreaterThan(0);
+  }
+  // A separate anonymous/open action cannot obtain station bootstrap authority
+  // through the registered resolver or the ordinary public-schema exception.
+  const other = new ActionCatalog([{ id: 'fixture.open', scope: 'system', callerKinds: ['anonymous'], surfaces: ['browser'], proof: ['open'] }]);
+  const otherBinding = { surfaceId: 'http.device', channel: 'http', operation: 'POST /api/v1/device/station/other',
+    owner: 'device', action: 'fixture.open', effectTarget: 'fixture.open', kind: 'command' };
+  const registered = other.registerSurface(otherBinding);
+  const { operationIdFor, ...dto } = registered;
+  const otherManifest = { ...f.selected, permissions: [{ ...f.selected.permissions[0], id: 'fixture.open' }],
+    operations: [{ ...f.selected.operations[0], operation: otherBinding.operation, action: 'fixture.open',
+      registeredDispatch: { owner: 'device', kind: 'command', effectTarget: 'fixture.open' } }] };
+  const otherRows = [{ ...otherBinding, observed: true, sourceOwner: '__backend', source: '__backend/src/4_api/v1/routers/device.mjs',
+    mountedBinding: dto, registeredBinding: dto, variant: '' }];
+  expect(compileContracts({ catalog: other, manifests: [otherManifest], rows: otherRows }).issues.map(i => i.code))
+    .toContain('invalid_action_constraints');
+  const unrelatedAction = { id: 'fixture.station', scope: 'system', callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
+  const wrongCatalog = new ActionCatalog([unrelatedAction]);
+  const { operationIdFor: ignored, ...wrongBinding } = wrongCatalog.registerSurface({ ...otherBinding,
+    operation: 'POST ' + stationBase + '/challenge', action: unrelatedAction.id, effectTarget: unrelatedAction.id });
+  const wrongManifest = { ...f.selected, permissions: [{ ...f.selected.permissions[0], ...unrelatedAction }],
+    operations: [{ ...f.selected.operations[0], operation: wrongBinding.operation, action: unrelatedAction.id,
+      registeredDispatch: { owner: 'device', kind: 'command', effectTarget: unrelatedAction.id },
+      http: { ...f.selected.operations[0].http, security: [{ session: [] }] } }] };
+  const wrongRows = [{ ...wrongBinding, sourceOwner: '__backend', source: '__backend/src/4_api/v1/routers/device.mjs',
+    observed: true, stationIngress: true, mountedBinding: wrongBinding, registeredBinding: wrongBinding, variant: '' }];
+  expect(compileContracts({ catalog: wrongCatalog, manifests: [wrongManifest], rows: wrongRows }).issues.map(i => i.code))
+    .toContain('invalid_registered_dispatch');
+  const generic = structuredClone(wrongManifest);
+  delete generic.operations[0].registeredDispatch;
+  generic.permissions[0].resolver = 'fixture.station';
+  expect(compileContracts({ catalog: wrongCatalog, manifests: [generic], rows: wrongRows,
+    resolvers: { 'fixture.station': () => ({ type: 'device', id: 'fixture' }) } }).issues.map(i => i.code))
+    .toContain('invalid_registered_dispatch');
+});
+
+it('keeps secure station ingress and one-use claim and key proof authoritative after contract compilation', async ({ onTestFinished }) => {
+  const root = mkdtempSync(join(tmpdir(), 'station-contract-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  let now = 1767225600000;
+  let storeAvailable = true;
+  const repository = new YamlServiceCredentialStore({ householdIds: () => {
+    if (!storeAvailable) throw new Error('Fixture credential store unavailable');
+    return ['home', 'other'];
+  },
+    dataService: { household: { resolvePath: (key, home) => join(root, home, key) } } });
+  const registry = new ServiceCredentialRegistry({ repository, secrets: new NodeServiceCredentialSecrets(),
+    runManagementAuthorized: (_, effect) => effect(), now: () => now });
+  const issue = (credentialId, householdId = 'home') => registry.issue({ ctx: { householdId }, householdId,
+    credentialId, id: credentialId, kind: 'device', usages: ['station'], grants: [] });
+  const pair = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const otherKey = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const publicKey = pair.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+  const signature = challenge => sign('sha256', Buffer.from(challenge), pair.privateKey).toString('base64');
+  const f = await stationContractFixture(registry);
+  const compiled = f.compile();
+  expect(compiled.issues).toEqual([]);
+  expect(compiled.operations).toHaveLength(3);
+  const { openApi } = compiled;
+  const send = (name, body, { origin, host = 'station.example', secure = true, household = 'home', server = f.result } = {}) => {
+    const call = request(server).post(stationBase + '/' + name).set('Host', host).set('test-household', household);
+    if (secure) call.set('X-Forwarded-Proto', 'https');
+    if (origin !== undefined) call.set('Origin', origin);
+    return call.send(body);
+  };
+  const verify = (name, result, payload) => {
+    const op = openApi.paths[stationBase + '/' + name].post;
+    if (payload !== undefined) expect(validateApiPayload(op.requestBody.content['application/json'].schema, payload, openApi)).toEqual([]);
+    const json = result.status === 200 || result.status === 503;
+    expect(validateApiPayload(op.responses[result.status].content[json ? 'application/json' : 'text/plain'].schema,
+      json ? result.body : result.text, openApi)).toEqual([]);
+    if (result.status !== 403) expect(result.headers['cache-control']).toBe('no-store');
+  };
+  const claim = (await issue('fixture-station')).credential;
+  const redeem = { claim, publicKey };
+  const original = await repository.read('home', 'fixture-station');
+  const wrongTarget = await send('redeem', redeem, { household: 'other' }).expect(401);
+  verify('redeem', wrongTarget);
+  for (const options of [{ secure: false }, { host: 'wrong.example' }, { origin: 'https://foreign.example' }]) {
+    verify('redeem', await send('redeem', redeem, options).expect(403));
+  }
+  verify('redeem', await send('redeem', { claim, publicKey: 'invalid' }).expect(401));
+  expect(await repository.read('home', 'fixture-station')).toEqual(original);
+  const replies = await Promise.all([send('redeem', redeem), send('redeem', redeem)]);
+  expect(replies.map(r => r.status).sort()).toEqual([200, 401]);
+  for (const response of replies) verify('redeem', response, redeem);
+  const paired = await repository.read('home', 'fixture-station');
+  expect(paired).toMatchObject({ version: original.version + 1, stationKey: publicKey, claimExpiresAt: null });
+  await send('redeem', redeem).expect(401);
+  expect(await repository.read('home', 'fixture-station')).toEqual(paired);
+  const expiringClaim = (await issue('expired-station')).credential;
+  now += 300000;
+  await send('redeem', { claim: expiringClaim, publicKey }).expect(401);
+  expect((await repository.read('home', 'expired-station')).stationKey).toBeNull();
+  const challengeFor = async (id = 'fixture-station', options = { origin: 'https://station.example' }) => {
+    const payload = { credentialId: id };
+    const reply = await send('challenge', payload, options).expect(200);
+    verify('challenge', reply, payload);
+    expect(reply.body.expiresAt).toBe(now + 60000);
+    return reply.body.challenge;
+  };
+  const missing = await send('challenge', { credentialId: 'unknown' }).expect(401);
+  verify('challenge', missing);
+  await send('challenge', { credentialId: 'fixture-station' }, { household: 'other' }).expect(401);
+  for (const options of [{ secure: false }, { host: 'wrong.example' }, { origin: 'https://foreign.example' }]) {
+    verify('challenge', await send('challenge', { credentialId: 'fixture-station' }, options).expect(403));
+  }
+  const cross = await challengeFor('fixture-station', {});
+  await send('session', { challenge: cross, signature: signature(cross) }, { household: 'other' }).expect(401);
+  const body = { challenge: cross, signature: signature(cross) };
+  for (const options of [{ secure: false }, { host: 'wrong.example' }, { origin: 'https://foreign.example' }]) {
+    verify('session', await send('session', body, options).expect(403));
+  }
+  const accepted = await send('session', body).expect(200);
+  verify('session', accepted, body);
+  expect(accepted.body.expiresAt).toBe(now + 300000);
+  expect(await registry.verifyStation(accepted.body.credential, 'home')).toMatchObject({ id: 'fixture-station', version: 2 });
+  expect(await registry.verifyStation(accepted.body.credential, 'other')).toBeNull();
+  await send('session', body).expect(401);
+  const forged = await challengeFor();
+  const wrongSignature = sign('sha256', Buffer.from(forged), otherKey.privateKey).toString('base64');
+  const invalidProof = await send('session', { challenge: forged, signature: wrongSignature }).expect(401);
+  verify('session', invalidProof);
+  await send('session', { challenge: forged, signature: signature(forged) }).expect(401);
+  const expired = await challengeFor();
+  now += 60000;
+  await send('session', { challenge: expired, signature: signature(expired) }).expect(401);
+  expect(await repository.read('home', 'fixture-station')).toEqual(paired);
+  const stale = await challengeFor();
+  const rotated = await registry.rotate({ ctx: { householdId: 'home' }, householdId: 'home', credentialId: 'fixture-station', expectedVersion: 2 });
+  expect(rotated.metadata.version).toBe(3);
+  await send('session', { challenge: stale, signature: signature(stale) }).expect(401);
+  expect(await registry.verifyStation(accepted.body.credential, 'home')).toBeNull();
+  const otherClaim = (await issue('revoked-station')).credential;
+  await send('redeem', { claim: otherClaim, publicKey }).expect(200);
+  const revoked = await challengeFor('revoked-station');
+  await registry.revoke({ ctx: { householdId: 'home' }, householdId: 'home', credentialId: 'revoked-station', expectedVersion: 2 });
+  await send('challenge', { credentialId: 'revoked-station' }).expect(401);
+  await send('session', { challenge: revoked, signature: signature(revoked) }).expect(401);
+  expect((await repository.read('home', 'revoked-station')).revoked).toBe(true);
+  const unavailableClaim = (await issue('unavailable-station')).credential;
+  const stored = await repository.read('home', 'unavailable-station');
+  const pendingClaim = (await issue('pending-station')).credential;
+  await send('redeem', { claim: pendingClaim, publicKey }).expect(200);
+  const pendingProof = await challengeFor('pending-station');
+  const pendingRecord = await repository.read('home', 'pending-station');
+  storeAvailable = false;
+  try {
+    const unavailable = await send('redeem', { claim: unavailableClaim, publicKey }).expect(503);
+    verify('redeem', unavailable);
+    expect(unavailable.body).toMatchObject({ ok: false, error: { type: 'InfrastructureError', code: 'store_unavailable' } });
+    verify('challenge', await send('challenge', { credentialId: 'fixture-station' }).expect(503));
+    verify('session', await send('session', { challenge: pendingProof, signature: signature(pendingProof) }).expect(503));
+  } finally { storeAvailable = true; }
+  expect(await repository.read('home', 'unavailable-station')).toEqual(stored);
+  expect(await repository.read('home', 'pending-station')).toEqual(pendingRecord);
+  await send('session', { challenge: pendingProof, signature: signature(pendingProof) }).expect(401);
+
+  // With contract enforcement off, the very same native gate and registry
+  // still require claim/key proof. A valid native no-Origin exchange succeeds.
+  const disabled = await stationContractFixture(registry, { enforce: false });
+  const oldClaim = (await issue('legacy-station')).credential;
+  const legacyOptions = { server: disabled.result };
+  await send('redeem', { claim: oldClaim, publicKey }, { ...legacyOptions, secure: false }).expect(403);
+  await send('redeem', { claim: oldClaim, publicKey }, legacyOptions).expect(200);
+  const oldChallenge = await challengeFor('legacy-station', legacyOptions);
+  const oldSession = await send('session', { challenge: oldChallenge, signature: signature(oldChallenge) }, legacyOptions).expect(200);
+  await send('session', { challenge: oldChallenge, signature: signature(oldChallenge) }, legacyOptions).expect(401);
+  expect(await registry.verifyStation(oldSession.body.credential, 'home')).not.toBeNull();
+  now += 300000;
+  expect(await registry.verifyStation(oldSession.body.credential, 'home')).toBeNull();
+
+  const preview = express().use('/api/v1', f.runtime.inheritedAdmission);
+  await request(preview).post(stationBase + '/challenge').expect(403);
+  for (const [name, invalid] of [['redeem', { claim: 'invalid', publicKey }], ['challenge', { credentialId: '../wrong' }],
+    ['session', { challenge: 'wrong', signature: 'A'.repeat(101) }]]) {
+    const schema = openApi.paths[stationBase + '/' + name].post.requestBody.content['application/json'].schema;
+    expect(validateApiPayload(schema, invalid, openApi)).not.toEqual([]);
+    verify(name, await send(name, invalid).expect(401));
+  }
+});

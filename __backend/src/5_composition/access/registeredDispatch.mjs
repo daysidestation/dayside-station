@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { stationBootstrapPolicy } from '#apps/auth/ActionCatalog.mjs';
 
 // Reserved for the existing server-owned resource/identity checks. There is
 // no generic effect dispatcher for these registrations. Discovery can only
@@ -6,8 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 export const unresolvedRegisteredResource = () => null;
 export const learningAssetPolicy = 'learning-asset-visibility';
 
-// This is the sole reviewed conditional open policy. The surface attestation
-// can only originate from the actual learningAssetBinding in inheritedHttp.
+// Learning asset visibility uses the existing mounted learningAssetBinding.
 export function conditionalLearningPermission(permission, action) {
   return permission.id === 'learning.read' && permission.owner === '__capabilities/learning'
     && permission.resourceType === 'learning-asset' && permission.scope === 'household'
@@ -18,13 +18,45 @@ export function conditionalLearningPermission(permission, action) {
     && isDeepStrictEqual(action.surfaces, ['browser']) && isDeepStrictEqual([...action.proof].sort(), ['open', 'session']);
 }
 
+// Only these existing device bootstrap operations can carry an anonymous/open
+// command permission. The checked handler still verifies the claim or key proof.
+export function conditionalStationPermission(permission, action) {
+  return permission.id === 'device.enrollment.write' && permission.owner === '__backend'
+    && permission.serviceId === 'device' && permission.resourceType === 'device' && permission.scope === 'system'
+    && permission.resolver === registeredResolver && !permission.sharedWith && !permission.browserEntryOwners
+    && !permission.defaultRoles.length && isDeepStrictEqual(permission.effects, ['read', 'write', 'provision'])
+    && permission.sensitive === true && action?.id === permission.id && action.scope === 'system'
+    && action.authority === null && action.relationship === null && action.policyDomain === null && !action.checks.length
+    && isDeepStrictEqual(action.callerKinds, ['anonymous']) && isDeepStrictEqual(action.surfaces, ['browser'])
+    && isDeepStrictEqual(action.proof, ['open']);
+}
+
+export function conditionalOpenPermission(permission, action) {
+  return conditionalLearningPermission(permission, action) || conditionalStationPermission(permission, action);
+}
+
 function matchesConditionalPolicy(operation, binding) {
+  const station = stationBootstrapPolicy(binding.operation);
+  if (station) {
+    return binding.conditionalPolicy === station && operation.registeredDispatch.conditionalPolicy === station
+      && operation.owner === '__backend' && operation.action === 'device.enrollment.write'
+      && binding.surfaceId === 'http.device' && binding.channel === 'http' && binding.owner === 'device'
+      && binding.kind === 'command' && binding.effectTarget === operation.action && !binding.projectionId;
+  }
   if (!operation.registeredDispatch.conditionalPolicy && !binding.conditionalPolicy) return true;
   return operation.registeredDispatch.conditionalPolicy === learningAssetPolicy && binding.conditionalPolicy === learningAssetPolicy
     && operation.owner === '__capabilities/learning' && operation.action === 'learning.read'
     && binding.surfaceId === 'http.learning' && binding.owner === 'learning'
     && binding.kind === 'data' && binding.projectionId === 'learning.read.response'
     && /^(GET|HEAD) \/api\/v1\/learning\/images\/(voice\/)?:id$/.test(binding.operation);
+}
+
+export function matchesStationObservation(operation, observation) {
+  const policy = stationBootstrapPolicy(operation.operation);
+  return Boolean(policy && operation.registeredDispatch?.conditionalPolicy === policy
+    && observation?.stationIngress === true && observation.sourceOwner === '__backend' && observation.source === '__backend/src/4_api/v1/routers/device.mjs'
+    && matchesRegisteredDispatch(operation, observation.mountedBinding)
+    && matchesRegisteredDispatch(operation, observation.registeredBinding));
 }
 
 export const registeredResolver = 'registered.dispatch';
@@ -119,9 +151,11 @@ export function reviewedRegistration(operation, permission, observation, binding
       || permission.scope !== action.scope || !permission.proof || !permission.callerKinds || !permission.surfaces) return false;
   // Ownership comes from the mounted source. A registration label cannot
   // override that source's owner or replace missing ownership evidence.
-  if (action.proof.includes('open') && (!binding.conditionalPolicy || !conditionalLearningPermission(permission, action))) return false;
-  if (binding.conditionalPolicy && (!conditionalLearningPermission(permission, action)
+  if (action.proof.includes('open') && (!binding.conditionalPolicy || !conditionalOpenPermission(permission, action))) return false;
+  if (binding.conditionalPolicy === learningAssetPolicy && (!conditionalLearningPermission(permission, action)
       || observation.source !== '__capabilities/learning/server/api/lessons.mjs')) return false;
+  if (binding.conditionalPolicy && binding.conditionalPolicy !== learningAssetPolicy
+      && (!conditionalStationPermission(permission, action) || !matchesStationObservation(operation, observation))) return false;
   if (['cli', 'job'].includes(operation.channel)) {
     if (!validWorkloadPermission(operation, permission) || !matchesWorkloadObservation(operation, observation)) return false;
   } else if (operation.registeredDispatch.workloadAuthority || operation.registeredDispatch.source) return false;

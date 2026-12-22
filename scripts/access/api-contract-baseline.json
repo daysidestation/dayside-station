@@ -172,9 +172,6 @@
     {"key":["missing-declaration","device-trust","http.device-trust","http","POST /api/v1/device-trust/devices/:deviceId/keys","","device.trust.write","__capabilities/device-trust/server/api/device-trust.mjs",null],"count":1},
     {"key":["missing-declaration","device-trust","http.device-trust","http","POST /api/v1/device-trust/devices/:deviceId/keys/:keyId/confirm","","device.trust.write","__capabilities/device-trust/server/api/device-trust.mjs",null],"count":1},
     {"key":["missing-declaration","device-trust","http.device-trust","http","POST /api/v1/device-trust/devices/:deviceId/keys/:keyId/revoke","","device.trust.write","__capabilities/device-trust/server/api/device-trust.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/station/challenge","","device.enrollment.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/station/redeem","","device.enrollment.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","device","http.device","http","POST /api/v1/device/station/session","","device.enrollment.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","donow","http.donow","http","GET /api/v1/donow/approvals","","donow.read","__app_modules/household/donow/server/api/donow.mjs",null],"count":1},
     {"key":["missing-declaration","donow","http.donow","http","GET /api/v1/donow/portal/pending-launch","","donow.read","__app_modules/household/donow/server/api/donow.mjs",null],"count":1},
     {"key":["missing-declaration","donow","http.donow","http","GET /api/v1/donow/surfaces","","donow.read","__app_modules/household/donow/server/api/donow.mjs",null],"count":1},
@@ -17580,6 +17577,46 @@
         "read",
         "write",
         "execute"
+      ],
+      "serviceId": "device",
+      "authority": null
+    },
+    {
+      "id": "device.enrollment.write",
+      "resourceType": "device",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "conditionalPolicy": "station-bootstrap-challenge",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "POST /api/v1/device/station/challenge",
+          "variant": "",
+          "operationId": "device.station.challenge"
+        },
+        {
+          "conditionalPolicy": "station-bootstrap-claim",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "POST /api/v1/device/station/redeem",
+          "variant": "",
+          "operationId": "device.station.redeem"
+        },
+        {
+          "conditionalPolicy": "station-bootstrap-signature",
+          "surfaceId": "http.device",
+          "channel": "http",
+          "operation": "POST /api/v1/device/station/session",
+          "variant": "",
+          "operationId": "device.station.session"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "provision"
       ],
       "serviceId": "device",
       "authority": null
