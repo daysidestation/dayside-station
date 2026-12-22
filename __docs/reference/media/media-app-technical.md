@@ -4323,7 +4323,14 @@ commands the contract does not list: system, session, handoff, adopt-snapshot) a
 - as `<DeviceCommandReceiver>`, mounts the state publisher with it, so `device-state` ("online") and the command
   handler ("controllable") are one mount and cannot diverge.
 
-The fitness kiosk (`FitnessCastReceiver`) is on it. The piano kiosk is not (ticket 14ymvzxfruv, step 5b).
+The fitness kiosk (`FitnessCastReceiver`) is on it. So is the piano kiosk (`PianoCastReceiver`,
+`__app_modules/learning/piano/browser/PianoKiosk/pianoCastReceiver.jsx`, step 5b): one mount with its state publisher,
+inside `PianoMixProvider`. It advertises exactly `transport: [play, pause]` and `config: [volume]`. Play and pause go to
+the foreground Player (a lesson video or karaoke) through the queue-op registry and are acked by the Player's own
+result, `PLAYBACK_OWNER_UNAVAILABLE` at once when none is mounted. Volume (0..100) sets the kiosk's media level
+(`mediaLevel / 100`, the software level of its video and karaoke audio), acked ok. Seek, stop and speed are left out on
+purpose: a lesson's skip governor and speed gate live in the kiosk's own controls and a phone must not step round them.
+There is no queue edit, load or input handler, so those are refused `UNSUPPORTED` at once (never the 5 s 502).
 
 The screen framework is on it too: `useScreenCommands` is the table (`screenHandlerTable` in
 `commands/screenCapabilities.js`: every word of the contract, each through the one handler that puts the envelope on
@@ -4425,7 +4432,7 @@ the app passes through. A move's card is dropped (`abandonMove`) when its load i
 told from "a listener took it" without refusing presses that worked. Only `none` (no bus subscriber and no key) is
 refused. A fix needs the listeners to answer (a handled flag on the event), which is a change to every key consumer.
 (2) A play-now whose resolve outlives the 3 s wait (above). (3) A fresh Player mounted for a load is answered when it is
-mounted holding the item, not when its first frame plays. (4) The piano kiosk (step 5b).
+mounted holding the item, not when its first frame plays.
 
 **What the phone sees.** A refusal is the same shape the phone already reads for `PLAYBACK_OWNER_UNAVAILABLE`: HTTP
 502 `DEVICE_REFUSED` with the ack's `code` and `error` (`ScreenRemote.command` hands `accepted: false`, `code`,
