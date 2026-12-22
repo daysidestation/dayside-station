@@ -1,5 +1,6 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.MediaFacts;
 import dev.daysidestation.dayside.shellkit.ShowContext;
 import dev.daysidestation.dayside.shellkit.ShareRef;
 import dev.daysidestation.dayside.shellkit.SeriesLine;
@@ -149,6 +150,12 @@ final class NodeItems {
         return ShowContext.decode(item.mediaMetadata.extras.getString(ShowContext.EXTRA));
     }
 
+    /** What home said the item is, as its item carries it (MediaFacts.EXTRA); NONE when it said nothing. */
+    static MediaFacts media(MediaItem item) {
+        if (item == null || item.mediaMetadata.extras == null) return MediaFacts.NONE;
+        return MediaFacts.decode(item.mediaMetadata.extras.getString(MediaFacts.EXTRA));
+    }
+
     static String listId(MediaItem item) {
         if (item == null || item.mediaMetadata.extras == null) return "";
         String id = item.mediaMetadata.extras.getString(EXTRA_LIST_ID);
@@ -280,6 +287,8 @@ final class NodeItems {
         if (!t.series.isEmpty()) x.put(SeriesLine.EXTRA, t.series);
         // Its show and season: Now playing's chips open them.
         if (!t.context.isEmpty()) x.put(ShowContext.EXTRA, t.context);
+        // Home's words, relations and picture shape.
+        if (!t.media.isEmpty()) x.put(MediaFacts.EXTRA, t.media);
         return x;
     }
 

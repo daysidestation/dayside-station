@@ -2,6 +2,8 @@ package dev.daysidestation.dayside.cap.mediaservice.shell;
 
 import static org.junit.Assert.*;
 
+import dev.daysidestation.dayside.shellkit.MediaFacts;
+
 import org.json.JSONObject;
 import org.junit.Test;
 
@@ -67,5 +69,20 @@ public class TextKindExtraTest {
         assertEquals("", back.textKind);
         assertFalse(back.picture);
         assertNull(back.mime);
+    }
+
+    /** Home's words, relations and shape: the answer's block becomes the media item's extra. */
+    @Test public void theAnswersMediaBlockIsAnExtra() throws Exception {
+        TrackAnswer a = TrackAnswer.parse("{\"ok\":true,\"tracks\":[{\"id\":\"plex:1\",\"url\":\"https://h/1\",\"title\":\"T\","
+                + "\"media\":{\"terms\":{\"kind\":\"music\",\"unit\":\"track\"},\"shape\":\"square\"}},"
+                + "{\"id\":\"plex:2\",\"url\":\"https://h/2\",\"title\":\"No block\"},"
+                + "{\"id\":\"plex:3\",\"url\":\"https://h/3\",\"title\":\"Broken\",\"media\":\"{\"}]}");
+        assertEquals("a missing or broken block stops nothing", 3, a.tracks.size());
+        MediaFacts f = MediaFacts.decode((String) NodeItems.extrasOf(a.tracks.get(0)).get(MediaFacts.EXTRA));
+        assertEquals("music", f.kind());
+        assertEquals("square", f.shape());
+        assertFalse(NodeItems.extrasOf(a.tracks.get(1)).containsKey(MediaFacts.EXTRA));
+        assertFalse(NodeItems.extrasOf(a.tracks.get(2)).containsKey(MediaFacts.EXTRA));
+        assertSame(MediaFacts.NONE, NodeItems.media(null));
     }
 }

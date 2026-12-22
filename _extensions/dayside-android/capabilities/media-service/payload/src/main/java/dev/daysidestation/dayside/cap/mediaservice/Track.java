@@ -54,6 +54,8 @@ final class Track {
     JSONObject series;
     /** An episode's show and season ({@link Series#context}: showId, seasonId and their titles), or null. */
     JSONObject context;
+    /** Home's words, relations and picture shape ({@link MediaBlock}), or null when home sent none. Never changed once set: copies share it. */
+    JSONObject media;
     /** The quality ids home announced for it, in its order ("auto", "720", …, "audio"); empty when it said none. */
     java.util.List<String> qualityOptions = java.util.Collections.emptyList();
     /**
@@ -95,6 +97,7 @@ final class Track {
         t.series = series;
         t.recording = recording;
         t.context = context;
+        t.media = media;
         t.qualityOptions = qualityOptions;
         t.audioFormat = audioFormat;
         return t;
@@ -115,6 +118,7 @@ final class Track {
         t.series = series;
         t.recording = recording;
         t.context = context;
+        t.media = media;
         t.qualityOptions = qualityOptions;
         t.audioFormat = audioFormat;
         return t;
@@ -229,6 +233,7 @@ final class Track {
         if (lastPlayedAtMs > 0) o.put("lastPlayedAtMs", lastPlayedAtMs);
         if (series != null) o.put("series", series);
         if (context != null) o.put("context", context);
+        if (media != null) o.put("media", media);
         // A neutral stream request: the shell names a stream session on it and releases it on leave (spec S4).
         if (StreamUrls.isStreamRequest(url)) o.put("streamRequest", true);
         if (!qualityRequest.isEmpty()) {

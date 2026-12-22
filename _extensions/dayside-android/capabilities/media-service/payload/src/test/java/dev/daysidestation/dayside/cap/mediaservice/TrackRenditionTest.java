@@ -2,6 +2,7 @@ package dev.daysidestation.dayside.cap.mediaservice;
 
 import static org.junit.Assert.*;
 
+import org.json.JSONObject;
 import org.junit.Test;
 
 public class TrackRenditionTest {
@@ -23,6 +24,14 @@ public class TrackRenditionTest {
         assertEquals("text:talk/ldsgc/ldsgc202510", r.listId);
         assertEquals(900_000, r.durationMs);
         assertEquals("p:1", r.fileVersion);
+    }
+
+    @Test public void theSoundAloneKeepsHomesWords() throws Exception {
+        Track t = talk();
+        t.media = MediaBlock.of(new JSONObject("{\"terms\":{\"kind\":\"talks\",\"unit\":\"talk\"},\"art\":{\"shape\":\"landscape\"}}"));
+        JSONObject kept = t.withRendition().media;
+        assertEquals("talk", kept.getJSONObject("terms").getString("unit"));
+        assertEquals("landscape", kept.getString("shape"));
     }
 
     @Test public void aQueryIsKeptAndTheRenditionIsAskedOnce() {

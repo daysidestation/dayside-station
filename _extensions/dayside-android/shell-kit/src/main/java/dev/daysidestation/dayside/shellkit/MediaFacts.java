@@ -1,0 +1,43 @@
+package dev.daysidestation.dayside.shellkit;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** What home said an item is (the payload's "media" block): its words, relations and picture shape. Pure. */
+public final class MediaFacts {
+    /** The media item extra that carries it, as {@link ShowContext#EXTRA} carries the show. */
+    public static final String EXTRA = "mediaFacts";
+    public static final MediaFacts NONE = new MediaFacts(new JSONObject());
+
+    private final JSONObject block;
+    private MediaFacts(JSONObject block) { this.block = block; }
+
+    /** NONE for a missing or empty block. */
+    public static MediaFacts of(JSONObject block) { return block == null || block.length() == 0 ? NONE : new MediaFacts(block); }
+
+    /** The extra back to facts; NONE for "", null or anything unreadable. */
+    public static MediaFacts decode(String text) {
+        if (text == null || text.isEmpty()) return NONE;
+        try {
+            return of(new JSONObject(text));
+        } catch (JSONException broken) {
+            return NONE;
+        }
+    }
+
+    /** As the extra: "" for NONE. */
+    public String encode() { return this == NONE ? "" : block.toString(); }
+
+    /** "square", "landscape", "tall", "vertical", or "" when home did not say. */
+    public String shape() { return block.optString("shape", ""); }
+
+    /** The media kind home resolved ("poems"), or "". */
+    public String kind() {
+        JSONObject terms = terms();
+        return terms == null ? "" : terms.optString("kind", "");
+    }
+
+    JSONObject terms() { return block.optJSONObject("terms"); }
+
+    JSONObject relationsJson() { return block.optJSONObject("relations"); }
+}

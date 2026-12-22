@@ -1,5 +1,6 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.MediaFacts;
 import dev.daysidestation.dayside.shellkit.ShowContext;
 import dev.daysidestation.dayside.shellkit.SeriesLine;
 
@@ -144,6 +145,9 @@ final class QueueState {
             if (series != null) t.put(SeriesLine.EXTRA, series.json());
             String context = NodeItems.context(m).encode();
             if (!context.isEmpty()) t.put(ShowContext.EXTRA, context);
+            // Home's words, so a restored queue still has them.
+            String media = x == null ? null : x.getString(MediaFacts.EXTRA);
+            if (media != null && !media.isEmpty()) t.put(MediaFacts.EXTRA, media);
             return t;
         }
 
@@ -163,6 +167,7 @@ final class QueueState {
             SeriesLine series = SeriesLine.parse(t.optString(SeriesLine.EXTRA, ""));
             track.series = series == null ? "" : series.json();
             track.context = ShowContext.decode(t.optString(ShowContext.EXTRA, "")).encode();
+            track.media = MediaFacts.decode(t.optString(MediaFacts.EXTRA, "")).encode();
             List<TrackAnswer.Track> one = new ArrayList<>();
             one.add(track);
             MediaItem item = NodeItems.tracks(one).get(0);
