@@ -17,12 +17,23 @@
  *   piano-polish-diamond (milestone) whole-piece run at 50%+ / 90%+ tempo once
  *                                    the piece is all Gold), from the same
  *                                    dated piece log. key `${scoreId}`.
+ *   chess-level, checkers-level, connect-four-level (contest)
+ *                                    the highest opponent level beaten in the
+ *                                    school week.
+ *   tiles-2048-score (contest)       the week's best score in a finished game
+ *                                    (2048 reached, or no move left).
+ *   game-variety     (played)        every game above finished, win or lose,
+ *                                    per study day.
  *
  * Milestones are reported only when their day falls inside the week, and a
  * key is the achievement's identity forever: the same win or rung never
  * reports twice, because only the first-ever occurrence is dated. Each
  * sub-source fails on its own — a broken attempt folder makes piano-practice
- * unavailable, never the board games.
+ * unavailable, never the board games. Each game's files are read once per call.
+ *
+ * A contest's `settled` is false while a file of its game and week cannot be
+ * read, for at most `SETTLE_LIMIT_MS` after the week. The economy does not
+ * decide it until then.
  *
  * Levels and rungs are in the units the game stores and shows: chess's
  * opponent levels are zero-based (Level 0 … Level 9), the others one-based.
@@ -31,13 +42,31 @@
  * it is written only when one saved take finishes the piece, so legacy credit
  * and re-derived certification are never milestones.
  */
-export const PIANO_ACHIEVEMENT_ACTIVITIES = Object.freeze(['board-game-level', 'piano-practice', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond']);
+export const PIANO_ACHIEVEMENT_ACTIVITIES = Object.freeze(['board-game-level', 'piano-practice', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'game-variety']);
 
 export const BOARD_GAME_LABELS = Object.freeze({
   chess: 'Chess',
   checkers: 'Checkers',
   'connect-four': 'Connect Four',
 });
+
+/** Contests for the highest level beaten. `lift` makes a zero-based first level score above 0, which a leader needs. */
+const LEVEL_CONTESTS = Object.freeze({
+  chess: Object.freeze({ activity: 'chess-level', lift: 1 }),
+  checkers: Object.freeze({ activity: 'checkers-level', lift: 0 }),
+  'connect-four': Object.freeze({ activity: 'connect-four-level', lift: 0 }),
+});
+
+/** Contests for the best score of a finished game: a game is one line (and its activity above). */
+const SCORE_CONTESTS = Object.freeze({
+  'tiles-2048': 'tiles-2048-score',
+});
+
+/** The canonical ids of the games this provider reports as `played`. */
+export const PIANO_GAMES = Object.freeze([...Object.keys(LEVEL_CONTESTS), ...Object.keys(SCORE_CONTESTS)]);
+
+/** A contest waits this long, at most, for a game file nobody can read. */
+export const SETTLE_LIMIT_MS = 6 * 3_600_000;
 
 const PIECE_LEVEL_LABELS = Object.freeze({ silver: 'Silver', gold: 'Gold' });
 
@@ -53,6 +82,10 @@ const LADDER_LABELS = Object.freeze({ match: 'rung', addressing: 'reading rung' 
 
 const inWeek = (day, week) => typeof day === 'string' && day >= week.from && day <= week.to;
 
+const isFinished = (g) => g.completed && g.endedBy !== 'left';
+const isLevelWin = (g) => g.result === 'win' && isFinished(g) && Number.isFinite(g.level);
+const playedDay = (g, studyDay) => (Number.isFinite(g.atMs) ? studyDay(g.atMs) : g.playedOn);
+
 /** The earlier of two dated occurrences: by study day, then by instant. */
 const earlier = (a, b) => (!b || a.day < b.day || (a.day === b.day && (a.atMs ?? Infinity) < (b.atMs ?? Infinity)));
 
@@ -62,25 +95,42 @@ function attemptPurpose(attempt) {
 
 /**
  * @param {object} deps
- * @param {{listGameSummaries(gameId, userIds): Promise<Array>|Array}} deps.gameHistory  DataServicePianoGameRepository
+ * @param {{listGameSummaries(gameId, userIds): Promise<Array>|Array, listUnread(gameId, userIds, window): Promise<Array>|Array}} deps.gameHistory  DataServicePianoGameRepository
  * @param {{listCreatedBetween(userId, {fromMs, toMs}): Array}} deps.attemptStore  YamlPianoAttemptStore
  * @param {{list(userId): Array<{at, game, ladder, from, to}>}} deps.rungLog  PianoRungLog
  * @param {{list(userId): Array<{at, scoreId, level}>}} [deps.pieceLog]  PianoPieceLog
  * @param {object} [deps.logger]
  * @param {string[]} [deps.games]  board games to read
+ * @param {() => number} [deps.now]
  */
 export function createPianoAchievementProvider({
   gameHistory, attemptStore, rungLog, pieceLog = null, logger = null, games = Object.keys(BOARD_GAME_LABELS),
+  now = () => Date.now(),
 } = {}) {
-  async function boardGameLevels({ learnerIds, week, studyDay }) {
+  /**
+   * One game's files, read once per call however many sources ask. Unread
+   * files are asked for first: a file mended in between is then in the list.
+   */
+  function gameReader({ learnerIds, schoolMs }) {
+    const reads = new Map();
+    const read = async (game) => {
+      const settled = now() >= schoolMs.toMs + SETTLE_LIMIT_MS || (await gameHistory.listUnread(game, learnerIds, schoolMs)).length === 0;
+      return { settled, list: await gameHistory.listGameSummaries(game, learnerIds) };
+    };
+    return (game) => {
+      if (!reads.has(game)) reads.set(game, read(game));
+      return reads.get(game);
+    };
+  }
+
+  async function boardGameLevels({ learnerIds, week, studyDay, readGame }) {
     const out = Object.fromEntries(learnerIds.map((id) => [id, []]));
     const wanted = new Set(learnerIds);
     for (const game of games) {
       const first = new Map(); // `${userId}\u0000${level}` -> {day, atMs}
-      for (const g of await gameHistory.listGameSummaries(game, learnerIds)) {
-        if (!wanted.has(g.userId) || g.result !== 'win' || !g.completed || g.endedBy === 'left') continue;
-        if (!Number.isFinite(g.level)) continue;
-        const day = Number.isFinite(g.atMs) ? studyDay(g.atMs) : g.playedOn;
+      for (const g of (await readGame(game)).list) {
+        if (!wanted.has(g.userId) || !isLevelWin(g)) continue;
+        const day = playedDay(g, studyDay);
         if (!day) continue;
         const key = `${g.userId}\u0000${g.level}`;
         const candidate = { day, atMs: g.atMs, userId: g.userId, level: g.level };
@@ -93,6 +143,33 @@ export function createPianoAchievementProvider({
     }
     for (const list of Object.values(out)) list.sort((a, b) => a.day.localeCompare(b.day) || a.key.localeCompare(b.key));
     return out;
+  }
+
+  /** Each learner's best `valueOf` among the week's games that `counts` accepts, as a contest. */
+  const weeklyBest = ({ game, unit, counts, valueOf, lift = 0 }) => async ({ learnerIds, week, today, studyDay, readGame }) => {
+    const { settled, list } = await readGame(game);
+    const standings = [];
+    for (const learnerId of learnerIds) {
+      const values = list.filter((g) => g.userId === learnerId && counts(g) && inWeek(playedDay(g, studyDay), week)).map(valueOf);
+      if (values.length) standings.push({ learnerId, score: Math.max(...values) + lift, value: Math.max(...values), unit });
+    }
+    return { standings, closed: today != null && today > week.to, settled };
+  };
+
+  /** Every finished game, once per study day. A game that cannot be read is left out and makes the list `partial`. */
+  async function gamesPlayed({ learnerIds, week, studyDay, readGame }) {
+    const played = Object.fromEntries(learnerIds.map((id) => [id, []]));
+    let partial = false;
+    for (const game of PIANO_GAMES) {
+      let list;
+      try { ({ list } = await readGame(game)); } catch { partial = true; continue; } // its contest logs why
+      for (const g of list) {
+        const day = playedDay(g, studyDay);
+        if (!played[g.userId] || !isFinished(g) || !inWeek(day, week)) continue;
+        if (!played[g.userId].some((p) => p.game === game && p.day === day)) played[g.userId].push({ game, day });
+      }
+    }
+    return { played, partial };
   }
 
   function practiceDays({ learnerIds, week, schoolMs, studyDay }) {
@@ -182,6 +259,13 @@ export function createPianoAchievementProvider({
     { activity: 'piano-piece', part: 'milestones', read: piecesFinished },
     { activity: 'piano-polish-gem', part: 'milestones', read: polishAwards('polish-gem', 'gem') },
     { activity: 'piano-polish-diamond', part: 'milestones', read: polishAwards('polish-diamond', 'diamond') },
+    ...Object.entries(LEVEL_CONTESTS).map(([game, { activity, lift }]) => ({
+      activity, part: 'contest', read: weeklyBest({ game, unit: 'level', counts: isLevelWin, valueOf: (g) => g.level, lift }),
+    })),
+    ...Object.entries(SCORE_CONTESTS).map(([game, activity]) => ({
+      activity, part: 'contest', read: weeklyBest({ game, unit: 'points', counts: (g) => isFinished(g) && g.score > 0, valueOf: (g) => g.score }),
+    })),
+    { activity: 'game-variety', part: 'played', read: gamesPlayed },
   ];
 
   return {
@@ -190,12 +274,21 @@ export function createPianoAchievementProvider({
     async week(args = {}) {
       const learnerIds = (args.learnerIds ?? []).map(String);
       const learners = Object.fromEntries(learnerIds.map((id) => [id, { days: {}, milestones: {} }]));
+      const contests = {};
       const unavailable = [];
+      const ctx = { ...args, learnerIds, readGame: gameReader({ ...args, learnerIds }) };
       const t0 = Date.now();
       for (const source of sources) {
         try {
-          const byLearner = await source.read({ ...args, learnerIds });
-          for (const id of learnerIds) learners[id][source.part][source.activity] = byLearner[id] ?? [];
+          const got = await source.read(ctx);
+          if (source.part === 'contest') {
+            contests[source.activity] = got;
+          } else if (source.part === 'played') {
+            for (const id of learnerIds) learners[id].played = got.played[id];
+            if (got.partial) unavailable.push(source.activity);
+          } else {
+            for (const id of learnerIds) learners[id][source.part][source.activity] = got[id] ?? [];
+          }
         } catch (error) {
           logger?.warn?.('piano.achievements.source-unavailable', {
             activity: source.activity, week: args.week?.from ?? null, error: error?.message ?? String(error),
@@ -206,7 +299,7 @@ export function createPianoAchievementProvider({
       logger?.debug?.('piano.achievements.week', {
         week: args.week?.from ?? null, learners: learnerIds.length, unavailable, ms: Date.now() - t0,
       });
-      return { learners, contests: {}, unavailable };
+      return { learners, contests, unavailable };
     },
   };
 }

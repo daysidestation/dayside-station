@@ -23,7 +23,9 @@ const DEFAULT_CHECKERS_CONFIG = Object.freeze({
  * Where a game's finished record can live. Per-user files under
  * `users/{id}/apps/{game}/games/`, and the household archive under
  * `household/gaming/log/{dir}/{YYYY-MM-DD}/`. Chess writes only the archive
- * now; `pianochess` is the archive's name before the chess move.
+ * now; `pianochess` is the archive's name before the chess move. The 2048
+ * archive holds only games ended early, so it is not read: a finished one is
+ * the player's own file.
  */
 const ARCHIVE_DIRS = Object.freeze({
   chess: ['gaming/log/chess', 'gaming/log/pianochess'],
@@ -31,6 +33,8 @@ const ARCHIVE_DIRS = Object.freeze({
   'connect-four': ['gaming/log/connect-four'],
 });
 const DAY_DIR = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86_400_000;
+const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 function msOf(value) {
   const ms = Date.parse(value ?? '');
@@ -52,6 +56,7 @@ function summarizeGame(gameId, record, fallbackUser) {
     completed: record.completed === true,
     endedBy: record.ended_by ?? null,
     level,
+    score: Number.isFinite(record.score) ? record.score : null,
     atMs: msOf(record.ended_at) ?? msOf(record.created_at) ?? msOf(record.archived_at),
     playedOn: DAY_DIR.test(record.played_on || '') ? record.played_on : null,
   };
@@ -184,9 +189,11 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
     const signature = fileSignature(file);
     const cached = this.#summaries.get(file);
     if (signature && cached?.signature === signature) return cached.summary;
+    let text;
+    try { text = await readTextFromPathAsync(file); } catch { return null; } // not kept: the next read may work
     let summary = null;
     try {
-      summary = summarizeGame(gameId, yaml.load(await readTextFromPathAsync(file)), fallbackUser);
+      summary = summarizeGame(gameId, yaml.load(text), fallbackUser);
     } catch {
       summary = null; // a torn or hand-mangled file is not a game
     }
@@ -194,10 +201,45 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
     return summary;
   }
 
+  /** The game's files: these players' own, then the archive's days that `wantsDay` accepts. */
+  * #gameFiles(gameId, userIds, wantsDay = () => true) {
+    for (const userId of new Set(userIds.map(String))) {
+      const dir = this.dataService.user.resolveDir(`apps/${gameId}/games`, userId);
+      for (const name of listYamlFiles(dir, { stripExtension: false })) yield { name, file: path.join(dir, name), userId, day: null };
+    }
+    for (const archive of ARCHIVE_DIRS[gameId] || []) {
+      let root;
+      try { root = this.dataService.household.resolveDir(archive); } catch { continue; }
+      for (const day of listSubdirectories(root).filter((d) => DAY_DIR.test(d) && wantsDay(d))) {
+        const dir = path.join(root, day);
+        for (const name of listYamlFiles(dir, { stripExtension: false })) yield { name, file: path.join(dir, name), userId: null, day };
+      }
+    }
+  }
+
+  /**
+   * The names of the game files that may hold a game of [fromMs, toMs) but
+   * cannot be read as one. Placed by name alone: a player's file is named by
+   * the instant it was saved, an archived one is under its day (a day either
+   * side is included). A name with no time counts; an archived file may be
+   * anyone's.
+   */
+  async listUnread(gameId, userIds = [], { fromMs, toMs }) {
+    const first = utcDay(fromMs - DAY_MS);
+    const last = utcDay(toMs);
+    const unread = [];
+    for (const { name, file, userId, day } of this.#gameFiles(gameId, userIds, (d) => d >= first && d <= last)) {
+      const savedMs = !day && /^\d{13}\./.test(name) ? Number.parseInt(name, 10) : NaN;
+      if (savedMs < fromMs || savedMs >= toMs + DAY_MS) continue;
+      if (!await this.#summaryOf(gameId, file, userId)) unread.push(name);
+    }
+    return unread;
+  }
+
   /**
    * Every game these players have on file — per-user records plus the
    * household archive — as `{gameId, userId, result, completed, endedBy,
-   * level, atMs, playedOn}`. The same game can appear twice (per-user file and
+   * level, score, atMs, playedOn}`. The same game can appear twice (per-user file and
    * archive); a caller that asks "first time" does not care, one that counts
    * games must. `level` is the opponent level as the game stores it (chess
    * zero-based, the others one-based).
@@ -205,23 +247,11 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
   async listGameSummaries(gameId, userIds = []) {
     const wanted = new Set(userIds.map(String));
     const out = [];
-    for (const userId of wanted) {
-      const dir = this.dataService.user.resolveDir(`apps/${gameId}/games`, userId);
-      for (const name of listYamlFiles(dir, { stripExtension: false })) {
-        const summary = await this.#summaryOf(gameId, path.join(dir, name), userId);
-        if (summary) out.push({ ...summary, userId: summary.userId ?? userId });
-      }
-    }
-    for (const archive of ARCHIVE_DIRS[gameId] || []) {
-      let root;
-      try { root = this.dataService.household.resolveDir(archive); } catch { continue; }
-      for (const day of listSubdirectories(root).filter((d) => DAY_DIR.test(d))) {
-        const dir = path.join(root, day);
-        for (const name of listYamlFiles(dir, { stripExtension: false })) {
-          const summary = await this.#summaryOf(gameId, path.join(dir, name), null);
-          if (summary && wanted.has(String(summary.userId))) out.push({ ...summary, playedOn: summary.playedOn ?? day });
-        }
-      }
+    for (const { file, userId, day } of this.#gameFiles(gameId, userIds)) {
+      const summary = await this.#summaryOf(gameId, file, userId);
+      if (!summary) continue;
+      if (userId) out.push({ ...summary, userId: summary.userId ?? userId });
+      else if (wanted.has(String(summary.userId))) out.push({ ...summary, playedOn: summary.playedOn ?? day });
     }
     return out;
   }

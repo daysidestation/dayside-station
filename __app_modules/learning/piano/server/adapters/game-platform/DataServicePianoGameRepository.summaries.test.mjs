@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DataServicePianoGameRepository } from './DataServicePianoGameRepository.mjs';
 
 const scratch = [];
@@ -32,7 +32,7 @@ describe('DataServicePianoGameRepository.listGameSummaries', () => {
     const out = await repository.listGameSummaries('checkers', ['kidB']);
     expect(out).toHaveLength(2);
     expect(out).toContainEqual({
-      gameId: 'checkers', userId: 'kidB', result: 'win', completed: true, endedBy: null, level: 4,
+      gameId: 'checkers', userId: 'kidB', result: 'win', completed: true, endedBy: null, level: 4, score: null,
       atMs: Date.parse('2026-11-03T18:00:00Z'), playedOn: '2026-11-03',
     });
     expect(out).toContainEqual(expect.objectContaining({ result: 'loss', level: 5, playedOn: '2026-11-04' }));
@@ -44,5 +44,49 @@ describe('DataServicePianoGameRepository.listGameSummaries', () => {
     put('household/gaming/log/pianochess/2026-08-24/kidB_level0.yml', 'user_id: kidB\nresult: null\ncompleted: false\nended_by: left\nopponent:\n  level: 0\n');
     const out = await repository.listGameSummaries('chess', ['kidB']);
     expect(out.map((g) => [g.level, g.result, g.endedBy])).toEqual(expect.arrayContaining([[5, 'win', 'game_over'], [0, null, 'left']]));
+  });
+
+  it('carries the score of a finished 2048 game', async () => {
+    const { repository, put } = setup();
+    put('users/kid-a/apps/tiles-2048/games/1762279200000.yml', 'game_id: g1\nresult: loss\nlevel: beginner\ncompleted: true\nscore: 3400\nuser_id: kid-a\ncreated_at: "2025-11-04T18:00:00Z"\n');
+    put('users/kid-a/apps/tiles-2048/games/1762279300000.yml', 'result: loss\ncompleted: true\nscore: many\n');
+    put('users/kid-a/apps/tiles-2048/resume.yml', 'games:\n  - score: 9999\n');
+    expect((await repository.listGameSummaries('tiles-2048', ['kid-a'])).map((g) => [g.completed, g.score, g.level])).toEqual([[true, 3400, null], [true, null, null]]);
+  });
+});
+
+describe('DataServicePianoGameRepository.listUnread', () => {
+  const window = { fromMs: Date.parse('2026-11-02T12:00:00Z'), toMs: Date.parse('2026-11-09T12:00:00Z') };
+  const TORN = 'result: [unclosed\n';
+
+  it('names the game files that may belong to the window and are not a readable game', async () => {
+    const { repository, put } = setup();
+    const inside = Date.parse('2026-11-04T18:00:00Z');
+    const before = Date.parse('2026-10-20T18:00:00Z');
+    put(`users/kid-a/apps/checkers/games/${inside}.yml`, TORN);
+    put(`users/kid-a/apps/checkers/games/${before}.yml`, TORN);
+    put('users/kid-a/apps/checkers/games/by-hand.yml', TORN); // no time in its name: it may be this week's
+    put(`users/kid-a/apps/checkers/games/${inside + 1}.yml`, 'result: win\ncompleted: true\n');
+    put('household/gaming/log/checkers/2026-11-09/kid-b-1.yml', ''); // cut to nothing
+    put('household/gaming/log/checkers/2026-10-20/kid-b-2.yml', TORN);
+    put('household/gaming/log/chess/2026-11-04/kid-b-3.yml', TORN);
+    expect((await repository.listUnread('checkers', ['kid-a'], window)).sort()).toEqual([`${inside}.yml`, 'by-hand.yml', 'kid-b-1.yml'].sort());
+    expect(await repository.listGameSummaries('checkers', ['kid-a'])).toHaveLength(1);
+  });
+
+  it('a mended file is read again, and a failed read is never kept', async () => {
+    const { repository, put } = setup();
+    const rel = `users/kid-a/apps/checkers/games/${Date.parse('2026-11-04T18:00:00Z')}.yml`;
+    put(rel, TORN);
+    expect(await repository.listUnread('checkers', ['kid-a'], window)).toHaveLength(1);
+    put(rel, 'result: win\ncompleted: true\nlevel: 2\n');
+    expect(await repository.listUnread('checkers', ['kid-a'], window)).toEqual([]);
+    expect(await repository.listGameSummaries('checkers', ['kid-a'])).toHaveLength(1);
+
+    const read = vi.spyOn(fs.promises, 'readFile').mockRejectedValue(Object.assign(new Error('EIO'), { code: 'EIO' }));
+    const cold = new DataServicePianoGameRepository({ dataService: repository.dataService, configService: {} });
+    expect(await cold.listUnread('checkers', ['kid-a'], window)).toHaveLength(1);
+    read.mockRestore();
+    expect(await cold.listUnread('checkers', ['kid-a'], window)).toEqual([]);
   });
 });

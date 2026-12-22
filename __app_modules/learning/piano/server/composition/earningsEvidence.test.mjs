@@ -60,7 +60,8 @@ describe('piano earnings evidence writers', () => {
     const repo = new DataServicePianoGameRepository({ dataService, configService, onEvidenceChanged });
     repo.saveRecord('checkers', 'kid1', { result: 'win', completed: true, opponent: { level: 2 } });
     repo.saveArchive('checkers', 'kid1', { result: 'win', completed: true, played_on: '2026-11-04' });
-    expect(onEvidenceChanged.mock.calls).toEqual([['piano.board-game'], ['piano.board-game']]);
+    repo.saveRecord('tiles-2048', 'kid1', { result: 'loss', completed: true, score: 900 });
+    expect(onEvidenceChanged.mock.calls).toEqual([['piano.board-game'], ['piano.board-game'], ['piano.board-game']]);
   });
 
   it('a challenge attempt saved or voided tells the economy; a practice attempt does not', () => {

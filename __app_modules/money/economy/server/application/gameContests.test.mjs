@@ -7,6 +7,9 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFitnessAchievementProvider } from '../../../../wellness/fitness/server/application/measures/fitnessAchievementProvider.mjs';
 import { createFitnessServices } from '../../../../wellness/fitness/server/composition/runtime.mjs';
+import { createPianoAchievementEvidence } from '../../../../learning/piano/server/composition/achievements.mjs';
+import { DataServicePianoGameRepository } from '../../../../learning/piano/server/adapters/game-platform/DataServicePianoGameRepository.mjs';
+import { saveYaml } from '#system/utils/FileIO.mjs';
 import { validateRuleset, evaluateEarnings } from '../domain/earnings/index.mjs';
 import { CompositeAchievementEvidence } from './CompositeAchievementEvidence.mjs';
 
@@ -31,6 +34,17 @@ function fitness() {
     sessions: { listSessionsInRange: async () => [] }, now: () => FROM + 7 * 24 * H + H, logger: silent,
   });
   return { services, provider };
+}
+
+function piano() {
+  const facet = (at) => ({
+    resolveDir: at, read: () => null,
+    write: (rel, data, id) => { const file = at(rel, id).replace(/\.yml$/, ''); fs.mkdirSync(path.dirname(file), { recursive: true }); saveYaml(file, data); return true; },
+  });
+  const dataService = { user: facet((rel, id) => path.join(root, 'users', id, rel)), household: facet((rel) => path.join(root, 'household', rel)) };
+  const configService = { getDataDir: () => root, getHouseholdAppConfig: () => ({}) };
+  const games = new DataServicePianoGameRepository({ dataService, configService });
+  return { games, provider: createPianoAchievementEvidence({ configService, dataService, gameHistory: games }) };
 }
 
 const times = (iso) => ({ started_at: new Date(Date.parse(iso) - 60_000).toISOString(), ended_at: iso, duration_s: 60 });
@@ -75,6 +89,40 @@ describe('game contests from records to gems', () => {
     for (const kid of KIDS) expect(lines[kid]['invaders-score']).toMatchObject({ status: 'earned', amount: { gems: 0.5 }, winners: KIDS });
     expect(lines['kid-a'].explorer).toMatchObject({ status: 'earned', amount: { pearls: 1 }, progress: { have: 3, need: 3 } });
     expect(lines['kid-b'].explorer).toMatchObject({ status: 'none', progress: { have: 2, need: 3 } });
+  });
+
+  it('piano: the highest level beaten takes the gem, chess level 0 included, and 2048 goes to the best finished score', async () => {
+    const { games, provider } = piano();
+    const over = (ended_at, more) => ({ completed: true, result: 'win', ended_at, played_on: ended_at.slice(0, 10), ...more });
+    games.saveArchive('chess', 'kid-a', over('2026-11-03T18:00:00.000Z', { user_id: 'kid-a', ended_by: 'game_over', opponent: { level: 0 } }));
+    games.saveArchive('chess', 'kid-b', over('2026-11-03T19:00:00.000Z', { user_id: 'kid-b', ended_by: 'game_over', result: 'loss', opponent: { level: 4 } }));
+    // A finished checkers or Connect Four game is saved twice: the player's own file and the archive.
+    for (const [game, kid, level] of [['checkers', 'kid-b', 3], ['checkers', 'kid-a', 2], ['connect-four', 'kid-b', 1]]) {
+      const record = over('2026-11-04T18:00:00.000Z', { level });
+      games.saveRecord(game, kid, record);
+      games.saveArchive(game, kid, { ...record, user_id: kid });
+    }
+    games.saveRecord('tiles-2048', 'kid-a', over('2026-11-05T18:00:00.000Z', { result: 'loss', score: 3400 }));
+    games.saveArchive('tiles-2048', 'kid-b', { user_id: 'kid-b', completed: false, ended_by: 'resigned', score: 9000, ended_at: '2026-11-05T18:00:00.000Z', played_on: '2026-11-05' });
+    const lines = await price([provider], [...['chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score'].map(contest), variety(3)]);
+    expect(lines['kid-a']['chess-level']).toMatchObject({ status: 'earned', winners: ['kid-a'], evidence: [{ value: 0, unit: 'level' }] });
+    expect(lines['kid-b']['checkers-level']).toMatchObject({ status: 'earned', winners: ['kid-b'], evidence: [{ value: 3, unit: 'level' }] });
+    expect(lines['kid-b']['connect-four-level']).toMatchObject({ status: 'earned', winners: ['kid-b'] });
+    expect(lines['kid-a']['tiles-2048-score']).toMatchObject({ status: 'earned', winners: ['kid-a'], evidence: [{ value: 3400, unit: 'points' }] });
+    expect(lines['kid-a'].explorer).toMatchObject({ status: 'earned', progress: { have: 3, need: 3 } });
+    expect(lines['kid-b'].explorer).toMatchObject({ status: 'earned' }); // chess (lost), checkers, Connect Four
+  });
+
+  it('games from Fitness and the piano count together toward the pearl', async () => {
+    const f = fitness();
+    const p = piano();
+    await f.services.skylineGliderRunService.save(flight('g1', 'kid-a', '2026-11-03T18:00:00.000Z', 11));
+    await f.services.skylineInvadersRunService.save(round('i1', 'kid-a', '2026-11-04T18:00:00.000Z', 30, 'failed'));
+    for (const game of ['checkers', 'tiles-2048']) p.games.saveRecord(game, 'kid-a', { completed: true, result: 'loss', score: 10, level: 1, ended_at: '2026-11-05T18:00:00.000Z' });
+    const lines = await price([f.provider, p.provider], [variety(4)]);
+    expect(lines['kid-a'].explorer).toMatchObject({ status: 'earned', amount: { pearls: 1 } });
+    expect(lines['kid-a'].explorer.evidence.map((e) => e.game).sort()).toEqual(['checkers', 'skyline-glider', 'skyline-invaders', 'tiles-2048']);
+    expect(lines['kid-b'].explorer).toMatchObject({ status: 'none' });
   });
 
   it('a torn run file holds its contest open instead of giving the gem to whoever is readable', async () => {
