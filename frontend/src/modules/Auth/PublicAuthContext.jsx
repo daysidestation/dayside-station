@@ -4,6 +4,7 @@ import { daysideApiResponse } from '../../lib/api.mjs';
 import { useRefreshableRead } from '../../lib/hooks/useRefreshableRead.js';
 
 export const PublicAuthContext = createContext(null);
+const NONE = [];
 
 /** Own the public context read used by both app startup and the sign-in form.
  * `fallback` is drawn until the read settles (the page's boot surface). */
@@ -13,6 +14,8 @@ export function SetupCheck({ children, fallback = null }) {
   const bypass = /^\/invite\/[^/]+\/*$/i.test(pathname);
   const [released, setReleased] = useState(false);
   const [result, setResult] = useState(null);
+  // Kept across rereads, so a page never flickers between shown and turned off.
+  const [featuresOff, setFeaturesOff] = useState(NONE);
 
   const settle = useCallback(outcome => {
     setResult({ ...outcome, pathname });
@@ -32,10 +35,11 @@ export function SetupCheck({ children, fallback = null }) {
       // This public read uses same-origin cookies before a login mode is known.
       const response = await daysideApiResponse('/api/v1/auth/context', { signal });
       if (!response.ok) throw new Error('The public context request failed.');
-      const { needsSetup, newHousehold, setupAdmin, householdName, householdId, sessionMode, factorsEnabled, browserAccess } = await response.json();
+      const { needsSetup, newHousehold, setupAdmin, householdName, householdId, sessionMode, factorsEnabled, browserAccess, featuresOff: off } = await response.json();
       if (typeof needsSetup !== 'boolean' || (setupAdmin != null && typeof setupAdmin !== 'string')) {
         throw new Error('The public context has an invalid setup state.');
       }
+      if (isCurrent()) setFeaturesOff(Array.isArray(off) && off.length ? off : NONE);
       if (isCurrent()) settle({ data: {
         ...(browserAccess && { browserAccess }),
         ...(sessionMode === 'scoped' && { sessionMode, householdId, factorMethods: factorsEnabled ? ['passkey', 'totp'] : [] }),
@@ -51,6 +55,12 @@ export function SetupCheck({ children, fallback = null }) {
 
   const { reload } = useRefreshableRead(read, { timeoutMs: 5000, onTimeout });
   useEffect(() => { void reload(); }, [reload]);
+  // An open page finds out from its next refused request (lib/api.mjs).
+  useEffect(() => {
+    const reread = () => { void reload(); };
+    window.addEventListener('dayside:feature-off', reread);
+    return () => window.removeEventListener('dayside:feature-off', reread);
+  }, [reload]);
 
   const current = result?.pathname === pathname ? result : null;
   const data = current?.data ?? null;
@@ -59,7 +69,7 @@ export function SetupCheck({ children, fallback = null }) {
   if (setup && (!data?.needsSetup || data.setupAdmin)) return <Navigate to="/" replace />;
   if (!setup && !bypass && data?.needsSetup && !data.setupAdmin) return <Navigate to="/setup" replace />;
 
-  return <PublicAuthContext.Provider value={{ data, error: current?.error, pending: !bypass && !current, reload }}>
+  return <PublicAuthContext.Provider value={{ data, error: current?.error, pending: !bypass && !current, featuresOff, reload }}>
     {children}
   </PublicAuthContext.Provider>;
 }

@@ -122,6 +122,7 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
         // body is JSON and at most 4 KB; the message above is unchanged either way.
         const body = jsonErrorBody(errorText);
         if (body !== undefined) error.body = body;
+        if (body?.code === 'feature_off') announceFeatureOff(body.feature);
         throw error;
     }
 
@@ -136,6 +137,14 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
         throw error;
     }
 };
+
+// One notice per app per minute: a page with many requests asks for one reread.
+const announcedOff = new Map();
+function announceFeatureOff(feature) {
+    if (Date.now() - (announcedOff.get(feature) ?? -Infinity) < 60_000) return;
+    announcedOff.set(feature, Date.now());
+    window.dispatchEvent(new Event('dayside:feature-off'));
+}
 
 // A proxy answering for a backend that is restarting or briefly unreachable:
 // the same request is expected to succeed shortly.

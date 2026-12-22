@@ -86,7 +86,10 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
   router.post('/session', login(false));
   router.post('/token', login(true));
 
-  router.get('/context', (req, res) => res.json(scopedAuth.publicContext(req.householdId)));
+  router.get('/context', (req, res) => res.json({
+    ...scopedAuth.publicContext(req.householdId),
+    ...(req.featuresOff?.length && { featuresOff: req.featuresOff }),
+  }));
   router.get('/setup-status', (req, res) => {
     res.json({ needsSetup: scopedAuth.publicContext(req.householdId).needsSetup === true });
   });
