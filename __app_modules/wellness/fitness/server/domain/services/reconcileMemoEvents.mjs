@@ -26,13 +26,13 @@ export function reconcileMemoEvents(session, decisions = {}, previous = {}) {
   }
 
   const candidates = new Map();
-  const byId = new Map();
+  const contents = [];
   for (const e of events) {
     if (e?.type !== 'voice_memo') continue;
     const m = e.data || {};
     const signature = legacyKey({ ...m, timestamp: e.timestamp });
     if (signature) candidates.set(signature, candidates.has(signature) ? null : m.memoId);
-    if (m.memoId) byId.set(m.memoId, e);
+    if (text(m)) contents.push(e);
   }
   const identify = m => m.memoId || candidates.get(legacyKey(m));
   const present = new Set(summaries.map(m => identify(m) || legacyKey(m)));
@@ -47,13 +47,34 @@ export function reconcileMemoEvents(session, decisions = {}, previous = {}) {
     if (id) seen.add(id);
     voiceMemos.push(id ? reviewed({ ...m, memoId: id }, decisions[id]) : m);
   }
-  for (const [memoId, e] of byId) {
-    if (seen.has(memoId) || discarded(decisions[memoId]) || !text(e.data)) continue;
-    voiceMemos.push(reviewed({
-      memoId, timestamp: e.timestamp, transcript: text(e.data),
+  // An append creates a summary and turns off history's timeline fallback.
+  // Carry forward even captures predating IDs. Count equal legacy entries
+  // without assigning an ambiguous timestamp/text pair to a specific ref.
+  const unmatched = new Map();
+  for (const m of voiceMemos) {
+    if (m.memoId) continue;
+    const signature = legacyKey(m);
+    unmatched.set(signature, (unmatched.get(signature) || 0) + 1);
+  }
+  for (const e of contents) {
+    const memoId = e.data.memoId;
+    if (memoId) {
+      if (seen.has(memoId) || discarded(decisions[memoId])) continue;
+      seen.add(memoId);
+    } else {
+      const signature = legacyKey({ ...e.data, timestamp: e.timestamp });
+      if (unmatched.get(signature)) {
+        unmatched.set(signature, unmatched.get(signature) - 1);
+        continue;
+      }
+    }
+    const memo = reviewed({
+      ...(memoId ? { memoId } : {}), timestamp: e.timestamp, transcript: text(e.data),
       durationSeconds: e.data.durationSeconds ?? e.data.duration_seconds ?? 0,
       ...(e.data.reviewReason ? { reviewReason: e.data.reviewReason } : {}),
-    }, decisions[memoId]));
+    }, decisions[memoId]);
+    const index = voiceMemos.findIndex(other => (other.timestamp ?? other.createdAt) > e.timestamp);
+    voiceMemos.splice(index < 0 ? voiceMemos.length : index, 0, memo);
   }
 
   function filterEvents(list) {

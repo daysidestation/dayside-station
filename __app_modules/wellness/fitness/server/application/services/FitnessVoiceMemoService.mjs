@@ -181,9 +181,9 @@ export class FitnessVoiceMemoService {
       return this.#transcribeWithoutArtifact(input, householdId);
     }
 
-    const duplicate = this.#recentDuplicate(householdId, sessionId, buffer);
+    const duplicate = this.#matchingCapture(householdId, sessionId, buffer);
     if (duplicate) {
-      if (this.applyMemoDecision(householdId, duplicate)) return { kind: 'not_found' };
+      if (duplicate.discarded) return { kind: 'not_found' };
       return this.#answerDuplicate(householdId, this.artifacts.get(householdId, duplicate.ref), buffer);
     }
 
@@ -211,19 +211,17 @@ export class FitnessVoiceMemoService {
 
   /**
    * The capture already stored for this session with these exact bytes, if it
-   * arrived within DUPLICATE_WINDOW_MS. 2026-12-02: the review panel re-sent
+   * arrived within DUPLICATE_WINDOW_MS or was discarded at any time. 2026-12-02: the review panel re-sent
    * one recording twice; each copy minted an artifact, paid for a transcript
    * (two were hallucinations) and appended a memo to the session.
    */
-  #recentDuplicate(householdId, sessionId, buffer) {
+  #matchingCapture(householdId, sessionId, buffer) {
     if (!sessionId || !buffer?.length || typeof this.artifacts.list !== 'function') return null;
     const checksum = `sha256:${sha256Bytes(buffer)}`;
     const since = this.clock.now() - DUPLICATE_WINDOW_MS;
+    let records;
     try {
-      return this.artifacts.list(householdId)
-        .find((record) => (record.sessionId === sessionId ||
-          (sessionKey(sessionId) && sessionKey(record.sessionId) === sessionKey(sessionId))) &&
-          record.checksum === checksum && (record.capturedAt || 0) >= since) || null;
+      records = this.artifacts.list(householdId);
     } catch (error) {
       // A failed lookup must never cost the person their memo: capture as new.
       this.logger.warn?.('fitness.voice_memo.duplicate_check_failed', {
@@ -231,6 +229,18 @@ export class FitnessVoiceMemoService {
       });
       return null;
     }
+
+    let recent = null;
+    const id = sessionKey(sessionId);
+    for (const record of records) {
+      if (record.checksum !== checksum) continue;
+      if (record.sessionId !== sessionId && (!id || sessionKey(record.sessionId) !== id)) continue;
+      // Decision checks stay outside the best-effort listing catch. A failed
+      // purge must never turn an interrupted deletion into a new capture.
+      if (record.discarded || this.applyMemoDecision(householdId, record)) return { discarded: true };
+      if (!recent && record.capturedAt >= since) recent = record;
+    }
+    return recent;
   }
 
   /**

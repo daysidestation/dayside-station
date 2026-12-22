@@ -136,3 +136,27 @@ it('routes review with the resolved household, ignoring a forged body', async ()
   expect(await request('other')).toEqual([404, { ok: false }]);
   expect(await request(hid)).toEqual([200, { ok: true, activeRef: null }]);
 });
+
+it.each(['delete', 'replace'])('blocks replay after %s beyond the duplicate window', async action => {
+  const a = await append(1);
+  vi.setSystemTime(Date.now() + 11 * 60_000);
+  const b = action === 'replace' ? await append(2) : undefined;
+  expect(await review(a, action, b)).toEqual({ ok: true, activeRef: b ?? null });
+  provider.mockClear();
+  const refs = artifacts.list(hid).map(record => record.ref);
+  expect(await upload(1)).toEqual({ kind: 'not_found' });
+  expect(provider).not.toHaveBeenCalled();
+  expect(artifacts.list(hid).map(record => record.ref)).toEqual(refs);
+});
+
+it('keeps timeline-only legacy memos visible in history after an append', async () => {
+  const { sessionFilePath } = store.getStoragePaths(sessionId, hid);
+  const events = [{ type: 'voice_memo', timestamp: 3, data: { transcript: 'legacy-fixture' } }];
+  fs.writeFileSync(sessionFilePath + '.yml', JSON.stringify({ ...base, timeline: { events } }));
+  const history = async () => (await store.findByDate('2026-12-21', hid))[0].voiceMemos.map(m => m.transcript);
+  expect(await history()).toEqual(['legacy-fixture']);
+  await append(2);
+  expect(await history()).toEqual(['legacy-fixture', 'fixture']);
+  await store.save(await read(), hid);
+  expect(await history()).toEqual(['legacy-fixture', 'fixture']);
+});
