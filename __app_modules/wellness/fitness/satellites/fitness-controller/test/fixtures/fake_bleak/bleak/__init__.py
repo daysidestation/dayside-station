@@ -54,7 +54,7 @@ class BleakScanner:
 
 
 class BleakClient:
-    def __init__(self, device, timeout=20.0):
+    def __init__(self, device, timeout=20.0, disconnected_callback=None):
         self._connected = False
 
     @property
