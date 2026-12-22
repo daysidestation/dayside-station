@@ -379,6 +379,9 @@ export function pageListItems(items, query = {}) {
 export function buildListAnswer({ browseResult, source, localId, modifiers = {}, query = {}, listBrowse, mediaDescriber = null, itemKind = null, logger = console }) {
   let { items } = browseResult;
   const { containerInfo, info } = browseResult;
+  // A container answered as one card is still itself: the card takes the container's kind.
+  const wrapped = !modifiers.expand && (info?.type === 'playlist' || info?.type === 'season');
+  const contents = items;
 
   // === Playlist-as-show wrapping ===
   // When the container is a playlist, return a single "show" container item
@@ -499,7 +502,7 @@ export function buildListAnswer({ browseResult, source, localId, modifiers = {},
       pageItems: page.items,
       skip: parseListPage(query)?.skip ?? 0,
       total: page.total,
-      itemKind,
+      itemKind: itemKind ?? (wrapped ? () => mediaDescriber.containerKindOf(containerInfo, contents) : null),
     });
   } catch (error) {
     logger.warn?.('list.media_describe_failed', { source, localId, error: error?.message });

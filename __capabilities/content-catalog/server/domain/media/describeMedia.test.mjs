@@ -93,3 +93,25 @@ describe('a count from where it was started, and a container\'s own words', () =
     expect(describeMedia(playlist, { context: { index: 2, count: 9 } }).terms).toMatchObject({ collection: 'playlist', ordinal: null });
   });
 });
+
+describe('what a container\'s source says it stands for', () => {
+  const section = (type, mediaKind) => ({ itemType: 'container', metadata: { type, sourceType: 'librarySection', mediaKind } });
+  it.each([
+    ['artist', 'music', 'album', 'tracks'],
+    ['artist', 'book', 'book', 'chapters'],
+    ['show', 'course', 'course', 'lessons'],
+  ])('a library section of type %s keeps its kind\'s own words (%s)', (type, kind, collection, units) => {
+    expect(describeMedia(section(type, kind)).terms).toMatchObject({ kind, collection, units, ordinal: null });
+  });
+  it.each([
+    ['playlist', 'music', 'playlist'],
+    ['season', 'show', 'season'],
+    ['season', 'course', 'course'],
+  ])('a %s shown as a show (%s) says %s', (sourceType, mediaKind, collection) => {
+    expect(describeMedia({ itemType: 'container', metadata: { type: 'show', sourceType, mediaKind } }).terms)
+      .toMatchObject({ collection, ordinal: null });
+  });
+  it('any other sourceType leaves the type to name the level', () => {
+    expect(describeMedia({ itemType: 'container', metadata: { type: 'season', sourceType: 'plexFilter', mediaKind: 'show' } }).terms.collection).toBe('season');
+  });
+});

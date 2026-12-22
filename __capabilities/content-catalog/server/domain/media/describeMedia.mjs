@@ -27,6 +27,19 @@ function statedType(item) {
   return typeof type === 'string' && type.trim() ? type.trim().toLowerCase() : null;
 }
 
+/**
+ * The level a container's words are taken from, or null for its kind's own row.
+ * `sourceType` says what a container stands for when its `type` says something else:
+ * a library section's type is what it holds (artist, show), so it has no level; a
+ * playlist or season answered as a show card keeps its own.
+ */
+function levelOf(item) {
+  const sourceType = item?.metadata?.sourceType;
+  if (sourceType === 'librarySection') return null;
+  if (sourceType === 'playlist' || sourceType === 'season') return sourceType;
+  return statedType(item);
+}
+
 const intOrNull = (v) => {
   const n = Number(v);
   return v != null && v !== '' && Number.isInteger(n) ? n : null;
@@ -80,11 +93,10 @@ export function describeMedia(item, { libraryKinds = new Map(), defaultTerms = n
   const resolved = kind ?? resolveKind(item, kinds);
   const meta = item?.metadata ?? {};
   const relations = relationsOf(item, source);
-  const type = statedType(item);
-  const isContainer = item?.itemType === 'container' || CONTAINER_TYPES.has(type);
+  const isContainer = item?.itemType === 'container' || CONTAINER_TYPES.has(statedType(item));
   const position = isContainer ? {} : withParentCount(positionOf(item, context), relations);
   return {
-    terms: termsFor(resolved, { override: meta.mediaTerms ?? null, defaultTerms, position, level: isContainer ? type : null }),
+    terms: termsFor(resolved, { override: meta.mediaTerms ?? null, defaultTerms, position, level: isContainer ? levelOf(item) : null }),
     relations,
     art: artOf(item, resolved),
   };

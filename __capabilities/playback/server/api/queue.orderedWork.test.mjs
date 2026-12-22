@@ -9,6 +9,7 @@ import { ContentAccessService } from '../../../content-catalog/server/applicatio
 import { PlayableItem } from '../../../content-catalog/server/items.mjs';
 import { MediaProgress } from '../../../content-catalog/server/domain/entities/MediaProgress.mjs';
 import { libraryKindMap, libraryKindOf, isOrderedWork } from '../../../content-catalog/server/queue-policy.mjs';
+import { MediaDescriber } from '../../../content-catalog/server/media-describer.mjs';
 import { QueueService } from '../application/services/QueueService.mjs';
 import { QueuePresentationService } from '../application/QueuePresentationService.mjs';
 import { createQueueRouter } from './queue.mjs';
@@ -25,7 +26,7 @@ const progress = (n, { playhead = 0, duration = 1800, playCount = 0, lastPlayed 
   contentId: `plex:${n}`, playhead, duration, playCount, lastPlayed,
 });
 
-function makeApp({ items, progressRows = [], libraryKinds = LIBRARY_KINDS }) {
+function makeApp({ items, progressRows = [], libraryKinds = LIBRARY_KINDS, mediaDescriber = null }) {
   const mediaProgressMemory = {
     listSourceProgress: async () => progressRows,
     listProgress: async () => [],
@@ -41,6 +42,7 @@ function makeApp({ items, progressRows = [], libraryKinds = LIBRARY_KINDS }) {
     contentExpression: { fromQuery: (query) => ({ options: { ...query } }) },
     contentAccessService,
     queuePresentationService: new QueuePresentationService(),
+    mediaDescriber,
     logger: {},
   }));
   return { app: request(app), queueService };
@@ -186,5 +188,30 @@ describe('GET /api/v1/queue for a show or music (unchanged)', () => {
     const { body } = await app.get('/api/v1/queue/plex/1').expect(200);
     expect(ids(body)).toEqual(['plex:2', 'plex:3', 'plex:1']);
     expect('startIndex' in body).toBe(false);
+  });
+});
+
+describe('the launch source of a limited queue says the item\'s true place', () => {
+  const book = Array.from({ length: 12 }, (_, i) => part(i + 1, 'Audiobooks'));
+  const songs = Array.from({ length: 12 }, (_, i) => part(i + 1, 'Music', { duration: 200 }));
+  const sources = async (items, query, progressRows = []) => {
+    const { app } = makeApp({ items, progressRows, mediaDescriber: new MediaDescriber() });
+    const { body } = await app.get(`/api/v1/queue/plex/100${query}`).expect(200);
+    return body.items.map((item) => [item.contentId, item.relations.source.ordinal, item.relations.source.count]);
+  };
+
+  it('resuming at part 5', async () => {
+    const heard = [progress(5, { playhead: 600, lastPlayed: '2026-11-21T08:00:00Z' })];
+    expect(await sources(book, '?limit=1', heard)).toEqual([['plex:5', 5, 12]]);
+    expect(await sources(book, '?limit=2', heard)).toEqual([['plex:5', 5, 12], ['plex:6', 6, 12]]);
+  });
+  it('started at part 5', async () => {
+    expect(await sources(book, '?start=plex:5&limit=1')).toEqual([['plex:5', 5, 12]]);
+  });
+  it('shuffled, it is the place in the shuffled order, with or without a limit', async () => {
+    const whole = await sources(songs, '?shuffle=1');
+    expect(whole.map(([, ordinal]) => ordinal)).toEqual(songs.map((_, i) => i + 1));
+    expect(whole[0][0]).not.toBe('plex:1');
+    expect(await sources(songs, '?shuffle=1&limit=2')).toEqual(whole.slice(0, 2));
   });
 });

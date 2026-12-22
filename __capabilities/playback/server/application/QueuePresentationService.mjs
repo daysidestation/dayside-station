@@ -17,7 +17,8 @@ export class QueuePresentationService {
    * @param {string|null} [args.startId] - an ordered work's start item (QueueService);
    *   the answer's `startIndex` is that item's place in the prepared items. With a
    *   `limit` the window starts there, so `?limit=1` names the part to play.
-   * @returns {{ items: Array, totalDuration: number, startIndex?: number }}
+   * @returns {{ items: Array, totalDuration: number, offset: number, startIndex?: number }}
+   *   `offset`: the first answered item's place (from 0) in the whole ordered queue
    */
   prepare({ containerId, items, limit = null, startId = null, progressiveClips = false }) {
     const plan = this.planner?.({
@@ -78,6 +79,7 @@ export class QueuePresentationService {
     return {
       items: prepared,
       totalDuration: prepared.reduce((sum, item) => sum + (item.duration || 0), 0),
+      offset: from,
       ...(startAt >= 0 ? { startIndex: startAt - from } : {}),
     };
   }

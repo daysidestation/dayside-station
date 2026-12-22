@@ -1,6 +1,6 @@
 // Media kinds on the content list answer: every item, and the container.
 import { describe, it, expect } from 'vitest';
-import { toListItem, describeListResponse } from './list.mjs';
+import { toListItem, describeListResponse, buildListAnswer } from './list.mjs';
 import { MediaDescriber } from '../media-describer.mjs';
 
 const poem = (n) => ({
@@ -37,5 +37,27 @@ describe('describeListResponse', () => {
   it('mixed kinds leave an unknown container on the default row', () => {
     const res = answer([poem(1), { id: 'x:1', title: 'x', itemType: 'leaf', metadata: { mediaKind: 'hymns' } }]);
     expect(res.terms).toMatchObject({ kind: 'unknown', unit: 'track' });
+  });
+});
+
+describe('a playlist or season answered as one show card', () => {
+  const tile = (type, metadata, child) => buildListAnswer({
+    browseResult: {
+      items: [child],
+      containerInfo: { id: 'plex:9', title: 'Nine', itemType: 'container', metadata: { type, ...metadata } },
+      info: { type, title: 'Nine' },
+    },
+    source: 'plex', localId: '9', listBrowse: {}, mediaDescriber: new MediaDescriber(),
+  }).response;
+  it('a playlist card says playlist, with the kind its items share', () => {
+    const res = tile('playlist', {}, { id: 'plex:1', title: 'A', itemType: 'leaf', metadata: { defaultKind: 'music' } });
+    expect(res.items).toHaveLength(1);
+    expect(res.items[0]).toMatchObject({ type: 'show', terms: { kind: 'music', collection: 'playlist', units: 'tracks', ordinal: null } });
+    expect(res.terms).toMatchObject({ kind: 'music', collection: 'playlist' });
+  });
+  it('a season card says season; a course\'s says course', () => {
+    const child = { id: 'plex:1', title: 'A', itemType: 'leaf', metadata: { defaultKind: 'show' } };
+    expect(tile('season', { defaultKind: 'show' }, child).items[0].terms).toMatchObject({ kind: 'show', collection: 'season', units: 'episodes' });
+    expect(tile('season', { mediaKind: 'course' }, child).items[0].terms).toMatchObject({ kind: 'course', collection: 'course', units: 'lessons' });
   });
 });

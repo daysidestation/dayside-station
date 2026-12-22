@@ -48,7 +48,7 @@ beforeAll(() => {
     write(path.join(media, 'audio/readalong/scripture/bom/rex', `${parseInt(name, 10)}.mp3`));
   }
 
-  write(path.join(ra, 'talks/manifest.yml'), 'contentType: paragraphs\n');
+  write(path.join(ra, 'talks/manifest.yml'), 'contentType: paragraphs\nkind: talks\n');
   write(path.join(ra, 'talks', CONF, 'index.yaml'), 'talks: []\n');
   write(path.join(ra, 'talks', CONF, '11.yaml'), 'title: Sustaining of General Authorities, Area Seventies, and General Officers\nspeaker: By President A\ncontent: [p]\n');
   write(path.join(ra, 'talks', CONF, '12.yaml'), 'title: Blessed Are the Peacemakers\nspeaker: By Elder Gary E. Stevenson\ncontent: [p]\n');
@@ -56,7 +56,7 @@ beforeAll(() => {
   write(path.join(ra, 'talks', CONF, '14.yaml'), 'title: Not Yet Downloaded\nspeaker: By Elder B\ncontent: [p]\n');
   for (const n of ['11', '12', '13']) write(path.join(media, 'video/readalong/talks', CONF, `${n}.mp4`));
 
-  write(path.join(ra, 'poetry/manifest.yml'), 'contentType: stanzas\n');
+  write(path.join(ra, 'poetry/manifest.yml'), 'contentType: stanzas\nkind: poems\n');
   write(path.join(ra, 'poetry/remedy/01.yaml'), 'title: The Peace of Wild Things\nauthor: Wendell Berry\nverses: [[When despair]]\n');
   write(path.join(media, 'audio/readalong/poetry/remedy/01.mp3'));
 
@@ -117,6 +117,8 @@ describe('/text/browse over the real registry', () => {
       [`talk:${CONF}/12`, 'Blessed Are the Peacemakers', 'Elder Gary E. Stevenson'],
       [`talk:${CONF}/13`, 'Tune Your Heart', 'Sister Tracy Y. Browning'],
     ]);
+    expect(conf.body.terms).toMatchObject({ kind: 'talks', collection: 'series', units: 'talks', ordinal: null });
+    expect(conf.body.items[0].terms).toMatchObject({ kind: 'talks', unit: 'talk', ordinal: 'Talk 1 of 2' });
   });
 
   it('hymns by number, poems by collection', async () => {
@@ -129,8 +131,9 @@ describe('/text/browse over the real registry', () => {
     const remedy = await request(app).get('/text/browse/poem/remedy').expect(200);
     expect(remedy.body.items.map(r => [r.id, r.line2])).toEqual([['readalong:poetry/remedy/01', 'Wendell Berry']]);
     // The composed describer reaches the levels and their rows.
-    expect(remedy.body.terms).toBeDefined();
-    expect(remedy.body.items[0].terms).toBeDefined();
+    expect(poems.body.items[0].terms).toMatchObject({ kind: 'poems', collection: 'poem collection', units: 'poems', ordinal: null });
+    expect(remedy.body.terms).toMatchObject({ kind: 'poems', collection: 'poem collection', units: 'poems', ordinal: null });
+    expect(remedy.body.items[0].terms).toMatchObject({ kind: 'poems', unit: 'poem', parent: 'poem collection', ordinal: 'Poem 1 of 1' });
   });
 
   it('404 for a path that is no level', async () => {

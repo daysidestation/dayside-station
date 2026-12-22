@@ -240,7 +240,7 @@ export function createQueueRouter(config) {
     const audioConfig = outcome.audio;
     if (start && !outcome.startId) logger.info?.('queue.start.unknown', { compoundId, start });
     res.vary('X-Clip-Details');
-    const { items, totalDuration, startIndex } = queuePresentationService.prepare({
+    const { items, totalDuration, startIndex, offset } = queuePresentationService.prepare({
       progressiveClips: req.get('X-Clip-Details') === 'progressive',
       containerId: finalId,
       items: outcome.items,
@@ -260,14 +260,14 @@ export function createQueueRouter(config) {
     const container = outcome.container ?? null;
     const sourceKind = container?.metadata?.type ?? container?.type ?? null;
     const sourceTitle = container?.title ?? null;
-    // How many it holds, not how many a `limit` lets through ("Track 1 of 12", never "of 1").
-    const sourceCount = limit ? outcome.items.length : items.length;
     const queueItems = presentPublicResources(items.map((item, i) => {
       const qi = toQueueItem(item);
       if (!mediaDescriber) return qi;
       // Where it was started from: the container asked for, when it is not the item itself.
+      // `ordinal` is the item's place in the whole queue as it plays (shuffled, its place
+      // in the shuffled order) and `count` how many the queue holds; a `limit` changes neither.
       const launched = finalId && finalId !== item.id
-        ? { kind: sourceKind, id: finalId, title: sourceTitle, ordinal: i + 1, count: sourceCount }
+        ? { kind: sourceKind, id: finalId, title: sourceTitle, ordinal: offset + i + 1, count: outcome.items.length }
         : null;
       try {
         return mediaDescriber.attach(qi, item, { source: launched });

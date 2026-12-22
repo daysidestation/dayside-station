@@ -46,7 +46,7 @@ describe('the terms object', () => {
   it('carries every word, the ordinal, next, inOrder and roles', () => {
     expect(termsFor('poems', { position: { index: 70, count: 74 } })).toEqual({
       kind: 'poems', collection: 'poem collection', collections: 'poem collections', unit: 'poem', units: 'poems',
-      parent: 'collection', grandparent: 'anthology', ordinal: 'Poem 70 of 74', next: 'Next poem',
+      parent: 'poem collection', grandparent: 'anthology', ordinal: 'Poem 70 of 74', next: 'Next poem',
       inOrder: true, roles: { maker: 'Poet', owner: 'Editor' },
     });
   });
