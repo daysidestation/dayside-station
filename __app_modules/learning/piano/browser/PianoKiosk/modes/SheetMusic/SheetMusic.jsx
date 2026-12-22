@@ -8,6 +8,7 @@ import { SkeletonStage } from '../../Skeleton.jsx';
 import ScoreGrid from './ScoreGrid.jsx';
 import ScoreViewer from './ScoreViewer.jsx';
 import ScorePlayer from './ScorePlayer.jsx';
+import InstalledScore from './InstalledScore.jsx';
 import { resolveScoreGroups } from './scoreGroups.js';
 import { isNotationId, collectionListPath, useScoreImage, scoreViewPath } from './sheetMusicModel.js';
 import { useKeyboardOnly } from './office/KeyboardOnlyContext.js';
@@ -33,6 +34,24 @@ import { scoreForHands } from './scoreHands.js';
  * works under either /piano/* (single piano) or /piano/:pianoId/* (multi).
  * The score source comes from piano config `sheetmusic.collection`.
  */
+
+const STARTER_SCORES = { label: 'Starter scores', ref: 'starter-scores', listPath: 'api/v1/starter-library/items?kind=score' };
+
+/** The household's groups, then installed Starter Library scores when there are any. */
+function useScoreGroups(groups) {
+  const [installed, setInstalled] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const result = await DaysideAPI(STARTER_SCORES.listPath);
+        if (!cancelled) setInstalled(result?.items?.some((item) => item.reader === 'sheet-music') ?? false);
+      } catch { /* no library on this station: the household's own scores stand alone */ }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+  return useMemo(() => (installed ? [...groups, STARTER_SCORES] : groups), [groups, installed]);
+}
 
 export function SheetMusic() {
   const { config } = usePianoKioskConfig();
@@ -60,9 +79,10 @@ export function SheetMusic() {
 function ScoreGridRoute({ groups, trackRef = null }) {
   const logger = useMemo(() => getLogger().child({ component: 'piano-sheetmusic' }), []);
   const navigate = useNavigate();
+  const shown = useScoreGroups(groups);
   return (
     <ScoreGrid
-      groups={groups}
+      groups={shown}
       trackRef={trackRef}
       onSelect={(item) => {
         logger.info('piano.score-select', { id: item.id });
@@ -122,6 +142,11 @@ async function fetchLearnFile(contentId, isCancelled) {
 }
 
 export function NotationScore({ contentId }) {
+  if (contentId.startsWith('starter:score/')) return <InstalledScore key={contentId} contentId={contentId} />;
+  return <LegacyNotationScore contentId={contentId} />;
+}
+
+function LegacyNotationScore({ contentId }) {
   const keyboardOnly = useKeyboardOnly();
   const logger = useMemo(() => getLogger().child({ component: 'piano-sheetmusic' }), []);
   const [xml, setXml] = useState(null); // null = loading, '' = failed

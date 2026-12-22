@@ -68,11 +68,13 @@ export class ScoreReadError extends Error {
 export class SheetMusicScoreReader {
   #mediaDir;
   #maxArchiveBytes;
+  #installedLibrary;
   #maxXmlBytes;
 
-  constructor({ mediaDir, maxArchiveBytes = MAX_MXL_ARCHIVE_BYTES, maxXmlBytes = MAX_MXL_XML_BYTES } = {}) {
+  constructor({ mediaDir, installedLibrary = null, maxArchiveBytes = MAX_MXL_ARCHIVE_BYTES, maxXmlBytes = MAX_MXL_XML_BYTES } = {}) {
     if (!mediaDir) throw new Error('SheetMusicScoreReader requires mediaDir');
     this.#mediaDir = mediaDir;
+    this.#installedLibrary = installedLibrary;
     this.#maxArchiveBytes = maxArchiveBytes;
     this.#maxXmlBytes = maxXmlBytes;
   }
@@ -105,6 +107,30 @@ export class SheetMusicScoreReader {
 
   /** @returns {Promise<{ xml: string, contentSha256: string }>} */
   async read(scoreId) {
+    if (typeof scoreId === 'string' && scoreId.startsWith('starter:')) {
+      try {
+        const item = await this.#installedLibrary?.resolveItem(scoreId);
+        const assets = item?.assets?.filter(a => a.role === 'score' && a.mime === 'application/vnd.recordare.musicxml+xml') ?? [];
+        if (item?.kind !== 'score' || item.reader !== 'sheet-music' || assets.length !== 1) throw new Error('Unavailable');
+        const asset = assets[0];
+        const resource = await this.#installedLibrary.readAsset(asset.id, asset.sha256);
+        if (!resource || resource.size > this.#maxXmlBytes) throw new Error('Unavailable');
+        const chunks = [];
+        let size = 0;
+        for await (const chunk of resource.open()) {
+          size += chunk.length;
+          if (size > this.#maxXmlBytes) throw new Error('Unavailable');
+          chunks.push(chunk);
+        }
+        resource.assertAvailable();
+        const xml = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
+        const contentSha256 = SheetMusicScoreReader.hash(xml);
+        if (contentSha256 !== asset.sha256) throw new Error('Unavailable');
+        return { xml, contentSha256 };
+      } catch (error) {
+        throw new ScoreReadError('SCORE_NOT_FOUND', scoreId, `Sheet music score not found: ${scoreId}`, error);
+      }
+    }
     const local = this.#local(scoreId);
     const file = path.join(this.#mediaDir, local);
     const isMxl = MXL_RE.test(local);

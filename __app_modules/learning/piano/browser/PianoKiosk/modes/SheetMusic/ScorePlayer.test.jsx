@@ -1,6 +1,8 @@
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { verify } from 'node:crypto';
+import { xml as syntheticXml, signedScoreVariant } from '../../../../../../../tests/_fixtures/starter-library/syntheticScore.mjs';
 import { render, screen, act, cleanup, fireEvent, within, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import getLogger, { getRecentEvents } from '../../../../../../../frontend/src/lib/logging/Logger.js';
@@ -387,6 +389,42 @@ describe('ScorePlayer — approved Learn file (sidecar)', () => {
   renderWith(id, {});
   expect(events('score.learn.sidecar-applied', id)).toHaveLength(0);
   expect(events('score.learn.sidecar-stale', id)).toHaveLength(0);
+ });
+});
+
+describe('installed score — mandatory engraved passage', () => {
+ const XML = syntheticXml.toString();
+ const id = 'starter:score/fixture-waltz';
+ const open = (segments, options = {}) => {
+  h.config = { keyboard: { startNote: 21, endNote: 108 }, sheetmusic: { learn: { pieces: { [id]: { segments: [{id:'override', start:0, end:1}] } } } } };
+  h.layoutExtras = { measures: [{number:1,firstStep:0,lastStep:1},{number:2,firstStep:2,lastStep:3}], ...(options.empty && { steps: [{notes:[]},{notes:[]},{notes:[]},{notes:[]}] }) };
+  const onUnavailable = vi.fn();
+  const { plan, release } = signedScoreVariant(segments);
+  expect(verify(null, release.catalogBytes, release.publicKey, release.signature)).toBe(true);
+  h.practice = { history: 'synthetic personal history' };
+  render(<MemoryRouter><LocationProbe/><ScorePlayer score={{id, musicXml:XML, learnFile:plan, requireApprovedPlan:true}} onUnavailable={onUnavailable}/></MemoryRouter>);
+  return onUnavailable;
+ };
+ it('closes an out-of-range signed passage instead of generating one', async () => {
+  const close = open([{id:'opening',start:4,end:9}]);
+  await waitFor(() => expect(close).toHaveBeenCalled());
+  expect(screen.queryByRole('button', {name:/Learn A/})).not.toBeInTheDocument();
+  expect(h.practice).toEqual({ history: 'synthetic personal history' });
+  expect(h.recordCycle).not.toHaveBeenCalled();
+ });
+ it('closes a passage with no notes in its engraved measures', async () => {
+  const close = open([{id:'opening',start:0,end:1}], {empty:true});
+  await waitFor(() => expect(close).toHaveBeenCalled());
+  expect(screen.queryByRole('button', {name:/Learn A/})).not.toBeInTheDocument();
+  expect(h.practice).toEqual({ history: 'synthetic personal history' });
+  expect(h.recordCycle).not.toHaveBeenCalled();
+ });
+ it('uses the approved passage despite a conflicting personal override', async () => {
+  const close = open([{id:'opening',start:0,end:0}]);
+  pickMode('Learn');
+  await waitFor(() => expect(screen.getByRole('button', {name:/Learn A, bar 1/})).toBeInTheDocument());
+  expect(close).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', {name:/Learn A, bars 1–2/})).not.toBeInTheDocument();
  });
 });
 
