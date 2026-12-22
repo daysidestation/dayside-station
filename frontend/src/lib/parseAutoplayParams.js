@@ -224,7 +224,20 @@ export function autoplayToAction(autoplay) {
   if (!autoplay) return null;
   if (autoplay.compose) return { event: 'media:queue', payload: { compose: true, sources: autoplay.compose.sources, ...autoplay.compose } };
   if (autoplay.queue) return { event: 'media:queue', payload: { contentId: autoplay.queue.contentId, ...autoplay.queue } };
-  if (autoplay.play) return { event: 'media:play', payload: { contentId: autoplay.play.contentId, ...autoplay.play } };
+  if (autoplay.play) {
+    const play = autoplay.play;
+    // URL startSeconds is a transport-facing name; Player reads the explicit
+    // initial offset from `seconds` on its root play prop. Preserve both fields
+    // so existing consumers keep the original URL payload.
+    return {
+      event: 'media:play',
+      payload: {
+        contentId: play.contentId,
+        ...play,
+        ...(play.seconds == null && play.startSeconds != null ? { seconds: play.startSeconds } : {}),
+      },
+    };
+  }
   if (autoplay.queueOp) return { event: 'media:queue-op', payload: autoplay.queueOp };
   if (autoplay.display) return { event: 'display:content', payload: autoplay.display };
   if (autoplay.read) return { event: 'display:content', payload: { ...autoplay.read, mode: 'reader' } };

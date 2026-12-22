@@ -42,6 +42,24 @@ describe('start-seek params ride along', () => {
   });
 });
 
+describe('direct playback seek URL', () => {
+  it('maps startSeconds to the Player initial offset for an uncorrelated play URL', () => {
+    const action = autoplayToAction(parseAutoplayParams(
+      '?play=readalong%3Apsalm-rehearsal-web%2F23&startSeconds=34.1',
+      AUTOPLAY_ACTIONS,
+    ));
+
+    expect(action).toEqual({
+      event: 'media:play',
+      payload: {
+        contentId: 'readalong:psalm-rehearsal-web/23',
+        startSeconds: '34.1',
+        seconds: '34.1',
+      },
+    });
+  });
+});
+
 describe('endOfQueue (a cast\'s end mode)', () => {
   it('rides on the queue op and is never read as content', () => {
     expect(parseAutoplayParams('?play=plex:1&dispatchId=d&endOfQueue=off', AUTOPLAY_ACTIONS))
