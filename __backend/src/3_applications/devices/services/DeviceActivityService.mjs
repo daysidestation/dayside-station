@@ -1,5 +1,5 @@
 import { project } from './DeviceActivityProjection.mjs';
-import { randomUUID } from 'node:crypto';
+import { uuid } from '#system/utils/id.mjs';
 import { validate, validateReport } from '#shared-contracts/device-activity/registry.mjs';
 import { count, text } from '#shared-contracts/device-activity/contexts.mjs';
 import {
@@ -120,7 +120,7 @@ export class DeviceActivityService {
     if (previous?.instanceId && previous.instanceId !== instanceId) retiredInstances.add(previous.instanceId);
     d.retiredInstances.set(key,retiredInstances);
     d.epochs.set(hardware,bootEpoch);
-    const token = randomUUID();
+    const token = uuid();
     // Cadence is supplied only at trusted server registration. A client
     // report cannot extend its own lease or the age of a rider measurement.
     const ttl = hardwareId === 'server:piano-speaker' && Number.isSafeInteger(intervalMs) && intervalMs > 0

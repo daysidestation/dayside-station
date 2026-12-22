@@ -5532,6 +5532,11 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       }),
       logger: screensLogger,
       expandScreensaverPreset: createArtScreenPresets({ screensHouseholdDir, screensLogger }),
+      // A device that is told what to show over a topic of its own (content_control provider websocket) hears commands there too.
+      commandTopicFor: (deviceId) => {
+        const control = configService.getHouseholdDevices(householdId)?.devices?.[deviceId]?.content_control;
+        return control?.provider === 'websocket' && typeof control.topic === 'string' && control.topic ? control.topic : null;
+      },
     }),
     logger: screensLogger,
   });

@@ -78,10 +78,61 @@ describe('screen framework receiver on the wire', () => {
     unmount();
   });
 
-  it('takes an envelope on any other topic too (a device configured to a topic of its own)', () => {
-    const { unmount } = mount();
-    act(() => { wsService._dispatch(onWire('office', { command: 'display', commandId: 'o-1', params: { contentId: 'plex:3' } })); });
+  const CONFIGURED = 'screen-topic-x';
+  const configured = { commands: true, guardrails: { device: DEVICE }, commandTopics: [CONFIGURED] };
+
+  it('takes a display and every command kind from the topic its device is configured to (commandTopics)', () => {
+    const { unmount } = mount(configured);
+    const dispatch = (command) => act(() => { wsService._dispatch(onWire(CONFIGURED, command)); });
+    dispatch({ command: 'display', commandId: 'o-1', params: { contentId: 'plex:3' } });
+    dispatch({ command: 'queue', commandId: 'o-2', params: { op: 'play-now', contentId: 'plex:4' } });
     expect(bus.emit).toHaveBeenCalledWith('display:content', { id: 'plex:3', commandId: 'o-1' });
+    expect(bus.emit).toHaveBeenCalledWith('media:queue-op', expect.objectContaining({ commandId: 'o-2' }));
+    unmount();
+  });
+
+  it('hears an envelope on a topic it was not told of only when it is exactly screen:<id> or homeline:<id>', () => {
+    const { unmount } = mount();
+    act(() => { wsService._dispatch(onWire('office', { command: 'display', commandId: 'x-1', params: { contentId: 'plex:3' } })); });
+    act(() => { wsService._dispatch(onWire(CONFIGURED, { command: 'display', commandId: 'x-2', params: { contentId: 'plex:3' } })); });
+    expect(bus.emit).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it('asks the server for exactly its topics and never the wildcard', () => {
+    const sent = [];
+    vi.spyOn(wsService, 'sendEphemeral').mockImplementation((frame) => { sent.push(frame); return true; });
+    const was = { connected: wsService.connected, ws: wsService.ws, synced: wsService._syncedTopics };
+    wsService.connected = true; wsService.ws = { readyState: WebSocket.OPEN }; wsService._syncedTopics = new Set();
+    try {
+      const { unmount } = mount(configured);
+      const asked = sent.filter((f) => f.action === 'subscribe').flatMap((f) => f.topics).sort();
+      expect(asked).toEqual([CONFIGURED, HOMELINE_TOPIC(DEVICE), SCREEN_COMMAND_TOPIC(DEVICE)].sort());
+      expect(asked).not.toContain('*');
+      unmount();
+    } finally {
+      wsService.connected = was.connected; wsService.ws = was.ws; wsService._syncedTopics = was.synced;
+    }
+  });
+
+  it.each([
+    ['screen:<id>', () => SCREEN_COMMAND_TOPIC(DEVICE), { commands: true, guardrails: { device: DEVICE } }],
+    ['homeline:<id>', () => HOMELINE_TOPIC(DEVICE), { commands: true, guardrails: { device: DEVICE } }],
+    ['the configured topic', () => 'screen-topic-x', { commands: true, guardrails: { device: DEVICE }, commandTopics: ['screen-topic-x'] }],
+  ])('on %s: a load, transport, volume, input and queue edit all arrive', (_name, topicOf, config) => {
+    const { unmount } = mount(config);
+    const topic = topicOf();
+    const dispatch = (command) => act(() => { wsService._dispatch(onWire(topic, command)); });
+    dispatch({ command: 'queue', commandId: 't-load', params: { op: 'play-now', contentId: 'plex:1' } });
+    dispatch({ command: 'transport', commandId: 't-tr', params: { action: 'seekRel', value: 10 } });
+    dispatch({ command: 'config', commandId: 't-vol', params: { setting: 'volume', value: 30 } });
+    dispatch({ command: 'input', commandId: 't-in', params: { action: 'navigate', direction: 'left' } });
+    dispatch({ command: 'queue', commandId: 't-edit', params: { op: 'clear' } });
+    const events = bus.emit.mock.calls.map(([event, payload]) => [event, payload?.commandId]);
+    expect(events).toEqual(expect.arrayContaining([
+      ['media:queue-op', 't-load'], ['media:seek-rel', 't-tr'], ['media:config-set', 't-vol'],
+      ['remote:input-delivered', 't-in'], ['media:queue-op', 't-edit'],
+    ]));
     unmount();
   });
 
@@ -116,11 +167,11 @@ describe('screen framework receiver on the wire', () => {
     expect(beacons().at(-1)).not.toHaveProperty('capabilities');
   });
 
-  it('a screen with commands on but no device id still runs an untargeted command, and acks nothing', () => {
+  it('a screen with commands on but no device id hears nothing and acks nothing (no wildcard)', () => {
     const { unmount } = mount({ commands: true });
     const { targetDevice: _none, ...untargeted } = onWire(SCREEN_COMMAND_TOPIC('x'), { command: 'transport', commandId: 'd-1', params: { action: 'pause' } });
     act(() => { wsService._dispatch(untargeted); });
-    expect(bus.emit).toHaveBeenCalledWith('media:playback', expect.objectContaining({ command: 'pause', commandId: 'd-1' }));
+    expect(bus.emit).not.toHaveBeenCalled();
     expect(frames(send, 'device-ack')).toEqual([]);
     unmount();
   });

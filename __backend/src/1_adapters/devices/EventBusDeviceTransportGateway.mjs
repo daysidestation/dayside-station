@@ -1,10 +1,8 @@
 import { buildCommandEnvelope, buildDeviceStateBroadcast, validateCommandEnvelope } from '#shared-contracts/media/envelopes.mjs';
 import { validateHandoffCommandAck } from '#shared-contracts/media/handoff.mjs';
 import { normalizeCapabilities } from '#shared-contracts/media/capabilities.mjs';
-import { COMMAND_HANDLER_PRESENCE_TOPIC_PREFIX, DEVICE_ACK_TOPIC, DEVICE_START_TOPIC, DEVICE_STATE_TOPIC, SCREEN_COMMAND_TOPIC, parseDeviceTopic } from '#shared-contracts/media/topics.mjs';
+import { COMMAND_HANDLER_PRESENCE_TOPIC_PREFIX, DEVICE_ACK_TOPIC, DEVICE_START_TOPIC, DEVICE_STATE_TOPIC, HOMELINE_TOPIC, SCREEN_COMMAND_TOPIC, parseDeviceTopic } from '#shared-contracts/media/topics.mjs';
 import { ERROR_CODES } from '#shared-contracts/media/errors.mjs';
-
-const HOMELINE_TOPIC = (deviceId) => `homeline:${deviceId}`;
 
 export class EventBusDeviceTransportGateway {
   #eventBus; #broadcastEvent; #setTimer; #clearTimer;
@@ -76,7 +74,7 @@ export class EventBusDeviceTransportGateway {
     return this.#eventBus.subscribePattern((topic) => parseDeviceTopic(topic)?.kind === 'device-state',
       (payload, topic) => listener({ deviceId: payload?.deviceId, snapshot: payload?.snapshot, reason: payload?.reason, ts: payload?.ts, topic }));
   }
-  /** WakeAndLoad `wake-progress` events on homeline:<deviceId> (RQ-HOUSE-04). */
+  /** WakeAndLoad `wake-progress` events on homeline:<deviceId> (RQ-HOUSE-04): the only thing that topic carries. */
   subscribeWakeProgress(listener) {
     if (typeof this.#eventBus?.subscribePattern !== 'function') return () => {};
     return this.#eventBus.subscribePattern(
@@ -122,26 +120,35 @@ export class EventBusDeviceTransportGateway {
   subscribeScreenDisconnections(listener) {
     return this.#eventBus.onClientDisconnection((clientId) => listener(clientId));
   }
-  /** Subscribers on the screen's topic; null when the bus cannot count them. */
+  /** Subscribers on the topic every command to the device goes on (`screen:<id>`); null when the bus cannot count them. */
   screenSubscriberCount(deviceId) {
     if (typeof this.#eventBus?.getTopicSubscriberCount !== 'function') return null;
-    return this.#eventBus.getTopicSubscriberCount(HOMELINE_TOPIC(deviceId));
-  }
-  /** Deliver an already-built command envelope to the screen's topic. */
-  publishScreenCommand(deviceId, envelope) {
-    const emit = this.#broadcastEvent ?? ((payload) => this.#eventBus.broadcast(payload.topic, payload));
-    emit({ topic: HOMELINE_TOPIC(deviceId), ...envelope });
+    return this.#eventBus.getTopicSubscriberCount(SCREEN_COMMAND_TOPIC(deviceId));
   }
   /**
-   * The raw inbound device-ack frame for one command (wake-and-load correlates
-   * this frame, which is not necessarily republished on the per-device ack
-   * topic SessionControl uses). Resolves with the ack; null when the bus
-   * cannot wait for messages.
+   * Deliver an already-built command envelope to the device: `screen:<id>`, the one topic every command goes on
+   * (remote-control protocol step 6). `homeline:<id>` carries only wake-progress.
+   */
+  publishScreenCommand(deviceId, envelope) {
+    const emit = this.#broadcastEvent ?? ((payload) => this.#eventBus.broadcast(payload.topic, payload));
+    emit({ topic: SCREEN_COMMAND_TOPIC(deviceId), ...envelope });
+  }
+  /**
+   * The ONE ack wait: the answer to one command on `device-ack:<id>`, the same topic sendCommand waits on (an inbound
+   * device-ack frame is republished there by the client ingress). Resolves with the ack frame, rejects when none
+   * arrives in time; null when the bus cannot subscribe.
    */
   awaitCommandAck(deviceId, commandId, timeoutMs) {
-    if (typeof this.#eventBus?.waitForMessage !== 'function') return null;
-    return this.#eventBus.waitForMessage((message) => message?.topic === 'device-ack'
-      && message?.deviceId === deviceId && message?.commandId === commandId, timeoutMs);
+    if (typeof this.#eventBus?.subscribePattern !== 'function') return null;
+    return new Promise((resolve, reject) => {
+      let unsubscribe = null; let timer = null; let settled = false;
+      const cleanup = () => { settled = true; if (timer != null) this.#clearTimer(timer); try { unsubscribe?.(); } catch {} };
+      unsubscribe = this.#eventBus.subscribePattern((topic) => topic === DEVICE_ACK_TOPIC(deviceId), (payload) => {
+        if (settled || payload?.commandId !== commandId) return;
+        cleanup(); resolve(payload);
+      });
+      timer = this.#setTimer(() => { if (settled) return; cleanup(); reject(new Error(`waitForMessage timed out after ${timeoutMs}ms`)); }, timeoutMs);
+    });
   }
   canObserveDeviceState() { return typeof this.#eventBus?.subscribe === 'function'; }
   /** One device's state broadcasts ({ deviceId, snapshot, ... }); returns the unsubscribe. */
@@ -150,18 +157,12 @@ export class EventBusDeviceTransportGateway {
   }
   async deliverQueue({ deviceId, commandId, params, awaitAck = false, timeoutMs = 4000 }) {
     const envelope = this.buildCommand({ targetDevice: deviceId, command: 'queue', commandId, params });
-    const emit = this.#broadcastEvent ?? ((payload) => this.#eventBus.broadcast(payload.topic, payload));
-    if (!awaitAck) { emit({ topic: HOMELINE_TOPIC(deviceId), ...envelope }); return { ok: true }; }
+    if (!awaitAck) { this.publishScreenCommand(deviceId, envelope); return { ok: true }; }
     const startedAt = Date.now();
-    if (typeof this.#eventBus?.waitForMessage !== 'function') {
-      const error = new Error('eventBus lacks waitForMessage'); error.code = 'BUS_MISCONFIGURED'; throw error;
-    }
-    // Wake-and-load historically correlates the raw inbound device-ack frame,
-    // which is not necessarily republished on the per-device acknowledgement
-    // topic used by SessionControl. Keep that wire distinction inside the adapter.
-    const ack = this.#eventBus.waitForMessage((message) => message?.topic === 'device-ack'
-      && message.deviceId === deviceId && message.commandId === commandId, timeoutMs);
-    emit({ topic: HOMELINE_TOPIC(deviceId), ...envelope }); await ack;
+    const ack = this.awaitCommandAck(deviceId, commandId, timeoutMs);
+    if (!ack) { const error = new Error('eventBus lacks subscribePattern'); error.code = 'BUS_MISCONFIGURED'; throw error; }
+    try { this.publishScreenCommand(deviceId, envelope); } catch (error) { ack.catch(() => {}); throw error; }
+    await ack;
     return { ok: true, ackMs: Date.now() - startedAt };
   }
   publishProgress({ deviceId, ...progress }) {

@@ -3468,9 +3468,9 @@ Unknown fields MUST be ignored.
 |---|---|---|---|---|
 | `device-state:<deviceId>` | backend → subscribers | device (via relay) | `DeviceStateBroadcast` | Reactive + heartbeat per §6.4. Replay last snapshot to new subscribers. |
 | `device-ack:<deviceId>` | backend → subscribers | device (via relay) | `CommandAck` | Ack for every command. |
-| `homeline:<deviceId>` | backend → subscribers | backend | `WakeProgressEvent` | Dispatch orchestration steps. |
+| `homeline:<deviceId>` | backend → subscribers | backend | `WakeProgressEvent` | Dispatch orchestration steps (wake-progress) and nothing else since step 6. Receivers still take a *command* here for one release (compatibility shim, see "One topic for every command"). |
 | `device-start:<deviceId>` | backend → subscribers | backend (`DeviceStartStatusService`) | `DeviceStartStatus` (§9.15) | Start progress / last failure per screen; replayed on subscribe (exact and wildcard). |
-| `screen:<deviceId>` | backend → device | backend | `CommandEnvelope` (§6.2) | Only targeted device subscribes. |
+| `screen:<deviceId>` | backend → device | backend | `CommandEnvelope` (§6.2) | The one topic every command to a device goes on (session control and wake-and-load's queue/display alike). Only the targeted device subscribes. |
 | `playback_state` | broadcast | controller app | `PlaybackStateBroadcast` | Local (browser) session heartbeat. |
 | `client-control:<clientId>` | backend → controller app | external systems | `CommandEnvelope` (§6.2) targeted at `clientId` | Inbound commands targeting this browser's local session (C8.4). |
 
@@ -4309,8 +4309,9 @@ what `useScreenCommands` handles; the fitness kiosk's `useFitnessCastReceiver` a
 table (`{ transport, queue, config, input, load, other }`, each group a map of word to handler; `other` holds the
 commands the contract does not list: system, session, handoff, adopt-snapshot) and:
 
-- subscribes to the exact topic `screen:<deviceId>`, plus `topics` the surface still needs (wake-and-load's
-  `homeline:<id>` until step 6) and, only where a surface has not moved yet, a wildcard;
+- subscribes to the exact topic `screen:<deviceId>`, plus the compatibility shim `homeline:<deviceId>` (below) and
+  `topics` the surface needs (the device's own configured content topic), and never to a wildcard; with no device
+  id it hears nothing;
 - runs a command once per `commandId`, however many topics it arrives on;
 - refuses a command with no handler at once (`UNSUPPORTED`, in the surface's own words if it gives them), never a
   timeout, and answers a handler that throws `COMMAND_FAILED`;
@@ -4327,24 +4328,65 @@ The fitness kiosk (`FitnessCastReceiver`) is on it. The piano kiosk is not (tick
 The screen framework is on it too: `useScreenCommands` is the table (`screenHandlerTable` in
 `commands/screenCapabilities.js`: every word of the contract, each through the one handler that puts the envelope on
 the ActionBus) run by `useDeviceCommandReceiver` with `accept` set to the screen's own addressing and guardrails
-(`targetDevice`, `targetScreen`, `blocked_topics`, `blocked_sources`), no commandId dedupe (as before) and the
-wildcard. `SCREEN_COMMAND_CAPABILITIES` is derived from that table. `CommandAckPublisher` / `useCommandAckPublisher`
+(`targetDevice`, `targetScreen`, `blocked_topics`, `blocked_sources`) and no commandId dedupe (as before).
+`SCREEN_COMMAND_CAPABILITIES` is derived from that table. `CommandAckPublisher` / `useCommandAckPublisher`
 keep answering from ActionBus events at the times they always have (step 7 changes that, not this) but send through the
 receiver's own `createAckSender` and `announcePresence`, so there is one ack frame builder, one 60 s id window and one
 presence beat in the code base.
 
-**The screen framework keeps its wildcard, deliberately.** An exact-topic receiver on the screen table hears a load
-(`homeline:<id>`), transport, volume, input and queue edits (`screen:<id>`) (`screenReceiver.exactTopic.test.jsx`
-proves it), but it would not hear an envelope sent to a topic of the device's own: `WebSocketContentAdapter`
-broadcasts a content-control load to the device's configured `content_control.topic`, and screen clients only hear
-that through the wildcard. Which devices are configured that way lives in the household data, not the repo, so it was not checked. Dropping the wildcard is safe once no household device is configured with a topic of its
-own (or once `homeline:`/configured-topic delivery moves to `screen:<id>`, step 6); until then it would silently
-drop those loads.
+**The screen framework has no wildcard.** `useScreenCommands` hears exactly `screen:<id>`, `homeline:<id>` (the step 6
+shim, below) and the topic its device is configured to have content sent to: a device whose `content_control` provider
+is `websocket` has a `topic` of its own, and `WebSocketContentAdapter` broadcasts its loads there. The browser learns
+that topic from the screen config: `GET /api/v1/screens/:id` (`ScreensQueryService.getScreen`, given a
+`commandTopicFor(deviceId)` resolver by `app.mjs`, which reads the household's devices) adds
+`websocket.commandTopics: [<topic>]` to a copy of the screen document when `websocket.guardrails.device` is such a
+device, and nothing otherwise. `screenReceiver.wire.test.jsx` proves a load, transport, volume, input and queue edit
+arrive on each of the three topics and that the client asks the server for exactly those topics (never `*`).
+Consequence: a screen with commands on but no `guardrails.device` hears nothing (before, it ran untargeted envelopes
+from any topic); an ad-hoc screen has its resolved browser id.
+
+**One mount.** The screen renders `ScreenCommandReceiver` (`frontend/src/composition/screens/`), which runs
+`useScreenCommands` and `ScreenSessionPublishers` (acks and handler presence when `commands: true`, device state when
+`publishState: true`) together, from one device id: "online" and "controllable" cannot diverge, and with no device id
+it renders and sends nothing.
 
 The phone (Dayside Android Now playing) draws only what the list says: the D-pad keys, and every Media3 control
 of its remote player (Next, Previous, ±10 s, seek bar, speed, queue tap, queue edits, shuffle, repeat, volume)
 through `ScreenPlayer.commandsFor(..., Capabilities)`; with no list it keeps its guess from the device type
 (see `android/phone.md`, "Advertised capabilities").
+
+#### One topic for every command (protocol step 6)
+
+Every command to device `<id>` goes on `screen:<id>`, wake-and-load's `queue` and `display` included (they went on
+`homeline:<id>` until step 6). `homeline:<id>` carries only `wake-progress` (call signalling is `homeline-call:`).
+`EventBusDeviceTransportGateway.publishScreenCommand` and `deliverQueue` publish on `screen:<id>`;
+`screenSubscriberCount` counts `screen:<id>` subscribers (what wake-and-load's WS-first gate and its brief-subscriber
+wait read); `subscribeWakeProgress` and `publishProgress` stay on `homeline:<id>`.
+
+**One ack wait.** `awaitCommandAck(deviceId, commandId, timeoutMs)` listens on `device-ack:<id>`, the topic
+`sendCommand` (session control) waits on; an inbound device-ack frame is republished there by the client ingress, so
+the old raw-frame wait (`waitForMessage` on the inbound `device-ack`) is gone. Wake-and-load arms the wait BEFORE it
+publishes the command, so a fast answer cannot be missed.
+
+**The capability gate covers loads.** Before wake-and-load sends a load (WS-first or the post-URL fallback), it asks
+`CommandHandlerLivenessService.capabilitiesOf(id)` and `commandAllowed` (step 3). A receiver that advertised what it
+takes and does not take this load is refused at once: the result is `{ ok: false, failedStep: 'load', code:
+'UNSUPPORTED', error: 'This device does not take load "<word>"' }`, nothing is published, the page URL is not loaded
+as a substitute, and `GET /api/v1/device/:id/load` answers 422. A receiver that advertised nothing is unknown and
+nothing is refused. The phone needs no change: `ScreenRemote.load` already hands back any non-ok answer with its `code`
+and `error` (`accepted: false`), and a 422 is not special to it.
+
+**Compatibility shim (remove next release).** A deploy replaces the server and the screens reload at different moments,
+so a screen can run a bundle that predates this change against a server that has it (or the reverse, after a
+rollback). The server now publishes on `screen:<id>`, which every receiver since step 5 hears (and the older wildcard
+screens heard before that), and `DeviceCommandReceiver` still takes a COMMAND on `homeline:<id>` (the constant
+`LEGACY_COMMAND_TOPIC`), so the other direction works too. Wake-progress frames on that topic are not commands and are
+ignored by the receiver (the progress listeners subscribe on their own). Every command that still arrives by the old
+topic is logged `legacy-command-topic` (sampled). Follow-up: once that event has not appeared for a release, delete
+`LEGACY_COMMAND_TOPIC` and its two uses in `DeviceCommandReceiver.jsx`, and the `homeline` block of the shim test.
+Tested in `DeviceCommandReceiver.test.jsx` (compatibility shim), `screenReceiver.wire.test.jsx`,
+`useFitnessCastReceiver.wire.test.jsx`, `EventBusDeviceTransportGateway.test.mjs` and
+`WakeAndLoadService.screenTopic.test.mjs`.
 
 ### 12.2 Known error codes
 
