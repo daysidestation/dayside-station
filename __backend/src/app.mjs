@@ -2440,7 +2440,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: 'static-api' })
   });
 
-  const { artAdapter, artRouter, artService, ambianceService } = await createArtContentRuntime({ configService, immichConfig, axios, imgBasePath, rootLogger, contentRegistry });
+  const { artAdapter, artRouter, artService, ambianceService } = await createArtContentRuntime({ configService, immichConfig, axios, imgBasePath, rootLogger, contentRegistry,
+    installedLibrary: starterLibrary?.installedLibrary ?? null });
   v1Routers.art = artRouter;
 
   // App-wide voice-feedback capture + inbox. Background-transcribes via the shared

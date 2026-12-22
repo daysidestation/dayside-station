@@ -58,6 +58,7 @@ Installed items play through the normal player and queue as `starter:` content.
 - **Piano scores** appear under Starter scores in Sheet Music. A score opens only with its reviewed practice passages; household settings cannot replace them.
 - **Introduction to Piano** appears above the course wall in Piano > Courses, behind the same daily cap and lesson gate as every other course. It plays by touch or MIDI and gives no course or School credit. It rechecks the library when the window regains focus.
 - **The easy bike ride** appears in Fitness > Exercises. It brings its own instructions, so it also runs without the exercise library. It writes no strength log. A household workout with the same id wins.
+- **Artwork** shows on art screens when the household has no artwork of its own, or when a screen's `art` widget sets `collection: starter` (a household collection with that name wins). The works take turns, always start uncropped, and carry a Credits panel. The screen rechecks each work while it is up, takes a withdrawn one down, and asks again every 30 seconds until something can replace it.
 
 Packs are installed and turned off in Admin > Household > Starter Library. Every install is reviewed first: the packs it adds, the download size and the credits.
 

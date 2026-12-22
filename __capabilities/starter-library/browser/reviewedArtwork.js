@@ -39,7 +39,11 @@ export function useReviewedArtwork(read, id, image, initial = null) {
   const [result, setResult] = useState(null);
 
   useEffect(() => {
-    if (!id || !image) return undefined;
+    if (!id || !image) {
+      // Nothing is up. Forget the last verdict, or the same work could never return.
+      setResult(null);
+      return undefined;
+    }
     let active = true;
     let timer;
     let controller;

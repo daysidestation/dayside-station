@@ -6,7 +6,7 @@
 // The blank box was indistinguishable from a slow load. These tests pin that a
 // usable src is found wherever the info payload happens to carry it, and that
 // "no usable src" is a visible error rather than silence.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 
 const apiMock = vi.fn();
@@ -31,6 +31,43 @@ async function renderResolved(payload) {
 }
 
 describe('Displayer image source resolution', () => {
+  const art = {
+    id: 'starter:art/example', kind: 'artwork', reader: 'art', readerVersion: '1',
+    metadata: { title: 'Work', subtitle: 'Approved caption', artist: 'Fixture Painter' },
+    credits: [{ assetId: 'edition', attribution: 'Artist and edition', license: 'CC0-1.0' }],
+    assets: [{ id: 'edition', role: 'artwork', mime: 'image/png', sha256: 'a'.repeat(64),
+      url: '/api/v1/starter-library/assets/edition/' + 'a'.repeat(64) }],
+  };
+  const display = { id: art.id, title: 'Work', mode: 'art', imageUrl: art.assets[0].url };
+
+  afterEach(() => vi.useRealTimers());
+
+  it('shows the reviewed caption and edition credits with an artwork', async () => {
+    apiMock.mockResolvedValue(art);
+    render(<Displayer display={display} />);
+    expect(await screen.findByRole('img', { name: 'Work' })).toHaveAttribute('src', display.imageUrl);
+    const summary = screen.getByText('Credits');
+    expect(summary).toBeInTheDocument();
+    summary.click();
+    expect(screen.getByText('Approved caption')).toBeVisible();
+    expect(screen.getByText(/Artist and edition/)).toBeVisible();
+  });
+
+  it('removes decoded starter artwork when its recheck stalls indefinitely', async () => {
+    vi.useFakeTimers();
+    apiMock.mockResolvedValueOnce(art).mockReturnValue(new Promise(() => {}));
+    render(<Displayer display={display} />);
+    await act(async () => {});
+    expect(screen.getByRole('img', { name: 'Work' })).toBeInTheDocument();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+
+    expect(screen.queryByRole('img', { name: 'Work' })).toBeNull();
+    expect(screen.queryByText('Credits')).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('Artwork unavailable');
+    expect(apiMock.mock.calls[1][3].signal.aborted).toBe(true);
+  });
+
   it('uses a caller-hydrated payload without reading item metadata again', () => {
     render(<Displayer display={{ id: ID, title: 'Provided', mediaType: 'image', imageUrl: '/provided.jpg' }} />);
 
