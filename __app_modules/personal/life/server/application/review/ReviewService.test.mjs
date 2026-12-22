@@ -225,9 +225,24 @@ describe('ReviewService seal and follow-up', () => {
     expect(await codeOf(async () => service.save(OWNER, { id: review.id, revision: sealed.revision, patch: { cursor: 1 } }))).toBe('sealed');
     expect(await codeOf(() => service.moments(OWNER, { id: review.id, revision: sealed.revision }))).toBe('sealed');
     const answers = { saw: 'The club, not the crop.', affectedDay: 'I went on a Saturday.', worthIt: 'yes' };
+    now = new Date('2026-02-09T12:00:00Z');
     const done = service.followUp(OWNER, { id: review.id, revision: sealed.revision, answers }).review;
-    expect(done).toMatchObject({ followUpState: 'complete', followUp: { ...answers, completedAt: '2026-01-10T12:00:00.000Z' } });
+    expect(done).toMatchObject({ followUpState: 'complete', followUp: { ...answers, completedAt: '2026-02-09T12:00:00.000Z' } });
     expect(await codeOf(async () => service.followUp(OWNER, { id: review.id, revision: done.revision, answers }))).toBe('followup_done');
+  });
+
+  it('refuses a follow-up before its due date and leaves it open for the day it falls due', async () => {
+    const review = withMemory();
+    const sealed = service.seal(OWNER, { id: review.id, revision: review.revision }).review;
+    const answers = { saw: 'The club, not the crop.', affectedDay: 'I went on a Saturday.', worthIt: 'yes' };
+    expect(await codeOf(async () => service.followUp(OWNER, { id: review.id, revision: sealed.revision, answers }))).toBe('not_due');
+    now = new Date('2026-02-08T23:59:00Z');
+    expect(await codeOf(async () => service.followUp(OWNER, { id: review.id, revision: sealed.revision, answers }))).toBe('not_due');
+    const stored = (await service.open(OWNER, { id: review.id })).review;
+    expect(stored).toMatchObject({ revision: sealed.revision, followUpState: 'waiting', followUp: { dueOn: '2026-02-09' } });
+    expect(stored.followUp).not.toHaveProperty('completedAt');
+    now = new Date('2026-02-09T00:00:00Z');
+    expect(service.followUp(OWNER, { id: review.id, revision: sealed.revision, answers }).review.followUpState).toBe('complete');
   });
 
   it('reports a follow-up as due from its due date until it is answered', () => {
@@ -243,5 +258,48 @@ describe('ReviewService seal and follow-up', () => {
     service.followUp(OWNER, { id: review.id, revision: sealed.revision, answers: { saw: 'x', affectedDay: 'y', worthIt: 'no' } });
     expect(service.due(OWNER)).toBe(false);
     expect(service.list(OWNER)[0]).toMatchObject({ followUpState: 'complete', noReturn: true });
+  });
+});
+
+describe('ReviewService revision type', () => {
+  it.each([undefined, null, '2', 2.5, NaN])('answers invalid, not stale, when the revision is %s', async (revision) => {
+    const review = withMemory();
+    expect(await codeOf(async () => service.save(OWNER, { id: review.id, revision, patch: { cursor: 3 } }))).toBe('invalid');
+    expect(await codeOf(() => service.moments(OWNER, { id: review.id, revision }))).toBe('invalid');
+    expect(await codeOf(async () => service.seal(OWNER, { id: review.id, revision }))).toBe('invalid');
+    expect(await codeOf(async () => service.followUp(OWNER, { id: review.id, revision, answers: { saw: 'x', affectedDay: 'y', worthIt: 'yes' } }))).toBe('invalid');
+    expect(reader.read).not.toHaveBeenCalled();
+  });
+
+  it('still answers stale for a whole number that is not the stored revision', async () => {
+    const review = withMemory();
+    expect(await codeOf(async () => service.save(OWNER, { id: review.id, revision: review.revision + 5, patch: { cursor: 3 } }))).toBe('stale_revision');
+  });
+});
+
+describe('ReviewService growth caps', () => {
+  it('loads moments 20 times for one review, then refuses without reading a record or asking a model', async () => {
+    let review = withMemory();
+    for (let n = 0; n < 20; n += 1) review = (await service.moments(OWNER, { id: review.id, revision: review.revision })).review;
+    expect(review.loads).toHaveLength(20);
+    reader.read.mockClear();
+    ranker.rank.mockClear();
+    expect(await codeOf(() => service.moments(OWNER, { id: review.id, revision: review.revision }))).toBe('load_limit');
+    expect(reader.read).not.toHaveBeenCalled();
+    expect(ranker.rank).not.toHaveBeenCalled();
+    const saved = service.save(OWNER, { id: review.id, revision: review.revision, patch: { cursor: 3 } }).review;
+    expect(saved).toMatchObject({ cursor: 3, revision: review.revision + 1 });
+  });
+
+  it('creates 200 reviews for one owner, refuses the next, and counts each owner alone', async () => {
+    let made = 0;
+    service = new ReviewService({
+      storeFor: stores.storeFor, candidateReader: reader, ranker,
+      newId: () => String(made += 1).padStart(32, '0'), random: seeded(), clock: { now: () => now },
+    });
+    for (let n = 0; n < 200; n += 1) start();
+    expect(await codeOf(async () => start())).toBe('review_limit');
+    expect(stores.byOwner.get('member').size).toBe(200);
+    expect(start(OTHER).status).toBe('draft');
   });
 });

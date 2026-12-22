@@ -26,12 +26,14 @@ export function SealedReview({ api, opened, onSignedOut }) {
   const [review, setReview] = useState(opened.review);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(null);
+  const [notice, setNotice] = useState(null);
   const gone = new Set(opened.unavailable ?? []);
   const followUp = review.followUp ?? {};
 
   const submit = async (answers) => {
     setBusy(true);
     setFailed(null);
+    setNotice(null);
     try {
       setReview((await api.followUp(review.id, review.revision, answers)).review);
     } catch (error) {
@@ -40,6 +42,8 @@ export function SealedReview({ api, opened, onSignedOut }) {
         // Answered on another device, or changed since this page loaded: show what is saved.
         try {
           setReview((await api.load(review.id)).review);
+          // The server goes by the due date in the review's zone, whatever this page showed.
+          if (error.code === 'not_due') setNotice('This follow-up is not open yet. Nothing was saved.');
         } catch {
           setFailed('Could not save your answers. They are still here. Try again.');
         }
@@ -74,6 +78,7 @@ export function SealedReview({ api, opened, onSignedOut }) {
       <Answers title="Letter" items={review.letter?.text ? [review.letter.text] : []} />
 
       <SectionCard title="Follow-up">
+        {notice && <Text role="alert" size="sm" c="red" mb="xs">{notice}</Text>}
         {review.followUpState === 'complete' ? (
           <Stack gap="xs">
             <Text size="sm" c="dimmed">{FOLLOW_UP_QUESTIONS.saw}</Text>

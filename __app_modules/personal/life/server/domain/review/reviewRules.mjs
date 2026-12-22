@@ -25,9 +25,13 @@ export const LIMITS = Object.freeze({
   question: 500, text: 20000, decision: 2000, correction: 5000, occurredOn: 120, label: 120,
   periodDays: 1830, list: 200,
 });
+/** The most moment loads one review records, and the most reviews one owner holds. */
+export const MAX_LOADS = 20;
+export const MAX_REVIEWS = 200;
 
 const BASES = ['memory', 'evidence', 'added'];
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const REVIEW_ID = /^[0-9a-f]{32}$/;
 const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86400000;
 
@@ -37,6 +41,11 @@ const iso = (now) => new Date(now).toISOString();
 /** One path segment that cannot leave its directory. */
 export function isSafeSegment(value) {
   return typeof value === 'string' && SEGMENT.test(value) && !value.includes('..');
+}
+
+/** A review id as the server makes them: 32 lowercase hex characters. */
+export function isReviewId(value) {
+  return typeof value === 'string' && REVIEW_ID.test(value);
 }
 
 export function isLocalDate(value) {
@@ -275,6 +284,7 @@ export function recordLoad(doc, { shown, coverage, load }, { now }) {
   const at = iso(now);
   doc.materials ??= [];
   doc.loads ??= [];
+  if (doc.loads.length >= MAX_LOADS) throw new ReviewRuleError('load_limit');
   const held = new Set(doc.materials.map((material) => refKey(material.ref)));
   for (const item of shown ?? []) {
     const key = refKey(item.ref);
@@ -306,10 +316,15 @@ export function sealReview(doc, { now }) {
   return doc;
 }
 
-/** Save the three follow-up answers together, once. */
+/**
+ * Save the three follow-up answers together, once, on or after the due date
+ * in the review's zone. A refusal leaves the follow-up open. The two text
+ * answers may be empty; the worth-it choice is required.
+ */
 export function completeFollowUp(doc, answers, { now }) {
   if (doc.status !== 'sealed' || !doc.followUp) throw new ReviewRuleError('not_sealed');
   if (doc.followUp.completedAt) throw new ReviewRuleError('followup_done');
+  if (followUpStatus(doc, localDateIn(zoneOf(doc), now)).state !== 'due') throw new ReviewRuleError('not_due');
   const input = answers ?? {};
   const saw = cleanText(input.saw, LIMITS.text, 'saw', { allowEmpty: true });
   const affectedDay = cleanText(input.affectedDay, LIMITS.text, 'affectedDay', { allowEmpty: true });

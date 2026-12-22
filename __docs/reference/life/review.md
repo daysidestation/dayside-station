@@ -46,6 +46,10 @@ Only the signed-in account that wrote it.
 
 With scoped sessions enabled, a guardian acting for a child gets 404.
 
+An account is an owner only when the profile listing has an entry of exactly
+that name. A session whose account name has no such entry gets 404 and no
+directory is made for it.
+
 ### Startup check
 
 A sign-in names an account by the `username` field of its profile, and Life
@@ -92,7 +96,18 @@ Save sections, each optional, each replacing that section: `cursor` (1 to 4),
 
 Refusals: 401 `login_required`; 404 `not_found`; 400 `invalid`; 409
 `stale_revision`, `sealed`, `frozen`, `baseline_required`, `not_sealed`,
-`followup_done`, `exists`; 500 `save_failed`.
+`followup_done`, `not_due`, `load_limit`, `review_limit`, `exists`; 500
+`save_failed`.
+
+- `invalid` covers a field that fails its check and a `revision` that is
+  missing or not a whole number. `stale_revision` is for a whole number that
+  differs from the stored one.
+- `not_found` also answers an `id` that is not 32 lowercase hex characters.
+- `not_due` answers a follow-up sent before `followUp.dueOn`. Nothing is
+  written, so the follow-up can still be answered once it is due.
+- `load_limit` answers `POST /moments` on a review that already recorded 20
+  loads. No record is read and no model is asked.
+- `review_limit` answers `POST /` when the account already has 200 reviews.
 
 `review` is the stored document without its owner key, plus `followUpState`
 (`none`, `waiting`, `due` or `complete`), `noReturn`, and `kept`
@@ -110,7 +125,13 @@ One file per review: `<data>/users/<owner>/life/reviews/<id>.yml`. There is no
 delete.
 
 - The store is built for one owner and has no method that names another. The
-  owner key and the id must each be one safe path segment.
+  owner key must be one safe path segment. An id must be 32 lowercase hex
+  characters, the form the server makes.
+- A listing leaves out a file it cannot read or parse, a file that is not a
+  review document and a file whose name is not an id, and logs how many it
+  left out. Opening one such file by id still answers 500.
+- One account holds at most 200 reviews, and one review records at most 20
+  moment loads (`MAX_REVIEWS` and `MAX_LOADS` in `reviewRules.mjs`).
 - Every save carries the `revision` it loaded. A save whose revision differs
   from the file is refused with `stale_revision`, and the browser reloads.
 - The document read is the document written, so keys this code does not know
@@ -145,7 +166,9 @@ is captioned by source and time of day and is never sent; it can appear only
 through the spread draw.
 
 If the gateway is not configured, fails or does not answer within 5 seconds,
-every slice uses the spread draw and the load is recorded with
+every slice uses the spread draw. The 5 seconds are counted by a timer in the
+ranker as well as by the gateway, so a gateway call that never settles still
+ends in the spread draw. In each of these cases the load is recorded with
 `ranking: fallback`. The review works the same and shows no error.
 
 ### Coverage
@@ -170,8 +193,14 @@ zone. From that date a card appears on the person's own Now view. The card is
 fetched from `GET /reviews/due`, and only when the member shown is the
 signed-in account. Nothing is pushed and nobody is asked.
 
+Before that date the follow-up cannot be answered: the server refuses it with
+`not_due`, compared on the local date in the review's zone, and the Review tab
+shows the date it opens in place of the form. The worth-it choice is required.
+The two text answers may be left empty.
+
 A follow-up left unanswered more than 30 days past its date is reported as
 `noReturn`. The review stays readable and the follow-up can still be answered.
+An answer that late is stored, and the review stays `noReturn`.
 
 ## Log lines
 
@@ -185,6 +214,7 @@ Each carries counts and codes only.
 | `life.review.ranking-failed` | The gateway failed or timed out; the load falls back | `candidates`, `chunks`, `reason` |
 | `life.review.notes-unavailable` | Notes could not be reached during a load | `reason` |
 | `life.review.availability-unchecked` | Opening a review could not check whether its sources still exist | `context`, `reason` |
+| `life.review.files-skipped` | A listing left out files it could not use | `count` |
 | `life.review.request-failed` | A route answered 500 | `reason` |
 
 `reason` is an error code or an error class name, never an error message: a

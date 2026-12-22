@@ -15,6 +15,8 @@ function tmpUsers() {
   fs.mkdirSync(path.join(base, 'member'), { recursive: true });
   return base;
 }
+// A review id is 32 lowercase hex characters. This one is plainly made up.
+const REVIEW_ID = 'a'.repeat(32);
 const PROFILES = new Map([['member', { username: 'member' }], ['casey', {}]]);
 const userService = { getProfile: (name) => PROFILES.get(name) ?? null };
 const aggregator = {
@@ -37,7 +39,7 @@ function boot(over = {}) {
   const result = bootstrapLifeplan({
     dataPath, aggregator, userService, logger: null,
     listUserProfiles: () => PROFILES,
-    reviewIdFactory: () => 'aaa111',
+    reviewIdFactory: () => REVIEW_ID,
     reviewRandom: () => 0.5,
     clock: { now: () => new Date('2026-06-01T18:00:00Z') },
     ...over,
@@ -60,10 +62,10 @@ describe('Review wiring in bootstrapLifeplan', () => {
     await http.get('/life/reviews').expect(401);
     const created = await http.post('/life/reviews').set('x-test-sub', 'member')
       .send({ question: 'When did the garden do well?', period: PERIOD }).expect(201);
-    expect(created.body.review.id).toBe('aaa111');
-    expect(fs.readdirSync(path.join(dataPath, 'member', 'life', 'reviews'))).toEqual(['aaa111.yml']);
+    expect(created.body.review.id).toBe(REVIEW_ID);
+    expect(fs.readdirSync(path.join(dataPath, 'member', 'life', 'reviews'))).toEqual([`${REVIEW_ID}.yml`]);
     const listed = await http.get('/life/reviews?username=casey').set('x-test-sub', 'member').expect(200);
-    expect(listed.body.reviews.map((row) => row.id)).toEqual(['aaa111']);
+    expect(listed.body.reviews.map((row) => row.id)).toEqual([REVIEW_ID]);
   });
 
   it('answers 404 to an account with no profile and writes no directory for it', async () => {
@@ -72,6 +74,23 @@ describe('Review wiring in bootstrapLifeplan', () => {
     await http.post('/life/reviews').set('x-test-sub', '..').send({ question: 'q', period: PERIOD }).expect(404);
     expect(fs.existsSync(path.join(dataPath, 'nobody'))).toBe(false);
     expect(fs.existsSync(path.join(dataPath, 'member', 'life'))).toBe(false);
+  });
+
+  it.each(['constructor', 'toString', 'valueOf', 'hasOwnProperty'])(
+    'answers 404 to the account name %s when the profile lookup is a plain property read', async (name) => {
+      const profiles = { member: { username: 'member' } };
+      const { http, dataPath } = boot({ userService: { getProfile: (key) => profiles[key] ?? null } });
+      await http.get('/life/reviews').set('x-test-sub', name).expect(404, { error: 'not_found' });
+      await http.post('/life/reviews').set('x-test-sub', name)
+        .send({ question: 'When did the garden do well?', period: PERIOD }).expect(404, { error: 'not_found' });
+      expect(fs.existsSync(path.join(dataPath, name))).toBe(false);
+      await http.get('/life/reviews').set('x-test-sub', 'member').expect(200, { reviews: [] });
+    },
+  );
+
+  it('answers 404 to an account the profile listing holds but the user directory does not', async () => {
+    const { http } = boot({ userService: { getProfile: (key) => (key === 'member' ? { username: 'member' } : null) } });
+    await http.get('/life/reviews').set('x-test-sub', 'casey').expect(404, { error: 'not_found' });
   });
 
   it('does not mount review routes when a profile username differs from its directory, and logs one line', async () => {
@@ -96,6 +115,20 @@ describe('Review wiring in bootstrapLifeplan', () => {
     await http.get('/life/reviews').set('x-test-sub', 'member').expect(404);
     expect(written.filter((line) => line.event === 'life.review.not-mounted').map((line) => line.data.reason))
       .toEqual(['no_profile_listing']);
+  });
+
+  it('falls back to the spread draw when the review gateway never answers', async () => {
+    const reviewDecisionGateway = { isConfigured: () => true, evaluate: vi.fn(() => new Promise(() => {})) };
+    const reviewTimers = { set: vi.fn((fire) => { fire(); return 'handle'; }), clear: vi.fn() };
+    const { http } = boot({ reviewDecisionGateway, reviewTimers });
+    const as = (path, body) => http.post(path).set('x-test-sub', 'member').send(body);
+    const made = (await as('/life/reviews', { question: 'When did the garden do well?', period: PERIOD }).expect(201)).body.review;
+    const saved = (await as('/life/reviews/save', { id: made.id, revision: 1, memory: ['The tomatoes.'] }).expect(200)).body.review;
+    const loaded = (await as('/life/reviews/moments', { id: made.id, revision: saved.revision }).expect(200)).body;
+    expect(loaded.ranking).toBe('fallback');
+    expect(reviewDecisionGateway.evaluate).toHaveBeenCalledTimes(1);
+    expect(reviewTimers.set).toHaveBeenCalledWith(expect.any(Function), 5000);
+    expect(reviewTimers.clear).toHaveBeenCalledWith('handle');
   });
 
   it('keeps the review service out of the services it hands to agents', () => {

@@ -1,5 +1,5 @@
 import {
-  ReviewRuleError, applySave, completeFollowUp, followUpStatus, hasMemory, localDateIn, newReview, recordLoad, refKey,
+  MAX_LOADS, MAX_REVIEWS, ReviewRuleError, applySave, completeFollowUp, followUpStatus, hasMemory, localDateIn, newReview, recordLoad, refKey,
   sealReview, zoneOf,
 } from "../../domain/review/reviewRules.mjs";
 import { bySlice, pickMoments, rankedPool } from "../../domain/review/reviewSelection.mjs";
@@ -57,7 +57,13 @@ export class ReviewService {
     return doc;
   }
 
+  /** A revision that is missing or not a whole number is a bad request, not a stale one. */
+  #revision(revision) {
+    if (!Number.isInteger(revision)) throw new ReviewRuleError('invalid', 'revision');
+  }
+
   #change(owner, id, revision, mutate) {
+    this.#revision(revision);
     const doc = this.#storeFor(owner.ownerKey).update(id, revision, (stored) => {
       this.#owned(owner, stored);
       mutate(stored);
@@ -82,7 +88,9 @@ export class ReviewService {
 
   create(owner, { question, period }) {
     const doc = newReview({ id: this.#newId(), ownerKey: owner.ownerKey, question, period, now: this.#clock.now() });
-    this.#storeFor(owner.ownerKey).create(doc);
+    const store = this.#storeFor(owner.ownerKey);
+    if (store.list().length >= MAX_REVIEWS) throw new ReviewRuleError('review_limit');
+    store.create(doc);
     return { review: this.#present(doc) };
   }
 
@@ -103,10 +111,12 @@ export class ReviewService {
    * makes this load fail and leaves the file as that save wrote it.
    */
   async moments(owner, { id, revision }) {
+    this.#revision(revision);
     const doc = this.#owned(owner, this.#storeFor(owner.ownerKey).read(id));
     if (doc.status !== 'draft') throw new ReviewRuleError('sealed');
     if (!hasMemory(doc)) throw new ReviewRuleError('baseline_required');
     if (doc.revision !== revision) throw new ReviewRuleError('stale_revision');
+    if ((doc.loads ?? []).length >= MAX_LOADS) throw new ReviewRuleError('load_limit');
 
     const { candidates, coverage, notes } = await this.#reader.read({ ownerKey: owner.ownerKey, sub: owner.sub, period: doc.period });
     const held = new Set((doc.materials ?? []).map((material) => refKey(material.ref)));

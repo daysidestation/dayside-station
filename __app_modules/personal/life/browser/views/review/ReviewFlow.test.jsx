@@ -153,6 +153,15 @@ describe('ReviewFlow', () => {
     expect(api.moments).toHaveBeenCalledWith('aaa111', 5);
   });
 
+  it('says so when the review has reached its limit of moment loads, and keeps the moments shown', async () => {
+    api.save.mockResolvedValueOnce({ review: review({ revision: 5, cursor: 2, responses: [MEMORY], materials: [MOMENT] }) });
+    api.moments.mockRejectedValueOnce(failure('refused', 'load_limit', 409));
+    show({ review: review({ revision: 4, cursor: 2, responses: [MEMORY], materials: [MOMENT] }) });
+    press('Show more moments');
+    expect(await screen.findByRole('alert')).toHaveTextContent('This review has loaded moments 20 times, which is the limit. The moments already shown are still here.');
+    expect(screen.getByText('Garden club')).toBeInTheDocument();
+  });
+
   it('reloads when another device saved first', async () => {
     api.save.mockRejectedValueOnce(failure('stale', 'stale_revision', 409));
     api.load.mockResolvedValueOnce({

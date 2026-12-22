@@ -86,7 +86,8 @@ export function ReviewFlow({ api, opened, onSealed, onClose, onSignedOut }) {
         } catch {
           setFailed('This review was changed on another device and could not be reloaded. Go back to the list and open it again.');
         }
-      } else if (error?.kind === 'refused') setFailed('That change was not accepted. Your text is still here.');
+      } else if (error?.code === 'load_limit') setFailed('This review has loaded moments 20 times, which is the limit. The moments already shown are still here.');
+      else if (error?.kind === 'refused') setFailed('That change was not accepted. Your text is still here.');
       else if (error?.during === 'moments') setFailed('Moments could not be loaded. Your answer is saved. Try again.');
       else setFailed('Could not save. Your text is still here. Try again.');
     } finally {

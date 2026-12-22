@@ -108,7 +108,7 @@ describe('review router', () => {
 
   it.each([
     ['stale_revision', 409], ['sealed', 409], ['frozen', 409], ['baseline_required', 409],
-    ['not_sealed', 409], ['followup_done', 409], ['invalid', 400],
+    ['not_sealed', 409], ['followup_done', 409], ['not_due', 409], ['load_limit', 409], ['review_limit', 409], ['invalid', 400],
   ])('maps the refusal %s to %s', async (code, status) => {
     service.save.mockImplementationOnce(() => { throw refusal(code); });
     await setup().post('/reviews/save').send({ id: 'aaa111', revision: 1 }).expect(status, { error: code });

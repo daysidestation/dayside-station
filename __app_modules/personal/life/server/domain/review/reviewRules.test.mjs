@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ReviewRuleError, addDays, applySave, completeFollowUp, daysBetween, followUpStatus, isSafeSegment,
-  keptCounts, localDateIn, newReview, recordLoad, refKey, sealReview, validRef,
+  MAX_LOADS, MAX_REVIEWS, ReviewRuleError, addDays, applySave, completeFollowUp, daysBetween, followUpStatus, isReviewId,
+  isSafeSegment, keptCounts, localDateIn, newReview, recordLoad, refKey, sealReview, validRef,
 } from './reviewRules.mjs';
 
 const NOW = new Date('2026-06-01T18:00:00Z');
 const LATER = new Date('2026-06-02T18:00:00Z');
+// Sealing at NOW sets the follow-up to 2026-07-01 in the declared zone.
+const DUE = new Date('2026-07-01T18:00:00Z');
 const PERIOD = { start: '2025-06-01', end: '2026-06-01', zone: 'America/Denver' };
 const REF = { context: 'lifelog', source: 'calendar', date: '2025-08-10' };
 
@@ -226,17 +228,38 @@ describe('completeFollowUp', () => {
   });
 
   it('saves the three answers together once, and refuses a second save', () => {
-    const doc = completeFollowUp(sealReview(withMemory(), { now: NOW }), answers, { now: LATER });
-    expect(doc.followUp).toEqual({ dueOn: '2026-07-01', ...answers, completedAt: '2026-06-02T18:00:00.000Z' });
-    expect(codeOf(() => completeFollowUp(doc, answers, { now: LATER }))).toBe('followup_done');
-    expect(codeOf(() => applySave(doc, { cursor: 1 }, { now: LATER }))).toBe('sealed');
+    const doc = completeFollowUp(sealReview(withMemory(), { now: NOW }), answers, { now: DUE });
+    expect(doc.followUp).toEqual({ dueOn: '2026-07-01', ...answers, completedAt: '2026-07-01T18:00:00.000Z' });
+    expect(codeOf(() => completeFollowUp(doc, answers, { now: DUE }))).toBe('followup_done');
+    expect(codeOf(() => applySave(doc, { cursor: 1 }, { now: DUE }))).toBe('sealed');
   });
 
   it('accepts empty text answers and needs a worth-it choice', () => {
-    const doc = completeFollowUp(sealReview(withMemory(), { now: NOW }), { saw: '', affectedDay: '', worthIt: 'unsure' }, { now: LATER });
-    expect(doc.followUp).toEqual({ dueOn: '2026-07-01', saw: '', affectedDay: '', worthIt: 'unsure', completedAt: '2026-06-02T18:00:00.000Z' });
-    expect(codeOf(() => completeFollowUp(sealReview(withMemory(), { now: NOW }), { saw: '', affectedDay: '', worthIt: 'perhaps' }, { now: LATER })))
+    const doc = completeFollowUp(sealReview(withMemory(), { now: NOW }), { saw: '', affectedDay: '', worthIt: 'unsure' }, { now: DUE });
+    expect(doc.followUp).toEqual({ dueOn: '2026-07-01', saw: '', affectedDay: '', worthIt: 'unsure', completedAt: '2026-07-01T18:00:00.000Z' });
+    expect(codeOf(() => completeFollowUp(sealReview(withMemory(), { now: NOW }), { saw: '', affectedDay: '', worthIt: 'perhaps' }, { now: DUE })))
       .toBe('invalid');
+  });
+
+  it('is refused before its due date and stays unanswered, so it can be answered later', () => {
+    const doc = sealReview(withMemory(), { now: NOW });
+    expect(codeOf(() => completeFollowUp(doc, answers, { now: NOW }))).toBe('not_due');
+    expect(codeOf(() => completeFollowUp(doc, answers, { now: LATER }))).toBe('not_due');
+    expect(doc.followUp).toEqual({ dueOn: '2026-07-01' });
+    expect(completeFollowUp(doc, answers, { now: DUE }).followUp.completedAt).toBe('2026-07-01T18:00:00.000Z');
+  });
+
+  it('opens on the due date in the declared zone', () => {
+    // 05:59 UTC on 1 July is still 30 June in Denver. One minute later it is 1 July there.
+    const early = sealReview(withMemory(), { now: NOW });
+    expect(codeOf(() => completeFollowUp(early, answers, { now: new Date('2026-07-01T05:59:00Z') }))).toBe('not_due');
+    expect(completeFollowUp(early, answers, { now: new Date('2026-07-01T06:00:00Z') }).followUp.saw).toBe(answers.saw);
+  });
+
+  it('is still accepted more than 30 days past its due date', () => {
+    const doc = completeFollowUp(sealReview(withMemory(), { now: NOW }), answers, { now: new Date('2026-09-15T18:00:00Z') });
+    expect(doc.followUp.completedAt).toBe('2026-09-15T18:00:00.000Z');
+    expect(followUpStatus(doc, '2026-09-15')).toEqual({ state: 'complete', noReturn: true });
   });
 });
 
@@ -301,5 +324,27 @@ describe('helpers', () => {
     // Denver moved its clocks on 8 March 2026. Both instants are 23:30 local.
     expect(localDateIn('America/Denver', new Date('2026-03-08T06:30:00Z'))).toBe('2026-03-07');
     expect(localDateIn('America/Denver', new Date('2026-03-09T05:30:00Z'))).toBe('2026-03-08');
+  });
+});
+
+describe('isReviewId', () => {
+  it('accepts 32 lowercase hex characters and nothing else', () => {
+    expect(isReviewId('0123456789abcdef0123456789abcdef')).toBe(true);
+    for (const value of ['', 'aaa111', 'A'.repeat(32), 'a'.repeat(31), 'a'.repeat(33), `${'a'.repeat(31)}g`, `${'a'.repeat(32)}\n`, `../${'a'.repeat(29)}`, null, undefined, 7]) {
+      expect(isReviewId(value)).toBe(false);
+    }
+  });
+});
+
+describe('growth caps', () => {
+  it('records 20 loads on one review and refuses the next', () => {
+    expect(MAX_LOADS).toBe(20);
+    expect(MAX_REVIEWS).toBe(200);
+    const doc = withMemory();
+    const load = () => recordLoad(doc, { shown: [], coverage: [], load: { ranking: 'fallback' } }, { now: NOW });
+    for (let n = 0; n < MAX_LOADS; n += 1) load();
+    expect(doc.loads).toHaveLength(20);
+    expect(codeOf(load)).toBe('load_limit');
+    expect(doc.loads).toHaveLength(20);
   });
 });

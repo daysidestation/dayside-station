@@ -4,11 +4,12 @@ import { createReviewAccess } from "./reviewAccess.mjs";
 
 // A refusal is an error with one of these codes. Both 404 codes give the same
 // body, so an id that does not exist, an id that belongs to someone else and
-// an id that is not a safe file name cannot be told apart.
+// an id that is not in the id format cannot be told apart.
 const REFUSALS = Object.freeze({
   not_found: 404, invalid_segment: 404,
   invalid: 400,
   stale_revision: 409, sealed: 409, frozen: 409, baseline_required: 409, not_sealed: 409, followup_done: 409, exists: 409,
+  not_due: 409, load_limit: 409, review_limit: 409,
 });
 const SAVE_SECTIONS = ['cursor', 'question', 'period', 'memory', 'materials', 'evidence', 'added', 'decisions', 'letter'];
 

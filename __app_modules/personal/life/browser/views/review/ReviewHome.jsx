@@ -36,6 +36,7 @@ export function ReviewHome() {
     } catch (error) {
       if (error?.kind === 'signin') setSignedOut(true);
       else if (error?.kind === 'missing') setFailed('That review could not be found.');
+      else if (error?.code === 'review_limit') setFailed('This account has 200 reviews, which is the limit. No new review was started.');
       else if (error?.kind === 'refused') setFailed('Check the question and the dates. The end date must be after the start date.');
       else setFailed('Something went wrong. Try again.');
     } finally {

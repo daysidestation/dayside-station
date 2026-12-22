@@ -15,6 +15,8 @@ const QUESTION = 'When did the garden do well?';
 const MEMORY = 'The tomatoes in August.';
 const LETTER = 'Dear me in a month.';
 const PERIOD = { start: '2025-06-01', end: '2026-06-01', zone: 'America/Denver' };
+// A well-formed review id that no review has.
+const ABSENT = 'f'.repeat(32);
 const PROFILES = new Map([['member', { username: 'member' }], ['other', { username: 'other' }]]);
 
 const created = [];
@@ -83,7 +85,7 @@ function build(over = {}) {
     listUserProfiles: () => PROFILES,
     reviewNotes: { adapter: notesAdapter, owner: 'member', notebookTitle: 'Resonance' },
     reviewDecisionGateway: gateway,
-    reviewIdFactory: () => `zq7id${String(made += 1).padStart(3, '0')}`,
+    reviewIdFactory: () => String(made += 1).padStart(32, '0'),
     reviewRandom: () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; },
     clock: { now: () => world.now },
     ...over,
@@ -146,12 +148,12 @@ describe('Review acceptance', () => {
       await as.get('/reviews').expect(401, { error: 'login_required' });
       await as.get('/reviews/due').expect(401, { error: 'login_required' });
       await as.post('/reviews/load', { id: review.id }).expect(401, { error: 'login_required' });
-      await as.post('/reviews/load', { id: 'zzz999' }).expect(401, { error: 'login_required' });
+      await as.post('/reviews/load', { id: ABSENT }).expect(401, { error: 'login_required' });
     }
     world.sessions.delete('s-member');
     await member.get('/reviews').expect(401, { error: 'login_required' });
     await member.post('/reviews/load', { id: review.id }).expect(401, { error: 'login_required' });
-    await member.post('/reviews/load', { id: 'zzz999' }).expect(401, { error: 'login_required' });
+    await member.post('/reviews/load', { id: ABSENT }).expect(401, { error: 'login_required' });
   });
 
   it('gives another person\'s review the same 404 as an id that does not exist, on every route', async () => {
@@ -159,7 +161,7 @@ describe('Review acceptance', () => {
     const { review } = await draftWithMoments(member);
     for (const route of REVIEW_POSTS) {
       const theirs = await other.post(`/reviews${route}`, { id: review.id, revision: review.revision, cursor: 3, worthIt: 'yes', saw: '', affectedDay: '' });
-      const absent = await other.post(`/reviews${route}`, { id: 'zzz999', revision: review.revision, cursor: 3, worthIt: 'yes', saw: '', affectedDay: '' });
+      const absent = await other.post(`/reviews${route}`, { id: ABSENT, revision: review.revision, cursor: 3, worthIt: 'yes', saw: '', affectedDay: '' });
       expect([theirs.status, theirs.body]).toEqual([404, { error: 'not_found' }]);
       expect([absent.status, absent.body]).toEqual([404, { error: 'not_found' }]);
     }
@@ -231,7 +233,7 @@ describe('Review acceptance', () => {
   });
 
   it('seals with zero kept moments and zero decisions, then accepts only the follow-up, once', async () => {
-    const { member } = build();
+    const { world, member } = build();
     const sealed = await sealedReview(member);
     expect(sealed.status).toBe('sealed');
     expect(sealed.kept).toEqual({ model: 0, spread: 0 });
@@ -242,10 +244,84 @@ describe('Review acceptance', () => {
     await member.post('/reviews/moments', body).expect(409, { error: 'sealed' });
     await member.post('/reviews/seal', body).expect(409, { error: 'sealed' });
     const answers = { saw: 'The club, not the crop.', affectedDay: 'I went on a Saturday.', worthIt: 'yes' };
+    world.now = new Date('2026-07-01T18:00:00Z');
     const done = (await member.post('/reviews/followup', { ...body, ...answers }).expect(200)).body.review;
-    expect(done.followUp).toMatchObject({ ...answers, completedAt: '2026-06-01T18:00:00.000Z' });
+    expect(done.followUp).toMatchObject({ ...answers, completedAt: '2026-07-01T18:00:00.000Z' });
     await member.post('/reviews/followup', { id: sealed.id, revision: done.revision, ...answers }).expect(409, { error: 'followup_done' });
     await member.post('/reviews/save', { id: sealed.id, revision: done.revision, cursor: 1 }).expect(409, { error: 'sealed' });
+  });
+
+  it('refuses a follow-up before its due date, and still accepts it once on the day', async () => {
+    const { world, member } = build();
+    const sealed = await sealedReview(member);
+    const answers = { saw: 'The club, not the crop.', affectedDay: 'I went on a Saturday.', worthIt: 'yes' };
+    await member.post('/reviews/followup', { id: sealed.id, revision: sealed.revision, ...answers }).expect(409, { error: 'not_due' });
+    // 05:00 UTC on 1 July is still 30 June in the declared zone.
+    world.now = new Date('2026-07-01T05:00:00Z');
+    await member.post('/reviews/followup', { id: sealed.id, revision: sealed.revision, ...answers }).expect(409, { error: 'not_due' });
+    const waiting = (await member.post('/reviews/load', { id: sealed.id }).expect(200)).body.review;
+    expect(waiting).toMatchObject({ revision: sealed.revision, followUpState: 'waiting', followUp: { dueOn: '2026-07-01' } });
+    expect(waiting.followUp).not.toHaveProperty('completedAt');
+    world.now = new Date('2026-07-01T06:00:00Z');
+    const done = (await member.post('/reviews/followup', { id: sealed.id, revision: sealed.revision, ...answers }).expect(200)).body.review;
+    expect(done).toMatchObject({ followUpState: 'complete', noReturn: false, followUp: answers });
+  });
+
+  it('answers 400 to a revision that is missing or not a whole number, and 404 to an id that is not 32 hex characters', async () => {
+    const { member, fileOf } = build();
+    const { review } = await draftWithMoments(member);
+    for (const revision of [undefined, null, '3', 2.5]) {
+      for (const route of ['/save', '/moments', '/seal', '/followup']) {
+        await member.post(`/reviews${route}`, { id: review.id, revision, cursor: 3, worthIt: 'yes', saw: 'x', affectedDay: 'y' })
+          .expect(400, { error: 'invalid' });
+      }
+    }
+    for (const id of ['zq7id001', review.id.toUpperCase().replace('1', 'A'), `${review.id}0`, review.id.slice(1), `${review.id}.yml`, 7, null]) {
+      await member.post('/reviews/load', { id }).expect(404, { error: 'not_found' });
+      await member.post('/reviews/save', { id, revision: review.revision, cursor: 3 }).expect(404, { error: 'not_found' });
+    }
+    // A file with a safe name that is not an id is not reachable as a review.
+    const source = fs.readFileSync(fileOf('member', review.id), 'utf8');
+    const renamed = source.replace(`id: ${review.id}`, 'id: zq7id001').replace(`id: '${review.id}'`, 'id: zq7id001');
+    expect(renamed).not.toBe(source);
+    fs.writeFileSync(fileOf('member', 'zq7id001'), renamed);
+    expect((await member.get('/reviews').expect(200)).body.reviews.map((row) => row.id)).toEqual([review.id]);
+    await member.post('/reviews/load', { id: 'zq7id001' }).expect(404, { error: 'not_found' });
+    expect((await member.post('/reviews/load', { id: review.id }).expect(200)).body.review.revision).toBe(review.revision);
+  });
+
+  it('lists the other reviews when one file cannot be parsed, and logs a count only', async () => {
+    const { world, member, fileOf } = build();
+    const { review } = await draftWithMoments(member);
+    const broken = 'e'.repeat(32);
+    fs.writeFileSync(fileOf('member', broken), 'id: [unclosed\n  question: "half a file\n');
+    expect((await member.get('/reviews').expect(200)).body.reviews.map((row) => row.id)).toEqual([review.id]);
+    expect((await member.get('/reviews/due').expect(200)).body).toEqual({ due: false });
+    await member.post('/reviews/load', { id: broken }).expect(500, { error: 'save_failed' });
+    const skipped = world.lines.filter((line) => line.event === 'life.review.files-skipped');
+    expect(skipped).toHaveLength(2);
+    for (const line of skipped) expect(line.data).toEqual({ count: 1 });
+    expect(JSON.stringify(world.lines)).not.toContain(broken);
+  });
+
+  it('refuses the 21st moment load of a review and the 201st review of an account', async () => {
+    const { world, member, other, fileOf } = build();
+    let { review } = await draftWithMoments(member);
+    for (let n = 1; n < 20; n += 1) review = (await member.post('/reviews/moments', { id: review.id, revision: review.revision }).expect(200)).body.review;
+    expect(review.loads).toHaveLength(20);
+    const reads = world.recordReads.length;
+    await member.post('/reviews/moments', { id: review.id, revision: review.revision }).expect(409, { error: 'load_limit' });
+    expect(world.recordReads).toHaveLength(reads);
+
+    const source = fs.readFileSync(fileOf('member', review.id), 'utf8');
+    for (let n = 2; n <= 200; n += 1) {
+      const id = `d${String(n).padStart(31, '0')}`;
+      fs.writeFileSync(fileOf('member', id), source.replace(`id: ${review.id}`, `id: ${id}`).replace(`id: '${review.id}'`, `id: ${id}`));
+    }
+    expect((await member.get('/reviews').expect(200)).body.reviews).toHaveLength(200);
+    await member.post('/reviews', { question: QUESTION, period: PERIOD }).expect(409, { error: 'review_limit' });
+    expect(fs.readdirSync(path.dirname(fileOf('member', review.id)))).toHaveLength(200);
+    await other.post('/reviews', { question: QUESTION, period: PERIOD }).expect(201);
   });
 
   it('leaves the letter and responses as written when the life plan is edited after sealing', async () => {
@@ -373,12 +449,13 @@ describe('Review acceptance', () => {
   it('writes no review id or review text to a URL or to any log line', async () => {
     const { world, member } = build();
     const sealed = await sealedReview(member);
+    world.now = new Date('2026-07-01T18:00:00Z');
     await member.post('/reviews/followup', { id: sealed.id, revision: sealed.revision, saw: 'The club, not the crop.', affectedDay: 'Yes.', worthIt: 'yes' }).expect(200);
-    await member.post('/reviews/load', { id: 'zzz999' }).expect(404);
+    await member.post('/reviews/load', { id: ABSENT }).expect(404);
     await member.get('/user?username=member');
     await new Promise((resolve) => setImmediate(resolve));
 
-    const private_ = [sealed.id, 'zzz999', 'garden', 'tomatoes', 'Garden club', 'Seed swap', 'What the garden taught me', 'journalist, 21:15', LETTER, 'The club, not the crop.'];
+    const private_ = [sealed.id, ABSENT, 'garden', 'tomatoes', 'Garden club', 'Seed swap', 'What the garden taught me', 'journalist, 21:15', LETTER, 'The club, not the crop.'];
     const urls = world.urls.join('\n');
     const logged = JSON.stringify(world.lines);
     for (const text of private_) {

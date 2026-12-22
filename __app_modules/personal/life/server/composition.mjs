@@ -40,7 +40,7 @@ import { randomUUID } from 'crypto';
  * directory names, and nothing else from a profile.
  */
 function buildReviewRouter({ dataPath, aggregator, userService, listUserProfiles, reviewNotes, reviewDecisionGateway,
-  reviewRandom, reviewIdFactory, clock, logger }) {
+  reviewRandom, reviewIdFactory, reviewTimers, clock, logger }) {
   const log = logger?.child?.({ submodule: 'review' }) || logger;
   const refuse = (level, reason, identity = { count: 0, directories: [] }) => {
     log?.[level]?.('life.review.not-mounted', { reason, count: identity.count, directories: identity.directories });
@@ -60,19 +60,35 @@ function buildReviewRouter({ dataPath, aggregator, userService, listUserProfiles
     ? new ResonanceNotesSource({ adapter: reviewNotes.adapter, notebookTitle: reviewNotes.notebookTitle || 'Resonance' })
     : null;
   const reviewService = new ReviewService({
-    storeFor: (ownerKey) => new YamlReviewStore({ basePath: dataPath, ownerKey }),
+    storeFor: (ownerKey) => new YamlReviewStore({ basePath: dataPath, ownerKey, logger: log }),
     candidateReader: new ReviewCandidateReader({
       aggregator, notesSource, notesOwner: reviewNotes?.owner || null, logger: log,
     }),
-    ranker: new ReviewRanker({ decisionGateway: reviewDecisionGateway, logger: log }),
+    ranker: new ReviewRanker({
+      decisionGateway: reviewDecisionGateway,
+      logger: log,
+      timers: reviewTimers || { set: (fire, ms) => setTimeout(fire, ms), clear: (handle) => clearTimeout(handle) },
+    }),
     newId: reviewIdFactory || (() => randomUUID().replaceAll('-', '')),
     random: reviewRandom || Math.random,
     clock: clock || { now: () => new Date() },
     logger: log,
   });
-  // An owner key is usable when it is one safe path segment with a profile
-  // behind it. With no user directory there is no profile to find.
-  const isReviewOwner = (ownerKey) => isSafeSegment(ownerKey) && Boolean(userService?.getProfile?.(ownerKey));
+  // An owner key is usable when it is one safe path segment, the profile
+  // listing has an entry of that exact name, and the user directory finds a
+  // profile for it. The listing is the test that counts: a directory lookup
+  // can be a plain property read, which answers for names such as
+  // `constructor`. With no user directory there is no profile to find.
+  const isListedProfile = (ownerKey) => {
+    try {
+      for (const [directory] of listUserProfiles() ?? []) if (directory === ownerKey) return true;
+    } catch {
+      // A listing that fails names nobody.
+    }
+    return false;
+  };
+  const isReviewOwner = (ownerKey) => isSafeSegment(ownerKey) && isListedProfile(ownerKey)
+    && Boolean(userService?.getProfile?.(ownerKey));
   return createReviewRouter({ reviewService, isReviewOwner, logger: log });
 }
 
@@ -97,12 +113,13 @@ function buildReviewRouter({ dataPath, aggregator, userService, listUserProfiles
  * @param {Object} [deps.reviewDecisionGateway] - IDecisionGateway that ranks review moments (optional)
  * @param {Function} [deps.reviewRandom] - Random function for the moment draw (defaults to Math.random)
  * @param {Function} [deps.reviewIdFactory] - Returns a new review id (defaults to a random 32 character hex id)
+ * @param {Object} [deps.reviewTimers] - { set(fire, ms), clear(handle) } for the ranking timeout (defaults to setTimeout and clearTimeout)
  * @returns {Object} { router, container, ceremonyScheduler, services }
  */
 export function bootstrapLifeplan(deps) {
   const { dataPath, aggregator, notificationService, userService, listHouseholdUsers, defaultUsername, timezone, clock, logger,
     decisionGateway = null, lifeEventSignals = {}, triage = null, readLocationHistory, readSavedWaypoints,
-    listUserProfiles, reviewNotes = null, reviewDecisionGateway = null, reviewRandom = null, reviewIdFactory = null } = deps;
+    listUserProfiles, reviewNotes = null, reviewDecisionGateway = null, reviewRandom = null, reviewIdFactory = null, reviewTimers = null } = deps;
 
   // Validate the household timezone at the composition seam (the domain has no
   // logger; CadenceService itself falls back to UTC on an invalid zone).
@@ -234,7 +251,7 @@ export function bootstrapLifeplan(deps) {
     // `services` below, so no agent tool, job or other route can read a review.
     reviewRouter: buildReviewRouter({
       dataPath, aggregator, userService, listUserProfiles, reviewNotes, reviewDecisionGateway,
-      reviewRandom, reviewIdFactory, clock, logger,
+      reviewRandom, reviewIdFactory, reviewTimers, clock, logger,
     }),
   };
 

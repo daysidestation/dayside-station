@@ -91,6 +91,17 @@ describe('ReviewHome', () => {
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/life\/review$/);
   });
 
+  it('says so when the account has reached its limit of reviews, and keeps the form as typed', async () => {
+    state.api.create.mockRejectedValueOnce(Object.assign(new Error('review_request_failed'), { kind: 'refused', code: 'review_limit', status: 409 }));
+    show();
+    fireEvent.change(screen.getByLabelText('Question'), { target: { value: 'What changed at work?' } });
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2025-06-01' } });
+    fireEvent.change(screen.getByLabelText('Up to (not included)'), { target: { value: '2026-06-01' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This account has 200 reviews, which is the limit. No new review was started.');
+    expect(screen.getByLabelText('Question')).toHaveValue('What changed at work?');
+  });
+
   it('returns to the list and reads it again', async () => {
     state.api.load.mockResolvedValueOnce({ review: draft({ status: 'sealed', followUp: { dueOn: '2026-07-01' }, followUpState: 'waiting' }), unavailable: [], notes: null });
     show();

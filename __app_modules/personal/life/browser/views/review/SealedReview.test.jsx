@@ -24,7 +24,7 @@ const sealed = (over = {}) => ({
   followUp: { dueOn: '2026-07-01' }, followUpState: 'waiting', noReturn: false, kept: { model: 1, spread: 0 },
   ...over,
 });
-const failure = (kind) => Object.assign(new Error('review_request_failed'), { kind, code: null, status: null });
+const failure = (kind, code = null, status = null) => Object.assign(new Error('review_request_failed'), { kind, code, status });
 
 let api; let onSignedOut;
 beforeEach(() => { api = { followUp: vi.fn(), load: vi.fn() }; onSignedOut = vi.fn(); });
@@ -79,6 +79,35 @@ describe('SealedReview', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save follow-up' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not save');
     expect(screen.getByDisplayValue('The club, not the crop.')).toBeInTheDocument();
+  });
+
+  it('says the follow-up is not open yet when the server refuses it as not due, and takes the form away', async () => {
+    api.followUp.mockRejectedValueOnce(failure('refused', 'not_due', 409));
+    api.load.mockResolvedValueOnce({ review: sealed({ followUpState: 'waiting' }), unavailable: [], notes: null });
+    show(sealed({ followUpState: 'due' }));
+    fill();
+    fireEvent.click(screen.getByRole('button', { name: 'Save follow-up' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This follow-up is not open yet. Nothing was saved.');
+    expect(screen.getByText('The follow-up opens on 2026-07-01.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save follow-up' })).not.toBeInTheDocument();
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0);
+  });
+
+  it('shows no form for any state but due', () => {
+    for (const followUpState of ['waiting', 'none', 'complete']) {
+      const { unmount } = show(sealed({ followUpState }));
+      expect(screen.queryByRole('button', { name: 'Save follow-up' })).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('saves a follow-up whose two text answers are empty, which the server accepts', async () => {
+    api.followUp.mockResolvedValueOnce({ review: sealed({ revision: 7, followUpState: 'complete', followUp: { dueOn: '2026-07-01', saw: '', affectedDay: '', worthIt: 'no', completedAt: 'x' } }) });
+    show(sealed({ followUpState: 'due' }));
+    fireEvent.click(screen.getByLabelText('No'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save follow-up' }));
+    await waitFor(() => expect(api.followUp).toHaveBeenCalledWith('aaa111', 6, { saw: '', affectedDay: '', worthIt: 'no' }));
+    expect(await screen.findAllByText('No answer.')).toHaveLength(2);
   });
 
   it('shows the saved answers once the follow-up is complete', () => {

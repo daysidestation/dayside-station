@@ -4,7 +4,7 @@
  * There is no delete.
  */
 export class IReviewRepository {
-  /** @returns {Object[]} every review document of this owner */
+  /** @returns {Object[]} every review document of this owner that can be read; a file that cannot is left out */
   list() { throw new Error('Not implemented'); }
   /** @returns {Object} the review document; throws code `not_found` */
   read(id) { throw new Error('Not implemented'); }
