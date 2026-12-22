@@ -63,4 +63,6 @@ Installed items play through the normal player and queue as `starter:` content.
 
 Packs are installed and turned off in Admin > Household > Starter Library. Every install is reviewed first: the packs it adds, the download size and the credits.
 
-`__capabilities/starter-library/packs/` holds the pack proposals. A proposal whose rights review is pending cannot be released.
+`__capabilities/starter-library/packs/` holds the pack proposals. A proposal whose rights review is pending cannot be released. The proposals are left out of `git archive` output and the server image.
+
+Release tools live in `tools/scripts/starter-library/`. They build a signed release, check it from an empty station and publish it only to a destination someone has approved. Nothing is published by default. See [verify a release](../../runbooks/starter-library-publication.md).

@@ -66,6 +66,9 @@ values.dev.yaml
 **/compose.*.yaml
 **/obj
 
+# Draft Starter Library packs belong to the separate, reviewed media release.
+__capabilities/starter-library/packs/
+
 # Data and logs (mounted at runtime)
 _deleteme/
 .pii-scrub/

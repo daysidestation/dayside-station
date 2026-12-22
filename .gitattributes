@@ -1,3 +1,7 @@
 # git archive writes the commit into this file; the image's /build.txt reads it
 # when a build is not given COMMIT_HASH.
 tools/docker/build-commit.txt export-subst
+
+# Draft content is distributed separately, only after signed rights review.
+__capabilities/starter-library/packs export-ignore
+__capabilities/starter-library/packs/** export-ignore
