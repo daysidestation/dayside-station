@@ -76,6 +76,7 @@ export function createFitnessServices(config) {
     datastore: new YamlReflexBallRunDatastore({ configService }),
     loadConfig: (householdId) => loadFitnessConfig?.(householdId) ?? null,
     logger,
+    onEvidenceChanged,
   });
 
   const activityRegistry = new ActivityRegistry()

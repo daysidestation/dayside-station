@@ -1,6 +1,6 @@
 # Reflex Ball
 
-A high-score Fitness game on the punching ball. The player is picked first; the first hit starts a **round**. The screen counts the round's **hits** (the ball's own hit counter) and the current **streak** (hits each within `streak_window_ms` of the last). A broken streak flashes "Missed!" and play goes on. The round ends when the player stops. Opens at `/fitness/module/reflex_ball`.
+A Fitness game on the punching ball: keep the longest streak going. The player is picked first; the first hit starts a **round**. The screen counts the round's **hits** (the ball's own hit counter) and the current **streak** (hits each within `streak_window_ms` of the last). A broken streak flashes "Missed!" and play goes on. The round ends when the player stops. Opens at `/fitness/module/reflex_ball`.
 
 Code: the round/streak engine, anti-cheat and record codec in `__app_modules/wellness/fitness/shared/reflexBall.mjs` (pure, used by the browser and the server); the widget in `browser/widgets/ReflexBall/`; the admin review in `browser/admin/ReflexBallReview.jsx`; server in `server/` (`YamlReflexBallRunDatastore`, `ReflexBallRunService`, `ReflexBallProvider`, `api/fitness.mjs`). The ball itself is described in the punching-ball sensor layer (`type: punching_ball` equipment, `ble_punching_ball` frames on the `fitness` topic).
 
@@ -21,7 +21,7 @@ Code: the round/streak engine, anti-cheat and record codec in `__app_modules/wel
 - **End of round.** After `round_idle_ms` with no hit (plus `link_wait_ms` if the link dropped since the last hit, plus `tick_grace_ms`), or when the player presses End run, leaves, or the Fitness session ends (`stopped`).
 - **What is saved.** One record per round: its **best streak** as the run (the punches, stats and anti-cheat verdict of that streak, the heart rate in its span), plus `round: { hits, streaks, started_at, ended_at, duration_ms }`. Boards rank best streak; the index row carries `hits`.
 - **Threshold evidence (2026-12-18, one adult, 108 hits in 111 s).** Rhythm gaps 0.3-1.7 s (median 0.72 s); **none in 1.75-2.0 s**; breaks 2.0-3.8 s; stops past 4.8 s. A 2 s window splits that round into streaks of 3-17 (best 17); 6 s idle keeps it one round. Before this, a 1 s window and runs that ended on every break or link drop scored the same play as a best of 3.
-- **Round over.** The card shows hits, best streak, best ever and peak force, a line ("108 hits in 111 s, 14 streaks"), and the save state, for `summary_ms` ("Punch to go again."); then Ready. A punch in the first second after a round ends is ignored (it is the end of the last swing); after that a punch starts the next round straight away.
+- **Round over.** The card shows best streak, hits, best this week and best ever, a line ("108 hits in 111 s, 14 streaks"), and the save state, for `summary_ms` ("Punch to go again."); then Ready. A punch in the first second after a round ends is ignored (it is the end of the last swing); after that a punch starts the next round straight away.
 - **Guest.** Guest runs show on screen and keep a guest best for as long as the game is open. They are never saved, never on the board, never in history.
 
 ## Screen
@@ -29,8 +29,12 @@ Code: the round/streak engine, anti-cheat and record codec in `__app_modules/wel
 A carnival midway at night (its own look since 2026-12-18; it no longer borrows the Skyline games' 8-bit kit): tent stripes, a marquee of gold bulbs around the stage, numbers painted like sideshow signs, Roboto Condensed only. Styles in `ReflexBall.scss`, one size unit `--u` (1% of a 16:9 height; the garage kiosk is 1376x774).
 
 - **Who's playing?** The household's faces, large, in bulb rings: the workout's people first, then the `primary` and `admin` user groups (`householdPeople` in `reflexBallPanel.js`). **Play as a guest** and **Someone else** (everyone, smaller faces) are quiet text links under them, with the fingerprint line.
-- **Play.** Left, the **high striker**: each punch sends a puck up a tower towards a bell; at 900 of a fixed 1000 (the ball's raw force) the bell lights and swings. Middle, two signs: **hits** (teal) and the streak, **in a row** (red, ringed in bulbs; black with a red "Missed!" for 0.9 s when it breaks), and the round's best streak. Right, the board: the player's best and today's best, and today's top streaks (the player's rows in gold).
-- **Round over** keeps the grid: "Round over" or "New best!", a line ("108 hits in 111 s, 14 streaks."), hits, best streak, best ever and hardest punch, the save state beside the player's name, and a bar back to Ready.
+- **Ready.** "Keep the ball going.", then the goal in large type ("Beat 12 in a row", or "How many in a row?" with nothing to beat), whose streak that is, "Punch the ball to start" and the ball's link line.
+- **Play.** Two signs: the streak, **in a row** (red, ringed in bulbs; black with a red "Missed!" for 0.9 s when it breaks), and the round's **hits** (teal). Under them, the goal and the round's best streak. Right, the board. Along the bottom, the punch timeline.
+- **Goal.** One streak to beat at a time (`streakGoals.js`), lowest first: the player's best this week, their best ever, the week's leader. Equal streaks are one goal, and equalling a goal does not beat it. Beating one shows "You beat 12, your best this week!" for 2.5 s, then the next goal. A guest chases the guest best.
+- **Punch timeline** (`PunchTimeline.jsx`, geometry in `punchTimelineModel.js`). One dot per punch at its time; a bigger dot is a harder punch (raw force 200-1000); four colors taken in turn, one per streak; a red × in the gap that broke a streak; the longest streak bracketed with its count. A hit the ball counted but the radio lost is an outlined dot, spread evenly over its gap (its time and force are unknown). The line starts at 30 s and steps up (60, 90, 120 s and on) as the round outgrows it; dots shrink on longer lines. It is drawn from the round's `marks` in the engine and is not saved.
+- **Board.** The player's best ever and this week, and **this week's best streaks**: each player's best, the leader first (of equal streaks, the earlier). The week starts Monday 4 am local, the household's school week.
+- **Round over** keeps the grid: "New best!", "Best of the week!" (ahead of everyone this week) or "Round over", a line ("108 hits in 111 s, 14 streaks."), best streak, hits, best this week and best ever, the save state beside the player's name, a bar back to Ready, and the whole round's timeline. The hardest punch is not shown: it is not a goal.
 - **Keys** are pills in the top bar: Change player and Exit (red); Admin unlock (gold) when locked; Retry save after a failed save; **End round** and Exit during a round. There is no Again key: a punch starts the next round. Keyboard and gamepad navigate the menus only.
 
 ## Configuration
@@ -46,7 +50,7 @@ Under the `reflex_ball` key of the Fitness config. Every key is optional; a miss
 | `link_wait_ms` | `6000` | Extra wait once the ball's link dropped since the last hit. |
 | `tick_grace_ms` | `250` | Slack for relay delay before the screen's clock ends a round. |
 | `summary_ms` | `6000` | How long the round-over card stays before Ready. |
-| `board_size` | `5` | Rows in today's top runs. |
+| `board_size` | `5` | Players in this week's best streaks. |
 | `anti_cheat.mode` | `record-only` | `record-only`: compute and save the verdict, mark nothing. `mark`: a suspect run is saved as `unverified`. |
 | `anti_cheat.min_streak` | `15` | Runs shorter than this are not judged. |
 | `anti_cheat.interval_cv_min` | `0.1` | Rhythm signal: flagged when the gaps' coefficient of variation is under this. |
@@ -77,9 +81,13 @@ One YAML file per run, under the household: `fitness/log/reflex-ball/<YYYY-MM-DD
 - `rider`: `user_id`, `selected_by` (`picker` or `fingerprint`).
 - `verification`: the verdict as above.
 
-A per-household index, `fitness/log/reflex-ball/index.yml` (`reflex-ball-index/v1`), keeps each player's top 20 runs by streak with status and suspect; it is updated on save, verify and void, and rebuilt once from the run files if missing. The board reads the index for bests and only today's date folders (at most 3 UTC dates) for today's runs; it never walks every run file. The server stores its own stats (`run.stats` from the punch table), not the browser's.
+A per-household index, `fitness/log/reflex-ball/index.yml` (`reflex-ball-index/v1`), keeps each player's top 20 runs by streak with status and suspect; it is updated on save, verify and void, and rebuilt once from the run files if missing. The board reads the index for best-ever and only the week's date folders (at most 9 UTC dates) for the week; it never walks every run file. The server stores its own stats (`run.stats` from the punch table), not the browser's.
 
 Saves are idempotent on the run id (a repeat with different rider or start time is a `409`).
+
+## The week's streak as a gem contest
+
+Fitness reports each learner's longest streak of the school week to the economy as the contest activity `reflex-streak` (`fitnessAchievementProvider.mjs`, from `ReflexBallRunService.periodBests`). It pays nothing until the household's earn rules carry an `activity-contest` rule for it; see [the economy reference](../economy/economy.md). Only visible runs count, so a voided run gives the lead back. One learner leads: whoever reached the top streak first keeps it until someone beats it. A save, verify or void tells the Gem Board to re-read.
 
 ## API
 
@@ -87,7 +95,7 @@ Under `/api/v1/fitness/reflex-ball`:
 
 | Method | Path | Who | Does |
 |--------|------|-----|------|
-| GET | `/board?userId=&since=` | the participant | `{ best, todayBest, today[] }` over visible runs; `since` is the start of the local day |
+| GET | `/board?userId=&since=` | the participant | `{ best, weekBest, week[] }` over visible runs, `week` one row per player; `since` is the start of the week |
 | POST | `/runs` | the participant named in `record.rider.user_id` | save a run (`201` created, `200` repeat) |
 | GET | `/runs/:runId` | the run's participant | one run (`404` when hidden, unless the caller is a grown-up) |
 | POST | `/scan-window` | the household (`fitness.write`) | `{ clientId, open }`: open or close a scan window (`{ open, expiresAt }`) |
@@ -107,6 +115,7 @@ Browser events go through the app logger (component `reflex-ball`); server event
 | `fingerprint.ignored` | browser | reason (`admin`, `unrecognized`, `confirm-required`, `prompt-open`, `already-selected`) |
 | `run.started` | browser (sampled) | runId, playerId, guest, force |
 | `best.beaten` | browser | runId, playerId, streak, previous |
+| `goal.beaten` | browser | runId, playerId, guest, goal, streak |
 | `run.ended` | browser | runId, playerId, streak, reason, detail, peak/avg force, avg gap, newBest, previousBest, verdict, interval CV, force trend/residual CV |
 | `run.save_acked`, `run.save_error` | browser | runId, playerId, streak, status / error |
 | `runs.window` | browser (every 60 s with runs) | windowMs, runs, guestRuns, bestStreak, punches, reasons |

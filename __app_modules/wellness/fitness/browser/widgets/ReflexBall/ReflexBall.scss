@@ -1,7 +1,7 @@
 // Reflex Ball: a carnival midway at night. Tent stripes behind, a marquee of
 // gold bulbs around the stage, numbers painted like sideshow signs, and the
-// high striker (a puck that climbs to a bell) for each punch's force: the one
-// loud thing on the screen. Roboto Condensed only, heavy and italic.
+// round's punches as colored dots along the bottom. Roboto Condensed only,
+// heavy and italic.
 //
 // Sized for the garage kiosk (1376x774, read from across the room): one unit
 // `--u` is 1% of the height on a 16:9 screen, and shrinks with the width on a
@@ -89,6 +89,7 @@
   line-height: 1;
   text-shadow: calc(0.5 * var(--u)) calc(0.5 * var(--u)) 0 var(--rb-red-deep), calc(1 * var(--u)) calc(1 * var(--u)) 0 var(--rb-ink);
   &--small { font-size: calc(6 * var(--u)); }
+  &--goal { font-size: calc(12 * var(--u)); }
 }
 
 // ── Who's playing ──────────────────────────────────────────────────────────
@@ -157,12 +158,13 @@
 }
 .reflex-ball__roster { grid-template-rows: auto minmax(0, 1fr) auto; }
 
-// ── Play: striker | signs | board ───────────────────────────────────────────
+// ── Play: signs | board, the timeline under both ────────────────────────────
 .reflex-ball__play {
   height: 100%;
   display: grid;
-  grid-template-columns: calc(11 * var(--u)) minmax(0, 1fr) calc(36 * var(--u));
-  gap: calc(4 * var(--u));
+  grid-template-columns: minmax(0, 1fr) calc(36 * var(--u));
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: calc(2.4 * var(--u)) calc(4 * var(--u));
   padding-top: calc(1.6 * var(--u));
 }
 .reflex-ball__main {
@@ -172,7 +174,7 @@
   grid-template-rows: auto minmax(0, 1fr) auto;
   justify-items: center;
   align-items: center;
-  gap: calc(1.6 * var(--u));
+  gap: calc(2.4 * var(--u));
   text-align: center;
 }
 .reflex-ball__player {
@@ -244,8 +246,11 @@
   &[data-digits='3'], &[data-digits='4'] { font-size: calc(24 * var(--u)); }
 }
 .reflex-ball__sign-label { font-size: calc(4 * var(--u)); font-weight: 900; }
-.reflex-ball__round-best { font-size: calc(3 * var(--u)); font-weight: 700; color: rgb(255 242 210 / 0.85); }
+.reflex-ball__round-best { font-size: calc(3 * var(--u)); font-weight: 700; color: rgb(255 242 210 / 0.85); white-space: nowrap; }
 .reflex-ball__ready { display: grid; gap: calc(2 * var(--u)); justify-items: center; }
+.reflex-ball__ready-lead { font-size: calc(4.4 * var(--u)); font-weight: 700; }
+.reflex-ball__ready-whose { font-size: calc(3 * var(--u)); font-weight: 700; color: var(--rb-gold); }
+.reflex-ball__start { padding-top: calc(4 * var(--u)); font-size: calc(4.4 * var(--u)); font-weight: 900; }
 .reflex-ball__ball {
   font-size: calc(2.8 * var(--u));
   font-weight: 700;
@@ -259,61 +264,119 @@
   }
 }
 
-// The high striker: a bell, a tower of ticks, a puck the punch sends up.
-.reflex-ball__striker {
-  min-height: 0;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  justify-items: center;
-  gap: calc(1 * var(--u));
+// Under the signs: the streak to beat, and the round's best.
+.reflex-ball__goal-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(2 * var(--u));
+  min-height: calc(5.4 * var(--u));
+  text-align: left;
 }
-.reflex-ball__bell {
-  width: calc(8 * var(--u));
-  height: calc(6 * var(--u));
-  border-radius: calc(4 * var(--u)) calc(4 * var(--u)) calc(1 * var(--u)) calc(1 * var(--u));
-  border: calc(0.5 * var(--u)) solid rgb(255 196 36 / 0.55);
-  background: transparent;
-  [data-rang] > & {
-    border-color: var(--rb-gold);
-    background: var(--rb-gold);
-    box-shadow: 0 0 calc(4 * var(--u)) var(--rb-gold);
-    animation: reflex-ball-ring 420ms ease-out;
-  }
+.reflex-ball__goal {
+  font-size: calc(3 * var(--u));
+  font-weight: 700;
+  strong { font-size: calc(4 * var(--u)); font-weight: 900; font-style: italic; color: var(--rb-gold); }
 }
-.reflex-ball__tower {
-  position: relative;
-  width: calc(4.4 * var(--u));
-  height: 100%;
-  border-radius: calc(1 * var(--u));
-  background:
-    repeating-linear-gradient(0deg, transparent 0 calc(4.6 * var(--u)), rgb(255 242 210 / 0.25) calc(4.6 * var(--u)) calc(5 * var(--u))),
-    linear-gradient(0deg, var(--rb-teal-deep), var(--rb-red-deep));
-  box-shadow: 0 0 0 calc(0.5 * var(--u)) var(--rb-cream), calc(0.8 * var(--u)) calc(0.8 * var(--u)) 0 calc(0.5 * var(--u)) var(--rb-ink);
-}
-.reflex-ball__puck {
-  position: absolute;
-  left: 50%;
-  width: calc(8 * var(--u));
-  height: calc(3 * var(--u));
+.reflex-ball__cheer {
+  padding: calc(0.6 * var(--u)) calc(2 * var(--u));
   border-radius: 999px;
+  font-size: calc(3.2 * var(--u));
+  font-weight: 900;
+  color: var(--rb-ink);
   background: var(--rb-gold);
-  box-shadow: calc(0.4 * var(--u)) calc(0.4 * var(--u)) 0 var(--rb-ink);
-  transform: translate(-50%, 50%);
-  transition: bottom 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  animation: reflex-ball-cheer 420ms ease-out;
 }
-.reflex-ball__striker-value {
-  display: grid;
-  justify-items: center;
-  strong { font-size: calc(4 * var(--u)); font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; }
-  span { font-size: calc(2 * var(--u)); font-weight: 700; color: rgb(255 242 210 / 0.75); }
-}
-@keyframes reflex-ball-ring {
-  0%, 100% { transform: rotate(0); }
-  25% { transform: rotate(-12deg) scale(1.1); }
-  60% { transform: rotate(9deg); }
+@keyframes reflex-ball-cheer {
+  0% { transform: scale(0.7); }
+  60% { transform: scale(1.08); }
+  100% { transform: scale(1); }
 }
 
-// The board: the player's best, then today's top streaks.
+// The round's punches: a line that fills with the clock, a dot per punch.
+.reflex-ball__timeline {
+  grid-column: 1 / -1;
+  margin: 0;
+  display: grid;
+  gap: calc(0.6 * var(--u));
+  padding: calc(1.2 * var(--u)) calc(2 * var(--u));
+  border-radius: calc(2 * var(--u));
+  background: rgb(18 8 31 / 0.6);
+  figcaption {
+    display: flex;
+    justify-content: space-between;
+    font-size: calc(2.2 * var(--u));
+    font-weight: 700;
+    color: rgb(255 242 210 / 0.75);
+  }
+}
+// Inset by half the largest dot, so the first and last punch are drawn whole.
+.reflex-ball__track {
+  position: relative;
+  height: calc(10.8 * var(--u));
+  margin: 0 calc(3 * var(--u));
+  --axis: calc(7.6 * var(--u));
+}
+.reflex-ball__line {
+  position: absolute;
+  top: calc(var(--axis) - 0.2 * var(--u));
+  left: 0;
+  right: 0;
+  height: calc(0.4 * var(--u));
+  border-radius: 999px;
+  background: rgb(255 242 210 / 0.15);
+  span { display: block; height: 100%; border-radius: inherit; background: rgb(255 242 210 / 0.55); }
+}
+.reflex-ball__dot, .reflex-ball__bracket {
+  --tone: rgb(255 242 210 / 0.6);
+  &[data-tone='0'] { --tone: var(--rb-gold); }
+  &[data-tone='1'] { --tone: #35d6be; }
+  &[data-tone='2'] { --tone: #ff9ecb; }
+  &[data-tone='3'] { --tone: #8fb8ff; }
+}
+.reflex-ball__dot {
+  position: absolute;
+  top: var(--axis);
+  width: calc(var(--d) * var(--u));
+  height: calc(var(--d) * var(--u));
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 0 calc(0.2 * var(--u)) var(--rb-ink);
+  transform: translate(-50%, -50%);
+  // Counted by the ball, not heard: an outline.
+  &[data-lost] { background: var(--rb-ink); border: calc(0.3 * var(--u)) solid var(--tone); }
+}
+.reflex-ball__miss {
+  position: absolute;
+  top: var(--axis);
+  transform: translate(-50%, -54%);
+  font-size: calc(3.6 * var(--u));
+  font-weight: 900;
+  line-height: 1;
+  color: #ff5a62;
+  text-shadow: 0 0 calc(0.4 * var(--u)) var(--rb-ink), 0 0 calc(0.4 * var(--u)) var(--rb-ink);
+}
+.reflex-ball__bracket {
+  position: absolute;
+  top: calc(3.6 * var(--u));
+  height: calc(1 * var(--u));
+  border: solid var(--tone);
+  border-width: calc(0.4 * var(--u)) calc(0.4 * var(--u)) 0;
+  strong {
+    position: absolute;
+    bottom: calc(100% + 0.4 * var(--u));
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: calc(3 * var(--u));
+    font-weight: 900;
+    font-style: italic;
+    line-height: 1;
+    color: var(--tone);
+  }
+}
+
+// The board: the player's best, then the week's best streaks.
 .reflex-ball__board {
   min-height: 0;
   display: grid;
@@ -323,7 +386,7 @@
   p { font-size: calc(2.6 * var(--u)); font-weight: 900; }
   small { font-size: calc(2.2 * var(--u)); font-weight: 700; color: rgb(255 242 210 / 0.75); }
 }
-.reflex-ball__best, .reflex-ball__today {
+.reflex-ball__best, .reflex-ball__week {
   padding: calc(2 * var(--u));
   border-radius: calc(2 * var(--u));
   background: rgb(18 8 31 / 0.6);
@@ -332,7 +395,7 @@
   display: grid;
   strong { font-size: calc(11 * var(--u)); font-weight: 900; font-style: italic; line-height: 1; color: var(--rb-gold); text-shadow: calc(0.4 * var(--u)) calc(0.4 * var(--u)) 0 var(--rb-red-deep); }
 }
-.reflex-ball__today {
+.reflex-ball__week {
   min-height: 0;
   overflow: hidden;
   ol { display: grid; gap: calc(0.8 * var(--u)); margin-top: calc(1.2 * var(--u)); padding: 0; list-style: none; }
@@ -362,7 +425,8 @@
   align-self: center;
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: calc(2 * var(--u));
   div { display: grid; gap: calc(0.6 * var(--u)); padding: calc(2.4 * var(--u)) calc(1.6 * var(--u)); border-radius: calc(2 * var(--u)); background: rgb(18 8 31 / 0.6); }
   dt { font-size: calc(2.4 * var(--u)); font-weight: 700; color: rgb(255 242 210 / 0.8); }
@@ -398,7 +462,6 @@
 .reflex-ball__locked-who { color: var(--rb-gold); }
 
 @media (prefers-reduced-motion: reduce) {
-  .reflex-ball__puck { transition: none; }
-  [data-rang] > .reflex-ball__bell { animation: none; }
+  .reflex-ball__cheer { animation: none; }
   .reflex-ball__face-ring { transition: none; }
 }

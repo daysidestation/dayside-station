@@ -101,7 +101,7 @@ beforeEach(() => {
   posted = [];
   refused = [];
   windows = [];
-  board = { best: { run_id: 'old', user_id: 'player-a', streak: 3 }, todayBest: null, today: [{ run_id: 'r9', user_id: 'player-b', streak: 7 }] };
+  board = { best: { run_id: 'old', user_id: 'player-a', streak: 3 }, weekBest: null, week: [{ run_id: 'r9', user_id: 'player-b', streak: 7 }] };
   global.fetch = vi.fn(async (url, options) => {
     const path = String(url);
     if (path.includes('/reflex-ball/board')) return json(board);
@@ -136,7 +136,13 @@ describe('Reflex Ball', () => {
     expect(h.ctx.fitnessSessionInstance.setEquipmentUser).toHaveBeenCalledWith('punching_ball', 'player-a');
     expect(String(global.fetch.mock.calls.find(([u]) => String(u).includes('/board'))[0])).toMatch(/userId=player-a&since=/);
     expect(screen.getByTestId('reflex-ball-best').textContent).toContain('3');
-    expect(screen.getByTestId('reflex-ball-today').textContent).toContain('Player B');
+    expect(screen.getByTestId('reflex-ball-week').textContent).toContain('Player B');
+    // The week starts Monday 4 am, local.
+    const since = new Date(new URL(String(global.fetch.mock.calls.find(([u]) => String(u).includes('/board'))[0]), 'http://x').searchParams.get('since'));
+    expect([since.getDay(), since.getHours(), since.getMinutes()]).toEqual([1, 4, 0]);
+    // One streak to beat, named.
+    expect(screen.getByTestId('reflex-ball-goal').textContent).toBe('Beat 3 in a row');
+    expect(screen.getByText('3 is your best ever.')).toBeTruthy();
   });
 
   it('punches on the picker do nothing: a run needs a player', async () => {
@@ -203,14 +209,19 @@ describe('Reflex Ball', () => {
     await punch(327, 140);
     expect(screen.getByTestId('reflex-ball-count').textContent).toBe('4');
     expect(screen.getByTestId('reflex-ball-hits').textContent).toBe('4');
-    expect(screen.getByTestId('reflex-ball-force').textContent).toContain('327');
+    // Every counted punch is a dot; the light tap is not.
+    expect(screen.getAllByTestId('reflex-ball-dot')).toHaveLength(4);
+    // 4 beat the best of 3: a cheer, then the week's leader is next.
+    expect(screen.getByTestId('reflex-ball-cheer').textContent).toBe('You beat 3, your best ever!');
     expect(screen.queryByTestId('reflex-ball-gap')).toBeNull();
     await wait(1300);
     await flush();
     expect(screenOf()).toBe('over');
     expect(screen.getByTestId('reflex-ball-over-streak').textContent).toContain('4');
     expect(screen.getByTestId('reflex-ball-over-hits').textContent).toContain('4');
-    expect(screen.getByTestId('reflex-ball-over-peak').textContent).toContain('603');
+    expect(screen.queryByTestId('reflex-ball-over-peak')).toBeNull();
+    expect(screen.getByTestId('reflex-ball-over-week').textContent).toContain('4');
+    expect(screen.getAllByTestId('reflex-ball-dot')).toHaveLength(4);
     expect(screen.getByText('New best!')).toBeTruthy();
     expect(posted).toHaveLength(1);
     expect(posted[0]).toMatchObject({ schema: 'reflex-ball-run/v1', rider: { user_id: 'player-a', selected_by: 'picker' }, run: { streak: 4, end_reason: 'fumble', equipment_id: 'punching_ball', fitness_session_id: 'fs-test' } });
@@ -240,6 +251,8 @@ describe('Reflex Ball', () => {
     expect(screen.getByTestId('reflex-ball-hits').textContent).toBe('4');
     expect(screen.getByTestId('reflex-ball-streak-label').textContent).toBe('Missed!');
     expect(screen.getByTestId('reflex-ball-round-best').textContent).toContain('3');
+    expect(screen.getAllByTestId('reflex-ball-miss')).toHaveLength(1);
+    expect(screen.getByTestId('reflex-ball-timeline-best').textContent).toBe('3');
     await wait(950);
     expect(screen.getByTestId('reflex-ball-streak-label').textContent).toBe('in a row');
     await punch(500, 0);
@@ -250,6 +263,30 @@ describe('Reflex Ball', () => {
     expect(posted[0].run.streak).toBe(3);
     expect(posted[0].round).toMatchObject({ hits: 5, streaks: 2 });
     expect(logged('fitness.reflex_ball.streak.broken', 'sampled')[0]).toMatchObject({ streak: 3, hits: 4 });
+  });
+
+  it('beating a goal cheers once, then shows the next one; passing the week\'s leader leads the week', async () => {
+    board = { best: { run_id: 'old', user_id: 'player-a', streak: 9 }, weekBest: { run_id: 'w', user_id: 'player-a', streak: 2 }, week: [{ run_id: 'r9', user_id: 'player-b', streak: 4 }, { run_id: 'w', user_id: 'player-a', streak: 2 }] };
+    render(<ReflexBall />);
+    await tap('reflex-ball-person-player-a');
+    await flush();
+    expect(screen.getByTestId('reflex-ball-goal').textContent).toBe('Beat 2 in a row');
+    await punch(500, 0);
+    await punch(500, 400);
+    expect(screen.queryByTestId('reflex-ball-cheer')).toBeNull(); // equal is not beaten
+    await punch(500, 400);
+    expect(screen.getByTestId('reflex-ball-cheer').textContent).toBe('You beat 2, your best this week!');
+    for (let i = 0; i < 4; i += 1) await punch(500, 900);
+    expect(screen.getByTestId('reflex-ball-count').textContent).toBe('7');
+    await wait(900);
+    await punch(500, 0);
+    expect(screen.queryByTestId('reflex-ball-cheer')).toBeNull();
+    expect(screen.getByTestId('reflex-ball-goal').textContent).toBe('Beat 9, your best ever');
+    expect(logged('fitness.reflex_ball.goal.beaten').map((d) => d.goal)).toEqual([2, 4]);
+    await wait(1300);
+    await flush();
+    expect(screen.getByText('Best of the week!')).toBeTruthy();
+    expect(logged('fitness.reflex_ball.round.ended')[0]).toMatchObject({ streak: 8, newBest: false, weekLead: true });
   });
 
   it('a run the server holds back as unverified is never shown as a new best', async () => {
