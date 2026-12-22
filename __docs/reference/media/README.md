@@ -11,7 +11,7 @@ source-of-truth: sufficient to rebuild the app from scratch.
 | [`media-app-technical.md`](./media-app-technical.md) | **Contracts** | Every wire-level contract: HTTP endpoints, WebSocket topics & envelopes, URL contract, canonical data shapes, log event taxonomy, localStorage schema, error envelopes. |
 | [`search-scopes.md`](./search-scopes.md) | **Feature reference** | Config-driven search scope system: YAML structure, params, app behavior. |
 | [`dash-video-resilience.md`](./dash-video-resilience.md) | **Troubleshooting** | DASH/Plex transcode stall & seek failure modes and debugging checklist (player-layer, shared with other apps). |
-| [`integration.md`](./integration.md) | **Integrations** | Provider-specific media boundaries, including Libby audiobook fulfillment and authentication/expiry behavior. |
+| [`integration.md`](./integration.md) | **Integrations** | Provider media boundaries: what the proxy may relay, and the patterns a new integration follows. |
 | [`provenance.md`](./provenance.md) | **Feature reference** | Provenance bumper: the streaming-service logo handoff before a film, Watchmode lookups on play, household tiers, logos, cache and monthly allowance. |
 | [`library.md`](./library.md) | **Feature reference** | The Library page: `library.yml` shelves grouped by use, art or cover mosaics, the Other group, shelf kinds over `library_kinds`, `GET /api/v1/library` and `/library/shelf/<key>`. |
 | [`triggers.md`](./triggers.md) | **Feature reference** | Phone media triggers: a handset dial from the completed dial to confirmed playback, override precedence and direct rating keys, media policy, destination selectors, navigation and three volume presets, indicator cues, and the printable listening book (`GET /api/v1/sheets/<id>.pdf`). Fields in [`../trigger/schema.md`](../trigger/schema.md#phone-dials). |
@@ -41,21 +41,3 @@ Elsewhere:
   the Play-on inbox, Now playing and the screen remote.
 - [`../player/`](../player/README.md) — the Player the screens run: playback quality and risk
   memory, subtitles, loudness leveling, source healing.
-
-Libby audiobook loans are available to the browser AudioPlayer through explicit
-`libby:loan/<card-id>/<title-id>` content IDs. The integration is intentionally
-ephemeral: it verifies an active loan, returns opaque same-origin stream leases,
-and neither downloads nor catalogs the account. Queue expansion keeps each part's
-title, duration, ordering, book title, subtitle, author, and narrator. Artwork is
-served through the private, no-store same-origin cover proxy. Remote playback
-uses the standard Media screen's queue dispatch and browser AudioPlayer, with
-no Playback Hub dependency. The provider's `website_id` is derived from the
-synchronized active loan rather than supplied by the caller. Modern fulfillment
-uses the independently deployed DaysideBrowser extension to execute the official
-web bootstrap in an ephemeral Chromium context; explicit legacy OpenBook
-fulfillment retains its existing path. Modern browser fulfillment currently
-returns the validated contiguous window exposed by official initial buffering
-at the player's saved position; it enables immediate playback but does not
-guarantee earlier parts or continuation through later book parts. See the [DaysideBrowser runbook](../../runbooks/dayside-browser.md)
-for private networking, configuration, updates, and opt-in live verification, and the proxy contract in
-[`media-app-technical.md` §2.1](./media-app-technical.md#21-content-resolution).
