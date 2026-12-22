@@ -1146,6 +1146,8 @@ There is no version picker: home's default text and recording per volume. Offlin
 lists what is kept, the text among it under the Read along heading (`Lookup.offlineLibrary`),
 and a kept text collection opens from the phone when its level was never read.
 
+**Play from the start on a screen.** The screen chosen on the Play button gets it, from the long-press and from the ⋮ menu: Browse hands Now playing `Starting.EXTRA_AT` (0 = from the start), and the load carries `startSeconds` (`ScreenCommands.startingAt`: only the place, none of a hand-off's replace, speed or pause). Without a place the screen resumes where home says the item was left. The ⋮ "Play from the start" used to start on this phone whatever screen was chosen.
+
 **Search** (spec 10; `Lookup.groups`, `TextRows`, `StreamedSearch`). The phone's `lookup` is one
 streamed request to home, `GET /api/v1/content/query/search/stream` with
 `source=list,query,readalong,singalong,local,text,plex` and `singalong.collection=hymn`, read
