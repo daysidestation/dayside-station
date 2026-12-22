@@ -9,7 +9,7 @@ public class MediaFactsTest {
     @Test public void readsTheBlockAndTravelsAsText() throws Exception {
         MediaFacts f = MediaFacts.of(new JSONObject("{\"terms\":{\"kind\":\"poems\",\"unit\":\"poem\"},\"relations\":{\"credits\":[]},\"shape\":\"tall\"}"));
         MediaFacts back = MediaFacts.decode(f.encode());
-        assertEquals("poems", back.kind());
+        assertEquals("poems", back.words().kind);
         assertEquals("tall", back.shape());
         assertEquals("poem", back.terms().getString("unit"));
         assertNotNull(back.relationsJson());
@@ -20,7 +20,7 @@ public class MediaFactsTest {
         assertSame(MediaFacts.NONE, MediaFacts.of(new JSONObject()));
         for (String text : new String[] { null, "", "{", "null", "[]", "{}" }) assertSame(text, MediaFacts.NONE, MediaFacts.decode(text));
         assertEquals("", MediaFacts.NONE.encode());
-        assertEquals("", MediaFacts.NONE.kind());
+        assertSame(Lexicon.DEFAULT, MediaFacts.NONE.words());
         assertEquals("", MediaFacts.NONE.shape());
         assertNull(MediaFacts.NONE.terms());
         assertNull(MediaFacts.NONE.relationsJson());
@@ -36,9 +36,10 @@ public class MediaFactsTest {
 
     @Test public void readsWhatThePayloadWrites() throws Exception {
         MediaFacts f = MediaFacts.decode(BLOCK);
-        assertEquals("music", f.kind());
+        assertEquals("music", f.words().kind);
         assertEquals("square", f.shape());
-        assertEquals("Track 3 of 12", f.terms().getString("ordinal"));
+        assertEquals("Track 3 of 12", f.words().place);
+        assertEquals("this album", f.words().thisCollection());
         assertEquals("An Album", f.relationsJson().getJSONArray("tree").getJSONObject(0).getString("title"));
         assertEquals("Ada Quill", f.relationsJson().getJSONArray("credits").getJSONObject(0).getString("name"));
         assertEquals(40, f.relationsJson().getJSONObject("source").getInt("count"));

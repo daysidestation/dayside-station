@@ -2,6 +2,7 @@ package dev.daysidestation.dayside.shellkit;
 
 import static org.junit.Assert.*;
 
+import org.json.JSONObject;
 import org.junit.Test;
 
 /**
@@ -9,6 +10,69 @@ import org.junit.Test;
  * unit, its ordinal phrase and whether it plays in order, and the classifier from what the app already knows.
  */
 public class LexiconTest {
+    @Test public void wordsComeFromTheTermsHomeSent() throws Exception {
+        Lexicon.Words w = Lexicon.of(new JSONObject("{\"kind\":\"course\",\"collection\":\"course\",\"collections\":\"courses\","
+                + "\"unit\":\"lesson\",\"units\":\"lessons\",\"inOrder\":true,\"ordinal\":\"Lesson 2 of 31\"}"));
+        assertEquals("Lesson 2 of 31", w.place);
+        assertEquals("Lesson 2 of 31", w.ordinal(2, 31));
+        assertEquals("Kept for this course", w.scoped("Kept"));
+        assertEquals("Courses play in order", w.inOrderNote());
+        assertEquals("31 lessons", w.count(31));
+        assertEquals("course", w.kind);
+    }
+
+    /** Home's place is said as it was sent, even where the unit would compose another ("S1 E3"). */
+    @Test public void thePlaceIsHomesOwnText() throws Exception {
+        assertEquals("S1 E3", Lexicon.of(new JSONObject("{\"kind\":\"show\",\"unit\":\"episode\",\"ordinal\":\"S1 E3\"}")).place);
+    }
+
+    @Test public void withNoTermsThereIsOneDefaultRow() {
+        for (Lexicon.Words w : new Lexicon.Words[] { Lexicon.DEFAULT, Lexicon.of((JSONObject) null), MediaFacts.NONE.words() }) {
+            assertSame(Lexicon.DEFAULT, w);
+            assertEquals("unknown", w.kind);
+            assertEquals("Track 3 of 12", w.ordinal(3, 12));
+            assertEquals("this collection", w.thisCollection());
+            assertEquals("", w.place);
+            assertFalse(w.inOrder);
+        }
+    }
+
+    /** A container's answer names its units and has no place of its own. */
+    @Test public void aContainerHasUnitWordsAndNoPlace() throws Exception {
+        Lexicon.Words w = Lexicon.of(androidJson("{\"kind\":\"poems\",\"collection\":\"poem collection\",\"collections\":\"poem collections\","
+                + "\"unit\":\"poem\",\"units\":\"poems\",\"inOrder\":true,\"ordinal\":null}"));
+        assertEquals("", w.place);
+        assertEquals("Poem 70 of 74", w.ordinal(70, 74));
+    }
+
+    /** A null, missing or empty word is the default row's; a null, missing or empty ordinal is no place. */
+    @Test public void nullMissingAndEmptyWordsReadAlike() throws Exception {
+        for (String terms : new String[] {
+                "{\"ordinal\":null,\"collection\":null}",
+                "{}",
+                "{\"kind\":null,\"collection\":null,\"collections\":null,\"unit\":null,\"units\":null,\"inOrder\":null,\"ordinal\":null}",
+                "{\"kind\":\"\",\"collection\":\"\",\"collections\":\"\",\"unit\":\"\",\"units\":\"\",\"ordinal\":\"\"}" }) {
+            Lexicon.Words w = Lexicon.of(androidJson(terms));
+            assertEquals(terms, "unknown", w.kind);
+            assertEquals(terms, "collection", w.collection);
+            assertEquals(terms, "collections", w.collections);
+            assertEquals(terms, "track", w.unit);
+            assertEquals(terms, "tracks", w.units);
+            assertEquals(terms, "", w.place);
+            assertFalse(terms, w.inOrder);
+        }
+    }
+
+    /** JSON whose optString answers a JSON null as Android's does: with the text "null". */
+    private static JSONObject androidJson(String text) throws Exception {
+        return new JSONObject(text) {
+            @Override public String optString(String key, String fallback) {
+                Object v = opt(key);
+                return v == null ? fallback : v.toString();
+            }
+        };
+    }
+
     /** {kind, collection, collections, this-form, unit, units, ordinal 12 of 31, in order}. */
     private static final Object[][] TABLE = {
             { Lexicon.Kind.SHOW, "show", "shows", "this show", "episode", "episodes", "Episode 12 of 31", false },
@@ -96,7 +160,7 @@ public class LexiconTest {
         assertEquals("item", w.unit);
         assertEquals(Lexicon.Kind.UNKNOWN, Lexicon.classify("", "", ""));
         assertEquals(Lexicon.Kind.UNKNOWN, Lexicon.classify("gizmo", null, "x:1"));
-        assertSame(w, Lexicon.of(null));
+        assertSame(w, Lexicon.of((Lexicon.Kind) null));
         for (Lexicon.Kind k : Lexicon.Kind.values()) {
             if (k == Lexicon.Kind.COURSE) continue;
             Lexicon.Words o = Lexicon.of(k);

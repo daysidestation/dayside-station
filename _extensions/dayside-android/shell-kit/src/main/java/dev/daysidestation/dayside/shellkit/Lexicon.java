@@ -1,16 +1,18 @@
 package dev.daysidestation.dayside.shellkit;
 
+import org.json.JSONObject;
+
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
 
 /**
- * The words for what a collection and its items are called (owner, 2026-12-11: "for this course" on a poem
- * collection; "we need a proper lexicon mapping layer"). The ONLY source of these nouns on the phone: every
- * screen that names a collection ("this show", "Kept for this poem collection"), counts its items ("74 poems"),
- * places one ("Poem 70 of 74") or says it plays in order asks here, given the kind the app already knows
- * ({@link #classify}: a text kind, then the id's shape, then the library kind). An unknown kind is "collection" /
- * "item", never "course". Pure.
+ * The words for what a collection and its items are called: every screen that names a collection ("this show",
+ * "Kept for this poem collection"), counts its items ("74 poems"), places one ("Poem 70 of 74") or says it plays
+ * in order asks here. The words are home's: it sends them with each item and container, and
+ * {@link #of(JSONObject)} reads them; what it sent none for says {@link #DEFAULT}. The table of {@link Kind}s and
+ * {@link #classify} serve the callers that do not read home's words yet; new code does not use them. In that
+ * table an unknown kind is "collection" / "item", never "course". Pure.
  */
 public final class Lexicon {
     private Lexicon() { }
@@ -20,17 +22,28 @@ public final class Lexicon {
 
     /** One kind's words. */
     public static final class Words {
+        /** The media kind home resolved ("poems"), "unknown" in the default row; "" for a row of the {@link Kind} table. */
+        public final String kind;
         /** The collection ("poem collection") and its plural; its unit ("poem") and plural. */
         public final String collection, collections, unit, units;
         /** It plays in order (courses, books, a poem collection, a talk series); else it may shuffle. */
         public final boolean inOrder;
+        /** The item's own place as home wrote it ("Lesson 2 of 31", "S1 E3"); "" for a container, or when home gave none. */
+        public final String place;
 
+        /** A row of the {@link Kind} table: words with no kind or place from home. */
         Words(String collection, String collections, String unit, String units, boolean inOrder) {
+            this("", collection, collections, unit, units, inOrder, "");
+        }
+
+        Words(String kind, String collection, String collections, String unit, String units, boolean inOrder, String place) {
+            this.kind = kind;
             this.collection = collection;
             this.collections = collections;
             this.unit = unit;
             this.units = units;
             this.inOrder = inOrder;
+            this.place = place;
         }
 
         /** "this poem collection". */
@@ -45,13 +58,13 @@ public final class Lexicon {
         /** "Kept for this poem collection" ({@code verb} "Kept"), "Saved for this show". */
         public String scoped(String verb) { return verb + " for " + thisCollection(); }
 
-        /** "Remembered for this poem" ({@code verb} "Remembered"): one item, by its unit ("this item" for an unknown kind). */
+        /** "Remembered for this poem" ({@code verb} "Remembered"): one item, by its unit ("this item" for {@link Kind#UNKNOWN}). */
         public String scopedItem(String verb) { return verb + " for this " + unit; }
 
-        /** "Poem 70 of 74"; "Poem 70" with no count; an unknown kind's bare place, "3 of 12", with no noun. */
+        /** "Poem 70 of 74"; "Poem 70" with no count; {@link Kind#UNKNOWN}'s bare place, "3 of 12", with no noun. */
         public String ordinal(int n, int of) {
-            String place = n + (of > 0 ? " of " + of : "");
-            return bare ? place : capital(unit) + " " + place;
+            String number = n + (of > 0 ? " of " + of : "");
+            return bare ? number : capital(unit) + " " + number;
         }
 
         /** "Open this lesson": an item's own page, by its label. */
@@ -60,7 +73,7 @@ public final class Lexicon {
         /** "Up to the course": a row's way up to its collection. */
         public String upTo() { return "Up to the " + collection; }
 
-        /** The unknown kind: its place says no noun ("3 of 12"). */
+        /** {@link Kind#UNKNOWN}: its place says no noun ("3 of 12"). */
         private boolean bare;
 
         /** "1 poem", "74 poems". */
@@ -71,6 +84,24 @@ public final class Lexicon {
 
         /** "Courses play in order" for a kind that does; "" for one that may shuffle. */
         public String inOrderNote() { return inOrder ? capital(collections) + " play in order" : ""; }
+    }
+
+    /** The one default row, for what home sent no words for. The same words as the default row the server ships. */
+    public static final Words DEFAULT = new Words("unknown", "collection", "collections", "track", "tracks", false, "");
+
+    /** The words home sent ({@code terms}); a word it did not send is {@link #DEFAULT}'s, and null is DEFAULT. */
+    public static Words of(JSONObject terms) {
+        if (terms == null) return DEFAULT;
+        return new Words(word(terms, "kind", DEFAULT.kind),
+                word(terms, "collection", DEFAULT.collection), word(terms, "collections", DEFAULT.collections),
+                word(terms, "unit", DEFAULT.unit), word(terms, "units", DEFAULT.units),
+                terms.optBoolean("inOrder", false), word(terms, "ordinal", ""));
+    }
+
+    /** One word; {@code missing} for an absent, empty or null one (Android's optString reads a JSON null as "null"). */
+    private static String word(JSONObject terms, String key, String missing) {
+        Object v = terms.opt(key);
+        return v instanceof String && !((String) v).isEmpty() ? (String) v : missing;
     }
 
     private static final Map<Kind, Words> WORDS = new EnumMap<>(Kind.class);

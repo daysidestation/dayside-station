@@ -34,11 +34,8 @@ public final class MediaFacts {
     /** "square", "landscape", "tall", "vertical", or "" when home did not say. */
     public String shape() { return block.optString("shape", ""); }
 
-    /** The media kind home resolved ("poems"), or "". */
-    public String kind() {
-        JSONObject terms = terms();
-        return terms == null ? "" : terms.optString("kind", "");
-    }
+    /** What the item and its collection are called, and the kind home resolved; {@link Lexicon#DEFAULT} when home did not say. */
+    public Lexicon.Words words() { return Lexicon.of(terms()); }
 
     JSONObject terms() { return block.optJSONObject("terms"); }
 

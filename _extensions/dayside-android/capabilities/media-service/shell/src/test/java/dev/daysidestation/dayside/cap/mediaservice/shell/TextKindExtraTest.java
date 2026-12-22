@@ -79,7 +79,7 @@ public class TextKindExtraTest {
                 + "{\"id\":\"plex:3\",\"url\":\"https://h/3\",\"title\":\"Broken\",\"media\":\"{\"}]}");
         assertEquals("a missing or broken block stops nothing", 3, a.tracks.size());
         MediaFacts f = MediaFacts.decode((String) NodeItems.extrasOf(a.tracks.get(0)).get(MediaFacts.EXTRA));
-        assertEquals("music", f.kind());
+        assertEquals("music", f.words().kind);
         assertEquals("square", f.shape());
         assertFalse(NodeItems.extrasOf(a.tracks.get(1)).containsKey(MediaFacts.EXTRA));
         assertFalse(NodeItems.extrasOf(a.tracks.get(2)).containsKey(MediaFacts.EXTRA));
