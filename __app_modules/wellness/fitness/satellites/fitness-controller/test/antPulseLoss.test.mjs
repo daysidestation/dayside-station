@@ -45,3 +45,19 @@ test('recovery', async t => {
   assert.deepEqual(events.map(e => e.name), ['fitness.ant.hr_missing', 'fitness.ant.hr_range_rejected', 'fitness.ant.hr_range_rejected']);
   await manager.cleanup();
 });
+
+test('zeros preserve the timestamp of the last accepted pulse', async t => {
+  const { manager, events, validSamples, send } = await fixture(t);
+  send(1, 110);
+  const acceptedAt = Date.now();
+  send(1, 0);
+  send(1, 0);
+  send(1, 0);
+  send(1, 160);
+  const held = events.find(event => event.name === 'fitness.ant.hr_spike_held');
+  assert.equal(held.previousHr, 110);
+  assert.equal(held.previousAgeMs, 400);
+  assert.equal(Date.now() - held.previousAgeMs, acceptedAt);
+  assert.deepEqual(validSamples, [110]);
+  await manager.cleanup();
+});
