@@ -158,7 +158,8 @@ export function renderOrdinal(row, position = {}) {
  * A row's words for a container at a level its source states: a season is its
  * kind's parent ("course"), a course's show its grandparent ("collection"), a
  * playlist a playlist, an artist its kind's maker, holding that kind's
- * collections. Any other level keeps the row.
+ * collections, a source's collection a collection of the kind's units. Any other
+ * level keeps the row.
  */
 function atLevel(row, kind, level) {
   const named = (collection, more = {}) => ({
@@ -168,6 +169,7 @@ function atLevel(row, kind, level) {
     case 'season': return row.parent ? named(row.parent) : row;
     case 'show': return kind === 'course' && row.grandparent ? named(row.grandparent) : row;
     case 'playlist': return named('playlist');
+    case 'collection': return named('collection');
     case 'artist': return named((row.roles.maker ?? 'artist').toLowerCase(), { unit: row.collection, units: row.collections });
     default: return row;
   }
@@ -179,7 +181,8 @@ function atLevel(row, kind, level) {
  * @param {{override?: Object, defaultTerms?: Object, position?: Object, level?: string|null}} [opts]
  *   override: a source's `terms:`; defaultTerms: play_on_demand.default_terms (the
  *   unknown row only); position: what renderOrdinal reads; level: a container's own
- *   type (season, show, playlist, artist, album), null for a leaf
+ *   type (season, show, playlist, collection, artist); any other, or null for a leaf,
+ *   keeps the kind's row
  * @returns {{kind: string, collection: string, collections: string, unit: string,
  *   units: string, parent: string|null, grandparent: string|null, ordinal: string|null,
  *   next: string|null, inOrder: boolean, roles: Object}}

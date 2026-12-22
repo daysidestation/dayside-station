@@ -93,6 +93,8 @@ describe('the words of a container, by its level', () => {
     ['music', 'playlist', 'playlist', 'tracks'],
     ['music', 'artist', 'artist', 'albums'],
     ['book', 'artist', 'author', 'books'],
+    ['film', 'collection', 'collection', 'films'],
+    ['show', 'collection', 'collection', 'episodes'],
     ['music', 'album', 'album', 'tracks'],
   ])('%s %s is a %s of %s', (kind, level, collection, units) => {
     expect(termsFor(kind, { level })).toMatchObject({ collection, units });

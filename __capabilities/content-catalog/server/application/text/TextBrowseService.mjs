@@ -65,24 +65,33 @@ export class TextBrowseService {
   }
 
   /**
-   * The level's description and its rows with theirs, or null without a describer or
-   * when describing fails (the level still answers). The source's rows are not changed.
+   * The level's description and its rows with theirs, or null without a describer. A
+   * row (or the level) that cannot be described goes without; the rest keep theirs, and
+   * one warning says how many failed. The source's rows are not changed.
    */
   #describe(list, path) {
     if (!this.#mediaDescriber) return null;
-    try {
-      const items = list.items.map((row, i) => {
-        if (!row?.metadata) return row;
-        const item = { ...row, itemType: row.browsable ? 'container' : 'leaf' };
-        return { ...row, ...this.#mediaDescriber.describe(item, { context: { index: i + 1, count: list.items.length } }) };
-      });
+    const errors = [];
+    const attempt = (describe) => {
+      try { return describe(); } catch (err) { errors.push(err); return null; }
+    };
+    const items = list.items.map((row, i) => {
+      if (!row?.metadata) return row;
+      const item = { ...row, itemType: row.browsable ? 'container' : 'leaf' };
+      const context = { index: i + 1, count: list.items.length };
+      const media = attempt(() => this.#mediaDescriber.describe(item, { context }));
+      return media ? { ...row, ...media } : row;
+    });
+    const level = attempt(() => {
       const container = { ...list, itemType: 'container' };
-      const kind = this.#mediaDescriber.containerKindOf(container, list.items);
-      return { level: this.#mediaDescriber.describe(container, { kind }), items };
-    } catch (err) {
-      this.#logger.warn?.('text.browse.describe_failed', { path, error: String(err?.message ?? err) });
-      return null;
+      return this.#mediaDescriber.describe(container, { kind: this.#mediaDescriber.containerKindOf(container, list.items) });
+    });
+    if (errors.length) {
+      this.#logger.warn?.('text.browse.describe_failed', {
+        path, failed: errors.length, error: String(errors[0]?.message ?? errors[0]),
+      });
     }
+    return { level, items };
   }
 }
 

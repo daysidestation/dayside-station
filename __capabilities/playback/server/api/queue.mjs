@@ -279,7 +279,7 @@ export function createQueueRouter(config) {
     let containerMedia = null;
     try {
       containerMedia = mediaDescriber
-        ? mediaDescriber.describe(container ?? { metadata: {} }, { kind: mediaDescriber.containerKindOf(container, items) })
+        ? mediaDescriber.describe(container ?? { metadata: {} }, { kind: mediaDescriber.containerKindOf(container, outcome.items) })
         : null;
     } catch (error) {
       logger.warn?.('queue.media_describe_failed', { contentId: finalId, error: error?.message });

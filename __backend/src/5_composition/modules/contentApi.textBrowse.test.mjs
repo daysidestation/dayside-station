@@ -12,6 +12,8 @@ import express from 'express';
 import request from 'supertest';
 import { createContentRegistry } from '#composition/contentRegistry.mjs';
 import { createApiRouters } from './contentApi.mjs';
+import { createInfoRouter } from '../../../../__capabilities/content-catalog/server/api/info.mjs';
+import { ContentAccessService } from '../../../../__capabilities/content-catalog/server/application/ContentAccessService.mjs';
 import { ReadalongRuntimePaths } from '../../../../__capabilities/playback/server/adapters/ReadalongRuntimePaths.mjs';
 
 const logger = () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), sampled: vi.fn(), child() { return this; } });
@@ -60,6 +62,7 @@ beforeAll(() => {
   write(path.join(ra, 'poetry/remedy/01.yaml'), 'title: The Peace of Wild Things\nauthor: Wendell Berry\nverses: [[When despair]]\n');
   write(path.join(media, 'audio/readalong/poetry/remedy/01.mp3'));
 
+  write(path.join(content, 'singalong/hymn/manifest.yml'), 'kind: hymns\n');
   write(path.join(content, 'singalong/hymn/0005-high-on-the-mountain-top.yml'), 'title: High on the Mountain Top\nverses: [[High]]\n');
   write(path.join(content, 'singalong/hymn/0002-the-spirit-of-god.yml'), 'title: The Spirit of God\nverses: [[The Spirit]]\n');
 
@@ -79,10 +82,17 @@ beforeAll(() => {
     readalong: new ReadalongRuntimePaths({ contentPath: content, mediaPath: media }).read(),
   });
   log = logger();
-  const { routers } = createApiRouters({ registry, dataPath: data, mediaBasePath: media, configService, mediaProgressMemory: null, menuMemoryRepository: { load: () => ({}), save: () => {} }, logger: log });
+  const { routers, services } = createApiRouters({ registry, dataPath: data, mediaBasePath: media, configService, mediaProgressMemory: null, menuMemoryRepository: { load: () => ({}), save: () => {} }, logger: log });
   app = express();
   app.use('/text', routers.text);
   app.use('/queue', routers.queue);
+  app.use('/list', routers.list);
+  // As app.mjs mounts it: the composed describer, not one of its own.
+  app.use('/info', createInfoRouter({
+    contentAccessService: new ContentAccessService({ contentIdResolver: services.contentIdResolver, contentCatalog: services.contentCatalog }),
+    mediaDescriber: services.mediaDescriber,
+    logger: log,
+  }));
 });
 
 afterAll(() => { if (root) fs.rmSync(root, { recursive: true, force: true }); });
@@ -134,6 +144,17 @@ describe('/text/browse over the real registry', () => {
     expect(poems.body.items[0].terms).toMatchObject({ kind: 'poems', collection: 'poem collection', units: 'poems', ordinal: null });
     expect(remedy.body.terms).toMatchObject({ kind: 'poems', collection: 'poem collection', units: 'poems', ordinal: null });
     expect(remedy.body.items[0].terms).toMatchObject({ kind: 'poems', unit: 'poem', parent: 'poem collection', ordinal: 'Poem 1 of 1' });
+  });
+
+  it('a poem collection and a hymnbook keep their own word on every route', async () => {
+    for (const [id, collection] of [['poem', 'poem collection'], ['poem/remedy', 'poem collection'], ['hymn', 'hymnbook']]) {
+      for (const url of [`/text/browse/${id}`, `/info/text/${id}`, `/list/text/${id}`]) {
+        const { body } = await request(app).get(url).expect(200);
+        expect([url, body.terms?.collection, body.terms?.ordinal]).toEqual([url, collection, null]);
+      }
+    }
+    // The upper levels do state the type a Plex collection has.
+    expect((await request(app).get('/info/text/hymn')).body.type).toBe('collection');
   });
 
   it('404 for a path that is no level', async () => {

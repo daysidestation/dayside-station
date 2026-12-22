@@ -72,12 +72,30 @@ describe('TextBrowseService', () => {
       expect(level.items[0].terms).toMatchObject({ collection: 'poem collection', ordinal: null });
     });
 
+    it('one row that fails costs only its own description', async () => {
+      const log = logger();
+      const real = new MediaDescriber();
+      const row = (n) => ({ id: `readalong:poetry/remedy/0${n}`, title: `Poem ${n}`, kind: 'poem', playable: true, browsable: false, metadata: media });
+      const list = { ...POEMS, items: [row(1), row(2), row(3)], total: 3 };
+      const describer = {
+        containerKindOf: (...args) => real.containerKindOf(...args),
+        describe(item, opts) { if (item.id.endsWith('02')) throw new Error('bad row'); return real.describe(item, opts); },
+      };
+      const { level } = await browse(list, describer, log);
+      expect(level.items.map((item) => item.terms?.ordinal ?? null)).toEqual(['Poem 1 of 3', null, 'Poem 3 of 3']);
+      expect(level.items[1]).toEqual(list.items[1]);
+      expect(level.terms).toMatchObject({ collection: 'poem collection' });
+      expect(log.warn).toHaveBeenCalledTimes(1);
+      expect(log.warn).toHaveBeenCalledWith('text.browse.describe_failed', { path: 'x', failed: 1, error: 'bad row' });
+    });
+
     it('a description that fails leaves the level as it was', async () => {
       const log = logger();
       const out = await browse(POEMS, { containerKindOf: () => 'poems', describe() { throw new Error('boom'); } }, log);
       expect(out.level.items).toEqual(POEMS.items);
       expect(out.level.terms).toBeUndefined();
-      expect(log.warn).toHaveBeenCalledWith('text.browse.describe_failed', { path: 'x', error: 'boom' });
+      expect(log.warn).toHaveBeenCalledWith('text.browse.describe_failed', { path: 'x', failed: 2, error: 'boom' });
+      expect(log.warn).toHaveBeenCalledTimes(1);
     });
   });
 });

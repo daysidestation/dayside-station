@@ -111,6 +111,19 @@ describe('what a container\'s source says it stands for', () => {
     expect(describeMedia({ itemType: 'container', metadata: { type: 'show', sourceType, mediaKind } }).terms)
       .toMatchObject({ collection, ordinal: null });
   });
+  it('a Plex collection of films is a collection of films', () => {
+    const collection = { itemType: 'container', metadata: { type: 'collection', mediaKind: 'film', year: 1999 } };
+    expect(describeMedia(collection).terms).toMatchObject({ kind: 'film', collection: 'collection', collections: 'collections', unit: 'film', units: 'films', ordinal: null });
+  });
+  it('a collection its source marks as a leaf has no ordinal either', () => {
+    const collection = { itemType: 'leaf', metadata: { type: 'collection', mediaKind: 'show' } };
+    expect(describeMedia(collection, { context: { index: 2, count: 9 } }).terms).toMatchObject({ collection: 'collection', ordinal: null });
+  });
+  it('a browse level named collection (a top-level type) keeps its kind\'s word', () => {
+    const level = (mediaKind) => describeMedia({ itemType: 'container', type: 'collection', metadata: { mediaKind } }).terms.collection;
+    expect(level('poems')).toBe('poem collection');
+    expect(level('hymns')).toBe('hymnbook');
+  });
   it('any other sourceType leaves the type to name the level', () => {
     expect(describeMedia({ itemType: 'container', metadata: { type: 'season', sourceType: 'plexFilter', mediaKind: 'show' } }).terms.collection).toBe('season');
   });

@@ -379,16 +379,17 @@ export function pageListItems(items, query = {}) {
 export function buildListAnswer({ browseResult, source, localId, modifiers = {}, query = {}, listBrowse, mediaDescriber = null, itemKind = null, logger = console }) {
   let { items } = browseResult;
   const { containerInfo, info } = browseResult;
-  // A container answered as one card is still itself: the card takes the container's kind.
-  const wrapped = !modifiers.expand && (info?.type === 'playlist' || info?.type === 'season');
+  // A container answered as one card is still itself: the card takes the container's kind and picture shape.
+  const wrapAs = !modifiers.expand && (info?.type === 'playlist' || info?.type === 'season') ? info.type : null;
   const contents = items;
+  const cardShape = containerInfo?.metadata?.artShape ? { artShape: containerInfo.metadata.artShape } : {};
 
   // === Playlist-as-show wrapping ===
   // When the container is a playlist, return a single "show" container item
   // instead of the playlist's individual tracks. This makes playlists appear
   // as show cards in FitnessMenu. resolvePlayables() (used by FitnessShow)
   // calls the adapter directly and is NOT affected by this HTTP-layer change.
-  if (!modifiers.expand && info?.type === 'playlist') {
+  if (wrapAs === 'playlist') {
     const playlistItem = {
       id: `${source}:${localId}`,
       localId: String(localId),
@@ -400,7 +401,8 @@ export function buildListAnswer({ browseResult, source, localId, modifiers = {},
       metadata: {
         type: 'show',
         sourceType: 'playlist',
-        rating: null
+        rating: null,
+        ...cardShape
       },
       actions: {
         list: { contentId: `${source}:${localId}`, [source]: String(localId) }
@@ -417,7 +419,7 @@ export function buildListAnswer({ browseResult, source, localId, modifiers = {},
   // and is NOT affected by this HTTP-layer change.
   // The `expand` modifier opts OUT of this wrapping so browse/selector
   // drill receives the real episodes (a user can then pick one).
-  if (!modifiers.expand && info?.type === 'season') {
+  if (wrapAs === 'season') {
     // info.rating is already the best-available rating per PlexAdapter
     // convention (lines 509 and 623): item.userRating ?? item.rating
     // ?? item.audienceRating. We pass it through as-is so season tiles
@@ -434,7 +436,8 @@ export function buildListAnswer({ browseResult, source, localId, modifiers = {},
         type: 'show',
         sourceType: 'season',
         rating: info?.rating ?? null,
-        userRating: info?.userRating ?? null
+        userRating: info?.userRating ?? null,
+        ...cardShape
       },
       actions: {
         list: { contentId: `${source}:${localId}`, [source]: String(localId) }
@@ -502,7 +505,7 @@ export function buildListAnswer({ browseResult, source, localId, modifiers = {},
       pageItems: page.items,
       skip: parseListPage(query)?.skip ?? 0,
       total: page.total,
-      itemKind: itemKind ?? (wrapped ? () => mediaDescriber.containerKindOf(containerInfo, contents) : null),
+      itemKind: itemKind ?? (wrapAs ? () => mediaDescriber.containerKindOf(containerInfo, contents) : null),
     });
   } catch (error) {
     logger.warn?.('list.media_describe_failed', { source, localId, error: error?.message });

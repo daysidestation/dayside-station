@@ -19,25 +19,36 @@ import { relationsOf } from './mediaRelations.mjs';
 import { artOf } from './mediaArt.mjs';
 
 /** Types that are containers, whatever `itemType` says (Plex playlists are listed as leaves). */
-const CONTAINER_TYPES = new Set(['season', 'show', 'artist', 'album', 'playlist']);
+const CONTAINER_TYPES = new Set(['season', 'show', 'artist', 'album', 'playlist', 'collection']);
 
-/** The type an item's source states for it, lower-cased, or null. */
+const typeWord = (type) => (typeof type === 'string' && type.trim() ? type.trim().toLowerCase() : null);
+
+/**
+ * The type an item's source states for it, or null. A top-level `type` of collection
+ * is a browse level of the text library (its poems, its hymns), whose kind has its own
+ * word; a source's collection (Plex) says so in `metadata.type`.
+ */
 function statedType(item) {
-  const type = item?.metadata?.type ?? item?.type;
-  return typeof type === 'string' && type.trim() ? type.trim().toLowerCase() : null;
+  const own = typeWord(item?.metadata?.type);
+  if (own) return own;
+  const outer = typeWord(item?.type);
+  return outer === 'collection' ? null : outer;
 }
 
 /**
- * The level a container's words are taken from, or null for its kind's own row.
- * `sourceType` says what a container stands for when its `type` says something else:
- * a library section's type is what it holds (artist, show), so it has no level; a
- * playlist or season answered as a show card keeps its own.
+ * Null for a leaf; for a container, the level its words are taken from (null: its
+ * kind's own row). `sourceType` says what a container stands for when its `type` says
+ * something else: a library section's type is what it holds (artist, show), so it has
+ * no level; a playlist or season answered as a show card keeps its own.
+ * @returns {{level: string|null}|null}
  */
-function levelOf(item) {
+function containerOf(item) {
+  const type = statedType(item);
+  if (item?.itemType !== 'container' && !CONTAINER_TYPES.has(type)) return null;
   const sourceType = item?.metadata?.sourceType;
-  if (sourceType === 'librarySection') return null;
-  if (sourceType === 'playlist' || sourceType === 'season') return sourceType;
-  return statedType(item);
+  if (sourceType === 'librarySection') return { level: null };
+  if (sourceType === 'playlist' || sourceType === 'season') return { level: sourceType };
+  return { level: type };
 }
 
 const intOrNull = (v) => {
@@ -68,7 +79,9 @@ export function positionOf(item, context = null) {
 
 /**
  * An item with no count of its own, started from its own parent (a track from its
- * album), counts in that parent. Any other launch source's count is not its count.
+ * album), counts in that parent. The count is the queue's length, which stands for
+ * the parent's own only then, so it is never used when the item has a count of its
+ * own or was started from anything else.
  */
 function withParentCount(position, relations) {
   const parent = relations.tree.find((node) => node.role === 'parent');
@@ -93,10 +106,10 @@ export function describeMedia(item, { libraryKinds = new Map(), defaultTerms = n
   const resolved = kind ?? resolveKind(item, kinds);
   const meta = item?.metadata ?? {};
   const relations = relationsOf(item, source);
-  const isContainer = item?.itemType === 'container' || CONTAINER_TYPES.has(statedType(item));
-  const position = isContainer ? {} : withParentCount(positionOf(item, context), relations);
+  const container = containerOf(item);
+  const position = container ? {} : withParentCount(positionOf(item, context), relations);
   return {
-    terms: termsFor(resolved, { override: meta.mediaTerms ?? null, defaultTerms, position, level: isContainer ? levelOf(item) : null }),
+    terms: termsFor(resolved, { override: meta.mediaTerms ?? null, defaultTerms, position, level: container?.level ?? null }),
     relations,
     art: artOf(item, resolved),
   };
