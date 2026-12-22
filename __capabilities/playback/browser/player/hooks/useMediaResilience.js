@@ -17,6 +17,10 @@ import {
   SLOW_LINK_WINDOW_MS, SLOW_LINK_MAX_HOLD_MS, WEDGE_CONFIRM_MS, PLAYHEAD_JUMP_SEC,
 } from '../lib/bufferProgress.js';
 import { getRecoveryLedger, RECOVERY_MAX_ATTEMPTS } from '../lib/recoveryLedger.js';
+import {
+  START_FROZEN_RETRY_MS, START_FROZEN_OVERLAY_MS, START_FROZEN_POLL_MS, START_FROZEN_EPSILON_SEC,
+  hasOwnStartHandling,
+} from '../lib/startFrozen.js';
 import { isNearEnd } from '../lib/nearEnd.js';
 import { useSourceAvailability } from './useSourceAvailability.js';
 import { sourceNoticeText, resolveSourceContentId } from '../lib/sourceAvailability.js';
@@ -1266,6 +1270,76 @@ export function useMediaResilience({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isStuck, disabled]);
 
+  // Start watch: the start reported `playing` (progress, so the startup deadline stood down and the
+  // stall ladder needs a waiting/stalled flag) and the clock never left the start. Show "Starting…"
+  // instead of a black frame, and retry the stream ONCE through the ledger. Leaves alone a pause, a
+  // seek, a moving clock or download, a playhead past the start, and DASH/live items (their own
+  // handling). After the retry the existing stall flow carries on; this logs the outcome.
+  const [startFrozenShown, setStartFrozenShown] = useState(false);
+  const startFrozenRef = useRef({ sessionKey: null, sinceMs: null, retryAtMs: null, done: false });
+  const startFrozenLatestRef = useRef({});
+  startFrozenLatestRef.current = {
+    getMediaEl, meta, waitKeyFields, playbackSessionKey, triggerRecovery, playbackHealth,
+    allowed: !disabled && !held && !sourceUnavailable && !autoplayBlocked && !requestHeld
+      && !isUserPaused && !effectiveSeeking && status !== STATUS.exhausted && !hasOwnStartHandling(meta),
+  };
+  useEffect(() => {
+    if (disabled) return undefined;
+    const tick = () => {
+      const L = startFrozenLatestRef.current;
+      const st = startFrozenRef.current;
+      if (st.sessionKey !== L.playbackSessionKey) {
+        startFrozenRef.current = { sessionKey: L.playbackSessionKey, sinceMs: null, retryAtMs: null, done: false };
+      }
+      const f = startFrozenRef.current;
+      const now = Date.now();
+      const el = L.getMediaEl?.();
+      const t = el ? Number(el.currentTime) : NaN;
+      const moved = Number.isFinite(t) && t > START_FROZEN_EPSILON_SEC;
+      const watching = L.allowed && hasEverPlayedRef.current && el && !el.paused && !el.ended && !el.seeking
+        && Number.isFinite(t) && !moved && L.playbackHealth.isAdvancing !== true;
+      const logOutcome = (outcome, extra = {}) => playbackLog('start-retry', {
+        mediaKey: L.meta?.contentId || L.meta?.assetId || L.meta?.mediaKey || null,
+        ...L.waitKeyFields, outcome, ...extra,
+      }, { level: outcome === 'recovered' ? 'info' : 'warn' });
+      if (!watching) {
+        f.sinceMs = null;
+        setStartFrozenShown((cur) => (cur ? false : cur));
+        if (f.retryAtMs != null && !f.done && moved) {
+          f.done = true;
+          logOutcome('recovered', { waitedMs: now - f.retryAtMs });
+        }
+        return;
+      }
+      if (f.done) return;
+      if (f.sinceMs == null) f.sinceMs = now;
+      const frozenMs = now - f.sinceMs;
+      if (frozenMs >= START_FROZEN_OVERLAY_MS) setStartFrozenShown((cur) => (cur ? cur : true));
+      if (f.retryAtMs != null) {
+        if (now - f.retryAtMs >= START_FROZEN_RETRY_MS) {
+          f.done = true;
+          logOutcome('still-frozen', { waitedMs: now - f.retryAtMs });
+        }
+        return;
+      }
+      if (frozenMs < START_FROZEN_RETRY_MS) return;
+      // A download that is still arriving is a slow start, not a dead one (bounded by the slow-link hold).
+      const netAt = L.playbackHealth.getLastNetworkProgressAt?.();
+      if (Number.isFinite(netAt) && now - netAt <= SLOW_LINK_WINDOW_MS && frozenMs <= SLOW_LINK_MAX_HOLD_MS) return;
+      const result = L.triggerRecovery('start-frozen', { refreshUrl: true, forceRemount: false });
+      f.retryAtMs = now;
+      f.sinceMs = null;
+      if (result === undefined) {
+        logOutcome('retried', { waitedMs: frozenMs });
+      } else {
+        f.done = true;
+        logOutcome(result === 'exhausted' ? 'exhausted' : 'denied', { waitedMs: frozenMs, result });
+      }
+    };
+    const id = setInterval(tick, START_FROZEN_POLL_MS);
+    return () => { clearInterval(id); setStartFrozenShown(false); };
+  }, [disabled, waitKey]);
+
   // Detect loop transition: video has loop=true, we've played before, and we're near the start
   // This check runs synchronously during render to prevent overlay flash on loop
   const isLoopTransition = (() => {
@@ -1287,14 +1361,15 @@ export function useMediaResilience({
   // If the seek stalls beyond the grace period, buffering/stall triggers show the overlay.
   // Note: isLoopTransition still handles loop restart case
   const isExhausted = status === STATUS.exhausted;
-  const shouldShowOverlay = !isLoopTransition && !seekGraceActive && (isExhausted || isStalled || isRecovering || (isStartup && !hasEverPlayedRef.current) || isBuffering || isUserPaused || sourceUnavailable);
+  const startFrozenVisible = startFrozenShown && !isUserPaused && !isExhausted;
+  const shouldShowOverlay = !isLoopTransition && !seekGraceActive && (isExhausted || isStalled || isRecovering || (isStartup && !hasEverPlayedRef.current) || isBuffering || isUserPaused || sourceUnavailable || startFrozenVisible);
 
   const retryAfterMs = getRecoveryLedger().snapshot(playbackSessionKey)?.retryAfterMs ?? 0;
   const overlayProps = useMemo(() => ({
-    status: effectiveSeeking ? 'seeking' : status,
+    status: effectiveSeeking ? 'seeking' : (startFrozenVisible && status === STATUS.playing ? STATUS.startup : status),
     isVisible: shouldShowOverlay && (isUserPaused ? showPauseOverlay : true),
     shouldRender: shouldShowOverlay,
-    waitingToPlay: isStartup || isRecovering || isBuffering,
+    waitingToPlay: isStartup || isRecovering || isBuffering || startFrozenVisible,
     isPaused: isUserPaused,
     userIntent,
     systemHealth: (isStalled || isBuffering) ? 'stalled' : 'ok',
@@ -1371,6 +1446,7 @@ export function useMediaResilience({
     retryFromExhausted,
     retryAfterMs,
     isExhausted,
+    startFrozenVisible,
     sourceNotice,
     slowLinkWaiting,
     sourceUnavailable,

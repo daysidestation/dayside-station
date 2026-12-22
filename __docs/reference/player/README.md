@@ -354,6 +354,7 @@ only terminal-failure action that advances the queue.
 | **Refused source** | The media server will not read the file: Plex 404 on a direct-play part (NAS zeroed its mode, or Plex mid library scan), or the proxy's 503 `source-unreadable`. Mid-playback it can arrive as an unlabelled `Format error` / `PIPELINE_ERROR_READ`, which is checked with the backend; the jolt ladder also checks before exhausting, so a refused file waits instead of being skipped | The recovery ladder stands down, and `useSourceAvailability` waits on `POST /api/v1/media-source/check`, which runs the repair ladder. The Player remounts once when the file is readable. See `media-source-healing.md` |
 | **Resilience jolt ladder** | Unrecovered stall past the grace deadline | Rung 1: `hardReset({ refreshUrl })` in place → rung 2: full renderer remount. Each rung asks the ledger; a cooldown denial reschedules the rung at `waitMs` |
 | **Slow link hold** | A stuck episode whose buffered end is still growing (≥0.5 s of media per 6 s window), with under 5 s buffered ahead, readyState below `HAVE_FUTURE_DATA` and no media error; or, before metadata, an element still receiving bytes (`progress` events) | The jolt ladder holds instead of firing a rung (a rung re-requests the stream and throws the download away), re-checks every 2 s, and shows "Slow connection — waiting for the video to download". The startup deadline defers the same way while bytes arrive, and the controller's `duration-lost` softReinit stands down while the element is still loading its header. Every hold is bounded (120 s backstop; a frozen playhead passes 5 s ahead first). See [Slow links](#slow-links-wait-for-buffer-do-not-re-request) |
+| **Frozen start** | A plain video whose element reported `playing` (so the startup deadline stood down) and whose clock then sits at 0:00 for 15 s, not paused, not seeking, no download arriving. DASH, live and continuous items are excluded (own handling) | Retries the stream **once** (`hardReset({ refreshUrl })`, reason `start-frozen`) through the shared ledger, and shows the standard loading overlay (status `startup`, "Starting…") from 3 s in instead of a black frame. Logs `playback.start-retry` with `outcome` `retried` / `recovered` / `still-frozen` / `denied` / `exhausted` and `waitedMs`. After the one retry the jolt ladder and the rest of the stall flow carry on. See [A start frozen at 0:00](#a-start-frozen-at-000) |
 | **Stall exhaustion** | Session cap reached | Finite video stays on the same visit/queue/confirmed position and reports `resilience-held`. The held card offers what the surface can do (Try again, Skip when something is next, Lower quality); see [The held card](#the-held-card-only-what-this-surface-can-do). Retry opens an incident through the owner, retaining the rolling cap and deliberate pause |
 | **User forceReload** | Operator reload request | Records a ledger attempt like everything else — reload-hammering lands on the exhausted overlay (which still offers retry) instead of looping raw reloads |
 | **Autoplay block** | Browser `NotAllowedError` (Firefox won't fire `canplay`) | Click-to-play overlay; resumes from a user gesture |
@@ -454,6 +455,31 @@ query=_msg:"playback.stalled" AND _time:24h | fields _time, data.title, data.buf
 # The tablet's Wi-Fi at each piano stall
 query=_msg:"playback.stalled.link" AND _time:24h
 ```
+
+### A start frozen at 0:00
+
+`useMediaResilience` carries one watch for a start that the other layers cannot see: the
+element fired `playing` (a progress signal, so the startup deadline stood down and
+`hasEverPlayed` is true) and the media clock never left the start. The jolt ladder needs a
+waiting/stalled flag or a media error, which a frozen but unflagged element does not raise, so
+nothing watched it and its black frame carried no overlay.
+
+- Constants live in `player/lib/startFrozen.js` (`START_FROZEN_RETRY_MS` 15 s,
+  `START_FROZEN_OVERLAY_MS` 3 s). Eligible only while the element is not paused/ended/seeking, the
+  viewer has not paused, the clock is at the start (under 0.05 s), the health sample says it is not
+  advancing, and the item is not DASH/live/continuous. A `progress`/download that arrived within the
+  slow-link window defers the retry (bounded by the 120 s slow-link backstop).
+- The retry is `triggerRecovery('start-frozen', { refreshUrl: true })`, so the recovery ledger owns
+  the cap and cooldown; it is attempted once per playback session. A ledger refusal is logged and not
+  retried.
+- Diagnosis: `playback.start-retry` (`mediaKey`, `waitedMs`, `outcome`; the device rides the logger
+  context). A start that is dead from the first byte (element paused, `readyState` 0) is still the
+  startup deadline's: on 2026-12-19/20 those starts sat ~14 s and recovered by
+  `source-refusal-cleared` (`startup-deadline`) or a jolt.
+- Not every `playback-stall-observed` at position 0 is a frozen start. On the 2026-12-16/20 cases the
+  element was playing (garage `playback.fps_stats` showed `currentTime` advancing; the ledger logged
+  sustained health) while the session snapshot's position stayed 0: check the element's own clock
+  (`playback.playhead-frozen`, `playback.fps_stats`) before reading the event as a stall.
 
 ### A scheduled remount must not fire after playback recovered
 
