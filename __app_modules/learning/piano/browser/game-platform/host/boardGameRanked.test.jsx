@@ -1,6 +1,7 @@
 // Checkers and Connect Four, from the keys to the weekly level contest: the
 // real board plays the game, the real API files it, the real evidence provider
-// reads it back. What is under test is a reload after an offline reply.
+// reads it back. What is under test is a reload after an offline reply, and how
+// many hints a win may take.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -30,6 +31,7 @@ import * as fourRules from '../../../../../../__capabilities/gaming/portable/rul
 import { chooseColumn } from '../../../../../../__capabilities/gaming/portable/rulesets/connect-four/opponent.mjs';
 import { createPianoAchievementEvidence } from '../../../server/composition/achievements.mjs';
 import { createPianoGamesModule } from '../../../server/composition/pianoGames.mjs';
+import { MAX_GEM_HINTS } from '../../../portable/game-opponents/gemHints.mjs';
 import PianoCheckers from '../../PianoCheckers/PianoCheckers.jsx';
 import { DEFAULT_FILE_NOTES, DEFAULT_RANK_NOTES } from '../../PianoCheckers/checkersAddress.js';
 import PianoConnectFour from '../../PianoConnectFour/PianoConnectFour.jsx';
@@ -110,6 +112,13 @@ function seat(gameId, user, level) {
     view: () => view,
     missReplies: (count) => { offline = count; },
     async reload() { view.unmount(); view = render(tree()); await pass(100); },
+    /** The seven-note cluster: held long enough to be read, then let go unless `hold`. */
+    async hint({ hold = false } = {}) {
+      view.rerender(tree([60, 61, 62, 63, 64, 65, 66])); await pass(30);
+      if (hold) return;
+      view.rerender(tree()); await pass(30);
+    },
+    async release() { view.rerender(tree()); await pass(30); },
     /** Plays from the board as it stands: one player move, and whatever the opponent answers. */
     async turn() {
       const before = replay({ moves: transcriptOf(saved()) });
@@ -139,8 +148,8 @@ function seat(gameId, user, level) {
 }
 const transcriptOf = (snapshot) => snapshot?.state?.moves ?? snapshot?.snapshot?.state?.moves ?? [];
 
-/** Files each win through the piano games API and returns who leads the week. */
-async function contestAfter(gameId, wins) {
+/** Files each win through the piano games API and returns the week's evidence. */
+async function weekAfter(gameId, wins) {
   // Only the clock stays set: the API stamps each file with the time it is saved.
   vi.useRealTimers();
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-04T19:00:00Z') });
@@ -165,12 +174,14 @@ async function contestAfter(gameId, wins) {
     expect((await request(app).post(`/games/${gameId}/history`).send(archived)).status).toBeLessThan(300);
   }
   container.dispose();
-  const evidence = await createPianoAchievementEvidence({ configService, dataService }).week({
+  return createPianoAchievementEvidence({ configService, dataService }).week({
     learnerIds: ['kid-a', 'kid-b'], week: { from: '2026-11-02', to: '2026-11-08' }, today: '2026-11-09',
     schoolMs: { fromMs: FROM, toMs: FROM + 168 * H }, studyDay: (ms) => new Date(ms - 4 * H).toISOString().slice(0, 10),
   });
-  return evidence.contests[`${gameId}-level`].standings.map((s) => [s.learnerId, s.value]);
 }
+const leaders = (evidence, gameId) => evidence.contests[`${gameId}-level`].standings.map((s) => [s.learnerId, s.value]);
+/** Who leads the week. */
+const contestAfter = async (gameId, wins) => leaders(await weekAfter(gameId, wins), gameId);
 
 describe.each(['checkers', 'connect-four'])('%s: an offline reply, a reload, and the weekly level gem', (gameId) => {
   it('the reloaded game is still unranked, says so, and loses to a lower ranked win', async () => {
@@ -210,5 +221,94 @@ describe.each(['checkers', 'connect-four'])('%s: an offline reply, a reload, and
     const rematch = await a.win();
     expect([offline, rematch].map(({ record }) => record.ranked)).toEqual([false, true]);
     expect(await contestAfter(gameId, [offline, rematch])).toEqual([['kid-a', 5]]);
+  }, 60_000);
+});
+
+describe.each(['checkers', 'connect-four'])('%s: hints and the weekly level gem', (gameId) => {
+  const LOST = 'Suggested move is glowing. This game no longer counts for the weekly gem.';
+  const glowing = () => document.querySelectorAll('.is-hint').length > 0;
+  /** A hint in each of `count` positions, with a turn between them. */
+  const hintAndPlay = async (player, count) => {
+    for (let i = 0; i < count; i += 1) {
+      if (i) await player.turn();
+      await player.hint();
+    }
+  };
+  const start = async (user, level) => {
+    const player = seat(gameId, user, level);
+    await player.pass(100);
+    return player;
+  };
+
+  it('three hints still win the week, and nothing is said about it', async () => {
+    const a = await start('kid-a', 5);
+    for (let i = 0; i < MAX_GEM_HINTS; i += 1) {
+      if (i) await a.turn();
+      await a.hint({ hold: true });
+      expect(glowing()).toBe(true);
+      expect(screen.queryByText(/weekly gem/)).toBeNull();
+      await a.release();
+      await a.hint(); // again in the same position
+    }
+    await a.reload();
+    await a.hint(); // and again after a reload
+    const hinted = await a.win();
+    a.view().unmount();
+    const b = await start('kid-b', 3);
+    const clean = await b.win();
+    b.view().unmount();
+    expect([hinted, clean].map(({ record, archived }) => [record.hints, archived.hints])).toEqual([[3, 3], [0, 0]]);
+    expect(await contestAfter(gameId, [hinted, clean])).toEqual([['kid-a', 5], ['kid-b', 3]]);
+  }, 60_000);
+
+  it('the fourth says so once, still glows, and the win loses to a lower one; a reload keeps the count', async () => {
+    const a = await start('kid-a', 5);
+    await hintAndPlay(a, 2);
+    await a.reload();
+    await a.turn();
+    await a.hint();
+    expect(screen.queryByText(/weekly gem/)).toBeNull();
+    await a.turn();
+    await a.hint({ hold: true });
+    expect(screen.getByText(LOST)).toBeTruthy();
+    expect(glowing()).toBe(true);
+    await a.release();
+    await a.hint({ hold: true }); // the usual words from here on
+    expect(screen.queryByText(LOST)).toBeNull();
+    expect(screen.getByText(/^Suggested (move|column) is glowing\.$/)).toBeTruthy();
+    await a.release();
+    await a.reload();
+    await a.hint({ hold: true });
+    expect(screen.queryByText(LOST)).toBeNull();
+    await a.release();
+    const hinted = await a.win();
+    a.view().unmount();
+    const b = await start('kid-b', 3);
+    const clean = await b.win();
+    b.view().unmount();
+    expect([hinted.record.hints, hinted.record.ranked]).toEqual([4, true]);
+    const evidence = await weekAfter(gameId, [hinted, clean]);
+    expect(leaders(evidence, gameId)).toEqual([['kid-b', 3]]);
+    // It was played, and it was a first win at that level.
+    expect(evidence.learners['kid-a'].played).toEqual([{ game: gameId, day: '2026-11-04' }]);
+    expect(evidence.learners['kid-a'].milestones['board-game-level'].map((m) => m.key)).toEqual([`${gameId}:5`]);
+  }, 60_000);
+
+  it('an offline reply and the hints are both kept, and the rematch starts with neither', async () => {
+    const a = await start('kid-a', 5);
+    a.missReplies(1);
+    await hintAndPlay(a, 4);
+    await a.reload();
+    expect(screen.getByText(/Local practice/)).toBeTruthy();
+    const first = await a.win();
+    await act(async () => { fireEvent.click(screen.getByText('Play again')); });
+    await a.pass(200);
+    await a.hint();
+    await a.turn();
+    await a.reload();
+    const rematch = await a.win();
+    a.view().unmount();
+    expect([first, rematch].map(({ record }) => [record.ranked, record.hints])).toEqual([[false, 4], [true, 1]]);
+    expect(await contestAfter(gameId, [first, rematch])).toEqual([['kid-a', 5]]);
   }, 60_000);
 });

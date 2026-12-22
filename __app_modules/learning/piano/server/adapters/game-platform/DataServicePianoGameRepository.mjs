@@ -61,6 +61,8 @@ function summarizeGame(gameId, record, fallbackUser) {
     // A record without the field is older than it, and counts as ranked.
     ranked: record.ranked !== false,
     help: record.help && typeof record.help === 'object' ? record.help : null,
+    // Checkers and Connect Four. A record without them is older than the count.
+    hints: Number.isInteger(record.hints) && record.hints >= 0 ? record.hints : 0,
     atMs: msOf(record.ended_at) ?? msOf(record.created_at) ?? msOf(record.archived_at),
     playedOn: DAY_DIR.test(record.played_on || '') ? record.played_on : null,
   };
@@ -233,7 +235,7 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
    * may hold a game of [fromMs, toMs) but could not be read as one.
    *
    * `games`: per-user records plus the household archive — as `{gameId, userId,
-   * result, completed, endedBy, level, score, ranked, help, atMs, playedOn}`.
+   * result, completed, endedBy, level, score, ranked, help, hints, atMs, playedOn}`.
    * The same game can appear twice (per-user file and archive); a caller that
    * asks "first time" does not care, one that counts games must. `level` is the
    * opponent level as the game stores it (chess zero-based, the others

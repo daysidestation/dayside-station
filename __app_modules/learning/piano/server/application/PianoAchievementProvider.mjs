@@ -22,7 +22,9 @@
  *                                    school week, in a ranked game: every
  *                                    reply came from the server, and (chess)
  *                                    the help stayed within the ladder's
- *                                    ceilings, so it was no practice match.
+ *                                    ceilings, so it was no practice match,
+ *                                    and (checkers, Connect Four) it took no
+ *                                    more than `MAX_GEM_HINTS` hints.
  *   tiles-2048-score (contest)       the week's best score in a finished game
  *                                    (2048 reached, or no move left).
  *   game-variety     (played)        every game above finished, win or lose,
@@ -100,7 +102,7 @@ function attemptPurpose(attempt) {
 /**
  * @param {object} deps
  * @param {{readGames(gameId, userIds, window): Promise<{games: Array, unread: Array, fresh: boolean}>}} deps.gameHistory  DataServicePianoGameRepository
- * @param {Record<string, (game: {userId, level, help}) => boolean>} [deps.practiceRules]  by game: whether a win was a practice match, which leads no level contest
+ * @param {Record<string, (game: {userId, level, help, hints}) => boolean>} [deps.practiceRules]  by game: whether a win was a practice match, which leads no level contest
  * @param {{listCreatedBetween(userId, {fromMs, toMs}): Array}} deps.attemptStore  YamlPianoAttemptStore
  * @param {{list(userId): Array<{at, game, ladder, from, to}>}} deps.rungLog  PianoRungLog
  * @param {{list(userId): Array<{at, scoreId, level}>}} [deps.pieceLog]  PianoPieceLog

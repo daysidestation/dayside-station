@@ -36,7 +36,7 @@ describe('DataServicePianoGameRepository.readGames: games', () => {
     const out = await listed(repository, 'checkers', ['kidB']);
     expect(out).toHaveLength(2);
     expect(out).toContainEqual({
-      gameId: 'checkers', userId: 'kidB', result: 'win', completed: true, endedBy: null, level: 4, score: null, ranked: true, help: null,
+      gameId: 'checkers', userId: 'kidB', result: 'win', completed: true, endedBy: null, level: 4, score: null, ranked: true, help: null, hints: 0,
       atMs: Date.parse('2026-11-03T18:00:00Z'), playedOn: '2026-11-03',
     });
     expect(out).toContainEqual(expect.objectContaining({ result: 'loss', level: 5, playedOn: '2026-11-04' }));
@@ -48,6 +48,12 @@ describe('DataServicePianoGameRepository.readGames: games', () => {
     put('household/gaming/log/pianochess/2026-08-24/kidB_level0.yml', 'user_id: kidB\nresult: null\ncompleted: false\nended_by: left\nopponent:\n  level: 0\n');
     const out = await listed(repository, 'chess', ['kidB']);
     expect(out.map((g) => [g.level, g.result, g.endedBy])).toEqual(expect.arrayContaining([[5, 'win', 'game_over'], [0, null, 'left']]));
+  });
+
+  it('carries the hints of a game; none said, or no whole number, is none', async () => {
+    const { repository, put } = setup();
+    ['hints: 4\n', '', 'hints: -1\n', 'hints: some\n'].forEach((line, i) => put(`users/kid-a/apps/checkers/games/${i}.yml`, `result: win\ncompleted: true\n${line}created_at: "2026-11-04T18:00:00Z"\n`));
+    expect((await listed(repository, 'checkers', ['kid-a'])).map((g) => g.hints)).toEqual([4, 0, 0, 0]);
   });
 
   it('carries the score of a finished 2048 game', async () => {

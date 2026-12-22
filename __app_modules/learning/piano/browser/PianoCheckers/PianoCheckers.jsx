@@ -12,7 +12,7 @@ import { slideOffsetCells, slideDurationMs } from './moveSlide.js';
 import AddressRail from '../game-platform/families/addressed-board/AddressRail.jsx';
 import { BOARD_LAYOUTS } from '../game-platform/families/addressed-board/contracts.js';
 import { resolveAddressedSelection } from '../game-platform/families/addressed-board/interactionGrammars.js';
-import { useAddressedBoardGame } from '../game-platform/families/addressed-board/useAddressedBoardGame.js';
+import { GEM_LOST_TO_HINTS, useAddressedBoardGame } from '../game-platform/families/addressed-board/useAddressedBoardGame.js';
 import { useAddressing } from '../game-platform/addressing/useAddressing.js';
 import { useAddressingLadder } from '../game-platform/addressing/useAddressingLadder.js';
 import { managedAddressingAt } from '../game-platform/addressing/managedAddressing.js';
@@ -122,7 +122,7 @@ export default function PianoCheckers({ activeNotes = new Map(), currentUser = n
 
   const {
     config, configSettled, updateConfig, ladder, level, seed, gameSessionId, userId,
-    localPractice, noteLocalPractice, restart: resetSession, logger, archiveContextRef,
+    localPractice, noteLocalPractice, noteHint, restart: resetSession, logger, archiveContextRef,
   } = useAddressedBoardGame({
     gameId: 'checkers',
     client: checkersClient,
@@ -272,7 +272,8 @@ export default function PianoCheckers({ activeNotes = new Map(), currentUser = n
       // genuine best move regardless of who it is playing against.
       const suggestion = chooseMove(game, { level: HINT_SEARCH_LEVEL });
       setHint(suggestion);
-      setMessage('Suggested move is glowing.');
+      const lostGem = suggestion && noteHint(`${game.board.map((piece) => piece || '.').join('')}:${game.forcedFrom ?? '-'}`);
+      setMessage(`Suggested move is glowing.${lostGem ? ` ${GEM_LOST_TO_HINTS}` : ''}`);
       logger.info('checkers.hint', { from: suggestion?.from ?? null, to: suggestion?.to ?? null, level });
       latchedRef.current = true;
       return;
@@ -329,7 +330,7 @@ export default function PianoCheckers({ activeNotes = new Map(), currentUser = n
       }
     }
     latchedRef.current = true;
-  }, [activeNotes, commitMove, configSettled, game, level, logger, notes, recordReading, selected, thinking]);
+  }, [activeNotes, commitMove, configSettled, game, level, logger, noteHint, notes, recordReading, selected, thinking]);
 
   // The gate is consulted HERE, above `resetAuthority()`, and not only inside
   // `resetSession()`. `resetAuthority()` closes the finished session and mints
