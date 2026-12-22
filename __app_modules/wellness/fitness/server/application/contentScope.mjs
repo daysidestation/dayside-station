@@ -53,7 +53,8 @@ export function filterMenuItems(items, allowed) {
 /** Apply show policy after menu scope, preserving navigation targets. */
 export function filterLaunchableShows(items, deny) {
   return items.filter(item => {
-    const type = item.metadata?.type ?? item.type;
+    // toListItem serializes metadata.type and FitnessMenu defaults it to show.
+    const type = item.metadata?.type || 'show';
     return type !== 'show' || (typeof deny === 'function' && !deny(item));
   });
 }

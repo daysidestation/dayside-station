@@ -77,7 +77,7 @@ describe('fitness menu content scope', () => {
   });
 
   it('widens by config', async () => {
-    const { app } = menuApp({ items: [item(14, 1), item(8, 2)], config: { plex: { library_id: 14 }, content_scope: { menus: [14, 8] } } });
+    const { app } = menuApp({ items: [item(14, 1), { ...item(8, 2), metadata: { type: 'collection' } }], config: { plex: { library_id: 14 }, content_scope: { menus: [14, 8] } } });
     expect((await request(app).get('/menu/55')).body.items).toHaveLength(2);
   });
 

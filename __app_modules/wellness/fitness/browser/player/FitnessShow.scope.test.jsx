@@ -59,7 +59,12 @@ function get(url, menus, missing = false) {
   const router = createFitnessRouter({
     fitnessConfigService: missing ? undefined : fitnessConfigService,
     fitnessContentService: { listMenu: async () => ({
-      items: [item(8), item(14), item(17), item(8, 'collection'), item(undefined)],
+      items: [
+        item(8), item(14), item(17), item(8, 'collection'), item(undefined),
+        // Only metadata.type is serialized. Both default to show in FitnessMenu.
+        { id: 'plex:implicit', librarySectionID: 8 },
+        { id: 'plex:top-level', type: 'collection', librarySectionID: 8 },
+      ],
     }) },
     fitnessPlayableService: { getPlayableEpisodes: async () => ({ containerItem: item(8) }) },
     logger: { warn() {}, info() {}, error() {} },
