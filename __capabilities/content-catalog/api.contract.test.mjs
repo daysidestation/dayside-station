@@ -20,9 +20,18 @@ it('reconciles content mounts and only persists authorized list changes', async 
     const response = await auth(call.post('/api/v1/' + route + '/fixture/items')).send(body).expect(201);
     validate('post', 'admin/content/lists/{type}/{name}/items', body, response);
   }
-  const replace = { items: [added, { title: 'Legacy', src: 'plex', media_key: '124' }, { title: 'Authored', play: { contentId: 'plex:125' } }] };
+  const prioritized = { ...added, priority: 'urgent' };
+  const prioritizedResult = await auth(call.post('/api/v1/' + route + '/fixture/items')).send(prioritized).expect(201);
+  validate('post', 'admin/content/lists/{type}/{name}/items', prioritized, prioritizedResult);
+  expect(lists['home/menus/fixture'].sections[0].items.at(-1).priority).toBe('urgent');
+  const replace = { items: [added, { title: 'Legacy', src: 'plex', media_key: '124', priority: 'high' }, { title: 'Authored', play: { contentId: 'plex:125' } }] };
   const replaced = await auth(call.put('/api/v1/' + route + '/fixture')).send(replace).expect(200);
   validate('put', 'admin/content/lists/{type}/{name}', replace, replaced);
+  expect(lists['home/menus/fixture'].sections[0].items[1].priority).toBe('high');
+  const update = { priority: 'low' };
+  const updated = await auth(call.put('/api/v1/' + route + '/fixture/items/1')).send(update).expect(200);
+  validate('put', 'admin/content/lists/{type}/{name}/items/{index}', update, updated);
+  expect(lists['home/menus/fixture'].sections[0].items[1].priority).toBe('low');
   for (const config of [undefined, {}, { advance: { mode: 'timed', interval: 5000 }, loop: false, shuffle: true }]) {
     const body = { sources: ['visual:plex:123'], ...(config === undefined ? {} : { config }) };
     const result = await auth(call.post('/api/v1/content/compose')).send(body).expect(200);
