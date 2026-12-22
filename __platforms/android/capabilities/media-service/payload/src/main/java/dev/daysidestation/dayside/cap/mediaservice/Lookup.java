@@ -281,9 +281,12 @@ final class Lookup {
                 case "album": return albumKind(library);
                 case "artist": return artistKind(library);
                 case "playlist": return "playlist";
-                // A curated collection (Plex "Christmas", 147 films) lists and opens like a playlist. Search used to
-                // drop it, so a parent looking for the collection never saw it (2026-12-21).
-                case "collection": return "playlist";
+                // A collection of films or shows opens on its library's page: posters, all of them, and a tap opens
+                // the film. As a playlist it stopped at 50 of 147 and a tap played (2026-12-22). A music one is a playlist.
+                case "collection": {
+                    String in = sectionKind(meta, library);
+                    return LibraryKinds.isVideo(in) ? LibraryKinds.libraryTag(in) : "playlist";
+                }
                 // A genre opens as its library's page does, narrowed to it.
                 case "genre": return LibraryKinds.libraryTag(sectionKind(meta, library));
                 default: return null;   // shows, seasons, films: not for this player
