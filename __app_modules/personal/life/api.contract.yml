@@ -1075,6 +1075,203 @@ operations:
       "404": *lifeResponse63
       "409": {"description": "Values changed elsewhere. Refresh and retry the move.","content": {"application/json": {"schema": {"type": "object","properties": {"error": {"type": "string"}},"required": ["error"]},"examples": {"sample": {"value": {"error": "Values changed elsewhere. Refresh and retry the move."}}}}}}
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"valueId": {"type": "string","minLength": 1},"neighborId": {"type": "string","minLength": 1},"direction": {"enum": ["up","down"]}},"required": ["valueId","neighborId","direction"]},"examples": {"sample": {"value": {"valueId": "health","neighborId": "learning","direction": "up"}}}}}}
+- surfaceId: http.life
+  channel: http
+  operation: GET /api/v1/life/reviews
+  variant: ""
+  operationId: life.reviews.list.get
+  action: life.history
+  access: protected
+  registeredDispatch: {"owner": "life", "kind": "data", "projectionId": "life.history.response"}
+  http:
+    description: "List the signed-in person's own reviews. Only the person the session belongs to can use it; a guardian cannot."
+    security: [{"session": []},{"sessionCookie": []}]
+    responses:
+      "403": *lifeResponse2
+      "503": *lifeResponse3
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"reviews": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "question": {"type": "string"}, "status": {"enum": ["draft", "sealed"]}, "createdAt": {"type": "string"}, "cursor": {}, "dueOn": {"type": ["string", "null"]}, "completedAt": {"type": ["string", "null"]}, "followUpState": {"type": "string"}, "noReturn": {"type": "boolean"}}, "required": ["id", "question", "status", "createdAt", "dueOn", "completedAt", "followUpState", "noReturn"], "additionalProperties": false}}}, "required": ["reviews"], "additionalProperties": false}, "examples": {"sample": {"value": {"reviews": [{"id": "00000000000000000000000000000000", "question": "What mattered?", "status": "draft", "createdAt": "2026-01-01T12:00:00.000Z", "dueOn": null, "completedAt": null, "followUpState": "none", "noReturn": false}]}}}}}}
+      "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "login_required"}}}}}}
+      "404": {"description": "No such review for this person. Someone else's review answers the same way.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "not_found"}}}}}}
+      "500": {"description": "The review could not be read or saved.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}, "examples": {"sample": {"value": {"error": "save_failed"}}}}}}
+- surfaceId: http.life
+  channel: http
+  operation: HEAD /api/v1/life/reviews
+  variant: ""
+  operationId: life.reviews.list.head
+  action: life.history
+  access: protected
+  registeredDispatch: {"owner": "life", "kind": "data", "projectionId": "life.history.response"}
+  http:
+    description: "List the signed-in person's own reviews. Only the person the session belongs to can use it; a guardian cannot."
+    security: [{"session": []},{"sessionCookie": []}]
+    responses:
+      "403": {"description": "Forbidden"}
+      "503": {"description": "Service Unavailable"}
+      "200": {"description": "Successful response"}
+      "401": {"description": "Sign in again: a current session is required."}
+      "404": {"description": "No such review for this person. Someone else's review answers the same way."}
+      "500": {"description": "The review could not be read or saved."}
+- surfaceId: http.life
+  channel: http
+  operation: GET /api/v1/life/reviews/due
+  variant: ""
+  operationId: life.reviews.due.get
+  action: life.history
+  access: protected
+  registeredDispatch: {"owner": "life", "kind": "data", "projectionId": "life.history.response"}
+  http:
+    description: "Say whether one of the signed-in person's reviews has a follow-up due. Only the person the session belongs to can use it; a guardian cannot."
+    security: [{"session": []},{"sessionCookie": []}]
+    responses:
+      "403": *lifeResponse2
+      "503": *lifeResponse3
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"due": {"type": "boolean"}}, "required": ["due"], "additionalProperties": false}, "examples": {"sample": {"value": {"due": false}}}}}}
+      "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "login_required"}}}}}}
+      "404": {"description": "No such review for this person. Someone else's review answers the same way.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "not_found"}}}}}}
+      "500": {"description": "The review could not be read or saved.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}, "examples": {"sample": {"value": {"error": "save_failed"}}}}}}
+- surfaceId: http.life
+  channel: http
+  operation: HEAD /api/v1/life/reviews/due
+  variant: ""
+  operationId: life.reviews.due.head
+  action: life.history
+  access: protected
+  registeredDispatch: {"owner": "life", "kind": "data", "projectionId": "life.history.response"}
+  http:
+    description: "Say whether one of the signed-in person's reviews has a follow-up due. Only the person the session belongs to can use it; a guardian cannot."
+    security: [{"session": []},{"sessionCookie": []}]
+    responses:
+      "403": {"description": "Forbidden"}
+      "503": {"description": "Service Unavailable"}
+      "200": {"description": "Successful response"}
+      "401": {"description": "Sign in again: a current session is required."}
+      "404": {"description": "No such review for this person. Someone else's review answers the same way."}
+      "500": {"description": "The review could not be read or saved."}
+- surfaceId: http.life
+  channel: http
+  operation: POST /api/v1/life/reviews
+  variant: ""
+  operationId: life.reviews.create.post
+  action: life.write
+  access: protected
+  registeredDispatch: {"owner": "life", "kind": "command", "effectTarget": "life.write"}
+  http:
+    description: "Start a review of a period. Only the person the session belongs to can use it; a guardian cannot."
+    security: [{"session": []},{"sessionCookie": []}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"question": {"type": "string"}, "period": {"type": "object", "properties": {"start": {"type": "string"}, "end": {"type": "string"}, "zone": {"type": "string"}}, "required": ["start", "end", "zone"], "additionalProperties": false}}, "required": ["question", "period"], "additionalProperties": false}, "examples": {"sample": {"value": {"question": "What mattered?", "period": {"start": "2025-12-01", "end": "2025-12-31", "zone": "UTC"}}}}}}}
+    responses:
+      "403": *lifeResponse2
+      "503": *lifeResponse3
+      "201": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"review": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "question": {"type": "string"}, "status": {"enum": ["draft", "sealed"]}, "period": {"type": "object"}, "followUpState": {"type": "string"}, "noReturn": {"type": "boolean"}, "kept": {"type": "object"}}, "required": ["id", "revision", "question", "status", "period", "followUpState", "noReturn", "kept"], "additionalProperties": true}}, "required": ["review"], "additionalProperties": false}, "examples": {"sample": {"value": {"review": {"id": "00000000000000000000000000000000", "revision": 1, "question": "What mattered?", "status": "draft", "period": {"start": "2025-12-01", "end": "2025-12-31", "zone": "UTC"}, "followUpState": "none", "noReturn": false, "kept": {}}}}}}}}
+      "400": {"description": "A field is missing or invalid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "invalid"}}}}}}
+      "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "login_required"}}}}}}
+      "404": {"description": "No such review for this person. Someone else's review answers the same way.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "not_found"}}}}}}
+      "409": {"description": "The review changed meanwhile, is sealed, or is not ready for this step.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "stale_revision"}}}}}}
+      "500": {"description": "The review could not be read or saved.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}, "examples": {"sample": {"value": {"error": "save_failed"}}}}}}
+- surfaceId: http.life
+  channel: http
+  operation: POST /api/v1/life/reviews/load
+  variant: ""
+  operationId: life.reviews.load.post
+  action: life.write
+  access: protected
+  registeredDispatch: {"owner": "life", "kind": "command", "effectTarget": "life.write"}
+  http:
+    description: "Open one review. Nothing is changed; the ID travels in the body so it stays out of logs. Only the person the session belongs to can use it; a guardian cannot."
+    security: [{"session": []},{"sessionCookie": []}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"], "additionalProperties": false}, "examples": {"sample": {"value": {"id": "00000000000000000000000000000000"}}}}}}
+    responses:
+      "403": *lifeResponse2
+      "503": *lifeResponse3
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"review": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "question": {"type": "string"}, "status": {"enum": ["draft", "sealed"]}, "period": {"type": "object"}, "followUpState": {"type": "string"}, "noReturn": {"type": "boolean"}, "kept": {"type": "object"}}, "required": ["id", "revision", "question", "status", "period", "followUpState", "noReturn", "kept"], "additionalProperties": true}, "unavailable": {"type": "array"}, "notes": {}}, "required": ["review", "unavailable"], "additionalProperties": false}, "examples": {"sample": {"value": {"review": {"id": "00000000000000000000000000000000", "revision": 1, "question": "What mattered?", "status": "draft", "period": {"start": "2025-12-01", "end": "2025-12-31", "zone": "UTC"}, "followUpState": "none", "noReturn": false, "kept": {}}, "unavailable": []}}}}}}
+      "400": {"description": "A field is missing or invalid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "invalid"}}}}}}
+      "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "login_required"}}}}}}
+      "404": {"description": "No such review for this person. Someone else's review answers the same way.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "not_found"}}}}}}
+      "500": {"description": "The review could not be read or saved.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}, "examples": {"sample": {"value": {"error": "save_failed"}}}}}}
+- surfaceId: http.life
+  channel: http
+  operation: POST /api/v1/life/reviews/save
+  variant: ""
+  operationId: life.reviews.save.post
+  action: life.write
+  access: protected
+  registeredDispatch: {"owner": "life", "kind": "command", "effectTarget": "life.write"}
+  http:
+    description: "Save the supplied parts of a draft. Only the person the session belongs to can use it; a guardian cannot."
+    security: [{"session": []},{"sessionCookie": []}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "cursor": {"type": "integer", "minimum": 1, "maximum": 4}, "question": {"type": "string"}, "period": {"type": "object", "properties": {"start": {"type": "string"}, "end": {"type": "string"}, "zone": {"type": "string"}}, "required": ["start", "end", "zone"]}, "memory": {"type": "array", "items": {"type": "string"}}, "materials": {"type": "array", "items": {"type": "object", "properties": {"ref": {"type": "object"}, "kept": {"enum": ["yes", "no", "unset"]}, "correction": {"type": ["string", "null"]}}, "required": ["ref", "kept"]}}, "evidence": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}, "materialRef": {"type": ["object", "null"]}}, "required": ["text"]}}, "added": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}, "occurredOn": {"type": ["string", "null"]}}, "required": ["text"]}}, "decisions": {"type": "array", "items": {"type": "object", "properties": {"kind": {"enum": ["keep", "change", "release", "remember"]}, "text": {"type": "string"}}, "required": ["kind", "text"]}}, "letter": {"type": ["object", "null"], "properties": {"text": {"type": "string"}}}}, "required": ["id", "revision"]}, "examples": {"sample": {"value": {"id": "00000000000000000000000000000000", "revision": 1, "memory": ["A walk in the snow"]}}}}}}
+    responses:
+      "403": *lifeResponse2
+      "503": *lifeResponse3
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"review": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "question": {"type": "string"}, "status": {"enum": ["draft", "sealed"]}, "period": {"type": "object"}, "followUpState": {"type": "string"}, "noReturn": {"type": "boolean"}, "kept": {"type": "object"}}, "required": ["id", "revision", "question", "status", "period", "followUpState", "noReturn", "kept"], "additionalProperties": true}}, "required": ["review"], "additionalProperties": false}, "examples": {"sample": {"value": {"review": {"id": "00000000000000000000000000000000", "revision": 1, "question": "What mattered?", "status": "draft", "period": {"start": "2025-12-01", "end": "2025-12-31", "zone": "UTC"}, "followUpState": "none", "noReturn": false, "kept": {}}}}}}}}
+      "400": {"description": "A field is missing or invalid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "invalid"}}}}}}
+      "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "login_required"}}}}}}
+      "404": {"description": "No such review for this person. Someone else's review answers the same way.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "not_found"}}}}}}
+      "409": {"description": "The review changed meanwhile, is sealed, or is not ready for this step.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "stale_revision"}}}}}}
+      "500": {"description": "The review could not be read or saved.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}, "examples": {"sample": {"value": {"error": "save_failed"}}}}}}
+- surfaceId: http.life
+  channel: http
+  operation: POST /api/v1/life/reviews/moments
+  variant: ""
+  operationId: life.reviews.moments.post
+  action: life.write
+  access: protected
+  registeredDispatch: {"owner": "life", "kind": "command", "effectTarget": "life.write"}
+  http:
+    description: "Add moments from the person's own records. Needs a saved memory first. May ask the configured model to rank them. Only the person the session belongs to can use it; a guardian cannot."
+    security: [{"session": []},{"sessionCookie": []}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}}, "required": ["id", "revision"], "additionalProperties": false}, "examples": {"sample": {"value": {"id": "00000000000000000000000000000000", "revision": 1}}}}}}
+    responses:
+      "403": *lifeResponse2
+      "503": *lifeResponse3
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"review": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "question": {"type": "string"}, "status": {"enum": ["draft", "sealed"]}, "period": {"type": "object"}, "followUpState": {"type": "string"}, "noReturn": {"type": "boolean"}, "kept": {"type": "object"}}, "required": ["id", "revision", "question", "status", "period", "followUpState", "noReturn", "kept"], "additionalProperties": true}, "shown": {"type": "integer"}, "ranking": {"enum": ["model", "fallback"]}, "notes": {}}, "required": ["review", "shown", "ranking"], "additionalProperties": false}, "examples": {"sample": {"value": {"review": {"id": "00000000000000000000000000000000", "revision": 1, "question": "What mattered?", "status": "draft", "period": {"start": "2025-12-01", "end": "2025-12-31", "zone": "UTC"}, "followUpState": "none", "noReturn": false, "kept": {}}, "shown": 0, "ranking": "fallback"}}}}}}
+      "400": {"description": "A field is missing or invalid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "invalid"}}}}}}
+      "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "login_required"}}}}}}
+      "404": {"description": "No such review for this person. Someone else's review answers the same way.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "not_found"}}}}}}
+      "409": {"description": "The review changed meanwhile, is sealed, or is not ready for this step.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "stale_revision"}}}}}}
+      "500": {"description": "The review could not be read or saved.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}, "examples": {"sample": {"value": {"error": "save_failed"}}}}}}
+- surfaceId: http.life
+  channel: http
+  operation: POST /api/v1/life/reviews/seal
+  variant: ""
+  operationId: life.reviews.seal.post
+  action: life.write
+  access: protected
+  registeredDispatch: {"owner": "life", "kind": "command", "effectTarget": "life.write"}
+  http:
+    description: "Seal a draft so it can no longer change. Only the person the session belongs to can use it; a guardian cannot."
+    security: [{"session": []},{"sessionCookie": []}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}}, "required": ["id", "revision"], "additionalProperties": false}, "examples": {"sample": {"value": {"id": "00000000000000000000000000000000", "revision": 1}}}}}}
+    responses:
+      "403": *lifeResponse2
+      "503": *lifeResponse3
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"review": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "question": {"type": "string"}, "status": {"enum": ["draft", "sealed"]}, "period": {"type": "object"}, "followUpState": {"type": "string"}, "noReturn": {"type": "boolean"}, "kept": {"type": "object"}}, "required": ["id", "revision", "question", "status", "period", "followUpState", "noReturn", "kept"], "additionalProperties": true}}, "required": ["review"], "additionalProperties": false}, "examples": {"sample": {"value": {"review": {"id": "00000000000000000000000000000000", "revision": 1, "question": "What mattered?", "status": "draft", "period": {"start": "2025-12-01", "end": "2025-12-31", "zone": "UTC"}, "followUpState": "none", "noReturn": false, "kept": {}}}}}}}}
+      "400": {"description": "A field is missing or invalid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "invalid"}}}}}}
+      "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "login_required"}}}}}}
+      "404": {"description": "No such review for this person. Someone else's review answers the same way.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "not_found"}}}}}}
+      "409": {"description": "The review changed meanwhile, is sealed, or is not ready for this step.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "stale_revision"}}}}}}
+      "500": {"description": "The review could not be read or saved.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}, "examples": {"sample": {"value": {"error": "save_failed"}}}}}}
+- surfaceId: http.life
+  channel: http
+  operation: POST /api/v1/life/reviews/followup
+  variant: ""
+  operationId: life.reviews.followup.post
+  action: life.write
+  access: protected
+  registeredDispatch: {"owner": "life", "kind": "command", "effectTarget": "life.write"}
+  http:
+    description: "Record the follow-up answers once they are due. Only the person the session belongs to can use it; a guardian cannot."
+    security: [{"session": []},{"sessionCookie": []}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "saw": {"type": "string"}, "affectedDay": {"type": "string"}, "worthIt": {"enum": ["yes", "no", "unsure"]}, "worthItNote": {"type": ["string", "null"]}}, "required": ["id", "revision", "worthIt"]}, "examples": {"sample": {"value": {"id": "00000000000000000000000000000000", "revision": 1, "saw": "It held up.", "affectedDay": "Yes", "worthIt": "yes"}}}}}}
+    responses:
+      "403": *lifeResponse2
+      "503": *lifeResponse3
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"review": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "question": {"type": "string"}, "status": {"enum": ["draft", "sealed"]}, "period": {"type": "object"}, "followUpState": {"type": "string"}, "noReturn": {"type": "boolean"}, "kept": {"type": "object"}}, "required": ["id", "revision", "question", "status", "period", "followUpState", "noReturn", "kept"], "additionalProperties": true}}, "required": ["review"], "additionalProperties": false}, "examples": {"sample": {"value": {"review": {"id": "00000000000000000000000000000000", "revision": 1, "question": "What mattered?", "status": "draft", "period": {"start": "2025-12-01", "end": "2025-12-31", "zone": "UTC"}, "followUpState": "none", "noReturn": false, "kept": {}}}}}}}}
+      "400": {"description": "A field is missing or invalid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "invalid"}}}}}}
+      "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "login_required"}}}}}}
+      "404": {"description": "No such review for this person. Someone else's review answers the same way.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "not_found"}}}}}}
+      "409": {"description": "The review changed meanwhile, is sealed, or is not ready for this step.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "stale_revision"}}}}}}
+      "500": {"description": "The review could not be read or saved.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}, "examples": {"sample": {"value": {"error": "save_failed"}}}}}}
 components:
   schemas:
     LifePurpose: {"type": "object","properties": {"statement": {"type": "string"},"adopted": {"type": ["string","null"]},"last_reviewed": {"type": ["string","null"]},"review_cadence": {"type": "string"},"notes": {"type": ["string","null"]},"grounded_in": {"anyOf": [{"type": "object","properties": {"beliefs": {"type": "array","items": {"anyOf": [{"type": "string"},{"type": "object","properties": {"id": {"type": "string"},"belief": {"type": "string"},"value": {"type": "string"},"reason": {"type": ["string","null"]}},"required": []}]}},"values": {"type": "array","items": {"anyOf": [{"type": "string"},{"type": "object","properties": {"id": {"type": "string"},"belief": {"type": "string"},"value": {"type": "string"},"reason": {"type": ["string","null"]}},"required": []}]}}},"required": []},{"type": "array","items": {"anyOf": [{"type": "string"},{"type": "object","properties": {"id": {"type": "string"},"belief": {"type": "string"},"value": {"type": "string"},"reason": {"type": ["string","null"]}},"required": []}]}}]}},"required": ["statement","adopted","last_reviewed","review_cadence","notes","grounded_in"]}
