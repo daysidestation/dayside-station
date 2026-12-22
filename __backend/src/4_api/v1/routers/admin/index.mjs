@@ -1,5 +1,6 @@
 import { createAdminNfcRouter } from './nfc.mjs';
 import { createAdminSetupRouter } from './setup.mjs';
+import { createAdminFeaturesRouter } from './features.mjs';
 import express from 'express';
 import { createAdminContentRouter } from "../../../../../../__capabilities/content-catalog/server/api/admin/content.mjs";
 import { createAdminConfigRouter } from './config.mjs';
@@ -130,6 +131,8 @@ export function createAdminRouter(config) {
   }
 
   if (config.nfcManager) router.use('/household/nfc', createAdminNfcRouter({manager:config.nfcManager}));
+
+  if (config.features) router.use('/features', createAdminFeaturesRouter({ features: config.features, permissionsOf: config.featurePermissions }));
 
   if (config.appSetup) router.use('/setup', createAdminSetupRouter({ appSetup: config.appSetup, logger: logger.child?.({ submodule: 'setup' }) || logger }));
 

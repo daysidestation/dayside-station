@@ -7,6 +7,8 @@
     "operations": [
       {"surfaceId":"http.apps","channel":"http","operation":"GET /api/v1/admin/setup","variant":"","operationId":"admin.setup.read.get"},
       {"surfaceId":"http.apps","channel":"http","operation":"HEAD /api/v1/admin/setup","variant":"","operationId":"admin.setup.read.head"},
+      {"surfaceId":"http.apps","channel":"http","operation":"GET /api/v1/admin/features","variant":"","operationId":"admin.features.read.get"},
+      {"surfaceId":"http.apps","channel":"http","operation":"HEAD /api/v1/admin/features","variant":"","operationId":"admin.features.read.head"},
       {"surfaceId":"http.apps","channel":"http","operation":"GET /api/v1/admin/apps","variant":"","operationId":"admin.apps.list.get"},
       {"surfaceId":"http.apps","channel":"http","operation":"HEAD /api/v1/admin/apps","variant":"","operationId":"admin.apps.list.head"},
       {"surfaceId":"http.apps","channel":"http","operation":"GET /api/v1/admin/apps/:appId/config","variant":"","operationId":"admin.apps.config.read.get"},
@@ -24,6 +26,7 @@
     "defaultRoles": [],
     "operations": [
       {"surfaceId":"http.apps","channel":"http","operation":"POST /api/v1/admin/setup/:app","variant":"","operationId":"admin.setup.apply.post"},
+      {"surfaceId":"http.apps","channel":"http","operation":"PUT /api/v1/admin/features/:id","variant":"","operationId":"admin.features.set.put"},
       {"surfaceId":"http.apps","channel":"http","operation":"PUT /api/v1/admin/apps/:appId/config","variant":"","operationId":"admin.apps.config.write.put"}
     ],
     "sensitive": true,

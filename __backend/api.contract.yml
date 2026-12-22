@@ -610,6 +610,44 @@ operations:
     parameters: [{"name": "app", "in": "path", "required": true, "description": "App ID.", "schema": {"type": "string"}, "example": "fitness"}]
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": "string"}, "answers": {"type": "object"}}, "required": ["revision", "answers"]}, "examples": {"sample": {"value": {"revision": "0000000000000000000000000000000000000000000000000000000000000000", "answers": {"FITNESS_ENABLED": true}}}}}}}
     responses: {"200": {"description": "The settings were written", "content": {"application/json": {"schema": {"type": "object", "properties": {"restartRequired": {"type": "boolean"}}, "required": ["restartRequired"]}, "examples": {"sample": {"value": {"restartRequired": false}}}}}}, "400": {"description": "An answer is missing or invalid", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "invalid_input", "error": "Answer this question."}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller is not a household administrator or lacks the grant."}, "404": {"description": "The app has no setup questions", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "unknown_app", "error": "This app has no setup questions."}}}}}}, "409": {"description": "The answers are stale, or the file was edited by hand", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "stale_revision", "error": "The draft or installed files changed. Reload and preview again."}}}}}}, "503": {"description": "The setup files cannot be read", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "store_unreadable", "error": "Setup data needs operator review."}}}}}}}
+- surfaceId: "http.apps"
+  channel: "http"
+  operation: "GET /api/v1/admin/features"
+  variant: ""
+  operationId: "admin.features.read.get"
+  action: "admin.apps.read"
+  access: "protected"
+  registeredDispatch: {"owner": "apps", "kind": "data", "projectionId": "admin.apps.read.response"}
+  http:
+    description: "Show every feature switch, what it covers and whether it is on."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Each switch and what it covers", "content": {"application/json": {"schema": {"type": "object", "properties": {"features": {"type": "array", "items": {"type": "object"}}}, "required": ["features"]}, "examples": {"sample": {"value": {"features": [{"id": "feed", "title": "Feed", "on": true}]}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller is not a household administrator or lacks the grant."}, "503": {"description": "The saved switches cannot be read", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "features_unreadable", "error": "The saved switches could not be read."}}}}}}}
+- surfaceId: "http.apps"
+  channel: "http"
+  operation: "HEAD /api/v1/admin/features"
+  variant: ""
+  operationId: "admin.features.read.head"
+  action: "admin.apps.read"
+  access: "protected"
+  registeredDispatch: {"owner": "apps", "kind": "data", "projectionId": "admin.apps.read.response"}
+  http:
+    description: "Show every feature switch, what it covers and whether it is on."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Each switch and what it covers"}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller is not a household administrator or lacks the grant."}, "503": {"description": "The saved switches cannot be read"}}
+- surfaceId: "http.apps"
+  channel: "http"
+  operation: "PUT /api/v1/admin/features/:id"
+  variant: ""
+  operationId: "admin.features.set.put"
+  action: "admin.apps.write"
+  access: "protected"
+  registeredDispatch: {"owner": "apps", "kind": "command", "effectTarget": "admin.apps.write"}
+  http:
+    description: "Turn one feature on or off for the whole household. It never changes what a person is allowed to do."
+    security: [{"session": []}, {"sessionCookie": []}]
+    parameters: [{"name": "id", "in": "path", "required": true, "description": "Feature ID.", "schema": {"type": "string"}, "example": "feed"}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"on": {"type": "boolean"}}, "required": ["on"]}, "examples": {"sample": {"value": {"on": false}}}}}}
+    responses: {"200": {"description": "The switch as saved", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "on": {"type": "boolean"}, "since": {"type": "string"}, "by": {"type": ["string", "null"]}}, "required": ["id", "on"]}, "examples": {"sample": {"value": {"id": "feed", "on": false, "since": "2026-01-01T00:00:00.000Z", "by": "sample-person"}}}}}}, "400": {"description": "The state is not true or false", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "invalid_state", "error": "Say whether the feature is on or off."}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller is not a household administrator or lacks the grant."}, "404": {"description": "There is no such feature", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "unknown_feature", "error": "There is no feature with this name."}}}}}}, "503": {"description": "The saved switches cannot be read", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "features_unreadable", "error": "The saved switches could not be read."}}}}}}}
 - surfaceId: "http.device"
   channel: "http"
   operation: "DELETE /api/v1/device/:deviceId/screen/override"
