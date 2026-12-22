@@ -99,4 +99,19 @@ describe('EarnRulesService', () => {
     expect((await service.replace({ doc: { rules }, actorId: 'parent' })).makeup).toEqual({ percent: 25 });
     expect((await service.replace({ doc: { rules, makeup: null }, actorId: 'parent' })).makeup).toBeUndefined();
   });
+
+  it('a saved file that pays no pearl never names one, so older code can still read it', async () => {
+    const { service, store } = build();
+    await service.setUserOverride({ learnerId: 'kid-a', patch: { rules: { 'korean-daily': { reward: 3 }, rings: { thresholds: [{ at: 100, reward: 2 }] } } }, actorId: 'parent' });
+    expect(JSON.stringify(store.doc)).not.toContain('pearls');
+  });
+
+  it('replace and a learner edit keep awardsFrom unless the document names it', async () => {
+    const { service } = build();
+    const rules = [{ id: 'green-day', kind: 'day-met', reward: 3 }];
+    await service.replace({ doc: { rules, awardsFrom: '2026-12-28' }, actorId: 'parent' });
+    expect((await service.replace({ doc: { rules }, actorId: 'parent' })).awardsFrom).toBe('2026-12-28');
+    expect((await service.setUserOverride({ learnerId: 'kid-a', patch: { multiplier: 2 }, actorId: 'parent' })).awardsFrom).toBe('2026-12-28');
+    expect((await service.replace({ doc: { rules, awardsFrom: null }, actorId: 'parent' })).awardsFrom).toBeUndefined();
+  });
 });

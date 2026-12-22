@@ -17,6 +17,9 @@ import { validateApiDocument, validateApiPayload } from '#composition/access/ope
 import { checkSurfaceCoverage } from '#composition/access/surfaceCatalog.mjs';
 import { inventory } from '../../../scripts/access/api-inventory.mjs';
 import createLifeRouter from '../../../__app_modules/personal/life/server/api/life.mjs';
+import createReviewRouter from '../../../__app_modules/personal/life/server/api/life/reviews.mjs';
+import { ReviewService } from '../../../__app_modules/personal/life/server/application/review/ReviewService.mjs';
+import { YamlReviewStore } from '../../../__app_modules/personal/life/server/adapters/persistence/YamlReviewStore.mjs';
 import { LifeApiOperations } from '../../../__app_modules/personal/life/server/application/LifeApiOperations.mjs';
 import { LifePlanOperations } from '../../../__app_modules/personal/life/server/application/LifePlanOperations.mjs';
 import * as presenters from '../../../__app_modules/personal/life/server/application/presenters/lifePlanPresenter.mjs';
@@ -121,34 +124,42 @@ export async function lifeFixture(onTestFinished) {
     } });
   const weightService = createLifelogWeightService({ dataService: { user: { read: (filename, user) => data(user, filename) } },
     configService: { getHeadOfHousehold: () => 'other' } });
+  let reviewIds = 0;
+  const reviewClock = { now: () => new Date(state.reviewAt ?? now) };
+  const reviewRecords = { read: async ({ ownerKey }) => { reads.push(['review', ownerKey]); return { candidates: [], coverage: [], notes: null }; },
+    unavailable: async () => [], notesAccess: () => null };
+  const reviewService = new ReviewService({
+    storeFor: ownerKey => new YamlReviewStore({ basePath: root, ownerKey, logger }), candidateReader: reviewRecords,
+    ranker: { rank: async () => null }, newId: () => String(++reviewIds).padStart(32, '0'), random: () => 0.5, clock: reviewClock, logger });
   const capture = await captureExpressAssembly({ Router: express.Router, catalog,
     policyRuntime: () => ({ runtime, primary: 'home', enforce: true }), assemble() {
       const app = express();
       app.use(express.json(), (req, _res, next) => {
         req.householdId = req.get('test-home') ?? 'home';
         if (req.get('Authorization') === 'Bearer fixture') {
-          if (!req.get('test-no-user')) req.user = { sub: member.personId, hid: 'home' };
+          if (!req.get('test-no-user')) req.user = { sub: member.personId, hid: 'home', sid: 's' };
           req.authIdentity = { membership: member, householdId: 'home', actor, session: { id: 's' },
             evidence: [{ kind: 'session', ref: 's', expiresAt: 100 }] };
         }
         next();
       });
       app.use('/api/v1', personalAccess({ scopedAuth: runtime, sessionCurrent: () => state.live, appRoutes: {} }));
-      app.use('/api/v1/life', createLifeRouter({ lifeApi, lifePlanOperations, alignmentService: alignment, driftService: drift, ...presenters }));
+      app.use('/api/v1/life', createLifeRouter({ lifeApi, lifePlanOperations, alignmentService: alignment, driftService: drift, ...presenters,
+        reviewRouter: createReviewRouter({ reviewService, isReviewOwner: key => Object.hasOwn(users, key), logger }) }));
       app.use('/api/v1/lifelog', createLifelogRouter({ aggregator, weightService }));
       app.use(errorHandlerMiddleware());
       return app;
     } });
   const observations = inventory({ mounted: capture.mounted, registrations: catalog.inventory() });
   expect(observations.issues).toEqual([]);
-  expect(observations.rows).toHaveLength(62);
-  expect(observations.rows.filter(row => row.sourceOwner === lifeOwner)).toHaveLength(56);
+  expect(observations.rows).toHaveLength(72);
+  expect(observations.rows.filter(row => row.sourceOwner === lifeOwner)).toHaveLength(66);
   expect(observations.rows.filter(row => row.sourceOwner === lifelogOwner)).toHaveLength(6);
   expect(observations.rows.every(row => row.observed && row.mountedBinding)).toBe(true);
   const manifests = loadContractManifests([lifeOwner, lifelogOwner]);
   const compiled = compileContracts({ catalog, manifests, rows: observations.rows });
   expect(compiled.issues).toEqual([]);
-  expect(compiled.operations).toHaveLength(62);
+  expect(compiled.operations).toHaveLength(72);
   expect(compiled.permissions).toHaveLength(2);
   expect(compiled.permissions.every(p => p.scope === 'person' && p.sensitive && !p.defaultRoles.length)).toBe(true);
   expect(validateApiDocument(compiled.openApi)).toEqual([]);

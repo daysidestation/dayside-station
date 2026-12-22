@@ -24,6 +24,12 @@ const inputs = (game, extra = {}) => ({
 });
 
 describe('the household game archive', () => {
+  it('says whether the game was ranked: yes unless the caller says a reply did not come from the server', () => {
+    const game = played([['e2', 'e4']]);
+    expect(buildGameArchive(inputs(game)).ranked).toBe(true);
+    expect(buildGameArchive(inputs(game, { ranked: false })).ranked).toBe(false);
+  });
+
   it('records an unfinished game, which is the case it exists for', () => {
     const game = played([['e2', 'e4'], ['e7', 'e5']]);
     const archive = buildGameArchive(inputs(game, { endedBy: 'left' }));

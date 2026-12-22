@@ -1,6 +1,7 @@
 /**
- * Notes the moment a whole piece first becomes all Silver or all Gold, so the
- * gem economy's `piano-piece` milestone can date it. It also dates a piece's
+ * Notes the moment a whole piece first becomes all Bronze, all Silver or all
+ * Gold, so the economy's `piano-whole-piece` milestone (and `piano-piece`, for
+ * Silver and Gold) can date it. It also dates a piece's
  * Polish gem and diamond (`polish-gem`, `polish-diamond`; see
  * PianoPolishReward), read by the `piano-polish-gem` and `piano-polish-diamond`
  * milestones. Nothing else can: passage
@@ -11,17 +12,23 @@
  * PianoLearnCoachService), so legacy credit and re-derived history never
  * reach this file.
  *
+ * Levels reached before Bronze was noted here are written once per player by
+ * `seed()` with `at: null`: they stop the level being noted again and are never
+ * a milestone.
+ *
  * Best-effort, always: `note()` never throws, because a failed append must
  * never cost a child the take they just saved. A lost append loses that gem;
  * it can never pay twice.
  */
-export const PIECE_LEVELS = Object.freeze(['silver', 'gold', 'polish-gem', 'polish-mark-50', 'polish-mark-75', 'polish-diamond']);
+export const PIECE_LEVELS = Object.freeze(['bronze', 'silver', 'gold', 'polish-gem', 'polish-mark-50', 'polish-mark-75', 'polish-diamond']);
 const ENTRY_KEYS = new Set(['at', 'scoreId', 'level', 'passages', 'fingerprint']);
 
 export class PianoPieceLog {
   #store; #logger; #clock; #onEvidenceChanged;
+  #held = new Set(); // players with a level that could not be written yet
+  #lookForOwed = null;
 
-  /** `onEvidenceChanged(source)` is told after an entry lands (Silver, Gold, Polish: the economy's Gem Board). */
+  /** `onEvidenceChanged(source)` is told after an entry lands (Bronze, Silver, Gold, Polish: the economy's Gem Board). */
   constructor({ store, logger = null, clock = () => new Date(), onEvidenceChanged = null }) {
     this.#onEvidenceChanged = onEvidenceChanged;
     if (!store) throw new Error('PianoPieceLog requires a store');
@@ -30,8 +37,8 @@ export class PianoPieceLog {
     this.#clock = clock;
   }
 
-  /** @returns {object|null} the appended entry, or null when nothing was noted */
-  note({ userId, scoreId, level, passages = null, fingerprint = null, at = null, detail = null } = {}) {
+  /** @returns {object|null} the appended entry, or null when nothing was noted; `strict` throws when it could not be written */
+  note({ userId, scoreId, level, passages = null, fingerprint = null, at = null, detail = null, strict = false } = {}) {
     const base = { userId, scoreId, level };
     try {
       if (!userId || userId === 'guest' || !scoreId || !PIECE_LEVELS.includes(level)) return null;
@@ -51,8 +58,53 @@ export class PianoPieceLog {
       return entry;
     } catch (error) {
       this.#logger?.warn?.('piano.piece-log.append-failed', { ...base, error: error?.message ?? String(error) });
+      if (strict) throw error;
       return null;
     }
+  }
+
+  /**
+   * Levels a player held before their coins were dated, undated. A piece already here at any higher level gets an
+   * undated Bronze too: its passages may have been cut again since. Marks it done, also with nothing to add. Throws when it cannot write.
+   */
+  seed(userId, levels) {
+    const have = this.list(userId);
+    const higher = have.filter((entry) => entry?.scoreId && entry.level !== 'bronze')
+      .map((entry) => ({ scoreId: entry.scoreId, level: 'bronze', passages: null, fingerprint: entry.fingerprint ?? null }));
+    const added = [];
+    const known = new Set(have.map((entry) => JSON.stringify([entry?.scoreId, entry?.level])));
+    for (const { scoreId, level, passages = null, fingerprint = null } of [...levels, ...higher]) {
+      const key = JSON.stringify([scoreId, level]);
+      if (known.has(key)) continue;
+      known.add(key);
+      added.push({ at: null, scoreId, level, passages, fingerprint });
+    }
+    if (this.#store.seed(String(userId), added, this.#clock().toISOString()) === false) throw new Error('write returned false');
+  }
+
+  /** Whether the levels from before coins were dated are written down. Throws as `list` does. */
+  isSeeded(userId) {
+    return this.#store.isSeeded(String(userId));
+  }
+
+  /** A level this player earned is not in the log yet: `checkComplete` throws until `release`. */
+  hold(userId) {
+    this.#held.add(String(userId));
+  }
+
+  release(userId) {
+    this.#held.delete(String(userId));
+  }
+
+  /** `look(userId)` runs before each `checkComplete`: it finds what a save from before a restart still owes. */
+  beforeRead(look) {
+    this.#lookForOwed = look;
+  }
+
+  /** Throws while a level this player earned is missing, so an award that waits for it never reads as not earned. */
+  checkComplete(userId) {
+    this.#lookForOwed?.(String(userId));
+    if (this.#held.has(String(userId))) throw new Error('Piece log is incomplete: an earned level could not be written');
   }
 
   /** Has this player a `level` entry for the piece? Throws if the file cannot be read. */

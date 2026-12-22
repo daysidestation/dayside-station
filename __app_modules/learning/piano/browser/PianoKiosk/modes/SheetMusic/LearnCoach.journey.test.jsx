@@ -265,7 +265,8 @@ describe('real Learn journey',()=>{
    const attempt=[...f.attempts.values()][0];expect(attempt.diagnostics).toMatchObject({matched_notes:16,wrong_notes:0,missed_notes:0});expect(attempt.criteria.cleanliness).toBe(1);
    const record=[...f.records.values()][0];expect(record.learnCoach.summary.silver).toBeGreaterThan(0);
    expect(await page.locator('.piano-passage-path__token[data-state="silver"]').count()).toBe(1);
-   expect(f.pieceNotes).toEqual([expect.objectContaining({userId:'learner4',scoreId:SCORE_ID,level:'silver',passages:1})]);
+   // One passage: the take makes the piece all Bronze and all Silver.
+   expect(f.pieceNotes).toEqual(['bronze','silver'].map((level)=>expect.objectContaining({userId:'learner4',scoreId:SCORE_ID,level,passages:1})));
    expect((await page.evaluate(()=>window.__logs)).filter(l=>l.event==='piano.learn.celebrate').map(l=>l.data)).toEqual([expect.objectContaining({scope:'piece',level:'silver'})]);
    await page.screenshot({path:path.join(ARTIFACTS,'silver-landing.png')});
    await page.getByRole('button',{name:'A in time, bars 1–2'}).waitFor();

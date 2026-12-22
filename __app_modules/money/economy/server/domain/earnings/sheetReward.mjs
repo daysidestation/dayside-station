@@ -1,7 +1,7 @@
 /**
  * What printing and finishing ONE sheet (if passed) would add to a learner's
  * week, read off that week's preview. Pure: the priced week in,
- * `{silver, gems}` or null out. Null is the common answer, and it means "the
+ * `{silver, gems, pearls}` or null out. Null is the common answer, and it means "the
  * economy cannot say", never "nothing": a kid is shown an amount only when it
  * is the amount the payout would mint.
  *
@@ -33,7 +33,7 @@
  * Null when the economy is not `live` (dry-run coins are not real), the school
  * evidence is not `ok`, no rule matches, more than one does, a match cannot be
  * decided (no subject on the unit, a unit rule keyed by a course the unit does
- * not name), or one more occurrence adds no silver and no gems.
+ * not name), or one more occurrence adds no silver, no gems and no pearls.
  */
 
 const SHEET_KINDS = new Set(['unit', 'section-day', 'section-week']);
@@ -68,8 +68,8 @@ function oneMore(line) {
   const multiplier = line.priced.multiplier ?? 1;
   const n = Number.isInteger(line.count) && line.count >= 0 ? line.count : 0;
   const total = (count) => Math.round(count * (reward.silver ?? 0) * multiplier);
-  const amount = { silver: total(n + 1) - total(n), gems: reward.gems ?? 0 };
-  return amount.silver > 0 || amount.gems > 0 ? amount : null;
+  const amount = { silver: total(n + 1) - total(n), gems: reward.gems ?? 0, pearls: reward.pearls ?? 0 };
+  return amount.silver > 0 || amount.gems > 0 || amount.pearls > 0 ? amount : null;
 }
 
 function sectionDay(line, week) {
@@ -109,7 +109,7 @@ function unitRule(line, week) {
  * @param {object|null} args.week - `EarningsPreviewService#preview`'s result (lines, today, windows, evidence, work)
  * @param {{unitId?: string, subject?: string|null, courseId?: string|null, elective?: boolean}} args.unit - the sheet
  * @param {string} [args.mode] - `catalog().mode`; anything but `live` is null
- * @returns {{silver: number, gems: number}|null}
+ * @returns {{silver: number, gems: number, pearls: number}|null}
  */
 export function sheetReward({ week, unit, mode } = {}) {
   if (mode !== 'live' || !week || !unit || !unit.subject || !week.today) return null;

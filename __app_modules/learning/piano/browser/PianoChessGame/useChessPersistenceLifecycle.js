@@ -43,6 +43,14 @@ export function useChessPersistenceLifecycle({
   playerColor: _playerColor,
   commentary = null,
   timingLedgerRef = null,
+  // False once a reply came from this browser instead of the server.
+  rankedRef = null,
+  // From `useChessAuthority`: the ids this game was saved under and its steps
+  // before this copy of it; a note of the id it is saved under now; and the
+  // games that ended on this screen, kept until the server has them.
+  lineageRef = null,
+  noteGameId = null,
+  closedGames = null,
   logger,
   gateway,
 }) {
@@ -75,6 +83,8 @@ export function useChessPersistenceLifecycle({
   // The game the render below is about to stop being about, kept until the
   // effect that archives it has run. See the turnover.
   const pendingAbandonRef = useRef(null);
+  const closedGamesRef = useRef(closedGames);
+  closedGamesRef.current = closedGames;
   const pendingFileRef = useRef(null);
   const endedAtRef = useRef({ gameId: null, at: 0 });
   // The phantom we have already complained about, keyed `game:plies` — hence
@@ -129,6 +139,8 @@ export function useChessPersistenceLifecycle({
     timing,
     commentary: commentary?.current || commentary,
     timingLedger: timingLedgerRef?.current || null,
+    ranked: rankedRef?.current !== false,
+    lineage: lineageRef?.current || null,
   };
   archiveInputsRef.current = sharedInputs;
   completionInputsRef.current = { ...sharedInputs, level: ladderLevel };
@@ -148,6 +160,16 @@ export function useChessPersistenceLifecycle({
     return () => clearTimeout(timer);
   }, [gameId, ladderReady]);
   const ladderSettled = ladderReady || ladderTimedOut;
+
+  // Whatever ends a game is noted here first: if this request is lost, the next
+  // launch sends it again. Leaving ends nothing.
+  const sendArchive = useCallback((archive) => {
+    const closed = archive.user_id && archive.ended_by !== 'left' ? closedGamesRef.current : null;
+    closed?.note(archive);
+    Promise.resolve(gatewayRef.current.archiveGame(archive))
+      .then((answer) => { if (answer?.archived) closed?.received(archive.game_id); })
+      .catch(() => {});
+  }, []);
 
   // ONE ARCHIVAL, FROM A SNAPSHOT OF ONE GAME — never from the live refs. Both
   // callers hand over a game entire: its lifecycle, the inputs it was rendered
@@ -177,9 +199,8 @@ export function useChessPersistenceLifecycle({
     const archive = buildGameArchive({ ...inputs, endedAt: Date.now(), endedBy });
     if (!archive) return;
     active.archived = true;
-    const currentGateway = gatewayRef.current;
-    if (!useBeacon || !currentGateway.beaconArchive(archive)) currentGateway.archiveGame(archive);
-  }, []);
+    if (!useBeacon || !gatewayRef.current.beaconArchive(archive)) sendArchive(archive);
+  }, [sendArchive]);
 
   const archiveAbandonedGame = useCallback((useBeacon = false) => {
     const active = lifecycleRef.current;
@@ -234,6 +255,11 @@ export function useChessPersistenceLifecycle({
     Promise.resolve(currentGateway.saveProgress?.(record)).catch(() => {});
   }, []);
 
+  // Before the first save under this id can leave, by whichever way.
+  useEffect(() => {
+    if (plies && userId) noteGameId?.(gameId);
+  }, [gameId, noteGameId, plies, userId]);
+
   useEffect(() => {
     clearTimeout(progressTimerRef.current);
     progressTimerRef.current = null;
@@ -242,7 +268,9 @@ export function useChessPersistenceLifecycle({
     progressPendingRef.current = true;
     progressTimerRef.current = setTimeout(() => sendProgress(false), PROGRESS_DEBOUNCE_MS);
     return () => { clearTimeout(progressTimerRef.current); };
-  }, [gameId, plies, gameOver, userId, sendProgress]);
+    // Help is saved as it is taken, not only with the next move: a game picked
+    // up from the server's copy must know all of it.
+  }, [gameId, plies, helpUsed.hints, helpUsed.bestMoves, helpUsed.takebacks, gameOver, userId, sendProgress]);
 
   // A result parked waiting for its rung, carried out rather than dropped.
   const flushPendingResult = useCallback(() => {
@@ -364,9 +392,14 @@ export function useChessPersistenceLifecycle({
         });
       }
       if (record && userId) {
+        // Noted first, like the archive: if this request is lost, the next launch
+        // sends the result again, with the time the game ended.
+        const closed = closedGamesRef.current;
+        closed?.noteResult({ ...record, ended_at: new Date(endedAt).toISOString() });
         const request = Promise.resolve(gatewayRef.current.saveGameRecord(userId, record));
         matchGateRef.current?.registerCompletion?.(request);
         request.then((saved) => {
+          if (saved?.ladder) closed?.resultReceived(record.game_id);
           if (!mountedRef.current || lifecycleRef.current.gameId !== gameId) return;
           if (!saved?.ladder) return;
           // The head-to-head record rides with the ladder outcome: the result
@@ -386,7 +419,7 @@ export function useChessPersistenceLifecycle({
       loggerRef.current.info('game-recorded', { ...(record || {}), persisted: !!(record && userId) });
       if (!active.archived) {
         const archive = buildGameArchive({ ...inputs, endedAt, endedBy: 'game_over' });
-        if (archive) gatewayRef.current.archiveGame(archive);
+        if (archive) sendArchive(archive);
         active.archived = true;
       }
     };
@@ -399,7 +432,7 @@ export function useChessPersistenceLifecycle({
       return;
     }
     file();
-  }, [gameOver, gameId, ladderSettled, plies, userId]);
+  }, [gameOver, gameId, ladderSettled, plies, sendArchive, userId]);
 
   // THE GAME THE LAST RENDER REPLACED, archived on the first commit that knows
   // it happened.

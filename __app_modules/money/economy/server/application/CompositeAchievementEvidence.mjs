@@ -34,6 +34,8 @@ export class CompositeAchievementEvidence {
         if (!learners[id]) continue;
         Object.assign(learners[id].days, mine.days ?? {});
         Object.assign(learners[id].milestones, mine.milestones ?? {});
+        // Several providers see games played, so these lists are joined, never replaced.
+        if (mine.played) learners[id].played = [...(learners[id].played ?? []), ...mine.played];
       }
       Object.assign(contests, out.contests ?? {});
       unavailable.push(...(out.unavailable ?? []));

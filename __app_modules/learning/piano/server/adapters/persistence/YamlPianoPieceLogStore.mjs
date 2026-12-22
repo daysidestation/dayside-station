@@ -9,13 +9,14 @@ export const PIECE_LOG_SCHEMA = 'piano.piece-log/v1';
  * The dated whole-piece certification log: `users/{id}/apps/piano/piece-log.yml`.
  *
  *   schema: piano.piece-log/v1
+ *   seeded: ISO        # when the levels from before coins were dated were written (absent until then)
  *   entries:
- *     - { at: ISO, scoreId: 'files:…', level: silver|gold, passages: 12, fingerprint: '…' }
+ *     - { at: ISO|null, scoreId: 'files:…', level: bronze|silver|gold, passages: 12, fingerprint: '…' }
  *     - { at: ISO, scoreId: 'files:…', level: polish-gem|polish-diamond, passages: null, fingerprint: '…', tempoPercent: 92, score: 97 }
  *
  * Append-only by contract. Passage certification is derived on every read and
  * carries no "the whole piece was finished on" date, so this file is the only
- * record of WHEN a piece first became all Silver or all Gold, and of when it
+ * record of WHEN a piece first became all Bronze, all Silver or all Gold, and of when it
  * earned its Polish gem and diamond (written by PianoPolishReward).
  * See __docs/reference/piano/sheet-music-player.md (Piece log).
  */
@@ -30,17 +31,38 @@ export class YamlPianoPieceLogStore {
     return path.join(this.usersDir, String(userId), 'apps', 'piano', 'piece-log.yml');
   }
 
-  /** Every entry, oldest first. Throws when the file exists and cannot be read. */
-  list(userId) {
+  /** Throws when the file exists and cannot be read. One with no entries list was cut short: it is not an empty log. */
+  #read(userId) {
     const file = this.#file(userId);
-    if (!fileExists(file)) return [];
+    if (!fileExists(file)) return { seeded: null, entries: [] };
     const stored = YAML.parse(readTextFromPath(file), { uniqueKeys: true });
-    return Array.isArray(stored?.entries) ? stored.entries : [];
+    if (!Array.isArray(stored?.entries)) throw new Error('Piece log has no entries list');
+    return { seeded: stored.seeded ?? null, entries: stored.entries };
   }
 
-  append(userId, entry) {
-    saveYamlToPathAtomic(this.#file(userId), { schema: PIECE_LOG_SCHEMA, entries: [...this.list(userId), entry] }, { durable: true });
+  #save(userId, { seeded, entries }) {
+    saveYamlToPathAtomic(this.#file(userId), { schema: PIECE_LOG_SCHEMA, ...(seeded ? { seeded } : {}), entries }, { durable: true });
     return true;
+  }
+
+  /** Every entry, oldest first. Throws as `#read` does. */
+  list(userId) {
+    return this.#read(userId).entries;
+  }
+
+  isSeeded(userId) {
+    return Boolean(this.#read(userId).seeded);
+  }
+
+  append(userId, ...added) {
+    const { seeded, entries } = this.#read(userId);
+    return this.#save(userId, { seeded, entries: [...entries, ...added] });
+  }
+
+  /** Appends the older levels and marks that done, in one write. */
+  seed(userId, added, at) {
+    const { seeded, entries } = this.#read(userId);
+    return this.#save(userId, { seeded: seeded ?? at, entries: [...entries, ...added] });
   }
 }
 

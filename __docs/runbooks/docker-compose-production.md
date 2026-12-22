@@ -15,8 +15,8 @@ services:
     ports:
       - 3111:3111
     volumes:
-      - /media/{user}/DockerDrive/Dropbox/Apps/DaylightStation/data:/usr/src/app/data
-      - /media/{user}/DockerDrive/Dropbox/Apps/DaylightStation/media:/usr/src/app/media
+      - /media/{user}/Meta/Dropbox/Apps/DaylightStation/data:/usr/src/app/data
+      - /media/{user}/Meta/Dropbox/Apps/DaylightStation/media:/usr/src/app/media
       - /media/{user}/DockerDrive/dayside-logs:/usr/src/app/logs
     restart: unless-stopped
 ```
@@ -24,7 +24,7 @@ services:
 ## Deploy Command
 
 ```bash
-ssh {env.prod_host} 'docker stop dayside-station && docker rm dayside-station && docker run -d --name dayside-station --restart unless-stopped --network kckern-net -p 3111:3111 -v /media/{user}/DockerDrive/Dropbox/Apps/DaylightStation/data:/usr/src/app/data -v /media/{user}/DockerDrive/Dropbox/Apps/DaylightStation/media:/usr/src/app/media -v /media/{user}/DockerDrive/dayside-logs:/usr/src/app/logs -v /media/{user}/Media/Archives:/usr/src/app/archives kckern/dayside-station:latest'
+ssh {env.prod_host} 'docker stop dayside-station && docker rm dayside-station && docker run -d --name dayside-station --restart unless-stopped --network kckern-net -p 3111:3111 -v /media/{user}/Meta/Dropbox/Apps/DaylightStation/data:/usr/src/app/data -v /media/{user}/Meta/Dropbox/Apps/DaylightStation/media:/usr/src/app/media -v /media/{user}/DockerDrive/dayside-logs:/usr/src/app/logs -v /media/{user}/Media/Archives:/usr/src/app/archives -v /home/{user}/.ssh/docker_host_key:/usr/src/app/host_private_key:ro kckern/dayside-station:latest'
 ```
 
 ## Critical Notes
@@ -32,8 +32,8 @@ ssh {env.prod_host} 'docker stop dayside-station && docker rm dayside-station &&
 - **Data mount**: Must point to Dropbox sync location (not Docker/DaysideStation/data)
 - **Port and network**: The production container exposes its combined HTTP/WS service on 3111 and joins `kckern-net`.
 - **Logs mount**: `/usr/src/app/logs` must be bound to `DockerDrive/dayside-logs`; without it the configured general file sink is intentionally disabled. Check the API status's `logging.transportStatus` after deploy for file writability and remote-sink drops.
-- **Config**: System config at `/media/{user}/DockerDrive/Dropbox/Apps/DaylightStation/data/system/`
-- **Secrets**: API keys and auth stored in `/media/{user}/DockerDrive/Dropbox/Apps/DaylightStation/data/system/secrets.yml`
+- **Config**: System config at `/media/{user}/Meta/Dropbox/Apps/DaylightStation/data/system/`
+- **Secrets**: API keys and auth stored in `/media/{user}/Meta/Dropbox/Apps/DaylightStation/data/system/secrets.yml`
 
 ## Verification
 

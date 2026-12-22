@@ -220,6 +220,29 @@ describe('CorrectionsService: backfill and reprice pay through the payout', () =
     expect(t.ledger.integrity()).toEqual([]);
   });
 
+  it('a correction with a payment that failed or a line still held says so, on the batch and in the log', async () => {
+    const t = payoutSetup({ lines: {
+      [`kid-one:${W1}`]: [{ rule: 'chores', silver: 4, gems: 1 }, { rule: 'contest', status: 'pending', gems: 1 }],
+      [`kid-two:${W2}`]: [{ rule: 'reading', silver: 2 }],
+    } });
+    const mint = t.economy.mint.bind(t.economy);
+    t.economy.mint = async (id, e) => { if (e.currency === 'gems') throw Object.assign(new Error('off the grid'), { code: 'OFF_GRID' }); return mint(id, e); };
+    const b = await backfill(t);
+    const done = await t.svc.apply({ id: b.id, actor: 'grown-up' });
+    const incomplete = [{ person: 'kid-one', week: W1, failed: 1, held: 1 }];
+    expect(done).toMatchObject({ status: 'applied', incomplete });
+    expect(t.svc.get(b.id).incomplete).toEqual(incomplete);
+    expect(done.postedRefs).toHaveLength(2);
+    expect(t.logger.warn).toHaveBeenCalledWith('economy.admin.corrections.incomplete', { id: b.id, kind: 'backfill', actor: 'grown-up', incomplete });
+    expect(t.bal('kid-two', 'silver')).toBe(2);
+  });
+
+  it('a correction that paid everything has nothing incomplete', async () => {
+    const t = payoutSetup({ lines: { [`kid-one:${W1}`]: [{ rule: 'chores', silver: 4 }] } });
+    expect(await t.svc.apply({ id: (await backfill(t)).id, actor: 'grown-up' })).not.toHaveProperty('incomplete');
+    expect(t.logger.warn).not.toHaveBeenCalled();
+  });
+
   it('backfill then settle pays once', async () => {
     const t = payoutSetup({ lines: { [`kid-one:${W1}`]: [{ rule: 'chores', silver: 4 }] } });
     const b = await backfill(t, { people: ['kid-one'] });
@@ -241,7 +264,7 @@ describe('CorrectionsService: backfill and reprice pay through the payout', () =
     await t.svc.apply({ id: (await backfill(t)).id, actor: 'grown-up' });
     expect((await backfill(t)).people).toEqual([]);
     // Applied on 2026-11-25, two weeks later: still counted in W1.
-    expect(await t.svc.weekRows({ weeks: [W1], people: ['kid-one'] })).toEqual([{ person: 'kid-one', week: W1, paid: { silver: 4, gems: 0 }, owed: { silver: 4, gems: 0 } }]);
+    expect(await t.svc.weekRows({ weeks: [W1], people: ['kid-one'] })).toEqual([{ person: 'kid-one', week: W1, paid: { silver: 4, gems: 0, pearls: 0 }, owed: { silver: 4, gems: 0, pearls: 0 } }]);
   });
 
   it('a line that grew pays only the difference', async () => {
@@ -364,8 +387,8 @@ describe('CorrectionsService: backfill and reprice pay through the payout', () =
     expect((await t.payout.settle({ learnerId: 'kid-two', week: W3 })).minted).toEqual([]);
     expect((await t.svc.plan({ kind: 'reprice', actor: 'grown-up', weeks: [W3] })).people).toEqual([]);
     expect(await t.svc.weekRows({ weeks: [W3] })).toEqual([
-      { person: 'kid-one', week: W3, paid: { silver: 10, gems: 0 }, owed: { silver: 10, gems: 0 } },
-      { person: 'kid-two', week: W3, paid: { silver: 6, gems: 0 }, owed: { silver: 6, gems: 0 } },
+      { person: 'kid-one', week: W3, paid: { silver: 10, gems: 0, pearls: 0 }, owed: { silver: 10, gems: 0, pearls: 0 } },
+      { person: 'kid-two', week: W3, paid: { silver: 6, gems: 0, pearls: 0 }, owed: { silver: 6, gems: 0, pearls: 0 } },
     ]);
   });
 

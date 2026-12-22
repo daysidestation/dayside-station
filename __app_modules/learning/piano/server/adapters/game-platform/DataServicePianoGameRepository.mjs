@@ -2,6 +2,7 @@ import path from 'node:path';
 import { deepMerge } from "#system/utils/deepMerge.mjs";
 import yaml from 'js-yaml';
 import { fileSignature, listSubdirectories, listYamlFiles, readTextFromPathAsync } from "#system/utils/FileIO.mjs";
+import { createRecentFiles } from "#system/utils/recentFiles.mjs";
 import { IPianoGameRepository } from "../../application/game-platform/ports/IPianoGameRepository.mjs";
 
 const DEFAULT_CONNECT_FOUR_CONFIG = Object.freeze({
@@ -23,7 +24,9 @@ const DEFAULT_CHECKERS_CONFIG = Object.freeze({
  * Where a game's finished record can live. Per-user files under
  * `users/{id}/apps/{game}/games/`, and the household archive under
  * `household/gaming/log/{dir}/{YYYY-MM-DD}/`. Chess writes only the archive
- * now; `pianochess` is the archive's name before the chess move.
+ * now; `pianochess` is the archive's name before the chess move. The 2048
+ * archive holds only games ended early, so it is not read: a finished one is
+ * the player's own file.
  */
 const ARCHIVE_DIRS = Object.freeze({
   chess: ['gaming/log/chess', 'gaming/log/pianochess'],
@@ -31,6 +34,8 @@ const ARCHIVE_DIRS = Object.freeze({
   'connect-four': ['gaming/log/connect-four'],
 });
 const DAY_DIR = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86_400_000;
+const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 function msOf(value) {
   const ms = Date.parse(value ?? '');
@@ -52,25 +57,37 @@ function summarizeGame(gameId, record, fallbackUser) {
     completed: record.completed === true,
     endedBy: record.ended_by ?? null,
     level,
+    score: Number.isFinite(record.score) ? record.score : null,
+    // A record without the field is older than it, and counts as ranked.
+    ranked: record.ranked !== false,
+    help: record.help && typeof record.help === 'object' ? record.help : null,
+    // Checkers and Connect Four. A record without them is older than the count.
+    hints: Number.isInteger(record.hints) && record.hints >= 0 ? record.hints : 0,
     atMs: msOf(record.ended_at) ?? msOf(record.created_at) ?? msOf(record.archived_at),
     playedOn: DAY_DIR.test(record.played_on || '') ? record.played_on : null,
   };
 }
+
+/** Both writers put their stamp last, so a record without one was cut off on the way. */
+const isWhole = (record) => (msOf(record?.created_at) ?? msOf(record?.archived_at)) !== null;
 
 function stamp(record, field) {
   return { ...record, [field]: new Date().toISOString() };
 }
 
 export class DataServicePianoGameRepository extends IPianoGameRepository {
-  // file -> { signature, summary }. Game files are written once, so after the
+  // file -> { signature, summary, whole }. Game files are written once, so after the
   // first full read a listing costs one stat per file.
   #summaries = new Map();
+
+  #recent;
 
   #onEvidenceChanged;
 
   /** `onEvidenceChanged(source)` is told after a game is saved (a win can be a gem: the economy's Gem Board). */
-  constructor({ dataService, configService, onEvidenceChanged = null }) {
+  constructor({ dataService, configService, onEvidenceChanged = null, now }) {
     super();
+    this.#recent = createRecentFiles({ now });
     this.dataService = dataService;
     this.configService = configService;
     this.#onEvidenceChanged = onEvidenceChanged;
@@ -180,50 +197,83 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
   // Async on purpose: a cold read is ~2000 files with full move lists (about
   // 2s of parsing). Awaiting each read hands the event loop back between
   // files instead of holding it for the whole sweep.
+  /** The file's summary (null when it is not a game) and whether the record is whole. */
   async #summaryOf(gameId, file, fallbackUser) {
     const signature = fileSignature(file);
     const cached = this.#summaries.get(file);
-    if (signature && cached?.signature === signature) return cached.summary;
-    let summary = null;
+    if (signature && cached?.signature === signature) return cached;
+    let text;
+    try { text = await readTextFromPathAsync(file); } catch { return { summary: null, whole: false }; } // not kept: the next read may work
+    const read = { signature, summary: null, whole: false };
     try {
-      summary = summarizeGame(gameId, yaml.load(await readTextFromPathAsync(file)), fallbackUser);
-    } catch {
-      summary = null; // a torn or hand-mangled file is not a game
-    }
-    if (signature) this.#summaries.set(file, { signature, summary });
-    return summary;
+      const record = yaml.load(text);
+      read.summary = summarizeGame(gameId, record, fallbackUser);
+      read.whole = isWhole(record);
+    } catch { /* a torn or hand-mangled file is not a game */ }
+    if (signature) this.#summaries.set(file, read);
+    return read;
+  }
+
+  /** The game's folders with their files: each player's own, then the archives, whose files are under a day. */
+  #gameFolders(gameId, userIds) {
+    const filesIn = (dir, day) => listYamlFiles(dir, { stripExtension: false }).map((name) => ({ name, day, file: path.join(dir, name) }));
+    const own = [...new Set(userIds.map(String))].map((userId) => {
+      const folder = this.dataService.user.resolveDir(`apps/${gameId}/games`, userId);
+      return { folder, userId, files: filesIn(folder, null) };
+    });
+    const archived = (ARCHIVE_DIRS[gameId] || []).flatMap((archive) => {
+      let folder;
+      try { folder = this.dataService.household.resolveDir(archive); } catch { return []; }
+      const days = listSubdirectories(folder).filter((day) => DAY_DIR.test(day));
+      return [{ folder, userId: null, files: days.flatMap((day) => filesIn(path.join(folder, day), day)) }];
+    });
+    return [...own, ...archived];
   }
 
   /**
-   * Every game these players have on file — per-user records plus the
-   * household archive — as `{gameId, userId, result, completed, endedBy,
-   * level, atMs, playedOn}`. The same game can appear twice (per-user file and
-   * archive); a caller that asks "first time" does not care, one that counts
-   * games must. `level` is the opponent level as the game stores it (chess
-   * zero-based, the others one-based).
+   * Every game these players have on file, and in the same pass the files that
+   * may hold a game of [fromMs, toMs) but could not be read as one.
+   *
+   * `games`: per-user records plus the household archive — as `{gameId, userId,
+   * result, completed, endedBy, level, score, ranked, help, hints, atMs, playedOn}`.
+   * The same game can appear twice (per-user file and archive); a caller that
+   * asks "first time" does not care, one that counts games must. `level` is the
+   * opponent level as the game stores it (chess zero-based, the others
+   * one-based). `ranked` is false when a reply did not come from the server.
+   *
+   * `unread`: the names of files that are not a whole record, and of files this
+   * process saw before that have gone. Placed by name and, when it says, by the
+   * time played: a player's file is named by the instant it was saved, an
+   * archived one is under its day (a day either side is included). One with no
+   * time in its name counts when it cannot be read; an archived file may be
+   * anyone's.
+   *
+   * `fresh`: this process only started to read one of the folders for this
+   * window in the last hour, so a file already missing then is not named.
    */
-  async listGameSummaries(gameId, userIds = []) {
+  async readGames(gameId, userIds, { fromMs, toMs }) {
     const wanted = new Set(userIds.map(String));
-    const out = [];
-    for (const userId of wanted) {
-      const dir = this.dataService.user.resolveDir(`apps/${gameId}/games`, userId);
-      for (const name of listYamlFiles(dir, { stripExtension: false })) {
-        const summary = await this.#summaryOf(gameId, path.join(dir, name), userId);
-        if (summary) out.push({ ...summary, userId: summary.userId ?? userId });
+    const range = { from: utcDay(fromMs - DAY_MS), to: utcDay(toMs) };
+    const games = [];
+    const unread = [];
+    let fresh = false;
+    for (const { folder, userId, files } of this.#gameFolders(gameId, userIds)) {
+      const present = [];
+      for (const { name, day, file } of files) {
+        const { summary, whole } = await this.#summaryOf(gameId, file, userId);
+        if (summary && userId) games.push({ ...summary, userId: summary.userId ?? userId });
+        else if (summary && wanted.has(String(summary.userId))) games.push({ ...summary, playedOn: summary.playedOn ?? day });
+        const named = day ?? (/^\d{13}\./.test(name) ? utcDay(Number.parseInt(name, 10)) : null);
+        const played = Number.isFinite(summary?.atMs) ? utcDay(summary.atMs) : null;
+        const days = [named ?? (whole && played ? null : range.to), played].filter(Boolean);
+        present.push({ name: day ? `${day}/${name}` : name, days });
+        if (!whole && days.some((d) => d >= range.from && d <= range.to)) unread.push(name);
       }
+      const seen = this.#recent.gone(folder, range, present);
+      unread.push(...seen.gone.map((name) => path.basename(name)));
+      fresh ||= seen.fresh;
     }
-    for (const archive of ARCHIVE_DIRS[gameId] || []) {
-      let root;
-      try { root = this.dataService.household.resolveDir(archive); } catch { continue; }
-      for (const day of listSubdirectories(root).filter((d) => DAY_DIR.test(d))) {
-        const dir = path.join(root, day);
-        for (const name of listYamlFiles(dir, { stripExtension: false })) {
-          const summary = await this.#summaryOf(gameId, path.join(dir, name), null);
-          if (summary && wanted.has(String(summary.userId))) out.push({ ...summary, playedOn: summary.playedOn ?? day });
-        }
-      }
-    }
-    return out;
+    return { games, unread, fresh };
   }
 
   readRivalry(gameId, userId) {

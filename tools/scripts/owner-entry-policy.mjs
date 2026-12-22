@@ -422,6 +422,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/games/chess/portable/ladder.mjs': null,
   '__app_modules/games/chess/portable/archivePaths.mjs': null,
   '__app_modules/games/chess/portable/resumeSlot.mjs': null,
+  '__app_modules/games/chess/portable/helpRule.mjs': null,
   '__app_modules/games/chess/cli/chess-resume-pin.cli.mjs': null,
   '__capabilities/gaming/server/composition/session-runtime.mjs': 'composition',
   '__app_modules/games/party-games/server/composition/installed-runtime.mjs': 'composition',

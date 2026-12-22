@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { YamlPianoStudioDatastore } from './YamlPianoStudioDatastore.mjs';
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
@@ -35,6 +35,16 @@ describe('home desk reads', () => {
     expect(store.listPractice('nobody')).toEqual([]);
     fs.writeFileSync(path.join(practice, 'torn.yml'), 'a: [unclosed\n');
     expect(store.listPractice('kid').map((entry) => entry.scoreKey)).toEqual(['score-one']);
+    // A damaged file will never read; one the disk refuses may read later.
+    expect(store.listPractice('kid', { strict: true }).map((entry) => entry.scoreKey)).toEqual(['score-one']);
+    const read = fs.readFileSync;
+    const refuse = vi.spyOn(fs, 'readFileSync').mockImplementation((file, ...rest) => {
+      if (String(file).endsWith('torn.yml')) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+      return read(file, ...rest);
+    });
+    expect(() => store.listPractice('kid', { strict: true })).toThrow('EACCES');
+    expect(store.listPractice('kid').map((entry) => entry.scoreKey)).toEqual(['score-one']);
+    refuse.mockRestore();
     expect(store.listSheetMusicIds()).toEqual(['files:docs/sheet-music/christmas/piece.mxl']);
     // A score's poster is the same-name picture beside it, served like the score grid serves it.
     expect(store.sheetMusicCover('files:docs/sheet-music/christmas/piece.mxl')).toBeNull();

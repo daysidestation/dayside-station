@@ -150,6 +150,13 @@ describe('economy Admin API', () => {
     await http.get('/a/ledger?from=yesterday').expect(400);
   });
 
+  it('a payout the configured precision cannot hold is a 400 OFF_GRID with its reason', async () => {
+    bootStore = 'journal';
+    rt.bindAdmin({ payout: { settle: async () => { throw Object.assign(new Error('0.5 gems does not fit the configured precision 0'), { code: 'OFF_GRID' }); } } });
+    const r = await http.post('/a/corrections/plan').send({ kind: 'backfill', weeks: ['2026-11-23'], people: ['kid-one'] }).expect(400);
+    expect(r.body).toMatchObject({ code: 'OFF_GRID', error: expect.stringContaining('precision 0') });
+  });
+
   it('settings: draft → save → a new revision and a history copy; the config reloads', async () => {
     const before = (await http.get('/a/settings').expect(200)).body;
     expect(before).toMatchObject({ market: { mode: 'live' }, draft: null });
@@ -216,9 +223,9 @@ describe('economy Admin API', () => {
     await rt.ledger.post(legacyToJournalSpec('kid-one', { id: 'legacy_1', at: '2026-11-25T20:00:00.000Z', kind: 'earn', currency: 'silver', delta: 5, ref: 'earn:kid-one:korean:2026-11-23:on-time', source: 'payout', action: 'payout:korean' }), { bypassMode: true });
     const r = (await http.get('/a/earn-rules/what-if?week=2026-11-25').expect(200)).body;
     expect(r.rows).toEqual([
-      { person: 'kid-one', week: '2026-11-23', paid: { silver: 5, gems: 0 }, owed: { silver: 12 } },
-      { person: 'kid-two', week: '2026-11-23', paid: { silver: 0, gems: 0 }, owed: { silver: 0 } },
-    ].map((row) => ({ ...row, owed: { ...row.owed, gems: 0 } })));
+      { person: 'kid-one', week: '2026-11-23', paid: { silver: 5, gems: 0, pearls: 0 }, owed: { silver: 12 } },
+      { person: 'kid-two', week: '2026-11-23', paid: { silver: 0, gems: 0, pearls: 0 }, owed: { silver: 0 } },
+    ].map((row) => ({ ...row, owed: { ...row.owed, gems: 0, pearls: 0 } })));
     expect(r.ledgerStore).toBe('per-user');
     expect((await http.get('/a/kids/kid-one').expect(200)).body.ledgerStore).toBe('per-user');
     expect((await http.put('/a/earn-rules').send({ doc: { rules: [] } }).expect(200)).body).toEqual({ by: 'grown-up' });

@@ -30,17 +30,17 @@ describe('workoutGain', () => {
   it('prices the session at the running total, in end order, counting it even if not final', () => {
     // 180 rings before (1 silver), +120 crosses 250 (2 + threshold 2) → 300 total = 3 + 2 = 5; gained 5 − 1 = 4.
     const line = ringLine('learner-a', [session('s2', 2000, 120, false), session('s1', 1000, 180)]);
-    expect(workoutGain(line, 's2')).toEqual({ rings: 120, gained: { silver: 4, gems: 0 }, nextCoinIn: null });
+    expect(workoutGain(line, 's2')).toEqual({ rings: 120, gained: { silver: 4, gems: 0, pearls: 0 }, nextCoinIn: null });
   });
 
   it('says how far the next coin is when the ride earned nothing', () => {
     const line = ringLine('learner-a', [session('s1', 1000, 140), session('s2', 2000, 30)]);
-    expect(workoutGain(line, 's2')).toEqual({ rings: 30, gained: { silver: 0, gems: 0 }, nextCoinIn: 30 });
+    expect(workoutGain(line, 's2')).toEqual({ rings: 30, gained: { silver: 0, gems: 0, pearls: 0 }, nextCoinIn: 30 });
   });
 
   it('carries gems a threshold pays', () => {
     const line = ringLine('learner-a', [session('s1', 1000, 450), session('s2', 2000, 60)]);
-    expect(workoutGain(line, 's2').gained).toEqual({ silver: 4, gems: 1 });
+    expect(workoutGain(line, 's2').gained).toEqual({ silver: 4, gems: 1, pearls: 0 });
   });
 
   it('finds the ride by the live fs_-prefixed id or the bare saved id', () => {
@@ -73,7 +73,7 @@ describe('WorkoutEarningsService.workout', () => {
     });
     const res = await svc.workout('s2');
     expect(res.mode).toBe('live');
-    expect(res.learners).toEqual([{ learnerId: 'learner-a', learnerName: 'Learner A', rings: 120, gained: { silver: 4, gems: 0 }, total: { silver: 24 }, nextCoinIn: null }]);
+    expect(res.learners).toEqual([{ learnerId: 'learner-a', learnerName: 'Learner A', rings: 120, gained: { silver: 4, gems: 0, pearls: 0 }, total: { silver: 24 }, nextCoinIn: null }]);
   });
 
   it('accepts the fs_-prefixed id the coin ceremony sends (audit 2026-10-29)', async () => {
@@ -114,8 +114,8 @@ describe('WorkoutEarningsService.standings', () => {
     const svc = make({ learners, balances: { 'learner-a': { silver: 9, gold: 0, gems: 1 }, 'learner-b': { silver: 2, gold: 0, gems: 0 } } });
     const res = await svc.standings();
     expect(res).toEqual({ mode: 'live', contestClosed: false, learners: [
-      { learnerId: 'learner-a', learnerName: 'Learner A', silver: 9, weekRings: 400, gem: 'leading', gems: [] },
-      { learnerId: 'learner-b', learnerName: 'Learner B', silver: 2, weekRings: 100, gem: null, gems: [] },
+      { learnerId: 'learner-a', learnerName: 'Learner A', silver: 9, weekRings: 400, gem: 'leading', gems: [], pearls: [] },
+      { learnerId: 'learner-b', learnerName: 'Learner B', silver: 2, weekRings: 100, gem: null, gems: [], pearls: [] },
     ] });
   });
 
@@ -152,11 +152,24 @@ describe('WorkoutEarningsService.standings', () => {
     expect(res.learners[1].gems).toEqual([]);
   });
 
+  it('shared gems sum exactly, and earned pearls are a list of their own by area', async () => {
+    const pearl = (ruleId, status) => ({ ruleId, kind: 'week-met', status, amount: { silver: 0, gems: 0, pearls: 1 } });
+    const learners = [{ learnerId: 'learner-a', learnerName: 'Learner A', lines: [pearl('green', 'earned'), pearl('days', 'pending')] }];
+    const row = (id, area, ruleId) => ({ id, area, group: area, parts: [{ ruleId }] });
+    const gemBoard = { async board() { return {
+      categories: [row('g1', 'games', 'c1'), row('g2', 'games', 'c2'), row('green', 'school', 'green'), row('days', 'move', 'days')],
+      cells: { g1: { 'learner-a': { held: 0.1 } }, g2: { 'learner-a': { held: 0.2 } } },
+    }; } };
+    const res = await make({ learners, balances: { 'learner-a': { silver: 1, gold: 0, gems: 0 } }, gemBoard }).standings();
+    expect(res.learners[0].gems).toEqual([{ area: 'games', held: 0.3, color: '#2e9e5b' }]);
+    expect(res.learners[0].pearls).toEqual([{ area: 'school', held: 1, color: '#f2c94c' }]);
+  });
+
   it('still reports silver when the Gem Board cannot be read', async () => {
     const learners = [{ learnerId: 'learner-a', learnerName: 'Learner A', lines: [] }];
     const gemBoard = { async board() { throw new Error('boom'); } };
     const res = await make({ learners, balances: { 'learner-a': { silver: 4, gold: 0, gems: 0 } }, gemBoard }).standings();
-    expect(res.learners).toEqual([{ learnerId: 'learner-a', learnerName: 'Learner A', silver: 4, weekRings: 0, gem: null, gems: [] }]);
+    expect(res.learners).toEqual([{ learnerId: 'learner-a', learnerName: 'Learner A', silver: 4, weekRings: 0, gem: null, gems: [], pearls: [] }]);
   });
 
   it('prices the roster ONCE and hands it to the board (two rosters doubled every school read, 2026-11-10)', async () => {
@@ -201,7 +214,7 @@ describe('WorkoutEarningsService.paid', () => {
     expect(res).toEqual({
       sessionId: '20261020100000', mode: 'live',
       learners: [
-        { learnerId: 'learner-a', learnerName: 'Learner A', entries: [{ txnId: 't2', silver: 2, gems: 1, at: '2026-10-20T10:00:00.000Z', rings: 180 }], wallet: { silver: 7 } },
+        { learnerId: 'learner-a', learnerName: 'Learner A', entries: [{ txnId: 't2', silver: 2, gems: 1, pearls: 0, at: '2026-10-20T10:00:00.000Z', rings: 180 }], wallet: { silver: 7 } },
         { learnerId: 'learner-b', learnerName: 'Learner B', entries: [], wallet: { silver: 0 } },
       ],
     });
@@ -209,7 +222,16 @@ describe('WorkoutEarningsService.paid', () => {
 
   it('a step that paid only gems is an entry of its own, silver 0', async () => {
     const res = await make({ learners, balances, history: { 'learner-a': [payout('tg9', 2, '20261020100000', 180, { currency: 'gems' })] } }).paid('20261020100000');
-    expect(res.learners[0].entries).toEqual([{ txnId: 'tg9', silver: 0, gems: 2, at: '2026-10-20T10:00:00.000Z', rings: 180 }]);
+    expect(res.learners[0].entries).toEqual([{ txnId: 'tg9', silver: 0, gems: 2, pearls: 0, at: '2026-10-20T10:00:00.000Z', rings: 180 }]);
+  });
+
+  it('a step\'s pearl joins its entry, and shared gems add up exactly', async () => {
+    const third = { currency: 'gems' };
+    const res = await make({ learners, balances, history: { 'learner-a': [
+      payout('t1', 2, '20261020100000', 180), payout('g1', 0.1, '20261020100000', 180, third), payout('g2', 0.2, '20261020100000', 180, third),
+      payout('p1', 1, '20261020100000', 180, { currency: 'pearls' }),
+    ] } }).paid('20261020100000');
+    expect(res.learners[0].entries).toEqual([{ txnId: 't1', silver: 2, gems: 0.3, pearls: 1, at: '2026-10-20T10:00:00.000Z', rings: 180 }]);
   });
 
   it('resolves riders from the session record and prices only them', async () => {

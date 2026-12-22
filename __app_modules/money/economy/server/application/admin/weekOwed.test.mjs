@@ -3,13 +3,13 @@ import { describe, it, expect, vi } from 'vitest';
 import { earningsWeekOwed } from './weekOwed.mjs';
 
 describe('earningsWeekOwed', () => {
-  it('previews fresh and answers silver and gems', async () => {
-    const preview = { preview: vi.fn(async () => ({ totals: { silver: 7, gems: 2 } })) };
-    expect(await earningsWeekOwed(preview)('kid-one', '2026-11-23')).toEqual({ silver: 7, gems: 2 });
+  it('previews fresh and answers silver, gems and pearls', async () => {
+    const preview = { preview: vi.fn(async () => ({ totals: { silver: 7, gems: 0.5, pearls: 1 } })) };
+    expect(await earningsWeekOwed(preview)('kid-one', '2026-11-23')).toEqual({ silver: 7, gems: 0.5, pearls: 1 });
     expect(preview.preview).toHaveBeenCalledWith({ learnerId: 'kid-one', week: '2026-11-23', fresh: true });
   });
   it('fills a missing currency with 0', async () => {
-    expect(await earningsWeekOwed({ preview: async () => ({ totals: { silver: 3 } }) })('kid-one', '2026-11-23')).toEqual({ silver: 3, gems: 0 });
+    expect(await earningsWeekOwed({ preview: async () => ({ totals: { silver: 3 } }) })('kid-one', '2026-11-23')).toEqual({ silver: 3, gems: 0, pearls: 0 });
   });
   it('is null for a person the preview does not know, and throws anything else', async () => {
     const notFound = Object.assign(new Error('learner not found'), { name: 'EntityNotFoundError' });

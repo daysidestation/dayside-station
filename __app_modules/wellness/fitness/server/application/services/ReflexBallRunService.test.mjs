@@ -22,7 +22,7 @@ const pendulum = (id, user, n = 20, start = T0) => buildRunRecord({ id, run: run
 const memory = () => {
   const rows = new Map();
   let index = null;
-  const calls = { findAll: 0, findByDate: [] };
+  const calls = { findAll: 0, readDate: [] };
   return {
     rows, calls,
     get index() { return index; },
@@ -31,7 +31,10 @@ const memory = () => {
     create: async (r) => { rows.set(r.run.id, structuredClone(r)); return `${r.run.id}.yml`; },
     update: async (r) => { rows.set(r.run.id, structuredClone(r)); },
     findById: async (id) => structuredClone(rows.get(id) ?? null),
-    findByDate: async (date) => calls.findByDate.push(date) && [...rows.values()].filter((r) => r.run.started_at.startsWith(date)).map((r) => structuredClone(r)),
+    readDate: async (date) => {
+      calls.readDate.push(date);
+      return { runs: [...rows.values()].filter((r) => r.run.started_at.startsWith(date)).map((r) => structuredClone(r)), unread: [] };
+    },
     findAll: async () => (calls.findAll += 1) && [...rows.values()].map((r) => structuredClone(r)),
   };
 };
@@ -82,7 +85,7 @@ describe('ReflexBallRunService', () => {
   });
 
   it('periodBests: one row a player inside the window, the earlier of equal streaks first, a void run gone', async () => {
-    const { svc } = service();
+    const { svc, datastore } = service();
     const DAY = 86_400_000;
     await svc.save(honest('rb-before', 'player-a', 40, T0 - 3 * DAY - 1), 'home');
     await svc.save(honest('rb-b', 'player-b', 20, T0 - DAY), 'home');
@@ -91,6 +94,10 @@ describe('ReflexBallRunService', () => {
     await svc.save(honest('rb-c', 'player-c', 30, T0), 'home');
     const week = { fromMs: T0 - 3 * DAY, toMs: T0 };
     expect((await svc.periodBests(week, 'home')).map((r) => [r.run_id, r.streak])).toEqual([['rb-a2', 20], ['rb-b', 20]]);
+    expect((await svc.periodRuns(week, 'home')).map((r) => r.run_id)).toEqual(['rb-a2', 'rb-b', 'rb-a1']);
+    // A record cut off before its player or streak is no run, and says so.
+    datastore.rows.set('rb-cut', { run: { id: 'rb-cut', started_at: new Date(T0 - DAY).toISOString() } });
+    expect(await svc.readPeriod(week, 'home')).toMatchObject({ runs: [{ run_id: 'rb-a2' }, { run_id: 'rb-b' }, { run_id: 'rb-a1' }], unread: ['rb-cut'] });
     await svc.void('rb-a2', 'parent-a', 'home');
     expect((await svc.periodBests(week, 'home')).map((r) => r.run_id)).toEqual(['rb-b', 'rb-a1']);
   });
@@ -125,12 +132,12 @@ describe('ReflexBallRunService', () => {
     await svc.save(honest('rb-old', 'player-a', 30, T0 - 5 * 86_400_000), 'home');
     await svc.save(honest('rb-a', 'player-a', 18), 'home');
     datastore.calls.findAll = 0;
-    datastore.calls.findByDate = [];
+    datastore.calls.readDate = [];
     const board = await svc.board({ userId: 'player-a', since: new Date(T0 - 3_600_000).toISOString() }, 'home');
     expect(board.best).toMatchObject({ run_id: 'rb-old', streak: 30 });
     expect(board.week.map((r) => r.run_id)).toEqual(['rb-a']);
     expect(datastore.calls.findAll).toBe(0);
-    expect(datastore.calls.findByDate).toEqual(['2026-12-17']);
+    expect(datastore.calls.readDate).toEqual(['2026-12-17']);
     expect(datastore.index.players['player-a'].map((r) => r.run_id)).toEqual(['rb-old', 'rb-a']);
   });
 

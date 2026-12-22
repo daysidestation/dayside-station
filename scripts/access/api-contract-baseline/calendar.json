@@ -1,0 +1,20 @@
+[
+  {
+    "id": "calendar.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.calendar","channel":"http","operation":"GET /api/v1/calendar/events","variant":"","operationId":"calendar.events.get"},
+      {"surfaceId":"http.calendar","channel":"http","operation":"HEAD /api/v1/calendar/events","variant":"","operationId":"calendar.events.head"},
+      {"surfaceId":"http.calendar","channel":"http","operation":"GET /api/v1/calendar/events/today","variant":"","operationId":"calendar.today.get"},
+      {"surfaceId":"http.calendar","channel":"http","operation":"HEAD /api/v1/calendar/events/today","variant":"","operationId":"calendar.today.head"},
+      {"surfaceId":"http.calendar","channel":"http","operation":"GET /api/v1/calendar/events/:date","variant":"","operationId":"calendar.day.get"},
+      {"surfaceId":"http.calendar","channel":"http","operation":"HEAD /api/v1/calendar/events/:date","variant":"","operationId":"calendar.day.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "calendar",
+    "authority": null
+  }
+]

@@ -1,0 +1,18 @@
+[
+  {
+    "id": "siblings.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.siblings","channel":"http","operation":"GET /api/v1/siblings/:source","variant":"","operationId":"content-catalog.siblings.source.get"},
+      {"surfaceId":"http.siblings","channel":"http","operation":"HEAD /api/v1/siblings/:source","variant":"","operationId":"content-catalog.siblings.source.head"},
+      {"surfaceId":"http.siblings","channel":"http","operation":"GET /api/v1/siblings/:source/*splat","variant":"","operationId":"content-catalog.siblings.source.splat.get"},
+      {"surfaceId":"http.siblings","channel":"http","operation":"HEAD /api/v1/siblings/:source/*splat","variant":"","operationId":"content-catalog.siblings.source.splat.head"}
+    ],
+    "sensitive": false,
+    "effects": ["read"],
+    "serviceId": "siblings",
+    "authority": null
+  }
+]

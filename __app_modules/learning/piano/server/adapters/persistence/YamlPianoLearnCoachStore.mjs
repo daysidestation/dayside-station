@@ -1,6 +1,6 @@
 import path from 'node:path';
 import YAML from 'yaml';
-import { fileExists, readTextFromPath, saveYamlToPathAtomic, deleteFileStrict } from '#system/utils/FileIO.mjs';
+import { fileExists, readTextFromPath, saveYamlToPathAtomic, deleteFileStrict, listSubdirectories } from '#system/utils/FileIO.mjs';
 
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
 const SCORE = /^[a-z0-9-]{1,120}$/;
@@ -18,6 +18,12 @@ export class YamlPianoLearnCoachStore {
     return path.join(this.#root(userId, scoreKey), 'events', `${id}.yml`);
   }
   loadPending(userId, scoreKey) { return this.#read(path.join(this.#root(userId, scoreKey), 'pending.yml')); }
+  /** The score keys of one player's saves that are not finished. */
+  listPending(userId) {
+    if (!ID.test(String(userId))) throw new Error('Invalid coaching scope');
+    const dir = path.join(this.usersDir, userId, 'apps', 'piano', 'learn-coach');
+    return listSubdirectories(dir).filter((scoreKey) => SCORE.test(scoreKey) && fileExists(path.join(dir, scoreKey, 'pending.yml')));
+  }
   savePending(userId, scoreKey, value) { saveYamlToPathAtomic(path.join(this.#root(userId, scoreKey), 'pending.yml'), value, { durable: true }); }
   clearPending(userId, scoreKey) {
     const file = path.join(this.#root(userId, scoreKey), 'pending.yml');

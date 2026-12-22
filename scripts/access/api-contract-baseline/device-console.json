@@ -1,0 +1,38 @@
+[
+  {
+    "id": "installation.console.read",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.household","channel":"http","operation":"GET /api/v1/admin/household/devices/:deviceId/console/screenshot","variant":"","operationId":"admin.household.devices.by-deviceId.console.screenshot.get"},
+      {"surfaceId":"http.household","channel":"http","operation":"GET /api/v1/admin/household/devices/:deviceId/console/session","variant":"","operationId":"admin.household.devices.by-deviceId.console.session.get"},
+      {"surfaceId":"http.household","channel":"http","operation":"GET /api/v1/admin/household/devices/:deviceId/console/settings","variant":"","operationId":"admin.household.devices.by-deviceId.console.settings.get"},
+      {"surfaceId":"http.household","channel":"http","operation":"GET /api/v1/admin/household/devices/:deviceId/console/status","variant":"","operationId":"admin.household.devices.by-deviceId.console.status.get"},
+      {"surfaceId":"http.household","channel":"http","operation":"HEAD /api/v1/admin/household/devices/:deviceId/console/screenshot","variant":"","operationId":"admin.household.devices.by-deviceId.console.screenshot.head"},
+      {"surfaceId":"http.household","channel":"http","operation":"HEAD /api/v1/admin/household/devices/:deviceId/console/session","variant":"","operationId":"admin.household.devices.by-deviceId.console.session.head"},
+      {"surfaceId":"http.household","channel":"http","operation":"HEAD /api/v1/admin/household/devices/:deviceId/console/settings","variant":"","operationId":"admin.household.devices.by-deviceId.console.settings.head"},
+      {"surfaceId":"http.household","channel":"http","operation":"HEAD /api/v1/admin/household/devices/:deviceId/console/status","variant":"","operationId":"admin.household.devices.by-deviceId.console.status.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","execute"],
+    "serviceId": "device-console",
+    "authority": null
+  },
+  {
+    "id": "installation.console.write",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.household","channel":"http","operation":"POST /api/v1/admin/household/devices/:deviceId/console/actions/:action","variant":"","operationId":"admin.household.devices.by-deviceId.console.actions.by-action.post"},
+      {"surfaceId":"http.household","channel":"http","operation":"POST /api/v1/admin/household/devices/:deviceId/console/session","variant":"","operationId":"admin.household.devices.by-deviceId.console.session.post"},
+      {"surfaceId":"http.household","channel":"http","operation":"POST /api/v1/admin/household/devices/:deviceId/console/session/end","variant":"","operationId":"admin.household.devices.by-deviceId.console.session.end.post"},
+      {"surfaceId":"http.household","channel":"http","operation":"PUT /api/v1/admin/household/devices/:deviceId/console/settings/:key","variant":"","operationId":"admin.household.devices.by-deviceId.console.settings.by-key.put"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "device-console",
+    "authority": null
+  }
+]

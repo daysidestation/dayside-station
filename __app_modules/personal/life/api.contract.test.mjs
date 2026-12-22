@@ -9,7 +9,7 @@ const now = base + '/now';
 
 it('projects only the authorized Life subject and persists plan, ceremony and drift commands', async ({ onTestFinished }) => {
   const f = await lifeFixture(onTestFinished);
-  expect(f.compiled.operations.filter(op => op.owner === lifeOwner)).toHaveLength(56);
+  expect(f.compiled.operations.filter(op => op.owner === lifeOwner)).toHaveLength(66);
   const read = (path, template = path, status = 200) => f.invoke('GET', path, template, undefined, status);
   const write = (method, path, payload, template = path, status = 200) => f.invoke(method, path, template, payload, status);
   expect((await read(base + '/user')).body).toEqual({ username: 'reader', displayName: 'Reader fixture' });
@@ -150,4 +150,54 @@ it('projects only the authorized Life subject and persists plan, ceremony and dr
   expect(f.snapshot()).toEqual(stored);
   const schema = f.compiled.openApi.paths[plan + '/ceremonies/{type}'].patch.requestBody.content['application/json'].schema;
   expect(validateApiPayload(schema, { enabled: 'true' }, f.compiled.openApi)).not.toEqual([]);
+});
+
+it('keeps a Life review with the person it belongs to, from draft to follow-up', async ({ onTestFinished }) => {
+  const f = await lifeFixture(onTestFinished);
+  const reviews = base + '/reviews';
+  const post = (step, payload, status = 200) => f.invoke('POST', reviews + step, reviews + step, payload, status);
+  const list = async () => (await f.invoke('GET', reviews)).body.reviews;
+  const period = { start: '2025-12-01', end: '2025-12-31', zone: 'UTC' };
+  const before = f.snapshot();
+  await f.send('POST', reviews, { question: 'Denied', period }, false).expect(401);
+  await f.send('POST', reviews + '?personId=child', { question: 'Denied', period }).expect(403);
+  await f.send('GET', reviews).set('test-home', 'foreign').expect(403);
+  f.allowGuardianHistory();
+  await f.invoke('GET', reviews + '?personId=child', reviews, undefined, 404);
+  expect(f.snapshot()).toEqual(before);
+  expect(await list()).toEqual([]);
+  await post('', { question: 'What mattered?' }, 400);
+  let { review } = (await post('', { question: 'What mattered?', period }, 201)).body;
+  const step = async (name, extra = {}, status = 200) => {
+    const { body } = await post(name, { id: review.id, revision: review.revision, ...extra }, status);
+    if (body.review) review = body.review;
+    return body;
+  };
+  expect(review).not.toHaveProperty('ownerKey');
+  for (const name of ['/load', '/save', '/moments', '/seal', '/followup']) {
+    await post(name, { id: 'f'.repeat(32), revision: 1 }, 404);
+  }
+  await step('/moments', {}, 409);
+  await step('/save', { revision: 'one' }, 400);
+  await step('/save', { memory: ['A walk in the snow'] });
+  expect((await step('/moments')).ranking).toBe('fallback');
+  expect(f.reads.filter(([kind]) => kind === 'review')).toEqual([['review', 'reader']]);
+  expect((await post('/load', { id: review.id })).body.review).toEqual(review);
+  await step('/followup', { saw: 'Denied' }, 409);
+  await step('/save', { decisions: [{ kind: 'keep', text: 'Walk more' }], letter: { text: 'Keep walking.' } });
+  await step('/seal');
+  await step('/save', { letter: { text: 'Too late' } }, 409);
+  expect((await list())[0]).toMatchObject({ id: review.id, status: 'sealed' });
+  expect((await f.invoke('GET', reviews + '/due')).body).toEqual({ due: false });
+  f.state.reviewAt = Date.parse('2026-03-01T12:00:00.000Z');
+  expect((await f.invoke('GET', reviews + '/due')).body).toEqual({ due: true });
+  await step('/followup', { saw: 'Yes', affectedDay: 'Yes', worthIt: 'yes' });
+  for (const path of [reviews, reviews + '/due']) await f.invoke('HEAD', path);
+  const [grant] = f.grants.splice(f.grants.findIndex(row => row.action === 'life.write'), 1);
+  const stored = f.snapshot();
+  await post('', { question: 'Denied', period }, 403);
+  f.grants.push(grant);
+  f.state.live = false;
+  await f.invoke('GET', reviews, reviews, undefined, 401);
+  expect(f.snapshot()).toEqual(stored);
 });

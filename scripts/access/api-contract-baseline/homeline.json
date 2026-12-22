@@ -1,0 +1,20 @@
+[
+  {
+    "id": "homeline.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.homeline","channel":"http","operation":"POST /api/v1/homeline/calls","variant":"","operationId":"homeline.call.post"},
+      {"surfaceId":"http.homeline","channel":"http","operation":"POST /api/v1/homeline/calls/:callId/wake","variant":"","operationId":"homeline.wake.post"},
+      {"surfaceId":"http.homeline","channel":"http","operation":"POST /api/v1/homeline/devices/:deviceId/join-active","variant":"","operationId":"homeline.join.post"},
+      {"surfaceId":"http.homeline","channel":"http","operation":"POST /api/v1/homeline/calls/:callId/resume","variant":"","operationId":"homeline.resume.post"},
+      {"surfaceId":"http.homeline","channel":"http","operation":"POST /api/v1/homeline/calls/:callId/recover","variant":"","operationId":"homeline.recover.post"},
+      {"surfaceId":"http.homeline","channel":"http","operation":"POST /api/v1/homeline/calls/:callId/end","variant":"","operationId":"homeline.end.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "homeline",
+    "authority": null
+  }
+]

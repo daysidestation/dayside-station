@@ -8,7 +8,7 @@ vi.mock('@/lib/logging/Logger.js', () => ({ default: () => ({ child: () => ({ in
 const notify = vi.hoisted(() => vi.fn());
 vi.mock('@mantine/notifications', () => ({ notifications: { show: notify } }));
 
-import EarnRulesForm, { parseThresholds, thresholdsText } from './EarnRulesForm.jsx';
+import EarnRulesForm, { firstMonday, parseThresholds, thresholdsComplete, thresholdsText } from './EarnRulesForm.jsx';
 import { renderPage } from '../testHarness.jsx';
 
 const KINDS = ['unit', 'section-day', 'section-week', 'day-met', 'week-met', 'ring-threshold', 'ring-contest', 'milestone'];
@@ -30,6 +30,13 @@ beforeEach(() => {
 });
 
 const ruleRow = (id) => document.querySelector(`[data-rule="${id}"]`);
+const tieSelect = (id, currency) => within(ruleRow(id)).getByLabelText(`${id} ${currency} tie`, { selector: 'input' });
+const pickTie = (id, currency, mode) => {
+  const input = tieSelect(id, currency);
+  fireEvent.click(input);
+  const list = document.getElementById(input.getAttribute('aria-controls'));
+  fireEvent.click(within(list).getByRole('option', { name: mode, hidden: true }));
+};
 
 describe('EarnRulesForm', () => {
   it('shows one row per rule with what it pays, its makeup penalty and its cap', async () => {
@@ -75,6 +82,111 @@ describe('EarnRulesForm', () => {
     await waitFor(() => expect(api.earnRules.get).toHaveBeenCalledTimes(2));
   });
 
+  it('keeps a tie map, a pearl reward and awardsFrom through an edit and save', async () => {
+    const tie = { silver: 'all', gems: 'split' };
+    const rules = [
+      { id: 'race', label: 'Race', kind: 'activity-contest', match: { activity: 'race' }, reward: { silver: 2, gems: 1 }, tie, gem: { category: 'racing', group: 'games' } },
+      { id: 'variety', label: 'Variety', kind: 'activity-variety', match: { activity: 'game-variety' }, count: 4, reward: { silver: 0, gems: 0, pearls: 1 } },
+    ];
+    api.earnRules.get.mockResolvedValue({ ok: true, value: { ruleset: { ...RULESET, awardsFrom: '2026-12-28', rules }, kinds: [...KINDS, 'activity-contest', 'activity-variety'] } });
+    api.earnRules.replace.mockResolvedValue({ ok: true, value: { ...RULESET, revision: 4 } });
+    renderPage(<EarnRulesForm />);
+    await screen.findByDisplayValue('Race');
+    expect(tieSelect('race', 'silver')).toHaveValue('all');
+    expect(tieSelect('race', 'gems')).toHaveValue('split');
+    expect(within(ruleRow('variety')).getByLabelText('variety pearls')).toHaveValue('1');
+    expect(within(ruleRow('variety')).getByLabelText('variety activity')).toHaveValue('game-variety');
+    fireEvent.change(within(ruleRow('variety')).getByLabelText('variety games'), { target: { value: '5' } });
+    fireEvent.change(within(ruleRow('variety')).getByLabelText('variety silver'), { target: { value: '3' } });
+    fireEvent.change(within(ruleRow('race')).getByLabelText('race silver'), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.earnRules.replace).toHaveBeenCalled());
+    const doc = api.earnRules.replace.mock.calls[0][0];
+    expect(doc.awardsFrom).toBe('2026-12-28');
+    expect(doc.rules[0]).toMatchObject({ tie, reward: { silver: 4, gems: 1 } });
+    expect(doc.rules[1]).toMatchObject({ count: 5, reward: { silver: 3, pearls: 1 } });
+  });
+
+  it('fixes what the server refuses: pearls, the gem row and a tie per currency', async () => {
+    const race = { id: 'race', label: 'Race', kind: 'activity-contest', match: { activity: 'race' }, reward: { silver: 2, gems: 0 }, tie: 'all' };
+    const rules = [
+      { ...race }, { ...race, id: 'maze', label: 'Maze', tie: { silver: 'split', gems: 'all', pearls: 'none' } },
+      { ...race, id: 'hill', label: 'Hill', tie: { silver: 'all', gems: 'split' } },
+      { id: 'move', label: 'Move', kind: 'ring-days', match: {}, reward: { silver: 0, gems: 0 } },
+    ];
+    api.earnRules.get.mockResolvedValue({ ok: true, value: { ruleset: { ...RULESET, rules }, kinds: [...KINDS, 'activity-contest', 'ring-days'] } });
+    api.earnRules.replace.mockResolvedValue({ ok: true, value: { ...RULESET, revision: 4 } });
+    renderPage(<EarnRulesForm />);
+    await screen.findByDisplayValue('Race');
+    const field = (id, name) => within(ruleRow(id)).queryByLabelText(`${id} ${name}`);
+    const type = (id, name, value) => fireEvent.change(field(id, name), { target: { value } });
+    expect(field('move', 'category')).toBeNull();
+    expect(field('move', 'silver tie')).toBeNull();
+    type('move', 'pearls', '1');
+    type('move', 'category', 'moving');
+    type('move', 'gem label', 'Moving');
+    type('race', 'gems', '1');
+    type('race', 'category', 'racing');
+    pickTie('race', 'gems', 'split');
+    pickTie('maze', 'gems', 'split');
+    pickTie('hill', 'gems', 'all');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.earnRules.replace).toHaveBeenCalled());
+    const [r, maze, hill, move] = api.earnRules.replace.mock.calls[0][0].rules;
+    expect(r).toMatchObject({ tie: { silver: 'all', gems: 'split' }, reward: { silver: 2, gems: 1 }, gem: { category: 'racing' } });
+    expect(maze.tie).toEqual({ silver: 'split', gems: 'split', pearls: 'none' });
+    expect(hill.tie).toBe('all');
+    expect(move).toMatchObject({ reward: { pearls: 1 }, gem: { category: 'moving', label: 'Moving' } });
+  });
+
+  it('sets and clears when a rule starts and ends, and says which days an award needs', async () => {
+    const rules = [
+      { id: 'move', label: 'Move', kind: 'ring-days', match: {}, reward: { silver: 1, gems: 0 }, effective: { to: '2027-01-03' } },
+      { id: 'green', label: 'Green', kind: 'day-met', match: {}, reward: { silver: 1, gems: 0 }, effective: { from: '2026-12-28' } },
+    ];
+    api.earnRules.get.mockResolvedValue({ ok: true, value: { ruleset: { ...RULESET, awardsFrom: '2026-12-28', rules }, kinds: KINDS } });
+    api.earnRules.replace.mockResolvedValue({ ok: true, value: { ...RULESET, revision: 4 } });
+    renderPage(<EarnRulesForm />);
+    await screen.findByDisplayValue('Move');
+    const hint = 'Starts on a Monday, ends on a Sunday';
+    const type = (id, name, value) => fireEvent.change(within(ruleRow(id)).getByLabelText(`${id} ${name}`), { target: { value } });
+    expect(screen.queryByText(hint)).toBeNull();
+    type('move', 'pearls', '1');
+    expect(within(ruleRow('move')).getByText(hint)).toBeInTheDocument();
+    type('move', 'from', '2026-12-28');
+    type('move', 'to', '');
+    type('green', 'from', '');
+    fireEvent.change(screen.getByLabelText('New rule id'), { target: { value: 'fresh' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.earnRules.replace).toHaveBeenCalled());
+    const [move, green, fresh] = api.earnRules.replace.mock.calls[0][0].rules;
+    expect(move.effective).toEqual({ from: '2026-12-28' });
+    expect(green).not.toHaveProperty('effective');
+    expect(fresh.effective).toEqual({ from: firstMonday('2026-12-28') });
+  });
+
+  it('starts a new rule on the later of awardsFrom and next Monday', () => {
+    expect(firstMonday('2026-12-28', new Date(2026, 11, 22, 23))).toBe('2026-12-28');
+    expect(firstMonday('2026-12-28', new Date(2027, 0, 10, 23))).toBe('2027-01-11'); // a Sunday
+    expect(firstMonday('2026-12-28', new Date(2027, 0, 11, 1))).toBe('2027-01-18'); // a Monday: this week has begun
+  });
+
+  it('a loaded revision brings its own awardsFrom, like its makeup', async () => {
+    api.earnRules.get.mockResolvedValue({ ok: true, value: { ruleset: { ...RULESET, awardsFrom: '2026-12-28' }, kinds: KINDS } });
+    api.earnRules.history.mockResolvedValue({ ok: true, value: [{ ...RULESET, revision: 2 }] });
+    api.earnRules.replace.mockResolvedValue({ ok: true, value: { ...RULESET, revision: 4 } });
+    renderPage(<EarnRulesForm />);
+    expect(await screen.findByText('Gems and pearls from 2026-12-28.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'History' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Load into editor' }));
+    expect(screen.queryByText('Gems and pearls from 2026-12-28.')).toBeNull();
+    expect(screen.getByText('This revision has no gem and pearl start date. Saving turns those rules off.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.earnRules.replace).toHaveBeenCalled());
+    expect(api.earnRules.replace.mock.calls[0][0].awardsFrom).toBeNull();
+  });
+
   it('shows the server refusal as is', async () => {
     renderPage(<EarnRulesForm />);
     await screen.findByDisplayValue('Korean (each day done)');
@@ -93,6 +205,7 @@ describe('EarnRulesForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'History' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Load into editor' }));
     expect(screen.getByText('Revision 2 is loaded into the editor. Save makes it the next revision.')).toBeInTheDocument();
+    expect(screen.queryByText(/Saving turns those rules off/)).toBeNull();
     expect(ruleRow('rings')).toBeNull();
     expect(screen.getByRole('button', { name: 'Save' })).not.toBeDisabled();
   });
@@ -192,5 +305,9 @@ describe('EarnRulesForm', () => {
     const list = parseThresholds('250:2, 500:3+1');
     expect(list).toEqual([{ at: 250, reward: { silver: 2 } }, { at: 500, reward: { silver: 3, gems: 1 } }]);
     expect(thresholdsText(list)).toBe('250:2, 500:3+1');
+    const pearls = [{ at: 250, reward: { silver: 2, gems: 0, pearls: 1 } }];
+    expect(thresholdsText(pearls)).toBe('250:2+0+1');
+    expect(parseThresholds('250:2+0+1')).toEqual(pearls);
+    expect(thresholdsComplete('250:2+0+1')).toBe(true);
   });
 });

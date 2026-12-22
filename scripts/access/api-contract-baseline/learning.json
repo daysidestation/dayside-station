@@ -1,0 +1,51 @@
+[
+  {
+    "id": "learning.preparation.read",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.learning","channel":"http","operation":"GET /api/v1/learning/preparation","variant":"","operationId":"learning.learning.preparation.get"},
+      {"surfaceId":"http.learning","channel":"http","operation":"GET /api/v1/learning/preparation/:id","variant":"","operationId":"learning.learning.preparation.id.get"},
+      {"surfaceId":"http.learning","channel":"http","operation":"HEAD /api/v1/learning/preparation","variant":"","operationId":"learning.learning.preparation.head"},
+      {"surfaceId":"http.learning","channel":"http","operation":"HEAD /api/v1/learning/preparation/:id","variant":"","operationId":"learning.learning.preparation.id.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "learning",
+    "authority": null
+  },
+  {
+    "id": "learning.preparation.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.learning","channel":"http","operation":"POST /api/v1/learning/preparation/:id/image","variant":"","operationId":"learning.learning.preparation.id.image.post"},
+      {"surfaceId":"http.learning","channel":"http","operation":"POST /api/v1/learning/preparation/:id/search","variant":"","operationId":"learning.learning.preparation.id.search.post"},
+      {"surfaceId":"http.learning","channel":"http","operation":"POST /api/v1/learning/preparation/:id/submit","variant":"","operationId":"learning.learning.preparation.id.submit.post"},
+      {"surfaceId":"http.learning","channel":"http","operation":"POST /api/v1/learning/preparation/:id/voice","variant":"","operationId":"learning.learning.preparation.id.voice.post"},
+      {"surfaceId":"http.learning","channel":"http","operation":"PUT /api/v1/learning/preparation/:id","variant":"","operationId":"learning.learning.preparation.id.put"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "learning",
+    "authority": null
+  },
+  {
+    "id": "learning.read",
+    "resourceType": "learning-asset",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"conditionalPolicy":"learning-asset-visibility","surfaceId":"http.learning","channel":"http","operation":"GET /api/v1/learning/images/:id","variant":"","operationId":"learning.learning.images.id.get"},
+      {"conditionalPolicy":"learning-asset-visibility","surfaceId":"http.learning","channel":"http","operation":"GET /api/v1/learning/images/voice/:id","variant":"","operationId":"learning.learning.images.voice.id.get"},
+      {"conditionalPolicy":"learning-asset-visibility","surfaceId":"http.learning","channel":"http","operation":"HEAD /api/v1/learning/images/:id","variant":"","operationId":"learning.learning.images.id.head"},
+      {"conditionalPolicy":"learning-asset-visibility","surfaceId":"http.learning","channel":"http","operation":"HEAD /api/v1/learning/images/voice/:id","variant":"","operationId":"learning.learning.images.voice.id.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "learning",
+    "authority": null
+  }
+]

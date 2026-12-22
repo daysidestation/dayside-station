@@ -148,7 +148,7 @@ describe('PayoutService.settle', () => {
   it('gems and silver land in their own currencies, the contest as a prize', async () => {
     const { payout, economy, ledger } = setup();
     await payout.settle({ learnerId: 'learner-a' });
-    expect((await economy.getBalance('learner-a')).balances).toEqual({ silver: 14, gold: 0, gems: 2 });
+    expect((await economy.getBalance('learner-a')).balances).toEqual({ silver: 14, gold: 0, gems: 2, pearls: 0 });
     const contest = ledger('learner-a').filter((t) => t.ruleId === 'contest');
     expect(contest.map((t) => [t.kind, t.currency, t.delta])).toEqual([['prize', 'silver', 5], ['prize', 'gems', 1]]);
     expect(contest.every((t) => t.evidenceRef === ref('learner-a', 'contest') && t.source === 'payout')).toBe(true);
@@ -234,7 +234,7 @@ describe('PayoutService.settle', () => {
   it('off: no preview, no ledger, no per-line logs', async () => {
     const { payout, state, log } = setup({ mode: 'off' });
     const out = await payout.settle({ learnerId: 'learner-a' });
-    expect(out).toEqual({ minted: [], skipped: 0, held: 0, mode: 'off' });
+    expect(out).toEqual({ minted: [], skipped: 0, held: 0, failed: 0, mode: 'off' });
     expect(state.previews).toEqual([]);
     expect(fs.readdirSync(root)).toEqual([]);
     expect(log.entries.filter((e) => e.level !== 'debug')).toEqual([]);
@@ -263,7 +263,7 @@ describe('PayoutService.settle', () => {
     const [a, b] = await Promise.all(runs);
     expect(a.minted.length + b.minted.length).toBe(5);
     expect(ledger('learner-a')).toHaveLength(5);
-    expect((await economy.getBalance('learner-a')).balances).toEqual({ silver: 14, gold: 0, gems: 2 });
+    expect((await economy.getBalance('learner-a')).balances).toEqual({ silver: 14, gold: 0, gems: 2, pearls: 0 });
   });
 
   it('currentStudyDay is the preview\'s', () => {
@@ -358,9 +358,9 @@ describe('PayoutService with the real EarningsPreviewService', () => {
     await payout.settleAll({});
     for (const learner of priced.learners) {
       const { balances } = await economy.getBalance(learner.learnerId);
-      expect({ silver: balances.silver, gems: balances.gems }).toEqual(learner.totals);
+      expect({ silver: balances.silver, gems: balances.gems, pearls: balances.pearls }).toEqual(learner.totals);
     }
-    expect(priced.learners[0].totals).toEqual({ silver: 14, gems: 2 });
+    expect(priced.learners[0].totals).toEqual({ silver: 14, gems: 2, pearls: 0 });
     expect(priced.learners[1].lines.find((l) => l.ruleId === 'contest').status).toBe('disabled');
     const ledgerA = new YamlEconomyDatastore({ configService }).readAllTransactions('learner-a');
     expect(ledgerA.find((t) => t.ruleId === 'contest' && t.currency === 'silver')).toMatchObject({ kind: 'prize', timeliness: 'on-time', ref: 'earn:learner-a:contest:2026-09-21:on-time' });

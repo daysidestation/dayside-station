@@ -408,6 +408,16 @@ describe('server-side progress (durable resume)', () => {
     expect(api.saveProgress.mock.calls[0][0].move_count).toBe(4);
   });
 
+  it('saves help taken with no move after it', () => {
+    const currentGame = game(false, 3);
+    const { rerender } = mount(3, { currentGame });
+    act(() => { vi.advanceTimersByTime(PROGRESS_DEBOUNCE_MS + 1); });
+    rerender({ currentGame, helpUsed: { hints: 2, bestMoves: 0, takebacks: 0 } });
+    act(() => { vi.advanceTimersByTime(PROGRESS_DEBOUNCE_MS + 1); });
+    expect(api.saveProgress).toHaveBeenCalledTimes(2);
+    expect(api.saveProgress.mock.calls[1][0].help.hints).toBe(2);
+  });
+
   it('does not save a board with no moves, a finished game, or a guest', () => {
     mount(0);
     mount(5, { currentGame: game(true, 5) });

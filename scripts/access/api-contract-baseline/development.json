@@ -1,0 +1,29 @@
+[
+  {
+    "id": "installation.development.read",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.development","channel":"http","operation":"GET /api/v1/dev/proxy_status","variant":"","operationId":"development.proxy.status.get"},
+      {"surfaceId":"http.development","channel":"http","operation":"HEAD /api/v1/dev/proxy_status","variant":"","operationId":"development.proxy.status.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "development",
+    "authority": null
+  },
+  {
+    "id": "installation.development.write",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.development","channel":"http","operation":"POST /api/v1/dev/proxy_toggle","variant":"","operationId":"development.proxy.toggle.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "development",
+    "authority": null
+  }
+]

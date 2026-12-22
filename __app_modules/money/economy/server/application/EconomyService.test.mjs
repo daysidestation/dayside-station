@@ -154,18 +154,25 @@ describe('adjust in a currency', () => {
   it('takes a fractional gold delta, stored on the 6-place grid', async () => {
     const svc = makeService();
     const out = await svc.adjust(USER, { currency: 'gold', delta: 0.6, source: 'admin', ref: 'adj:gold' });
-    expect(out).toMatchObject({ currency: 'gold', adjusted: 0.6, balance: 0, balances: { silver: 0, gold: 0.6, gems: 0 } });
+    expect(out).toMatchObject({ currency: 'gold', adjusted: 0.6, balance: 0, balances: { silver: 0, gold: 0.6, gems: 0, pearls: 0 } });
     const more = await svc.adjust(USER, { currency: 'gold', delta: 4.7, source: 'admin', ref: 'adj:gold-2' });
     expect(more.balances.gold).toBe(5.3);
     const rows = new YamlEconomyDatastore({ configService }).readAllTransactions(USER).filter((t) => t.kind === 'adjust');
     expect(rows.map((t) => [t.currency, t.delta])).toEqual([['gold', 0.6], ['gold', 4.7]]);
   });
-  it('refuses an unknown currency, a sub-grid gold delta and a non-number', async () => {
+  it('refuses an unknown currency, a sub-grid gold delta, a non-number and part of a pearl', async () => {
     const svc = makeService();
     await expect(svc.adjust(USER, { currency: 'bronze', delta: 1, source: 'admin', ref: 'a' })).rejects.toBeInstanceOf(ValidationError);
     await expect(svc.adjust(USER, { currency: 'gold', delta: 1e-8, source: 'admin', ref: 'b' })).rejects.toBeInstanceOf(ValidationError);
     await expect(svc.adjust(USER, { currency: 'gold', delta: '1', source: 'admin', ref: 'c' })).rejects.toBeInstanceOf(ValidationError);
-    await expect(svc.adjust(USER, { currency: 'gems', delta: 1.5, source: 'admin', ref: 'd' })).rejects.toBeInstanceOf(ValidationError);
+    await expect(svc.adjust(USER, { currency: 'pearls', delta: 1.5, source: 'admin', ref: 'd' })).rejects.toBeInstanceOf(ValidationError);
+  });
+  it('takes a fractional gem delta, and says which currencies may be fractional', async () => {
+    const svc = makeService();
+    const out = await svc.adjust(USER, { currency: 'gems', delta: 0.5, source: 'admin', ref: 'adj:gem' });
+    expect(out).toMatchObject({ currency: 'gems', adjusted: 0.5, balances: { gems: 0.5 } });
+    await expect(svc.adjust(USER, { currency: 'gems', delta: 1e-8, source: 'admin', ref: 'e' })).rejects.toThrow('adjust delta must be a number');
+    await expect(svc.adjust(USER, { currency: 'pearls', delta: 0.5, source: 'admin', ref: 'f' })).rejects.toThrow('adjust delta must be an integer');
   });
   it('a ref replayed in another currency is refused, in the same currency is a duplicate', async () => {
     const svc = makeService();
@@ -200,7 +207,7 @@ describe('multi-currency balances', () => {
     const svc = makeService();
     await svc.deposit(USER, { amount: 4 });
     const res = await svc.getBalance(USER);
-    expect(res).toMatchObject({ userId: USER, balance: 4, balances: { silver: 4, gold: 0, gems: 0 }, session: null });
+    expect(res).toMatchObject({ userId: USER, balance: 4, balances: { silver: 4, gold: 0, gems: 0, pearls: 0 }, session: null });
   });
 
   // A pure read for surfaces that must not write (the agenda tape and its
@@ -208,14 +215,14 @@ describe('multi-currency balances', () => {
   it('peekBalance folds the ledger and writes nothing', async () => {
     const svc = makeService();
     const walletFile = () => fs.readdirSync(USER_DIR, { recursive: true }).filter((f) => /wallet/.test(String(f)));
-    expect(await svc.peekBalance(USER)).toEqual({ silver: 0, gold: 0, gems: 0 });
+    expect(await svc.peekBalance(USER)).toEqual({ silver: 0, gold: 0, gems: 0, pearls: 0 });
     expect(walletFile()).toEqual([]);
     await svc.deposit(USER, { amount: 4 });
     const [file] = walletFile();
     const before = fs.statSync(path.join(USER_DIR, file)).mtimeMs;
     const bytes = fs.readFileSync(path.join(USER_DIR, file), 'utf8');
     await new Promise((resolve) => setTimeout(resolve, 15));
-    expect(await svc.peekBalance(USER)).toEqual({ silver: 4, gold: 0, gems: 0 });
+    expect(await svc.peekBalance(USER)).toEqual({ silver: 4, gold: 0, gems: 0, pearls: 0 });
     expect(fs.statSync(path.join(USER_DIR, file)).mtimeMs).toBe(before);
     expect(fs.readFileSync(path.join(USER_DIR, file), 'utf8')).toBe(bytes);
   });
@@ -231,7 +238,7 @@ describe('multi-currency balances', () => {
     ]);
     const res = await makeService().getBalance(USER);
     expect(res.balance).toBe(10);
-    expect(res.balances).toEqual({ silver: 10, gold: 3, gems: 0 });
+    expect(res.balances).toEqual({ silver: 10, gold: 3, gems: 0, pearls: 0 });
   });
 
   legacyFileOnly('the wallet snapshot carries balances, stamped by the injected clock', async () => {
@@ -243,7 +250,7 @@ describe('multi-currency balances', () => {
     });
     await svc.deposit(USER, { amount: 6 });
     const wallet = new YamlEconomyDatastore({ configService }).readWallet(USER);
-    expect(wallet).toEqual({ balance: 6, balances: { silver: 6, gold: 0, gems: 0 }, as_of: '2026-10-19T15:00:00.000Z', session: null });
+    expect(wallet).toEqual({ balance: 6, balances: { silver: 6, gold: 0, gems: 0, pearls: 0 }, as_of: '2026-10-19T15:00:00.000Z', session: null });
     expect(fs.existsSync(path.join(ledgerDir(), '2026-10-19.yml'))).toBe(true);
   });
 
@@ -363,7 +370,7 @@ describe('mint (payouts)', () => {
   it('writes one entry carrying the rule, the timeliness and the evidence ref', async () => {
     const svc = makeService();
     const res = await svc.mint(USER, mintArgs());
-    expect(res).toMatchObject({ userId: USER, minted: 4, duplicate: false, balances: { silver: 4, gold: 0, gems: 0 } });
+    expect(res).toMatchObject({ userId: USER, minted: 4, duplicate: false, balances: { silver: 4, gold: 0, gems: 0, pearls: 0 } });
     const [txn] = new YamlEconomyDatastore({ configService }).readAllTransactions(USER);
     expect(txn).toMatchObject({ kind: 'earn', currency: 'silver', delta: 4, ref: REF, ruleId: 'korean', timeliness: 'on-time', evidenceRef: REF, source: 'payout', action: 'payout:korean' });
     expect(res.txnId).toBe(txn.id);
@@ -402,6 +409,30 @@ describe('mint (payouts)', () => {
     await svc.mint(USER, mintArgs({ currency: 'gems', amount: 1, ref: `${REF}:gems` }));
     const silver = await svc.mint(USER, mintArgs());
     expect(silver).toMatchObject({ minted: 4, balances: { silver: 4, gems: 1 } });
+  });
+
+  it.each([[0.5, 0.5], [1 / 3, 0.333333]])('a shared gem of %s mints once', async (amount, minted) => {
+    const svc = makeService();
+    const args = { currency: 'gems', amount, kind: 'prize', ref: 'earn:kid-a:gem-chess:2027-01-04:on-time:gems' };
+    expect(await svc.mint(USER, args)).toMatchObject({ minted, duplicate: false, balances: { gems: minted } });
+    expect(await svc.mint(USER, args)).toMatchObject({ minted: 0, duplicate: true, paid: minted, balances: { gems: minted } });
+    expect(new YamlEconomyDatastore({ configService }).readAllTransactions(USER)).toHaveLength(1);
+  });
+
+  it('a gem share that grew pays only the difference, exactly', async () => {
+    const svc = makeService();
+    const args = { currency: 'gems', kind: 'prize', ref: 'earn:kid-a:gem-chess:2027-01-04:on-time:gems' };
+    await svc.mint(USER, { ...args, amount: 1 / 3 });
+    expect(await svc.mint(USER, { ...args, amount: 0.5 })).toMatchObject({ minted: 0.166667, paid: 0.333333, balances: { gems: 0.5 } });
+    expect(await svc.mint(USER, { ...args, amount: 1 })).toMatchObject({ minted: 0.5, paid: 0.5, balances: { gems: 1 } });
+  });
+
+  it('pearls mint whole, once', async () => {
+    const svc = makeService();
+    const args = { currency: 'pearls', amount: 1, ref: 'earn:kid-a:pearl-book:2027-01-04:on-time:pearls' };
+    expect(await svc.mint(USER, args)).toMatchObject({ minted: 1, balances: { pearls: 1 } });
+    expect(await svc.mint(USER, args)).toMatchObject({ minted: 0, duplicate: true });
+    await expect(svc.mint(USER, { ...args, amount: 1.5 })).rejects.toThrow(/amount/);
   });
 
   it('a prize is its own kind', async () => {
@@ -612,7 +643,7 @@ describe('convert', () => {
     const svc = makeService();
     expect((await svc.convert(USER, args())).status).toBe('nothing');
     await fund(svc, 3);
-    expect(await svc.convert(USER, args({ rate: 0.25, to: 'gems' }))).toMatchObject({ status: 'below-rate', balance: 3 });
+    expect(await svc.convert(USER, args({ rate: 0.25, to: 'pearls' }))).toMatchObject({ status: 'below-rate', balance: 3 });
     expect(converts()).toEqual([]);
   });
   it('would-convert (dry run) writes nothing', async () => {
@@ -683,7 +714,7 @@ describe('convert', () => {
     await fund(svc, 56);
     expect(await svc.convert(USER, args({ rate: 0.1 }))).toMatchObject({ status: 'converted', spent: 56, got: 5.6, rate: 0.1 });
     expect(converts().map((t) => [t.currency, t.delta])).toEqual([['silver', -56], ['gold', 5.6]]);
-    expect(await svc.peekBalance(USER)).toEqual({ silver: 0, gold: 5.6, gems: 0 });
+    expect(await svc.peekBalance(USER)).toEqual({ silver: 0, gold: 5.6, gems: 0, pearls: 0 });
     expect(await svc.convert(USER, args({ rate: 0.1 }))).toMatchObject({ status: 'already-converted', got: 5.6 });
   });
   it('3 silver at 0.1 is 0.3 gold, not below-rate: a fraction of a gold still converts', async () => {
@@ -711,7 +742,7 @@ describe('convert', () => {
     ['a positive from half', outHalf({}, 12)],
     ['no meta', half({ currency: 'silver', delta: -12, ref: REF })],
     ['got above what the rate gives', outHalf({ got: 13 })],
-    ['a fractional got into a whole-coin currency', outHalf({ to: 'gems', got: 1.5 })],
+    ['a fractional got into a whole-coin currency', outHalf({ to: 'pearls', got: 1.5 })],
     ['a fractional got above what the rate gives', outHalf({ rate: 0.1, got: 1.3 })],
     ['a zero got', outHalf({ got: 0 })],
     ['a meta.from that is not the call\'s from', outHalf({ from: 'gems' })],
@@ -746,6 +777,6 @@ describe('convert', () => {
       logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} } });
     await fund(svc, 12);
     await expect(svc.convert(USER, args())).rejects.toThrow('disk full');
-    expect(ds().readWallet(USER).balances).toEqual({ silver: 0, gold: 0, gems: 0 });
+    expect(ds().readWallet(USER).balances).toEqual({ silver: 0, gold: 0, gems: 0, pearls: 0 });
   });
 });

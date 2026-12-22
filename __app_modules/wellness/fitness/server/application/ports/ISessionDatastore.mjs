@@ -53,6 +53,21 @@ export class ISessionDatastore {
   }
 
   /**
+   * The session files of a date range missing from `listed` (the ids a listing
+   * of that range returned) because they could not be read. A session left out
+   * on purpose (junk) is not one of them.
+   * @param {string} startDate - Start date
+   * @param {string} endDate - End date
+   * @param {string} householdId - Household ID
+   * @param {string[]} listed - Session ids
+   * @returns {Promise<Array<{sessionId: string, date: string, startMs: number|null}>>} `startMs`: read off the
+   *   id, null when it is no timestamp
+   */
+  async findUnread(startDate, endDate, householdId, listed) {
+    throw new Error('ISessionDatastore.findUnread must be implemented');
+  }
+
+  /**
    * Find active (not ended) sessions
    * @param {string} householdId - Household ID
    * @returns {Promise<Object[]>}

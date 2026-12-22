@@ -1,0 +1,55 @@
+[
+  {
+    "id": "cli.system.config",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli system config","variant":"","operationId":"cli.system.config"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "system",
+    "authority": null
+  },
+  {
+    "id": "cli.system.health",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli system health","variant":"","operationId":"cli.system.health"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "system",
+    "authority": null
+  },
+  {
+    "id": "cli.system.reload",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli system reload","variant":"","operationId":"cli.system.reload"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "system",
+    "authority": null
+  },
+  {
+    "id": "installation.system.write",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.system","channel":"http","operation":"POST /api/v1/system/boot-error","variant":"","operationId":"system.boot_error.post"},
+      {"surfaceId":"http.system","channel":"http","operation":"POST /api/v1/system/reload","variant":"","operationId":"system.reload.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "system",
+    "authority": null
+  }
+]

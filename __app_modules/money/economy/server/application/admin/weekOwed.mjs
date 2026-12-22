@@ -1,6 +1,6 @@
 /**
  * The corrections' `weekOwed` port over the earnings preview: what the earn
- * rules say a person is owed for a school week, `{ silver, gems }`.
+ * rules say a person is owed for a school week, `{ silver, gems, pearls }`.
  *
  * Read `fresh` (past the preview's 60 s cache), like the payout's dry run
  * (settleWeek), so both read the same evidence. `null` for a person the
@@ -12,7 +12,7 @@ export function earningsWeekOwed(preview) {
   return async (person, week) => {
     try {
       const p = await preview.preview({ learnerId: person, week, fresh: true });
-      return { silver: p?.totals?.silver ?? 0, gems: p?.totals?.gems ?? 0 };
+      return { silver: p?.totals?.silver ?? 0, gems: p?.totals?.gems ?? 0, pearls: p?.totals?.pearls ?? 0 };
     } catch (error) {
       if (error?.name === 'EntityNotFoundError') return null;
       throw error;

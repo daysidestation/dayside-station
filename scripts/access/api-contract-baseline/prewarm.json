@@ -1,0 +1,15 @@
+[
+  {
+    "id": "prewarm.redeem",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.prewarm","channel":"http","operation":"GET /api/v1/prewarm/:token","variant":"","operationId":"prewarm.redeem.get"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "prewarm",
+    "authority": null
+  }
+]

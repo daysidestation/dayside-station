@@ -1,0 +1,213 @@
+[
+  {
+    "id": "cli.health.aggregate",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli health aggregate","variant":"","operationId":"cli.health.aggregate"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "health",
+    "authority": null
+  },
+  {
+    "id": "cli.health.analyze",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli health analyze","variant":"","operationId":"cli.health.analyze"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "health",
+    "authority": null
+  },
+  {
+    "id": "cli.health.anomalies",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli health anomalies","variant":"","operationId":"cli.health.anomalies"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "health",
+    "authority": null
+  },
+  {
+    "id": "cli.health.compare",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli health compare","variant":"","operationId":"cli.health.compare"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "health",
+    "authority": null
+  },
+  {
+    "id": "cli.health.conditional",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli health conditional","variant":"","operationId":"cli.health.conditional"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "health",
+    "authority": null
+  },
+  {
+    "id": "cli.health.correlate",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli health correlate","variant":"","operationId":"cli.health.correlate"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "health",
+    "authority": null
+  },
+  {
+    "id": "cli.health.periods",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli health periods","variant":"","operationId":"cli.health.periods"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "health",
+    "authority": null
+  },
+  {
+    "id": "cli.health.regime-change",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli health regime-change","variant":"","operationId":"cli.health.regime-change"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "health",
+    "authority": null
+  },
+  {
+    "id": "cli.health.summarize-change",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli health summarize-change","variant":"","operationId":"cli.health.summarize-change"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "health",
+    "authority": null
+  },
+  {
+    "id": "cli.health.sustained",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli health sustained","variant":"","operationId":"cli.health.sustained"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "health",
+    "authority": null
+  },
+  {
+    "id": "cli.health.trajectory",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli health trajectory","variant":"","operationId":"cli.health.trajectory"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "health",
+    "authority": null
+  },
+  {
+    "id": "health.history",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health/context","variant":"","operationId":"health.context.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health/context","variant":"","operationId":"health.context.head"},
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health/daily","variant":"","operationId":"health.daily.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health/daily","variant":"","operationId":"health.daily.head"},
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health/date/:date","variant":"","operationId":"health.date.date.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health/date/:date","variant":"","operationId":"health.date.date.head"},
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health/range","variant":"","operationId":"health.range.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health/range","variant":"","operationId":"health.range.head"},
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health/longitudinal","variant":"","operationId":"health.longitudinal.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health/longitudinal","variant":"","operationId":"health.longitudinal.head"},
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health/weight","variant":"","operationId":"health.weight.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health/weight","variant":"","operationId":"health.weight.head"},
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health/workouts","variant":"","operationId":"health.workouts.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health/workouts","variant":"","operationId":"health.workouts.head"},
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health/fitness","variant":"","operationId":"health.fitness.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health/fitness","variant":"","operationId":"health.fitness.head"},
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health/coaching","variant":"","operationId":"health.coaching.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health/coaching","variant":"","operationId":"health.coaching.head"},
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health/coaching/schema","variant":"","operationId":"health.coaching.schema.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health/coaching/schema","variant":"","operationId":"health.coaching.schema.head"},
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health/status","variant":"","operationId":"health.status.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health/status","variant":"","operationId":"health.status.head"},
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health/dashboard","variant":"","operationId":"health.dashboard.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health/dashboard","variant":"","operationId":"health.dashboard.head"},
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health/ai-usage","variant":"","operationId":"health.ai-usage.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health/ai-usage","variant":"","operationId":"health.ai-usage.head"},
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health/mentions/metrics","variant":"","operationId":"health.mentions.metrics.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health/mentions/metrics","variant":"","operationId":"health.mentions.metrics.head"},
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health/mentions/periods","variant":"","operationId":"health.mentions.periods.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health/mentions/periods","variant":"","operationId":"health.mentions.periods.head"},
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health/mentions/recent-days","variant":"","operationId":"health.mentions.recent-days.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health/mentions/recent-days","variant":"","operationId":"health.mentions.recent-days.head"},
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health/mentions/all","variant":"","operationId":"health.mentions.all.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health/mentions/all","variant":"","operationId":"health.mentions.all.head"},
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health/medical","variant":"","operationId":"health.medical.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health/medical","variant":"","operationId":"health.medical.head"},
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health-dashboard/:userId","variant":"","operationId":"health-dashboard.userId.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health-dashboard/:userId","variant":"","operationId":"health-dashboard.userId.head"},
+      {"surfaceId":"http.health","channel":"http","operation":"GET /api/v1/health-dashboard/:userId/:date","variant":"","operationId":"health-dashboard.userId.date.get"},
+      {"surfaceId":"http.health","channel":"http","operation":"HEAD /api/v1/health-dashboard/:userId/:date","variant":"","operationId":"health-dashboard.userId.date.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "health",
+    "authority": null
+  },
+  {
+    "id": "health.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.health","channel":"http","operation":"POST /api/v1/health/coaching/:date","variant":"","operationId":"health.coaching.date.post"},
+      {"surfaceId":"http.health","channel":"http","operation":"POST /api/v1/health/medical","variant":"","operationId":"health.medical.post"},
+      {"surfaceId":"http.health","channel":"http","operation":"DELETE /api/v1/health/medical/:id","variant":"","operationId":"health.medical.id.delete"},
+      {"surfaceId":"http.health","channel":"http","operation":"DELETE /api/v1/health-dashboard/:userId/:date","variant":"","operationId":"health-dashboard.userId.date.delete"}
+    ],
+    "sensitive": true,
+    "effects": ["write"],
+    "serviceId": "health",
+    "authority": null
+  }
+]

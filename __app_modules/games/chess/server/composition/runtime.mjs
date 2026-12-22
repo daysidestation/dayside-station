@@ -3,34 +3,12 @@ import { createStockfishEngine } from "../adapters/StockfishEngineAdapter.mjs";
 import { createStockfishAnalyst } from "../adapters/StockfishAnalysisAdapter.mjs";
 import { createChessConfigService } from "../application/ChessConfigService.mjs";
 import { createChessLadderService } from "../application/ChessLadderService.mjs";
-import { mergeLadderConfig } from "../../portable/ladder.mjs";
+import { createChessLadderConfigReader } from "../../portable/helpRule.mjs";
+import { createChessArchiveStore } from "../adapters/persistence/ChessArchiveStore.mjs";
 import { createChessRouter } from "../api/chess.mjs";
-import { chessArchiveDayDir } from "../../portable/archivePaths.mjs";
-import { buildChessArchiveFilename } from "../adapters/persistence/ChessRecordNames.mjs";
 import { createLiveChessService } from "../application/LiveChessService.mjs";
 import { EventBusLiveChessAnnouncer } from "../adapters/eventbus/EventBusLiveChessAnnouncer.mjs";
 import { createLiveChessRouter } from "../api/liveChess.mjs";
-
-/**
- * The household chess archive: one file per game, under the day it was
- * played, named for the player. `onEvidenceChanged(source)` is told after a
- * game lands (a win can be a board-game gem: the economy's Gem Board).
- */
-export function createChessArchiveStore({ dataService, onEvidenceChanged = null }) {
-  return {
-    save: (record, userSegment) => {
-      const day = /^\d{4}-\d{2}-\d{2}$/.test(record.played_on || '')
-        ? record.played_on
-        : new Date().toISOString().slice(0, 10);
-      const written = dataService.household.write(
-        `${chessArchiveDayDir(day)}/${buildChessArchiveFilename(record, userSegment)}`,
-        { ...record, archived_at: new Date().toISOString() },
-      );
-      try { onEvidenceChanged?.('chess.archive'); } catch { /* never fails the save */ }
-      return written;
-    },
-  };
-}
 
 function noteRung(rungLog, change) {
   try { rungLog?.note?.(change); } catch { /* best-effort: never fails the write */ }
@@ -118,12 +96,9 @@ export function createChessRuntime({configService,dataService,rootLogger,server,
     writeUserConfig: rungLoggedWriters.writeUserConfig,
     logger: rootLogger.child({ module: 'chess-config' }),
   });
-  const readChessLadderConfig = async (userId) => mergeLadderConfig(
-    configService.getHouseholdAppConfig(null, 'chess') || {},
-    userId ? (dataService.user.read('apps/chess/config', userId) || {}) : {},
-  );
+  const chessLadderConfig = createChessLadderConfigReader({ configService, dataService });
   const chessLadderService = createChessLadderService({
-    readConfig: readChessLadderConfig,
+    readConfig: async (userId) => chessLadderConfig(userId),
     readProgress: (userId) => dataService.user.read('apps/chess/ladder', userId) || null,
     writeProgress: rungLoggedWriters.writeProgress,
     logger: rootLogger.child({ module: 'chess-ladder' }),

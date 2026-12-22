@@ -1,0 +1,35 @@
+[
+  {
+    "id": "notes.history",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.notes","channel":"http","operation":"GET /api/v1/notes","variant":"","operationId":"notes.list.get"},
+      {"surfaceId":"http.notes","channel":"http","operation":"HEAD /api/v1/notes","variant":"","operationId":"notes.list.head"},
+      {"surfaceId":"http.notes","channel":"http","operation":"GET /api/v1/notes/notebooks","variant":"","operationId":"notes.notebooks.get"},
+      {"surfaceId":"http.notes","channel":"http","operation":"HEAD /api/v1/notes/notebooks","variant":"","operationId":"notes.notebooks.head"},
+      {"surfaceId":"http.notes","channel":"http","operation":"GET /api/v1/notes/:id","variant":"","operationId":"notes.read.get"},
+      {"surfaceId":"http.notes","channel":"http","operation":"HEAD /api/v1/notes/:id","variant":"","operationId":"notes.read.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "notes",
+    "authority": null
+  },
+  {
+    "id": "notes.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.notes","channel":"http","operation":"POST /api/v1/notes","variant":"","operationId":"notes.create.post"},
+      {"surfaceId":"http.notes","channel":"http","operation":"PUT /api/v1/notes/:id","variant":"","operationId":"notes.update.put"},
+      {"surfaceId":"http.notes","channel":"http","operation":"DELETE /api/v1/notes/:id","variant":"","operationId":"notes.delete.delete"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "notes",
+    "authority": null
+  }
+]

@@ -93,7 +93,7 @@ describe('BankService.bank', () => {
     const bank = new BankService({ economy: makeEconomy({ getBalance: async () => ({ balances: { silver: 999 } }) }), config, rules, clock,
       evidenceLabels: async () => new Map([['line:1', 'Isaiah 50–51 passed']]) });
     const res = await bank.bank('kid');
-    expect(res.balances).toEqual({ silver: 63, gold: 0, gems: 0 });
+    expect(res.balances).toEqual({ silver: 63, gold: 0, gems: 0, pearls: 0 });
     expect(res.offers).toEqual({ 'piano.games': [{ coin: 'silver', price: 3, affordable: true }], arcade: [{ coin: 'silver', price: 70, affordable: false }] });
     expect(res.history).toHaveLength(50);
     expect(res.history.slice(0, 2).map((l) => l.text)).toEqual(['+2 silver · Isaiah 50–51 passed', '+1 silver · Green day']);
@@ -133,9 +133,9 @@ describe('BankService.bank', () => {
   it('every history line carries the running balance, the newest equal to the balances, even past the 50-line cut', async () => {
     const res = await new BankService({ economy: makeEconomy(), config, rules, clock }).bank('kid');
     expect(res.history[0].balanceAfter).toEqual(res.balances);
-    expect(res.history[1].balanceAfter).toEqual({ silver: 61, gold: 0, gems: 0 });
+    expect(res.history[1].balanceAfter).toEqual({ silver: 61, gold: 0, gems: 0, pearls: 0 });
     // Line 49 is deposit d47: it sits on the 12 older deposits the cut leaves out (d48..d59), plus itself.
-    expect(res.history[49].balanceAfter).toEqual({ silver: 13, gold: 0, gems: 0 });
+    expect(res.history[49].balanceAfter).toEqual({ silver: 13, gold: 0, gems: 0, pearls: 0 });
     expect(res.history[0]).toMatchObject({ source: 'payout', legs: [{ currency: 'silver', delta: 2 }] });
   });
 });

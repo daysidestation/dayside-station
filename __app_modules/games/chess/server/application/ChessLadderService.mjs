@@ -22,6 +22,53 @@ import {
  */
 export function createChessLadderService({ readConfig, readProgress, writeProgress, logger = null, now = () => new Date() }) {
   const policyFor = async (userId) => resolvePolicy(await readConfig(userId));
+  const turns = new Map(); // userId -> the last write to that player's file: two at once would lose one of them
+  const inTurn = (userId, work) => {
+    const mine = (turns.get(userId) ?? Promise.resolve()).then(work, work);
+    turns.set(userId, mine);
+    const done = () => { if (turns.get(userId) === mine) turns.delete(userId); };
+    mine.then(done, done);
+    return mine;
+  };
+
+  /** One result into the player's file. Called in turn, never two at once for one player. */
+  const fold = async (userId, record, config, policy) => {
+    const stored = await readProgress(userId);
+    const roster = resolveRoster(config);
+    const upNext = (level) => (level < TOP_LEVEL ? { level: level + 1, name: roster[level + 1]?.name ?? null } : null);
+    const progress = normalizeProgress(stored);
+    const known = record?.game_id ? progress.results.find((entry) => entry.game_id === record.game_id) : null;
+    if (known) {
+      logger?.info?.('chess.ladder.already-recorded', { userId, gameId: record.game_id });
+      const level = progress.unlocked_through;
+      return {
+        promoted: false, persisted: true, repeated: true, from: level, to: level, next_opponent: null,
+        counted: known.counted, not_counted: null, up_next: upNext(level), status: promotionStatus(progress, policy),
+      };
+    }
+    const stamped = { ...record, ended_at: record?.ended_at || now().toISOString() };
+    const notCounted = promotionIneligibility(stamped, policy, progress.unlocked_through);
+    const outcome = applyGameToProgress(stored, stamped, policy);
+    const saved = await writeProgress(userId, outcome.progress);
+    if (!saved) {
+      logger?.warn?.('chess.ladder.write-failed', { userId, level: outcome.to });
+      return { promoted: false, persisted: false, status: promotionStatus(outcome.progress, policy) };
+    }
+    if (outcome.promoted) {
+      logger?.info?.('chess.ladder.promoted', { userId, from: outcome.from, to: outcome.to });
+    }
+    return {
+      promoted: outcome.promoted,
+      persisted: true,
+      from: outcome.from,
+      to: outcome.to,
+      next_opponent: outcome.promoted ? roster[outcome.to] : null,
+      counted: notCounted === null,
+      not_counted: notCounted,
+      up_next: upNext(outcome.to),
+      status: promotionStatus(outcome.progress, policy),
+    };
+  };
 
   return {
     /** Where this player stands: the roster they can face, and their next step. */
@@ -64,38 +111,16 @@ export function createChessLadderService({ readConfig, readProgress, writeProgre
      * which rule decided it when it did not, and who the player is climbing
      * toward. The ladder file is the player's only per-game history outside the
      * household archive, so every result is stamped with a real time.
+     *
+     * A tablet sends a result again when it did not hear that it arrived, so a
+     * `game_id` already in the file changes nothing: the answer is `repeated`.
      */
     async recordGame(userId, record) {
       const config = await readConfig(userId);
       const policy = resolvePolicy(config);
       if (!userId) return { promoted: false, persisted: false, status: null };
 
-      const stamped = { ...record, ended_at: record?.ended_at || now().toISOString() };
-      const stored = await readProgress(userId);
-      const notCounted = promotionIneligibility(stamped, policy, normalizeProgress(stored).unlocked_through);
-      const outcome = applyGameToProgress(stored, stamped, policy);
-      const saved = await writeProgress(userId, outcome.progress);
-      if (!saved) {
-        logger?.warn?.('chess.ladder.write-failed', { userId, level: outcome.to });
-        return { promoted: false, persisted: false, status: promotionStatus(outcome.progress, policy) };
-      }
-      if (outcome.promoted) {
-        logger?.info?.('chess.ladder.promoted', { userId, from: outcome.from, to: outcome.to });
-      }
-      const roster = resolveRoster(config);
-      return {
-        promoted: outcome.promoted,
-        persisted: true,
-        from: outcome.from,
-        to: outcome.to,
-        next_opponent: outcome.promoted ? roster[outcome.to] : null,
-        counted: notCounted === null,
-        not_counted: notCounted,
-        up_next: outcome.to < TOP_LEVEL
-          ? { level: outcome.to + 1, name: roster[outcome.to + 1]?.name ?? null }
-          : null,
-        status: promotionStatus(outcome.progress, policy),
-      };
+      return inTurn(userId, () => fold(userId, record, config, policy));
     },
 
     /**

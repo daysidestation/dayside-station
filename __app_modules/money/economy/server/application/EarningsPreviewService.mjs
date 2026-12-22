@@ -8,18 +8,25 @@
  *
  * Evidence comes through ports the producing contexts implement (School,
  * Fitness); a source that fails makes its lines indeterminate, never zero.
+ * In an award week the recorded contest winners (`contestResults`) are read
+ * with every pricing, and an unreadable record leaves its contests
+ * indeterminate too. An undecided one settles only `CONTEST_GRACE_MS` after its
+ * window closes: a session is first saved a minute after it starts, so one from
+ * just before the close is not on disk yet when the close comes.
  * Reusable by any surface — teacher console, fitness, admin — through
  * `preview` (one learner) and `roster` (everyone, one standings read).
  */
-import { evaluateEarnings, withSubjectDone } from "../domain/earnings/index.mjs";
+import { evaluateEarnings, isAwardWeek, withSubjectDone } from "../domain/earnings/index.mjs";
+import { quantize } from "../domain/coins.mjs";
 import { weekWindowFor } from "../../../../learning/school/server/study-calendar.mjs";
 import { studyDayForInstant, studyDayWindowForDate } from "../../../../learning/school/server/domain-study-day.mjs";
 import { EntityNotFoundError, ValidationError } from '#domains/core/errors/index.mjs';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const ACHIEVEMENT_KINDS = new Set(['activity-days', 'activity-contest', 'milestone']);
+const ACHIEVEMENT_KINDS = new Set(['activity-days', 'activity-contest', 'milestone', 'activity-variety']);
 const ACHIEVEMENT_TTL_MS = 60_000;
 const CONTEST_CLOSE_HOUR = 12; // Saturday noon, local
+const CONTEST_GRACE_MS = 10 * 60_000;
 
 const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00.000Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const EMPTY_SCHOOL = Object.freeze({ sectionDays: [], days: [], week: null, units: [], debriefs: [] });
@@ -29,6 +36,7 @@ export class EarningsPreviewService {
   #school;
   #rings;
   #achievements;
+  #contestResults;
   #achievementCache = new Map(); // weekId → {at, promise}: polled surfaces share one read a minute
   #learners;
   #clock;
@@ -42,12 +50,13 @@ export class EarningsPreviewService {
    * @param {import('./ports/IEarningEvidenceSource.mjs').ISchoolEarningEvidence} deps.schoolEvidence
    * @param {import('./ports/IEarningEvidenceSource.mjs').IRingEvidence} deps.ringEvidence
    * @param {import('./ports/IEarningEvidenceSource.mjs').IAchievementEvidence|null} [deps.achievementEvidence]
+   * @param {import('./ports/IContestResults.mjs').IContestResults|null} [deps.contestResults] - without it no contest reads as decided
    * @param {() => Promise<Array<{id: string, name?: string}>>} deps.learners - the school roster
    * @param {() => Date} deps.clock
    * @param {string} deps.timezone
    * @param {number} [deps.boundaryHour=4]
    */
-  constructor({ rules, schoolEvidence, ringEvidence, achievementEvidence = null, learners, clock, timezone, boundaryHour = 4, logger = console }) {
+  constructor({ rules, schoolEvidence, ringEvidence, achievementEvidence = null, contestResults = null, learners, clock, timezone, boundaryHour = 4, logger = console }) {
     if (!rules?.get) throw new Error('EarningsPreviewService requires rules');
     if (!schoolEvidence?.schoolWeek) throw new Error('EarningsPreviewService requires schoolEvidence');
     if (!ringEvidence?.standings) throw new Error('EarningsPreviewService requires ringEvidence');
@@ -57,6 +66,7 @@ export class EarningsPreviewService {
     this.#school = schoolEvidence;
     this.#rings = ringEvidence;
     this.#achievements = achievementEvidence?.week ? achievementEvidence : null;
+    this.#contestResults = contestResults;
     this.#learners = learners;
     this.#clock = clock;
     this.#timezone = timezone ?? null;
@@ -90,7 +100,7 @@ export class EarningsPreviewService {
 
   /**
    * What finishing `subject` today would add to this learner's week, priced
-   * from ONE facts read: the subject alone (`silver`/`gems`), the green-day
+   * from ONE facts read: the subject alone (`silver`/`gems`/`pearls`), the green-day
    * bonus when `finishesDay` (`dayBonus`), and the rules that moved (`lines`).
    * Null when School's evidence is unavailable or outside the term — a price
    * that could not be checked is no price.
@@ -108,18 +118,17 @@ export class EarningsPreviewService {
     const full = finishesDay
       ? this.#evaluate(learner, ctx, read, withSubjectDone(read.school, { day, subject, unitId, courseId, finishesDay: true }))
       : base;
-    const gain = (a, b, k) => Math.max(0, (a.totals?.[k] ?? 0) - (b.totals?.[k] ?? 0));
+    const more = (now, was, k) => Math.max(0, quantize(k, (now?.[k] ?? 0) - (was?.[k] ?? 0)));
+    const gains = (now, was) => ({ silver: more(now, was, 'silver'), gems: more(now, was, 'gems'), pearls: more(now, was, 'pearls') });
     // Earned amounts only: a pending line's amount is not paid (yet).
-    const earned = (l) => (l.status === 'earned' ? (l.amount ?? { silver: 0, gems: 0 }) : { silver: 0, gems: 0 });
+    const earned = (l) => (l.status === 'earned' ? l.amount : null);
     const byRule = new Map(actual.lines.map((l) => [l.ruleId, earned(l)]));
-    const lines = full.lines.map((l) => {
-      const was = byRule.get(l.ruleId) ?? { silver: 0, gems: 0 };
-      const now = earned(l);
-      return { ruleId: l.ruleId, label: l.label, silver: Math.max(0, (now.silver ?? 0) - was.silver), gems: Math.max(0, (now.gems ?? 0) - was.gems) };
-    }).filter((l) => l.silver > 0 || l.gems > 0);
+    const lines = full.lines
+      .map((l) => ({ ruleId: l.ruleId, label: l.label, ...gains(earned(l), byRule.get(l.ruleId)) }))
+      .filter((l) => l.silver > 0 || l.gems > 0 || l.pearls > 0);
     return {
-      silver: gain(base, actual, 'silver'), gems: gain(base, actual, 'gems'),
-      dayBonus: { silver: gain(full, base, 'silver'), gems: gain(full, base, 'gems') },
+      ...gains(base.totals, actual.totals),
+      dayBonus: gains(full.totals, base.totals),
       lines,
     };
   }
@@ -154,6 +163,7 @@ export class EarningsPreviewService {
       school,
       rings: { from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString() },
       fromMs, toMs, contestClosed: nowMs >= toMs, schoolEndMs,
+      graceOver: { rings: nowMs >= toMs + CONTEST_GRACE_MS, school: nowMs >= schoolEndMs + CONTEST_GRACE_MS },
       today: studyDayForInstant(nowMs, { timezone: this.#timezone, boundaryHour: this.#boundaryHour }),
     };
   }
@@ -175,8 +185,19 @@ export class EarningsPreviewService {
         this.#logger.warn?.('economy.gems.evidence-unavailable', { source: 'all', error: err?.message ?? String(err) });
       }
     }
+    const awardWeek = isAwardWeek(ruleset, w.school.from);
+    let decided = null;
+    let contestResultsOk = true;
+    if (awardWeek && this.#contestResults) {
+      try {
+        decided = await this.#contestResults.week(w.school.from);
+      } catch (err) {
+        contestResultsOk = false;
+        this.#logger.warn?.('economy.earnings.contest-results-unavailable', { week: w.school.from, error: err?.message ?? String(err) });
+      }
+    }
     return {
-      ruleset, standings, contestClosed: w.contestClosed, today: w.today, achievements,
+      ruleset, standings, contestClosed: w.contestClosed, graceOver: w.graceOver, today: w.today, achievements, awardWeek, decided, contestResultsOk,
       windows: { school: w.school, rings: w.rings },
     };
   }
@@ -272,14 +293,18 @@ export class EarningsPreviewService {
       },
       standings: ctx.standings,
       contests: ctx.achievements?.contests ?? null,
+      decided: ctx.decided,
       contestClosed: ctx.contestClosed,
+      graceOver: ctx.graceOver,
       windows: ctx.windows,
       today: ctx.today,
-      unavailable: { school: !schoolOk ? true : (outsideTerm ? 'outside-term' : false) },
+      unavailable: { school: !schoolOk ? true : (outsideTerm ? 'outside-term' : false), contestResults: !ctx.contestResultsOk },
     });
     return {
       ...result,
       learnerName: learner.name,
+      // Gems and pearls exist this week, and its contests are paid from their recorded winners.
+      awardWeek: ctx.awardWeek,
       contestClosed: ctx.contestClosed,
       today: ctx.today,
       evidence: {

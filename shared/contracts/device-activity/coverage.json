@@ -48,6 +48,7 @@
   {"owner": "route", "id": "/share", "source": "frontend/src/main.jsx", "reason": "Private share intake for note drafts and destination commands. The page does not publish shared content or own playback."},
   {"owner": "route", "id": "/media", "source": "frontend/src/main.jsx", "schema": "app.running", "transport": "device-activities.v1 HTTP", "emitter": "MediaActivity", "test": "tests/unit/deviceActivity/browser.test.jsx", "status": "verified"},
   {"owner": "route", "id": "/budget", "source": "frontend/src/main.jsx", "schema": "app.running", "transport": "device-activities.v1 HTTP", "emitter": "RouteActivity", "test": "tests/unit/deviceActivity/browser.test.jsx", "status": "verified"},
+  {"owner": "route", "id": "/finance", "source": "frontend/src/main.jsx", "reason": "Redirect to screen or registered app. The destination owns publication."},
   {"owner": "route", "id": "/finances", "source": "frontend/src/main.jsx", "schema": "app.running", "transport": "device-activities.v1 HTTP", "emitter": "RouteActivity", "test": "tests/unit/deviceActivity/browser.test.jsx", "status": "verified"},
   {"owner": "route", "id": "/office", "source": "frontend/src/main.jsx", "reason": "Redirect to screen or registered app. The destination owns publication."},
   {"owner": "route", "id": "/office/*", "source": "frontend/src/main.jsx", "reason": "Redirect to screen or registered app. The destination owns publication."},

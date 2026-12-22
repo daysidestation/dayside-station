@@ -1,7 +1,7 @@
 /**
  * Use cases for the household coin economy. Owns all balance math and policy
  * enforcement; the datastore is dumb storage; the router is a thin shell.
- * Balances (silver, gold, gems) are derived by folding the append-only ledger;
+ * Balances (silver, gold, gems, pearls) are derived by folding the append-only ledger;
  * wallet.yml is a cache. `balance` is always the silver figure.
  *
  * Every read-check-append (dedup, cap, balance clamp) runs inside the
@@ -10,7 +10,7 @@
  */
 import { createTransaction, foldBalances, resolvePolicy, inBlackout, drainPerSecond, CURRENCIES, PAID_KINDS, paidRefOf,
   passRef, parsePassRef, passesOn, findPass, priceIn, readCap, capUsed, consumedRef, refundedRef, refundRef, DEFAULT_MAX_ACTIVE_MS,
-  convertedAmount, isCoinAmount, isCoinDelta, quantize } from "../domain/index.mjs";
+  convertedAmount, isCoinAmount, isCoinDelta, isFractional, quantize, sumCoins } from "../domain/index.mjs";
 import { ValidationError, EntityNotFoundError } from '#domains/core/errors/index.mjs';
 import { shortId } from '#system/utils/id.mjs';
 import { studyDayForInstant } from "../../../../learning/school/server/domain-study-day.mjs";
@@ -24,7 +24,7 @@ export const REFUND_SETUP_MS = 5 * 60 * 1000;
 const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00.000Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const isPlayedMs = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
-// `amount` at `rate` in `to`: exact for gold (fractional), floored whole coins otherwise (domain/coins.mjs).
+// `amount` at `rate` in `to`: exact for gold and gems (fractional), floored whole coins otherwise (domain/coins.mjs).
 export { convertedAmount };
 
 const isRate = (rate) => typeof rate === 'number' && Number.isFinite(rate) && rate > 0;
@@ -155,7 +155,7 @@ export class EconomyService {
    * leaves nothing half-done. An open metered session's undrained time is not
    * reflected; the ledger is.
    * @param {string} userId
-   * @returns {Promise<{silver: number, gold: number, gems: number}>}
+   * @returns {Promise<{silver: number, gold: number, gems: number, pearls: number}>}
    */
   async peekBalance(userId) {
     this.#assertUser(userId);
@@ -209,8 +209,8 @@ export class EconomyService {
    * go below zero; foldBalances deliberately floors only the displayed wallet,
    * so later earnings repay that debt before becoming spendable.
    *
-   * `currency` (default silver) picks the coin: silver and gems take whole
-   * numbers, gold any figure still non-zero on its 6-place grid (`isCoinDelta`).
+   * `currency` (default silver) picks the coin: silver and pearls take whole
+   * numbers, gold and gems any figure still non-zero on their 6-place grid (`isCoinDelta`).
    * A `reverse:<payout ref>` adjust un-pays that ref in ITS currency only
    * (`mint` sums `paidRefOf` per currency). A ref is used once across all
    * currencies: replaying it with another currency or delta is refused.
@@ -219,7 +219,7 @@ export class EconomyService {
     this.#assertUser(userId);
     if (!CURRENCIES.includes(currency)) throw new ValidationError(`adjust currency must be one of ${CURRENCIES.join(', ')}, got ${currency}`);
     if (!(delta === 0 || isCoinDelta(currency, delta))) {
-      throw new ValidationError(currency === 'gold' ? 'adjust delta must be a number' : 'adjust delta must be an integer');
+      throw new ValidationError(isFractional(currency) ? 'adjust delta must be a number' : 'adjust delta must be an integer');
     }
     delta = quantize(currency, delta);
     if (typeof source !== 'string' || !source.trim()) throw new ValidationError('adjust source is required');
@@ -331,8 +331,9 @@ export class EconomyService {
    * `action` is `payout:<ruleId>` so earn()'s per-action cap never counts it.
    * @param {string} userId
    * @param {object} args
-   * @param {'silver'|'gold'|'gems'} args.currency
-   * @param {number} args.amount - positive integer, the ref's full worth
+   * @param {'silver'|'gold'|'gems'|'pearls'} args.currency
+   * @param {number} args.amount - the ref's full worth, positive: whole for silver and
+   *   pearls, on the 6-place grid for gold and gems (a shared gem is 0.5 or 0.333333)
    * @param {'earn'|'prize'} [args.kind='earn']
    * @param {string} args.ref - one key per currency (PayoutService suffixes `:gems`)
    * @param {string|null} [args.ruleId]
@@ -344,14 +345,14 @@ export class EconomyService {
   async mint(userId, { currency = 'silver', amount, kind = 'earn', ref, ruleId = null, timeliness = null, evidenceRef = null, source = 'payout', meta = null }) {
     this.#assertUser(userId);
     if (!['earn', 'prize'].includes(kind)) throw new ValidationError(`mint kind must be earn or prize, got ${kind}`);
-    if (!Number.isInteger(amount) || amount <= 0) throw new ValidationError('mint amount must be a positive integer');
+    if (!isCoinAmount(currency, amount)) throw new ValidationError(`mint amount must be a positive ${isFractional(currency) ? 'number' : 'integer'}`);
     if (typeof ref !== 'string' || !ref.trim()) throw new ValidationError('mint ref is required');
     return this.#tellAfter(userId, this.#ds.withUserLock(userId, async () => {
       // One all-time read per mint, under the lock: the authoritative check.
-      const paid = this.#ds.readAllTransactions(userId, { strict: true })
+      const paid = sumCoins(currency, this.#ds.readAllTransactions(userId, { strict: true })
         .filter((t) => paidRefOf(t) === ref && (t.currency ?? 'silver') === currency)
-        .reduce((s, t) => s + (t.delta || 0), 0);
-      const owed = amount - paid;
+        .map((t) => t.delta));
+      const owed = quantize(currency, amount - paid);
       if (owed <= 0) {
         const wallet = this.#snapshot(userId);
         return { userId, minted: 0, duplicate: true, paid, txnId: null, balance: wallet.balance, balances: wallet.balances };
@@ -368,7 +369,7 @@ export class EconomyService {
    * Convert a wallet's whole `from` balance into `to` at `rate` (the week
    * close: silver → gold). Writes a pair of `convert` entries with one `at`:
    * −balance in `from` under `ref`, then +convertedAmount(balance, rate, to)
-   * in `to` under `${ref}:${to}` (exact for gold: 56 silver at 0.1 is 5.6
+   * in `to` under `${ref}:${to}` (exact for gold and gems: 56 silver at 0.1 is 5.6
    * gold; floored whole coins for any other target). Both carry `evidenceRef: ref` and
    * `meta: { ...meta, from, to, rate, spent, got }`.
    *
@@ -390,10 +391,12 @@ export class EconomyService {
    *                         `requireEntry`: no ledger entry passes it),
    *                         `below-rate` (balance too small for
    *                         any `to` at all — under one whole coin, or
-   *                         under one micro-gold for gold: nothing is
+   *                         under one micro-unit for gold or gems: nothing is
    *                         spent for nothing), or `converted`
    * `dryRun` gives the same answer (`would-convert`, `would-repair`) and
-   * writes nothing, not even the wallet snapshot. Once the first half has
+   * writes nothing, not even the wallet snapshot. A half the datastore cannot
+   * hold (`assertPostable`, when it has one) throws, dry run or not, before
+   * anything is written. Once the first half has
    * landed the wallet snapshot is written even if the second half throws; a
    * snapshot failure then is logged and never hides the append's error.
    * @param {((txn: object) => boolean)|null} [args.requireEntry] - convert only
@@ -426,7 +429,10 @@ export class EconomyService {
         const toHalf = txns.find((t) => isHalf(t, toRef, original.to));
         const opts = { rate: original.rate, to: original.to };
         if (toHalf) return result('already-converted', original.spent, toHalf.delta, opts);
-        if (dryRun) return result('would-repair', original.spent, original.got, opts);
+        if (dryRun) {
+          this.#ds.assertPostable?.(half(original.to, original.got, toRef, original));
+          return result('would-repair', original.spent, original.got, opts);
+        }
         if (original.to !== to) {
           this.#logger.warn('economy.convert.repair-original-target', { userId, ref, from, to: original.to, ruleTo: to });
         }
@@ -445,10 +451,13 @@ export class EconomyService {
       if (requireEntry != null && !txns.some((t) => requireEntry(t))) return result('not-an-earner', 0, 0);
       const got = convertedAmount(spent, rate, to);
       if (got <= 0) return { ...result('below-rate', 0, 0), balance: spent };
-      if (dryRun) return result('would-convert', spent, got);
       const figures = { to, rate, spent, got };
       const out = half(from, -spent, ref, figures);
       const back = half(to, got, toRef, figures);
+      // Both halves or neither: a store that would refuse one (the journal,
+      // for a currency its config cannot hold) says so before either lands.
+      for (const t of [out, back]) this.#ds.assertPostable?.(t);
+      if (dryRun) return result('would-convert', spent, got);
       // `from` first: a crash between leaves coins owed (repaired next run),
       // never coins minted from nothing. The snapshot follows the ledger
       // either way.

@@ -1,0 +1,29 @@
+[
+  {
+    "id": "launch.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.launch","channel":"http","operation":"GET /api/v1/launch/intent{/*splat}","variant":"","operationId":"launch.intent.get"},
+      {"surfaceId":"http.launch","channel":"http","operation":"HEAD /api/v1/launch/intent{/*splat}","variant":"","operationId":"launch.intent.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "launch",
+    "authority": null
+  },
+  {
+    "id": "launch.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.launch","channel":"http","operation":"POST /api/v1/launch","variant":"","operationId":"launch.start.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "launch",
+    "authority": null
+  }
+]

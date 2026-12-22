@@ -1,17 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { helpWithinCeilings } from "../../../../games/chess/portable/ladder.mjs";
 import { fenBefore, isPlayerTurn } from './chessGameState.js';
+import { tallyOf } from './chessHelpTally.js';
 import { useSettledGesture } from './useSettledGesture.js';
-
-/** The tally shape the ladder speaks, from the one this controller keeps. */
-const tallyOf = (used) => ({
-  hints: used?.hints || 0,
-  best_moves: used?.bestMoves || 0,
-  takebacks: used?.takebacks || 0,
-});
 
 /**
  * Own hint, analysis, replay, and opening-stage state for one chess session.
+ * What the help has cost is the session's own (`useChessAuthority`), because it
+ * has to outlive a reload; this controller reads the counts and adds to them.
  *
  * Takes the RAW gesture and settles it here rather than asking the caller to.
  * The caller needs the raw value for its own purposes — a recognised cluster
@@ -26,6 +22,9 @@ export function useChessHelpController({
   userId,
   gesture: rawGesture,
   requestBestMove,
+  helpUsed,
+  helpUsedRef,
+  addHelp,
   logger,
   openingMs,
   replayHoldMs,
@@ -37,9 +36,6 @@ export function useChessHelpController({
   const [opening, setOpening] = useState(true);
   const [replay, setReplay] = useState(null);
   const [help, setHelp] = useState({ legal: false, best: null });
-  const [helpUsed, setHelpUsed] = useState({ hints: 0, bestMoves: 0, takebacks: 0 });
-  const helpUsedRef = useRef(helpUsed);
-  helpUsedRef.current = helpUsed;
   const gameIdRef = useRef(gameId);
   gameIdRef.current = gameId;
   const requestTokenRef = useRef(null);
@@ -136,7 +132,7 @@ export function useChessHelpController({
     setDemotionArmed(kind);
     logger.info('help-demotion-armed', { kind });
     return false;
-  }, [logger]);
+  }, [helpUsedRef, logger]);
 
   useEffect(() => {
     if (gesture === 'hint' && !help.legal) {
@@ -144,7 +140,7 @@ export function useChessHelpController({
         logger.info('help-ignored', { kind: 'legal', reason: 'not_player_turn' });
       } else if (armOrProceed('hint')) {
         setHelp((value) => ({ ...value, legal: true }));
-        setHelpUsed((value) => ({ ...value, hints: value.hints + 1 }));
+        addHelp('hints');
         logger.info('help-requested', { kind: 'legal' });
       }
     }
@@ -184,7 +180,7 @@ export function useChessHelpController({
           return;
         }
         setHelp((value) => ({ ...value, best: { from: move.from, to: move.to } }));
-        setHelpUsed((value) => ({ ...value, bestMoves: value.bestMoves + 1 }));
+        addHelp('bestMoves');
       }).catch((error) => {
         if (requestTokenRef.current === token) requestTokenRef.current = null;
         logger.warn?.('help-request-failed', { kind: 'best', error: error?.message });
@@ -203,10 +199,6 @@ export function useChessHelpController({
     setDemotionArmed(null);
   }, [game.history.length]);
 
-  const addTakeback = useCallback(() => {
-    setHelpUsed((value) => ({ ...value, takebacks: value.takebacks + 1 }));
-  }, []);
-
   const resetHelp = useCallback(() => {
     requestTokenRef.current = null;
     armedRef.current = null;
@@ -214,16 +206,12 @@ export function useChessHelpController({
     setOpening(true);
     setReplay(null);
     setHelp({ legal: false, best: null });
-    setHelpUsed({ hints: 0, bestMoves: 0, takebacks: 0 });
   }, []);
 
   return {
     opening,
     replay,
     help,
-    helpUsed,
-    helpUsedRef,
-    addTakeback,
     resetHelp,
     // Does this match still count? null when no policy has been loaded, so a
     // caller can say "not known" rather than asserting a confident yes.

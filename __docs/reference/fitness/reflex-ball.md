@@ -87,7 +87,7 @@ Saves are idempotent on the run id (a repeat with different rider or start time 
 
 ## The week's streak as a gem contest
 
-Fitness reports each learner's longest streak of the school week to the economy as the contest activity `reflex-streak` (`fitnessAchievementProvider.mjs`, from `ReflexBallRunService.periodBests`). It pays nothing until the household's earn rules carry an `activity-contest` rule for it; see [the economy reference](../economy/economy.md). Only visible runs count, so a voided run gives the lead back. One learner leads: whoever reached the top streak first keeps it until someone beats it. A save, verify or void tells the Gem Board to re-read.
+Fitness reports each learner's longest streak of the school week to the economy as the contest activity `reflex-streak` (`fitnessAchievementProvider.mjs`, from `ReflexBallRunService.periodRuns`). It pays nothing until the household's earn rules carry an `activity-contest` rule for it; see [the economy reference](../economy/economy.md). Only visible runs count, so a voided run gives the lead back. One learner leads: whoever reached the top streak first keeps it until someone beats it. A save, verify or void tells the Gem Board to re-read.
 
 ## API
 

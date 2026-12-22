@@ -1,0 +1,36 @@
+[
+  {
+    "id": "donow.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.donow","channel":"http","operation":"GET /api/v1/donow/surfaces","variant":"","operationId":"donow.surfaces.get"},
+      {"surfaceId":"http.donow","channel":"http","operation":"HEAD /api/v1/donow/surfaces","variant":"","operationId":"donow.surfaces.head"},
+      {"surfaceId":"http.donow","channel":"http","operation":"GET /api/v1/donow/portal/pending-launch","variant":"","operationId":"donow.portal-pending.get"},
+      {"surfaceId":"http.donow","channel":"http","operation":"HEAD /api/v1/donow/portal/pending-launch","variant":"","operationId":"donow.portal-pending.head"},
+      {"surfaceId":"http.donow","channel":"http","operation":"GET /api/v1/donow/approvals","variant":"","operationId":"donow.approvals.get"},
+      {"surfaceId":"http.donow","channel":"http","operation":"HEAD /api/v1/donow/approvals","variant":"","operationId":"donow.approvals.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "donow",
+    "authority": null
+  },
+  {
+    "id": "donow.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.donow","channel":"http","operation":"POST /api/v1/donow/dispatch","variant":"","operationId":"donow.dispatch.post"},
+      {"surfaceId":"http.donow","channel":"http","operation":"POST /api/v1/donow/portal/launch-ack","variant":"","operationId":"donow.portal-ack.post"},
+      {"surfaceId":"http.donow","channel":"http","operation":"POST /api/v1/donow/approvals/:id/approve","variant":"","operationId":"donow.approve.post"},
+      {"surfaceId":"http.donow","channel":"http","operation":"POST /api/v1/donow/approvals/:id/deny","variant":"","operationId":"donow.deny.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "donow",
+    "authority": null
+  }
+]

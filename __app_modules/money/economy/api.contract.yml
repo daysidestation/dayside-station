@@ -32,7 +32,7 @@ permissions:
 - {"id": "economy.write", "serviceId": "economy", "resourceType": "person", "scope": "person", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": "subject"}
 components:
   schemas:
-    Balances: {"type": "object", "properties": {"silver": {"type": "number"}, "gold": {"type": "number"}, "gems": {"type": "number"}}, "required": ["silver", "gold", "gems"]}
+    Balances: {"type": "object", "properties": {"silver": {"type": "number"}, "gold": {"type": "number"}, "gems": {"type": "number"}, "pearls": {"type": "number"}}, "required": ["silver", "gold", "gems"]}
     EarnedAmounts: {"type": "object", "properties": {"silver": {"type": "number"}, "gems": {"type": "number"}}, "required": ["silver", "gems"]}
     MeteredSession: {"type": "object", "properties": {"id": {"type": "string"}, "action": {"type": "string"}, "source": {"type": "string"}, "opened_at": {"type": "string"}, "last_settled_at": {"type": "string"}, "settled_coins": {"type": "number"}}, "required": ["id", "action", "opened_at", "last_settled_at", "settled_coins"]}
     PassState: {"type": "object", "properties": {"passId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "learnerId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "studyDay": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "state": {"type": "string"}, "pass": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "privilege": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "coin": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "price": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "paid": {"type": "number"}, "refunded": {"type": "number"}, "boughtAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "endedAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "playedMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "refundWithinMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "maxActiveMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "capUsed": {"anyOf": [{"type": "boolean"}, {"type": "null"}]}}, "required": ["passId", "learnerId", "studyDay", "state", "pass", "privilege", "coin", "price", "paid", "refunded", "boughtAt", "endedAt", "playedMs", "refundWithinMs", "maxActiveMs"]}
@@ -2079,7 +2079,7 @@ operations:
       "404": *response20
     parameters:
     - {"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
-    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"delta": {"type": "number"}, "ref": {"type": "string"}, "note": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "currency": {"enum": ["silver", "gold", "gems"]}}, "required": ["delta", "ref"]}, "examples": {"sample": {"value": {"delta": 2, "ref": "fixture-adjust"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"delta": {"type": "number"}, "ref": {"type": "string"}, "note": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "currency": {"enum": ["silver", "gold", "gems", "pearls"]}}, "required": ["delta", "ref"]}, "examples": {"sample": {"value": {"delta": 2, "ref": "fixture-adjust"}}}}}}
 - surfaceId: "http.economy"
   channel: http
   operation: "POST /api/v1/economy/users/:userId/deposit"

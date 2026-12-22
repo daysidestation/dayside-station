@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  RULE_KINDS, CURRENCIES, DEFAULT_RULESET, validateRuleset, resolveRules, withUserOverride, evaluateEarnings, earningRef,
+  RULE_KINDS, CURRENCIES, DEFAULT_RULESET, validateRuleset, resolveRules, withUserOverride, evaluateEarnings, earningRef, tieOf, isAwardRule,
 } from "./index.mjs";
 import { CURRENCIES as LEDGER_CURRENCIES } from "../index.mjs";
 
@@ -21,8 +21,8 @@ function evaluate(rs, facts = {}, extra = {}) {
 const line = (out, id) => out.lines.find((l) => l.ruleId === id);
 
 describe('validateRuleset', () => {
-  it('knows thirteen kinds, one per earning trigger', () => {
-    expect(RULE_KINDS).toEqual(['unit', 'section-day', 'section-week', 'day-met', 'week-met', 'ring-threshold', 'ring-contest', 'debrief-day', 'debrief-week', 'ring-days', 'activity-days', 'activity-contest', 'milestone']);
+  it('knows fourteen kinds, one per earning trigger', () => {
+    expect(RULE_KINDS).toEqual(['unit', 'section-day', 'section-week', 'day-met', 'week-met', 'ring-threshold', 'ring-contest', 'debrief-day', 'debrief-week', 'ring-days', 'activity-days', 'activity-contest', 'milestone', 'activity-variety']);
   });
 
   it('normalizes a bare number reward to silver and fills defaults', () => {
@@ -60,6 +60,205 @@ describe('validateRuleset', () => {
   it('ships a default ruleset that validates', () => {
     const rs = validateRuleset(DEFAULT_RULESET);
     expect(rs.rules.map((r) => r.kind)).toEqual(expect.arrayContaining(['section-day', 'section-week', 'day-met', 'week-met', 'ring-threshold', 'ring-contest']));
+  });
+});
+
+describe('gems and pearls (awardsFrom)', () => {
+  const FROM = '2026-12-28';
+  const doc = (rules, extra = {}) => validateRuleset({ rules, ...extra });
+  // Starts each rule at FROM unless it says otherwise or ended before it.
+  const starting = (r) => (r.effective?.to < FROM ? r : { ...r, effective: { from: FROM, ...r.effective } });
+  const award = (rules, users) => doc([].concat(rules).map(starting), { awardsFrom: FROM, users });
+  const contest = (over = {}) => ({ id: 'race', kind: 'activity-contest', match: { activity: 'race' }, tie: { silver: 'all', gems: 'split' }, reward: { silver: 2, gems: 1 }, gem: { category: 'racing' }, ...over });
+  const standard = (over = {}) => ({ id: 'move', kind: 'ring-days', reward: { pearls: 1 }, gem: { category: 'moving' }, ...over });
+
+  it('keeps a pearl reward, whole only, and still refuses gold', () => {
+    expect(doc([standard()]).rules[0].reward).toEqual({ silver: 0, gems: 0, pearls: 1 });
+    expect(doc([standard({ reward: 2 })]).rules[0].reward).toEqual({ silver: 2, gems: 0 });
+    expect(doc([standard({ reward: { silver: 2, pearls: 0 } })]).rules[0].reward).toEqual({ silver: 2, gems: 0 });
+    expect(() => doc([standard({ reward: { pearls: 0.5 } })])).toThrow(/reward\.pearls must be a whole number/);
+    expect(() => doc([contest({ reward: { gems: 0.5 } })])).toThrow(/reward\.gems must be a whole number/);
+    expect(() => doc([standard({ reward: { gold: 1 } })])).toThrow(/gold/);
+  });
+
+  it('takes a tie per currency, or one for every currency', () => {
+    for (const kind of ['ring-contest', 'activity-contest']) {
+      const [rule] = doc([contest({ kind })]).rules;
+      expect(rule.tie).toEqual({ silver: 'all', gems: 'split' });
+      expect([tieOf(rule, 'silver'), tieOf(rule, 'gems'), tieOf(rule, 'pearls')]).toEqual(['all', 'split', 'all']);
+    }
+    expect(tieOf({ tie: 'none' }, 'gems')).toBe('none');
+    expect(tieOf({}, 'gems')).toBe('all');
+    expect(doc([contest({ tie: undefined })]).rules[0].tie).toBe('all');
+    expect(() => doc([contest({ tie: { copper: 'all' } })])).toThrow(/tie has an unknown currency "copper"/);
+    expect(() => doc([contest({ tie: { gems: 'coin' } })])).toThrow(/tie\.gems must be all, split or none/);
+    expect(() => doc([contest({ tie: ['all'] })])).toThrow(/tie/);
+  });
+
+  it('awardsFrom is an optional real Monday, kept by an override edit', () => {
+    expect(doc([standard()])).not.toHaveProperty('awardsFrom');
+    expect(doc([standard()], { awardsFrom: null })).not.toHaveProperty('awardsFrom');
+    const rs = award(standard());
+    expect(rs.awardsFrom).toBe(FROM);
+    expect(withUserOverride(rs, 'kid-a', { multiplier: 2 }).awardsFrom).toBe(FROM);
+    for (const bad of ['2026-12-29', '2026-02-30', '2026-13-01', 'soon', 20261228]) {
+      expect(() => doc([standard()], { awardsFrom: bad })).toThrow(/awardsFrom/);
+    }
+  });
+
+  it('gems are for contests and pearls for standards', () => {
+    expect(() => award([contest(), standard()])).not.toThrow();
+    expect(() => award(standard({ reward: { gems: 1 } }))).toThrow(/"move".*cannot pay a gem/);
+    for (const kind of ['ring-contest', 'activity-contest']) {
+      expect(() => award(contest({ kind, reward: { pearls: 1 } }))).toThrow(/"race".*cannot pay a pearl/);
+    }
+  });
+
+  it('a gem is one per contest, split on a tie', () => {
+    for (const tie of [undefined, 'all', 'none', { silver: 'split' }]) expect(() => award(contest({ tie }))).toThrow(/tie.*split/);
+    expect(() => award(contest({ tie: 'split' }))).not.toThrow();
+    expect(() => award(contest({ tie: 'all', reward: 5 }))).not.toThrow();
+    expect(() => award(contest({ reward: { gems: 2 } }))).toThrow(/at most 1/);
+  });
+
+  it('a pearl is one per week: never on a rule that can pay more often', () => {
+    expect(() => award(standard({ reward: { pearls: 2 } }))).toThrow(/at most 1/);
+    const piece = (cap) => standard({ kind: 'milestone', match: { activity: 'piano-whole-piece' }, cap });
+    expect(() => award(piece())).toThrow(/cap\.count/);
+    expect(() => award(piece({ count: 2 }))).toThrow(/cap\.count/);
+    expect(() => award(piece({ count: 1 }))).not.toThrow();
+    for (const over of [
+      { kind: 'unit' }, { kind: 'day-met' }, { kind: 'section-day', match: { subject: 'language' } },
+      { kind: 'debrief-day', match: { criterion: 'completed' } }, { kind: 'ring-threshold' },
+    ]) expect(() => award(standard(over)), over.kind).toThrow(/more than once a week/);
+    for (const over of [
+      { kind: 'week-met' }, { kind: 'section-week', match: { subject: 'scripture' } }, { kind: 'debrief-week' },
+      { kind: 'activity-days', match: { activity: 'card-goal' } }, { kind: 'activity-variety', match: { activity: 'game-variety' } },
+    ]) expect(() => award(standard(over)), over.kind).not.toThrow();
+  });
+
+  it('a ring threshold pays neither, in the rule or a learner\'s own', () => {
+    const rings = { id: 'rings', kind: 'ring-threshold', gem: { category: 'rings' }, thresholds: [{ at: 100, reward: { silver: 1 } }] };
+    for (const reward of [{ gems: 1 }, { pearls: 1 }]) {
+      expect(() => award({ ...rings, thresholds: [{ at: 100, reward }] })).toThrow(/thresholds.*silver only/);
+      expect(() => award(rings, { 'kid-a': { rules: { rings: { thresholds: [{ at: 100, reward }] } } } })).toThrow(/users\.kid-a.*silver only/);
+    }
+  });
+
+  it('every award has its own category', () => {
+    expect(() => award(standard({ gem: { label: 'Moving' } }))).toThrow(/gem\.category/);
+    expect(() => award([standard(), contest({ gem: { category: 'moving' } })])).toThrow(/"move" and "race".*"moving"/);
+    expect(() => award([standard(), contest({ reward: 1, gem: { category: 'moving' } })])).not.toThrow();
+  });
+
+  it('a contest has one gem, whatever its rules are called', () => {
+    const other = { id: 'other', gem: { category: 'other' } };
+    expect(() => award([contest(), contest(other)])).toThrow(/"race" and "other" both pay a gem for the same contest \(activity-contest:race\)/);
+    expect(() => award([contest({ kind: 'ring-contest' }), contest({ kind: 'ring-contest', ...other })])).toThrow(/same contest \(ring-contest\)/);
+    expect(() => award([contest(), contest({ ...other, reward: 1 })], { 'kid-a': { rules: { other: { reward: { gems: 1 } } } } })).toThrow(/same contest/);
+    expect(() => award([contest(), contest({ ...other, reward: 1 })])).not.toThrow();
+    expect(() => award([contest(), contest({ ...other, match: { activity: 'glider-score' } }), contest({ kind: 'ring-contest', id: 'rings', gem: { category: 'rings' } })])).not.toThrow();
+  });
+
+  it('an award may be handed on at a week boundary, never within a week', () => {
+    const until = (to) => ({ effective: { to } });
+    const since = (from) => ({ id: 'next', effective: { from } });
+    for (const make of [standard, contest]) {
+      expect(() => award([make(until('2027-01-03')), make(since('2027-01-04'))])).not.toThrow();
+      expect(() => award([make(until('2027-01-10')), make(since('2027-01-04'))])).toThrow(/"(move|race)" and "next"/);
+      expect(() => award([make(until('2027-01-06'))])).toThrow(/effective\.to must be a Sunday/);
+      expect(() => award([make(since('2027-01-07'))])).toThrow(/effective\.from must be a Monday/);
+    }
+    expect(() => award([contest(until('2027-01-10')), contest({ ...since('2027-01-04'), gem: { category: 'other' } })])).toThrow(/same contest/);
+    // A rule that pays silver alone may start and end on any day.
+    expect(() => award(standard({ reward: 1, effective: { from: '2026-12-30', to: '2027-01-07' } }))).not.toThrow();
+  });
+
+  it('an award starts at awardsFrom or later, so it never reaches a week already settled', () => {
+    const at = (rule, users) => () => doc([rule], { awardsFrom: FROM, users });
+    for (const make of [standard, contest]) {
+      for (const effective of [undefined, { to: '2027-01-03' }, { from: '2026-12-21' }]) {
+        expect(at(make({ effective }))).toThrow(/effective\.from must be a Monday on or after 2026-12-28: end the old rule the Sunday before and add a new one/);
+      }
+      expect(at(make({ effective: { from: FROM } }))).not.toThrow();
+    }
+    const own = { 'kid-a': { rules: { move: { reward: { pearls: 1 } } } } };
+    expect(at(standard({ reward: 1 }), own)).toThrow(/"move".*on or after 2026-12-28/);
+    expect(at(standard({ reward: 1 }))).not.toThrow(); // silver alone needs no start
+  });
+
+  it('reads a YAML date, and refuses an impossible or inverted range on a rule still in force', () => {
+    const rs = doc([standard({ effective: { from: new Date('2026-12-28T00:00:00Z'), to: new Date('2027-01-03T00:00:00Z') } })], { awardsFrom: new Date('2026-12-28T00:00:00Z') });
+    expect(rs.awardsFrom).toBe(FROM);
+    expect(rs.rules[0].effective).toEqual({ from: FROM, to: '2027-01-03' });
+    expect(() => doc([standard()], { awardsFrom: new Date(NaN) })).toThrow(/awardsFrom/);
+    const dated = (effective) => standard({ reward: 1, effective });
+    expect(() => award(dated({ to: '2027-02-30' }))).toThrow(/effective\.to must be a real date/);
+    expect(() => award(dated({ from: '2027-02-01', to: '2027-01-01' }))).toThrow(/effective\.from must not be after/);
+    // Starting under the new model and ending before it: a mistyped year, not an old rule.
+    expect(() => award(dated({ from: '2027-02-01', to: '2026-12-01' }))).toThrow(/effective\.from must not be after/);
+    // An older file, and a rule that has ended, are read as they always were.
+    expect(() => doc([dated({ to: '2027-02-30' }), { ...dated({ from: '2027-02-01', to: '2027-01-01' }), id: 'b' }])).not.toThrow();
+    expect(() => award(dated({ from: '2026-12-01', to: '2026-11-31' }))).not.toThrow();
+  });
+
+  it('a refusal says how to put it right', () => {
+    expect(() => award(contest({ tie: 'all' }))).toThrow(/set the gem tie to split/);
+    expect(() => award(standard({ reward: { gems: 1 } }))).toThrow(/only a contest pays gems; use a pearl/);
+    let message = '';
+    try { award(standard({ kind: 'ring-threshold', reward: { gems: 1 } })); } catch (err) { message = err.message; }
+    expect(message).toMatch(/cannot pay a gem: only a contest pays gems$/);
+  });
+
+  it('a learner\'s own reward is held to the same rules', () => {
+    const own = (ruleId, reward) => ({ 'kid-a': { rules: { [ruleId]: { reward } } } });
+    expect(() => award(standard(), own('move', { gems: 1 }))).toThrow(/users\.kid-a.*cannot pay a gem/);
+    expect(() => award(standard(), own('move', { pearls: 2 }))).toThrow(/users\.kid-a.*at most 1/);
+    expect(() => award(contest({ reward: 1, tie: 'all' }), own('race', { gems: 1 }))).toThrow(/users\.kid-a.*split/);
+    expect(() => award(standard({ reward: 1, gem: undefined }), own('move', { pearls: 1 }))).toThrow(/gem\.category/);
+    expect(() => award([standard({ reward: 1 }), contest({ gem: { category: 'moving' } })], own('move', { pearls: 1 }))).toThrow(/"moving"/);
+    expect(() => award(standard(), { 'kid-a': own('move', { pearls: 1 })['kid-a'], 'kid-b': own('move', { silver: 1 })['kid-a'] })).not.toThrow();
+    expect(() => withUserOverride(award(standard()), 'kid-a', { rules: { move: { reward: { gems: 1 } } } })).toThrow(/cannot pay a gem/);
+  });
+
+  it('a rule that ended before awardsFrom keeps its old shape; without awardsFrom nothing changes', () => {
+    const old = { id: 'old', kind: 'day-met', reward: { gems: 3 } };
+    expect(() => award({ ...old, effective: { to: '2026-12-27' } }, { 'kid-a': { rules: { old: { reward: { gems: 2 } } } } })).not.toThrow();
+    expect(() => award({ ...old, effective: { to: '2026-12-28' } })).toThrow(/cannot pay a gem/);
+    expect(() => doc([old, contest({ tie: 'all', reward: { gems: 5 } })])).not.toThrow();
+    expect(isAwardRule({}, undefined)).toBe(false);
+    expect(isAwardRule({}, FROM)).toBe(true);
+  });
+
+  it('activity-variety asks for 2 to 10 different games, 4 by default', () => {
+    const variety = (over = {}) => ({ id: 'variety', kind: 'activity-variety', match: { activity: 'game-variety' }, reward: 1, ...over });
+    expect(doc([variety()]).rules[0].count).toBe(4);
+    expect(doc([variety({ count: 10 })]).rules[0].count).toBe(10);
+    for (const count of [1, 11, 2.5]) expect(() => doc([variety({ count })])).toThrow(/count must be a whole number from 2 to 10/);
+    expect(() => doc([variety({ match: {} })])).toThrow(/match\.activity/);
+  });
+
+  it('a kind with no evaluator is indeterminate and leaves the other lines alone', () => {
+    const rs = doc([{ id: 'variety', kind: 'activity-variety', match: { activity: 'game-variety' }, reward: 1 }, { id: 'green-day', kind: 'day-met', reward: 1 }]);
+    const out = evaluate({ ...rs, rules: [{ ...rs.rules[0], kind: 'not-built' }, rs.rules[1]] }, { days: days([['2026-09-21', 'met']]) });
+    expect(line(out, 'variety')).toMatchObject({ status: 'indeterminate', amount: { silver: 0, gems: 0 } });
+    expect(line(out, 'green-day').status).toBe('earned');
+  });
+
+  it('a contest reads its tie per currency', () => {
+    const rs = doc([
+      { id: 'rings', kind: 'ring-contest', tie: { silver: 'split', gems: 'all' }, reward: { silver: 5, gems: 1 } },
+      contest({ tie: { silver: 'none' }, reward: { silver: 5, gems: 1 } }),
+      contest({ id: 'never', tie: { silver: 'none', gems: 'none' } }),
+    ]);
+    const out = evaluate(rs, { rings: 9 }, {
+      contestClosed: true,
+      standings: [{ learnerId: 'kid', rings: 9 }, { learnerId: 'kid-b', rings: 9 }],
+      contests: { race: { closed: true, standings: [{ learnerId: 'kid', score: 3 }, { learnerId: 'kid-b', score: 3 }] } },
+    });
+    expect(line(out, 'rings')).toMatchObject({ status: 'earned', amount: { silver: 2, gems: 1 } });
+    expect(line(out, 'race')).toMatchObject({ status: 'earned', amount: { silver: 0, gems: 1 } });
+    expect(line(out, 'never')).toMatchObject({ status: 'none', note: 'Tied — this contest pays no tie' });
   });
 });
 
@@ -118,7 +317,7 @@ describe('evaluateEarnings — school kinds', () => {
     ] });
     expect(line(out, 'korean')).toMatchObject({ status: 'earned', count: 2, amount: { silver: 4, gems: 0 } });
     expect(line(out, 'korean').evidence.map((e) => e.day)).toEqual(['2026-09-21', '2026-09-22', '2026-09-26']);
-    expect(out.totals).toEqual({ silver: 4, gems: 0 });
+    expect(out.totals).toEqual({ silver: 4, gems: 0, pearls: 0 });
   });
 
   it('section-week pays once when every obligated day was served (weekly_satisfied counts), nothing when one was missed', () => {
@@ -166,7 +365,7 @@ describe('evaluateEarnings — school kinds', () => {
     });
     expect(line(out, 'green-day')).toMatchObject({ status: 'earned', count: 5, amount: { silver: 5, gems: 0 } });
     expect(line(out, 'green-week')).toMatchObject({ status: 'earned', count: 1, amount: { silver: 5, gems: 1 } });
-    expect(out.totals).toEqual({ silver: 10, gems: 1 });
+    expect(out.totals).toEqual({ silver: 10, gems: 1, pearls: 0 });
   });
 
   // 2026-09-26, on real data: the term grid's WEEK ROW covers weekly-cadence
@@ -437,11 +636,11 @@ describe('evaluateEarnings — rings', () => {
     const standings = [{ learnerId: 'kid', rings: 23 }, { learnerId: 'sib', rings: 11 }];
     const open = evaluate(rings, { rings: 23 }, { standings });
     expect(line(open, 'contest')).toMatchObject({ status: 'pending', leader: true, amount: { silver: 5, gems: 1 } });
-    expect(open.totals).toEqual({ silver: 28, gems: 0 });
-    expect(open.pending).toEqual({ silver: 5, gems: 1 });
+    expect(open.totals).toEqual({ silver: 28, gems: 0, pearls: 0 });
+    expect(open.pending).toEqual({ silver: 5, gems: 1, pearls: 0 });
     const closed = evaluate(rings, { rings: 23 }, { standings, contestClosed: true });
     expect(line(closed, 'contest')).toMatchObject({ status: 'earned', leader: true });
-    expect(closed.totals).toEqual({ silver: 33, gems: 1 });
+    expect(closed.totals).toEqual({ silver: 33, gems: 1, pearls: 0 });
   });
 
   it('never ranks: a non-leader gets none and the line names no position', () => {
@@ -453,8 +652,8 @@ describe('evaluateEarnings — rings', () => {
   it('a tie follows the rule: all winners, split, or nobody', () => {
     const standings = [{ learnerId: 'kid', rings: 20 }, { learnerId: 'sib', rings: 20 }];
     const tie = (t) => ruleset([{ id: 'contest', kind: 'ring-contest', tie: t, reward: { silver: 6, gems: 1 } }]);
-    expect(line(evaluate(tie('all'), { rings: 20 }, { standings, contestClosed: true }), 'contest').amount).toEqual({ silver: 6, gems: 1 });
-    expect(line(evaluate(tie('split'), { rings: 20 }, { standings, contestClosed: true }), 'contest').amount).toEqual({ silver: 3, gems: 0 });
+    expect(line(evaluate(tie('all'), { rings: 20 }, { standings, contestClosed: true }), 'contest').amount).toEqual({ silver: 6, gems: 1, pearls: 0 });
+    expect(line(evaluate(tie('split'), { rings: 20 }, { standings, contestClosed: true }), 'contest').amount).toEqual({ silver: 3, gems: 0, pearls: 0 });
     expect(line(evaluate(tie('none'), { rings: 20 }, { standings, contestClosed: true }), 'contest').status).toBe('none');
   });
 
@@ -590,5 +789,87 @@ describe('green week and debrief week count their days (a segmented gem)', () =>
     expect(line(evaluate(rs, { debriefs: missed }, { today: '2026-09-27' }), 'debrief-week')).toMatchObject({ status: 'none', progress: { have: 1, need: 2 } });
     const full = debriefs([['2026-09-21', 'completed'], ['2026-09-22', 'completed'], ['2026-09-23', 'completed'], ['2026-09-24', 'completed'], ['2026-09-25', 'completed']]);
     expect(line(evaluate(rs, { debriefs: full }, { today: '2026-09-27' }), 'debrief-week')).toMatchObject({ status: 'earned', progress: { have: 5, need: 5 } });
+  });
+});
+
+describe('evaluateEarnings — pearls and shared gems', () => {
+  const contest = (id, over = {}) => ({ id, kind: 'ring-contest', tie: { silver: 'split', gems: 'split' }, reward: { silver: 5, gems: 1 }, gem: { category: id }, ...over });
+  const rings = (n) => Array.from({ length: n }, (_, i) => ({ learnerId: ['kid', 'kid-b', 'kid-c'][i], rings: 20 }));
+  const from = (day) => ({ effective: { from: day } });
+  // `awardsFrom` is set past validation, so a week before it can be priced under a rule already in force then.
+  const priced = (awardsFrom, leaders, extra = {}) => evaluate(
+    { ...validateRuleset({ rules: [contest('contest')] }), ...(awardsFrom ? { awardsFrom } : {}) }, { rings: 20 },
+    { standings: rings(leaders), contestClosed: true, graceOver: { rings: true, school: true }, ...extra },
+  );
+
+  it('a tied gem is shared to six places; silver is still floored', () => {
+    expect(line(priced(WEEK.from, 1), 'contest').amount).toEqual({ silver: 5, gems: 1, pearls: 0 });
+    expect(line(priced(WEEK.from, 2), 'contest')).toMatchObject({ status: 'earned', amount: { silver: 2, gems: 0.5, pearls: 0 }, winners: ['kid', 'kid-b'], decided: false });
+    expect(line(priced(WEEK.from, 3), 'contest').amount).toEqual({ silver: 1, gems: 0.333333, pearls: 0 });
+  });
+
+  it('a week before awardsFrom, or a file without it, keeps the whole-gem floor', () => {
+    expect(line(priced('2026-09-28', 2), 'contest').amount).toEqual({ silver: 2, gems: 0, pearls: 0 });
+    expect(line(priced(null, 2), 'contest').amount).toEqual({ silver: 2, gems: 0, pearls: 0 });
+    expect(line(priced('2026-09-14', 2), 'contest').amount.gems).toBe(0.5);
+  });
+
+  it('sums shared gems exactly', () => {
+    const rules = [contest('contest', from(WEEK.from)), ...['race', 'reflex-streak'].map((activity) => contest(activity, { kind: 'activity-contest', match: { activity }, ...from(WEEK.from) }))];
+    const contests = Object.fromEntries(['race', 'reflex-streak'].map((a) => [a, { closed: true, standings: rings(3).map((s) => ({ learnerId: s.learnerId, score: 1 })) }]));
+    const args = { standings: rings(2), contestClosed: true, graceOver: { rings: true, school: true }, contests };
+    expect(evaluate(validateRuleset({ rules, awardsFrom: WEEK.from }), { rings: 20 }, args).totals).toEqual({ silver: 4, gems: 1.166666, pearls: 0 });
+  });
+
+  it('pays the recorded ring winners once closed, even with no standings', () => {
+    const decided = { contest: { winners: ['kid'] } };
+    expect(line(priced(WEEK.from, 2, { decided }), 'contest')).toMatchObject({ status: 'earned', count: 20, amount: { gems: 1 }, winners: ['kid'], decided: true });
+    expect(line(priced(WEEK.from, 2, { decided, learnerId: 'kid-b' }), 'contest')).toMatchObject({ status: 'none', leader: false, count: 20, decided: true });
+    expect(line(priced(WEEK.from, 2, { decided, contestClosed: false }), 'contest')).toMatchObject({ status: 'pending', amount: { gems: 0.5 }, decided: false });
+    expect(line(priced(WEEK.from, 2, { decided, standings: null }), 'contest')).toMatchObject({ status: 'earned', amount: { gems: 1 }, decided: true });
+    expect(line(priced(WEEK.from, 2, { standings: null }), 'contest')).toMatchObject({ status: 'indeterminate', winners: [], decided: false });
+  });
+
+  it('a week before awardsFrom, or a file without it, has no recorded winners', () => {
+    const decided = { contest: { winners: ['kid'] } };
+    for (const awardsFrom of [null, '2026-09-28']) {
+      expect(line(priced(awardsFrom, 2, { decided }), 'contest')).toMatchObject({ amount: { silver: 2, gems: 0 }, winners: ['kid', 'kid-b'], decided: false });
+      expect(line(priced(awardsFrom, 2, { decided, standings: null }), 'contest').status).toBe('indeterminate');
+    }
+  });
+
+  it('pearls exist only from awardsFrom: before it, or without it, they price as nothing', () => {
+    const rules = [
+      { id: 'moved', kind: 'ring-days', days: 1, reward: { silver: 2, pearls: 1 } },
+      { id: 'rings', kind: 'ring-threshold', thresholds: [{ at: 10, reward: { silver: 1, pearls: 1 } }] },
+    ];
+    const price = (awardsFrom) => evaluate({ ...validateRuleset({ rules }), awardsFrom }, { rings: 20, ringDays: [{ day: '2026-09-21', rings: 20 }] });
+    expect(price(WEEK.from).totals).toEqual({ silver: 3, gems: 0, pearls: 2 });
+    for (const awardsFrom of [undefined, '2026-09-28']) {
+      const out = price(awardsFrom);
+      expect(out.totals).toEqual({ silver: 3, gems: 0, pearls: 0 });
+      // What the payout and the sheet price read off the line agrees.
+      expect(JSON.stringify(out.lines.map((l) => l.priced))).not.toContain('pearls');
+    }
+  });
+
+  it('pays and totals pearls, which no multiplier or makeup penalty touches', () => {
+    // Past validation: a threshold may not pay a pearl under awardsFrom.
+    const rs = { awardsFrom: WEEK.from, ...validateRuleset({
+      makeup: { percent: 100 },
+      rules: [
+        { id: 'korean', kind: 'section-week', match: { subject: 'language' }, reward: { silver: 4, pearls: 1 } },
+        { id: 'moved', kind: 'ring-days', days: 1, reward: { pearls: 1 } },
+        { id: 'rings', kind: 'ring-threshold', thresholds: [{ at: 10, reward: { pearls: 1 } }, { at: 20, reward: { silver: 1 } }] },
+      ],
+      users: { kid: { multiplier: 2 } },
+    }) };
+    const sectionDays = sections('language', [['2026-09-21', 'served']]).map((s) => ({ ...s, timeliness: 'makeup' }));
+    const out = evaluate(rs, { sectionDays, rings: 20, ringDays: [{ day: '2026-09-21', rings: 20 }] });
+    expect(line(out, 'korean')).toMatchObject({ status: 'earned', amount: { silver: 0, gems: 0, pearls: 1 }, makeup: { deducted: 8 } });
+    expect(line(out, 'moved')).toMatchObject({ status: 'earned', amount: { silver: 0, gems: 0, pearls: 1 } });
+    expect(line(out, 'rings')).toMatchObject({ status: 'earned', amount: { silver: 2, gems: 0, pearls: 1 } });
+    expect(out.totals).toEqual({ silver: 2, gems: 0, pearls: 3 });
+    expect(out.pending).toEqual({ silver: 0, gems: 0, pearls: 0 });
   });
 });
