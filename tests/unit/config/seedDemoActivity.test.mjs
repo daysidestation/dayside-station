@@ -22,7 +22,7 @@ beforeEach(() => {
   dataDir = path.join(work, 'data');
   const values = path.join(work, 'demo.values');
   fs.writeFileSync(values, [
-    'HOUSEHOLD_NAME=The March Family', 'TIMEZONE=America/New_York',
+    'HOUSEHOLD_NAME=The Oyl House', 'TIMEZONE=America/New_York',
     'PUBLIC_HOST=dayside.example.com', 'LAN_HOST=192.0.2.20:3111', '',
   ].join('\n'));
   const rendered = spawnSync('bash', [path.join(ROOT, 'tools/config/render-examples.sh'), TEMPLATE, dataDir, values], { encoding: 'utf8' });

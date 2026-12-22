@@ -1,0 +1,9 @@
+# Tigger: 9: bounces through workouts and games.
+# Demo persona from The House at Pooh Corner (A. A. Milne, 1928), in the public domain in the United States.
+version: '1.0'
+username: tigger
+household_id: default
+display_name: Tigger
+type: child
+group: primary
+birthyear: 2017

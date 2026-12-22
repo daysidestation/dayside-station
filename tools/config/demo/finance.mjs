@@ -7,33 +7,33 @@ import { YamlFinanceDatastore } from '../../../__app_modules/money/finance/serve
 import { BudgetCompilationService } from '../../../__app_modules/money/finance/server/application/BudgetCompilationService.mjs';
 import { between, makeRandom, pick, shiftDate } from './random.mjs';
 
-const CHECKING = 'Concord Checking';
+const CHECKING = 'Harbor Checking';
 const CARD = 'Everyday Card';
 const SAVINGS = 'Family Savings';
-const LOAN = 'Orchard House Mortgage';
+const LOAN = 'Seaside House Mortgage';
 const SALARY = 74100;
 
 // tag, shops, chance per day, low, high, account
 const SPENDING = [
-  ['Groceries', ['Green Valley Market', 'Corner Bakery', 'Farm Stand'], 0.5, 24, 176],
+  ['Groceries', ['Green Valley Market', 'Corner Bakery', 'Honey & Spinach Stand'], 0.5, 24, 176],
   ['Gas', ['Mill Road Fuel'], 0.15, 30, 58],
-  ['Dining', ['Pickwick Cafe', 'The Lantern', 'Noodle House'], 0.2, 18, 92],
+  ['Dining', ['Rough House Cafe', 'The Lantern', 'Noodle House'], 0.2, 18, 92],
   ['Household', ['Hardware & Home', 'Linen Cupboard'], 0.13, 12, 88],
   ['Clothing', ['Thread & Needle', 'Second Season'], 0.075, 28, 140],
-  ['Books', ['Amherst Books', 'Paper Lane'], 0.08, 9, 52],
-  ['Lessons', ['Laurence Music Studio', 'Riverside Art Room'], 0.1, 35, 70],
+  ['Books', ['Hundred Acre Books', 'Paper Lane'], 0.08, 9, 52],
+  ['Lessons', ['Humming Bee Music Studio', 'Riverside Art Room'], 0.1, 35, 70],
   ['Travel', ['Coast Rail', 'Seaside Inn'], 0.024, 120, 420],
   ['Gifts', ['The Toy Chest', 'Paper Lane'], 0.045, 18, 95],
 ];
 
 // tag, payee, day of month, amount, spread
 const BILLS = [
-  ['Mortgage', 'Orchard House Mortgage', 1, 1840, 0],
-  ['Electricity', 'Concord Electric', 9, 128, 34],
+  ['Mortgage', 'Seaside House Mortgage', 1, 1840, 0],
+  ['Electricity', 'Harbor Electric', 9, 128, 34],
   ['Water', 'Town Water Works', 12, 54, 9],
   ['Internet', 'Hometown Fiber', 15, 65, 0],
   ['Insurance', 'Harbor Insurance', 18, 212, 0],
-  ['Giving', 'Hummel Family Fund', 20, 250, 0],
+  ['Giving', 'Neighbors Fund', 20, 250, 0],
 ];
 
 function budget(year) {
@@ -84,8 +84,8 @@ function yearOfTransactions(year, today, seed) {
   for (let date = `${year}-01-01`; date <= `${year}-12-31`; date = shiftDate(date, 1)) {
     const day = Number(date.slice(8));
     // The amounts are drawn for the whole year, so an entry never changes once its day has passed.
-    if (date === payday) { add(date, 'Plumfield School payroll', 'Income', SALARY / 26, 'income', CHECKING); payday = shiftDate(payday, 14); }
-    if (day === 22 && random() < 0.6) add(date, 'Story sale: The Weekly Volcano', 'Writing', between(random, 60, 240), 'income', CHECKING);
+    if (date === payday) { add(date, 'Harbor Boatyard payroll', 'Income', SALARY / 26, 'income', CHECKING); payday = shiftDate(payday, 14); }
+    if (day === 22 && random() < 0.6) add(date, 'Poem sale: The Gloomy Gazette', 'Writing', between(random, 60, 240), 'income', CHECKING);
     for (const [tag, payee, due, amount, spread] of BILLS) {
       if (day === due) add(date, payee, tag, amount + between(random, -spread, spread), 'expense', CHECKING);
     }
@@ -120,7 +120,7 @@ export async function seedFinance({ dataDir, today, seed, dryRun = false }) {
   store.saveBudgetConfig({
     budget: years.map(budget),
     mortgage: {
-      accountId: 'orchard-house', accounts: [LOAN], mortgageStartValue: 268000, startDate: `${year - 4}-01-01`,
+      accountId: 'seaside-house', accounts: [LOAN], mortgageStartValue: 268000, startDate: `${year - 4}-01-01`,
       interestRate: 0.045, minimumPayment: 1840,
       paymentPlans: [
         { id: 'standard', title: 'Regular payments', subtitle: 'No extra payments' },

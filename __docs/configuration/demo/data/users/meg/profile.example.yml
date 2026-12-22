@@ -1,9 +1,0 @@
-# Meg: Eldest daughter, 16.
-# Demo persona from Little Women (Louisa May Alcott, 1868), a public-domain work.
-version: '1.0'
-username: meg
-household_id: default
-display_name: Meg
-type: child
-group: primary
-birthyear: 2010
