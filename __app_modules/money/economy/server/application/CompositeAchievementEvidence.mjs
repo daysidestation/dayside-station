@@ -36,6 +36,8 @@ export class CompositeAchievementEvidence {
         Object.assign(learners[id].milestones, mine.milestones ?? {});
         // Several providers see games played, so these lists are joined, never replaced.
         if (mine.played) learners[id].played = [...(learners[id].played ?? []), ...mine.played];
+        // What could not be read for this learner alone: also joined, so no provider hides another's.
+        if (mine.unavailable?.length) learners[id].unavailable = [...(learners[id].unavailable ?? []), ...mine.unavailable];
       }
       Object.assign(contests, out.contests ?? {});
       unavailable.push(...(out.unavailable ?? []));

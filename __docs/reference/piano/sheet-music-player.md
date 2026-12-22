@@ -1357,7 +1357,9 @@ can be played before every passage is Bronze, so `silver` does not rule a later 
   Guests have no log.
 - A file that is not YAML or has no `entries` list is an error, never an empty log, and is not
   written over. While it is damaged, or a level is owed, `piano-piece` and `piano-whole-piece`
-  are unavailable for that week, so nobody reads "not earned"; the coin contests do not wait for it.
+  are unknown for that child alone, who never reads "not earned"; the other children are judged as
+  usual, and the coin contests do not wait for it. (A damaged log hides that child's Polish
+  milestones too.)
 - `seeded` in the header says when the levels from before coins were dated were written. They
   are kept in the coin log too (`levels`, as they were when it was seeded), so a piece log
   damaged at the time gets them once it is repaired. `bronze` waits for them.

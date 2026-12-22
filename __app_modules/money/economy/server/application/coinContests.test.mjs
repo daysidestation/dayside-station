@@ -91,7 +91,7 @@ async function price({ provider }, args = READ) {
   const ruleset = validateRuleset({ revision: 1, rules: RULES, awardsFrom: WEEK.from });
   return Object.fromEntries(KIDS.map((learnerId) => [learnerId, Object.fromEntries(evaluateEarnings({
     ruleset, learnerId, contests: evidence.contests, contestClosed: true, graceOver: { school: true, rings: true }, today: args.today,
-    facts: { sectionDays: [], days: [], week: null, units: [], rings: null, achievements: { ...evidence.learners[learnerId], unavailable: evidence.unavailable } },
+    facts: { sectionDays: [], days: [], week: null, units: [], rings: null, achievements: { ...evidence.learners[learnerId], unavailable: [...evidence.unavailable, ...(evidence.learners[learnerId].unavailable ?? [])] } },
     windows: { school: args.week, rings: { from: new Date(FROM).toISOString(), to: new Date(FROM + 5.5 * 24 * H).toISOString() } },
   }).lines.map((line) => [line.ruleId, line]))]));
 }
@@ -1052,6 +1052,76 @@ describe('a piece log that is damaged', () => {
     expect(dated(s)).toHaveLength(3);
     expect(s.receiptStore.loadPending('kid-a', KEY)).toBeNull();
     expect(await pearl(s)).toMatchObject({ status: 'earned' });
+  });
+
+  it.each(['its log is damaged', 'a level is owed'])('one child\'s pearl is unknown, the other child\'s is paid: %s', async (why) => {
+    const s = await both();
+    await s.play('kid-b', TWO, 'b', 'silver');
+    const repair = damage();
+    for (const unit of ['a', 'b']) await s.play('kid-a', TWO, unit, 'silver');
+    if (why === 'a level is owed') repair();
+    expect(await pearl(s)).toMatchObject({ status: 'indeterminate' });
+    expect(await pearl(s, 'kid-b')).toMatchObject({ status: 'earned' });
+    const { learners, unavailable } = await s.provider.week(READ);
+    expect(unavailable).toEqual([]);
+    expect(learners['kid-b']).not.toHaveProperty('unavailable');
+    // A Polish level never waits in a pending take, so only a damaged log hides those.
+    expect(learners['kid-a'].unavailable).toEqual(why === 'a level is owed' ? ['piano-piece', 'piano-whole-piece'] : ['piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece']);
+  });
+
+  it('what a save owes is looked at again while a file could not be read', async () => {
+    const first = await both();
+    const repair = damage();
+    for (const unit of ['a', 'b']) await first.play('kid-a', TWO, unit, 'silver');
+    repair();
+    // Its coins are written and only the level is owed, which cannot be told while the coin log will not open.
+    const s = server();
+    const log = failToRead(coinFile('kid-a'));
+    expect(await statuses(s)).toEqual(['pending', 'pending']);
+    log.mockRestore();
+    expect(await statuses(s)).toEqual(['earned', 'none']);
+  });
+
+  it('a save that cannot be read may owe a coin: the contest waits until it can', async () => {
+    const first = await both();
+    const open = fs.openSync;
+    const writes = vi.spyOn(fs, 'openSync').mockImplementation((name, ...rest) => { if (String(name).includes('coin-log')) throw new Error('ENOSPC'); return open(name, ...rest); });
+    await first.play('kid-a', TWO, 'a', 'silver');
+    writes.mockRestore();
+    const s = server();
+    const save = failToRead(path.join(root, 'users/kid-a/apps/piano/learn-coach', KEY, 'pending.yml'));
+    expect(await statuses(s)).toEqual(['pending', 'pending']);
+    save.mockRestore();
+    expect(await statuses(s)).toEqual(['pending', 'pending']);
+    await pick(s);
+    expect(await statuses(s)).toEqual(['earned', 'earned']);
+  });
+
+  it('saves that cannot be listed may owe a coin too: the contest waits until they can', async () => {
+    const s = await both();
+    const restarted = server();
+    const real = fs.readdirSync;
+    const folder = path.join(root, 'users/kid-a/apps/piano/learn-coach');
+    const spy = vi.spyOn(fs, 'readdirSync').mockImplementation((dir, ...rest) => { if (dir === folder) throw Object.assign(new Error('EIO'), { code: 'EIO' }); return real(dir, ...rest); });
+    expect(await statuses(restarted)).toEqual(['pending', 'pending']);
+    expect(await pearl(restarted)).toMatchObject({ status: 'indeterminate' });
+    spy.mockRestore();
+    expect(await statuses(restarted)).toEqual(await statuses(s));
+    expect(await statuses(restarted)).not.toContain('pending');
+    expect(await pearl(restarted)).not.toMatchObject({ status: 'indeterminate' });
+  });
+
+  it('Silver and Gold do not wait for the older levels, only Bronze does', async () => {
+    const before = server({ old: true });
+    for (const unit of ['a', 'b']) await before.play('kid-a', TWO, unit, 'silver', october);
+    before.datastore.savePractice('kid-a', 'files-other-mxl', { learnCoach: null });
+    const spy = failToRead(path.join(root, 'users/kid-a/apps/piano/practice/files-other-mxl.yml'));
+    const s = server();
+    await s.play('kid-a', TWO, 'join:a:b', 'silver');
+    for (const unit of ['a', 'b']) await s.gold('kid-a', TWO, unit, later);
+    expect(levels(s)).toEqual([[TUESDAY, 'silver'], [later, 'gold']]);
+    expect(s.receiptStore.loadPending('kid-a', KEY)).toBeNull();
+    spy.mockRestore();
   });
 
   it('a file with no entries list is damaged too, and is never written over', async () => {
