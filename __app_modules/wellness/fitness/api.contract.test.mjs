@@ -20,9 +20,15 @@ import { createFitnessRouter } from './server/api/fitness.mjs';
 import { createFitnessPlaybackBudgetsRouter } from './server/api/fitnessPlaybackBudgets.mjs';
 import { createFitnessRemoteButtonsRouter } from './server/api/fitnessRemoteButtons.mjs';
 import { createFitnessRewardEpisodesRouter } from './server/api/fitnessRewardEpisodes.mjs';
+import { SkylineGliderProgressService } from './server/application/services/SkylineGliderProgressService.mjs';
+import { SkylineInvadersProgressService } from './server/application/services/SkylineInvadersProgressService.mjs';
+import { RewardEpisodeService } from './server/application/RewardEpisodeService.mjs';
 import { SkylineGliderRunService } from './server/application/services/SkylineGliderRunService.mjs';
 import { SessionLockService } from './server/application/services/SessionLockService.mjs';
 import { PrintFitnessReceipt } from './server/application/usecases/PrintFitnessReceipt.mjs';
+import { FitnessSchoolCourseService } from './server/application/FitnessSchoolCourseService.mjs';
+import { expandContractManifest } from '#composition/access/contractManifest.mjs';
+import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { FitnessWebhookService } from './server/application/services/FitnessWebhookService.mjs';
 import { StravaWebhookAdapter } from './server/adapters/strava/StravaWebhookAdapter.mjs';
 
@@ -36,8 +42,9 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   const directory = new MembershipDirectory({ memberships: { read: () => ({ members: [member] }) } });
   const grants = ['fitness.participant.read', 'fitness.participant.write', 'fitness.receipt.print.write',
     'fitness.shared.lock.write', 'fitness.shared.lock.read', 'fitness.shared.unlock.write',
-    'fitness.shared.budgets.read', 'fitness.shared.observe.write', 'fitness.write', 'fitness.read'].map(action => ({
-    id: action, action, effect: 'allow', scope: action.startsWith('fitness.shared.') || ['fitness.write','fitness.read'].includes(action) ? 'household' : 'self',
+    'fitness.shared.budgets.read', 'fitness.shared.observe.write', 'fitness.unlock.skyline-glider.write',
+    'fitness.unlock.skyline-invaders.write', 'fitness.write', 'fitness.read'].map(action => ({
+    id: action, action, effect: 'allow', scope: action.startsWith('fitness.shared.') || action.startsWith('fitness.unlock.') || ['fitness.write','fitness.read'].includes(action) ? 'household' : 'self',
     grantee: { kind: 'account', id: 'a' },
   }));
   const integrationGrant = { id: 'provider-fixture', action: 'fitness.webhook', effect: 'allow', scope: 'resource',
@@ -48,11 +55,60 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
       catalog, memberships: directory, clock: () => 1, audit: () => true,
       policies: { read: () => ({ householdId: 'home', revision: 1, grants }) },
     }) };
+  const attempts = new Map();
+  const schoolPublications = [];
+  let schoolTime = Date.parse('2026-01-01T12:00:00Z');
+  const school = new FitnessSchoolCourseService({
+    attemptStore: { get: id => structuredClone(attempts.get(id) ?? null),
+      put: attempt => attempts.set(attempt.workSessionId, structuredClone(attempt)) },
+    clock: () => new Date(schoolTime), logger,
+    publications: { accepted: value => schoolPublications.push(value), assessed: value => schoolPublications.push(value) },
+  });
+  const activity = {
+    courseRevision: 'course-1', policyRevision: 'policy-1',
+    source: { adapter: 'plex', showId: '44' },
+    segments: [{ id: 'main', role: 'main', kind: 'plex-video', sourceId: '101', durationSeconds: 100, required: true }],
+    successPolicy: { metric: 'media.completion_ratio', op: 'gte', value: 0.5 },
+  };
+  await school.prepare({ workSessionId: 'work-1', learnerId: 'player', unitId: 'bike.101', activity, householdId: 'home' });
+  await school.prepare({ workSessionId: 'work-2', learnerId: 'other', unitId: 'bike.101', activity, householdId: 'home' });
   const records = new Map();
   const skylineGliderRuns = new SkylineGliderRunService({ datastore: {
     findById: id => records.get(id),
     create: record => { records.set(record.run.id, structuredClone(record)); return 'fixture.yml'; },
   }, logger });
+  const progressStorage = () => {
+    const records = new Map();
+    return { records, find: id => structuredClone(records.get(id) ?? null),
+      save: (id, value) => records.set(id, structuredClone(value)) };
+  };
+  const gliderStore = progressStorage();
+  const invadersStore = progressStorage();
+  const skylineGliderProgress = new SkylineGliderProgressService({ progressStore: gliderStore,
+    runStore: { findAll: () => [] }, logger });
+  const skylineInvadersProgress = new SkylineInvadersProgressService({ progressStore: invadersStore,
+    runStore: { findAll: () => [] }, logger });
+  const skylineGliderCourses = { list: () => [{ id: 'mountain-pass' }] };
+  const skylineInvadersLevels = { list: () => [{ id: 'invaders-1-1' }] };
+  let rewardDay = null;
+  let rewardProgress = { children: {} };
+  const rewardTime = Date.parse('2026-01-01T12:00:00Z');
+  const verifiedIntents = new Set(['claim-player', 'resume-player']);
+  const rewards = new RewardEpisodeService({
+    store: {
+      recentDays: () => rewardDay ? [structuredClone(rewardDay)] : [],
+      loadDay: ({ schoolDay }) => structuredClone(rewardDay ?? { schoolDay, claims: {} }),
+      saveDay: ({ value }) => { rewardDay = structuredClone(value); },
+      loadProgress: () => structuredClone(rewardProgress),
+      saveProgress: ({ value }) => { rewardProgress = structuredClone(value); },
+    },
+    intents: { consume: ({ intentId, childId }) => childId === 'player' && verifiedIntents.delete(intentId) },
+    rewardConfig: () => ({ sets: [{ id: 'movement-reward', label: 'Movement Reward', pick: 'in_order',
+      sources: [{ episodes: ['plex:101'] }] }] }),
+    gate: () => ({ granted: true, basisState: 'known', schoolDay: '2026-01-01', periodEndsAt: rewardTime + 3600000 }),
+    catalog: { getEpisode: () => ({ id: 'plex:101', title: 'After School', thumbnail: null, duration: 1200, seasonIndex: 1, episodeIndex: 1 }) },
+    clock: { now: () => rewardTime }, logger,
+  });
   const prints = [];
   const printFitnessReceipt = new PrintFitnessReceipt({
     printerRegistry: { resolve: location => location ?? 'default' },
@@ -118,14 +174,20 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
       });
       app.use('/api/v1', roomAccess({ registry: { verifyStation: token => token === 'station-fixture' ? station : null },
         stationOrigin: origin, scopedAuth: runtime, installationHousehold: 'home', activitySeats: seats }));
-      const router = createFitnessRouter({ defaultHouseholdId: 'home', logger, skylineGliderRuns, printFitnessReceipt,
-        sessionLockService, fitnessWebhookService, garageHumanActivity, sessionService: { getSession: id => ({ participants: { [id]: {} } }) } });
+      const router = createFitnessRouter({ defaultHouseholdId: 'home', logger, skylineGliderRuns, printFitnessReceipt, skylineGliderProgress,
+        skylineGliderCourses, skylineInvadersProgress, skylineInvadersLevels,
+        sessionLockService, fitnessWebhookService, garageHumanActivity, fitnessSchoolCourseService: school, sessionService: { getSession: id => ({ participants: { [id]: {} } }) } });
       router.use('/playback-budgets', createFitnessPlaybackBudgetsRouter({ service: playbackBudgets, householdId: 'home' }));
       router.use('/remote-buttons', createFitnessRemoteButtonsRouter({ service: remoteButtons, householdId: 'home' }));
-      router.use('/reward-episodes', createFitnessRewardEpisodesRouter({ service: {}, householdId: 'home', logger }));
+      router.use('/reward-episodes', createFitnessRewardEpisodesRouter({ service: rewards, householdId: 'home', logger }));
       app.use(prefix, router);
       return app;
     } });
+  const manifest = loadContractManifests([owner])[0];
+  // Field examples must stay local to the schema that owns them.
+  const document = JSON.stringify(manifest);
+  expect(document.match(/Session data saved successfully/g)).toHaveLength(1);
+  expect(document).not.toContain('"fixture"');
   const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, count: 158,
     owned: row => row.sourceOwner === owner && row.surfaceId === 'http.fitness' });
   expect(compiled.permissions).toHaveLength(40);
@@ -133,6 +195,42 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   expect(compiled.permissions.every(p => p.defaultRoles.length === 0)).toBe(true);
   const app = request(capture.result);
   const account = req => req.set('Authorization', 'Bearer account-fixture');
+  const schoolPath = prefix + '/school-attempts/{workSessionId}';
+  const schoolUrl = prefix + '/school-attempts/work-1';
+  const schoolResponse = (operation, method = 'post') => compiled.openApi.paths[schoolPath + '/' + operation][method].responses['200'].content['application/json'];
+  const assertSchool = (operation, expected) => {
+    const method = operation === 'plan' ? 'get' : 'post';
+    const { schema } = schoolResponse(operation, method);
+    const source = expandContractManifest(manifest).declaration.operations.find(row => row.operation === method.toUpperCase() + ' ' + prefix + '/school-attempts/:workSessionId/' + operation);
+    const { examples } = source.http.responses['200'].content['application/json'];
+    expect(validateApiPayload(schema, expected, compiled.openApi)).toEqual([]);
+    expect(examples.sample.value).toEqual(expected);
+  };
+  const initial = await account(app.get(schoolUrl + '/plan')).expect(200);
+  assertSchool('plan', initial.body);
+  const beforeSchool = structuredClone(attempts);
+  await account(app.get(prefix + '/school-attempts/work-2/plan')).expect(404);
+  await account(app.post(schoolUrl + '/accept')).send({ learnerId: 'other' }).expect(403);
+  expect(attempts).toEqual(beforeSchool);
+  expect(schoolPublications).toEqual([]);
+  schoolTime += 1000;
+  const declined = await account(app.post(schoolUrl + '/decline')).send({ learnerId: 'player' }).expect(200);
+  assertSchool('decline', declined.body);
+  schoolTime += 1000;
+  const accepted = await account(app.post(schoolUrl + '/accept')).send({ learnerId: 'player' }).expect(200);
+  assertSchool('accept', accepted.body);
+  const impossible = { ...accepted.body, status: 'prepared', acceptedAt: null, declinedAt: null };
+  expect(validateApiPayload(schoolResponse('accept').schema, impossible, compiled.openApi)).not.toEqual([]);
+  schoolTime += 1000;
+  const assessed = await account(app.post(schoolUrl + '/assess')).send({
+    learnerId: 'player', observations: { media: { completion_ratio: 0.9, elapsed_seconds: 90 } },
+  }).expect(200);
+  assertSchool('assess', assessed.body);
+  for (const operation of ['accept', 'decline', 'assess']) {
+    await account(app.post(schoolUrl + '/' + operation)).send({ learnerId: 'player' }).expect(200, assessed.body);
+    expect(validateApiPayload(schoolResponse(operation).schema, assessed.body, compiled.openApi)).toEqual([]);
+  }
+  expect(schoolPublications).toHaveLength(2);
   const run = { schema: 'skyline-glider-run/v1', run: { id: 'run-1', course_id: 'test-course', status: 'completed',
     duration_s: 1, started_at: '2026-01-01T00:00:00Z', ended_at: '2026-01-01T00:00:01Z' }, rider: { user_id: 'player' }, collectibles: [] };
   const url = prefix + '/skyline-glider/runs';
@@ -149,7 +247,7 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   const locatedPrintPath = compiled.openApi.paths[prefix + '/receipt/{sessionId}/print/{location}'];
   expect(printPath.get.operationId).not.toBe(locatedPrintPath.get.operationId);
   expect(printPath.get['x-dayside-iam'].registeredOperationId).toBe(locatedPrintPath.get.operationId);
-  expect(validateApiPayload(compiled.openApi, printPath.get.responses['200'].content['application/json'].schema, printed.body)).toEqual([]);
+  expect(validateApiPayload(printPath.get.responses['200'].content['application/json'].schema, printed.body, compiled.openApi)).toEqual([]);
   await account(app.head(print + '/fixture')).expect(200);
   await account(app.get(prefix + '/receipt/other/print')).expect(404);
   await app.head(print).expect(401);
@@ -161,12 +259,52 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   member.roles = ['admin'];
   const acquired = await account(app.post(lock)).send(body).expect(200, { granted: true, leader: 'client' });
   const lockOp = compiled.openApi.paths[lock].post;
-  expect(validateApiPayload(compiled.openApi, lockOp.requestBody.content['application/json'].schema, body)).toEqual([]);
-  expect(validateApiPayload(compiled.openApi, lockOp.responses['200'].content['application/json'].schema, acquired.body)).toEqual([]);
+  expect(validateApiPayload(lockOp.requestBody.content['application/json'].schema, body, compiled.openApi)).toEqual([]);
+  expect(validateApiPayload(lockOp.responses['200'].content['application/json'].schema, acquired.body, compiled.openApi)).toEqual([]);
   await account(app.delete(lock)).send({ ...body, clientId: 'foreign' }).expect(200, { released: false });
   await app.delete(lock).send(body).expect(401);
   expect(sessionLockService.check('player').leader).toBe('client');
   await account(app.delete(lock)).send(body).expect(200, { released: true });
+  for (const [game, store, selector, target] of [
+    ['skyline-glider', gliderStore, 'actId', 'mountain-pass'],
+    ['skyline-invaders', invadersStore, 'levelId', 'invaders-1-1'],
+  ]) {
+    const path = prefix + '/' + game + '/progress/player/unlock';
+    member.roles = ['member'];
+    await account(app.post(path)).send({ [selector]: target }).expect(403);
+    expect(store.records.size).toBe(0);
+    member.roles = ['admin'];
+    const unlocked = await account(app.post(path)).send({ [selector]: target, unlockedBy: 'player' }).expect(200);
+    const schema = compiled.openApi.paths[prefix + '/' + game + '/progress/{riderId}/unlock'].post.responses['200'].content['application/json'].schema;
+    expect(unlocked.body.progress.unlocked).toEqual([target]);
+    expect(validateApiPayload(schema, unlocked.body, compiled.openApi)).toEqual([]);
+    expect(validateApiPayload(schema, { progress: { ...unlocked.body.progress, unlocked: [] } }, compiled.openApi)).not.toEqual([]);
+    const stored = structuredClone(store.records);
+    await account(app.post(path)).send({ [selector]: 'missing' }).expect(404);
+    expect(store.records).toEqual(stored);
+  }
+  const controlsPath = prefix + '/skyline-invaders/progress/player/controls';
+  const controls = await account(app.post(controlsPath)).send({ gesture: 'twist' }).expect(200);
+  const controlSchema = compiled.openApi.paths[prefix + '/skyline-invaders/progress/{riderId}/controls'].post.responses['200'].content['application/json'].schema;
+  expect(validateApiPayload(controlSchema, controls.body, compiled.openApi)).toEqual([]);
+  expect(validateApiPayload(controlSchema, { controls: { gesture: 'fixture' } }, compiled.openApi)).not.toEqual([]);
+  const controlsAfter = structuredClone(invadersStore.records);
+  await account(app.post(controlsPath)).send({ gesture: 'unknown' }).expect(400);
+  expect(invadersStore.records).toEqual(controlsAfter);
+  const rewardUrl = prefix + '/reward-episodes/player';
+  const claimRequest = { intentId: 'claim-player', setId: 'movement-reward', episodeId: 'plex:101' };
+  await app.post(rewardUrl + '/claim').send(claimRequest).expect(401);
+  expect(rewardDay).toBeNull();
+  const claimed = await account(app.post(rewardUrl + '/claim')).send(claimRequest).expect(200);
+  const claimSchema = compiled.openApi.paths[prefix + '/reward-episodes/{childId}/claim'].post.responses['200'].content['application/json'];
+  expect(claimed.body).toEqual(claimSchema.examples.sample.value);
+  expect(validateApiPayload(claimSchema.schema, claimed.body, compiled.openApi)).toEqual([]);
+  expect(validateApiPayload(claimSchema.schema, { claim: { ...claimed.body.claim, completedAt: rewardTime } }, compiled.openApi)).not.toEqual([]);
+  const resumed = await account(app.post(rewardUrl + '/resume')).send({ intentId: 'resume-player' }).expect(200);
+  expect(resumed.body).toEqual(claimed.body);
+  const rewardSnapshot = structuredClone(rewardDay);
+  await account(app.post(rewardUrl + '/claim')).send(claimRequest).expect(403);
+  expect(rewardDay).toEqual(rewardSnapshot);
   const budgetUrl = prefix + '/playback-budgets';
   const observation = { deviceId: 'tv', streamId: 'fixture', sequence: 1, participantIds: ['player'], contentId: 'video', requestGrant: true };
   member.roles = ['member'];
@@ -184,8 +322,8 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   const status = await account(app.get(budgetUrl).query({ deviceId: 'tv' })).expect(200);
   expect(status.body.policies[0].spentMs).toBe(5000);
   const budgetOp = compiled.openApi.paths[budgetUrl + '/observe'].post;
-  expect(validateApiPayload(compiled.openApi, budgetOp.requestBody.content['application/json'].schema, observation)).toEqual([]);
-  expect(validateApiPayload(compiled.openApi, budgetOp.responses['200'].content['application/json'].schema, budget.body)).toEqual([]);
+  expect(validateApiPayload(budgetOp.requestBody.content['application/json'].schema, observation, compiled.openApi)).toEqual([]);
+  expect(validateApiPayload(budgetOp.responses['200'].content['application/json'].schema, budget.body, compiled.openApi)).toEqual([]);
   const remote = prefix + '/remote-buttons/AA:BB:CC:00:00:01';
   const mapping = { buttons: { MediaPlayPause: 'up' }, label: 'Example remote' };
   await app.put(remote).send(mapping).expect(401);
@@ -196,8 +334,8 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   await account(app.put(remote)).send({ ...mapping, household: 'other' }).expect(403);
   expect(remoteState).toEqual(oldRemote);
   const remoteOp = compiled.openApi.paths[prefix + '/remote-buttons/{address}'].put;
-  expect(validateApiPayload(compiled.openApi, remoteOp.requestBody.content['application/json'].schema, mapping)).toEqual([]);
-  expect(validateApiPayload(compiled.openApi, remoteOp.responses['200'].content['application/json'].schema, mapped.body)).toEqual([]);
+  expect(validateApiPayload(remoteOp.requestBody.content['application/json'].schema, mapping, compiled.openApi)).toEqual([]);
+  expect(validateApiPayload(remoteOp.responses['200'].content['application/json'].schema, mapped.body, compiled.openApi)).toEqual([]);
   const hardware = prefix + '/garage-human-activity';
   const report = { deviceId: 'garage-tv', emulationOpen: true, hrSessionActive: false };
   await app.post(hardware).send(report).expect(401);
@@ -220,7 +358,7 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   station.grants.pop();
   await record().expect(403);
   expect(db.prepare('SELECT * FROM activity_group').all()).toHaveLength(1);
-  expect(validateApiPayload(compiled.openApi, compiled.openApi.paths[prefix + '/activity'].post.responses['200'].content['application/json'].schema, receipt.body)).toEqual([]);
+  expect(validateApiPayload(compiled.openApi.paths[prefix + '/activity'].post.responses['200'].content['application/json'].schema, receipt.body, compiled.openApi)).toEqual([]);
   const webhook = prefix + '/provider/webhook';
   const challenge = { 'hub.mode': 'subscribe', 'hub.challenge': 'echo' };
   await app.get(webhook).query(challenge).expect(403);
@@ -242,7 +380,7 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
     ['/session_lock', 'delete', body],
   ]) {
     const schema = compiled.openApi.paths[prefix + path][method].requestBody.content['application/json'].schema;
-    expect(validateApiPayload(compiled.openApi, schema, payload)).toEqual([]);
+    expect(validateApiPayload(schema, payload, compiled.openApi)).toEqual([]);
   }
   for (const [path, response] of [
     ['/sessions/{sessionId}', { session: { sessionId: '20260101000000', version: 3, participants: { player: {} } } }],
@@ -250,9 +388,9 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
       sessionData: { sessionId: '20260101000000', version: 3, participants: { player: {} } } }],
   ]) {
     const schema = compiled.openApi.paths[prefix + path][path === '/save_session' ? 'post' : 'get'].responses['200'].content['application/json'].schema;
-    expect(validateApiPayload(compiled.openApi, schema, response)).toEqual([]);
+    expect(validateApiPayload(schema, response, compiled.openApi)).toEqual([]);
   }
   const operation = compiled.openApi.paths[url].post;
-  expect(validateApiPayload(compiled.openApi, operation.requestBody.content['application/json'].schema, { record: run })).toEqual([]);
-  expect(validateApiPayload(compiled.openApi, operation.responses['201'].content['application/json'].schema, created.body)).toEqual([]);
+  expect(validateApiPayload(operation.requestBody.content['application/json'].schema, { record: run }, compiled.openApi)).toEqual([]);
+  expect(validateApiPayload(operation.responses['201'].content['application/json'].schema, created.body, compiled.openApi)).toEqual([]);
 });
