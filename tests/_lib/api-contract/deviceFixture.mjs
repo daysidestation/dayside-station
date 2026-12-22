@@ -25,9 +25,9 @@ export const deviceGrant = (action, type, id, grantee = deviceActor) => ({
 const member = { householdId: 'home', personId: 'adult', accountId: account.id, active: true, roles: ['admin'],
   ageClass: 'adult', revision: 1, storageKey: 'adult' };
 
-export function compileMountedDevices(catalog, mounted) {
+export function compileMountedDevices(catalog, mounted, select = r => actions.includes(r.action)) {
   const observations = inventory({ mounted: mounted, registrations: catalog.inventory() });
-  const rows = observations.rows.filter(r => r.channel === 'http' && actions.includes(r.action));
+  const rows = observations.rows.filter(r => r.channel === 'http' && select(r));
   expect(rows.every(r => r.mountedBinding)).toBe(true);
   const owners = [...new Set(rows.map(r => r.sourceOwner))];
   expect(rows.filter(r => !r.sourceOwner)).toEqual([]);
@@ -50,16 +50,20 @@ export function compileMountedDevices(catalog, mounted) {
   return { rows, compiled };
 }
 
-export async function deviceFixture({ mount, beforeGate, stationRegistry, beforeCompile }) {
+export async function deviceFixture({ mount, beforeGate, stationRegistry, beforeCompile, select }) {
   const catalog = createFoundationActionCatalog();
   const grants = [];
   const credentialGrants = [];
   let live = true;
+  let policyAvailable = true;
   const directory = new MembershipDirectory({ memberships: { read: () => ({ members: [member] }) } });
   const runtime = { catalog, directory, routes: { enabledFor: req => !req.get('test-disabled'), isCurrent: () => true },
     sessionStore: { resolve: () => live },
     accessService: new AccessService({ catalog, memberships: directory, audit: () => 'fixture', clock: Date.now,
-      policies: { read: () => ({ householdId: 'home', revision: 1, grants }) } }) };
+      policies: { read: () => {
+        if (!policyAvailable) throw new Error('Fixture policy unavailable');
+        return { householdId: 'home', revision: 1, grants };
+      } } }) };
   const appRoutes = { device: ['device/*'], admin: ['admin/*'], piano: ['piano/*'], fitness: ['fitness/*'], school: ['school/*'] };
   const registry = { verifyWorkload: async ({ credential }) => credential === 'fixture-proof' && live ? {
     ...deviceActor, householdId: 'home', credentialId: 'fixture-key', version: 1, grants: credentialGrants,
@@ -83,7 +87,7 @@ export async function deviceFixture({ mount, beforeGate, stationRegistry, before
       return app;
     } });
   if (beforeCompile) await beforeCompile({ app: capture.result, grants, credentialGrants });
-  const { rows, compiled } = compileMountedDevices(catalog, capture.mounted);
+  const { rows, compiled } = compileMountedDevices(catalog, capture.mounted, select);
   const grant = (action, type, id, grantee = deviceActor) => {
     const row = deviceGrant(action, type, id, grantee);
     grants.push(row);
@@ -104,5 +108,5 @@ export async function deviceFixture({ mount, beforeGate, stationRegistry, before
     expect(validateApiPayload(schema, response.body, compiled.openApi)).toEqual([]);
   };
   return { ...capture, catalog, compiled, rows, grants, credentialGrants, grant, send, validate,
-    revoke: () => { live = false; }, account };
+    revoke: () => { live = false; }, policyAvailable: value => { policyAvailable = value; }, account };
 }

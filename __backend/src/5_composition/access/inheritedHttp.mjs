@@ -3,7 +3,7 @@ import { intakeBinding, authorizeIntake, permitsIntake } from './intakeDispatch.
 import { agentBinding, satelliteBinding, permitsSatellite, authorizeSatellite } from './agentDispatch.mjs';
 import { householdTargetAllowed, agendaOwner } from './householdDispatch.mjs';
 import { activityBinding, activityTargetAllowed } from './activityDispatch.mjs';
-import { deviceBinding, authorizeDevice, permitsDevice } from './deviceDispatch.mjs';
+import { deviceBinding, authorizeDevice, permitsDevice, nfcContracts } from './deviceDispatch.mjs';
 import { personalBinding, authorizePersonal, permitsPersonal } from './personalDispatch.mjs';
 import { Router } from 'express';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
@@ -44,10 +44,13 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     const surfaceId = 'http.' + owner;
     const selector = { surfaceId, channel: 'http', operation };
     const householdNfc = operation === 'POST /api/v1/admin/household/nfc';
+    const contractAdapter = runtime.contractHttpAdapters?.[contractParentKey(selector)];
+    const phoneNfcAdmin = operation === 'POST /api/v1/device/:deviceId/nfc/admin'
+      && deviceBinding(path, policy, layer) === 'phone'
+      && contractAdapter === nfcContracts.httpAdapters[contractParentKey(selector)];
     // A selected NFC rollout dispatches the observed commands through its own
-    // adapter. Reserve this mount for compilation without registering the
-    // unrelated household CRUD permission as a parent operation.
-    if (householdNfc && layer?.route && runtime.contractHttpAdapters?.[contractParentKey(selector)]) {
+    // adapter. Reserve the mount without a broad legacy parent operation.
+    if ((householdNfc || phoneNfcAdmin) && layer?.route && contractAdapter) {
       // Previously persisted grants must still decode. Keep the old action
       // descriptor available without any executable surface or default grant.
       if (!catalog.action(action)) catalog.registerAction(policy);

@@ -156,7 +156,34 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   const body = { requestId: 'req-example1', op: 'map', uid: '04cc', contentId: 'plex:111', lockState: 'unlocked' };
   const householdParent = { surfaceId: 'http.household', channel: 'http', operation: 'POST /api/v1/admin/household/nfc' };
   const householdRows = rows => rows.filter(row => row.operation === householdParent.operation);
+  const phoneParent = { surfaceId: 'http.device', channel: 'http', operation: 'POST /api/v1/device/:deviceId/nfc/admin' };
+  const phoneRows = rows => rows.filter(row => row.operation === phoneParent.operation);
   const browserPost = server => payload => request(server).post('/api/v1/admin/household/nfc').set('Cookie', 'sid=x').send(payload);
+  const phonePost = (server, token) => payload => request(server).post(path + 'phone/nfc/admin')
+    .set('Authorization', 'Bearer ' + token).send(payload);
+  const phoneCommands = (label, uid) => [
+    { op:'read', requestId:label+'-read' },
+    { op:'map', requestId:label+'-map', uid, contentId:'plex:111', lockState:'unlocked' },
+    { op:'remove', requestId:label+'-remove', uid, lockState:'unlocked' },
+  ];
+  const provePhone = async (server, token, label, uid) => {
+    const post = phonePost(server, token);
+    const commands = phoneCommands(label, uid);
+    const before = structuredClone(h.disk);
+    expect((await post(commands[0]).expect(200)).body.status).toBe('listed');
+    expect(h.disk).toEqual(before);
+    expect((await post(commands[1]).expect(200)).body.status).toBe('mapped');
+    expect(h.disk).not.toEqual(before);
+    expect((await post(commands[2]).expect(200)).body.status).toBe('removed');
+    const changed = structuredClone(h.disk);
+    for (const cmd of phoneCommands(label+'-wrong',uid)) await phonePost(server,'wrong')(cmd).expect(401);
+    device.nfc_admin = false;
+    try {
+      for (const cmd of phoneCommands(label+'-disabled',uid)) await post(cmd).expect(403);
+      expect(h.disk).toEqual(changed);
+    } finally { device.nfc_admin = true; }
+  };
+
   const legacyCapture = await captureRuntime(legacyRuntime);
   const legacyCompiled = legacyRuntime.installContracts(observedWithSpa(legacyCapture));
   expect(legacyCompiled.permissions.some(p => p.id.startsWith('nfc.'))).toBe(false);
@@ -169,6 +196,9 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   for (const [server, legacyMode] of [[legacy, legacyRuntime], [express().use(disabledCapture.result), disabledRuntime]]) {
     const post = browserPost(server);
     expect(legacyMode.catalog.surface(householdParent)?.action).toBe('admin.household.write');
+    if (enforce) expect(legacyMode.catalog.surface(phoneParent)?.action).toBe('device.manage.write');
+    const legacyLabel = legacyMode === legacyRuntime ? 'legacy-phone' : 'disabled-phone';
+    await provePhone(server, 'legacy-token', legacyLabel, legacyMode === legacyRuntime ? '04ee2001' : '04ee2002');
     const uid = '04ab5678';
     const initial = structuredClone(h.disk);
     await request(server).post('/api/v1/admin/household/nfc').send({op:'read',uid}).expect(401);
@@ -222,6 +252,10 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   runtime.eligibilityConflicts = () => false;
   const capture = await captureRuntime(runtime);
   expect(runtime.catalog.legacySurface(householdParent)).toBeNull();
+  expect(catalog.legacySurface(phoneParent)).toBeNull();
+  expect(catalog.action('device.manage.write')).toMatchObject({ scope: 'household', authority: 'admin' });
+  expect(phoneRows(capture.registrations.surfaces)).toEqual([]);
+  expect(phoneRows(observedWithSpa(capture)).map(row => row.variant).sort()).toEqual(['map','read','remove']);
   expect(catalog.action('admin.household.write')).toEqual(legacyRuntime.catalog.action('admin.household.write'));
   expect(householdRows(capture.registrations.surfaces)).toEqual([]);
   const observedCommands = householdRows(observedWithSpa(capture));
@@ -230,6 +264,9 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   runtime.policies.activate('home',beforeCompile.revision,{ ...beforeCompile,
     grants:[{ ...grants.find(g => g.id === 'legacy-web-deny'), effect:'allow' }] });
   const preinstall = structuredClone(h.disk);
+  for (const cmd of phoneCommands('pending-phone','04ee2003')) {
+    await phonePost(express().use(capture.result),issue.credential)(cmd).expect(403);
+  }
   const pendingWeb = browserPost(express().use(capture.result));
   await pendingWeb({op:'read'}).expect(403);
   await pendingWeb({op:'remove',uid:'04aa',revision:h.repo.revisionFor('04aa')}).expect(403);
@@ -283,7 +320,17 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   activeRuntime.eligibilityConflicts = runtime.eligibilityConflicts;
   const activeCapture = await captureRuntime(activeRuntime);
   expect(activeRuntime.catalog.legacySurface(householdParent)).toBeNull();
+  expect(activeRuntime.catalog.legacySurface(phoneParent)).toBeNull();
+  expect(phoneRows(observedWithSpa(activeCapture)).map(row => row.variant).sort()).toEqual(['map','read','remove']);
   expect(activeRuntime.installContracts(observedWithSpa(activeCapture)).issues).toEqual([]);
+  const stickyServer = express().use(activeCapture.result);
+  await provePhone(stickyServer, issue.credential, 'sticky-phone', '04ee2004');
+  const stickyBefore = structuredClone(h.disk);
+  configuredToken = 'legacy-token';
+  try {
+    for (const cmd of phoneCommands('sticky-legacy','04ee2004')) await phonePost(stickyServer,'legacy-token')(cmd).expect(403);
+    expect(h.disk).toEqual(stickyBefore);
+  } finally { configuredToken = issue.credential; }
   const activeWeb = browserPost(express().use(activeCapture.result));
   const activeUid = '04ab5679';
   const activeView = (await activeWeb({op:'read',uid:activeUid}).expect(200)).body.admin;
@@ -313,6 +360,7 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
     .toEqual(['nfc.tags.read']);
   installPolicy(runtime);
   const app = express().use(capture.result);
+  await provePhone(app, issue.credential, 'reviewed-phone', '04ee2005');
   const escape = (id, token, body) => request(app).post(path + id + '/tablet-escape')
     .set('X-Forwarded-Proto', 'https').set('X-Dayside-Device', 'fleet:' + id).set('Authorization', 'Bearer ' + token).send(body);
   const issueTablet = credentialId => registry.issue({ ctx: { householdId: 'home' }, householdId: 'home', credentialId });

@@ -162,6 +162,10 @@ permissions:
 - {"id": "installation.console.write", "serviceId": "device-console", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "installation.devices.read", "serviceId": "device-registry", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "installation.devices.write", "serviceId": "device-registry", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "device.write","serviceId": "device","resourceType": "device","scope": "household","defaultRoles": [],"sensitive": true,"resolver": "registered.dispatch","effects": ["read","write","execute"],"callerKinds": ["device"],"surfaces": ["kiosk","room","service"],"proof": ["device"],"authority": null,"relationship": null}
+- {"id": "device.inbox.write","serviceId": "device","resourceType": "device","scope": "household","defaultRoles": [],"sensitive": true,"resolver": "registered.dispatch","effects": ["read","write","execute"],"callerKinds": ["device"],"surfaces": ["kiosk","room","service"],"proof": ["device"],"authority": null,"relationship": null}
+- {"id": "device.manage.write","serviceId": "device","resourceType": "device","scope": "household","defaultRoles": [],"sensitive": true,"resolver": "registered.dispatch","effects": ["read","write","execute"],"callerKinds": ["account","device"],"surfaces": ["browser","kiosk","room"],"proof": ["session","device"],"authority": "admin","relationship": null}
+- {"id": "device.offline.write","serviceId": "device","resourceType": "device","scope": "person","defaultRoles": [],"sensitive": true,"resolver": "registered.dispatch","effects": ["read","write"],"callerKinds": ["device"],"surfaces": ["kiosk","room","service"],"proof": ["device"],"authority": null,"relationship": null}
 operations:
 - {"surfaceId": "browser-socket", "channel": "ws", "operation": "upgrade /ws", "variant": "", "action": "access.sessions.self", "operationId": "socket.upgrade.ws", "access": "protected", "reason": "Mapped origin and current subject session admission.", "registeredDispatch": {"owner": "eventbus", "kind": "data", "socketPolicy": "session", "projectionId": "access.sessions.self"}}
 - {"surfaceId": "browser-socket", "channel": "ws", "operation": "subscribe gaming", "variant": "", "action": "access.sessions.self", "operationId": "socket.subscribe.gaming", "access": "protected", "reason": "Authenticated live session may record topic interest. Delivery requires separate current projection authority.", "registeredDispatch": {"owner": "eventbus", "kind": "data", "socketPolicy": "interest", "projectionId": "access.sessions.self"}}
@@ -2220,6 +2224,982 @@ operations:
     parameters:
     - {"name": "username", "in": "path", "required": true, "schema": {"type": "string"}, "example": "member"}
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"display_name": {"type": "string"}, "group": {"type": "string"}, "group_label": {"type": "string"}}, "required": [], "additionalProperties": false}, "examples": {"sample": {"value": {"display_name": "Updated Member"}}}}}}
+- surfaceId: http.device
+  channel: http
+  operation: GET /api/v1/device/:deviceId/commands
+  variant: ""
+  operationId: device.deviceId.commands.get
+  action: device.inbox.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.inbox.write"}
+  http:
+    description: "Collect only commands for this install; consumes waiting commands, records install presence and optional playback heartbeat. HEAD executes the same poll and can consume commands but never returns a body. Requires the phone inbox token for the exact served device. A verified workload request cannot use the unauthenticated transition. The primary household context is required, account sessions are refused."
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}, {"in": "query", "name": "installId", "description": "Installation identifier.", "schema": {"type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$"}, "example": "install-a"}, {"in": "query", "name": "model", "description": "Phone model.", "schema": {"type": "string"}}, {"in": "query", "name": "wait", "description": "Wait seconds, clamped to 0\u201330 (default 25).", "schema": {"type": "number"}, "example": 0}, {"in": "query", "name": "state", "description": "Optional playback heartbeat.", "schema": {"enum": ["idle", "playing", "paused"]}}, {"in": "query", "name": "title", "description": "Current title.", "schema": {"type": "string"}}, {"in": "query", "name": "contentId", "description": "Current content identifier.", "schema": {"type": "string"}}, {"in": "query", "name": "background", "description": "1 collects keeps without reporting online presence.", "schema": {"enum": ["0", "1"]}}]
+    responses:
+      "401": &deviceWriteResponse1 {"description": "Phone token required or invalid","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "This device must send its token","code": "UNAUTHORIZED","details": ["wrong_token"]}}}},"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": &deviceWriteResponse2 {"description": "Forbidden","content": {"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": &deviceWriteResponse3 {"description": "Service Unavailable","content": {"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "200": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"commands": {"type": "array","items": {"$ref": "#/components/schemas/DeviceInboxCommand"},"minItems": 1}},"required": ["commands"]},"examples": {"sample": {"value": {"commands": [{"type": "command","targetDevice": "screen-a","command": "keep","commandId": "fixture-keep","params": {"contentId": "plex:1"},"installId": "install-a","ts": "2026-01-01T00:00:00Z"}]}}}}}}
+      "204": &deviceWriteResponse5 {"description": "No waiting commands"}
+      "400": {"description": "Request failed","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "installId must be 8-64 of A-Z a-z 0-9 _ -","code": "VALIDATION"}}}}}}
+      "404": &deviceWriteResponse7 {"description": "Request failed","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "Device not found","code": "DEVICE_NOT_FOUND"}}}}}}
+    security: [{"device": []}]
+- surfaceId: http.device
+  channel: http
+  operation: HEAD /api/v1/device/:deviceId/commands
+  variant: ""
+  operationId: device.deviceId.commands.head
+  action: device.inbox.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.inbox.write"}
+  http:
+    description: "Collect only commands for this install; consumes waiting commands, records install presence and optional playback heartbeat. HEAD executes the same poll and can consume commands but never returns a body. Requires the phone inbox token for the exact served device. A verified workload request cannot use the unauthenticated transition. The primary household context is required, account sessions are refused."
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}, {"in": "query", "name": "installId", "description": "Installation identifier.", "schema": {"type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$"}, "example": "install-a"}, {"in": "query", "name": "model", "description": "Phone model.", "schema": {"type": "string"}}, {"in": "query", "name": "wait", "description": "Wait seconds, clamped to 0\u201330 (default 25).", "schema": {"type": "number"}, "example": 0}, {"in": "query", "name": "state", "description": "Optional playback heartbeat.", "schema": {"enum": ["idle", "playing", "paused"]}}, {"in": "query", "name": "title", "description": "Current title.", "schema": {"type": "string"}}, {"in": "query", "name": "contentId", "description": "Current content identifier.", "schema": {"type": "string"}}, {"in": "query", "name": "background", "description": "1 collects keeps without reporting online presence.", "schema": {"enum": ["0", "1"]}}]
+    responses:
+      "401": {"description": "Phone token required or invalid"}
+      "403": {"description": "Forbidden"}
+      "503": {"description": "Service Unavailable"}
+      "200": {"description": "Successful response"}
+      "204": *deviceWriteResponse5
+      "400": &deviceWriteResponse12 {"description": "Request failed"}
+      "404": *deviceWriteResponse12
+    security: [{"device": []}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/ack
+  variant: ""
+  operationId: device.deviceId.ack.post
+  action: device.inbox.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.inbox.write"}
+  http:
+    description: "Acknowledge phone command, publish acknowledgement and optional state; remove completed durable commands. Requires the phone inbox token for the exact served device. A verified workload request cannot use the unauthenticated transition. The primary household context is required, account sessions are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1,"maxLength": 200},"ok": {"type": "boolean"},"error": {"type": "string"},"appliedAs": {"type": "string"},"state": {"type": "object","properties": {"contentId": {"type": ["string","null"]},"title": {"type": "string"},"playing": {"type": "boolean"},"paused": {"type": "boolean"}},"required": []}},"required": ["commandId","ok"]},"examples": {"sample": {"value": {"commandId": "fixture-keep","ok": true}}}}}}
+    responses:
+      "401": *deviceWriteResponse1
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "204": {"description": "Acknowledged"}
+      "400": &deviceWriteResponse14 {"description": "Request failed","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "commandId is required","code": "VALIDATION"}}}}}}
+      "404": *deviceWriteResponse7
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/ambience
+  variant: ""
+  operationId: device.deviceId.ambience.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Start configured ambience if admission and occupancy permit. Requires current device workload proof and exact device-ambient resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": false,"content": {"application/json": {"schema": {"type": "object","properties": {"tier": {"enum": ["art","active","showtime"]},"source": {"enum": ["api","schedule"]}},"required": [],"additionalProperties": false},"examples": {"sample": {"value": {"tier": "art","source": "api"}}}}}}
+    responses:
+      "401": &deviceWriteResponse15 {"description": "Unauthorized","content": {"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"status": {"enum": ["started","skipped","failed"]},"reason": {"type": "string"},"occasion": {"type": "string"},"tier": {"enum": ["art","active","showtime"]},"ref": {"type": "string"}},"required": ["status"]},"examples": {"sample": {"value": {"status": "skipped","reason": "occupied-or-unavailable"}},"sample2": {"value": {"status": "started","occasion": "winter","tier": "art","ref": "fixture-art"}}}}}}
+      "400": {"description": "Request failed","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "Invalid ambience request","code": "VALIDATION"}}}}}}
+      "404": *deviceWriteResponse7
+      "502": {"description": "Ambience delivery failed","content": {"application/json": {"schema": {"type": "object","properties": {"status": {"enum": ["started","skipped","failed"]},"reason": {"type": "string"},"occasion": {"type": "string"},"tier": {"enum": ["art","active","showtime"]},"ref": {"type": "string"}},"required": ["status"]},"examples": {"sample": {"value": {"status": "failed","reason": "delivery-failed"}}}}}}
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/excursion
+  variant: ""
+  operationId: device.deviceId.excursion.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Start the calling kiosk’s guarded excursion; the backend can return it to the kiosk. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused. Credential device must equal target."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"package": {"type": "string","minLength": 1},"activity": {"type": "string"}},"required": ["package"]},"examples": {"sample": {"value": {"package": "fixture.settings"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": {"description": "Guard unavailable","content": {"application/json": {"schema": {"type": "object","properties": {"error": {"type": "string"}},"required": ["error"]},"examples": {"sample": {"value": {"error": "excursion guard not configured"}}}},"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "200": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"const": true},"guarded": {"const": false},"reason": {"enum": ["no-policy","no-probe"]}},"required": ["ok","guarded","reason"]},"examples": {"sample": {"value": {"ok": true,"guarded": false,"reason": "no-policy"}}}}}}
+      "202": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"const": true},"guarded": {"const": true}},"required": ["ok","guarded"]},"examples": {"sample": {"value": {"ok": true,"guarded": true}}}}}}
+      "400": {"description": "Missing package","content": {"application/json": {"schema": {"type": "object","properties": {"error": {"type": "string"}},"required": ["error"]},"examples": {"sample": {"value": {"error": "package is required"}}}}}}
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/friction-ping
+  variant: ""
+  operationId: device.deviceId.friction-ping.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Record friction and update the calling kiosk’s state-gate score. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused. Credential device must equal target."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"kind": {"type": "string","minLength": 1}},"required": ["kind"]},"examples": {"sample": {"value": {"kind": "press"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": {"description": "Request failed","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "Kiosk friction tracking not configured","code": "KIOSK_FRICTION_TRACKER_NOT_CONFIGURED"}}}},"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "200": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"const": true}},"required": ["ok"]},"examples": {"sample": {"value": {"ok": true}}}}}}
+      "400": {"description": "Request failed","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "kind is required (non-empty string)","code": "VALIDATION"}}}}}}
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/input
+  variant: ""
+  operationId: device.deviceId.input.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Deliver one remote-control press. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"action": {"enum": ["navigate","select","escape","home"]},"direction": {"enum": ["up","down","left","right"]}},"required": ["commandId","action"],"if": {"properties": {"action": {"const": "navigate"}}},"then": {"required": ["direction"]}},"examples": {"sample": {"value": {"commandId": "fixture-command","action": "navigate","direction": "up"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": &deviceWriteResponse26 {"description": "Successful response","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteAck"},"examples": {"sample": {"value": {"ok": true,"commandId": "fixture-command"}}}}}}
+      "400": &deviceWriteResponse27 {"description": "Request failed","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "commandId required (non-empty string)"}}}}}}
+      "404": *deviceWriteResponse7
+      "409": &deviceWriteResponse28 {"description": "Device offline or reused command identifier conflicts","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "Device offline","code": "DEVICE_OFFLINE","lastKnown": {"sessionId": "fixture","state": "idle","currentItem": null,"position": 0,"queue": {"items": [],"currentIndex": -1,"upNextCount": 0},"config": {"shuffle": false,"repeat": "off","shader": null,"volume": 50},"meta": {"ownerId": "screen-a","updatedAt": "2026-01-01T00:00:00Z"}}}},"sample2": {"value": {"ok": false,"error": "Same commandId with different payload","code": "IDEMPOTENCY_CONFLICT"}}}}}}
+      "422": &deviceWriteResponse29 {"description": "Request failed","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "Command unsupported","code": "UNSUPPORTED"}}}}}}
+      "502": &deviceWriteResponse30 {"description": "Request failed","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "Timeout waiting for ack","code": "DEVICE_REFUSED"}}}}}}
+      "501": &deviceWriteResponse31 {"description": "Request failed","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "Session control not configured"}}}}}}
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/keep
+  variant: ""
+  operationId: device.deviceId.keep.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Queue durable download for the chosen phone install; retained until acknowledgement. Requires current device workload proof and exact device-storage resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"contentId": {"type": "string","minLength": 1,"maxLength": 200},"installId": {"type": "string","pattern": "^[A-Za-z0-9_-]{8,64}$"},"title": {"type": "string"}},"required": ["contentId"]},"examples": {"sample": {"value": {"contentId": "plex:1","installId": "install-a"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": &deviceWriteResponse32 {"description": "Inbox store unavailable","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "The phone inbox cannot be saved right now","code": "STORE_UNAVAILABLE","retryable": true}}}},"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Service Unavailable"}}}},"headers": {"Retry-After": {"description": "Retry delay for an unavailable inbox store.","schema": {"type": "integer"},"example": 30}}}
+      "202": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"const": true},"queued": {"type": "object","properties": {"command": {"enum": ["keep","unkeep"]},"commandId": {"type": "string","minLength": 1},"contentId": {"type": "string","minLength": 1,"maxLength": 200},"installId": {"type": ["string","null"]},"queuedAt": {"type": "string","format": "date-time"}},"required": ["command","commandId","contentId","installId","queuedAt"]}},"required": ["ok","queued"]},"examples": {"sample": {"value": {"ok": true,"queued": {"command": "keep","commandId": "fixture-keep","contentId": "plex:1","installId": "install-a","queuedAt": "2026-01-01T00:00:00Z"}}}}}}}
+      "400": &deviceWriteResponse34 {"description": "Request failed","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "contentId is required","code": "VALIDATION"}}}}}}
+      "404": *deviceWriteResponse7
+      "409": &deviceWriteResponse35 {"description": "Multiple live installs require a choice","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "Two phones are connected: choose one","code": "CHOOSE_PHONE","installs": [{"installId": "install-a","model": "Fixture phone"},{"installId": "install-b","model": null}]}}}}}}
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/keep/cancel
+  variant: ""
+  operationId: device.deviceId.keep.cancel.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Cancel a pending keep or queue removal after delivery. Requires current device workload proof and exact device-storage resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1,"maxLength": 200}},"required": ["commandId"]},"examples": {"sample": {"value": {"commandId": "fixture-keep"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse32
+      "200": {"description": "Successful response","content": {"application/json": {"schema": {"oneOf": [{"type": "object","properties": {"ok": {"const": true},"cancelled": {"const": true}},"required": ["ok","cancelled"]},{"type": "object","properties": {"ok": {"const": true},"cancelled": {"const": false},"removing": {"const": true},"commandId": {"type": "string","minLength": 1}},"required": ["ok","cancelled","removing","commandId"]}]},"examples": {"sample": {"value": {"ok": true,"cancelled": true}},"sample2": {"value": {"ok": true,"cancelled": false,"removing": true,"commandId": "fixture-removal"}}}}}}
+      "400": *deviceWriteResponse14
+      "404": {"description": "Device or waiting command unavailable","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "Device not found","code": "DEVICE_NOT_FOUND"}},"sample2": {"value": {"ok": false,"error": "No such waiting keep","code": "NOT_FOUND"}}}}}}
+      "409": *deviceWriteResponse35
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/keeps
+  variant: ""
+  operationId: device.deviceId.keeps.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Replace this phone install’s kept-item report and reconcile received commands. Requires the phone inbox token for the exact served device. A verified workload request cannot use the unauthenticated transition. The primary household context is required, account sessions are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"installId": {"type": "string","pattern": "^[A-Za-z0-9_-]{8,64}$"},"items": {"type": "array","items": {"$ref": "#/components/schemas/DeviceKeptItem"}},"freeBytes": {"type": "integer","minimum": 0},"limitBytes": {"type": "integer","minimum": 0}},"required": ["installId","items"]},"examples": {"sample": {"value": {"installId": "install-a","items": [{"contentId": "plex:1","state": "ready","bytes": 20}]}}}}}}
+    responses:
+      "401": *deviceWriteResponse1
+      "403": *deviceWriteResponse2
+      "503": {"description": "Inbox store unavailable","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "The phone inbox cannot be saved right now","code": "STORE_UNAVAILABLE","retryable": true}}}},"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Service Unavailable"}}}},"headers": {"Retry-After": {"schema": {"type": "integer"},"example": 30}}}
+      "204": {"description": "Report accepted"}
+      "400": {"description": "Request failed","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "installId is required","code": "VALIDATION"}}}}}}
+      "404": *deviceWriteResponse7
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/offline-binding
+  variant: ""
+  operationId: device.deviceId.offline-binding.post
+  action: device.offline.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.offline.write"}
+  http:
+    description: "Issue a 24-hour opaque offline-storage partition lease for the bound phone owner. Requires HTTPS, current enrolled phone-inbox bearer credential, bound owner, matching configured household and matching route device. No account session authorizes it."
+    responses:
+      "200": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"partition": {"type": "string","pattern": "^[a-f0-9]{64}$"},"bindingRevision": {"type": "integer","minimum": 0},"until": {"type": "integer","minimum": 0}},"required": ["partition","bindingRevision","until"]},"examples": {"sample": {"value": {"partition": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bindingRevision": 1,"until": 1893456000000}}}}},"headers": {"Cache-Control": {"schema": {"const": "no-store"},"example": "no-store"}}}
+      "401": {"description": "Unauthorized","content": {"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Unauthorized"}}}},"headers": {"Cache-Control": {"schema": {"const": "no-store"},"example": "no-store"}}}
+      "403": &deviceWriteResponse43 {"description": "Forbidden","content": {"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Forbidden"}}}},"headers": {"Cache-Control": {"schema": {"const": "no-store"},"example": "no-store"}}}
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/offline-progress
+  variant: ""
+  operationId: device.deviceId.offline-progress.post
+  action: device.offline.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.offline.write"}
+  http:
+    description: "Record primary household media progress under the verified phone owner partition. Requires HTTPS, current enrolled phone-inbox bearer credential, bound owner, matching configured household and matching route device. No account session authorizes it. Requires matching partition and binding revision and a current exact media.offline-progress device grant. AssetId must start with type + colon."
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}, {"in": "header", "name": "X-Dayside-Binding-Revision", "required": true, "schema": {"type": "string", "pattern": "^[0-9]+$"}, "example": "1"}, {"in": "header", "name": "X-Dayside-Partition", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}, "example": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"type": {"type": "string","minLength": 1},"assetId": {"type": "string","minLength": 1},"seconds": {"type": "number"},"percent": {"type": "number"},"title": {"type": "string"},"listId": {"type": "string"},"naturalEnd": {"type": "boolean"},"observedAt": {"type": ["integer","string","null"]},"sessionId": {"type": "string","minLength": 1},"rate": {"type": "number"},"sentAt": {"type": ["integer","string"]}},"required": ["type","assetId","seconds","percent"],"anyOf": [{"properties": {"seconds": {"minimum": 10}}},{"properties": {"percent": {"minimum": 90}}}]},"examples": {"sample": {"value": {"type": "plex","assetId": "plex:1","seconds": 20,"percent": 40}}}}}}
+    responses:
+      "200": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"response": {"type": "object","properties": {"type": {"type": "string"},"library": {"type": "string"},"title": {"type": ["string","null"]},"contentId": {"type": "string"},"playhead": {"type": "number"},"duration": {"type": "number"},"percent": {"type": "number"},"playCount": {"type": "number"},"lastPlayed": {"type": ["string","null"]},"watchTime": {"type": "number"},"listenedSec": {"type": ["number","null"]},"stale": {"type": "boolean"},"deviceId": {"type": "string"}},"required": ["type","library","contentId","playhead","duration","percent","playCount","lastPlayed","watchTime","listenedSec"]}},"required": ["response"]},"examples": {"sample": {"value": {"response": {"type": "plex","library": "plex","contentId": "plex:1","playhead": 20,"duration": 50,"percent": 40,"playCount": 1,"lastPlayed": "2026-01-01T00:00:00Z","watchTime": 20,"listenedSec": null,"deviceId": "fleet:screen-a"}}}}}},"headers": {"Cache-Control": {"schema": {"const": "no-store"},"example": "no-store"}}}
+      "400": {"description": "Bad Request","content": {"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Bad Request"}}}},"headers": {"Cache-Control": {"schema": {"const": "no-store"},"example": "no-store"}}}
+      "403": *deviceWriteResponse43
+    security: [{"device": []}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/prepare
+  variant: ""
+  operationId: device.deviceId.prepare.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Prewarm the media decision without waking or loading the screen; cached result may be reused. Requires current device workload proof and exact device-media resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"contentId": {"type": "string","minLength": 1}},"required": ["contentId"]},"examples": {"sample": {"value": {"contentId": "plex:1"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"type": "boolean"},"deviceId": {"type": "string","minLength": 1},"status": {"type": "string"},"contentId": {"type": ["string","null"]},"ms": {"type": "number","minimum": 0}},"required": ["ok","deviceId","status","contentId","ms"]},"examples": {"sample": {"value": {"ok": true,"deviceId": "screen-a","status": "ok","contentId": "plex:1","ms": 0}},"sample2": {"value": {"ok": false,"deviceId": "screen-a","status": "busy","contentId": null,"ms": 0}}}}}}
+      "400": {"description": "Request failed","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "contentId required (non-empty string)","code": "VALIDATION"}}}}}}
+      "404": *deviceWriteResponse7
+      "501": {"description": "Request failed","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "Preparation not configured"}}}}}}
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/presence
+  variant: ""
+  operationId: device.deviceId.presence.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Record the calling kiosk’s own presence report. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused. Credential device must equal target."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"devices": {"type": "array","items": {"type": "object","properties": {"mac": {"type": "string"},"role": {"type": "string"},"connected": {"type": "boolean"}},"required": []}},"seq": {"type": "integer","minimum": 0},"at": {"type": "string"},"uptimeMs": {"type": "number"},"heartbeatMs": {"type": "number"},"version": {"type": "string"}},"required": ["devices"]},"examples": {"sample": {"value": {"devices": []}},"variant1": {"value": {"seq": 1,"devices": [{"mac": "00:00:00:00:00:01","role": "keyboard","connected": true}]}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": {"description": "Device refused","content": {"application/json": {"schema": {"type": "object","properties": {"error": {"type": "string"}},"required": ["error"]},"examples": {"sample": {"value": {"error": "device not allowed"}}}},"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Presence unavailable","content": {"application/json": {"schema": {"type": "object","properties": {"error": {"type": "string"}},"required": ["error"]},"examples": {"sample": {"value": {"error": "presence not configured"}}}},"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "200": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"const": true},"receivedAt": {"type": "number"},"seq": {"type": ["number","null"]},"count": {"type": "integer","minimum": 0}},"required": ["ok","receivedAt","seq","count"]},"examples": {"sample": {"value": {"ok": true,"receivedAt": 1767225600000,"seq": 1,"count": 0}},"variant1": {"value": {"ok": true,"receivedAt": 1767225600000,"seq": null,"count": 0}}}}}}
+      "400": {"description": "Invalid report","content": {"application/json": {"schema": {"type": "object","properties": {"error": {"type": "string"}},"required": ["error"]},"examples": {"sample": {"value": {"error": "devices must be an array"}}}}}}
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/reboot
+  variant: ""
+  operationId: device.deviceId.reboot.post
+  action: device.manage.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.manage.write"}
+  http:
+    description: "Reboot one device. Requires current primary-household account session, admin authority and an exact target device grant. Workload credentials alone are refused."
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"type": "boolean"},"error": {"type": "string"},"method": {"type": "string"},"hint": {"type": "string"},"data": {"type": ["object","array","string","number","boolean","null"]}},"required": ["ok"]},"examples": {"sample": {"value": {"ok": true}},"variant1": {"value": {"ok": true,"hint": "Device is rebooting. Allow ~60s before reconnecting."}},"variant2": {"value": {"ok": false,"error": "Reboot not supported for this device"}}}}}}
+      "404": *deviceWriteResponse7
+      "400": &deviceWriteResponse54 {"description": "Request failed","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "Invalid browser screen id"}}}}}}
+    security: [{"session": []},{"sessionCookie": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/recover
+  variant: ""
+  operationId: device.deviceId.recover.post
+  action: device.manage.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.manage.write"}
+  http:
+    description: "Recover device via reboot or power cycle, then prepare and optionally reload content. Requires current primary-household account session, admin authority and an exact target device grant. Workload credentials alone are refused."
+    requestBody: {"required": false,"content": {"application/json": {"schema": {"type": "object","properties": {"reloadQuery": {"type": "object","properties": {"play": {"type": "string"},"queue": {"type": "string"},"list": {"type": "string"},"volume": {"type": "number"},"shuffle": {"type": "boolean"},"quality": {"enum": ["auto","audio","2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240]},"maxResolution": {"enum": ["2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240]},"maxVideoResolution": {"enum": ["2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240]},"maxVideoBitrate": {"anyOf": [{"type": "integer","minimum": 1},{"type": "string","pattern": "^[1-9][0-9]*$"}]},"transcode": {"enum": ["auto","force"]},"adaptive": {"enum": [true,false,"true","false"]}},"required": []}},"required": []},"examples": {"sample": {"value": {"reloadQuery": {"play": "plex:1"}}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"const": true},"method": {"enum": ["adb-restart","power-cycle"]}},"required": ["ok","method"]},"examples": {"sample": {"value": {"ok": true,"method": "adb-restart"}}}}}}
+      "404": *deviceWriteResponse7
+      "502": {"description": "Power cycle failed","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "Recovery failed: device unavailable","method": "power-cycle"}}}}}}
+      "400": *deviceWriteResponse54
+    security: [{"session": []},{"sessionCookie": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/session/brief/close
+  variant: ""
+  operationId: device.deviceId.session.brief.close.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Close briefly displayed media. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1}},"required": ["commandId"]},"examples": {"sample": {"value": {"commandId": "fixture-command"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/session/claim
+  variant: ""
+  operationId: device.deviceId.session.claim.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Stop current playback and return its captured snapshot. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1}},"required": ["commandId"]},"examples": {"sample": {"value": {"commandId": "fixture-command"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"const": true},"commandId": {"type": "string","minLength": 1},"snapshot": {"$ref": "#/components/schemas/DeviceSessionSnapshot"},"stoppedAt": {"type": "string","format": "date-time"}},"required": ["ok","commandId","snapshot","stoppedAt"]},"examples": {"sample": {"value": {"ok": true,"commandId": "fixture-command","snapshot": {"sessionId": "fixture","state": "idle","currentItem": null,"position": 0,"queue": {"items": [],"currentIndex": -1,"upNextCount": 0},"config": {"shuffle": false,"repeat": "off","shader": null,"volume": 50},"meta": {"ownerId": "screen-a","updatedAt": "2026-01-01T00:00:00Z"}},"stoppedAt": "2026-01-01T00:00:00Z"}}}}}}
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/session/countdown/cancel
+  variant: ""
+  operationId: device.deviceId.session.countdown.cancel.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Cancel next-item countdown. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1}},"required": ["commandId"]},"examples": {"sample": {"value": {"commandId": "fixture-command"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/session/countdown/start-now
+  variant: ""
+  operationId: device.deviceId.session.countdown.start-now.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Start next item now. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1}},"required": ["commandId"]},"examples": {"sample": {"value": {"commandId": "fixture-command"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/session/handoff
+  variant: ""
+  operationId: device.deviceId.session.handoff.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Versioned capture, start, align, status, cancel or commit-stop with matching owner evidence. Commit-stop additionally verifies a current exact device-handoff grant for the receipt destination. Requires current device workload proof and exact device-handoff resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"params": {"$ref": "#/components/schemas/DeviceHandoffParams"}},"required": ["commandId","params"],"additionalProperties": false},"examples": {"sample": {"value": {"commandId": "fixture-command","params": {"version": 1,"op": "status","transferId": "transfer-1"}}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": {"description": "Successful response","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceHandoffTerminalAck"},"examples": {"sample": {"value": {"ok": true,"commandId": "fixture-command","handoff": {"transferId": "transfer-1","phase": "cancelled"}}},"sample2": {"value": {"ok": false,"commandId": "fixture-command","handoff": {"transferId": "transfer-1","phase": "failed","code": "OWNER_CHANGED"}}}}}}}
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": {"description": "Missing or invalid handoff evidence or transport failure","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "Handoff result missing typed handoff evidence","code": "INVALID_HANDOFF_RESULT"}}}}}}
+      "501": *deviceWriteResponse31
+      "202": {"description": "Successful response","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceHandoffStartingAck"},"examples": {"sample": {"value": {"ok": true,"commandId": "fixture-command","handoff": {"transferId": "transfer-1","phase": "starting"}}}}}}}
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/session/item-action/:operationId/:action
+  variant: ""
+  operationId: device.deviceId.session.item-action.operationId.action.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Claim, cancel or abort a pending delivery before playback ownership. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}, {"in": "path", "name": "operationId", "required": true, "schema": {"type": "string", "minLength": 1}}, {"in": "path", "name": "action", "required": true, "schema": {"enum": ["claim", "cancel", "abort"]}}]
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": {"description": "Item action service unavailable","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"const": false},"code": {"const": "ITEM_ACTION_UNSUPPORTED"}},"required": ["ok","code"]},"examples": {"sample": {"value": {"ok": false,"code": "ITEM_ACTION_UNSUPPORTED"}}}},"text/plain": {"schema": {"type": "string"},"examples": {"unavailable": {"value": "Service Unavailable"}}}}}
+      "200": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"type": "boolean"},"pending": {"type": "boolean"},"code": {"enum": ["ITEM_ACTION_CANCELLED","UNDO_EXPIRED"]}},"required": ["ok"]},"examples": {"sample": {"value": {"ok": true,"pending": false}},"sample2": {"value": {"ok": false,"code": "ITEM_ACTION_CANCELLED"}}}}}}
+      "400": {"description": "Unknown item action","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"const": false},"code": {"const": "VALIDATION"}},"required": ["ok","code"]},"examples": {"sample": {"value": {"ok": false,"code": "VALIDATION"}}}}}}
+    security: [{"device": []}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/session/music-behind
+  variant: ""
+  operationId: device.deviceId.session.music-behind.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Control music behind a slideshow. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"op": {"enum": ["start","play","pause","next","prev","stop"]},"contentId": {"type": "string","minLength": 1},"title": {"type": "string"}},"required": ["commandId","op"],"if": {"properties": {"op": {"const": "start"}}},"then": {"required": ["contentId"]}},"examples": {"sample": {"value": {"commandId": "fixture-command","op": "start","contentId": "plex:1"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/session/put-back
+  variant: ""
+  operationId: device.deviceId.session.put-back.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Restore the previous screen state. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"noteId": {"type": "string","minLength": 1}},"required": ["commandId"]},"examples": {"sample": {"value": {"commandId": "fixture-command","noteId": "note"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/session/quality
+  variant: ""
+  operationId: device.deviceId.session.quality.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Change quality overrides for the current item. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"contentId": {"type": "string","minLength": 1},"quality": {"type": "object","properties": {"quality": {"enum": ["auto","audio","2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240,null]},"maxResolution": {"enum": ["2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240,null]},"maxVideoResolution": {"enum": ["2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240,null]},"maxVideoBitrate": {"anyOf": [{"type": "integer","minimum": 1},{"type": "string","pattern": "^[1-9][0-9]*$"},{"type": "null"}]},"transcode": {"enum": ["auto","force",null]},"adaptive": {"enum": [true,false,"true","false",null]}},"required": []},"queueItemId": {"type": "string","minLength": 1},"sessionId": {"type": "string","minLength": 1}},"required": ["commandId","contentId","quality"]},"examples": {"sample": {"value": {"commandId": "fixture-command","contentId": "plex:1","quality": {"quality": "720"}}},"nullOverrides": {"value": {"commandId": "fixture-null-quality","contentId": "plex:1","quality": {"maxResolution": null,"adaptive": null}}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": {"description": "Invalid command or quality override","content": {"application/json": {"schema": {"anyOf": [{"$ref": "#/components/schemas/DeviceWriteError"},{"type": "object","properties": {"ok": {"const": false},"error": {"type": "object","properties": {"type": {"const": "TypeError"},"message": {"type": "string"},"code": {"const": "VALIDATION"}},"required": ["type","message","code"]},"traceId": {"type": "string"}},"required": ["ok","error","traceId"]}]},"examples": {"missingCommand": {"value": {"ok": false,"error": "commandId required (non-empty string)"}},"invalidQuality": {"value": {"ok": false,"error": {"type": "TypeError","message": "quality: expected an overrides object","code": "VALIDATION"},"traceId": "00000000-0000-4000-8000-000000000001"}}}}}}
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/session/queue/:op
+  variant: ""
+  operationId: device.deviceId.session.queue.op.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Apply queue operation. For play/add supply contentId; remove/jump need queueItemId; reorder needs from/to or item IDs; item-action needs kind, operationId, tappedAt and item or removal selector; undo needs operationId. Requires current device workload proof and exact device-queue resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"contentId": {"type": "string","minLength": 1},"queueItemId": {"type": "string","minLength": 1},"from": {"type": "string","minLength": 1},"to": {"type": "string","minLength": 1},"items": {"type": "array","items": {"type": "string","minLength": 1},"minItems": 1},"clearRest": {"type": "boolean"},"kind": {"enum": ["playNow","shuffle","playNext","playFirst","add","remove","clear"]},"item": {"type": "object","properties": {"contentId": {"type": "string","minLength": 1}},"required": ["contentId"]},"collectionItems": {"type": "array","items": {"type": "object","properties": {"contentId": {"type": "string","minLength": 1}},"required": ["contentId"]},"minItems": 1},"operationId": {"type": "string","minLength": 1},"tappedAt": {"type": "number"},"quality": {"enum": ["auto","audio","2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240,null]},"maxResolution": {"enum": ["2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240,null]},"maxVideoResolution": {"enum": ["2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240,null]},"maxVideoBitrate": {"anyOf": [{"type": "integer","minimum": 1},{"type": "string","pattern": "^[1-9][0-9]*$"},{"type": "null"}]},"transcode": {"enum": ["auto","force",null]},"adaptive": {"enum": [true,false,"true","false",null]},"moveId": {"type": "string","minLength": 1},"moveFrom": {"type": "string","minLength": 1},"moveFromName": {"type": "string","minLength": 1},"moveTo": {"type": "string","minLength": 1},"moveToName": {"type": "string","minLength": 1}},"required": ["commandId"]},"examples": {"sample": {"value": {"commandId": "fixture-command","contentId": "plex:1"}},"variant1": {"value": {"commandId": "fixture-remove","queueItemId": "queue-1"}},"variant2": {"value": {"commandId": "fixture-reorder","items": ["queue-2","queue-1"]}},"variant3": {"value": {"commandId": "fixture-clear"}},"variant4": {"value": {"commandId": "fixture-action","operationId": "action-1","kind": "playNow","item": {"contentId": "plex:1"},"tappedAt": 1767225600000}},"variant5": {"value": {"commandId": "fixture-undo","operationId": "action-1"}},"nullOverrides": {"value": {"commandId": "fixture-null-quality","contentId": "plex:1","maxResolution": null,"adaptive": null}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": {"description": "Invalid command or quality override","content": {"application/json": {"schema": {"anyOf": [{"$ref": "#/components/schemas/DeviceWriteError"},{"type": "object","properties": {"ok": {"const": false},"error": {"type": "object","properties": {"type": {"const": "TypeError"},"message": {"type": "string"},"code": {"const": "VALIDATION"}},"required": ["type","message","code"]},"traceId": {"type": "string"}},"required": ["ok","error","traceId"]}]},"examples": {"missingCommand": {"value": {"ok": false,"error": "commandId required (non-empty string)"}},"invalidQuality": {"value": {"ok": false,"error": {"type": "TypeError","message": "maxVideoBitrate: expected a positive integer in kbps","code": "VALIDATION"},"traceId": "00000000-0000-4000-8000-000000000001"}}}}}}
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}, {"in": "path", "name": "op", "required": true, "schema": {"enum": ["play-now", "play-next", "add-up-next", "add", "reorder", "remove", "jump", "clear", "item-action", "undo"]}}]
+    security: [{"device": []}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/session/sleep-timer
+  variant: ""
+  operationId: device.deviceId.session.sleep-timer.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Set sleep timer. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"minutes": {"type": "number","exclusiveMinimum": 0,"maximum": 720},"atEnd": {"const": "item"}},"required": ["commandId"],"oneOf": [{"required": ["minutes"]},{"required": ["atEnd"]}]},"examples": {"sample": {"value": {"commandId": "fixture-command","minutes": 15}},"variant1": {"value": {"commandId": "fixture-sleep","atEnd": "item"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/session/sleep-timer/cancel
+  variant: ""
+  operationId: device.deviceId.session.sleep-timer.cancel.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Cancel sleep timer. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1}},"required": ["commandId"]},"examples": {"sample": {"value": {"commandId": "fixture-command"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/session/sleep-timer/resume
+  variant: ""
+  operationId: device.deviceId.session.sleep-timer.resume.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Resume after sleep. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1}},"required": ["commandId"]},"examples": {"sample": {"value": {"commandId": "fixture-command"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/session/tracks
+  variant: ""
+  operationId: device.deviceId.session.tracks.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Choose audio/subtitle tracks. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"audio": {"type": "string","minLength": 1},"subtitle": {"type": "string","minLength": 1}},"required": ["commandId"],"anyOf": [{"required": ["audio"]},{"required": ["subtitle"]}]},"examples": {"sample": {"value": {"commandId": "fixture-command","subtitle": "off"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/session/transport
+  variant: ""
+  operationId: device.deviceId.session.transport.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Control transport, seek or change rate. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"action": {"enum": ["play","pause","stop","seekAbs","seekRel","skipNext","skipPrev","goLive","retry","rate"]},"value": {"type": "number"},"keepMusic": {"type": "boolean"},"moveId": {"type": "string","minLength": 1},"moveFrom": {"type": "string","minLength": 1},"moveFromName": {"type": "string","minLength": 1},"moveTo": {"type": "string","minLength": 1},"moveToName": {"type": "string","minLength": 1}},"required": ["commandId","action"],"allOf": [{"if": {"properties": {"action": {"enum": ["seekAbs","seekRel","rate"]}}},"then": {"required": ["value"]}},{"if": {"properties": {"action": {"const": "rate"}}},"then": {"properties": {"value": {"minimum": 0.25,"maximum": 4,"multipleOf": 0.05}}}}]},"examples": {"sample": {"value": {"commandId": "fixture-command","action": "pause"}},"variant1": {"value": {"commandId": "fixture-seek","action": "seekAbs","value": 20}},"variant2": {"value": {"commandId": "fixture-rate","action": "rate","value": 1.25}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/:deviceId/unkeep
+  variant: ""
+  operationId: device.deviceId.unkeep.post
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Queue durable removal for the chosen phone install; retained until acknowledgement. Requires current device workload proof and exact device-storage resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"contentId": {"type": "string","minLength": 1,"maxLength": 200},"installId": {"type": "string","pattern": "^[A-Za-z0-9_-]{8,64}$"},"title": {"type": "string"}},"required": ["contentId"]},"examples": {"sample": {"value": {"contentId": "plex:1","installId": "install-a"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse32
+      "202": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"const": true},"queued": {"type": "object","properties": {"command": {"enum": ["keep","unkeep"]},"commandId": {"type": "string","minLength": 1},"contentId": {"type": "string","minLength": 1,"maxLength": 200},"installId": {"type": ["string","null"]},"queuedAt": {"type": "string","format": "date-time"}},"required": ["command","commandId","contentId","installId","queuedAt"]}},"required": ["ok","queued"]},"examples": {"sample": {"value": {"ok": true,"queued": {"command": "unkeep","commandId": "fixture-keep","contentId": "plex:1","installId": "install-a","queuedAt": "2026-01-01T00:00:00Z"}}}}}}}
+      "400": *deviceWriteResponse34
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse35
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/audio-bridge/heal
+  variant: ""
+  operationId: device.audio-bridge.heal.post
+  action: device.manage.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.manage.write"}
+  http:
+    description: "Heal audio bridge for the named device. Requires current primary-household account session, admin authority and an exact target device grant. Workload credentials alone are refused. The deviceId body target is required under scoped dispatch."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"deviceId": {"type": "string","minLength": 1},"force": {"type": "boolean"}},"required": ["deviceId"]},"examples": {"sample": {"value": {"deviceId": "screen-a","force": true}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"type": "boolean"},"healed": {"type": "array","items": {"type": "object","properties": {"deviceId": {"type": "string","minLength": 1},"ok": {"type": "boolean"},"supported": {"type": "boolean"},"error": {"type": "string"},"micRestarted": {"type": "boolean"},"reason": {"type": "string"}},"required": ["deviceId"]}},"reason": {"const": "no-eligible-devices"}},"required": ["ok","healed"]},"examples": {"sample": {"value": {"ok": true,"healed": [{"deviceId": "screen-a","ok": true,"supported": true}]}},"sample2": {"value": {"ok": true,"healed": [],"reason": "no-eligible-devices"}},"variant1": {"value": {"ok": true,"healed": [{"deviceId": "screen-a","ok": true,"micRestarted": true}]}},"variant2": {"value": {"ok": true,"healed": [{"deviceId": "screen-a","ok": true,"reason": "no-mic-bridge"}]}}}}}}
+    security: [{"session": []},{"sessionCookie": []}]
+- surfaceId: http.device
+  channel: http
+  operation: PUT /api/v1/device/:deviceId/session/add-only
+  variant: ""
+  operationId: device.deviceId.session.add-only.put
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Route new selections to queue. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"enabled": {"type": "boolean"}},"required": ["commandId","enabled"]},"examples": {"sample": {"value": {"commandId": "fixture-command","enabled": true}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: PUT /api/v1/device/:deviceId/session/end-of-queue
+  variant: ""
+  operationId: device.deviceId.session.end-of-queue.put
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Set end-of-queue policy. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"mode": {"enum": ["stop","repeat","similar","off"]}},"required": ["commandId","mode"]},"examples": {"sample": {"value": {"commandId": "fixture-command","mode": "stop"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: PUT /api/v1/device/:deviceId/session/fit
+  variant: ""
+  operationId: device.deviceId.session.fit.put
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Set picture fit. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"mode": {"enum": ["fit","zoom","fill"]}},"required": ["commandId","mode"]},"examples": {"sample": {"value": {"commandId": "fixture-command","mode": "fill"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: PUT /api/v1/device/:deviceId/session/fullscreen
+  variant: ""
+  operationId: device.deviceId.session.fullscreen.put
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Set player fullscreen. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"on": {"type": "boolean"}},"required": ["commandId","on"]},"examples": {"sample": {"value": {"commandId": "fixture-command","on": true}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: PUT /api/v1/device/:deviceId/session/mix
+  variant: ""
+  operationId: device.deviceId.session.mix.put
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Change one channel; if the screen is offline, persist the mix directly with the same commandId. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"channel": {"type": "string","minLength": 1},"level": {"type": "integer","minimum": 0,"maximum": 100},"step": {"enum": [1,-1]},"muted": {"type": "boolean"},"toggleMute": {"const": true}},"required": ["commandId","channel"],"anyOf": [{"required": ["level"]},{"required": ["step"]},{"required": ["muted"]},{"required": ["toggleMute"]}],"allOf": [{"not": {"required": ["level","step"]}},{"not": {"required": ["muted","toggleMute"]}}]},"examples": {"sample": {"value": {"commandId": "fixture-command","channel": "master","step": 1}},"sample2": {"value": {"commandId": "fixture-command","channel": "master","muted": true}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": {"description": "Successful response","content": {"application/json": {"schema": {"anyOf": [{"$ref": "#/components/schemas/DeviceWriteAck"},{"type": "object","properties": {"ok": {"const": true},"appliedAs": {"anyOf": [{"enum": ["play-now","play-next","add-up-next","add","reorder","remove","jump","clear","item-action","undo","brief"]},{"type": "object","properties": {"channel": {"type": "string","minLength": 1},"level": {"type": "integer","minimum": 0,"maximum": 100},"muted": {"type": "boolean"}},"required": ["channel"]}]},"offline": {"const": true}},"required": ["ok","appliedAs","offline"]}]},"examples": {"sample": {"value": {"ok": true,"commandId": "fixture-command"}},"sample2": {"value": {"ok": true,"appliedAs": {"channel": "master","level": 45,"muted": false},"offline": true}}}}}}
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": {"description": "Offline, locked or conflict","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "Mix change refused","code": "MIX_LOCKED"}},"sample2": {"value": {"ok": false,"error": "Device offline","code": "DEVICE_OFFLINE"}}}}}}
+      "422": {"description": "Channel or command unsupported","content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeviceWriteError"},"examples": {"sample": {"value": {"ok": false,"error": "Mix change refused","code": "UNKNOWN_CHANNEL"}},"sample2": {"value": {"ok": false,"error": "Mix change refused","code": "CHANNEL_NOT_DECLARED"}},"sample3": {"value": {"ok": false,"error": "Command unsupported","code": "UNSUPPORTED"}}}}}}
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: PUT /api/v1/device/:deviceId/session/rate
+  variant: ""
+  operationId: device.deviceId.session.rate.put
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Set player speed. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"rate": {"type": "number","minimum": 0.25,"maximum": 4}},"required": ["commandId","rate"]},"examples": {"sample": {"value": {"commandId": "fixture-command","rate": 1.25}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: PUT /api/v1/device/:deviceId/session/repeat
+  variant: ""
+  operationId: device.deviceId.session.repeat.put
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Set repeat mode. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"mode": {"enum": ["off","one","all"]}},"required": ["commandId","mode"]},"examples": {"sample": {"value": {"commandId": "fixture-command","mode": "one"}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: PUT /api/v1/device/:deviceId/session/shader
+  variant: ""
+  operationId: device.deviceId.session.shader.put
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Set shader or clear with null. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"shader": {"type": ["string","null"]}},"required": ["commandId","shader"]},"examples": {"sample": {"value": {"commandId": "fixture-command","shader": null}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: PUT /api/v1/device/:deviceId/session/shuffle
+  variant: ""
+  operationId: device.deviceId.session.shuffle.put
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Set shuffle. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"enabled": {"type": "boolean"}},"required": ["commandId","enabled"]},"examples": {"sample": {"value": {"commandId": "fixture-command","enabled": true}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: PUT /api/v1/device/:deviceId/session/stop-after-current
+  variant: ""
+  operationId: device.deviceId.session.stop-after-current.put
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Stop after the current item. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"enabled": {"type": "boolean"}},"required": ["commandId","enabled"]},"examples": {"sample": {"value": {"commandId": "fixture-command","enabled": true}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
+  operation: PUT /api/v1/device/:deviceId/session/volume
+  variant: ""
+  operationId: device.deviceId.session.volume.put
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Set player volume. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"level": {"type": "integer","minimum": 0,"maximum": 100}},"required": ["commandId","level"]},"examples": {"sample": {"value": {"commandId": "fixture-command","level": 40}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
 operationGroups:
 - defaults:
     surfaceId: http.proxy
@@ -2984,6 +3964,13 @@ operationGroups:
   - {path: /api/v1/proxy/stream, id: proxy.stream}
 components:
   schemas:
+    DeviceWriteError: {"type": "object","properties": {"ok": {"const": false},"error": {"type": "string"},"code": {"type": "string"},"details": {"type": "array","items": {"type": "string"}},"retryable": {"type": "boolean"},"lastKnown": {"anyOf": [{"$ref": "#/components/schemas/DeviceSessionSnapshot"},{"type": "null"}]},"method": {"enum": ["power-cycle"]},"installs": {"type": "array","items": {"type": "object","properties": {"installId": {"type": "string","pattern": "^[A-Za-z0-9_-]{8,64}$"},"model": {"type": ["string","null"]}},"required": ["installId","model"]}}},"required": ["ok","error"]}
+    DeviceWriteAck: {"type": "object","properties": {"ok": {"const": true},"commandId": {"type": "string","minLength": 1},"appliedAt": {"type": "string"},"appliedAs": {"anyOf": [{"enum": ["play-now","play-next","add-up-next","add","reorder","remove","jump","clear","item-action","undo","brief"]},{"type": "object","properties": {"channel": {"type": "string","minLength": 1},"level": {"type": "integer","minimum": 0,"maximum": 100},"muted": {"type": "boolean"}},"required": ["channel"]}]},"requestedOp": {"type": "string"},"offline": {"type": "boolean"}},"required": ["ok"]}
+    DeviceInboxCommand: {"type": "object","properties": {"type": {"const": "command"},"targetDevice": {"type": "string","minLength": 1},"command": {"enum": ["transport","queue","config","adopt-snapshot","system","display","handoff","session","input","keep","unkeep"]},"commandId": {"type": "string","minLength": 1},"params": {"type": "object"},"origin": {"oneOf": [{"type": "object","properties": {"kind": {"const": "device"},"id": {"type": "string","minLength": 1},"name": {"type": "string"}},"required": ["kind","id"]},{"type": "object","properties": {"kind": {"const": "routine"},"name": {"type": "string","minLength": 1},"triggerId": {"type": "string","minLength": 1}},"required": ["kind","name"]},{"type": "object","properties": {"kind": {"const": "share"},"name": {"type": "string"},"device": {"type": "string","minLength": 1}},"required": ["kind"]}]},"installId": {"type": "string","pattern": "^[A-Za-z0-9_-]{8,64}$"},"ts": {"type": "string","format": "date-time"},"targetScreen": {"type": "string","minLength": 1}},"required": ["type","targetDevice","command","commandId","params","ts"],"allOf": [{"if": {"properties": {"command": {"const": "transport"}}},"then": {"properties": {"params": {"type": "object","properties": {"action": {"enum": ["play","pause","stop","seekAbs","seekRel","skipNext","skipPrev","goLive","retry","rate"]},"value": {"type": "number"},"keepMusic": {"type": "boolean"},"moveId": {"type": "string","minLength": 1},"moveFrom": {"type": "string","minLength": 1},"moveFromName": {"type": "string","minLength": 1},"moveTo": {"type": "string","minLength": 1},"moveToName": {"type": "string","minLength": 1},"intent": {"enum": ["move"]}},"required": ["action"],"allOf": [{"if": {"properties": {"action": {"enum": ["seekAbs","seekRel","rate"]}}},"then": {"required": ["value"]}},{"if": {"properties": {"action": {"const": "rate"}}},"then": {"properties": {"value": {"minimum": 0.25,"maximum": 4,"multipleOf": 0.05}}}}]}}}},{"if": {"properties": {"command": {"const": "input"}}},"then": {"properties": {"params": {"type": "object","properties": {"action": {"enum": ["navigate","select","escape","home"]},"direction": {"enum": ["up","down","left","right"]}},"required": ["action"],"if": {"properties": {"action": {"const": "navigate"}}},"then": {"required": ["direction"]}}}}},{"if": {"properties": {"command": {"const": "queue"}}},"then": {"properties": {"params": {"type": "object","properties": {"contentId": {"type": "string","minLength": 1},"queueItemId": {"type": "string","minLength": 1},"from": {"type": "string","minLength": 1},"to": {"type": "string","minLength": 1},"items": {"type": "array","items": {"type": "string","minLength": 1},"minItems": 1},"clearRest": {"type": "boolean"},"kind": {"enum": ["playNow","shuffle","playNext","playFirst","add","remove","clear"]},"item": {"type": "object","properties": {"contentId": {"type": "string","minLength": 1}},"required": ["contentId"]},"collectionItems": {"type": "array","items": {"type": "object","properties": {"contentId": {"type": "string","minLength": 1}},"required": ["contentId"]},"minItems": 1},"operationId": {"type": "string","minLength": 1},"tappedAt": {"type": "number"},"quality": {"enum": ["auto","audio","2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240]},"maxResolution": {"enum": ["2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240]},"maxVideoResolution": {"enum": ["2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240]},"maxVideoBitrate": {"anyOf": [{"type": "integer","minimum": 1},{"type": "string","pattern": "^[1-9][0-9]*$"}]},"transcode": {"enum": ["auto","force"]},"adaptive": {"enum": [true,false,"true","false"]},"moveId": {"type": "string","minLength": 1},"moveFrom": {"type": "string","minLength": 1},"moveFromName": {"type": "string","minLength": 1},"moveTo": {"type": "string","minLength": 1},"moveToName": {"type": "string","minLength": 1},"op": {"enum": ["play-now","play-next","add-up-next","add","reorder","remove","jump","clear","item-action","undo"]}},"required": ["op"],"allOf": [{"if": {"properties": {"op": {"enum": ["play-now","play-next","add-up-next","add"]}}},"then": {"required": ["contentId"]}},{"if": {"properties": {"op": {"enum": ["remove","jump"]}}},"then": {"required": ["queueItemId"]}},{"if": {"properties": {"op": {"const": "reorder"}}},"then": {"anyOf": [{"required": ["from","to"]},{"required": ["items"]}]}},{"if": {"properties": {"op": {"const": "item-action"}}},"then": {"required": ["operationId","kind","tappedAt"],"allOf": [{"if": {"properties": {"kind": {"enum": ["playNow","shuffle","playNext","playFirst","add"]}}},"then": {"required": ["item"]}},{"if": {"properties": {"kind": {"const": "remove"}}},"then": {"required": ["queueItemId"]}}]}},{"if": {"properties": {"op": {"const": "undo"}}},"then": {"required": ["operationId"]}}]}}}},{"if": {"properties": {"command": {"const": "config"}}},"then": {"properties": {"params": {"oneOf": [{"type": "object","properties": {"setting": {"const": "shuffle"},"value": {"type": "boolean"}},"required": ["setting","value"]},{"type": "object","properties": {"setting": {"const": "repeat"},"value": {"enum": ["off","one","all"]}},"required": ["setting","value"]},{"type": "object","properties": {"setting": {"const": "shader"},"value": {"type": ["string","null"]}},"required": ["setting","value"]},{"type": "object","properties": {"setting": {"const": "volume"},"value": {"type": "integer","minimum": 0,"maximum": 100}},"required": ["setting","value"]},{"type": "object","properties": {"setting": {"const": "playbackRate"},"value": {"type": "number","minimum": 0.25,"maximum": 4}},"required": ["setting","value"]},{"type": "object","properties": {"setting": {"const": "addOnly"},"value": {"type": "boolean"}},"required": ["setting","value"]},{"type": "object","properties": {"setting": {"const": "endOfQueue"},"value": {"enum": ["stop","repeat","similar","off"]}},"required": ["setting","value"]},{"type": "object","properties": {"setting": {"const": "stopAfterCurrent"},"value": {"type": "boolean"}},"required": ["setting","value"]},{"type": "object","properties": {"setting": {"const": "fit"},"value": {"enum": ["fit","zoom","fill"]}},"required": ["setting","value"]},{"type": "object","properties": {"setting": {"const": "fullscreen"},"value": {"type": "boolean"}},"required": ["setting","value"]},{"type": "object","properties": {"setting": {"const": "mix"},"value": {"type": "object","properties": {"channel": {"type": "string","minLength": 1},"level": {"type": "integer","minimum": 0,"maximum": 100},"step": {"enum": [1,-1]},"muted": {"type": "boolean"},"toggleMute": {"const": true}},"required": ["channel"],"anyOf": [{"required": ["level"]},{"required": ["step"]},{"required": ["muted"]},{"required": ["toggleMute"]}],"allOf": [{"not": {"required": ["level","step"]}},{"not": {"required": ["muted","toggleMute"]}}]}},"required": ["setting","value"]}]}}}},{"if": {"properties": {"command": {"const": "adopt-snapshot"}}},"then": {"properties": {"params": {"type": "object","properties": {"snapshot": {"$ref": "#/components/schemas/DeviceSessionSnapshot"},"autoplay": {"type": "boolean"}},"required": ["snapshot"]}}}},{"if": {"properties": {"command": {"const": "display"}}},"then": {"properties": {"params": {"type": "object","properties": {"contentId": {"type": "string","minLength": 1}},"required": ["contentId"]}}}},{"if": {"properties": {"command": {"const": "handoff"}}},"then": {"properties": {"params": {"$ref": "#/components/schemas/DeviceHandoffParams"}}}},{"if": {"properties": {"command": {"const": "system"}}},"then": {"properties": {"params": {"type": "object","properties": {"action": {"enum": ["reset","reload","sleep","wake"]}},"required": ["action"]}}}},{"if": {"properties": {"command": {"const": "session"}}},"then": {"properties": {"params": {"oneOf": [{"type": "object","properties": {"minutes": {"type": "number","exclusiveMinimum": 0,"maximum": 720},"atEnd": {"const": "item"},"action": {"const": "sleep-timer"}},"required": ["action"],"oneOf": [{"required": ["minutes"]},{"required": ["atEnd"]}]},{"type": "object","properties": {"action": {"const": "cancel-sleep-timer"}},"required": ["action"]},{"type": "object","properties": {"action": {"const": "resume-sleep"}},"required": ["action"]},{"type": "object","properties": {"noteId": {"type": "string","minLength": 1},"action": {"const": "put-back"}},"required": ["action"]},{"type": "object","properties": {"action": {"const": "cancel-countdown"}},"required": ["action"]},{"type": "object","properties": {"action": {"const": "start-next-now"}},"required": ["action"]},{"type": "object","properties": {"audio": {"type": "string","minLength": 1},"subtitle": {"type": "string","minLength": 1},"action": {"const": "set-tracks"}},"required": ["action"],"anyOf": [{"required": ["audio"]},{"required": ["subtitle"]}]},{"type": "object","properties": {"action": {"const": "close-brief"}},"required": ["action"]},{"type": "object","properties": {"contentId": {"type": "string","minLength": 1},"quality": {"type": "object","properties": {"quality": {"enum": ["auto","audio","2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240]},"maxResolution": {"enum": ["2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240]},"maxVideoResolution": {"enum": ["2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240]},"maxVideoBitrate": {"anyOf": [{"type": "integer","minimum": 1},{"type": "string","pattern": "^[1-9][0-9]*$"}]},"transcode": {"enum": ["auto","force"]},"adaptive": {"enum": [true,false,"true","false"]}},"required": []},"queueItemId": {"type": "string","minLength": 1},"sessionId": {"type": "string","minLength": 1},"action": {"const": "set-quality"}},"required": ["contentId","quality","action"]},{"type": "object","properties": {"op": {"enum": ["start","play","pause","next","prev","stop"]},"contentId": {"type": "string","minLength": 1},"title": {"type": "string"},"action": {"const": "music-behind"}},"required": ["op","action"],"if": {"properties": {"op": {"const": "start"}}},"then": {"required": ["contentId"]}}]}}}},{"if": {"properties": {"command": {"const": "keep"}}},"then": {"properties": {"params": {"type": "object","properties": {"contentId": {"type": "string","minLength": 1},"title": {"type": "string"}},"required": ["contentId"]}}}},{"if": {"properties": {"command": {"const": "unkeep"}}},"then": {"properties": {"params": {"type": "object","properties": {"contentId": {"type": "string","minLength": 1},"title": {"type": "string"}},"required": ["contentId"]}}}}]}
+    DeviceKeptItem: {"type": "object","properties": {"contentId": {"type": "string","minLength": 1,"maxLength": 200},"state": {"enum": ["asked","checking","needs-room","queued","waiting-wifi","waiting-home","waiting-storage","downloading","paused","partly-ready","ready","updating","removing","not-available","damaged","failed","refused","removed"]},"title": {"type": "string"},"reason": {"type": "string"},"done": {"type": "integer","minimum": 0},"total": {"type": "integer","minimum": 0},"bytes": {"type": "integer","minimum": 0},"totalBytes": {"type": "integer","minimum": 0},"neededBytes": {"type": "integer","minimum": 0},"failed": {"type": "integer","minimum": 0},"finished": {"type": "boolean"},"auto": {"type": "boolean"},"trackIds": {"type": "array","items": {"type": "string"}},"group": {"type": "object","properties": {"id": {"type": "string","pattern": "^[A-Za-z0-9_-]{1,40}:[A-Za-z0-9._-]{1,160}$"},"title": {"type": "string"},"kind": {"enum": ["author","artist"]},"follow": {"type": "boolean"},"removeFinished": {"type": "boolean"}},"required": ["id","kind"]}},"required": ["contentId","state"]}
+    DeviceHandoffParams: {"oneOf": [{"type": "object","properties": {"version": {"const": 1},"transferId": {"type": "string","minLength": 1},"op": {"const": "capture"}},"required": ["version","transferId","op"],"additionalProperties": false},{"type": "object","properties": {"version": {"const": 1},"transferId": {"type": "string","minLength": 1},"op": {"const": "status"}},"required": ["version","transferId","op"],"additionalProperties": false},{"type": "object","properties": {"version": {"const": 1},"transferId": {"type": "string","minLength": 1},"op": {"const": "start"},"snapshot": {"$ref": "#/components/schemas/DeviceSessionSnapshot"},"expectedDestination": {"type": "object","properties": {"ownerInstanceId": {"type": "string","minLength": 1},"playbackRevision": {"type": "integer","minimum": 0},"queueRevision": {"type": "integer","minimum": 0},"sessionId": {"type": "string","minLength": 1},"contentId": {"type": ["string","null"]},"queueItemId": {"type": ["string","null"]}},"required": ["ownerInstanceId","playbackRevision","queueRevision","sessionId","contentId","queueItemId"]},"positionPolicy": {"oneOf": [{"type": "object","properties": {"kind": {"const": "absolute"},"seconds": {"type": "number","minimum": 0}},"required": ["kind","seconds"],"additionalProperties": false},{"type": "object","properties": {"kind": {"const": "live-edge"}},"required": ["kind"],"additionalProperties": false}]}},"required": ["version","transferId","op","snapshot","expectedDestination","positionPolicy"],"additionalProperties": false},{"type": "object","properties": {"version": {"const": 1},"transferId": {"type": "string","minLength": 1},"op": {"const": "align"},"expectedDestination": {"type": "object","properties": {"ownerInstanceId": {"type": "string","minLength": 1},"playbackRevision": {"type": "integer","minimum": 0},"queueRevision": {"type": "integer","minimum": 0},"sessionId": {"type": "string","minLength": 1},"contentId": {"type": ["string","null"]},"queueItemId": {"type": ["string","null"]}},"required": ["ownerInstanceId","playbackRevision","queueRevision","sessionId","contentId","queueItemId"]},"positionPolicy": {"oneOf": [{"type": "object","properties": {"kind": {"const": "absolute"},"seconds": {"type": "number","minimum": 0}},"required": ["kind","seconds"],"additionalProperties": false},{"type": "object","properties": {"kind": {"const": "live-edge"}},"required": ["kind"],"additionalProperties": false}]}},"required": ["version","transferId","op","expectedDestination","positionPolicy"],"additionalProperties": false},{"type": "object","properties": {"version": {"const": 1},"transferId": {"type": "string","minLength": 1},"op": {"const": "cancel"},"expected": {"type": "object","properties": {"ownerInstanceId": {"type": "string","minLength": 1},"playbackRevision": {"type": "integer","minimum": 0},"queueRevision": {"type": "integer","minimum": 0},"sessionId": {"type": "string","minLength": 1},"contentId": {"type": ["string","null"]},"queueItemId": {"type": ["string","null"]}},"required": ["ownerInstanceId","playbackRevision","queueRevision","sessionId","contentId","queueItemId"]}},"required": ["version","transferId","op","expected"],"additionalProperties": false},{"type": "object","properties": {"version": {"const": 1},"transferId": {"type": "string","minLength": 1},"op": {"const": "commit-stop"},"expected": {"type": "object","properties": {"ownerInstanceId": {"type": "string","minLength": 1},"playbackRevision": {"type": "integer","minimum": 0},"queueRevision": {"type": "integer","minimum": 0},"sessionId": {"type": "string","minLength": 1},"contentId": {"type": ["string","null"]},"queueItemId": {"type": ["string","null"]}},"required": ["ownerInstanceId","playbackRevision","queueRevision","sessionId","contentId","queueItemId"]},"destinationReceipt": {"type": "object","properties": {"transferId": {"type": "string","minLength": 1},"phase": {"const": "started"},"destination": {"type": "object","properties": {"kind": {"enum": ["device","client"]},"id": {"type": "string","minLength": 1},"ownerInstanceId": {"type": "string","minLength": 1}},"required": ["kind","id","ownerInstanceId"],"additionalProperties": false},"identity": {"type": "object","properties": {"ownerInstanceId": {"type": "string","minLength": 1},"playbackRevision": {"type": "integer","minimum": 0},"queueRevision": {"type": "integer","minimum": 0},"sessionId": {"type": "string","minLength": 1},"contentId": {"type": ["string","null"]},"queueItemId": {"type": ["string","null"]}},"required": ["ownerInstanceId","playbackRevision","queueRevision","sessionId","contentId","queueItemId"]},"snapshotFingerprint": {"type": "string","minLength": 1},"actualPosition": {"type": "number","minimum": 0},"liveEdge": {"type": "boolean"},"receiptId": {"type": "string","minLength": 1}},"required": ["transferId","phase","destination","identity","snapshotFingerprint","actualPosition","liveEdge","receiptId"],"additionalProperties": false}},"required": ["version","transferId","op","expected","destinationReceipt"],"additionalProperties": false}]}
+    DeviceHandoffTerminalAck: {"oneOf": [{"type": "object","properties": {"ok": {"const": true},"commandId": {"type": "string","minLength": 1},"handoff": {"type": "object","properties": {"transferId": {"type": "string","minLength": 1},"phase": {"const": "captured"},"capture": {"type": "object","properties": {"snapshot": {"$ref": "#/components/schemas/DeviceSessionSnapshot"},"identity": {"type": "object","properties": {"ownerInstanceId": {"type": "string","minLength": 1},"playbackRevision": {"type": "integer","minimum": 0},"queueRevision": {"type": "integer","minimum": 0},"sessionId": {"type": "string","minLength": 1},"contentId": {"type": ["string","null"]},"queueItemId": {"type": ["string","null"]}},"required": ["ownerInstanceId","playbackRevision","queueRevision","sessionId","contentId","queueItemId"]},"capabilities": {"type": "object","properties": {"handoffV1": {"type": "boolean"},"seekable": {"type": "boolean"},"liveEdge": {"type": "boolean"}},"required": ["handoffV1","seekable","liveEdge"]}},"required": ["snapshot","identity","capabilities"],"additionalProperties": false}},"required": ["transferId","phase","capture"],"additionalProperties": false}},"required": ["ok","commandId","handoff"]},{"type": "object","properties": {"ok": {"const": true},"commandId": {"type": "string","minLength": 1},"handoff": {"type": "object","properties": {"transferId": {"type": "string","minLength": 1},"phase": {"const": "started"},"receipt": {"type": "object","properties": {"transferId": {"type": "string","minLength": 1},"phase": {"const": "started"},"destination": {"type": "object","properties": {"kind": {"enum": ["device","client"]},"id": {"type": "string","minLength": 1},"ownerInstanceId": {"type": "string","minLength": 1}},"required": ["kind","id","ownerInstanceId"],"additionalProperties": false},"identity": {"type": "object","properties": {"ownerInstanceId": {"type": "string","minLength": 1},"playbackRevision": {"type": "integer","minimum": 0},"queueRevision": {"type": "integer","minimum": 0},"sessionId": {"type": "string","minLength": 1},"contentId": {"type": ["string","null"]},"queueItemId": {"type": ["string","null"]}},"required": ["ownerInstanceId","playbackRevision","queueRevision","sessionId","contentId","queueItemId"]},"snapshotFingerprint": {"type": "string","minLength": 1},"actualPosition": {"type": "number","minimum": 0},"liveEdge": {"type": "boolean"},"receiptId": {"type": "string","minLength": 1}},"required": ["transferId","phase","destination","identity","snapshotFingerprint","actualPosition","liveEdge","receiptId"],"additionalProperties": false}},"required": ["transferId","phase","receipt"],"additionalProperties": false}},"required": ["ok","commandId","handoff"]},{"type": "object","properties": {"ok": {"const": true},"commandId": {"type": "string","minLength": 1},"handoff": {"type": "object","properties": {"transferId": {"type": "string","minLength": 1},"phase": {"const": "stopped"}},"required": ["transferId","phase"],"additionalProperties": false}},"required": ["ok","commandId","handoff"]},{"type": "object","properties": {"ok": {"const": true},"commandId": {"type": "string","minLength": 1},"handoff": {"type": "object","properties": {"transferId": {"type": "string","minLength": 1},"phase": {"const": "cancelled"}},"required": ["transferId","phase"],"additionalProperties": false}},"required": ["ok","commandId","handoff"]},{"type": "object","properties": {"ok": {"const": false},"commandId": {"type": "string","minLength": 1},"handoff": {"type": "object","properties": {"transferId": {"type": "string","minLength": 1},"phase": {"const": "failed"},"code": {"type": "string","minLength": 1}},"required": ["transferId","phase","code"],"additionalProperties": false}},"required": ["ok","commandId","handoff"]}]}
+    DeviceHandoffStartingAck: {"oneOf": [{"type": "object","properties": {"ok": {"const": true},"commandId": {"type": "string","minLength": 1},"handoff": {"type": "object","properties": {"transferId": {"type": "string","minLength": 1},"phase": {"const": "starting"}},"required": ["transferId","phase"],"additionalProperties": false}},"required": ["ok","commandId","handoff"]}]}
     HouseholdRosterEntry: {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "group_label": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "birthyear": {"anyOf": [{"anyOf": [{"type": "string"}, {"type": "integer"}]}, {"type": "null"}]}}, "required": ["id", "name", "group_label", "birthyear"]}
     HouseholdMemberProfile: {"type": "object", "properties": {"version": {"type": "string"}, "username": {"type": "string"}, "household_id": {"type": "string"}, "display_name": {"type": "string"}, "email": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "type": {"type": "string"}, "group": {"type": "string"}, "group_label": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "birthyear": {"anyOf": [{"anyOf": [{"type": "string"}, {"type": "integer"}]}, {"type": "null"}]}}, "required": ["username"]}
     HouseholdAdminSettings: {"type": "object", "properties": {"name": {"type": "string"}, "head": {"type": "string"}, "household_id": {"type": "string"}, "apps": {"anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "object", "additionalProperties": {"anyOf": [{"type": "string"}, {"type": "boolean"}, {"type": "object"}]}}]}, "users": {"type": "array", "items": {"type": "string"}}}, "required": []}

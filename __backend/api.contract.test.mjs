@@ -551,3 +551,244 @@ it('preserves installed household roster/profile mirrors and installation-owner 
   await f.call.post(consolePath + '/session').send(unlock).expect(403);
   expect({ config: f.config(), writes: f.writes.length, effects: f.effects }).toEqual(before);
 });
+
+import { phoneOfflineBinding, phoneProgress } from '#api/v1/routers/device.mjs';
+import { errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
+import { buildCommandEnvelope } from '#shared-contracts/media/envelopes.mjs';
+import { PhoneInboxService } from '#apps/devices/services/PhoneInboxService.mjs';
+import { DeviceSessionApiService } from '#apps/devices/services/DeviceSessionApiService.mjs';
+import { DeviceContentDispatchService } from '#apps/devices/services/DeviceContentDispatchService.mjs';
+import { DevicePlaybackPrepareService } from '#apps/devices/services/DevicePlaybackPrepareService.mjs';
+import { PresenceStore } from '#adapters/devices/PresenceStore.mjs';
+import { DevicePresenceService } from '#apps/devices/services/DevicePresenceService.mjs';
+import { DeviceRecoveryService } from '#apps/devices/services/DeviceRecoveryService.mjs';
+import { RecordPlaybackProgress } from '../__capabilities/playback/server/application/usecases/RecordPlaybackProgress.mjs';
+import { MediaProgress } from '../__capabilities/content-catalog/server/domain/entities/MediaProgress.mjs';
+import { AndroidExcursionGuard } from '#apps/devices/services/AndroidExcursionGuard.mjs';
+
+const deviceWrites = row => ['device.write', 'device.manage.write', 'device.inbox.write', 'device.offline.write'].includes(row.action)
+  && !['/nfc/admin', '/nfc/taps', '/otp/enroll', '/tablet-escape'].some(path => row.operation.endsWith(path));
+
+it('retains live device and admin dispatch for the mounted command, inbox, storage and offline routes', async ({ onTestFinished }) => {
+  const now = Date.now();
+  const effects = [];
+  const record = (kind, ...args) => effects.push([kind, ...args]);
+  const store = new Map();
+  const inbox = new PhoneInboxService({ clock: { now: () => now }, scheduler: { after: () => () => {} }, logger: {} });
+  inbox.connect({ serves: id => id === 'screen-a', authorize: (id, token) => id === 'screen-a' && token === 'fixture-proof',
+    publish: message => record('publish', message),
+    store: { load: id => store.get(id) ?? null, save: (id, value) => { record('save', id); store.set(id, structuredClone(value)); } } });
+  let commandResult = envelope => ({ ok: true, commandId: envelope.commandId, appliedAt: new Date(now).toISOString() });
+  const snapshot = { sessionId: 'fixture', state: 'idle', currentItem: null, position: 0,
+    queue: { items: [], currentIndex: -1, upNextCount: 0 }, config: { shuffle: false, repeat: 'off', shader: null, volume: 50 },
+    meta: { ownerId: 'screen-a', updatedAt: new Date(now).toISOString() } };
+  const sessionService = new DeviceSessionApiService({ logger: {}, sessionControl: {
+    sendCommand(envelope) { record('command', envelope); return Promise.resolve(commandResult(envelope)); },
+    claim(id, { commandId }) { record('claim', id); return { ok: true, commandId, snapshot, stoppedAt: new Date(now).toISOString() }; },
+  } });
+  const dispatchService = new DeviceContentDispatchService({ configuration: {}, logger: {} });
+  const device = { reboot: () => { record('reboot'); return { ok: true }; },
+    healAudioBridge: () => { record('heal'); return { ok: true, supported: true }; },
+    prepareForContent: () => record('recover') };
+  const devices = { get: id => id === 'screen-a' ? device : null };
+  const fleetService = new DeviceFleetControlService({ devices, logger: {} });
+  const recoveryService = new DeviceRecoveryService({ devices, scheduler: { wait: async () => {} }, logger: {} });
+  const prepareService = new DevicePlaybackPrepareService({ configuration: { device: () => ({}) }, logger: {},
+    clock: { now: () => now }, prewarm: { prewarm: async contentId => { record('prepare', contentId); return { status: 'ok', contentId }; } } });
+  const presenceStore = new PresenceStore({ now: () => now, allowDeviceIds: ['screen-a'], logger: {} });
+  const presenceService = new DevicePresenceService({ store: presenceStore });
+  const excursionGuard = new AndroidExcursionGuard({ probeFor: () => ({}), policies: { 'fixture.settings': { allow: ['.Main'] } },
+    kioskPackage: 'fixture.kiosk', scheduler: { every: () => { record('guard'); return () => {}; } }, logger: {} });
+  const root = mkdtempSync(join(tmpdir(), 'device-offline-contract-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const registry = new ServiceCredentialRegistry({
+    repository: new YamlServiceCredentialStore({ householdIds: () => ['home'], dataService: { household: { resolvePath: key => join(root, key) } } }),
+    secrets: new NodeServiceCredentialSecrets(), runManagementAuthorized: (_, effect) => effect(), now: () => now,
+    resolveMembership: (_, personId) => ({ active: true, personId, accountId: 'account-' + personId }),
+  });
+  await registry.issue({ ctx: { householdId: 'home' }, householdId: 'home', id: 'screen-a', credentialId: 'phone',
+    kind: 'device', usages: ['phone-inbox'], grants: [deviceGrant('media.offline-progress', 'device', 'screen-a')] });
+  const { credential } = await registry.bindOwner({ ctx: { householdId: 'home' }, householdId: 'home', credentialId: 'phone',
+    expectedVersion: 1, expectedBindingRevision: 0, personId: 'adult' });
+  let progressState = null;
+  const progressRecorder = new RecordPlaybackProgress({
+    contentCatalog: { resolveSource: () => null },
+    mediaProgressMemory: { findProgress: async () => progressState, saveProgress: async value => { progressState = value; record('progress', value.contentId); } },
+    createMediaProgress: props => new MediaProgress(props),
+    nowTimestamp: () => '2026-01-01 00:00:00', nowEpoch: () => now, nowIso: () => new Date(now).toISOString(), logger: {},
+  });
+  const f = await deviceFixture({ select: deviceWrites, beforeGate(app, { runtime }) {
+    runtime.catalog.registerAction({ id: 'media.offline-progress', scope: 'household', surfaces: ['service'], callerKinds: ['device'], proof: ['device'] });
+    app.post('/api/v1/device/:deviceId/offline-binding', phoneOfflineBinding(registry));
+    app.post('/api/v1/device/:deviceId/offline-progress', phoneProgress({ registry, householdId: 'home',
+      runAuthorized: runtime.accessService.runAuthorized.bind(runtime.accessService),
+      record: body => progressRecorder.execute(body),
+    }));
+  }, mount(app) {
+    app.use('/api/v1/device', createDeviceRouter({ fleetService, sessionService, dispatchService, phoneInbox: inbox,
+      presenceService, prepareService, recoveryService, excursionGuard,
+      kioskFrictionTracker: { recordFriction: async input => record('friction', input) },
+      ambienceRuntime: { configured: async () => true, service: { start: async input => { record('ambience', input); return { status: 'skipped', reason: 'occupied-or-unavailable' }; } } },
+    }));
+    app.use(errorHandlerMiddleware());
+  } });
+  expect(f.rows).toHaveLength(44);
+  const base = '/api/v1/device';
+  const target = base + '/screen-a';
+  const template = base + '/:deviceId';
+  const send = (method, suffix, body, status = 200, options, path = suffix) => f.send(method, target + suffix, body, options)
+    .expect(status).then(response => {
+      if (status !== 204 && method !== 'HEAD') f.validate(method, template + path, response, body);
+      return response;
+    });
+  const initial = effects.length;
+  await f.send('POST', target + '/session/transport', { action: 'pause', commandId: 'c1' }).expect(403);
+  await f.send('POST', target + '/session/transport', { action: 'pause', commandId: 'c1' }, { proof: false }).expect(403);
+  await f.send('POST', target + '/reboot', undefined, { admin: true }).expect(403);
+  expect(effects).toHaveLength(initial);
+  for (const type of ['device', 'device-storage', 'device-media', 'device-queue', 'device-ambient', 'device-handoff']) f.grant('device.write', type, 'screen-a');
+  f.grant('device.manage.write', 'device', 'screen-a', f.account);
+  f.grant('media.offline-progress', 'device', 'screen-a');
+  const nullQuality = { quality: null, maxResolution: null, maxVideoResolution: null, maxVideoBitrate: null, transcode: null, adaptive: null };
+  const commands = [
+    ['POST', '/session/transport', { action: 'pause' }], ['POST', '/input', { action: 'navigate', direction: 'up' }],
+    ['POST', '/session/queue/add', { contentId: 'plex:1' }, '/session/queue/:op'],
+    ['POST', '/session/queue/add', { contentId: 'plex:1', ...nullQuality }, '/session/queue/:op'],
+    ['POST', '/session/sleep-timer', { minutes: 15 }], ['POST', '/session/sleep-timer/cancel', {}],
+    ['POST', '/session/sleep-timer/resume', {}], ['POST', '/session/put-back', { noteId: 'note' }],
+    ['POST', '/session/countdown/cancel', {}], ['POST', '/session/countdown/start-now', {}],
+    ['POST', '/session/tracks', { subtitle: 'off' }], ['POST', '/session/brief/close', {}],
+    ['POST', '/session/quality', { contentId: 'plex:1', quality: { quality: '720' } }],
+    ['POST', '/session/quality', { contentId: 'plex:1', quality: nullQuality }], ['POST', '/session/music-behind', { op: 'start', contentId: 'plex:1' }],
+    ['PUT', '/session/shuffle', { enabled: true }], ['PUT', '/session/repeat', { mode: 'one' }],
+    ['PUT', '/session/shader', { shader: null }], ['PUT', '/session/add-only', { enabled: true }],
+    ['PUT', '/session/end-of-queue', { mode: 'stop' }], ['PUT', '/session/stop-after-current', { enabled: true }],
+    ['PUT', '/session/volume', { level: 40 }], ['PUT', '/session/mix', { channel: 'master', step: 1 }],
+    ['PUT', '/session/fit', { mode: 'fill' }], ['PUT', '/session/fullscreen', { on: true }], ['PUT', '/session/rate', { rate: 1.25 }],
+  ];
+  for (const [index, [method, suffix, fields, path]] of commands.entries()) {
+    await send(method, suffix, { commandId: 'command-' + index, ...fields }, 200, undefined, path);
+  }
+  const sentCommands = effects.filter(([kind]) => kind === 'command').map(([, envelope]) => envelope);
+  expect(sentCommands).toHaveLength(commands.length);
+  expect(sentCommands.filter(command => command.command === 'queue').at(-1).params).toEqual({ op: 'add', contentId: 'plex:1' });
+  expect(sentCommands.filter(command => command.params?.action === 'set-quality').at(-1).params.quality).toEqual({});
+  await send('POST', '/session/claim', { commandId: 'claim' });
+  commandResult = envelope => ({ ok: true, commandId: envelope.commandId, handoff: { transferId: envelope.params.transferId, phase: 'starting' } });
+  await send('POST', '/session/handoff', { commandId: 'handoff-status', params: { version: 1, op: 'status', transferId: 'transfer-1' } }, 202);
+  commandResult = envelope => ({ ok: true, commandId: envelope.commandId, handoff: { transferId: envelope.params.transferId, phase: 'cancelled' } });
+  await send('POST', '/session/handoff', { commandId: 'handoff-status-2', params: { version: 1, op: 'status', transferId: 'transfer-1' } });
+  commandResult = envelope => ({ ok: true, commandId: envelope.commandId });
+  await send('POST', '/session/item-action/action-1/cancel', undefined, 200, undefined, '/session/item-action/:operationId/:action');
+  const cancelled = await send('POST', '/session/item-action/action-1/claim', undefined, 200, undefined, '/session/item-action/:operationId/:action');
+  expect(cancelled.body).toEqual({ ok: false, code: 'ITEM_ACTION_CANCELLED' });
+  await send('POST', '/prepare', { contentId: 'plex:1' });
+  await send('POST', '/presence', { devices: [] });
+  await send('POST', '/presence', { seq: 1, devices: [{ mac: '00:00:00:00:00:01', role: 'keyboard', connected: true }] });
+  expect(presenceStore.get('screen-a').seq).toBe(1);
+  await send('POST', '/excursion', { package: 'fixture.settings' }, 202);
+  await send('POST', '/friction-ping', { kind: 'press' });
+  await send('POST', '/ambience', { tier: 'art' });
+  const queued = await send('POST', '/keep', { contentId: 'plex:1', installId: 'install-a' }, 202);
+  expect(queued.body.queued.contentId).toBe('plex:1');
+  expect(store.size).toBe(1);
+  const waiting = inbox.keeps('screen-a').waiting.length;
+  const beforeDenied = effects.length;
+  await f.send('GET', target + '/commands?wait=0&installId=install-a', undefined, { proof: false }).expect(401);
+  await f.send('GET', target + '/commands?wait=0&installId=install-a').set('Authorization', 'Bearer wrong').expect(401);
+  const refusedHead = await f.send('HEAD', target + '/commands?wait=0&installId=install-a').set('Authorization', 'Bearer wrong').expect(401);
+  expect(refusedHead.text).toBeUndefined();
+  expect(inbox.keeps('screen-a').waiting).toHaveLength(waiting);
+  expect(effects).toHaveLength(beforeDenied);
+  const poll = await send('GET', '/commands?wait=0&installId=install-a', undefined, 200, undefined, '/commands');
+  expect(poll.body.commands[0].commandId).toBe(queued.body.queued.commandId);
+  await send('POST', '/ack', { commandId: queued.body.queued.commandId, ok: true }, 204);
+  await send('POST', '/keeps', { installId: 'install-a', items: [{ contentId: 'plex:1', state: 'ready', bytes: 20 }] }, 204);
+  expect(inbox.keeps('screen-a').kept['install-a'].items[0].state).toBe('ready');
+  inbox.enqueue('screen-a', buildCommandEnvelope({ targetDevice: 'screen-a', commandId: 'remote-input', command: 'input',
+    params: { action: 'navigate', direction: 'up' }, ts: new Date(now).toISOString() }));
+  const inputPoll = await send('GET', '/commands?wait=0&installId=install-a', undefined, 200, undefined, '/commands');
+  expect(inputPoll.body.commands[0]).toMatchObject({ command: 'input', params: { action: 'navigate', direction: 'up' } });
+  const pollSchema = f.compiled.openApi.paths[base + '/{deviceId}/commands'].get.responses['200'].content['application/json'].schema;
+  const invalidPoll = structuredClone(inputPoll.body);
+  delete invalidPoll.commands[0].params.direction;
+  expect(validateApiPayload(pollSchema, invalidPoll, f.compiled.openApi)).not.toEqual([]);
+  const unkeep = await send('POST', '/unkeep', { contentId: 'plex:1' }, 202);
+  const head = await send('HEAD', '/commands?wait=0&installId=install-a', undefined, 200);
+  expect(head.text).toBeUndefined();
+  expect(f.compiled.openApi.paths[base + '/{deviceId}/commands'].head.responses['200']).not.toHaveProperty('content');
+  await send('POST', '/keep/cancel', { commandId: unkeep.body.queued.commandId });
+  await send('POST', '/reboot', undefined, 200, { admin: true });
+  await send('POST', '/recover', {}, 200, { admin: true });
+  const healed = await f.send('POST', base + '/audio-bridge/heal', { deviceId: 'screen-a', force: true }, { admin: true }).expect(200);
+  f.validate('POST', base + '/audio-bridge/heal', healed, { deviceId: 'screen-a', force: true });
+  const offline = (suffix, body) => request(f.result).post(target + suffix)
+    .set('X-Forwarded-Proto', 'https').set('Authorization', 'Bearer ' + credential).send(body);
+  const binding = await offline('/offline-binding').expect(200);
+  f.validate('POST', template + '/offline-binding', binding);
+  const report = { type: 'plex', assetId: 'plex:1', seconds: 20, percent: 40 };
+  const replay = (revision = binding.body.bindingRevision) => offline('/offline-progress', report)
+    .set('X-Dayside-Binding-Revision', String(revision)).set('X-Dayside-Partition', binding.body.partition);
+  f.validate('POST', template + '/offline-progress', await replay().expect(200), report);
+  expect(progressState.spots['fleet:screen-a'].playhead).toBe(20);
+  const before = effects.length;
+  const identity = { ownerInstanceId: 'owner-1', sessionId: 'session-1', playbackRevision: 1, queueRevision: 1,
+    contentId: 'plex:1', queueItemId: 'queue-1' };
+  const receipt = { transferId: 'transfer-1', phase: 'started', destination: { kind: 'device', id: 'foreign', ownerInstanceId: 'owner-1' },
+    identity, snapshotFingerprint: 'fixture-fingerprint', actualPosition: 10, liveEdge: false, receiptId: 'receipt-1' };
+  await f.send('POST', target + '/session/handoff', { commandId: 'commit', params: { version: 1,
+    op: 'commit-stop', transferId: 'transfer-1', expected: identity, destinationReceipt: receipt } }).expect(403);
+  await replay(99).expect(403);
+  expect(progressState.spots['fleet:screen-a'].playhead).toBe(20);
+  const rebound = await registry.bindOwner({ ctx: { householdId: 'home' }, householdId: 'home', credentialId: 'phone',
+    expectedVersion: 2, expectedBindingRevision: 1, personId: 'other-adult' });
+  await offline('/offline-binding').expect(401);
+  await replay().expect(403);
+  const reboundBinding = request(f.result).post(target + '/offline-binding').set('X-Forwarded-Proto', 'https')
+    .set('Authorization', 'Bearer ' + rebound.credential);
+  const reboundLease = (await reboundBinding.expect(200)).body;
+  expect(reboundLease.partition).not.toBe(binding.body.partition);
+  const reboundReplay = lease => request(f.result).post(target + '/offline-progress').set('X-Forwarded-Proto', 'https')
+    .set('Authorization', 'Bearer ' + rebound.credential).set('X-Dayside-Binding-Revision', String(lease.bindingRevision))
+    .set('X-Dayside-Partition', lease.partition).send({ ...report, seconds: 30, percent: 60 });
+  await reboundReplay(binding.body).expect(403);
+  await registry.revoke({ ctx: { householdId: 'home' }, householdId: 'home', credentialId: 'phone', expectedVersion: 3 });
+  await reboundReplay(reboundLease).expect(403);
+  await request(f.result).post(target + '/offline-binding').set('X-Forwarded-Proto', 'https')
+    .set('Authorization', 'Bearer ' + rebound.credential).expect(401);
+  expect(progressState.spots['fleet:screen-a'].playhead).toBe(20);
+  f.policyAvailable(false);
+  const unavailable = await f.send('POST', target + '/session/item-action/action-1/cancel').expect(503);
+  expect(unavailable.text).toBe('Service Unavailable');
+  const unavailableSchema = f.compiled.openApi.paths[base + '/{deviceId}/session/item-action/{operationId}/{action}'].post.responses['503'].content['text/plain']?.schema;
+  expect(unavailableSchema).toBeDefined();
+  expect(validateApiPayload(unavailableSchema, unavailable.text, f.compiled.openApi)).toEqual([]);
+  f.policyAvailable(true);
+  await f.send('POST', base + '/foreign/session/transport', { action: 'pause', commandId: 'c2' }).expect(403);
+  await f.send('POST', target + '/session/transport', { action: 'pause', commandId: 'c2', origin: { kind: 'device', id: 'other' } }).expect(403);
+  await f.send('POST', base + '/foreign/reboot', undefined, { admin: true }).expect(403);
+  const invalid = { commandId: 'bad', level: -1 };
+  const schema = f.compiled.openApi.paths[base + '/{deviceId}/session/volume'].put.requestBody.content['application/json'].schema;
+  expect(validateApiPayload(schema, invalid, f.compiled.openApi)).not.toEqual([]);
+  await f.send('PUT', target + '/session/volume', invalid).expect(400);
+  for (const [method, suffix, body] of [
+    ['POST', '/session/sleep-timer', { commandId: 'bad', minutes: 15, atEnd: 'item' }],
+    ['POST', '/session/quality', { commandId: 'bad', contentId: 'plex:1', quality: '720' }],
+    ['PUT', '/session/mix', { commandId: 'bad', channel: 'master', level: 10, step: 1 }],
+  ]) {
+    const operation = f.compiled.openApi.paths[base + '/{deviceId}' + suffix][method.toLowerCase()];
+    expect(validateApiPayload(operation.requestBody.content['application/json'].schema, body, f.compiled.openApi)).not.toEqual([]);
+    await f.send(method, target + suffix, body).expect(400);
+  }
+  for (const [suffix, path, payload, message] of [
+    ['/session/quality', '/session/quality', { commandId: 'bad', contentId: 'plex:1', quality: '720' }, 'quality: expected an overrides object'],
+    ['/session/queue/add', '/session/queue/{op}', { commandId: 'bad', contentId: 'plex:1', maxVideoBitrate: 0 }, 'maxVideoBitrate: expected a positive integer in kbps'],
+  ]) {
+    const response = await f.send('POST', target + suffix, payload).expect(400);
+    expect(response.body).toEqual({ ok: false, error: { type: 'TypeError', message, code: 'VALIDATION' }, traceId: expect.any(String) });
+    const schema = f.compiled.openApi.paths[base + '/{deviceId}' + path].post.responses['400'].content['application/json'].schema;
+    expect(validateApiPayload(schema, response.body, f.compiled.openApi)).toEqual([]);
+    expect(validateApiPayload(schema, { ...response.body, error: { code: 'VALIDATION' } }, f.compiled.openApi)).not.toEqual([]);
+  }
+  expect(effects).toHaveLength(before);
+});
