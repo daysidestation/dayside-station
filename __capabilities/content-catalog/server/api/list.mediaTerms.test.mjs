@@ -22,7 +22,7 @@ describe('describeListResponse', () => {
   });
   it('the container takes the kind its items share and the answer\'s image', () => {
     const res = answer([poem(1)], { container: { title: 'Quiet Hours', metadata: {} } });
-    expect(res.terms).toMatchObject({ kind: 'poems', collection: 'collection', units: 'poems' });
+    expect(res.terms).toMatchObject({ kind: 'poems', collection: 'poem collection', units: 'poems' });
     expect(res.art).toEqual({ url: '/cover.jpg', shape: 'square' });
   });
   it('a container never gives a contained container an ordinal', () => {

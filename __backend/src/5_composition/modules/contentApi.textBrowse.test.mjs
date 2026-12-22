@@ -109,7 +109,7 @@ describe('/text/browse over the real registry', () => {
 
   it('a conference: talk: ids in order, the sustaining and the talk with no video left out', async () => {
     const series = await request(app).get('/text/browse/talk/ldsgc').expect(200);
-    expect(series.body.items.map(({ metadata, ...row }) => row)).toEqual([
+    expect(series.body.items.map(({ metadata, terms, relations, art, ...row }) => row)).toEqual([
       { id: `text:talk/${CONF}`, title: 'October 2025', line2: '2 talks', kind: 'series', playable: false, browsable: true },
     ]);
     const conf = await request(app).get(`/text/browse/talk/${CONF}`).expect(200);
@@ -128,6 +128,9 @@ describe('/text/browse over the real registry', () => {
     expect(poems.body.items.map(r => [r.id, r.line2])).toEqual([['text:poem/remedy', '1 poem']]);
     const remedy = await request(app).get('/text/browse/poem/remedy').expect(200);
     expect(remedy.body.items.map(r => [r.id, r.line2])).toEqual([['readalong:poetry/remedy/01', 'Wendell Berry']]);
+    // The composed describer reaches the levels and their rows.
+    expect(remedy.body.terms).toBeDefined();
+    expect(remedy.body.items[0].terms).toBeDefined();
   });
 
   it('404 for a path that is no level', async () => {

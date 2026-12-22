@@ -45,7 +45,7 @@ describe('each kind renders its ordinal', () => {
 describe('the terms object', () => {
   it('carries every word, the ordinal, next, inOrder and roles', () => {
     expect(termsFor('poems', { position: { index: 70, count: 74 } })).toEqual({
-      kind: 'poems', collection: 'collection', collections: 'collections', unit: 'poem', units: 'poems',
+      kind: 'poems', collection: 'poem collection', collections: 'poem collections', unit: 'poem', units: 'poems',
       parent: 'collection', grandparent: 'anthology', ordinal: 'Poem 70 of 74', next: 'Next poem',
       inOrder: true, roles: { maker: 'Poet', owner: 'Editor' },
     });
@@ -82,5 +82,28 @@ describe('manifest override', () => {
       .toEqual({ terms: { unit: 'poem', roles: {} }, invalid: ['colour', 'roles.maker'] });
     expect(validateTermsOverride('poem').invalid).toEqual(['terms']);
     expect(termsFor('poems', { override: { colour: 'blue' } }).unit).toBe('poem');
+  });
+});
+
+describe('the words of a container, by its level', () => {
+  it.each([
+    ['show', 'season', 'season', 'episodes'],
+    ['course', 'season', 'course', 'lessons'],
+    ['course', 'show', 'collection', 'lessons'],
+    ['music', 'playlist', 'playlist', 'tracks'],
+    ['music', 'artist', 'artist', 'albums'],
+    ['book', 'artist', 'author', 'books'],
+    ['music', 'album', 'album', 'tracks'],
+  ])('%s %s is a %s of %s', (kind, level, collection, units) => {
+    expect(termsFor(kind, { level })).toMatchObject({ collection, units });
+  });
+  it('a word that is its own plural stays so', () => {
+    expect(termsFor('talks', { level: 'season' })).toMatchObject({ collection: 'series', collections: 'series' });
+  });
+  it('a source\'s own word wins over the level\'s', () => {
+    expect(termsFor('music', { level: 'playlist', override: { collection: 'mix' } }).collection).toBe('mix');
+  });
+  it('a poem container is a poem collection', () => {
+    expect(termsFor('poems')).toMatchObject({ collection: 'poem collection', collections: 'poem collections' });
   });
 });

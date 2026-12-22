@@ -72,3 +72,24 @@ describe('art shapes', () => {
     expect(artOf({ metadata: {} }, 'film')).toEqual({ url: null, shape: 'tall' });
   });
 });
+
+describe('a count from where it was started, and a container\'s own words', () => {
+  const track = {
+    itemType: 'leaf',
+    metadata: { mediaKind: 'music', itemIndex: 3, relations: { tree: [{ role: 'parent', kind: 'album', id: 'plex:100', title: 'An Album' }], credits: [] } },
+  };
+  it('a track started from its own album counts in it', () => {
+    expect(describeMedia(track, { source: { kind: 'album', id: 'plex:100', ordinal: 3, count: 12 } }).terms.ordinal).toBe('Track 3 of 12');
+  });
+  it('a playlist\'s count is never the album\'s', () => {
+    expect(describeMedia(track, { source: { kind: 'playlist', id: 'plex:9', ordinal: 1, count: 40 } }).terms.ordinal).toBe('Track 3');
+  });
+  it('a container has no ordinal of its own', () => {
+    const season = { itemType: 'container', metadata: { type: 'season', defaultKind: 'show', itemIndex: 2 } };
+    expect(describeMedia(season).terms).toMatchObject({ collection: 'season', ordinal: null });
+  });
+  it('a playlist its source marks as a leaf is still a container', () => {
+    const playlist = { itemType: 'leaf', type: 'playlist', metadata: { mediaKind: 'music' } };
+    expect(describeMedia(playlist, { context: { index: 2, count: 9 } }).terms).toMatchObject({ collection: 'playlist', ordinal: null });
+  });
+});

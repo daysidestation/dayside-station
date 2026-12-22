@@ -18,6 +18,15 @@ import { termsFor } from './mediaTerms.mjs';
 import { relationsOf } from './mediaRelations.mjs';
 import { artOf } from './mediaArt.mjs';
 
+/** Types that are containers, whatever `itemType` says (Plex playlists are listed as leaves). */
+const CONTAINER_TYPES = new Set(['season', 'show', 'artist', 'album', 'playlist']);
+
+/** The type an item's source states for it, lower-cased, or null. */
+function statedType(item) {
+  const type = item?.metadata?.type ?? item?.type;
+  return typeof type === 'string' && type.trim() ? type.trim().toLowerCase() : null;
+}
+
 const intOrNull = (v) => {
   const n = Number(v);
   return v != null && v !== '' && Number.isInteger(n) ? n : null;
@@ -45,6 +54,18 @@ export function positionOf(item, context = null) {
 }
 
 /**
+ * An item with no count of its own, started from its own parent (a track from its
+ * album), counts in that parent. Any other launch source's count is not its count.
+ */
+function withParentCount(position, relations) {
+  const parent = relations.tree.find((node) => node.role === 'parent');
+  const { source } = relations;
+  if (position.count != null || !parent?.id || parent.id !== source?.id) return position;
+  return { ...position, count: source.count ?? null };
+}
+
+/**
+ * A container takes its words from its level and has no ordinal.
  * @param {Object} item - a catalog item (entity or plain object with metadata)
  * @param {Object} [opts]
  * @param {Map<string,string>|Object} [opts.libraryKinds] - libraryKindsMap, or the raw config
@@ -58,9 +79,13 @@ export function describeMedia(item, { libraryKinds = new Map(), defaultTerms = n
   const kinds = libraryKinds instanceof Map ? libraryKinds : libraryKindsMap(libraryKinds);
   const resolved = kind ?? resolveKind(item, kinds);
   const meta = item?.metadata ?? {};
+  const relations = relationsOf(item, source);
+  const type = statedType(item);
+  const isContainer = item?.itemType === 'container' || CONTAINER_TYPES.has(type);
+  const position = isContainer ? {} : withParentCount(positionOf(item, context), relations);
   return {
-    terms: termsFor(resolved, { override: meta.mediaTerms ?? null, defaultTerms, position: positionOf(item, context) }),
-    relations: relationsOf(item, source),
+    terms: termsFor(resolved, { override: meta.mediaTerms ?? null, defaultTerms, position, level: isContainer ? type : null }),
+    relations,
     art: artOf(item, resolved),
   };
 }

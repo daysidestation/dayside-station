@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { TextBrowseService } from './TextBrowseService.mjs';
+import { MediaDescriber } from '../MediaDescriber.mjs';
 
 const logger = () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn() });
 const LEVEL = {
@@ -40,5 +41,43 @@ describe('TextBrowseService', () => {
     const out = await new TextBrowseService({ contentCatalog: catalog({ fail: new Error('mount gone') }), logger: log }).browse('hymn');
     expect(out).toEqual({ kind: 'failed' });
     expect(log.warn).toHaveBeenCalledWith('text.browse.failed', { path: 'hymn', error: 'mount gone' });
+  });
+
+  describe('with a media describer', () => {
+    const media = { mediaKind: 'poems' };
+    const POEMS = {
+      id: 'text:poem/remedy', title: 'Remedy', kind: 'series', thumbnail: '/remedy.jpg', metadata: media, parents: [],
+      items: [
+        { id: 'readalong:poetry/remedy/01', title: 'A Poem', kind: 'poem', playable: true, browsable: false, metadata: media },
+        { id: 'readalong:poetry/remedy/02', title: 'Not here', kind: 'poem', playable: false, browsable: false },
+      ],
+      total: 2,
+    };
+    const browse = (list, mediaDescriber, log = logger()) => new TextBrowseService({ contentCatalog: catalog({ list }), mediaDescriber, logger: log }).browse('x');
+
+    it('the level and its media rows carry terms, relations and art', async () => {
+      const { level } = await browse(POEMS, new MediaDescriber());
+      expect(level.terms).toMatchObject({ kind: 'poems', collection: 'poem collection', units: 'poems', ordinal: null });
+      expect(level.art).toEqual({ url: '/remedy.jpg', shape: 'square' });
+      expect(level.kind).toBe('series');
+      expect(level.items[0].terms.ordinal).toBe('Poem 1 of 2');
+      // A row with no media facts is left as it came, and the source's rows are not changed.
+      expect(level.items[1]).toEqual(POEMS.items[1]);
+      expect(POEMS.items[0].terms).toBeUndefined();
+    });
+
+    it('a row that opens a level has no ordinal', async () => {
+      const root = { ...POEMS, items: [{ id: 'text:poem/remedy', title: 'Remedy', kind: 'series', playable: false, browsable: true, metadata: media }], total: 1 };
+      const { level } = await browse(root, new MediaDescriber());
+      expect(level.items[0].terms).toMatchObject({ collection: 'poem collection', ordinal: null });
+    });
+
+    it('a description that fails leaves the level as it was', async () => {
+      const log = logger();
+      const out = await browse(POEMS, { containerKindOf: () => 'poems', describe() { throw new Error('boom'); } }, log);
+      expect(out.level.items).toEqual(POEMS.items);
+      expect(out.level.terms).toBeUndefined();
+      expect(log.warn).toHaveBeenCalledWith('text.browse.describe_failed', { path: 'x', error: 'boom' });
+    });
   });
 });

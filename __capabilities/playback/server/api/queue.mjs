@@ -260,12 +260,14 @@ export function createQueueRouter(config) {
     const container = outcome.container ?? null;
     const sourceKind = container?.metadata?.type ?? container?.type ?? null;
     const sourceTitle = container?.title ?? null;
+    // How many it holds, not how many a `limit` lets through ("Track 1 of 12", never "of 1").
+    const sourceCount = limit ? outcome.items.length : items.length;
     const queueItems = presentPublicResources(items.map((item, i) => {
       const qi = toQueueItem(item);
       if (!mediaDescriber) return qi;
       // Where it was started from: the container asked for, when it is not the item itself.
       const launched = finalId && finalId !== item.id
-        ? { kind: sourceKind, id: finalId, title: sourceTitle, ordinal: i + 1, count: items.length }
+        ? { kind: sourceKind, id: finalId, title: sourceTitle, ordinal: i + 1, count: sourceCount }
         : null;
       try {
         return mediaDescriber.attach(qi, item, { source: launched });

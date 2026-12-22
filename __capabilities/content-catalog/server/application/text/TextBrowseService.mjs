@@ -8,22 +8,28 @@
  * no level, `{kind:'failed'}` (logged `text.browse.failed`) when it cannot be read.
  * Each answer is logged `text.browse.served {path, items, ms}` at debug (spec 14.2).
  *
- * Layer: APPLICATION. Depends on the content catalog gateway only.
+ * With a media describer the level and each row that carries media facts also carry
+ * `terms`, `relations` and `art`, as a content list's do.
+ *
+ * Layer: APPLICATION. Depends on the content catalog gateway and the media describer.
  */
 export class TextBrowseService {
   #catalog;
+  #mediaDescriber;
   #logger;
   #clock;
 
   /**
    * @param {object} deps
    * @param {{resolve: Function, getList: Function}} deps.contentCatalog
+   * @param {object|null} [deps.mediaDescriber] - MediaDescriber
    * @param {object} [deps.logger]
    * @param {() => number} [deps.clock] - milliseconds, for the served time
    */
-  constructor({ contentCatalog, logger = {}, clock = () => performance.now() } = {}) {
+  constructor({ contentCatalog, mediaDescriber = null, logger = {}, clock = () => performance.now() } = {}) {
     if (!contentCatalog) throw new TypeError('TextBrowseService requires contentCatalog');
     this.#catalog = contentCatalog;
+    this.#mediaDescriber = mediaDescriber;
     this.#logger = logger || {};
     this.#clock = clock;
   }
@@ -42,18 +48,41 @@ export class TextBrowseService {
       return { kind: 'failed' };
     }
     if (!list || !Array.isArray(list.items)) return { kind: 'not_found' };
+    const media = this.#describe(list, path);
     const level = {
       id: list.id,
       title: list.title,
       kind: list.kind,
       parents: list.parents ?? [],
-      items: list.items,
+      items: media?.items ?? list.items,
       total: list.total ?? list.items.length,
       // A canon level's edition switch (spec 2026-12-15) passes through as it came.
       ...(list.editions ? { edition: list.edition, editionScope: list.editionScope, editions: list.editions } : {}),
+      ...(media?.level ?? {}),
     };
     this.#logger.debug?.('text.browse.served', { path, items: level.items.length, ms: Math.round(this.#clock() - started) });
     return { kind: 'ok', level };
+  }
+
+  /**
+   * The level's description and its rows with theirs, or null without a describer or
+   * when describing fails (the level still answers). The source's rows are not changed.
+   */
+  #describe(list, path) {
+    if (!this.#mediaDescriber) return null;
+    try {
+      const items = list.items.map((row, i) => {
+        if (!row?.metadata) return row;
+        const item = { ...row, itemType: row.browsable ? 'container' : 'leaf' };
+        return { ...row, ...this.#mediaDescriber.describe(item, { context: { index: i + 1, count: list.items.length } }) };
+      });
+      const container = { ...list, itemType: 'container' };
+      const kind = this.#mediaDescriber.containerKindOf(container, list.items);
+      return { level: this.#mediaDescriber.describe(container, { kind }), items };
+    } catch (err) {
+      this.#logger.warn?.('text.browse.describe_failed', { path, error: String(err?.message ?? err) });
+      return null;
+    }
   }
 }
 

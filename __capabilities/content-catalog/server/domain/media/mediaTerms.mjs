@@ -35,7 +35,7 @@ const ROWS = Object.freeze({
   music:      { collection: 'album', collections: 'albums', unit: 'track', units: 'tracks', parent: 'album', grandparent: 'album artist', next: 'Next track', style: 'unitOf', group: 'Disc', roles: { maker: 'Artist', owner: 'Album artist' } },
   book:       { collection: 'book', collections: 'books', unit: 'chapter', units: 'chapters', parent: 'book', grandparent: 'series', next: 'Next chapter', style: 'unitOf', group: 'Part', roles: { maker: 'Author', narrator: 'Narrator' } },
   talks:      { collection: 'series', collections: 'series', unit: 'talk', units: 'talks', parent: 'series', grandparent: 'speaker', next: 'Next talk', style: 'unitOf', roles: { maker: 'Speaker', owner: 'Publisher' } },
-  poems:      { collection: 'collection', collections: 'collections', unit: 'poem', units: 'poems', parent: 'collection', grandparent: 'anthology', next: 'Next poem', style: 'unitOf', roles: { maker: 'Poet', owner: 'Editor' } },
+  poems:      { collection: 'poem collection', collections: 'poem collections', unit: 'poem', units: 'poems', parent: 'collection', grandparent: 'anthology', next: 'Next poem', style: 'unitOf', roles: { maker: 'Poet', owner: 'Editor' } },
   scripture:  { collection: 'book', collections: 'books', unit: 'chapter', units: 'chapters', parent: 'book', grandparent: 'volume', next: 'Next chapter', style: 'unitOnly', roles: {} },
   hymns:      { collection: 'hymnbook', collections: 'hymnbooks', unit: 'hymn', units: 'hymns', parent: 'hymnbook', grandparent: null, next: 'Next hymn', style: 'unitOnly', roles: { maker: 'Composer', owner: 'Author' } },
   songs:      { collection: 'songbook', collections: 'songbooks', unit: 'song', units: 'songs', parent: 'songbook', grandparent: null, next: 'Next song', style: 'unitOf', roles: { maker: 'Composer', owner: 'Author' } },
@@ -155,19 +155,40 @@ export function renderOrdinal(row, position = {}) {
 }
 
 /**
+ * A row's words for a container at a level its source states: a season is its
+ * kind's parent ("course"), a course's show its grandparent ("collection"), a
+ * playlist a playlist, an artist its kind's maker, holding that kind's
+ * collections. Any other level keeps the row.
+ */
+function atLevel(row, kind, level) {
+  const named = (collection, more = {}) => ({
+    ...row, collection, collections: collection === row.collection ? row.collections : `${collection}s`, ...more,
+  });
+  switch (level) {
+    case 'season': return row.parent ? named(row.parent) : row;
+    case 'show': return kind === 'course' && row.grandparent ? named(row.grandparent) : row;
+    case 'playlist': return named('playlist');
+    case 'artist': return named((row.roles.maker ?? 'artist').toLowerCase(), { unit: row.collection, units: row.collections });
+    default: return row;
+  }
+}
+
+/**
  * The terms sent with an item or container.
  * @param {string} kind - a resolved kind (resolveKind)
- * @param {{override?: Object, defaultTerms?: Object, position?: Object}} [opts]
+ * @param {{override?: Object, defaultTerms?: Object, position?: Object, level?: string|null}} [opts]
  *   override: a source's `terms:`; defaultTerms: play_on_demand.default_terms (the
- *   unknown row only); position: what renderOrdinal reads
+ *   unknown row only); position: what renderOrdinal reads; level: a container's own
+ *   type (season, show, playlist, artist, album), null for a leaf
  * @returns {{kind: string, collection: string, collections: string, unit: string,
  *   units: string, parent: string|null, grandparent: string|null, ordinal: string|null,
  *   next: string|null, inOrder: boolean, roles: Object}}
  */
-export function termsFor(kind, { override = null, defaultTerms = null, position = {} } = {}) {
+export function termsFor(kind, { override = null, defaultTerms = null, position = {}, level = null } = {}) {
   const resolved = normalizeKind(kind) ?? 'unknown';
   let row = termsRow(resolved);
   if (resolved === 'unknown') row = withOverrides(row, defaultTerms);
+  row = atLevel(row, resolved, level);
   row = withOverrides(row, override);
   return {
     kind: resolved,

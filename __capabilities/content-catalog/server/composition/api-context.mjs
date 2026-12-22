@@ -138,11 +138,12 @@ export function createContentQueryRouter({ cacheBasePath, composePresentationUse
  *
  * @param {object} deps
  * @param {object} deps.contentCatalog the content catalog gateway (createContentQueryContext)
+ * @param {object|null} [deps.mediaDescriber] MediaDescriber (terms, relations, art on browse levels)
  * @param {{getHouseholdPath:(rel:string)=>string}} deps.configService household paths for anchors
  * @param {string} deps.dataPath the data root (the content dir is `<dataPath>/content`)
  * @param {object} [deps.logger]
  */
-export function createTextApi({ contentCatalog, configService, dataPath, logger }) {
+export function createTextApi({ contentCatalog, mediaDescriber = null, configService, dataPath, logger }) {
   const textLogger = logger?.child?.({ module: 'text' }) ?? logger;
   // With no household path there is nowhere to keep anchors: a null store answers no
   // anchors (no warning on every read) and refuses saves (an anchor post answers failed).
@@ -160,7 +161,7 @@ export function createTextApi({ contentCatalog, configService, dataPath, logger 
     logger: textLogger,
   });
   // The Read along library (spec 8.2): levels of the text: source.
-  const textBrowse = new TextBrowseService({ contentCatalog, logger: textLogger });
+  const textBrowse = new TextBrowseService({ contentCatalog, mediaDescriber, logger: textLogger });
   return { textService, textBrowse, textRouter: createTextRouter({ textService, textBrowse, logger: textLogger }) };
 }
 

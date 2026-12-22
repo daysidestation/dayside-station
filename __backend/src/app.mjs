@@ -2187,6 +2187,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
   v1Routers.info = createInfoRouter({
     contentAccessService,
+    mediaDescriber: contentServices.mediaDescriber,
     logger: rootLogger.child({ module: 'info-api' })
   });
 
