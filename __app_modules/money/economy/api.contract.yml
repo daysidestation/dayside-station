@@ -148,6 +148,7 @@ operations:
       "403": *response2
       "500": *response3
       "503": &response11 {"description": "Access surface or dependency unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"code": {"const": "access_surface_unavailable"}}, "required": ["code"]}, {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}]}, "examples": {"surface": {"value": {"code": "access_surface_unavailable"}}, "NO_EARN_RULES": {"value": {"error": "earn rules is not available yet", "code": "NO_EARN_RULES"}}, "ADMIN_UNAVAILABLE-1": {"value": {"error": "The economy Admin is unavailable; see the server log.", "code": "ADMIN_UNAVAILABLE"}}}}}}
+      "400": {"description": "Stored earning rules failed validation", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"INVALID_EARN_RULES": {"value": {"error": "rules must be a list", "code": "INVALID_EARN_RULES"}}}}}}
 - surfaceId: "http.economy"
   channel: http
   operation: "GET /api/v1/admin/economy/earn-rules/history"
@@ -182,7 +183,7 @@ operations:
       "403": *response2
       "500": *response3
       "503": {"description": "Access surface or dependency unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"code": {"const": "access_surface_unavailable"}}, "required": ["code"]}, {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}]}, "examples": {"surface": {"value": {"code": "access_surface_unavailable"}}, "NO_EARNINGS": {"value": {"error": "the earnings preview is not bound yet", "code": "NO_EARNINGS"}}, "ADMIN_UNAVAILABLE-1": {"value": {"error": "The economy Admin is unavailable; see the server log.", "code": "ADMIN_UNAVAILABLE"}}}}}}
-      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"BAD_REQUEST": {"value": {"error": "week \"soon\" is not a YYYY-MM-DD date", "code": "BAD_REQUEST"}}}}}}
+      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"BAD_REQUEST": {"value": {"error": "week \"soon\" is not a YYYY-MM-DD date", "code": "BAD_REQUEST"}}, "INVALID_EARN_RULES": {"value": {"error": "rules must be a list", "code": "INVALID_EARN_RULES"}}}}}}
     parameters:
     - {"name": "week", "in": "query", "schema": {"type": "string"}, "example": "2026-11-23", "required": false}
 - surfaceId: "http.economy"
@@ -373,7 +374,7 @@ operations:
       "403": *response2
       "500": *response3
       "503": {"description": "Access surface or dependency unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"code": {"const": "access_surface_unavailable"}}, "required": ["code"]}, {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}]}, "examples": {"surface": {"value": {"code": "access_surface_unavailable"}}, "validation": {"value": {"error": "gem board unavailable"}}}}}}
-      "400": &response15 {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"INVALID_WEEK": {"value": {"error": "week must be a study day (YYYY-MM-DD)", "code": "INVALID_WEEK"}}}}}}
+      "400": &response15 {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"INVALID_WEEK": {"value": {"error": "week must be a study day (YYYY-MM-DD)", "code": "INVALID_WEEK"}}, "INVALID_EARN_RULES": {"value": {"error": "rules must be a list", "code": "INVALID_EARN_RULES"}}}}}}
     parameters:
     - {"name": "week", "in": "query", "schema": {"type": "string"}, "example": "2026-11-25", "required": false}
     - {"name": "fresh", "in": "query", "schema": {"enum": ["1"]}, "example": "1", "required": false}
@@ -436,6 +437,7 @@ operations:
       "403": *response2
       "500": *response3
       "503": *response6
+      "400": {"description": "Stored earning rules failed validation", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"INVALID_EARN_RULES": {"value": {"error": "rules must be a list", "code": "INVALID_EARN_RULES"}}}}}}
 - surfaceId: "http.earnings"
   channel: http
   operation: "GET /api/v1/earnings/standings"
@@ -453,6 +455,7 @@ operations:
       "403": *response2
       "500": *response3
       "503": &response16 {"description": "Access surface or dependency unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"code": {"const": "access_surface_unavailable"}}, "required": ["code"]}, {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}]}, "examples": {"surface": {"value": {"code": "access_surface_unavailable"}}, "validation": {"value": {"error": "workout earnings unavailable"}}}}}}
+      "400": {"description": "Stored earning rules failed validation", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"INVALID_EARN_RULES": {"value": {"error": "rules must be a list", "code": "INVALID_EARN_RULES"}}}}}}
 - surfaceId: "http.earnings"
   channel: http
   operation: "GET /api/v1/earnings/workout/:sessionId"
@@ -470,6 +473,7 @@ operations:
       "403": *response2
       "500": *response3
       "503": *response16
+      "400": {"description": "Stored earning rules failed validation", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"INVALID_EARN_RULES": {"value": {"error": "rules must be a list", "code": "INVALID_EARN_RULES"}}}}}}
     parameters:
     - {"name": "sessionId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "session"}
 - surfaceId: "http.earnings"
@@ -489,6 +493,7 @@ operations:
       "403": *response2
       "500": *response3
       "503": *response16
+      "400": {"description": "Stored earning rules failed validation", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"INVALID_EARN_RULES": {"value": {"error": "rules must be a list", "code": "INVALID_EARN_RULES"}}}}}}
     parameters:
     - {"name": "sessionId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "session"}
 - surfaceId: "http.economy"
@@ -818,6 +823,7 @@ operations:
       "403": *response23
       "500": *response24
       "503": *response25
+      "400": {"description": "Stored earning rules failed validation"}
 - surfaceId: "http.economy"
   channel: http
   operation: "HEAD /api/v1/admin/economy/earn-rules/history"
@@ -1106,6 +1112,7 @@ operations:
       "403": *response23
       "500": *response24
       "503": *response25
+      "400": {"description": "Stored earning rules failed validation"}
 - surfaceId: "http.earnings"
   channel: http
   operation: "HEAD /api/v1/earnings/standings"
@@ -1123,6 +1130,7 @@ operations:
       "403": *response23
       "500": *response24
       "503": *response25
+      "400": {"description": "Stored earning rules failed validation"}
 - surfaceId: "http.earnings"
   channel: http
   operation: "HEAD /api/v1/earnings/workout/:sessionId"
@@ -1140,6 +1148,7 @@ operations:
       "403": *response23
       "500": *response24
       "503": *response25
+      "400": {"description": "Stored earning rules failed validation"}
     parameters:
     - {"name": "sessionId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "session"}
 - surfaceId: "http.earnings"
@@ -1159,6 +1168,7 @@ operations:
       "403": *response23
       "500": *response24
       "503": *response25
+      "400": {"description": "Stored earning rules failed validation"}
     parameters:
     - {"name": "sessionId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "session"}
 - surfaceId: "http.economy"
@@ -1455,6 +1465,7 @@ operations:
       "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"BATCH_APPLIED": {"value": {"error": "batch batch_fixture is applied, not planned", "code": "BATCH_APPLIED"}}, "PRECONDITION-1": {"value": {"error": "corrections need the ledger on the journal; until the ledger switch the children's coins are in the per-user ledgers", "code": "PRECONDITION"}}, "STALE_PREVIEW-2": {"value": {"error": "the journal has changed since this preview; plan it again", "code": "STALE_PREVIEW"}}, "MARKET_OFF-3": {"value": {"error": "the market is off", "code": "MARKET_OFF"}}}}}}
       "428": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error", "code"], "allOf": [{"if": {"properties": {"code": {"const": "NEEDS_CONFIRM"}}, "required": ["code"]}, "then": {"required": ["over"]}}]}, "examples": {"NEEDS_CONFIRM": {"value": {"error": "this batch moves more than the confirm threshold; confirm to apply", "code": "NEEDS_CONFIRM", "over": [{"person": "kid", "currency": "silver", "total": 2, "limit": 1}]}}}}}}
       "422": &response29 {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "errors": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["path", "message"]}}}, "required": ["error", "code"], "allOf": [{"if": {"properties": {"code": {"const": "CONFIG_INVALID"}}, "required": ["code"]}, "then": {"required": ["errors"]}}]}, "examples": {"CONFIG_INVALID": {"value": {"error": "the market config is invalid; the economy is read-only", "code": "CONFIG_INVALID", "errors": [{"path": "offers.block.price.silver.source", "message": "unknown price source gt"}]}}}}}}
+      "400": {"description": "Stored earning rules failed validation", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"INVALID_EARN_RULES": {"value": {"error": "rules must be a list", "code": "INVALID_EARN_RULES"}}}}}}
     parameters:
     - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "batch_fixture"}
     requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"confirm": {"type": "boolean"}}, "required": []}, "examples": {"sample": {"value": {"confirm": true}}}}}}
@@ -1498,7 +1509,7 @@ operations:
       "403": *response2
       "500": *response3
       "503": *response27
-      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"BAD_KIND": {"value": {"error": "unknown correction kind \"missing\"", "code": "BAD_KIND"}}, "BAD_AMOUNT-1": {"value": {"error": "an adjustment needs a non-zero amount on the silver grid", "code": "BAD_AMOUNT"}}, "BAD_TRANCHE-2": {"value": {"error": "unknown tranche missing", "code": "BAD_TRANCHE"}}, "NO_PERSON-3": {"value": {"error": "an adjustment needs a person", "code": "NO_PERSON"}}, "UNKNOWN_CURRENCY-4": {"value": {"error": "unknown currency missing", "code": "UNKNOWN_CURRENCY"}}, "NO_WEEKS-5": {"value": {"error": "name the weeks to correct", "code": "NO_WEEKS"}}, "BAD_REQUEST-6": {"value": {"error": "week \"soon\" is not a YYYY-MM-DD date", "code": "BAD_REQUEST"}}}}}}
+      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"BAD_KIND": {"value": {"error": "unknown correction kind \"missing\"", "code": "BAD_KIND"}}, "BAD_AMOUNT-1": {"value": {"error": "an adjustment needs a non-zero amount on the silver grid", "code": "BAD_AMOUNT"}}, "BAD_TRANCHE-2": {"value": {"error": "unknown tranche missing", "code": "BAD_TRANCHE"}}, "NO_PERSON-3": {"value": {"error": "an adjustment needs a person", "code": "NO_PERSON"}}, "UNKNOWN_CURRENCY-4": {"value": {"error": "unknown currency missing", "code": "UNKNOWN_CURRENCY"}}, "NO_WEEKS-5": {"value": {"error": "name the weeks to correct", "code": "NO_WEEKS"}}, "BAD_REQUEST-6": {"value": {"error": "week \"soon\" is not a YYYY-MM-DD date", "code": "BAD_REQUEST"}}, "INVALID_EARN_RULES": {"value": {"error": "rules must be a list", "code": "INVALID_EARN_RULES"}}}}}}
       "404": *response12
       "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"NOT_REVERSIBLE": {"value": {"error": "Undo this through its entitlement (refund, void or dissolve), not a reversal.", "code": "NOT_REVERSIBLE"}}, "PRECONDITION-1": {"value": {"error": "corrections need the ledger on the journal; until the ledger switch the children's coins are in the per-user ledgers", "code": "PRECONDITION"}}, "ALREADY_REVERSED-2": {"value": {"error": "transaction txn_fixture has already been reversed", "code": "ALREADY_REVERSED"}}, "BATCH_TXN-3": {"value": {"error": "transaction txn_fixture was posted by correction batch batch_fixture; undo the batch instead", "code": "BATCH_TXN"}}}}}}
       "402": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "balance": {"type": "number"}}, "required": ["error", "code"]}, "examples": {"INSUFFICIENT": {"value": {"error": "kid has 0 silver; an adjustment cannot take a wallet below zero", "code": "INSUFFICIENT", "balance": 0}}}}}}
@@ -2149,7 +2160,7 @@ operations:
     description: "Consume own pass; idempotent repeat."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
-      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "pass": {"$ref": "#/components/schemas/PassState"}, "duplicate": {"type": "boolean"}}, "required": ["userId", "pass", "duplicate"]}, "examples": {"sample": {"value": {"userId": "kid", "pass": {"passId": "pass:kid:2026-11-25", "learnerId": "kid", "studyDay": "2026-11-25", "state": "consumed", "pass": "early-pass", "privilege": "piano.games", "coin": "silver", "price": 3, "paid": 3, "refunded": 0, "boughtAt": "2026-11-25T20:00:00.000Z", "endedAt": null, "playedMs": null, "refundWithinMs": 60000, "maxActiveMs": null}, "duplicate": false}}}}}}
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "pass": {"$ref": "#/components/schemas/PassState"}, "duplicate": {"type": "boolean"}}, "required": ["userId", "pass", "duplicate"]}, "examples": {"sample": {"value": {"userId": "kid", "pass": {"passId": "pass:kid:2026-11-25", "learnerId": "kid", "studyDay": "2026-11-25", "state": "consumed", "pass": "early-pass", "privilege": "piano.games", "coin": "silver", "price": 3, "paid": 3, "refunded": 0, "boughtAt": "2026-11-25T20:00:00.000Z", "endedAt": "2026-11-25T20:00:00.000Z", "playedMs": 3000, "refundWithinMs": 60000, "maxActiveMs": null}, "duplicate": false}}}}}}
       "401": *response5
       "403": *response2
       "500": *response3
@@ -2173,14 +2184,14 @@ operations:
     description: "Refund an eligible own pass."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
-      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "pass": {"$ref": "#/components/schemas/PassState"}, "refunded": {"type": "number"}, "duplicate": {"type": "boolean"}, "balances": {"$ref": "#/components/schemas/Balances"}}, "required": ["userId", "pass", "refunded", "duplicate", "balances"]}, "examples": {"sample": {"value": {"userId": "kid", "pass": {"passId": "pass:kid:2026-11-25", "learnerId": "kid", "studyDay": "2026-11-25", "state": "refunded", "pass": "early-pass", "privilege": "piano.games", "coin": "silver", "price": 3, "paid": 3, "refunded": 0, "boughtAt": "2026-11-25T20:00:00.000Z", "endedAt": null, "playedMs": null, "refundWithinMs": 60000, "maxActiveMs": null}, "refunded": 3, "duplicate": false, "balances": {"silver": 20, "gold": 0, "gems": 0}}}}}}}
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "pass": {"$ref": "#/components/schemas/PassState"}, "refunded": {"type": "number"}, "duplicate": {"type": "boolean"}, "balances": {"$ref": "#/components/schemas/Balances"}}, "required": ["userId", "pass", "refunded", "duplicate", "balances"]}, "examples": {"sample": {"value": {"userId": "kid", "pass": {"passId": "pass:kid:2026-11-25", "learnerId": "kid", "studyDay": "2026-11-25", "state": "refunded", "pass": "early-pass", "privilege": "piano.games", "coin": "silver", "price": 3, "paid": 3, "refunded": 3, "boughtAt": "2026-11-25T20:00:00.000Z", "endedAt": "2026-11-25T20:00:00.000Z", "playedMs": 100, "refundWithinMs": 60000, "maxActiveMs": null, "reason": "Stopped"}, "refunded": 3, "duplicate": false, "balances": {"silver": 20, "gold": 0, "gems": 0}}}, "duplicate": {"value": {"userId": "kid", "pass": {"passId": "pass:kid:2026-11-25", "learnerId": "kid", "studyDay": "2026-11-25", "state": "refunded", "pass": "early-pass", "privilege": "piano.games", "coin": "silver", "price": 3, "paid": 3, "refunded": 3, "boughtAt": "2026-11-25T20:00:00.000Z", "endedAt": "2026-11-25T20:00:00.000Z", "playedMs": 100, "refundWithinMs": 60000, "maxActiveMs": null, "reason": "Stopped"}, "refunded": 0, "duplicate": true, "balances": {"silver": 20, "gold": 0, "gems": 0}}}}}}}
       "401": *response5
       "403": *response2
       "500": *response3
       "503": *response6
       "400": *response46
       "404": *response47
-      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"PASS_NOT_ACTIVE": {"value": {"error": "pass pass:kid:2026-11-25 is refunded; it cannot be consumed", "code": "PASS_NOT_ACTIVE"}}, "PASS_REFUND_CLOSED-1": {"value": {"error": "no refund: bought too long ago to refund", "code": "PASS_REFUND_CLOSED"}}}}}}
+      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"PASS_NOT_ACTIVE": {"value": {"error": "pass pass:kid:2026-11-25 is consumed; it cannot be refunded", "code": "PASS_NOT_ACTIVE"}}, "PASS_REFUND_CLOSED-1": {"value": {"error": "no refund: bought too long ago to refund", "code": "PASS_REFUND_CLOSED"}}}}}}
     parameters:
     - {"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
     - {"name": "passId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "pass:kid:2026-11-25"}

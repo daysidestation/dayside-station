@@ -179,8 +179,23 @@ it('preserves wallet owners, issuer authority, parent confirmation and signed ad
   expect((await f.invoke('get', wallet, route + '/wallet')).session).toBeNull();
   const bought = await f.invoke('post', user + '/passes', route + '/passes', { privilege: 'piano.games', coin: 'silver' });
   await f.invoke('post', user + '/passes/' + bought.pass.passId + '/refund', route + '/passes/{passId}/refund', { playedMs: 0 });
+  const refundedHistory = await ledger();
+  const duplicateRefund = await f.invoke('post', user + '/passes/' + bought.pass.passId + '/refund', route + '/passes/{passId}/refund', { playedMs: 0 });
+  expect(duplicateRefund).toMatchObject({ duplicate: true, refunded: 0, pass: { state: 'refunded' } });
+  expect(await ledger()).toEqual(refundedHistory);
+  const consumeRoute = route + '/passes/{passId}/consume';
+  const deniedConsume = await f.invoke('post', user + '/passes/' + bought.pass.passId + '/consume', consumeRoute, { playedMs: 0 }, 409);
+  const consumeExample = f.compiled.openApi.paths[consumeRoute].post.responses['409'].content['application/json'].examples.PASS_NOT_ACTIVE.value;
+  expect(deniedConsume).toEqual({ ...consumeExample, error: consumeExample.error.replace('pass:kid:2026-11-25', bought.pass.passId) });
+  expect(await ledger()).toEqual(refundedHistory);
   const nextPass = await f.invoke('post', user + '/passes', route + '/passes', { privilege: 'piano.games', coin: 'silver' });
   await f.invoke('post', user + '/passes/' + nextPass.pass.passId + '/consume', route + '/passes/{passId}/consume', { playedMs: 60000 });
+  const consumedHistory = await ledger();
+  const refundRoute = route + '/passes/{passId}/refund';
+  const deniedRefund = await f.invoke('post', user + '/passes/' + nextPass.pass.passId + '/refund', refundRoute, { playedMs: 0 }, 409);
+  const refundExample = f.compiled.openApi.paths[refundRoute].post.responses['409'].content['application/json'].examples.PASS_NOT_ACTIVE.value;
+  expect(deniedRefund).toEqual({ ...refundExample, error: refundExample.error.replace('pass:kid:2026-11-25', nextPass.pass.passId) });
+  expect(await ledger()).toEqual(consumedHistory);
   const intent = await f.invoke('post', market + '/intents', market + '/intents', { owner: 'kid', action: 'identify' });
   f.actor('other');
   await f.invoke('delete', market + '/intents/' + intent.id, market + '/intents/{id}', undefined, 404);
@@ -283,6 +298,23 @@ it('keeps parent proofs, grant ownership and admin draft/correction effects inde
   await f.invoke('put', admin + '/earn-rules', admin + '/earn-rules', { doc: rules.ruleset });
   await f.invoke('put', admin + '/earn-rules', admin + '/earn-rules', { doc: rules.ruleset });
   await f.invoke('get', admin + '/earn-rules/history');
+  const liveRules = join(f.dir, 'economy', 'earn-rules.yml');
+  const invalidRules = stringify({ rules: {} });
+  writeFileSync(liveRules, invalidRules);
+  const invalidRuleResult = await f.invoke('get', admin + '/earn-rules', admin + '/earn-rules', undefined, 400);
+  expect(invalidRuleResult).toEqual({ error: 'rules must be a list', code: 'INVALID_EARN_RULES' });
+  await f.call.head(admin + '/earn-rules').expect(400).expect(res => expect(res.text ?? '').toBe(''));
+  expect(f.compiled.openApi.paths[admin + '/earn-rules'].head.responses['400'].content).toBeUndefined();
+  expect(await f.invoke('get', earnings + '/rules', earnings + '/rules', undefined, 400)).toEqual(invalidRuleResult);
+  for (const path of ['/preview', '/gems?fresh=1', '/standings', '/workout/session', '/workout/session/paid']) {
+    expect(await f.invoke('get', earnings + path, earnings + path.split('?')[0].replace('session', '{sessionId}'), undefined, 400))
+      .toEqual(invalidRuleResult);
+  }
+  f.actor('kid');
+  expect(await f.invoke('get', earnings + '/preview/kid', earnings + '/preview/{learnerId}', undefined, 400)).toEqual(invalidRuleResult);
+  f.actor('parent');
+  expect(await f.invoke('get', admin + '/earn-rules/what-if', admin + '/earn-rules/what-if', undefined, 400)).toEqual(invalidRuleResult);
+  expect(readFileSync(liveRules, 'utf8')).toBe(invalidRules);
 });
 
 it('validates real numerical quotes, purchase intents and route-specific service refusals', async () => {
