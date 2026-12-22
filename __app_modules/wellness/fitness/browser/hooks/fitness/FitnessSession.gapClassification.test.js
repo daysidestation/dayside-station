@@ -6,6 +6,7 @@ for (const key of ['Audio', 'AudioContext', 'MediaRecorder', 'fetch', 'WebSocket
 vi.stubGlobal('HTMLMediaElement', class { play = unexpected; });
 const { FitnessSession } = await import('./FitnessSession.js');
 const { FitnessTimeline } = await import('./FitnessTimeline.js');
+const { FitnessTreasureBox } = await import('./TreasureBox.js');
 const getLogger = (await import('../../../../../../frontend/src/lib/logging/Logger.js')).default;
 const base = 1800000000000;
 let elapsed;
@@ -97,12 +98,28 @@ it('flapping', () => {
 it('recovery', () => {
   const { session, riders, tick, packet } = fixture();
   riders.push({ userId: 'rider' });
+  const box = session.treasureBox = new FitnessTreasureBox(session);
+  box.configure({ zones: [{ id: 'active', min: 100, color: 'green', rings: 3 }] });
+  at(-box.ringTimeUnitMs);
+  box.recordUserHeartRate('rider', 120);
+  at(0);
+  box.recordUserHeartRate('rider', 120);
+  function checkCredit(current) {
+    expect(current.treasureBox.perUser.get('rider').totalRings).toBe(3);
+    expect(current.treasureBox.buckets).toEqual({ green: 3 });
+    expect(current.treasureBox.totalRings).toBe(3);
+  }
+  checkCredit(session);
+  session.timeline.tick({ 'user:rider:rings_total': 3 }, { timestamp: base });
   tick(1199);
   expect(session.transportCollectionHeld).toBe(false);
   tick(1201);
   expect(session.transportCollectionHeld).toBe(true);
   packet(72261);
+  box.recordUserHeartRate('rider', 120);
+  checkCredit(session);
   packet(72261);
+  checkCredit(session);
   expect(session.transportGaps).toHaveLength(1);
   expect(session.transportGaps[0]).toMatchObject({ classification: 'sample_gap', endedAt: base + 72261 });
   riders.pop();
@@ -115,9 +132,12 @@ it('recovery', () => {
   terminal.session.endSession('transport_lost');
   expect(terminal.persist.mock.calls.at(-1)[0].metadata.transportGaps.at(-1).classification).toBe('incident');
   const restored = fixture(checkpoint);
+  checkCredit(restored.session);
   restored.packet(260000);
   const count = restored.session.timeline.timebase.tickCount;
+  checkCredit(restored.session);
   restored.packet(260000);
+  checkCredit(restored.session);
   expect(restored.session.timeline.timebase.tickCount).toBe(count);
   expect(restored.session.transportGaps.map(g => g.classification)).toEqual(['sample_gap', 'incident']);
   restored.tick(260000);
@@ -162,4 +182,29 @@ it('preserves legacy intervals and closes an unoccupied autosave gap once', () =
   expect(restored.session.summary.metadata.transportGaps).toEqual([
     legacy, expect.objectContaining({ startedAt: base, endedAt: base + 7500, classification: 'unknown' })
   ]);
+});
+
+it('counts delayed autosave restores against the empty timeout and remaining hold', () => {
+  const healthy = fixture();
+  for (let ms = 0; ms <= 55000; ms += 5000) {
+    healthy.packet(ms);
+    healthy.tick(ms);
+  }
+  const snapshot = healthy.session.summary;
+  at(85000);
+  const resumed = fixture(snapshot);
+  resumed.packet(85000);
+  resumed.tick(85000);
+  expect(resumed.end).toHaveBeenCalledExactlyOnceWith('empty_roster');
+
+  at(0);
+  const stalled = fixture();
+  stalled.tick(150000);
+  const held = stalled.session.summary;
+  at(230000);
+  const reloaded = fixture(held);
+  reloaded.tick(230000);
+  expect(reloaded.end).not.toHaveBeenCalled();
+  reloaded.tick(240001);
+  expect(reloaded.end).toHaveBeenCalledExactlyOnceWith('empty_roster');
 });

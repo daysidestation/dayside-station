@@ -2270,8 +2270,14 @@ export class FitnessSession {
     this._resetEmptyRoster();
     const empty = this._sessionMetadata.emptyRoster;
     if (empty) {
-      this._emptyEpisode = { startedAt: empty.startedAt, heldMs: empty.heldMs, checkedAt: now };
-      this._emptyRosterStartTime = now - empty.countedMs;
+      // Only an explicit lost-state pause freezes both clocks during a reload.
+      // Ordinary autosaves spend downtime against the last observed state.
+      const checkedAt = savedTransportPause ? now : Math.min(now, empty.checkedAt ?? previousEndTime);
+      this._emptyEpisode = { startedAt: empty.startedAt, heldMs: empty.heldMs, checkedAt };
+      this._emptyRosterStartTime = checkedAt - empty.countedMs;
+      const cap = this._getTimeouts().emptySessionTransportHold ?? 180000;
+      this._advanceEmptyRoster(now, empty.holding, cap);
+      this._emptyRosterHeldForStall = !!empty.holding && this._emptyEpisode.heldMs < cap;
     }
     this.transportGaps = sessionData.transportGaps ?? this._sessionMetadata.transportGaps ?? [];
     this.endReason = sessionData.endReason ?? this._sessionMetadata.endReason ?? null;
@@ -3473,6 +3479,16 @@ export class FitnessSession {
     this._emptyRosterHeldForStall = false;
   }
 
+  _advanceEmptyRoster(now, holding, cap) {
+    const episode = this._emptyEpisode;
+    const delta = Math.max(0, now - episode.checkedAt);
+    const held = holding
+      ? Math.min(delta, Math.max(0, cap - episode.heldMs)) : 0;
+    episode.heldMs += held;
+    this._emptyRosterStartTime += held;
+    episode.checkedAt = now;
+  }
+
   _updateEmptyRoster(now) {
     const { transportStallMs = 1200, emptySessionTransportHold: cap = 180000 } = this._getTimeouts();
     const silenceMs = this.deviceManager.transportSilenceMs(now);
@@ -3485,15 +3501,8 @@ export class FitnessSession {
         heldMs: stalled ? Math.min(cap, silenceMs) : 0 };
       this._log('empty_roster_detected', { sessionId: this.sessionId });
     }
-    const episode = this._emptyEpisode;
-    const delta = Math.max(0, now - episode.checkedAt);
-    const held = this._emptyRosterHeldForStall || stalled
-      ? Math.min(delta, Math.max(0, cap - episode.heldMs)) : 0;
-    episode.heldMs += held;
-    this._emptyRosterStartTime += held;
-    episode.checkedAt = now;
-
-    const holding = stalled && episode.heldMs < cap;
+    this._advanceEmptyRoster(now, this._emptyRosterHeldForStall || stalled, cap);
+    const holding = stalled && this._emptyEpisode.heldMs < cap;
     if (holding === this._emptyRosterHeldForStall) return;
     this._emptyRosterHeldForStall = holding;
     if (holding) {
@@ -3502,7 +3511,7 @@ export class FitnessSession {
       });
     } else {
       getLogger().info('fitness.session.empty_roster_hold_released', {
-        sessionId: this.sessionId, silenceMs, capped: episode.heldMs >= cap
+        sessionId: this.sessionId, silenceMs, capped: this._emptyEpisode.heldMs >= cap
       });
     }
   }
@@ -4244,6 +4253,8 @@ export class FitnessSession {
             ...this._sessionMetadata,
             emptyRoster: this._emptyEpisode && !this.endTime ? {
               startedAt: this._emptyEpisode.startedAt,
+              checkedAt: this._emptyEpisode.checkedAt,
+              holding: this._emptyRosterHeldForStall,
               heldMs: this._emptyEpisode.heldMs,
               countedMs: this._emptyEpisode.checkedAt - this._emptyRosterStartTime
             } : null,
