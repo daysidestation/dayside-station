@@ -1,0 +1,31 @@
+[
+  {
+    "id": "approvals.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.approvals","channel":"http","operation":"GET /api/v1/approvals/requests/:requestId","variant":"","operationId":"approvals.requests.item.get"},
+      {"surfaceId":"http.approvals","channel":"http","operation":"HEAD /api/v1/approvals/requests/:requestId","variant":"","operationId":"approvals.requests.item.head"},
+      {"surfaceId":"http.approvals","channel":"http","operation":"GET /api/v1/approvals/grants","variant":"","operationId":"approvals.grants.list.get"},
+      {"surfaceId":"http.approvals","channel":"http","operation":"HEAD /api/v1/approvals/grants","variant":"","operationId":"approvals.grants.list.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "approvals",
+    "authority": null
+  },
+  {
+    "id": "approvals.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.approvals","channel":"http","operation":"POST /api/v1/approvals/requests","variant":"","operationId":"approvals.requests.raise.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "approvals",
+    "authority": null
+  }
+]

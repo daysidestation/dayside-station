@@ -1,0 +1,16 @@
+[
+  {
+    "id": "measures.roster.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.measures","channel":"http","operation":"GET /api/v1/measures/weekly","variant":"","operationId":"measures.weekly.get"},
+      {"surfaceId":"http.measures","channel":"http","operation":"HEAD /api/v1/measures/weekly","variant":"","operationId":"measures.weekly.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "measures",
+    "authority": "admin"
+  }
+]

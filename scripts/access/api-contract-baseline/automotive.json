@@ -1,0 +1,54 @@
+[
+  {
+    "id": "automotive.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.automotive","channel":"http","operation":"GET /api/v1/automotive/places","variant":"","operationId":"automotive.places.get"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"HEAD /api/v1/automotive/places","variant":"","operationId":"automotive.places.head"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"GET /api/v1/automotive/service-types","variant":"","operationId":"automotive.service-types.get"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"HEAD /api/v1/automotive/service-types","variant":"","operationId":"automotive.service-types.head"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"GET /api/v1/automotive/vehicles","variant":"","operationId":"automotive.vehicles.get"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"HEAD /api/v1/automotive/vehicles","variant":"","operationId":"automotive.vehicles.head"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"GET /api/v1/automotive/vehicles/:id","variant":"","operationId":"automotive.vehicles.id.get"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"HEAD /api/v1/automotive/vehicles/:id","variant":"","operationId":"automotive.vehicles.id.head"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"GET /api/v1/automotive/vehicles/:id/documents","variant":"","operationId":"automotive.vehicles.id.documents.get"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"HEAD /api/v1/automotive/vehicles/:id/documents","variant":"","operationId":"automotive.vehicles.id.documents.head"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"GET /api/v1/automotive/vehicles/:id/documents/:documentId/file","variant":"","operationId":"automotive.vehicles.id.documents.documentId.file.get"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"HEAD /api/v1/automotive/vehicles/:id/documents/:documentId/file","variant":"","operationId":"automotive.vehicles.id.documents.documentId.file.head"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"GET /api/v1/automotive/vehicles/:id/events","variant":"","operationId":"automotive.vehicles.id.events.get"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"HEAD /api/v1/automotive/vehicles/:id/events","variant":"","operationId":"automotive.vehicles.id.events.head"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"GET /api/v1/automotive/vehicles/:id/fuel","variant":"","operationId":"automotive.vehicles.id.fuel.get"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"HEAD /api/v1/automotive/vehicles/:id/fuel","variant":"","operationId":"automotive.vehicles.id.fuel.head"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"GET /api/v1/automotive/vehicles/:id/journeys","variant":"","operationId":"automotive.vehicles.id.journeys.get"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"HEAD /api/v1/automotive/vehicles/:id/journeys","variant":"","operationId":"automotive.vehicles.id.journeys.head"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"GET /api/v1/automotive/vehicles/:id/service","variant":"","operationId":"automotive.vehicles.id.service.get"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"HEAD /api/v1/automotive/vehicles/:id/service","variant":"","operationId":"automotive.vehicles.id.service.head"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"GET /api/v1/automotive/vehicles/:id/trip","variant":"","operationId":"automotive.vehicles.id.trip.get"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"HEAD /api/v1/automotive/vehicles/:id/trip","variant":"","operationId":"automotive.vehicles.id.trip.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "automotive",
+    "authority": null
+  },
+  {
+    "id": "automotive.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.automotive","channel":"http","operation":"POST /api/v1/automotive/places","variant":"","operationId":"automotive.places.post"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"DELETE /api/v1/automotive/places/:placeId","variant":"","operationId":"automotive.places.placeId.delete"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"POST /api/v1/automotive/vehicles/:id/fuel","variant":"","operationId":"automotive.vehicles.id.fuel.post"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"DELETE /api/v1/automotive/vehicles/:id/fuel/:logId","variant":"","operationId":"automotive.vehicles.id.fuel.logId.delete"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"POST /api/v1/automotive/vehicles/:id/service","variant":"","operationId":"automotive.vehicles.id.service.post"},
+      {"surfaceId":"http.automotive","channel":"http","operation":"DELETE /api/v1/automotive/vehicles/:id/service/:recordId","variant":"","operationId":"automotive.vehicles.id.service.recordId.delete"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "automotive",
+    "authority": null
+  }
+]

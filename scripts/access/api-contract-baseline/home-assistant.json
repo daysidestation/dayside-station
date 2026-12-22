@@ -1,0 +1,147 @@
+[
+  {
+    "id": "admin.home-assistant.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.home-assistant","channel":"http","operation":"GET /api/v1/home-assistant/admin/exposure","variant":"","operationId":"admin.home-assistant.exposure.get.get"},
+      {"surfaceId":"http.home-assistant","channel":"http","operation":"HEAD /api/v1/home-assistant/admin/exposure","variant":"","operationId":"admin.home-assistant.exposure.get.head"},
+      {"surfaceId":"http.home-assistant","channel":"http","operation":"GET /api/v1/home-assistant/admin/candidates","variant":"","operationId":"admin.home-assistant.candidates.list.get"},
+      {"surfaceId":"http.home-assistant","channel":"http","operation":"HEAD /api/v1/home-assistant/admin/candidates","variant":"","operationId":"admin.home-assistant.candidates.list.head"},
+      {"surfaceId":"http.home-assistant","channel":"http","operation":"GET /api/v1/home-assistant/admin/preview","variant":"","operationId":"admin.home-assistant.preview.get.get"},
+      {"surfaceId":"http.home-assistant","channel":"http","operation":"HEAD /api/v1/home-assistant/admin/preview","variant":"","operationId":"admin.home-assistant.preview.get.head"},
+      {"surfaceId":"http.home-assistant","channel":"http","operation":"GET /api/v1/home-assistant/admin/pairings","variant":"","operationId":"admin.home-assistant.pairings.list.get"},
+      {"surfaceId":"http.home-assistant","channel":"http","operation":"HEAD /api/v1/home-assistant/admin/pairings","variant":"","operationId":"admin.home-assistant.pairings.list.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "home-assistant",
+    "authority": "admin"
+  },
+  {
+    "id": "admin.home-assistant.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.home-assistant","channel":"http","operation":"PUT /api/v1/home-assistant/admin/exposure","variant":"","operationId":"admin.home-assistant.exposure.save.put"},
+      {"surfaceId":"http.home-assistant","channel":"http","operation":"POST /api/v1/home-assistant/admin/pairings/code","variant":"","operationId":"admin.home-assistant.pairings.code.post"},
+      {"surfaceId":"http.home-assistant","channel":"http","operation":"DELETE /api/v1/home-assistant/admin/pairings/:id","variant":"","operationId":"admin.home-assistant.pairings.revoke.delete"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "home-assistant",
+    "authority": "admin"
+  },
+  {
+    "id": "cli.ha.call-service",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli ha call-service","variant":"","operationId":"cli.ha.call-service"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "home-assistant",
+    "authority": null
+  },
+  {
+    "id": "cli.ha.list-areas",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli ha list-areas","variant":"","operationId":"cli.ha.list-areas"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "home-assistant",
+    "authority": null
+  },
+  {
+    "id": "cli.ha.list-devices",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli ha list-devices","variant":"","operationId":"cli.ha.list-devices"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "home-assistant",
+    "authority": null
+  },
+  {
+    "id": "cli.ha.resolve",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli ha resolve","variant":"","operationId":"cli.ha.resolve"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "home-assistant",
+    "authority": null
+  },
+  {
+    "id": "cli.ha.state",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli ha state","variant":"","operationId":"cli.ha.state"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "home-assistant",
+    "authority": null
+  },
+  {
+    "id": "cli.ha.toggle",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli ha toggle","variant":"","operationId":"cli.ha.toggle"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "home-assistant",
+    "authority": null
+  },
+  {
+    "id": "home-assistant.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.home-assistant","channel":"http","operation":"GET /api/v1/home-assistant/manifest","variant":"","operationId":"home-assistant.manifest.get.get"},
+      {"surfaceId":"http.home-assistant","channel":"http","operation":"HEAD /api/v1/home-assistant/manifest","variant":"","operationId":"home-assistant.manifest.get.head"},
+      {"surfaceId":"http.home-assistant","channel":"http","operation":"GET /api/v1/home-assistant/state","variant":"","operationId":"home-assistant.state.get.get"},
+      {"surfaceId":"http.home-assistant","channel":"http","operation":"HEAD /api/v1/home-assistant/state","variant":"","operationId":"home-assistant.state.get.head"},
+      {"surfaceId":"http.home-assistant","channel":"http","operation":"GET /api/v1/home-assistant/stream","variant":"","operationId":"home-assistant.stream.get"},
+      {"surfaceId":"http.home-assistant","channel":"http","operation":"HEAD /api/v1/home-assistant/stream","variant":"","operationId":"home-assistant.stream.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "home-assistant",
+    "authority": null
+  },
+  {
+    "id": "home-assistant.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.home-assistant","channel":"http","operation":"POST /api/v1/home-assistant/pair","variant":"","operationId":"home-assistant.pair.post"},
+      {"surfaceId":"http.home-assistant","channel":"http","operation":"POST /api/v1/home-assistant/triggers/:uniqueId","variant":"","operationId":"home-assistant.triggers.press.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "home-assistant",
+    "authority": null
+  }
+]

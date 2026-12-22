@@ -1,0 +1,18 @@
+[
+  {
+    "id": "display.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.display","channel":"http","operation":"GET /api/v1/display/:source","variant":"","operationId":"content-catalog.display.source.get"},
+      {"surfaceId":"http.display","channel":"http","operation":"HEAD /api/v1/display/:source","variant":"","operationId":"content-catalog.display.source.head"},
+      {"surfaceId":"http.display","channel":"http","operation":"GET /api/v1/display/:source/*splat","variant":"","operationId":"content-catalog.display.source.splat.get"},
+      {"surfaceId":"http.display","channel":"http","operation":"HEAD /api/v1/display/:source/*splat","variant":"","operationId":"content-catalog.display.source.splat.head"}
+    ],
+    "sensitive": false,
+    "effects": ["read","execute"],
+    "serviceId": "display",
+    "authority": null
+  }
+]

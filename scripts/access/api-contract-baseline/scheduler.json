@@ -1,0 +1,77 @@
+[
+  {
+    "id": "installation.scheduler.read",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.scheduler","channel":"http","operation":"GET /api/v1/scheduling/status","variant":"","operationId":"scheduler.status.get"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"HEAD /api/v1/scheduling/status","variant":"","operationId":"scheduler.status.head"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"GET /api/v1/scheduling/jobs","variant":"","operationId":"scheduler.jobs.get"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"HEAD /api/v1/scheduling/jobs","variant":"","operationId":"scheduler.jobs.head"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"GET /api/v1/scheduling/running","variant":"","operationId":"scheduler.running.get"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"HEAD /api/v1/scheduling/running","variant":"","operationId":"scheduler.running.head"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"GET /api/v1/admin/scheduler/jobs","variant":"","operationId":"scheduler.definitions.list.get"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"HEAD /api/v1/admin/scheduler/jobs","variant":"","operationId":"scheduler.definitions.list.head"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"GET /api/v1/admin/scheduler/jobs/:id","variant":"","operationId":"scheduler.definitions.read.get"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"HEAD /api/v1/admin/scheduler/jobs/:id","variant":"","operationId":"scheduler.definitions.read.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "scheduler",
+    "authority": null
+  },
+  {
+    "id": "installation.scheduler.write",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.scheduler","channel":"http","operation":"POST /api/v1/scheduling/run/:jobId","variant":"","operationId":"scheduler.run.post"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"GET /api/v1/scheduling/cron10Mins","variant":"","operationId":"scheduler.bucket.cron10Mins.get"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"HEAD /api/v1/scheduling/cron10Mins","variant":"","operationId":"scheduler.bucket.cron10Mins.head"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"GET /api/v1/scheduling/cronHourly","variant":"","operationId":"scheduler.bucket.cronHourly.get"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"HEAD /api/v1/scheduling/cronHourly","variant":"","operationId":"scheduler.bucket.cronHourly.head"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"GET /api/v1/scheduling/cronDaily","variant":"","operationId":"scheduler.bucket.cronDaily.get"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"HEAD /api/v1/scheduling/cronDaily","variant":"","operationId":"scheduler.bucket.cronDaily.head"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"GET /api/v1/scheduling/cronWeekly","variant":"","operationId":"scheduler.bucket.cronWeekly.get"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"HEAD /api/v1/scheduling/cronWeekly","variant":"","operationId":"scheduler.bucket.cronWeekly.head"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"POST /api/v1/admin/scheduler/jobs","variant":"","operationId":"scheduler.definitions.create.post"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"PUT /api/v1/admin/scheduler/jobs/:id","variant":"","operationId":"scheduler.definitions.update.put"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"DELETE /api/v1/admin/scheduler/jobs/:id","variant":"","operationId":"scheduler.definitions.delete.delete"},
+      {"surfaceId":"http.scheduler","channel":"http","operation":"POST /api/v1/admin/scheduler/jobs/:id/run","variant":"","operationId":"scheduler.definitions.run.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "scheduler",
+    "authority": null
+  },
+  {
+    "id": "job.run",
+    "resourceType": "job",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"delegated-job","channel":"job","operation":"ambient-tv","variant":"","operationId":"job.ambient-tv"},
+      {"surfaceId":"delegated-job","channel":"job","operation":"fitness:recap-sweep","variant":"","operationId":"job.fitness.recap-sweep"},
+      {"surfaceId":"delegated-job","channel":"job","operation":"fitness:transport-incident-retry","variant":"","operationId":"job.fitness.transport-incident-retry"},
+      {"surfaceId":"delegated-job","channel":"job","operation":"fitness:trash-retention","variant":"","operationId":"job.fitness.trash-retention"},
+      {"surfaceId":"delegated-job","channel":"job","operation":"fitness:voice-memo-retry","variant":"","operationId":"job.fitness.voice-memo-retry"},
+      {"surfaceId":"delegated-job","channel":"job","operation":"hardware:relay-watchdog","variant":"","operationId":"job.hardware.relay-watchdog"},
+      {"surfaceId":"delegated-job","channel":"job","operation":"health-coach:daily-dashboard","variant":"","operationId":"job.health-coach.daily-dashboard"},
+      {"surfaceId":"delegated-job","channel":"job","operation":"health:catalog-audit","variant":"","operationId":"job.health.catalog-audit"},
+      {"surfaceId":"delegated-job","channel":"job","operation":"health:template-curation","variant":"","operationId":"job.health.template-curation"},
+      {"surfaceId":"delegated-job","channel":"job","operation":"lifeplan-guide:cadence-check","variant":"","operationId":"job.lifeplan-guide.cadence-check"},
+      {"surfaceId":"delegated-job","channel":"job","operation":"lifeplan:ceremony-check","variant":"","operationId":"job.lifeplan.ceremony-check"},
+      {"surfaceId":"delegated-job","channel":"job","operation":"lifeplan:drift-refresh","variant":"","operationId":"job.lifeplan.drift-refresh"},
+      {"surfaceId":"delegated-job","channel":"job","operation":"media:youtube","variant":"","operationId":"job.media.youtube"},
+      {"surfaceId":"delegated-job","channel":"job","operation":"school:content-manifest","variant":"","operationId":"job.school.content-manifest"},
+      {"surfaceId":"delegated-job","channel":"job","operation":"school:retention-sweep","variant":"","operationId":"job.school.retention-sweep"},
+      {"surfaceId":"delegated-job","channel":"job","operation":"school:teacher-backlog-nudge","variant":"","operationId":"job.school.teacher-backlog-nudge"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "scheduler",
+    "authority": null
+  }
+]

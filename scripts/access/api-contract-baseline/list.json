@@ -1,0 +1,33 @@
+[
+  {
+    "id": "list.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.list","channel":"http","operation":"GET /api/v1/list","variant":"","operationId":"content-catalog.list.get"},
+      {"surfaceId":"http.list","channel":"http","operation":"HEAD /api/v1/list","variant":"","operationId":"content-catalog.list.head"},
+      {"surfaceId":"http.list","channel":"http","operation":"GET /api/v1/list/_ownership/:kind/:id","variant":"","operationId":"content-catalog.list.ownership.kind.id.get"},
+      {"surfaceId":"http.list","channel":"http","operation":"HEAD /api/v1/list/_ownership/:kind/:id","variant":"","operationId":"content-catalog.list.ownership.kind.id.head"},
+      {"surfaceId":"http.list","channel":"http","operation":"GET /api/v1/list/:source{/*splat}","variant":"","operationId":"content-catalog.list.source.splat.get"},
+      {"surfaceId":"http.list","channel":"http","operation":"HEAD /api/v1/list/:source{/*splat}","variant":"","operationId":"content-catalog.list.source.splat.head"}
+    ],
+    "sensitive": false,
+    "effects": ["read"],
+    "serviceId": "list",
+    "authority": null
+  },
+  {
+    "id": "list.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.list","channel":"http","operation":"POST /api/v1/list/menu-log","variant":"","operationId":"content-catalog.list.menu.log.post"}
+    ],
+    "sensitive": false,
+    "effects": ["write"],
+    "serviceId": "list",
+    "authority": null
+  }
+]

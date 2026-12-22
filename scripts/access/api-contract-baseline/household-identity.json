@@ -1,0 +1,17 @@
+[
+  {
+    "id": "activity.record",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.household-identity","channel":"http","operation":"POST /api/v1/fitness/activity/seat","variant":"","operationId":"fitness.activity.seat.post"},
+      {"surfaceId":"http.household-identity","channel":"http","operation":"POST /api/v1/piano/activity/seat","variant":"","operationId":"piano.activity.seat.post"},
+      {"surfaceId":"http.household-identity","channel":"http","operation":"POST /api/v1/school/activity/seat","variant":"","operationId":"school.activity.seat.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "household-identity",
+    "authority": null
+  }
+]

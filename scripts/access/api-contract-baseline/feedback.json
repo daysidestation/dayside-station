@@ -1,0 +1,49 @@
+[
+  {
+    "id": "feedback.submit.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.feedback","channel":"http","operation":"POST /api/v1/feedback","variant":"","operationId":"feedback.submit.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "feedback",
+    "authority": null
+  },
+  {
+    "id": "installation.feedback.read",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.feedback","channel":"http","operation":"GET /api/v1/feedback","variant":"","operationId":"feedback.list.get"},
+      {"surfaceId":"http.feedback","channel":"http","operation":"HEAD /api/v1/feedback","variant":"","operationId":"feedback.list.head"},
+      {"surfaceId":"http.feedback","channel":"http","operation":"GET /api/v1/feedback/cooldown","variant":"","operationId":"feedback.cooldown.get"},
+      {"surfaceId":"http.feedback","channel":"http","operation":"HEAD /api/v1/feedback/cooldown","variant":"","operationId":"feedback.cooldown.head"},
+      {"surfaceId":"http.feedback","channel":"http","operation":"GET /api/v1/feedback/:app/:id","variant":"","operationId":"feedback.read.get"},
+      {"surfaceId":"http.feedback","channel":"http","operation":"HEAD /api/v1/feedback/:app/:id","variant":"","operationId":"feedback.read.head"},
+      {"surfaceId":"http.feedback","channel":"http","operation":"GET /api/v1/feedback/:app/:id/audio","variant":"","operationId":"feedback.audio.get"},
+      {"surfaceId":"http.feedback","channel":"http","operation":"HEAD /api/v1/feedback/:app/:id/audio","variant":"","operationId":"feedback.audio.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "feedback",
+    "authority": null
+  },
+  {
+    "id": "installation.feedback.write",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.feedback","channel":"http","operation":"PATCH /api/v1/feedback/:app/:id","variant":"","operationId":"feedback.update.patch"},
+      {"surfaceId":"http.feedback","channel":"http","operation":"DELETE /api/v1/feedback/:app/:id","variant":"","operationId":"feedback.delete.delete"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "feedback",
+    "authority": null
+  }
+]

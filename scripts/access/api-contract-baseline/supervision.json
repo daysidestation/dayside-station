@@ -1,0 +1,16 @@
+[
+  {
+    "id": "supervision.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.supervision","channel":"http","operation":"GET /api/v1/supervision/bootstrap","variant":"","operationId":"supervision.bootstrap.get"},
+      {"surfaceId":"http.supervision","channel":"http","operation":"HEAD /api/v1/supervision/bootstrap","variant":"","operationId":"supervision.bootstrap.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "supervision",
+    "authority": null
+  }
+]

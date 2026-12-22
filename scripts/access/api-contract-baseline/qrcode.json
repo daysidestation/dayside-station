@@ -1,0 +1,16 @@
+[
+  {
+    "id": "qrcode.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.qrcode","channel":"http","operation":"GET /api/v1/qrcode","variant":"","operationId":"qrcode.render.get"},
+      {"surfaceId":"http.qrcode","channel":"http","operation":"HEAD /api/v1/qrcode","variant":"","operationId":"qrcode.render.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "qrcode",
+    "authority": null
+  }
+]

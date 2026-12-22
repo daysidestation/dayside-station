@@ -1,0 +1,18 @@
+[
+  {
+    "id": "installation.fleet.read",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.fleet","channel":"http","operation":"GET /api/v1/fleet/status","variant":"","operationId":"fleet.status.get"},
+      {"surfaceId":"http.fleet","channel":"http","operation":"HEAD /api/v1/fleet/status","variant":"","operationId":"fleet.status.head"},
+      {"surfaceId":"http.fleet","channel":"http","operation":"GET /api/v1/fleet/:id","variant":"","operationId":"fleet.read.get"},
+      {"surfaceId":"http.fleet","channel":"http","operation":"HEAD /api/v1/fleet/:id","variant":"","operationId":"fleet.read.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "fleet",
+    "authority": null
+  }
+]

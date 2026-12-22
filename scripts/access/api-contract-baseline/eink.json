@@ -1,0 +1,22 @@
+[
+  {
+    "id": "eink.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.eink","channel":"http","operation":"GET /api/v1/eink/:id/config","variant":"","operationId":"eink.config.get"},
+      {"surfaceId":"http.eink","channel":"http","operation":"HEAD /api/v1/eink/:id/config","variant":"","operationId":"eink.config.head"},
+      {"surfaceId":"http.eink","channel":"http","operation":"GET /api/v1/eink/:id/panel","variant":"","operationId":"eink.panel.get"},
+      {"surfaceId":"http.eink","channel":"http","operation":"HEAD /api/v1/eink/:id/panel","variant":"","operationId":"eink.panel.head"},
+      {"surfaceId":"http.eink","channel":"http","operation":"GET /api/v1/eink/:id/status","variant":"","operationId":"eink.status.get"},
+      {"surfaceId":"http.eink","channel":"http","operation":"HEAD /api/v1/eink/:id/status","variant":"","operationId":"eink.status.head"},
+      {"surfaceId":"http.eink","channel":"http","operation":"GET /api/v1/eink/:id/action/:action","variant":"","operationId":"eink.action.get"},
+      {"surfaceId":"http.eink","channel":"http","operation":"HEAD /api/v1/eink/:id/action/:action","variant":"","operationId":"eink.action.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "eink",
+    "authority": null
+  }
+]

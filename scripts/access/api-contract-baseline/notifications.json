@@ -1,0 +1,44 @@
+[
+  {
+    "id": "installation.notifications.read",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.notifications","channel":"http","operation":"GET /api/v1/admin/notifications","variant":"","operationId":"notifications.settings.read.get"},
+      {"surfaceId":"http.notifications","channel":"http","operation":"HEAD /api/v1/admin/notifications","variant":"","operationId":"notifications.settings.read.head"},
+      {"surfaceId":"http.notifications","channel":"http","operation":"GET /api/v1/admin/notifications/ledger","variant":"","operationId":"notifications.ledger.get"},
+      {"surfaceId":"http.notifications","channel":"http","operation":"HEAD /api/v1/admin/notifications/ledger","variant":"","operationId":"notifications.ledger.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "notifications",
+    "authority": null
+  },
+  {
+    "id": "installation.notifications.write",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.notifications","channel":"http","operation":"PUT /api/v1/admin/notifications","variant":"","operationId":"notifications.settings.write.put"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "notifications",
+    "authority": null
+  },
+  {
+    "id": "notifications.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.notifications","channel":"http","operation":"POST /api/v1/notifications/actions","variant":"","operationId":"notifications.action.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "notifications",
+    "authority": null
+  }
+]

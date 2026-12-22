@@ -1,0 +1,15 @@
+[
+  {
+    "id": "otp.cards.enroll",
+    "resourceType": "device",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/otp/enroll","variant":"","operationId":"otp.cards.enroll"}
+    ],
+    "sensitive": true,
+    "effects": ["provision"],
+    "serviceId": "otp",
+    "authority": null
+  }
+]

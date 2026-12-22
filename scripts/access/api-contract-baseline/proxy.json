@@ -1,0 +1,30 @@
+[
+  {
+    "id": "proxy.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.proxy","channel":"http","operation":"GET /api/v1/proxy/audio/:source/*splat","variant":"","operationId":"proxy.audio.get"},
+      {"surfaceId":"http.proxy","channel":"http","operation":"HEAD /api/v1/proxy/audio/:source/*splat","variant":"","operationId":"proxy.audio.head"},
+      {"surfaceId":"http.proxy","channel":"http","operation":"GET /api/v1/proxy/komga/composite/:bookId/:page","variant":"","operationId":"proxy.komga.composite.get"},
+      {"surfaceId":"http.proxy","channel":"http","operation":"HEAD /api/v1/proxy/komga/composite/:bookId/:page","variant":"","operationId":"proxy.komga.composite.head"},
+      {"surfaceId":"http.proxy","channel":"http","operation":"GET /api/v1/proxy/local-content/stream/:type/*splat","variant":"","operationId":"proxy.local-content.get"},
+      {"surfaceId":"http.proxy","channel":"http","operation":"HEAD /api/v1/proxy/local-content/stream/:type/*splat","variant":"","operationId":"proxy.local-content.head"},
+      {"surfaceId":"http.proxy","channel":"http","operation":"GET /api/v1/proxy/media{/*splat}","variant":"","operationId":"proxy.media.get"},
+      {"surfaceId":"http.proxy","channel":"http","operation":"HEAD /api/v1/proxy/media{/*splat}","variant":"","operationId":"proxy.media.head"},
+      {"surfaceId":"http.proxy","channel":"http","operation":"GET /api/v1/proxy/media/stream/*splat","variant":"","operationId":"proxy.media.stream.get"},
+      {"surfaceId":"http.proxy","channel":"http","operation":"HEAD /api/v1/proxy/media/stream/*splat","variant":"","operationId":"proxy.media.stream.head"},
+      {"surfaceId":"http.proxy","channel":"http","operation":"GET /api/v1/proxy/plex/subtitles/:ratingKey/:streamId","variant":"","operationId":"proxy.plex.subtitle.get"},
+      {"surfaceId":"http.proxy","channel":"http","operation":"HEAD /api/v1/proxy/plex/subtitles/:ratingKey/:streamId","variant":"","operationId":"proxy.plex.subtitle.head"},
+      {"surfaceId":"http.proxy","channel":"http","operation":"GET /api/v1/proxy/retroarch/thumbnail{/*splat}","variant":"","operationId":"proxy.retroarch.thumbnail.get"},
+      {"surfaceId":"http.proxy","channel":"http","operation":"HEAD /api/v1/proxy/retroarch/thumbnail{/*splat}","variant":"","operationId":"proxy.retroarch.thumbnail.head"},
+      {"surfaceId":"http.proxy","channel":"http","operation":"GET /api/v1/proxy/stream","variant":"","operationId":"proxy.stream.get"},
+      {"surfaceId":"http.proxy","channel":"http","operation":"HEAD /api/v1/proxy/stream","variant":"","operationId":"proxy.stream.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "proxy",
+    "authority": null
+  }
+]

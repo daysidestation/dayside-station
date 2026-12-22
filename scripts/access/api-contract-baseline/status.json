@@ -1,0 +1,16 @@
+[
+  {
+    "id": "status.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.status","channel":"http","operation":"GET /api/v1/status","variant":"","operationId":"status.read.get"},
+      {"surfaceId":"http.status","channel":"http","operation":"HEAD /api/v1/status","variant":"","operationId":"status.read.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "status",
+    "authority": null
+  }
+]

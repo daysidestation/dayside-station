@@ -1,0 +1,34 @@
+[
+  {
+    "id": "local-content.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.local-content","channel":"http","operation":"GET /api/v1/local-content/collection-cover/:adapter/:collection","variant":"","operationId":"content-catalog.local.content.collection.cover.adapter.collection.get"},
+      {"surfaceId":"http.local-content","channel":"http","operation":"HEAD /api/v1/local-content/collection-cover/:adapter/:collection","variant":"","operationId":"content-catalog.local.content.collection.cover.adapter.collection.head"},
+      {"surfaceId":"http.local-content","channel":"http","operation":"GET /api/v1/local-content/collection-cover/:adapter/:collection/*splat","variant":"","operationId":"content-catalog.local.content.collection.cover.adapter.collection.splat.get"},
+      {"surfaceId":"http.local-content","channel":"http","operation":"HEAD /api/v1/local-content/collection-cover/:adapter/:collection/*splat","variant":"","operationId":"content-catalog.local.content.collection.cover.adapter.collection.splat.head"},
+      {"surfaceId":"http.local-content","channel":"http","operation":"GET /api/v1/local-content/collection-icon/:adapter/:collection","variant":"","operationId":"content-catalog.local.content.collection.icon.adapter.collection.get"},
+      {"surfaceId":"http.local-content","channel":"http","operation":"HEAD /api/v1/local-content/collection-icon/:adapter/:collection","variant":"","operationId":"content-catalog.local.content.collection.icon.adapter.collection.head"},
+      {"surfaceId":"http.local-content","channel":"http","operation":"GET /api/v1/local-content/collection/:name","variant":"","operationId":"content-catalog.local.content.collection.name.get"},
+      {"surfaceId":"http.local-content","channel":"http","operation":"HEAD /api/v1/local-content/collection/:name","variant":"","operationId":"content-catalog.local.content.collection.name.head"},
+      {"surfaceId":"http.local-content","channel":"http","operation":"GET /api/v1/local-content/cover{/*splat}","variant":"","operationId":"content-catalog.local.content.cover.splat.get"},
+      {"surfaceId":"http.local-content","channel":"http","operation":"HEAD /api/v1/local-content/cover{/*splat}","variant":"","operationId":"content-catalog.local.content.cover.splat.head"},
+      {"surfaceId":"http.local-content","channel":"http","operation":"GET /api/v1/local-content/hymn/:number","variant":"","operationId":"content-catalog.local.content.hymn.number.get"},
+      {"surfaceId":"http.local-content","channel":"http","operation":"HEAD /api/v1/local-content/hymn/:number","variant":"","operationId":"content-catalog.local.content.hymn.number.head"},
+      {"surfaceId":"http.local-content","channel":"http","operation":"GET /api/v1/local-content/poem/*splat","variant":"","operationId":"content-catalog.local.content.poem.splat.get"},
+      {"surfaceId":"http.local-content","channel":"http","operation":"HEAD /api/v1/local-content/poem/*splat","variant":"","operationId":"content-catalog.local.content.poem.splat.head"},
+      {"surfaceId":"http.local-content","channel":"http","operation":"GET /api/v1/local-content/primary/:number","variant":"","operationId":"content-catalog.local.content.primary.number.get"},
+      {"surfaceId":"http.local-content","channel":"http","operation":"HEAD /api/v1/local-content/primary/:number","variant":"","operationId":"content-catalog.local.content.primary.number.head"},
+      {"surfaceId":"http.local-content","channel":"http","operation":"GET /api/v1/local-content/scripture/*splat","variant":"","operationId":"content-catalog.local.content.scripture.splat.get"},
+      {"surfaceId":"http.local-content","channel":"http","operation":"HEAD /api/v1/local-content/scripture/*splat","variant":"","operationId":"content-catalog.local.content.scripture.splat.head"},
+      {"surfaceId":"http.local-content","channel":"http","operation":"GET /api/v1/local-content/talk/*splat","variant":"","operationId":"content-catalog.local.content.talk.splat.get"},
+      {"surfaceId":"http.local-content","channel":"http","operation":"HEAD /api/v1/local-content/talk/*splat","variant":"","operationId":"content-catalog.local.content.talk.splat.head"}
+    ],
+    "sensitive": false,
+    "effects": ["read","execute"],
+    "serviceId": "local-content",
+    "authority": null
+  }
+]

@@ -1,0 +1,34 @@
+[
+  {
+    "id": "admin.apps.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.apps","channel":"http","operation":"GET /api/v1/admin/setup","variant":"","operationId":"admin.setup.read.get"},
+      {"surfaceId":"http.apps","channel":"http","operation":"HEAD /api/v1/admin/setup","variant":"","operationId":"admin.setup.read.head"},
+      {"surfaceId":"http.apps","channel":"http","operation":"GET /api/v1/admin/apps","variant":"","operationId":"admin.apps.list.get"},
+      {"surfaceId":"http.apps","channel":"http","operation":"HEAD /api/v1/admin/apps","variant":"","operationId":"admin.apps.list.head"},
+      {"surfaceId":"http.apps","channel":"http","operation":"GET /api/v1/admin/apps/:appId/config","variant":"","operationId":"admin.apps.config.read.get"},
+      {"surfaceId":"http.apps","channel":"http","operation":"HEAD /api/v1/admin/apps/:appId/config","variant":"","operationId":"admin.apps.config.read.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "apps",
+    "authority": "admin"
+  },
+  {
+    "id": "admin.apps.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.apps","channel":"http","operation":"POST /api/v1/admin/setup/:app","variant":"","operationId":"admin.setup.apply.post"},
+      {"surfaceId":"http.apps","channel":"http","operation":"PUT /api/v1/admin/apps/:appId/config","variant":"","operationId":"admin.apps.config.write.put"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "apps",
+    "authority": "admin"
+  }
+]

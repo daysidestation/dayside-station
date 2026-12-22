@@ -1,0 +1,28 @@
+[
+  {
+    "id": "queue.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.queue","channel":"http","operation":"GET /api/v1/queue/catalog/audio-browse","variant":"","operationId":"queue.catalog.audio-browse.get"},
+      {"surfaceId":"http.queue","channel":"http","operation":"HEAD /api/v1/queue/catalog/audio-browse","variant":"","operationId":"queue.catalog.audio-browse.head"},
+      {"surfaceId":"http.queue","channel":"http","operation":"GET /api/v1/queue/catalog/audio-sources","variant":"","operationId":"queue.catalog.audio-sources.get"},
+      {"surfaceId":"http.queue","channel":"http","operation":"HEAD /api/v1/queue/catalog/audio-sources","variant":"","operationId":"queue.catalog.audio-sources.head"},
+      {"surfaceId":"http.queue","channel":"http","operation":"GET /api/v1/queue/catalog/audio-libraries","variant":"","operationId":"queue.catalog.audio-libraries.get"},
+      {"surfaceId":"http.queue","channel":"http","operation":"HEAD /api/v1/queue/catalog/audio-libraries","variant":"","operationId":"queue.catalog.audio-libraries.head"},
+      {"surfaceId":"http.queue","channel":"http","operation":"GET /api/v1/queue/catalog/text-collections","variant":"","operationId":"queue.catalog.text-collections.get"},
+      {"surfaceId":"http.queue","channel":"http","operation":"HEAD /api/v1/queue/catalog/text-collections","variant":"","operationId":"queue.catalog.text-collections.head"},
+      {"surfaceId":"http.queue","channel":"http","operation":"GET /api/v1/queue/catalog/audio-lists","variant":"","operationId":"queue.catalog.audio-lists.get"},
+      {"surfaceId":"http.queue","channel":"http","operation":"HEAD /api/v1/queue/catalog/audio-lists","variant":"","operationId":"queue.catalog.audio-lists.head"},
+      {"surfaceId":"http.queue","channel":"http","operation":"GET /api/v1/queue/:source","variant":"","operationId":"queue.item.get"},
+      {"surfaceId":"http.queue","channel":"http","operation":"HEAD /api/v1/queue/:source","variant":"","operationId":"queue.item.head"},
+      {"surfaceId":"http.queue","channel":"http","operation":"GET /api/v1/queue/:source/*splat","variant":"","operationId":"queue.item.path.get"},
+      {"surfaceId":"http.queue","channel":"http","operation":"HEAD /api/v1/queue/:source/*splat","variant":"","operationId":"queue.item.path.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "queue",
+    "authority": null
+  }
+]
