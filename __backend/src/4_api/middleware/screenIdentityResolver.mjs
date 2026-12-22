@@ -1,3 +1,4 @@
+import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
 import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
 
@@ -47,13 +48,23 @@ export function screenIdentityResolver({ isDeclaredScreen, scoped = () => false,
 
 export default screenIdentityResolver;
 
+// Identity evidence for the station bootstrap capture. A replacement at the
+// same mount path cannot attest to this factory's secure-origin gate.
+const stationIngressHandlers = new WeakSet();
+
+export function isStationIngress(handler) {
+  return stationIngressHandlers.has(handler);
+}
+
 // Android's native challenge exchange sends no browser Origin.
 export function stationIngress(stationOrigin) {
-  return (req, res, next) => {
+  const handler = markHttpMiddleware((req, res, next) => {
     if (!stationOrigin || !req.secure || 'https://' + req.get('Host')?.toLowerCase() !== stationOrigin
         || (req.get('Origin') !== undefined && req.get('Origin') !== stationOrigin)) return res.sendStatus(403);
     return next();
-  };
+  });
+  stationIngressHandlers.add(handler);
+  return handler;
 }
 
 const stationRequests = new WeakMap();
@@ -84,19 +95,53 @@ export async function currentStationRequest(req, action) {
   } catch { return false; }
 }
 
+// Only the content-trim dispatcher can request workload proof from a station
+// admission. Both targets are fixed by the verified station and its household.
+export async function verifyStationContentTrim(req, action, resource) {
+  const admission = stationRequests.get(req);
+  const eligible = () => admittedStationRequest(req) && !req.authIdentity && !req.user
+    && admission?.action === 'device.content-trim.write' && req.method === 'PUT'
+    && req.params?.deviceId === admission.screen.id
+    && resource?.householdId === admission.householdId
+    && (req.deviceIdSource !== 'header' || req.deviceId === 'fleet:' + admission.screen.id)
+    && ((action === 'device.content-trim.write' && resource.type === 'content-trims' && resource.id === admission.householdId)
+      || (action === 'device.control.write' && resource.type === 'device' && resource.id === admission.screen.id));
+  if (!eligible() || !admission.verifyContentTrim) return null;
+  const principal = await admission.verifyContentTrim(action, resource);
+  return eligible() ? principal : null;
+}
+
 // The station host is dedicated. Even a valid person cookie cannot widen its API.
 export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth, installationHousehold, appRoutes = {} }) {
   const origin = stationOrigin && new URL(stationOrigin);
   if (origin && (origin.protocol !== 'https:' || origin.origin !== stationOrigin)) {
     throw new Error('station_origin must be a canonical HTTPS origin');
   }
-  return async (req, res, next) => {
+  const activities = ['piano', 'fitness', 'school'];
+  const seatAction = 'activity.record';
+  const seats = origin ? activities.map(activity => ({
+    method: 'POST', path: `/${activity}/activity/seat`,
+  })) : [];
+  const catalog = scopedAuth.catalog;
+  if (seats.length && typeof activitySeats?.issueRoomSeat === 'function' && catalog) {
+    catalog.registerAction({
+      id: seatAction, scope: 'household', callerKinds: ['device'], surfaces: ['kiosk', 'room'], proof: ['device'],
+    });
+    for (const seat of seats) {
+      seat.binding = catalog.registerSurface({
+        surfaceId: 'http.household-identity', channel: 'http', operation: seat.method + ' /api/v1' + seat.path,
+        owner: 'household-identity', action: seatAction, kind: 'command', effectTarget: 'activity.seat',
+      });
+    }
+  }
+  const activityPath = new RegExp(`^/(${activities.join('|')})/activity(?:/seat)?$`);
+  return markHttpMiddleware(async (req, res, next) => {
     const { householdId } = req;
     const cookies = (req.get('Cookie') ?? '').split(';').map(s => s.trim())
       .filter(s => s.startsWith('__Host-dayside_station='));
     const dedicated = origin && req.get('Host')?.toLowerCase() === origin.host;
     let station;
-    const admit = (action = null, verifyActivity = null) => {
+    const admit = (action = null, verifyActivity = null, verifyContentTrim = null) => {
       if (dedicated && req.screen) {
         const screen = Object.freeze(req.screen);
         const { id, credentialId, version } = station;
@@ -110,8 +155,8 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
           return latest.grants.some(g => g.action === 'room.view' && g.scope === 'resource'
             && g.effect !== 'deny' && g.resource.type === type && g.resource.id === target);
         };
-        stationRequests.set(req, { screen, action, verifyActivity, method: req.method, url: req.originalUrl,
-          householdId, current, target: req.baseUrl + req.url });
+        stationRequests.set(req, { screen, action, method: req.method, url: req.originalUrl, householdId,
+          current: verifyContentTrim ? null : current, verifyActivity, verifyContentTrim, target: req.baseUrl + req.url });
       }
       admitScopedApplication(req, resolveRouteApp(req.path, appRoutes));
       return next();
@@ -126,15 +171,20 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
       if (req.user || req.authIdentity) return res.sendStatus(403);
       const granted = id => station.grants.some(g => g.action === 'room.view' && g.scope === 'resource'
         && g.resource.type === 'app' && g.resource.id === id);
-      const activity = /^\/(piano|fitness|school)\/activity(?:\/seat)?$/.exec(req.path)?.[1];
+      const activity = activityPath.exec(req.path)?.[1];
       if (activity && req.method === 'POST') {
         const canRecord = device => device?.kind === 'device' && device.id === station.id
-          && device.householdId === householdId && ['room.view', 'activity.record'].every(action =>
+          && device.householdId === householdId && ['room.view', seatAction].every(action =>
             device.grants.some(g => g.action === action && g.scope === 'resource'
               && g.resource.type === 'app' && g.resource.id === activity));
         if (!activitySeats || req.get('Origin') !== stationOrigin || !canRecord(station)) return res.sendStatus(403);
         req.screen = { id: station.id, householdId, appId: activity, activity: true };
         if (req.path.endsWith('/seat')) {
+          // A reviewed contract may join this exact registered seat handler.
+          // The original binding and both current station grants remain mandatory.
+          const binding = seats.find(seat => seat.path === req.path)?.binding;
+          if (catalog && (!binding || catalog.surface(binding) !== binding ||
+              binding.operation !== req.method + ' ' + req.baseUrl.toLowerCase() + req.path)) return res.sendStatus(403);
           try {
             const seatId = activitySeats.issueRoomSeat?.({
               hostId: householdId, stationId: station.id, activityId: activity,
@@ -206,6 +256,23 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
         }
         const device = '/device/' + station.id;
         const operation = req.method + ' ' + req.path;
+        if (operation === 'PUT ' + device + '/mix/content-trim') {
+          const cookie = req.get('Cookie');
+          const currentOrigin = () => req.secure && req.get('Host')?.toLowerCase() === origin.host
+            && req.get('Origin') === stationOrigin && req.get('Cookie') === cookie
+            && scopedAuth.routes.enabledFor(req);
+          if (!currentOrigin() || !station.credentialId) return res.sendStatus(403);
+          const verifyContentTrim = async (action, target) => {
+            if (!currentOrigin()) return null;
+            const latest = await registry.verifyWorkload({
+              credential: cookies[0].slice('__Host-dayside_station='.length), operation: action, target,
+            });
+            return currentOrigin() && latest && ['id', 'kind', 'householdId', 'credentialId', 'version', 'bindingRevision']
+              .every(key => latest[key] === station[key]) ? latest : null;
+          };
+          req.screen = { id: station.id, householdId };
+          return admit('device.content-trim.write', null, verifyContentTrim);
+        }
         const read = ['GET ' + device, 'GET ' + device + '/screen/override'].includes(operation);
         const power = ['GET ' + device + '/screen/on', 'GET ' + device + '/screen/off'].includes(operation);
         const release = operation === 'DELETE ' + device + '/screen/override';
@@ -279,5 +346,5 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
     } catch (error) {
       return res.sendStatus(accessErrorStatus(error) ?? 503);
     }
-  };
+  }, seats);
 }

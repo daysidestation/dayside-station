@@ -1,0 +1,263 @@
+# Household cameras. Watching and moving a camera are separate grants, and only a paired
+# service may report an event such as a doorbell press.
+version: 1
+owner: __app_modules/household/camera
+components:
+  schemas:
+    CameraError: {"type":"object","properties":{"error":{"type":"string"},"cameraId":{"type":"string"},"details":{"type":"string"},"segment":{"type":"string"}},"required":["error"]}
+    CameraFailure: {"type":"object","properties":{"ok":{"const":false},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]}
+    CameraSummary: {"type":"object","properties":{"id":{"type":"string"},"host":{"type":"string"},"manufacturer":{"type":"string"},"model":{"type":"string"},"capabilities":{"type":"array","items":{"enum":["snapshot","live"]}},"streams":{"type":"array","items":{"type":"string"}},"homeassistant":{"type":"object"}},"required":["id","host","manufacturer","model","capabilities","streams","homeassistant"]}
+    CameraClip: {"type":"object","properties":{"start":{"type":"string"},"end":{"type":"string"},"name":{"type":"string"},"labels":{"type":"array","items":{"type":"string"}}},"required":["start","end","name","labels"]}
+    CameraControl: {"type":"object","properties":{"id":{"type":"string"},"type":{"type":"string"},"label":{"type":"string"},"name":{"type":"string"},"state":{"type":"string"},"lastChanged":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["id","type","label","state"]}
+permissions:
+- {"id":"camera.read","serviceId":"camera","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"camera.control","serviceId":"camera","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"camera.event.write","serviceId":"camera","resourceType":"camera","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["execute"],"callerKinds":["service"],"surfaces":["service"],"proof":["service"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.camera
+  channel: http
+  operation: "GET /api/v1/camera"
+  variant: ""
+  operationId: camera.get
+  action: camera.read
+  access: protected
+  registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  http:
+    description: "List the household cameras with their address on the home network and what each can do."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Household cameras, without their sign-in details","content":{"application/json":{"schema":{"type":"object","properties":{"cameras":{"type":"array","items":{"$ref":"#/components/schemas/CameraSummary"}}},"required":["cameras"]},"examples":{"sample":{"value":{"cameras":[{"id":"porch","host":"camera.example","manufacturer":"Example","model":"Model 1","capabilities":["snapshot","live"],"streams":["sub"],"homeassistant":{}}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.camera
+  channel: http
+  operation: "HEAD /api/v1/camera"
+  variant: ""
+  operationId: camera.head
+  action: camera.read
+  access: protected
+  registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  http:
+    description: "List the household cameras with their address on the home network and what each can do."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Household cameras, without their sign-in details"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.camera
+  channel: http
+  operation: "GET /api/v1/camera/:id/clips"
+  variant: ""
+  operationId: camera.id.clips.get
+  action: camera.read
+  access: protected
+  registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  http:
+    description: "List what one camera recorded on a day."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"},{"name":"day","in":"query","required":true,"schema":{"type":"string"},"example":"2030-01-05"}]
+    responses: {"200":{"description":"Recordings in order of time","content":{"application/json":{"schema":{"type":"object","properties":{"camera":{"type":"string"},"day":{"type":"string"},"clips":{"type":"array","items":{"$ref":"#/components/schemas/CameraClip"}}},"required":["camera","day","clips"]},"examples":{"sample":{"value":{"camera":"porch","day":"2030-01-05","clips":[{"start":"2030-01-05T08:00:00.000Z","end":"2030-01-05T08:00:20.000Z","name":"clip-1.mp4","labels":["person"]}]}}}}}},"400":{"description":"The day is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraFailure"},"examples":{"sample":{"value":{"ok":false,"error":{"type":"InvalidInputError","message":"day must be YYYY-MM-DD","code":"INVALID_DAY"},"traceId":"trace-1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraFailure"},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Request failed"},"traceId":"trace-1"}}}}}},"503":{"description":"Recordings are not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera clips not configured","cameraId":"porch"}}}}}}}
+- surfaceId: http.camera
+  channel: http
+  operation: "HEAD /api/v1/camera/:id/clips"
+  variant: ""
+  operationId: camera.id.clips.head
+  action: camera.read
+  access: protected
+  registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  http:
+    description: "List what one camera recorded on a day."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"},{"name":"day","in":"query","required":true,"schema":{"type":"string"},"example":"2030-01-05"}]
+    responses: {"200":{"description":"Recordings in order of time"},"400":{"description":"The day is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera"},"500":{"description":"The request failed"},"503":{"description":"Recordings are not configured"}}
+- surfaceId: http.camera
+  channel: http
+  operation: "GET /api/v1/camera/:id/clips/file"
+  variant: ""
+  operationId: camera.id.clips.file.get
+  action: camera.read
+  access: protected
+  registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  http:
+    description: "Play one recording, copying it from the camera when it is not kept here yet."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"},{"name":"name","in":"query","required":true,"schema":{"type":"string"},"example":"clip-1.mp4"},{"name":"Range","in":"header","required":false,"schema":{"type":"string"},"example":"bytes=0-1023"}]
+    responses: {"200":{"description":"The recording","content":{"video/mp4":{"schema":{"type":"string","format":"binary"}}}},"206":{"description":"Part of the recording","content":{"video/mp4":{"schema":{"type":"string","format":"binary"}}}},"304":{"description":"The caller already has this recording"},"400":{"description":"The recording name is missing or not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Missing clip name","cameraId":"porch"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}},"502":{"description":"The recording could not be fetched or sent","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Clip unavailable","cameraId":"porch"}}}}}},"503":{"description":"Recordings are not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera clips not configured","cameraId":"porch"}}}}}}}
+- surfaceId: http.camera
+  channel: http
+  operation: "HEAD /api/v1/camera/:id/clips/file"
+  variant: ""
+  operationId: camera.id.clips.file.head
+  action: camera.read
+  access: protected
+  registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  http:
+    description: "Play one recording, copying it from the camera when it is not kept here yet."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"},{"name":"name","in":"query","required":true,"schema":{"type":"string"},"example":"clip-1.mp4"},{"name":"Range","in":"header","required":false,"schema":{"type":"string"},"example":"bytes=0-1023"}]
+    responses: {"200":{"description":"The recording"},"206":{"description":"Part of the recording"},"304":{"description":"The caller already has this recording"},"400":{"description":"The recording name is missing or not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera"},"502":{"description":"The recording could not be fetched or sent"},"503":{"description":"Recordings are not configured"}}
+- surfaceId: http.camera
+  channel: http
+  operation: "GET /api/v1/camera/:id/controls"
+  variant: ""
+  operationId: camera.id.controls.get
+  action: camera.read
+  access: protected
+  registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  http:
+    description: "List the lights, sirens and other controls of one camera."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"}]
+    responses: {"200":{"description":"Controls and their present state","content":{"application/json":{"schema":{"type":"object","properties":{"controls":{"type":"array","items":{"$ref":"#/components/schemas/CameraControl"}}},"required":["controls"]},"examples":{"sample":{"value":{"controls":[{"id":"floodlight","type":"light","label":"Floodlight","name":"Porch light","state":"off","lastChanged":null}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraFailure"},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Request failed"},"traceId":"trace-1"}}}}}}}
+- surfaceId: http.camera
+  channel: http
+  operation: "HEAD /api/v1/camera/:id/controls"
+  variant: ""
+  operationId: camera.id.controls.head
+  action: camera.read
+  access: protected
+  registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  http:
+    description: "List the lights, sirens and other controls of one camera."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"}]
+    responses: {"200":{"description":"Controls and their present state"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera"},"500":{"description":"The request failed"}}
+- surfaceId: http.camera
+  channel: http
+  operation: "POST /api/v1/camera/:id/controls/:controlId"
+  variant: ""
+  operationId: camera.id.controls.controlId.post
+  action: camera.control
+  access: protected
+  registeredDispatch: {"owner":"camera","kind":"command","effectTarget":"camera.control"}
+  http:
+    description: "Switch a light, siren or other control of one camera."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"},{"name":"controlId","in":"path","required":true,"schema":{"type":"string"},"example":"floodlight"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"action":{"enum":["on","off","trigger"]}},"required":["action"]},"examples":{"sample":{"value":{"action":"on"}}}}}}
+    responses: {"200":{"description":"Whether the control accepted the action. A refusal is also answered here.","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"error":{"type":"string"}},"required":["ok"]},"examples":{"sample":{"value":{"ok":true}}}}}},"400":{"description":"The action is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Invalid action. Must be on, off, or trigger."}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraFailure"},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Request failed"},"traceId":"trace-1"}}}}}}}
+- surfaceId: http.camera
+  channel: http
+  operation: "POST /api/v1/camera/:id/event"
+  variant: ""
+  operationId: camera.id.event.post
+  action: camera.event.write
+  access: protected
+  registeredDispatch: {"owner":"camera","kind":"command","effectTarget":"camera.event.write"}
+  http:
+    description: "Let a paired service announce an event from one camera, such as a doorbell press, to household screens."
+    security: [{"service":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"event":{"type":"string"},"topic":{"type":"string"}},"required":["event"]},"examples":{"sample":{"value":{"event":"ring","topic":"doorbell"}}}}}}
+    responses: {"200":{"description":"The event was announced","content":{"application/json":{"schema":{"type":"object","properties":{"broadcast":{"const":true},"topic":{"type":"string"},"event":{"type":"string"},"cameraId":{"type":"string"}},"required":["broadcast","topic","event","cameraId"]},"examples":{"sample":{"value":{"broadcast":true,"topic":"doorbell","event":"ring","cameraId":"porch"}}}}}},"400":{"description":"The event is missing","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Missing event field"}}}}}},"401":{"description":"A paired service credential is required"},"403":{"description":"The service has no grant for this camera, or a person or screen made the request"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}}}
+- surfaceId: http.camera
+  channel: http
+  operation: "DELETE /api/v1/camera/:id/live"
+  variant: ""
+  operationId: camera.id.live.delete
+  action: camera.control
+  access: protected
+  registeredDispatch: {"owner":"camera","kind":"command","effectTarget":"camera.control"}
+  http:
+    description: "Stop the live picture from one camera for everyone watching it."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"}]
+    responses: {"200":{"description":"The live picture is stopped","content":{"application/json":{"schema":{"type":"object","properties":{"stopped":{"const":true},"cameraId":{"type":"string"}},"required":["stopped","cameraId"]},"examples":{"sample":{"value":{"stopped":true,"cameraId":"porch"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.camera
+  channel: http
+  operation: "GET /api/v1/camera/:id/live/:segment"
+  variant: ""
+  operationId: camera.id.live.segment.get
+  action: camera.read
+  access: protected
+  registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  http:
+    description: "Read one piece of a live picture that is already running."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"},{"name":"segment","in":"path","required":true,"schema":{"type":"string"},"example":"segment-1.ts"}]
+    responses: {"200":{"description":"The piece of video","content":{"video/mp2t":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"Not the name of a live piece","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Invalid segment name"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"The live picture is not running or the piece is gone","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Stream not active","cameraId":"porch"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraFailure"},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Request failed"},"traceId":"trace-1"}}}}}}}
+- surfaceId: http.camera
+  channel: http
+  operation: "HEAD /api/v1/camera/:id/live/:segment"
+  variant: ""
+  operationId: camera.id.live.segment.head
+  action: camera.read
+  access: protected
+  registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  http:
+    description: "Read one piece of a live picture that is already running."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"},{"name":"segment","in":"path","required":true,"schema":{"type":"string"},"example":"segment-1.ts"}]
+    responses: {"200":{"description":"The piece of video"},"400":{"description":"Not the name of a live piece"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"The live picture is not running or the piece is gone"},"500":{"description":"The request failed"}}
+- surfaceId: http.camera
+  channel: http
+  operation: "GET /api/v1/camera/:id/live/stream.m3u8"
+  variant: ""
+  operationId: camera.id.live.stream.m3u8.get
+  action: camera.read
+  access: protected
+  registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  http:
+    description: "Start or continue the live picture from one camera and return its playlist."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"}]
+    responses: {"200":{"description":"The live playlist","content":{"application/vnd.apple.mpegurl":{"schema":{"type":"string"}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}},"502":{"description":"The live picture could not start","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Failed to start stream","cameraId":"porch","details":"The stream did not start in time"}}}}}}}
+- surfaceId: http.camera
+  channel: http
+  operation: "HEAD /api/v1/camera/:id/live/stream.m3u8"
+  variant: ""
+  operationId: camera.id.live.stream.m3u8.head
+  action: camera.read
+  access: protected
+  registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  http:
+    description: "Start or continue the live picture from one camera and return its playlist."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"}]
+    responses: {"200":{"description":"The live playlist"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera"},"502":{"description":"The live picture could not start"}}
+- surfaceId: http.camera
+  channel: http
+  operation: "GET /api/v1/camera/:id/snap"
+  variant: ""
+  operationId: camera.id.snap.get
+  action: camera.read
+  access: protected
+  registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  http:
+    description: "Take a still picture from one camera now."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"},{"name":"width","in":"query","required":false,"schema":{"type":"integer","minimum":1},"example":640},{"name":"height","in":"query","required":false,"schema":{"type":"integer","minimum":1},"example":360}]
+    responses: {"200":{"description":"The picture","content":{"image/jpeg":{"schema":{"type":"string","format":"binary"}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraFailure"},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Request failed"},"traceId":"trace-1"}}}}}},"502":{"description":"The camera did not answer","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera unreachable","cameraId":"porch"}}}}}}}
+- surfaceId: http.camera
+  channel: http
+  operation: "HEAD /api/v1/camera/:id/snap"
+  variant: ""
+  operationId: camera.id.snap.head
+  action: camera.read
+  access: protected
+  registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  http:
+    description: "Take a still picture from one camera now."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"},{"name":"width","in":"query","required":false,"schema":{"type":"integer","minimum":1},"example":640},{"name":"height","in":"query","required":false,"schema":{"type":"integer","minimum":1},"example":360}]
+    responses: {"200":{"description":"The picture"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera"},"500":{"description":"The request failed"},"502":{"description":"The camera did not answer"}}
+- surfaceId: http.camera
+  channel: http
+  operation: "GET /api/v1/camera/:id/state"
+  variant: ""
+  operationId: camera.id.state.get
+  action: camera.read
+  access: protected
+  registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  http:
+    description: "Show whether one camera sees movement, a person, a vehicle or an animal now."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"}]
+    responses: {"200":{"description":"What the camera detects","content":{"application/json":{"schema":{"type":"object","properties":{"detections":{"type":"array","items":{"type":"object","properties":{"type":{"type":"string"},"active":{"type":"boolean"}},"required":["type","active"]}},"motion":{"type":"boolean"}},"required":["detections","motion"]},"examples":{"sample":{"value":{"detections":[{"type":"person","active":false}],"motion":false}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraFailure"},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Request failed"},"traceId":"trace-1"}}}}}}}
+- surfaceId: http.camera
+  channel: http
+  operation: "HEAD /api/v1/camera/:id/state"
+  variant: ""
+  operationId: camera.id.state.head
+  action: camera.read
+  access: protected
+  registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  http:
+    description: "Show whether one camera sees movement, a person, a vehicle or an animal now."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"}]
+    responses: {"200":{"description":"What the camera detects"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera"},"500":{"description":"The request failed"}}

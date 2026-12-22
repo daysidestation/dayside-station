@@ -1,3 +1,5 @@
+import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
+import { mountInspectableRouter } from '#system/http/inspectableRouterMount.mjs';
 import { ActivityPublisher } from './3_applications/devices/services/ActivityPublisher.mjs';
 import { createSavedWaypointsReader } from '../../__capabilities/lifelog/server/composition.mjs';
 import { createLocationModule } from '../../__capabilities/location/server/public.mjs';
@@ -28,6 +30,7 @@ import { createArtAdminService } from '../../__app_modules/media/art/server/comp
 import { createCanvasImageUseCase } from '../../__app_modules/media/art/server/composition/canvas-runtime.mjs';
 import { createArtScreenPresets } from '../../__app_modules/media/art/server/composition/screen-presets.mjs';
 import { createSchoolLearnerDirectory } from '../../__app_modules/learning/school/server/composition/learner-directory.mjs';
+import { isSchoolLifecycleEnabled } from '../../__app_modules/learning/school/server/lifecycle-runtime.mjs';
 import { createSchoolLearnerWork } from '../../__app_modules/learning/school/server/composition/learner-work.mjs';
 import { getScreenOverrideService } from '#composition/modules/screenOverride.mjs';
 import { configureLifelogArchive } from "../../__app_modules/personal/lifelog/server/composition/archive.mjs";
@@ -139,7 +142,7 @@ import { initializeIntegrations, loadHouseholdIntegrations, loadSystemBots, getM
 import { bootstrapLifeplan } from "../../__app_modules/personal/life/server/composition.mjs";
 import { createPushSender, createNotifyServiceRecipientResolver, bootstrapNotifications } from '#composition/modules/notifications.mjs';
 import { createPlaybackStallDetector } from '#composition/modules/playbackStall.mjs';
-import { createHubFleetBridge, getHubFleetBridge, hubTrackCredits, hubTrackWords } from "../../__app_modules/media/media/server/composition/hubFleetBridge.mjs";
+import { createHubFleetBridge, getHubFleetBridge, hubTrackCredits, hubTrackWords, hubTrackTitles } from "../../__app_modules/media/media/server/composition/hubFleetBridge.mjs";
 import { createPlexHubSessions } from "../../__app_modules/media/media/server/composition/plexHubSessions.mjs";
 import { createArcadeBluetoothRuntime } from "../../__app_modules/games/arcade/server/composition/arcadeBluetooth.mjs";
 import { createArcadeGameSessionTracking, createArcadeGameAuthorization } from "../../__app_modules/games/arcade/server/composition/arcadeGameSessions.mjs";
@@ -249,6 +252,7 @@ import { createDevProxy } from '#api/v1/middleware/createDevProxy.mjs';
 import { createFrontendStaticRouter, frameAncestorsPolicy } from '#api/middleware/platformHttp.mjs';
 import { DevRequestForwarder } from '#adapters/http/DevRequestForwarder.mjs';
 import { installLearning } from './5_composition/learning.mjs';
+import { createApiExplorerRouter } from "./4_api/v1/routers/apiExplorer.mjs";
 import { createAdminRouter } from "./4_api/v1/routers/admin/index.mjs";
 import { createAdminContentSegmentsRouter, YamlSurroundSegmentWriter, libraryKindsReader } from "../../__capabilities/content-catalog/server/composition/api-context.mjs";
 import { PlexRecordingPeaks } from "../../__app_modules/media/media/server/composition/content-api.mjs";
@@ -369,7 +373,7 @@ import { normalizeWindows } from "../../__app_modules/household/screens/server/w
 import { loadArtmodeConfig } from "../../__app_modules/media/art/server/adapters/artmodeConfig.mjs";
 import { YamlJobDatastore } from '#adapters/scheduling/YamlJobDatastore.mjs';
 import { YamlStateDatastore } from '#adapters/scheduling/YamlStateDatastore.mjs';
-import { createJobDispatch, currentJobPersonId, inspectInstalledCli, inspectRuntimeJobs } from './5_composition/access/workloadSurfaceInventory.mjs';
+import { createJobDispatch, currentJobPersonId, inspectInstalledCli, inspectRuntimeJobs, dispatchForScheduler } from './5_composition/access/workloadSurfaceInventory.mjs';
 import { CompositeJobDatastore } from '#adapters/scheduling/CompositeJobDatastore.mjs';
 import { createApplicationScheduledJobs } from '#composition/modules/applicationScheduledJobs.mjs';
 import { Scheduler } from "./0_system/scheduling/Scheduler.mjs";
@@ -679,11 +683,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // Strava webhooks carry 64-bit ids (object_id, owner_id) from 2027-06-01;
   // plain JSON.parse would round them to a different activity. Parsed here,
   // ahead of the general parser, which then skips the already-read body.
-  app.use('/api/v1/fitness/provider/webhook', express.json({ reviver: stravaJsonReviver }));
+  app.use('/api/v1/fitness/provider/webhook', markHttpMiddleware(express.json({ reviver: stravaJsonReviver })));
   // Keep parser errors (which may quote fragments of a code or a proof)
   // out of the general error reporter and constrain this sensitive payload.
   app.use(meetingBody);
-  app.use(connectionBody);
+  app.use(markHttpMiddleware(connectionBody));
   const parseOtp = express.json({ limit: '4kb', inflate: false });
   app.use((req, res, next) => {
     if (!/^\/api\/v1\/device\/[^/]+\/(?:otp\/enroll|tablet-escape)\/?$/i.test(req.path)) return next();
@@ -814,7 +818,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       options: {
         ...operatorEnrollment,
         checkCliDispatch: request => checkCliDispatch({
-          dispatch: jobDispatch, householdId: configService.getDefaultHouseholdId(),
+          dispatch: jobDispatch, catalog: scopedAuthRuntime.catalog, householdId: configService.getDefaultHouseholdId(),
           dataRoot: configService.getDataDir(), ready: () => rollout.available(),
         }, request),
         primaryHousehold: () => configService.getDefaultHouseholdId(),
@@ -834,7 +838,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // — the one router that mounted this middleware hooked res.json, which both
   // hot paths of the 2026-08-16 storm (a redirect and a pipe) bypass entirely.
   // Successful responses are budgeted; failures always go out. Never bodies.
-  app.use('/api/v1', requestLoggerMiddleware());
+  app.use('/api/v1', markHttpMiddleware(requestLoggerMiddleware()));
 
   // Auth middleware pipeline — runs on all /api/v1/* requests
   // 0b. deviceResolver stamps req.deviceId / req.deviceIdSource. Mounted beside
@@ -843,11 +847,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   //     reads both at res 'finish', which is after this has run.
   const activityRollout = loadDeviceActivityRollout({configService,dataService,logger:rootLogger});
   const canonicalActivityDevice = activityDeviceResolver({configService,dataService,logger:rootLogger});
-  app.use('/api/v1', deviceResolver(), (req,_res,next) => {
+  app.use('/api/v1', markHttpMiddleware(deviceResolver()), markHttpMiddleware((req,_res,next) => {
     req.activityRollout = activityRollout;
     req.canonicalActivityDevice = canonicalActivityDevice;
     next();
-  });
+  }));
 
   // 1. householdResolver sets req.householdId from Host header
   const householdContext = new HouseholdContextService({
@@ -860,14 +864,14 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     }),
     getTimezone: (id) => configService.getHouseholdTimezone(id),
   });
-  app.use('/api/v1', householdResolver({
+  app.use('/api/v1', markHttpMiddleware(householdResolver({
     domainConfig,
     householdContext,
     resolveHousehold,
     configuredHouseholds: configService.getAllHouseholdIds(),
     enrolled: scopedAuthRuntime?.registry.enrolled ?? (() => dataService.system.readStrictEntry('auth/home-registry').found),
     observe: accessObservation?.recordResolution,
-  }));
+  })));
 
   const workloads = scopedAuthRuntime && createWorkloads({
     runtime: scopedAuthRuntime, dataService, householdIds: () => scopedHouseholds,
@@ -894,24 +898,24 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       record: body => contentServices.recordPlaybackProgress.execute(body),
     }));
     app.use('/api/v1/device/station', stationIngress(authConfig?.station_origin), stationRouter(workloads));
-    app.use('/api/v1', workloadResolver(workloads, workloadScope), installedDispatch({
+    app.use('/api/v1', markHttpMiddleware(workloadResolver(workloads, workloadScope)), markHttpMiddleware(installedDispatch({
       runtime: scopedAuthRuntime, dataService, householdId: configService.getDefaultHouseholdId(),
-    }));
+    })));
   }
 
   // 2. networkTrustResolver assigns household roles for LAN requests
-  app.use('/api/v1', networkTrustResolver({
+  app.use('/api/v1', markHttpMiddleware(networkTrustResolver({
     requireIsolation: rollout.required, householdRoles: authConfig?.household_roles || {}, scopedSessions: scopedAuthRuntime?.tokenOptions,
-  }));
+  })));
 
   // 3. tokenResolver parses JWT, merges roles
   const { DataServiceAuthSessionStore } = await import('#adapters/auth/DataServiceAuthSessionStore.mjs');
   const authSessionStore = scopedAuthRuntime?.sessionStore ?? new DataServiceAuthSessionStore({
     dataService, logger: rootLogger.child({ module: 'auth-sessions' }),
   });
-  app.use('/api/v1', tokenResolver({
+  app.use('/api/v1', markHttpMiddleware(tokenResolver({
     jwtSecret, jwtConfig, sessionStore: authSessionStore, scopedSessions: scopedAuthRuntime?.tokenOptions,
-  }));
+  })));
 
   // Screens never sign in. A declared screen (devices.yml, the Fleet rule
   // `content_control || fleet === true`) sending its fleet device id over the house
@@ -959,7 +963,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
           },
         },
       });
-    app.use('/api/v1', (req, res, next) => {
+    app.use('/api/v1', markHttpMiddleware((req, res, next) => {
       if (!routes.enabledFor(req)) return next();
       const policy = playbackPolicy(req);
       req.authorizePlayback = (itemId, operation) => {
@@ -971,7 +975,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         return policy.authorizePlayback({ actor, itemId, operation, audience });
       };
       next();
-    });
+    }));
     app.use('/api/v1', roomAccess({
       activitySeats: createRoomActivities({ runtime: scopedAuthRuntime, dataService, dataDir: configService.getDataDir() }),
       registry: workloads, scopedAuth: scopedAuthRuntime, stationOrigin: authConfig?.station_origin,
@@ -984,10 +988,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         householdId, accountId: actor.id, sid: session.id,
       })),
     }));
-    app.use('/api/v1', identifyScreen);
+    app.use('/api/v1', markHttpMiddleware(identifyScreen));
   } else {
     // Before the policy: it may grant a named screen one read (devices.yml screen_reads).
-    app.use('/api/v1', identifyScreen);
+    app.use('/api/v1', markHttpMiddleware(identifyScreen));
     const logger = rootLogger.child({ module: 'live-browser-access' });
     app.use('/api/v1', liveBrowserAccess({
       policy: createLiveBrowserPolicy({ dataService, configService, sessionStore: authSessionStore, logger }),
@@ -1000,7 +1004,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   }
 
   // 4. permissionGate enforces role-based access (auth endpoints are exempt — they're unrestricted in app_routes)
-  app.use('/api/v1', permissionGate({
+  app.use('/api/v1', markHttpMiddleware(permissionGate({
     requireAdmission: rollout.required,
     inheritedAdmission: (req, res, next) => scopedAuthRuntime?.inheritedAdmission
       ? scopedAuthRuntime.inheritedAdmission(req, res, next) : res.sendStatus(503),
@@ -1010,7 +1014,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // ingest): a phone outside the house network reaches that check.
     deviceRoutes: [...(authConfig?.device_routes || []), 'POST device/*/otp/enroll', 'POST device/*/tablet-escape'],
     logger: rootLogger.child({ module: 'permissionGate' })
-  }));
+  })));
 
   // ==========================================================================
   // Initialize Integration System (Config-Driven Adapter Loading)
@@ -1118,6 +1122,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const devHost = configService.get('LOCAL_DEV_HOST') || configService.getSecret('LOCAL_DEV_HOST');
   const dataDir = configService.getDataDir();
   const devProxy = createDevProxy({
+    // Forwarding precedes each webhook handler's provider-specific checks and
+    // has no scoped dispatch authority. Disable it for the whole installation.
+    allowForwarding: !scopedAuthRuntime && !rollout.required,
     logger: rootLogger,
     forwarder: new DevRequestForwarder({ dataDir, devHost, logger: rootLogger.child({ module: 'dev-proxy' }) }),
   });
@@ -1592,6 +1599,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger,
   });
   const { routers: contentRouters, services: contentServices } = createApiRouters({
+    scopedAuth: scopedAuthRuntime,
     starterAssetAliases: starterLibrary?.starterAssetAliases,
     playbackRiskMemory,
     registry: contentRegistry,
@@ -1876,7 +1884,29 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     publishSupervisorPresence: (assertion) => stateGatesModule.ingress.observe(householdId, supervisorPresenceStateGatesPrincipal, assertion),
     logger: rootLogger,
   });
+  // Notes config and adapter are built ahead of the Life bootstrap, because
+  // Life offers the Notes owner their resonance notes in a review. The Notes
+  // router further down uses the same adapter.
+  const notesConfig = resolveNotesConfig({ getHouseholdAuth: (s) => configService.getHouseholdAuth(s) });
+  rootLogger.child({ module: 'notes' }).info('notes.config.loaded', {
+    source: notesConfig.source,
+    hasUrl: !!notesConfig.url,
+    hasToken: !!notesConfig.token,
+    owner: notesConfig.owner || null,
+  });
+  const notesAdapter = notesConfig.missing.length === 0
+    ? new JoplinAdapter({ baseUrl: notesConfig.url, token: notesConfig.token })
+    : null;
   const lifeplanResult = bootstrapLifeplan({
+    // Review: the profile listing for its startup check, the Notes adapter for
+    // resonance notes, and its own attribution in the AI usage ledger.
+    listUserProfiles: () => configService.getAllUserProfiles(),
+    reviewNotes: {
+      adapter: notesAdapter,
+      owner: notesConfig.owner || null,
+      notebookTitle: configService.getHouseholdAppConfig(householdId, 'life')?.review?.resonance_notebook || 'Resonance',
+    },
+    reviewDecisionGateway: scopedGateway(decisionGateway, { app: 'life', feature: 'review' }),
     readLocationHistory: locationModule.readLocationHistory,
     readSavedWaypoints: createSavedWaypointsReader({ load: loadLocationLifelog }),
     triage: { run: (input) => (triageRuntime ? triageRuntime.pass.run(input) : Promise.resolve({ skipped: 'not_ready' })) },
@@ -2408,19 +2438,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
 
   // Lifelog domain router
-  const notesConfig = resolveNotesConfig({ getHouseholdAuth: (s) => configService.getHouseholdAuth(s) });
-  rootLogger.child({ module: 'notes' }).info('notes.config.loaded', {
-    source: notesConfig.source,
-    hasUrl: !!notesConfig.url,
-    hasToken: !!notesConfig.token,
-    owner: notesConfig.owner || null,
-  });
   v1Routers.notes = createNotesRouter({
     owner: notesConfig.owner,
     missing: notesConfig.missing,
-    adapter: notesConfig.missing.length === 0
-      ? new JoplinAdapter({ baseUrl: notesConfig.url, token: notesConfig.token })
-      : null,
+    adapter: notesAdapter,
   });
 
   v1Routers.lifelog = createLifelogApiRouter({
@@ -3320,6 +3341,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       if (plex) getHubFleetBridge()?.attachTrackCredits(
         hubTrackCredits(plex),
         contentServices.mediaDescriber ? hubTrackWords(plex, contentServices.mediaDescriber) : null,
+        hubTrackTitles(plex),
       );
     }
   } catch (err) {
@@ -3940,7 +3962,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       // it, and a household whose TV lessons are broken still has its paper.
       rootLogger.error('school.lesson.wiring-failed', { error: err.message });
     }
-  } else {
+  } else if (isSchoolLifecycleEnabled(schoolFullConfig)) {
     rootLogger.warn('school.lesson.unwired', {
       reason: schoolLifecycle.wired ? 'no session or curriculum store' : 'school lifecycle not wired',
     });
@@ -3968,7 +3990,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       } : null,
       logger: rootLogger.child({ module: 'trigger-learner' }),
     }));
-  } else {
+  } else if (isSchoolLifecycleEnabled(schoolFullConfig)) {
     rootLogger.warn('trigger.learner.school-unwired', { reason: 'no resolvePersonalCard' });
   }
 
@@ -4854,7 +4876,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
 
   // Agents services — build orchestrator + services without constructing a router
   const agentsServices = await createAgentsServices({
-    jobDispatch,
+    jobDispatch: dispatchForScheduler(jobDispatch, 'agent_scheduler'),
     logger: rootLogger.child({ module: 'agents-api' }),
     agentUsageRecorder,
     healthStore: healthServices.healthStore,
@@ -5477,6 +5499,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     logger: rootLogger.child({ module: 'scheduled-applications' }),
   });
 
+  const schedulerDispatch = dispatchForScheduler(jobDispatch, 'scheduler');
   const schedulerOrchestrator = new SchedulerOrchestrator({
     schedulerService,
     timestampCodec: new SchedulerTimestampCodec({ timezone: process.env.TZ }),
@@ -5491,8 +5514,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     newsReporterExecutor: newsReporter.executor,
     schoolExecutor: schoolMaintenanceExecutor,
     // AI spend a job causes is stamped `job:<id>` in the usage ledger.
-    runInJobContext: (jobId, work) => jobDispatch
-      ? jobDispatch(jobId, receipt => runWithOrigin(`job:${jobId}`, () => work(receipt)))
+    runInJobContext: (jobId, work, module) => jobDispatch
+      ? schedulerDispatch(jobId, receipt => runWithOrigin(`job:${jobId}`, () => work(receipt)), module)
       : runWithOrigin(`job:${jobId}`, work),
     logger: rootLogger.child({ module: 'scheduler' })
   });
@@ -5515,7 +5538,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // the `schedule:` block in artmode.yml; "is a video playing" comes from the
   // ScreenContentTracker. Shares the scheduler enable gate.
   const ambientDataDir = configService.getDataDir();
-  const ambientScheduler = createAmbientScheduler({ jobDispatch, loadSchedule: async () => normalizeWindows(
+  const ambientScheduler = createAmbientScheduler({ jobDispatch: dispatchForScheduler(jobDispatch, 'ambient'), loadSchedule: async () => normalizeWindows(
       (await loadArtmodeConfig(configService.getHouseholdPath(''), rootLogger)).schedule,
       { defaultDevice: 'livingroom-tv' },
     ), tracker: screenContentTracker, wakeAndLoadService, deviceService: deviceServices.deviceService, dataDir: ambientDataDir, createScheduler: () => new NodeApplicationScheduler(), loggerFor: module => rootLogger.child({ module }) });
@@ -5813,7 +5836,9 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   if (scopedAuthRuntime) {
     const administration = createPolicyAdministration({ runtime: scopedAuthRuntime, dataService, browserCutover });
     v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads));
-    mountAdministration(v1Routers.admin, administration, { path: '/access', includeCatalog: selectedContracts?.owners.includes('__capabilities/iam') === true });
+    const includeCatalog = selectedContracts?.owners.includes('__capabilities/iam') === true;
+    mountAdministration(v1Routers.admin, administration, { path: '/access', includeCatalog });
+    if (includeCatalog) mountInspectableRouter(v1Routers.admin, '/api-explorer', createApiExplorerRouter(administration.explorer));
   }
 
   // Test infrastructure router (dev/test only)
@@ -5948,10 +5973,12 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
 
   // DevProxy middleware - only intercepts webhook routes
-  app.use('/api/v1/nutribot/webhook', devProxy.middleware);
-  app.use('/api/v1/journalist/webhook', devProxy.middleware);
-  app.use('/api/v1/homebot/webhook', devProxy.middleware);
-  app.use('/api/v1/fitness/provider/webhook', devProxy.middleware);
+  if (devProxy.middleware) {
+    app.use('/api/v1/nutribot/webhook', devProxy.middleware);
+    app.use('/api/v1/journalist/webhook', devProxy.middleware);
+    app.use('/api/v1/homebot/webhook', devProxy.middleware);
+    app.use('/api/v1/fitness/provider/webhook', devProxy.middleware);
+  }
 
   // ==========================================================================
   // Concierge endpoint (OpenAI-compatible /v1) — for HA Voice / external clients
@@ -6180,8 +6207,13 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       try { await compositeJobStore.loadJobs(); }
       catch { rootLogger.warn('scheduler.inventory_unavailable'); }
     }
-    const cli = await inspectInstalledCli(scopedAuthRuntime?.catalog);
-    registerRuntimeSurfaceInventory('cli', () => ({ ...cli, scopedCli: Boolean(scopedAuthRuntime) }));
+    const cli = await inspectInstalledCli(scopedAuthRuntime?.catalog, { listenerConfigured: Boolean(operatorAuthority) });
+    registerRuntimeSurfaceInventory('cli', () => ({ ...cli,
+      // Scoped installation semantics are independent of optional operator listener availability.
+      scopedCli: Boolean(scopedAuthRuntime), mounted: cli.mounted.map(row => ({ ...row,
+        workloadListenerListening: operatorEnrollment?.listenerListening?.() === true,
+      })),
+    }));
     registerRuntimeSurfaceInventory('job', () => ({ delegatedJobs: Boolean(jobDispatch), ...inspectRuntimeJobs({
       catalog: scopedAuthRuntime?.catalog, store: compositeJobStore,
       agents: agentsServices.scheduler, ambient: enableScheduler,

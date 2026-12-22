@@ -136,10 +136,10 @@ public class MediaKindTest {
             MediaKind.ActionSet fresh = MediaKind.actions(k, false);
             assertEquals(k, Action.PLAY, fresh.primary);
             assertEquals(k, Collections.singletonList(Action.PLAY_ON), fresh.secondary);
-            assertEquals(k, Collections.singletonList(Action.MARK_FINISHED), fresh.overflow);
+            assertEquals(k, Arrays.asList(Action.PLAY_NEXT, Action.ADD_TO_QUEUE, Action.MARK_FINISHED), fresh.overflow);
             MediaKind.ActionSet started = MediaKind.actions(k, true);
             assertEquals(k, Action.RESUME, started.primary);
-            assertEquals(k, java.util.Collections.singletonList(Action.MARK_FINISHED), started.overflow);
+            assertEquals(k, fresh.overflow, started.overflow);
             assertTrue(k, started.has(Action.PLAY_FROM_START));
             for (MediaKind.ActionSet s : new MediaKind.ActionSet[] { fresh, started }) {
                 assertFalse(k + " has no Shuffle", s.has(Action.SHUFFLE) || s.has(Action.SHUFFLE_ARTIST));

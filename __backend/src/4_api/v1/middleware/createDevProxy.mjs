@@ -1,7 +1,8 @@
 import { sendInternalError } from '#api/utils/internalError.mjs';
 import express from 'express';
+import { markTerminalHttpMount } from '#system/http/terminalHttpMount.mjs';
 
-export function createDevProxy({ logger, forwarder } = {}) {
+export function createDevProxy({ logger, forwarder, allowForwarding = true } = {}) {
   if (!forwarder?.getTargetHost || !forwarder?.forward) {
     throw new Error('createDevProxy requires a forwarder');
   }
@@ -42,6 +43,7 @@ export function createDevProxy({ logger, forwarder } = {}) {
   // POST only: a GET can come from any page (an <img>, a link), and the
   // cross-site guard refuses only cross-site writes.
   router.post('/proxy_toggle', (req, res) => {
+    if (!allowForwarding) return res.status(403).json({ error: 'Dev proxy unavailable with scoped access' });
     proxyEnabled = !proxyEnabled;
     const targetHost = forwarder.getTargetHost() || 'not configured';
     logger?.info?.('devProxy.toggled', { enabled: proxyEnabled, targetHost });
@@ -59,11 +61,11 @@ export function createDevProxy({ logger, forwarder } = {}) {
     return res.status(200).json({ proxyEnabled, targetHost, configured: !!forwarder.getTargetHost() });
   });
 
-  const middleware = async (req, res, next) => {
+  const middleware = allowForwarding ? markTerminalHttpMount(async (req, res, next) => {
     if (req.path === '/dev/proxy_toggle' || req.path === '/dev/proxy_status') return next();
     if (proxyEnabled) return proxyRequest(req, res);
     return next();
-  };
+  }) : null;
 
   return { router, middleware, getState: () => ({ proxyEnabled, targetHost: forwarder.getTargetHost() }) };
 }

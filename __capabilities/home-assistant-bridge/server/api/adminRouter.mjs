@@ -20,6 +20,7 @@
  * @module home-assistant-bridge/api/adminRouter
  */
 import express from 'express';
+import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 
 const ADMIN_ROLES = new Set(['sysadmin', 'admin']);
@@ -47,11 +48,11 @@ export function createHomeAssistantAdminRouter({ exposure, pairingsFor, hub, bri
   }
   const router = express.Router();
 
-  router.use('/admin', (req, res, next) => {
+  router.use('/admin', markHttpMiddleware((req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
     if (isAdmin(req)) return next();
     res.status(req.user ? 403 : 401).json({ error: 'A household admin is required', code: 'ADMIN_REQUIRED' });
-  });
+  }));
 
   router.get('/admin/exposure', asyncHandler(async (req, res) => {
     res.json(await exposure.load(req.householdId));

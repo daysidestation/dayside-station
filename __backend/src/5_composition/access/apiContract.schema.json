@@ -5,9 +5,10 @@
   "required": ["version", "owner", "permissions", "operations"],
   "properties": {
     "version": {"const": 1},
-    "owner": {"type": "string", "pattern": "^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)*$"},
+    "owner": {"$ref": "#/definitions/ownerPath"},
     "permissions": {"type": "array", "items": {"$ref": "#/definitions/permission"}},
     "operations": {"type": "array", "items": {"$ref": "#/definitions/operation"}},
+    "operationGroups": {"type": "array", "items": {"$ref": "#/definitions/operationGroup"}},
     "components": {
       "type": "object",
       "additionalProperties": false,
@@ -23,6 +24,7 @@
     }
   },
   "definitions": {
+    "ownerPath": {"type": "string", "pattern": "^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)*$"},
     "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$"},
     "permission": {
       "type": "object",
@@ -31,6 +33,8 @@
       "properties": {
         "id": {"$ref": "#/definitions/id"},
         "serviceId": {"$ref": "#/definitions/id"},
+        "browserEntryOwners": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/definitions/ownerPath"}},
+        "sharedWith": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/definitions/ownerPath"}},
         "resourceType": {"$ref": "#/definitions/id"},
         "scope": {"enum": ["system", "person", "household"]},
         "defaultRoles": {"type": "array", "uniqueItems": true, "items": {"enum": ["member", "admin", "owner"]}},
@@ -77,6 +81,33 @@
         "checks": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/definitions/id"}}
       }
     },
+    "operationGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["defaults", "methods", "paths"],
+      "properties": {
+        "defaults": {
+          "type": "object",
+          "required": ["channel"],
+          "properties": {"channel": {"const": "http"}},
+          "not": {"anyOf": [{"required": ["operation"]}, {"required": ["operationId"]}]}
+        },
+        "methods": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9-]*$"}
+        },
+        "paths": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["path", "id"],
+            "properties": {
+              "path": {"type": "string", "pattern": "^/[^\\s?]*$"},
+              "id": {"$ref": "#/definitions/id"}
+            }
+          }
+        }
+      }
+    },
     "operation": {
       "type": "object",
       "additionalProperties": false,
@@ -90,6 +121,48 @@
         "operationId": {"$ref": "#/definitions/id"},
         "access": {"enum": ["protected", "public", "refused", "unresolved"]},
         "reason": {"type": "string", "minLength": 1},
+        "browserEntry": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["render", "resourceType", "scope", "proof"],
+          "properties": {
+            "render": {"type": "string", "minLength": 1},
+            "resourceType": {"$ref": "#/definitions/id"},
+            "scope": {"enum": ["system", "person", "household"]},
+            "proof": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["open", "session", "device"]}},
+            "retainRegistration": {"const": true}
+          }
+        },
+        "permissionRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["owner", "action"],
+          "properties": {
+            "owner": {"$ref": "#/definitions/ownerPath"},
+            "action": {"$ref": "#/definitions/id"}
+          }
+        },
+        "registeredDispatch": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["owner", "kind"],
+          "properties": {
+            "owner": {"$ref": "#/definitions/id"},
+            "kind": {"enum": ["data", "command"]},
+            "conditionalPolicy": {"enum": ["learning-asset-visibility", "station-bootstrap-challenge", "station-bootstrap-claim", "station-bootstrap-signature"]},
+            "workloadAuthority": {"enum": ["operator", "recovery", "operator-inventory", "delegated-cli", "scheduler", "agent_scheduler", "ambient"]},
+            "source": {"$ref": "#/definitions/ownerPath"},
+            "workloadModule": {"$ref": "#/definitions/id"},
+            "socketPolicy": {"enum": ["session", "interest", "projection", "queue-delivery", "queue-command"]},
+            "projectionId": {"$ref": "#/definitions/id"},
+            "effectTarget": {"$ref": "#/definitions/id"}
+          },
+          "allOf": [{
+            "if": {"properties": {"kind": {"const": "data"}}},
+            "then": {"required": ["projectionId"], "not": {"required": ["effectTarget"]}},
+            "else": {"required": ["effectTarget"], "not": {"required": ["projectionId"]}}
+          }]
+        },
         "additionalActions": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/definitions/id"}},
         "selector": {
           "type": "object",
@@ -120,12 +193,31 @@
               "type": "array",
               "items": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}}
             },
-            "deprecated": {"type": "boolean"}
+            "deprecated": {"type": "boolean"},
+            "optionalPath": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["operationId", "description", "responses"],
+              "properties": {
+                "operationId": {"$ref": "#/definitions/id"},
+                "description": {"type": "string", "minLength": 1},
+                "responses": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "additionalProperties": {"$ref": "#/definitions/response"},
+                  "propertyNames": {"pattern": "^(default|[1-5](?:[0-9]{2}|XX))$"}
+                }
+              }
+            }
           },
           "additionalProperties": false
         }
       },
       "allOf": [
+        {
+          "if": {"required": ["permissionRef"]},
+          "then": {"anyOf": [{"required": ["registeredDispatch"]}, {"required": ["browserEntry"]}], "properties": {"access": {"const": "protected"}}}
+        },
         {
           "if": {"properties": {"channel": {"const": "http"}}},
           "then": {"required": ["http"]},
@@ -134,7 +226,7 @@
         {
           "if": {"properties": {"access": {"const": "protected"}}},
           "then": {"properties": {"action": {"$ref": "#/definitions/id"}}},
-          "else": {"required": ["reason"], "properties": {"action": {"type": "null"}}, "not": {"required": ["additionalActions"]}}
+          "else": {"required": ["reason"], "anyOf": [{"properties": {"action": {"type": "null"}}}, {"required": ["browserEntry"], "properties": {"channel": {"const": "spa"}, "action": {"$ref": "#/definitions/id"}}}], "not": {"required": ["additionalActions"]}}
         },
         {
           "if": {"properties": {"variant": {"const": ""}}},

@@ -10,6 +10,8 @@ const inspect = new Set(['preflight', 'surface-inventory']);
 const enroll = new Set(['confirm-adult', 'bootstrap-installation-owner', 'bootstrap-owner', 'recover-owner', 'factor-enrollment', 'recover-factor']);
 const cutover = new Set(['preview', 'activate', 'rollback']);
 
+export const operatorKind = command => inspect.has(command) || command === 'preview' || command === 'inventory' ? 'data' : 'command';
+export const operatorMethod = command => inspect.has(command) ? 'get' : 'post';
 export const operatorCommands = Object.freeze([...inspect, 'import-memberships', ...enroll, ...cutover]);
 
 export async function main(argv, { env = process.env, output = process.stdout, errors = process.stderr, createInventory, fetchImpl = globalThis.fetch } = {}) {
@@ -33,10 +35,17 @@ export async function main(argv, { env = process.env, output = process.stdout, e
       output.write(JSON.stringify(report, null, 2) + '\n');
       return command === 'preview' && report.ready !== true ? 2 : 0;
     }
+    if (positionals.length === 1 && command === 'starter-policy') {
+      const operator = await readIdentityOperator(env, fetchImpl);
+      const { registrations } = await operator('surface-inventory', null);
+      const { starterPolicy } = await import('./_starterPolicy.mjs');
+      output.write(JSON.stringify(starterPolicy(registrations), null, 2) + '\n');
+      return 0;
+    }
     if (positionals.length !== 1 || positionals[0] !== 'inventory' || !values.since || !values.until) {
       throw new Error([
         'Usage: identity-access inventory --since <UTC-start> --until <UTC-end> [--log-store <url>] [--evidence <private.json>] [--build <sha256> [--household <ids> --surface <ids>]]',
-        '       identity-access preflight|surface-inventory',
+        '       identity-access preflight|surface-inventory|starter-policy',
         '       identity-access import-memberships --source-digest <sha256>',
         '       identity-access confirm-adult|bootstrap-installation-owner|bootstrap-owner|recover-owner|factor-enrollment|recover-factor --household <id> --person <id>',
         '       Recovery also requires a separate private DAYSIDE_RECOVERY_KEY_FILE.',
@@ -87,7 +96,7 @@ export async function main(argv, { env = process.env, output = process.stdout, e
 }
 
 function operatorInput(command, flags) {
-  if (inspect.has(command)) return null;
+  if (operatorMethod(command) === 'get') return null;
   if (command === 'import-memberships') {
     if (!digest.test(flags['source-digest'] ?? '')) throw new Error('The membership preview --source-digest is required');
     return { sourceDigest: flags['source-digest'] };

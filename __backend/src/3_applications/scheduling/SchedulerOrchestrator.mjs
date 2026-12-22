@@ -162,7 +162,7 @@ export class SchedulerOrchestrator {
     execution.start(timestamp);
 
     try {
-      await this.runInJobContext(job.id, receipt => this.#dispatch(job, executionId, execution, receipt));
+      await this.runInJobContext(job.id, receipt => this.#dispatch(job, executionId, execution, receipt), job.module);
     } catch (err) {
       // Only the scheduler's own deadline (#runWithinDeadline) is a timeout; a
       // provider error that mentions 'timeout' is an ordinary failure.

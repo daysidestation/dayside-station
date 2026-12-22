@@ -1,0 +1,32 @@
+# Spoken lines for screens. A new line is bought from the configured speech provider, within its budget, and kept.
+version: 1
+owner: __capabilities/speech
+permissions:
+- {"id":"speech.read","serviceId":"speech","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.speech
+  channel: http
+  operation: "GET /api/v1/speech/clip"
+  variant: ""
+  operationId: speech.clip.get
+  action: speech.read
+  access: protected
+  registeredDispatch: {"owner":"speech","kind":"data","projectionId":"speech.read.response"}
+  http:
+    description: "Return audio of one short line of text; the first request for a line pays the speech provider to make it and stores the clip."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"text","in":"query","required":true,"schema":{"type":"string","maxLength":300},"example":"All done today!"}]
+    responses: {"200":{"description":"The spoken line","content":{"audio/mpeg":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"The line is empty, too long or not text","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"enum":["invalid_line"]},"reason":{"anyOf":[{"type":"string"},{"type":"null"}]},"message":{"type":"string"}},"required":["error","reason","message"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"invalid_line","reason":"empty","message":"A spoken line cannot be empty"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"503":{"description":"No voice is configured, the budget is spent or the provider failed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"enum":["speech_unavailable"]},"message":{"type":"string"}},"required":["error","message"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"speech_unavailable","message":"The voice is unavailable right now"}}}}}}}
+- surfaceId: http.speech
+  channel: http
+  operation: "HEAD /api/v1/speech/clip"
+  variant: ""
+  operationId: speech.clip.head
+  action: speech.read
+  access: protected
+  registeredDispatch: {"owner":"speech","kind":"data","projectionId":"speech.read.response"}
+  http:
+    description: "Return audio of one short line of text; the first request for a line pays the speech provider to make it and stores the clip."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"text","in":"query","required":true,"schema":{"type":"string","maxLength":300},"example":"All done today!"}]
+    responses: {"200":{"description":"The spoken line"},"400":{"description":"The line is empty, too long or not text"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"503":{"description":"No voice is configured, the budget is spent or the provider failed"}}

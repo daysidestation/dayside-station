@@ -189,14 +189,15 @@ async function actionPlay(args, deps) {
 }
 
 const ACTIONS = {
-  search: actionSearch,
-  resolve: actionResolve,
-  'list-libraries': actionListLibraries,
-  play: actionPlay,
+  search: { kind: 'data', run: actionSearch },
+  resolve: { kind: 'data', run: actionResolve },
+  'list-libraries': { kind: 'data', run: actionListLibraries },
+  play: { kind: 'command', run: actionPlay },
 };
 
 export default {
   actions: Object.freeze(Object.keys(ACTIONS)),
+  actionKinds: Object.freeze(Object.fromEntries(Object.entries(ACTIONS).map(([name, action]) => [name, action.kind]))),
   name: 'content',
   description: 'Content search across media sources',
   requiresBackend: false,
@@ -207,12 +208,12 @@ export default {
     }
 
     const action = args.positional[0];
-    if (!action || !ACTIONS[action]) {
+    if (!action || !Object.hasOwn(ACTIONS, action)) {
       deps.stderr.write(`dscli content: unknown action: ${action ?? '(none)'}\n`);
       deps.stderr.write(HELP);
       return { exitCode: EXIT_USAGE };
     }
 
-    return ACTIONS[action](args, deps);
+    return ACTIONS[action].run(args, deps);
   },
 };

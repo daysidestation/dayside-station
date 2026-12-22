@@ -1,0 +1,1556 @@
+# Reviewed household home aliases and dashboard operations.
+version: 1
+owner: __app_modules/household/home
+permissions:
+- {"id": "home.control", "serviceId": "home", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "home.gallery.write", "serviceId": "home", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "home.personal.read", "serviceId": "home", "resourceType": "person", "scope": "person", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": "subject"}
+- {"id": "home.read", "serviceId": "home", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+components:
+  schemas:
+    HomeRemoteResult: {"type": "object", "properties": {"ok": {"type": "boolean"}, "command": {"type": "string"}, "output": {"type": "string"}, "error": {"type": "string"}}, "required": ["ok"]}
+    HomeTvResult: {"type": "object", "properties": {"ok": {"type": "boolean"}, "location": {"type": "string"}, "action": {"type": "string"}, "previousState": {"type": "string"}, "currentState": {"type": "string"}, "elapsedMs": {"type": "number"}, "error": {"type": "string"}}, "required": ["ok", "location", "action", "previousState", "currentState", "elapsedMs"]}
+    HomeVolumeState: {"type": "object", "properties": {"volume": {"type": "number"}, "muted": {"type": "boolean"}}, "required": ["volume", "muted"]}
+    HomeAssistantResult: {"type": "object", "properties": {"ok": {"type": "boolean"}, "data": {"anyOf": [{"type": "array", "items": {"type": "object"}}, {"type": "object"}, {"type": "null"}]}, "error": {"type": "string"}}, "required": ["ok"]}
+    HomeEvent: {"type": "object", "properties": {"id": {"anyOf": [{"type": "string"}, {"type": "number"}]}, "start": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "end": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "summary": {"type": "string"}, "description": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "type": {"enum": ["calendar", "todoist", "clickup"]}, "domain": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "location": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "url": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "allday": {"type": "boolean"}, "status": {"anyOf": [{"anyOf": [{"type": "string"}, {"type": "object"}]}, {"type": "null"}]}}, "required": ["id", "start", "end", "summary", "description", "type", "domain", "location", "url", "allday", "status"]}
+    HomeWeatherReading: {"type": "object", "properties": {"time": {"type": "string"}, "unix": {"type": "number"}, "temp": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "feel": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "code": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "cloud": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "precip": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "aqi": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "pm10": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "pm2_5": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["time", "temp"]}
+    HomeWeather: {"anyOf": [{"type": "object", "properties": {"now": {"type": "string"}, "unix": {"type": "number"}, "current": {"$ref": "#/components/schemas/HomeWeatherReading"}, "hourly": {"type": "array", "items": {"$ref": "#/components/schemas/HomeWeatherReading"}}}, "required": ["now", "unix", "current", "hourly"]}, {"type": "object", "maxProperties": 0}]}
+    HomeDashboardConfig: {"type": "object", "properties": {"summary": {"type": "object", "properties": {"weather": {"type": "boolean"}, "scenes": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "icon": {"type": "string"}}, "required": ["id", "label"]}}, "temp_chart": {"type": "object", "properties": {"title": {"type": "string"}, "hours": {"type": "number"}, "series": {"type": "array", "items": {"type": "object", "properties": {"entity": {"type": "string"}, "label": {"type": "string"}, "color": {"type": "string"}}, "required": ["entity"]}}}, "required": ["hours", "series"]}, "energy_chart": {"type": "object", "properties": {"entity": {"type": "string"}, "title": {"type": "string"}, "hours": {"type": "number"}, "color": {"type": "string"}}, "required": ["entity", "hours"]}}, "required": []}, "rooms": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "icon": {"type": "string"}, "camera": {"type": "string"}, "lights": {"type": "array", "items": {"type": "object", "properties": {"entity": {"type": "string"}, "label": {"type": "string"}}, "required": ["entity"]}}, "climate": {"type": "object", "properties": {"temp": {"type": "string"}, "humidity": {"type": "string"}}, "required": []}, "motion": {"type": "string"}, "media": {"type": "string"}}, "required": ["id", "label"]}}, "entities": {"type": "object"}, "now": {"type": "object"}, "power": {"type": "object"}, "mosaic": {"type": "object"}, "timeline": {"type": "object", "properties": {"lanes": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"enum": ["power", "events", "occupancy", "screen"]}, "label": {"type": "string"}, "entity": {"type": "string"}, "power": {"type": "string"}, "energy": {"type": "string"}, "camera": {"type": "string"}, "on_watts": {"type": "number"}}, "required": ["id", "kind"]}}, "price_per_kwh": {"type": "number"}}, "required": []}}, "required": []}
+    HomeDashboardRoomState: {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "icon": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "camera": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "lights": {"type": "array", "items": {"type": "object", "properties": {"entityId": {"type": "string"}, "label": {"type": "string"}, "on": {"type": "boolean"}, "available": {"type": "boolean"}}, "required": ["entityId", "on", "available"]}}, "climate": {"type": "object", "properties": {"tempF": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "humidityPct": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "available": {"type": "boolean"}}, "required": ["tempF", "humidityPct", "available"]}, "motion": {"anyOf": [{"type": "object", "properties": {"state": {"enum": ["motion", "clear"]}, "lastChangedIso": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "available": {"type": "boolean"}}, "required": ["state", "lastChangedIso", "available"]}, {"type": "null"}]}, "media": {"anyOf": [{"type": "object", "properties": {"state": {"type": "string"}, "available": {"type": "boolean"}}, "required": ["state", "available"]}, {"type": "null"}]}}, "required": ["id", "label", "icon", "camera", "lights", "climate", "motion", "media"]}
+    HomeHistoryPoint: {"type": "object", "properties": {"t": {"type": "number"}, "v": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["t", "v"]}
+    HomeDashboardChartPoint: {"type": "object", "properties": {"t": {"type": "string"}, "v": {"anyOf": [{"type": "number"}, {"type": "string"}, {"type": "null"}]}}, "required": ["t", "v"]}
+    HomeHistoryInterval: {"type": "object", "properties": {"from": {"type": "number"}, "to": {"type": "number"}}, "required": ["from", "to"]}
+    HomeDashboardEntity: {"type": "object", "properties": {"id": {"type": "string"}, "domain": {"type": "string"}, "name": {"type": "string"}, "state": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "stateClass": {"enum": ["on", "off", "reading", "unavailable"]}, "type": {"type": "string"}, "room": {"anyOf": [{"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "source": {"type": "string"}}, "required": ["id", "name", "source"]}, {"type": "null"}]}, "unit": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "deviceClass": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "lastChanged": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "controllable": {"type": "boolean"}, "detail": {"type": "object"}}, "required": ["id", "domain", "name", "state", "stateClass", "type", "room", "unit", "deviceClass", "lastChanged", "controllable", "detail"]}
+    HomeDashboardSummary: {"type": "object", "properties": {"power": {"type": "object", "properties": {"wholeHouse": {"anyOf": [{"type": "object", "properties": {"entityId": {"type": "string"}, "watts": {"type": "number"}}, "required": ["entityId", "watts"]}, {"type": "null"}]}, "energyToday": {"anyOf": [{"type": "object", "properties": {"entityId": {"type": "string"}, "kwh": {"type": "number"}}, "required": ["entityId", "kwh"]}, {"type": "null"}]}, "energyThisMonth": {"anyOf": [{"type": "object", "properties": {"entityId": {"type": "string"}, "kwh": {"type": "number"}}, "required": ["entityId", "kwh"]}, {"type": "null"}]}, "topConsumers": {"type": "array", "items": {"type": "object", "properties": {"entityId": {"type": "string"}, "watts": {"type": "number"}}, "required": ["entityId", "watts"]}}}, "required": ["wholeHouse", "energyToday", "energyThisMonth", "topConsumers"]}, "on": {"type": "array", "items": {"type": "string"}}, "open": {"type": "array", "items": {"type": "string"}}, "motion": {"type": "array", "items": {"type": "string"}}, "stuck": {"type": "array", "items": {"type": "string"}}, "lowBattery": {"type": "array", "items": {"type": "object", "properties": {"entityId": {"type": "string"}, "pct": {"type": "number"}}, "required": ["entityId", "pct"]}}, "unavailable": {"type": "array", "items": {"type": "string"}}, "thresholds": {"type": "object", "properties": {"lowBatteryPct": {"type": "number"}, "motionWindowMinutes": {"type": "number"}, "motionStaleHours": {"type": "number"}}, "required": ["lowBatteryPct", "motionWindowMinutes", "motionStaleHours"]}}, "required": ["power", "on", "open", "motion", "stuck", "lowBattery", "unavailable", "thresholds"]}
+operations:
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-automation/audio/:device"
+  variant: ""
+  operationId: "home-automation.audio.by-device.get"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Set remote audio output (GET and HEAD invoke the same effect)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &homeResponse1 {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"device": {"type": "string"}, "ok": {"type": "boolean"}, "command": {"type": "string"}, "output": {"type": "string"}, "error": {"type": "string"}}, "required": ["device", "ok"]}, "examples": {"sample": {"value": {"device": "fixture", "ok": true, "command": "fixture-command", "output": "fixture"}}}}}}
+      "401": &homeResponse2 {"description": "Current account session required", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Unauthorized"}}}
+      "403": &homeResponse3 {"description": "Grant, resource or authority refused", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Forbidden"}}}
+      "503": &homeResponse4 {"description": "Access surface unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Audio device control not configured (Remote exec adapter required)"}}}}}}
+      "500": &homeResponse5 {"description": "Application refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": ["type", "message"]}, "traceId": {"type": "string"}}, "required": ["ok", "error", "traceId"]}, "examples": {"sample": {"value": {"ok": false, "error": {"type": "Error", "message": "Internal server error", "code": "INTERNAL"}, "traceId": "fixture-trace"}}}}}}
+    parameters:
+    - {"name": "device", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-automation/calendar"
+  variant: ""
+  operationId: "home-automation.calendar.get"
+  action: "home.personal.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.personal.read.response"}
+  http:
+    description: "Read current account upcoming calendar agenda."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &homeResponse6 {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"events": {"type": "array", "items": {"type": "object", "properties": {"day": {"type": "string"}, "time": {"type": "string"}, "title": {"type": "string"}}, "required": ["day", "time", "title"]}}}, "required": ["events"]}, "examples": {"sample": {"value": {"events": [{"day": "Wed", "time": "4p", "title": "Fixture event"}]}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": &homeResponse7 {"description": "Access surface unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Event aggregation not configured"}}}}}}
+      "500": *homeResponse5
+    parameters:
+    - {"name": "limit", "in": "query", "schema": {"type": "number"}, "example": 8, "required": false}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-automation/entropy"
+  variant: ""
+  operationId: "home-automation.entropy.get"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read entropy report for configured household head."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &homeResponse8 {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "source": {"type": "string"}, "name": {"type": "string"}, "icon": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "status": {"enum": ["green", "yellow", "red"]}, "value": {"anyOf": [{"anyOf": [{"type": "number"}, {"type": "string"}]}, {"type": "null"}]}, "label": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "lastUpdate": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "url": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "weight": {"type": ["number", "null"]}}, "required": ["id", "source", "name", "status"]}}, "summary": {"type": "object", "properties": {"green": {"type": "integer"}, "yellow": {"type": "integer"}, "red": {"type": "integer"}}, "required": ["green", "yellow", "red"]}}, "required": ["items", "summary"]}, "examples": {"sample": {"value": {"items": [], "summary": {"green": 0, "yellow": 0, "red": 0}}}, "populated": {"value": {"items": [{"icon": "", "lastUpdate": "2026-11-25T20:00:00.000Z", "url": null, "id": "ordinary", "source": "ordinary", "name": "Ordinary source", "status": "green", "value": 2, "label": "2", "weight": null}, {"icon": "", "lastUpdate": "2026-11-25T20:00:00.000Z", "url": null, "id": "weighted", "source": "weighted", "name": "Weighted source", "status": "yellow", "value": 5, "label": "5", "weight": 2}], "summary": {"green": 1, "yellow": 1, "red": 0}}}, "unweighted": {"value": {"items": [{"icon": "", "lastUpdate": "2026-11-25T20:00:00.000Z", "url": null, "id": "ordinary", "source": "ordinary", "name": "Ordinary source", "status": "green", "value": 2, "label": "2", "weight": null}], "summary": {"green": 1, "yellow": 0, "red": 0}}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": &homeResponse9 {"description": "Access surface unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Entropy service not configured"}}}}}}
+      "500": *homeResponse5
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-automation/events"
+  variant: ""
+  operationId: "home-automation.events.get"
+  action: "home.personal.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.personal.read.response"}
+  http:
+    description: "Read the current account storage owner’s unified calendar and task list."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &homeResponse10 {"description": "Successful response", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/HomeEvent"}}, "examples": {"sample": {"value": [{"id": "task_fixture", "start": null, "end": null, "summary": "Fixture task", "description": null, "type": "todoist", "domain": "app.todoist.com", "location": null, "url": null, "allday": false, "status": null}]}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": &homeResponse11 {"description": "Access surface unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "access_surface_unavailable"}}}}}}
+      "500": *homeResponse5
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-automation/ha/script/:scriptId"
+  variant: ""
+  operationId: "home-automation.ha.script.by-scriptId.get"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Run Home Assistant script (GET and HEAD invoke the same script)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &homeResponse12 {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "entityId": {"type": "string"}, "result": {"$ref": "#/components/schemas/HomeAssistantResult"}}, "required": ["ok", "entityId", "result"]}, "examples": {"sample": {"value": {"ok": true, "entityId": "script.fixture", "result": {"ok": true, "data": []}}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": &homeResponse13 {"description": "Access surface unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Home Assistant not configured"}}}}}}
+      "500": *homeResponse5
+    parameters:
+    - {"name": "scriptId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-automation/ha/state/:entityId"
+  variant: ""
+  operationId: "home-automation.ha.state.by-entityId.get"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read one HA entity state, null if unknown."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &homeResponse14 {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "entityId": {"type": "string"}, "state": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["ok", "entityId", "state"]}, "examples": {"sample": {"value": {"ok": true, "entityId": "light.den", "state": "on"}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse13
+      "500": *homeResponse5
+      "400": &homeResponse15 {"description": "Dependency or argument refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "entityId must look like domain.object_id"}}}}}}
+    parameters:
+    - {"name": "entityId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "light.den"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-automation/keyboard{/:keyboard_id}"
+  variant: ""
+  operationId: "home-automation.keyboard.by-keyboard-id.get"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Read keyboard mapping by normalized identifier under the existing control permission."
+    security: [{"session": []}, {"sessionCookie": []}]
+    optionalPath: {"operationId": "home-automation.keyboard.by-keyboard-id.get.default", "description": "Read default keyboard binding map when available.", "responses": {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": {"type": "object", "properties": {"label": {"type": "string"}, "function": {"type": "string"}, "params": {"anyOf": [{"type": "object"}, {"type": "array", "items": {"type": "string"}}, {"type": "string"}, {"type": "number"}, {"type": "boolean"}, {"type": "null"}]}, "secondary": {"anyOf": [{"type": "object"}, {"type": "string"}, {"type": "boolean"}, {"type": "array", "items": {"type": "string"}}, {"type": "null"}]}}, "required": ["function"]}}, "examples": {"sample": {"value": {"A": {"label": "Launch", "function": "launch", "params": {"content": "fixture"}, "secondary": false}}}}}}}, "401": {"description": "Current account session required", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Unauthorized"}}}, "403": {"description": "Grant, resource or authority refused", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Forbidden"}}}, "503": {"description": "Access surface unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "access_surface_unavailable"}}}}}}, "500": {"description": "Application refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": ["type", "message"]}, "traceId": {"type": "string"}}, "required": ["ok", "error", "traceId"]}, "examples": {"sample": {"value": {"ok": false, "error": {"type": "Error", "message": "Internal server error", "code": "INTERNAL"}, "traceId": "fixture-trace"}}}}}}, "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Keyboard not found"}}}}}}}}
+    responses:
+      "200": &homeResponse16 {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": {"type": "object", "properties": {"label": {"type": "string"}, "function": {"type": "string"}, "params": {"anyOf": [{"type": "object"}, {"type": "array", "items": {"type": "string"}}, {"type": "string"}, {"type": "number"}, {"type": "boolean"}, {"type": "null"}]}, "secondary": {"anyOf": [{"type": "object"}, {"type": "string"}, {"type": "boolean"}, {"type": "array", "items": {"type": "string"}}, {"type": "null"}]}}, "required": ["function"]}}, "examples": {"sample": {"value": {"A": {"label": "Launch", "function": "launch", "params": {"content": "fixture"}, "secondary": false}}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": &homeResponse17 {"description": "Access surface unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "State file loading not configured"}}}}}}
+      "500": *homeResponse5
+      "404": &homeResponse18 {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "keyboard_id": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Keyboard not found", "keyboard_id": "missing"}}}}}}
+    parameters:
+    - {"name": "keyboard_id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-automation/office_tv/:state"
+  variant: ""
+  operationId: "home-automation.office-tv.by-state.get"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Control office TV power (GET and HEAD invoke the same effect)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &homeResponse19 {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/HomeTvResult"}, "examples": {"sample": {"value": {"ok": true, "location": "office", "action": "on", "previousState": "off", "currentState": "on", "elapsedMs": 1}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": &homeResponse20 {"description": "Access surface unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "TV control not configured (Home Assistant required)"}}}}}}
+      "500": *homeResponse5
+      "404": {"description": "Unsupported TV state falls through without invoking device control", "content": {"text/html": {"schema": {"type": "string"}, "examples": {"sample": {"value": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/v1/home-automation/office_tv/invalid</pre>\n</body>\n</html>\n"}}}}}
+    parameters:
+    - {"name": "state", "in": "path", "required": true, "schema": {"enum": ["on", "off", "toggle"]}, "example": "on"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-automation/photo"
+  variant: ""
+  operationId: "home-automation.photo.get"
+  action: "home.gallery.write"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.gallery.write"}
+  http:
+    description: "Pick and cache a gallery photo per configured hold bucket (GET and HEAD may populate the cache)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &homeResponse21 {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "imageUrl": {"type": "string"}, "title": {"type": "string"}, "date": {"type": "string"}}, "required": ["id", "imageUrl", "title", "date"]}, "examples": {"sample": {"value": {"id": "fixture-photo", "imageUrl": "/api/v1/proxy/immich/fixture", "title": "Fixture photo", "date": ""}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": &homeResponse22 {"description": "Access surface unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"type": "object", "properties": {"error": {"enum": ["Immich gallery not configured", "art collections not configured"]}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Immich gallery not configured"}}}}}}
+      "500": *homeResponse5
+      "404": &homeResponse23 {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "no photos found for query"}}}}}}
+      "502": &homeResponse24 {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "failed to load chosen photo"}}}}}}
+    parameters:
+    - {"name": "favorites", "in": "query", "schema": {"enum": ["true", "1", "false", "0"]}, "example": "true", "required": false}
+    - {"name": "collection", "in": "query", "schema": {"type": "string"}, "example": "fixture", "required": false}
+    - {"name": "holdHours", "in": "query", "schema": {"type": "number"}, "example": 12, "required": false}
+    - {"name": "hold_key", "in": "query", "schema": {"type": "string"}, "example": "fixture-panel", "required": false}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-automation/status"
+  variant: ""
+  operationId: "home-automation.status.get"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read configured control adapter status and available metrics."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &homeResponse25 {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "adapters": {"type": "object", "properties": {"tv": {"type": "object", "properties": {"configured": {"type": "boolean"}, "locations": {"type": "array", "items": {"type": "string"}}, "metrics": {"type": "object"}}, "required": ["configured", "locations"]}, "tasker": {"type": "object", "properties": {"configured": {"type": "boolean"}, "metrics": {"type": "object"}}, "required": ["configured"]}, "remoteExec": {"type": "object", "properties": {"configured": {"type": "boolean"}, "metrics": {"type": "object"}}, "required": ["configured"]}}, "required": ["tv", "tasker", "remoteExec"]}}, "required": ["ok", "adapters"]}, "examples": {"sample": {"value": {"ok": true, "adapters": {"tv": {"configured": true, "locations": ["living-room", "office"]}, "tasker": {"configured": false}, "remoteExec": {"configured": true}}}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse11
+      "500": *homeResponse5
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-automation/todos"
+  variant: ""
+  operationId: "home-automation.todos.get"
+  action: "home.personal.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.personal.read.response"}
+  http:
+    description: "Read current account open Todoist agenda."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &homeResponse26 {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}, "done": {"const": false}}, "required": ["text", "done"]}}}, "required": ["items"]}, "examples": {"sample": {"value": {"items": [{"text": "Fixture task", "done": false}]}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse7
+      "500": *homeResponse5
+    parameters:
+    - {"name": "limit", "in": "query", "schema": {"type": "number"}, "example": 8, "required": false}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-automation/tv/:state"
+  variant: ""
+  operationId: "home-automation.tv.by-state.get"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Control living-room TV power (GET and HEAD invoke the same effect)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &homeResponse27 {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/HomeTvResult"}, "examples": {"sample": {"value": {"ok": true, "location": "living-room", "action": "on", "previousState": "off", "currentState": "on", "elapsedMs": 1}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse20
+      "500": *homeResponse5
+      "404": {"description": "Unsupported TV state falls through without invoking device control", "content": {"text/html": {"schema": {"type": "string"}, "examples": {"sample": {"value": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/v1/home-automation/tv/invalid</pre>\n</body>\n</html>\n"}}}}}
+    parameters:
+    - {"name": "state", "in": "path", "required": true, "schema": {"enum": ["on", "off", "toggle"]}, "example": "on"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-automation/vol/:level"
+  variant: ""
+  operationId: "home-automation.vol.by-level.get"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Change persisted remote audio volume or mute state (GET and HEAD invoke volume effects)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &homeResponse28 {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"result": {"$ref": "#/components/schemas/HomeRemoteResult"}, "beforeState": {"$ref": "#/components/schemas/HomeVolumeState"}, "afterState": {"$ref": "#/components/schemas/HomeVolumeState"}}, "required": ["beforeState", "afterState"]}, "examples": {"sample": {"value": {"result": {"ok": true, "command": "fixture-command", "output": "fixture"}, "beforeState": {"volume": 70, "muted": false}, "afterState": {"volume": 50, "muted": false}}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": &homeResponse29 {"description": "Access surface unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Volume control not configured (Remote exec adapter required)"}}}}}}
+      "500": *homeResponse5
+    parameters:
+    - {"name": "level", "in": "path", "required": true, "schema": {"type": "string"}, "example": "50"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-automation/volume/:level"
+  variant: ""
+  operationId: "home-automation.volume.by-level.get"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Change persisted remote audio volume or mute state (GET and HEAD invoke volume effects)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse28
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse29
+      "500": *homeResponse5
+    parameters:
+    - {"name": "level", "in": "path", "required": true, "schema": {"type": "string"}, "example": "50"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-automation/weather"
+  variant: ""
+  operationId: "home-automation.weather.get"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read configured household weather snapshot; missing snapshot is empty."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &homeResponse30 {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/HomeWeather"}, "examples": {"sample": {"value": {"now": "2026-11-25T20:00:00.000Z", "unix": 1795636800, "current": {"time": "2026-11-25 20:00:00", "unix": 1795636800, "temp": 72, "feel": 71, "code": 0, "cloud": 0, "precip": 0, "aqi": 10, "pm10": 4, "pm2_5": 2}, "hourly": [{"time": "2026-11-25 20:00:00", "unix": 1795636800, "temp": 72, "feel": 71, "code": 0, "cloud": 0, "precip": 0}]}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse17
+      "500": *homeResponse5
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-dashboard/config"
+  variant: ""
+  operationId: "home-dashboard.config.get"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read dashboard configuration as stored."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/HomeDashboardConfig"}, "examples": {"sample": {"value": {"summary": {"scenes": [{"id": "scene.fixture", "label": "Fixture", "icon": "home"}]}, "rooms": [{"id": "den", "label": "Den", "lights": [{"entity": "light.den", "label": "Lamp"}]}]}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse11
+      "500": *homeResponse5
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-dashboard/entities"
+  variant: ""
+  operationId: "home-dashboard.entities.get"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read catalog-admitted entities, summary and mosaic."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"entities": {"type": "array", "items": {"$ref": "#/components/schemas/HomeDashboardEntity"}}, "rooms": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"]}}, "types": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}}, "required": ["id", "label"]}}, "stateClasses": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}}, "required": ["id", "label"]}}, "haUrl": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "summary": {"$ref": "#/components/schemas/HomeDashboardSummary"}, "mosaic": {"type": "object", "properties": {"byRoom": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "entityIds": {"type": "array", "items": {"type": "string"}}}, "required": ["id", "label", "entityIds"]}}, "byType": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "entityIds": {"type": "array", "items": {"type": "string"}}}, "required": ["id", "label", "entityIds"]}}}, "required": ["byRoom", "byType"]}}, "required": ["entities", "rooms", "types", "stateClasses", "haUrl", "summary", "mosaic"]}, "examples": {"sample": {"value": {"entities": [{"id": "light.den", "domain": "light", "name": "Lamp", "state": "on", "stateClass": "on", "type": "light", "room": {"id": "den", "name": "Den", "source": "provider"}, "unit": null, "deviceClass": null, "lastChanged": "2026-11-25T20:00:00.000Z", "controllable": true, "detail": {}}], "rooms": [{"id": "den", "name": "Den"}], "types": [{"id": "light", "label": "Lights"}], "stateClasses": [{"id": "on", "label": "On / active"}, {"id": "off", "label": "Off / idle"}, {"id": "reading", "label": "Readings"}, {"id": "unavailable", "label": "Unavailable"}], "haUrl": null, "summary": {"power": {"wholeHouse": null, "energyToday": null, "energyThisMonth": null, "topConsumers": []}, "on": ["light.den"], "open": [], "motion": [], "stuck": [], "lowBattery": [], "unavailable": [], "thresholds": {"lowBatteryPct": 20, "motionWindowMinutes": 15, "motionStaleHours": 24}}, "mosaic": {"byRoom": [{"id": "den", "label": "Den", "entityIds": ["light.den"]}], "byType": [{"id": "light", "label": "Lights", "entityIds": ["light.den"]}]}}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse11
+      "500": *homeResponse5
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-dashboard/entities/:entityId/history"
+  variant: ""
+  operationId: "home-dashboard.entities.by-entityId.history.get"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read admitted entity’s numeric, state or events history."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"entityId": {"type": "string"}, "range": {"enum": ["24h", "7d"]}, "timeZone": {"type": "string"}, "hasData": {"type": "boolean"}, "sinceIso": {"type": "string"}, "endIso": {"type": "string"}, "camera": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "kind": {"const": "line"}, "points": {"type": "array", "items": {"$ref": "#/components/schemas/HomeHistoryPoint"}}}, "required": ["entityId", "range", "timeZone", "hasData", "sinceIso", "endIso", "camera", "kind", "points"]}, {"type": "object", "properties": {"entityId": {"type": "string"}, "range": {"enum": ["24h", "7d"]}, "timeZone": {"type": "string"}, "hasData": {"type": "boolean"}, "sinceIso": {"type": "string"}, "endIso": {"type": "string"}, "camera": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "kind": {"const": "state"}, "intervals": {"type": "array", "items": {"$ref": "#/components/schemas/HomeHistoryInterval"}}}, "required": ["entityId", "range", "timeZone", "hasData", "sinceIso", "endIso", "camera", "kind", "intervals"]}, {"type": "object", "properties": {"entityId": {"type": "string"}, "range": {"enum": ["24h", "7d"]}, "timeZone": {"type": "string"}, "hasData": {"type": "boolean"}, "sinceIso": {"type": "string"}, "endIso": {"type": "string"}, "camera": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "kind": {"const": "events"}, "marks": {"type": "array", "items": {"type": "number"}}}, "required": ["entityId", "range", "timeZone", "hasData", "sinceIso", "endIso", "camera", "kind", "marks"]}]}, "examples": {"sample": {"value": {"entityId": "light.den", "range": "24h", "timeZone": "UTC", "hasData": true, "sinceIso": "2026-11-24T20:00:00.000Z", "endIso": "2026-11-25T20:00:00.000Z", "kind": "state", "camera": null, "intervals": [{"from": 1795636740000, "to": 1795636800000}]}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse11
+      "500": *homeResponse5
+      "400": {"description": "Application refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": ["type", "message"]}, "traceId": {"type": "string"}}, "required": ["ok", "error", "traceId"]}, "examples": {"sample": {"value": {"ok": false, "error": {"type": "InvalidInputError", "message": "history range must be one of 24h, 7d", "code": "INVALID_HISTORY_RANGE"}, "traceId": "fixture-trace"}}}}}}
+      "404": {"description": "Application refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": ["type", "message"]}, "traceId": {"type": "string"}}, "required": ["ok", "error", "traceId"]}, "examples": {"sample": {"value": {"ok": false, "error": {"type": "MissingResourceError", "message": "home entity not found: light.unknown", "code": "HOME_ENTITY_NOT_FOUND"}, "traceId": "fixture-trace"}}}}}}
+    parameters:
+    - {"name": "entityId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "light.den"}
+    - {"name": "range", "in": "query", "schema": {"enum": ["24h", "7d"]}, "example": "24h", "required": false}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-dashboard/history"
+  variant: ""
+  operationId: "home-dashboard.history.get"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read downsampled configured temperature and energy chart histories."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"tempChart": {"anyOf": [{"type": "object", "properties": {"title": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "hours": {"type": "number"}, "series": {"type": "array", "items": {"type": "object", "properties": {"label": {"type": "string"}, "color": {"type": "string"}, "points": {"type": "array", "items": {"$ref": "#/components/schemas/HomeDashboardChartPoint"}}}, "required": ["points"]}}}, "required": ["title", "hours", "series"]}, {"type": "null"}]}, "energyChart": {"anyOf": [{"type": "object", "properties": {"title": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "hours": {"type": "number"}, "color": {"type": "string"}, "points": {"type": "array", "items": {"$ref": "#/components/schemas/HomeDashboardChartPoint"}}}, "required": ["title", "hours", "points"]}, {"type": "null"}]}}, "required": ["tempChart", "energyChart"]}, "examples": {"sample": {"value": {"tempChart": {"title": "Temperature", "hours": 24, "series": [{"label": "Room", "color": "#aaaaaa", "points": [{"t": "2026-11-25T19:59:00.000Z", "v": 72}, {"t": "2026-11-25T20:00:00.000Z", "v": "unavailable"}]}]}, "energyChart": null}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse11
+      "500": *homeResponse5
+    parameters:
+    - {"name": "hours", "in": "query", "schema": {"type": "number"}, "example": 24, "required": false}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-dashboard/state"
+  variant: ""
+  operationId: "home-dashboard.state.get"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read composed dashboard live room state."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"summary": {"type": "object", "properties": {"weather": {"type": "boolean"}, "sceneButtons": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "icon": {"type": "string"}}, "required": ["id", "label"]}}}, "required": ["weather", "sceneButtons"]}, "rooms": {"type": "array", "items": {"$ref": "#/components/schemas/HomeDashboardRoomState"}}}, "required": ["summary", "rooms"]}, "examples": {"sample": {"value": {"summary": {"weather": false, "sceneButtons": [{"id": "scene.fixture", "label": "Fixture", "icon": "home"}]}, "rooms": [{"id": "den", "label": "Den", "icon": null, "camera": null, "lights": [{"entityId": "light.den", "label": "Lamp", "on": true, "available": true}], "climate": {"tempF": 72, "humidityPct": null, "available": true}, "motion": null, "media": null}]}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse11
+      "500": *homeResponse5
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home-dashboard/timeline"
+  variant: ""
+  operationId: "home-dashboard.timeline.get"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read local day timeline, lanes and aggregate totals."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"range": {"enum": ["today", "yesterday", "week"]}, "timeZone": {"type": "string"}, "pricePerKwh": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "generatedAt": {"type": "string"}, "days": {"type": "array", "items": {"type": "object", "properties": {"day": {"type": "string"}, "startIso": {"type": "string"}, "endIso": {"type": "string"}}, "required": ["day", "startIso", "endIso"]}}, "lanes": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"enum": ["power", "events", "occupancy", "screen"]}, "label": {"type": "string"}, "camera": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "entityIds": {"type": "object", "properties": {"primary": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "energy": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["primary", "energy"]}, "days": {"type": "array", "items": {"anyOf": [{"type": "object", "properties": {"day": {"type": "string"}, "hasData": {"type": "boolean"}, "points": {"type": "array", "items": {"$ref": "#/components/schemas/HomeHistoryPoint"}}, "total": {"type": "object", "properties": {"kwh": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["kwh"]}}, "required": ["day", "hasData", "points", "total"]}, {"type": "object", "properties": {"day": {"type": "string"}, "hasData": {"type": "boolean"}, "marks": {"type": "array", "items": {"type": "number"}}, "total": {"type": "object", "properties": {"count": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["count"]}}, "required": ["day", "hasData", "marks", "total"]}, {"type": "object", "properties": {"day": {"type": "string"}, "hasData": {"type": "boolean"}, "intervals": {"type": "array", "items": {"$ref": "#/components/schemas/HomeHistoryInterval"}}, "total": {"type": "object", "properties": {"hours": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "kwh": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["hours"]}}, "required": ["day", "hasData", "intervals", "total"]}]}}, "total": {"anyOf": [{"type": "object", "properties": {"kwh": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["kwh"]}, {"type": "object", "properties": {"count": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["count"]}, {"type": "object", "properties": {"hours": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "kwh": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["hours"]}]}}, "required": ["id", "kind", "label", "camera", "entityIds", "days", "total"]}}}, "required": ["range", "timeZone", "pricePerKwh", "generatedAt", "days", "lanes"]}, "examples": {"sample": {"value": {"range": "today", "timeZone": "UTC", "pricePerKwh": null, "generatedAt": "2026-11-25T20:00:00.000Z", "days": [{"day": "2026-11-25", "startIso": "2026-11-25T00:00:00.000Z", "endIso": "2026-11-26T00:00:00.000Z"}], "lanes": [{"id": "door", "kind": "events", "label": "Door", "camera": "fixture-cam", "entityIds": {"primary": "binary_sensor.door", "energy": null}, "days": [{"day": "2026-11-25", "hasData": true, "marks": [1795636799000], "total": {"count": 1}}], "total": {"count": 1}}]}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse11
+      "500": *homeResponse5
+      "400": {"description": "Application refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": ["type", "message"]}, "traceId": {"type": "string"}}, "required": ["ok", "error", "traceId"]}, "examples": {"sample": {"value": {"ok": false, "error": {"type": "InvalidInputError", "message": "timeline range must be one of today, yesterday, week", "code": "INVALID_TIMELINE_RANGE"}, "traceId": "fixture-trace"}}}}}}
+    parameters:
+    - {"name": "range", "in": "query", "schema": {"enum": ["today", "yesterday", "week"]}, "example": "today", "required": false}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home/audio/:device"
+  variant: ""
+  operationId: "home.audio.by-device.get"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Set remote audio output (GET and HEAD invoke the same effect)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse1
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse4
+      "500": *homeResponse5
+    parameters:
+    - {"name": "device", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home/calendar"
+  variant: ""
+  operationId: "home.calendar.get"
+  action: "home.personal.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.personal.read.response"}
+  http:
+    description: "Read current account upcoming calendar agenda."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse6
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse7
+      "500": *homeResponse5
+    parameters:
+    - {"name": "limit", "in": "query", "schema": {"type": "number"}, "example": 8, "required": false}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home/entropy"
+  variant: ""
+  operationId: "home.entropy.get"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read entropy report for configured household head."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse8
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse9
+      "500": *homeResponse5
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home/events"
+  variant: ""
+  operationId: "home.events.get"
+  action: "home.personal.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.personal.read.response"}
+  http:
+    description: "Read the current account storage owner’s unified calendar and task list."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse10
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse11
+      "500": *homeResponse5
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home/ha/script/:scriptId"
+  variant: ""
+  operationId: "home.ha.script.by-scriptId.get"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Run Home Assistant script (GET and HEAD invoke the same script)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse12
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse13
+      "500": *homeResponse5
+    parameters:
+    - {"name": "scriptId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home/ha/state/:entityId"
+  variant: ""
+  operationId: "home.ha.state.by-entityId.get"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read one HA entity state, null if unknown."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse14
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse13
+      "500": *homeResponse5
+      "400": *homeResponse15
+    parameters:
+    - {"name": "entityId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "light.den"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home/keyboard{/:keyboard_id}"
+  variant: ""
+  operationId: "home.keyboard.by-keyboard-id.get"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Read keyboard mapping by normalized identifier under the existing control permission."
+    security: [{"session": []}, {"sessionCookie": []}]
+    optionalPath: {"operationId": "home.keyboard.by-keyboard-id.get.default", "description": "Read default keyboard binding map when available.", "responses": {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": {"type": "object", "properties": {"label": {"type": "string"}, "function": {"type": "string"}, "params": {"anyOf": [{"type": "object"}, {"type": "array", "items": {"type": "string"}}, {"type": "string"}, {"type": "number"}, {"type": "boolean"}, {"type": "null"}]}, "secondary": {"anyOf": [{"type": "object"}, {"type": "string"}, {"type": "boolean"}, {"type": "array", "items": {"type": "string"}}, {"type": "null"}]}}, "required": ["function"]}}, "examples": {"sample": {"value": {"A": {"label": "Launch", "function": "launch", "params": {"content": "fixture"}, "secondary": false}}}}}}}, "401": {"description": "Current account session required", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Unauthorized"}}}, "403": {"description": "Grant, resource or authority refused", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Forbidden"}}}, "503": {"description": "Access surface unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "access_surface_unavailable"}}}}}}, "500": {"description": "Application refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": ["type", "message"]}, "traceId": {"type": "string"}}, "required": ["ok", "error", "traceId"]}, "examples": {"sample": {"value": {"ok": false, "error": {"type": "Error", "message": "Internal server error", "code": "INTERNAL"}, "traceId": "fixture-trace"}}}}}}, "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Keyboard not found"}}}}}}}}
+    responses:
+      "200": *homeResponse16
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse17
+      "500": *homeResponse5
+      "404": *homeResponse18
+    parameters:
+    - {"name": "keyboard_id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home/office_tv/:state"
+  variant: ""
+  operationId: "home.office-tv.by-state.get"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Control office TV power (GET and HEAD invoke the same effect)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse19
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse20
+      "500": *homeResponse5
+      "404": {"description": "Unsupported TV state falls through without invoking device control", "content": {"text/html": {"schema": {"type": "string"}, "examples": {"sample": {"value": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/v1/home/office_tv/invalid</pre>\n</body>\n</html>\n"}}}}}
+    parameters:
+    - {"name": "state", "in": "path", "required": true, "schema": {"enum": ["on", "off", "toggle"]}, "example": "on"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home/photo"
+  variant: ""
+  operationId: "home.photo.get"
+  action: "home.gallery.write"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.gallery.write"}
+  http:
+    description: "Pick and cache a gallery photo per configured hold bucket (GET and HEAD may populate the cache)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse21
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse22
+      "500": *homeResponse5
+      "404": *homeResponse23
+      "502": *homeResponse24
+    parameters:
+    - {"name": "favorites", "in": "query", "schema": {"enum": ["true", "1", "false", "0"]}, "example": "true", "required": false}
+    - {"name": "collection", "in": "query", "schema": {"type": "string"}, "example": "fixture", "required": false}
+    - {"name": "holdHours", "in": "query", "schema": {"type": "number"}, "example": 12, "required": false}
+    - {"name": "hold_key", "in": "query", "schema": {"type": "string"}, "example": "fixture-panel", "required": false}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home/status"
+  variant: ""
+  operationId: "home.status.get"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read configured control adapter status and available metrics."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse25
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse11
+      "500": *homeResponse5
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home/todos"
+  variant: ""
+  operationId: "home.todos.get"
+  action: "home.personal.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.personal.read.response"}
+  http:
+    description: "Read current account open Todoist agenda."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse26
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse7
+      "500": *homeResponse5
+    parameters:
+    - {"name": "limit", "in": "query", "schema": {"type": "number"}, "example": 8, "required": false}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home/tv/:state"
+  variant: ""
+  operationId: "home.tv.by-state.get"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Control living-room TV power (GET and HEAD invoke the same effect)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse27
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse20
+      "500": *homeResponse5
+      "404": {"description": "Unsupported TV state falls through without invoking device control", "content": {"text/html": {"schema": {"type": "string"}, "examples": {"sample": {"value": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/v1/home/tv/invalid</pre>\n</body>\n</html>\n"}}}}}
+    parameters:
+    - {"name": "state", "in": "path", "required": true, "schema": {"enum": ["on", "off", "toggle"]}, "example": "on"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home/vol/:level"
+  variant: ""
+  operationId: "home.vol.by-level.get"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Change persisted remote audio volume or mute state (GET and HEAD invoke volume effects)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse28
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse29
+      "500": *homeResponse5
+    parameters:
+    - {"name": "level", "in": "path", "required": true, "schema": {"type": "string"}, "example": "50"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home/volume/:level"
+  variant: ""
+  operationId: "home.volume.by-level.get"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Change persisted remote audio volume or mute state (GET and HEAD invoke volume effects)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse28
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse29
+      "500": *homeResponse5
+    parameters:
+    - {"name": "level", "in": "path", "required": true, "schema": {"type": "string"}, "example": "50"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "GET /api/v1/home/weather"
+  variant: ""
+  operationId: "home.weather.get"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read configured household weather snapshot; missing snapshot is empty."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse30
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse17
+      "500": *homeResponse5
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-automation/audio/:device"
+  variant: ""
+  operationId: "home-automation.audio.by-device.head"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Set remote audio output (GET and HEAD invoke the same effect)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &homeResponse31 {"description": "Successful response"}
+      "401": &homeResponse32 {"description": "Current account session required"}
+      "403": &homeResponse33 {"description": "Grant, resource or authority refused"}
+      "503": &homeResponse34 {"description": "Access surface unavailable"}
+      "500": &homeResponse35 {"description": "Application refusal"}
+    parameters:
+    - {"name": "device", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-automation/calendar"
+  variant: ""
+  operationId: "home-automation.calendar.head"
+  action: "home.personal.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.personal.read.response"}
+  http:
+    description: "Read current account upcoming calendar agenda."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+    parameters:
+    - {"name": "limit", "in": "query", "schema": {"type": "number"}, "example": 8, "required": false}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-automation/entropy"
+  variant: ""
+  operationId: "home-automation.entropy.head"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read entropy report for configured household head."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-automation/events"
+  variant: ""
+  operationId: "home-automation.events.head"
+  action: "home.personal.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.personal.read.response"}
+  http:
+    description: "Read the current account storage owner’s unified calendar and task list."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-automation/ha/script/:scriptId"
+  variant: ""
+  operationId: "home-automation.ha.script.by-scriptId.head"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Run Home Assistant script (GET and HEAD invoke the same script)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+    parameters:
+    - {"name": "scriptId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-automation/ha/state/:entityId"
+  variant: ""
+  operationId: "home-automation.ha.state.by-entityId.head"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read one HA entity state, null if unknown."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+      "400": &homeResponse36 {"description": "Dependency or argument refused"}
+    parameters:
+    - {"name": "entityId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "light.den"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-automation/keyboard{/:keyboard_id}"
+  variant: ""
+  operationId: "home-automation.keyboard.by-keyboard-id.head"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Read keyboard mapping by normalized identifier under the existing control permission."
+    security: [{"session": []}, {"sessionCookie": []}]
+    optionalPath: {"operationId": "home-automation.keyboard.by-keyboard-id.head.default", "description": "Read default keyboard binding map when available.", "responses": {"200": {"description": "Successful response"}, "401": {"description": "Current account session required"}, "403": {"description": "Grant, resource or authority refused"}, "503": {"description": "Access surface unavailable"}, "500": {"description": "Application refusal"}, "404": {"description": "Keyboard not found"}}}
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+      "404": &homeResponse37 {"description": "Request refused"}
+    parameters:
+    - {"name": "keyboard_id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-automation/office_tv/:state"
+  variant: ""
+  operationId: "home-automation.office-tv.by-state.head"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Control office TV power (GET and HEAD invoke the same effect)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+      "404": {"description": "Unsupported TV state falls through without invoking device control"}
+    parameters:
+    - {"name": "state", "in": "path", "required": true, "schema": {"enum": ["on", "off", "toggle"]}, "example": "on"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-automation/photo"
+  variant: ""
+  operationId: "home-automation.photo.head"
+  action: "home.gallery.write"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.gallery.write"}
+  http:
+    description: "Pick and cache a gallery photo per configured hold bucket (GET and HEAD may populate the cache)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+      "404": *homeResponse37
+      "502": *homeResponse37
+    parameters:
+    - {"name": "favorites", "in": "query", "schema": {"enum": ["true", "1", "false", "0"]}, "example": "true", "required": false}
+    - {"name": "collection", "in": "query", "schema": {"type": "string"}, "example": "fixture", "required": false}
+    - {"name": "holdHours", "in": "query", "schema": {"type": "number"}, "example": 12, "required": false}
+    - {"name": "hold_key", "in": "query", "schema": {"type": "string"}, "example": "fixture-panel", "required": false}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-automation/status"
+  variant: ""
+  operationId: "home-automation.status.head"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read configured control adapter status and available metrics."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-automation/todos"
+  variant: ""
+  operationId: "home-automation.todos.head"
+  action: "home.personal.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.personal.read.response"}
+  http:
+    description: "Read current account open Todoist agenda."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+    parameters:
+    - {"name": "limit", "in": "query", "schema": {"type": "number"}, "example": 8, "required": false}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-automation/tv/:state"
+  variant: ""
+  operationId: "home-automation.tv.by-state.head"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Control living-room TV power (GET and HEAD invoke the same effect)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+      "404": {"description": "Unsupported TV state falls through without invoking device control"}
+    parameters:
+    - {"name": "state", "in": "path", "required": true, "schema": {"enum": ["on", "off", "toggle"]}, "example": "on"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-automation/vol/:level"
+  variant: ""
+  operationId: "home-automation.vol.by-level.head"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Change persisted remote audio volume or mute state (GET and HEAD invoke volume effects)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+    parameters:
+    - {"name": "level", "in": "path", "required": true, "schema": {"type": "string"}, "example": "50"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-automation/volume/:level"
+  variant: ""
+  operationId: "home-automation.volume.by-level.head"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Change persisted remote audio volume or mute state (GET and HEAD invoke volume effects)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+    parameters:
+    - {"name": "level", "in": "path", "required": true, "schema": {"type": "string"}, "example": "50"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-automation/weather"
+  variant: ""
+  operationId: "home-automation.weather.head"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read configured household weather snapshot; missing snapshot is empty."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-dashboard/config"
+  variant: ""
+  operationId: "home-dashboard.config.head"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read dashboard configuration as stored."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-dashboard/entities"
+  variant: ""
+  operationId: "home-dashboard.entities.head"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read catalog-admitted entities, summary and mosaic."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-dashboard/entities/:entityId/history"
+  variant: ""
+  operationId: "home-dashboard.entities.by-entityId.history.head"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read admitted entity’s numeric, state or events history."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+      "400": *homeResponse35
+      "404": *homeResponse35
+    parameters:
+    - {"name": "entityId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "light.den"}
+    - {"name": "range", "in": "query", "schema": {"enum": ["24h", "7d"]}, "example": "24h", "required": false}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-dashboard/history"
+  variant: ""
+  operationId: "home-dashboard.history.head"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read downsampled configured temperature and energy chart histories."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+    parameters:
+    - {"name": "hours", "in": "query", "schema": {"type": "number"}, "example": 24, "required": false}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-dashboard/state"
+  variant: ""
+  operationId: "home-dashboard.state.head"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read composed dashboard live room state."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home-dashboard/timeline"
+  variant: ""
+  operationId: "home-dashboard.timeline.head"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read local day timeline, lanes and aggregate totals."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+      "400": *homeResponse35
+    parameters:
+    - {"name": "range", "in": "query", "schema": {"enum": ["today", "yesterday", "week"]}, "example": "today", "required": false}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home/audio/:device"
+  variant: ""
+  operationId: "home.audio.by-device.head"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Set remote audio output (GET and HEAD invoke the same effect)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+    parameters:
+    - {"name": "device", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home/calendar"
+  variant: ""
+  operationId: "home.calendar.head"
+  action: "home.personal.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.personal.read.response"}
+  http:
+    description: "Read current account upcoming calendar agenda."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+    parameters:
+    - {"name": "limit", "in": "query", "schema": {"type": "number"}, "example": 8, "required": false}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home/entropy"
+  variant: ""
+  operationId: "home.entropy.head"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read entropy report for configured household head."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home/events"
+  variant: ""
+  operationId: "home.events.head"
+  action: "home.personal.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.personal.read.response"}
+  http:
+    description: "Read the current account storage owner’s unified calendar and task list."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home/ha/script/:scriptId"
+  variant: ""
+  operationId: "home.ha.script.by-scriptId.head"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Run Home Assistant script (GET and HEAD invoke the same script)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+    parameters:
+    - {"name": "scriptId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home/ha/state/:entityId"
+  variant: ""
+  operationId: "home.ha.state.by-entityId.head"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read one HA entity state, null if unknown."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+      "400": *homeResponse36
+    parameters:
+    - {"name": "entityId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "light.den"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home/keyboard{/:keyboard_id}"
+  variant: ""
+  operationId: "home.keyboard.by-keyboard-id.head"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Read keyboard mapping by normalized identifier under the existing control permission."
+    security: [{"session": []}, {"sessionCookie": []}]
+    optionalPath: {"operationId": "home.keyboard.by-keyboard-id.head.default", "description": "Read default keyboard binding map when available.", "responses": {"200": {"description": "Successful response"}, "401": {"description": "Current account session required"}, "403": {"description": "Grant, resource or authority refused"}, "503": {"description": "Access surface unavailable"}, "500": {"description": "Application refusal"}, "404": {"description": "Keyboard not found"}}}
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+      "404": *homeResponse37
+    parameters:
+    - {"name": "keyboard_id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home/office_tv/:state"
+  variant: ""
+  operationId: "home.office-tv.by-state.head"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Control office TV power (GET and HEAD invoke the same effect)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+      "404": {"description": "Unsupported TV state falls through without invoking device control"}
+    parameters:
+    - {"name": "state", "in": "path", "required": true, "schema": {"enum": ["on", "off", "toggle"]}, "example": "on"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home/photo"
+  variant: ""
+  operationId: "home.photo.head"
+  action: "home.gallery.write"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.gallery.write"}
+  http:
+    description: "Pick and cache a gallery photo per configured hold bucket (GET and HEAD may populate the cache)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+      "404": *homeResponse37
+      "502": *homeResponse37
+    parameters:
+    - {"name": "favorites", "in": "query", "schema": {"enum": ["true", "1", "false", "0"]}, "example": "true", "required": false}
+    - {"name": "collection", "in": "query", "schema": {"type": "string"}, "example": "fixture", "required": false}
+    - {"name": "holdHours", "in": "query", "schema": {"type": "number"}, "example": 12, "required": false}
+    - {"name": "hold_key", "in": "query", "schema": {"type": "string"}, "example": "fixture-panel", "required": false}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home/status"
+  variant: ""
+  operationId: "home.status.head"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read configured control adapter status and available metrics."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home/todos"
+  variant: ""
+  operationId: "home.todos.head"
+  action: "home.personal.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.personal.read.response"}
+  http:
+    description: "Read current account open Todoist agenda."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+    parameters:
+    - {"name": "limit", "in": "query", "schema": {"type": "number"}, "example": 8, "required": false}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home/tv/:state"
+  variant: ""
+  operationId: "home.tv.by-state.head"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Control living-room TV power (GET and HEAD invoke the same effect)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+      "404": {"description": "Unsupported TV state falls through without invoking device control"}
+    parameters:
+    - {"name": "state", "in": "path", "required": true, "schema": {"enum": ["on", "off", "toggle"]}, "example": "on"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home/vol/:level"
+  variant: ""
+  operationId: "home.vol.by-level.head"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Change persisted remote audio volume or mute state (GET and HEAD invoke volume effects)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+    parameters:
+    - {"name": "level", "in": "path", "required": true, "schema": {"type": "string"}, "example": "50"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home/volume/:level"
+  variant: ""
+  operationId: "home.volume.by-level.head"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Change persisted remote audio volume or mute state (GET and HEAD invoke volume effects)."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+    parameters:
+    - {"name": "level", "in": "path", "required": true, "schema": {"type": "string"}, "example": "50"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "HEAD /api/v1/home/weather"
+  variant: ""
+  operationId: "home.weather.head"
+  action: "home.read"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
+  http:
+    description: "Read configured household weather snapshot; missing snapshot is empty."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse31
+      "401": *homeResponse32
+      "403": *homeResponse33
+      "503": *homeResponse34
+      "500": *homeResponse35
+- surfaceId: "http.home"
+  channel: http
+  operation: "POST /api/v1/home-automation/cmd"
+  variant: ""
+  operationId: "home-automation.cmd.post"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Execute configured remote command; query cmd takes precedence over body."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &homeResponse38 {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/HomeRemoteResult"}, "examples": {"sample": {"value": {"ok": true, "command": "fixture-command", "output": "fixture"}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": &homeResponse39 {"description": "Access surface unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Remote command not configured (Remote exec adapter required)"}}}}}}
+      "500": *homeResponse5
+      "400": &homeResponse40 {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Command required"}}}}}}
+    parameters:
+    - {"name": "cmd", "in": "query", "schema": {"type": "string"}, "example": "fixture-command", "required": false}
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"cmd": {"type": "string", "minLength": 1}}, "required": ["cmd"]}, "examples": {"sample": {"value": {"cmd": "fixture-command"}}}}}}
+- surfaceId: "http.home"
+  channel: http
+  operation: "POST /api/v1/home-automation/ha/call"
+  variant: ""
+  operationId: "home-automation.ha.call.post"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Invoke configured Home Assistant service."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &homeResponse41 {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "domain": {"type": "string"}, "service": {"type": "string"}, "data": {"type": "object"}, "result": {"$ref": "#/components/schemas/HomeAssistantResult"}}, "required": ["ok", "domain", "service", "data", "result"]}, "examples": {"sample": {"value": {"ok": true, "domain": "light", "service": "turn_on", "data": {"entity_id": "light.den"}, "result": {"ok": true, "data": []}}}}}}}
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse13
+      "500": *homeResponse5
+      "400": &homeResponse42 {"description": "Dependency or argument refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "domain and service required"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"domain": {"type": "string"}, "service": {"type": "string"}, "data": {"type": "object"}}, "required": ["domain", "service"]}, "examples": {"sample": {"value": {"domain": "light", "service": "turn_on", "data": {"entity_id": "light.den"}}}}}}}
+- surfaceId: "http.home"
+  channel: http
+  operation: "POST /api/v1/home-automation/ha/script/:scriptId"
+  variant: ""
+  operationId: "home-automation.ha.script.by-scriptId.post"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Run Home Assistant script."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse12
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse13
+      "500": *homeResponse5
+    parameters:
+    - {"name": "scriptId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "POST /api/v1/home-dashboard/scene/:sceneId"
+  variant: ""
+  operationId: "home-dashboard.scene.by-sceneId.post"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Activate a configured dashboard scene."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &homeResponse43 {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/HomeAssistantResult"}, "examples": {"sample": {"value": {"ok": true, "data": []}}}}}}
+      "401": *homeResponse2
+      "403": {"description": "Grant, resource or authority refused", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Forbidden"}, "application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": ["type", "message"]}, "traceId": {"type": "string"}}, "required": ["ok", "error", "traceId"]}, "examples": {"sample": {"value": {"ok": false, "error": {"type": "AuthorizationError", "message": "Scene scene.unknown is not on dashboard", "code": "AUTHORIZATION_ERROR"}, "traceId": "fixture-trace"}}}}}}
+      "503": *homeResponse11
+      "500": *homeResponse5
+    parameters:
+    - {"name": "sceneId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "scene.fixture"}
+- surfaceId: "http.home"
+  channel: http
+  operation: "POST /api/v1/home-dashboard/toggle"
+  variant: ""
+  operationId: "home-dashboard.toggle.post"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Invoke dashboard-permitted entity switch; body takes precedence over query."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse43
+      "401": *homeResponse2
+      "403": {"description": "Grant, resource or authority refused", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Forbidden"}, "application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": ["type", "message"]}, "traceId": {"type": "string"}}, "required": ["ok", "error", "traceId"]}, "examples": {"sample": {"value": {"ok": false, "error": {"type": "AuthorizationError", "message": "Entity light.unknown is not on dashboard", "code": "AUTHORIZATION_ERROR"}, "traceId": "fixture-trace"}}}}}}
+      "503": *homeResponse11
+      "500": *homeResponse5
+      "400": {"description": "Application refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": ["type", "message"]}, "traceId": {"type": "string"}}, "required": ["ok", "error", "traceId"]}, "examples": {"sample": {"value": {"ok": false, "error": {"type": "ValidationError", "message": "entityId is required"}, "traceId": "fixture-trace"}}}}}}
+    parameters:
+    - {"name": "entityId", "in": "query", "schema": {"type": "string"}, "example": "light.den", "required": false}
+    - {"name": "desiredState", "in": "query", "schema": {"enum": ["on", "off", "toggle"]}, "example": "off", "required": false}
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"entityId": {"type": "string"}, "desiredState": {"enum": ["on", "off", "toggle"]}}, "required": ["entityId", "desiredState"]}, "examples": {"sample": {"value": {"entityId": "light.den", "desiredState": "off"}}}}}}
+- surfaceId: "http.home"
+  channel: http
+  operation: "POST /api/v1/home/cmd"
+  variant: ""
+  operationId: "home.cmd.post"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Execute configured remote command; query cmd takes precedence over body."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse38
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse39
+      "500": *homeResponse5
+      "400": *homeResponse40
+    parameters:
+    - {"name": "cmd", "in": "query", "schema": {"type": "string"}, "example": "fixture-command", "required": false}
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"cmd": {"type": "string", "minLength": 1}}, "required": ["cmd"]}, "examples": {"sample": {"value": {"cmd": "fixture-command"}}}}}}
+- surfaceId: "http.home"
+  channel: http
+  operation: "POST /api/v1/home/ha/call"
+  variant: ""
+  operationId: "home.ha.call.post"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Invoke configured Home Assistant service."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse41
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse13
+      "500": *homeResponse5
+      "400": *homeResponse42
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"domain": {"type": "string"}, "service": {"type": "string"}, "data": {"type": "object"}}, "required": ["domain", "service"]}, "examples": {"sample": {"value": {"domain": "light", "service": "turn_on", "data": {"entity_id": "light.den"}}}}}}}
+- surfaceId: "http.home"
+  channel: http
+  operation: "POST /api/v1/home/ha/script/:scriptId"
+  variant: ""
+  operationId: "home.ha.script.by-scriptId.post"
+  action: "home.control"
+  access: protected
+  registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
+  http:
+    description: "Run Home Assistant script."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *homeResponse12
+      "401": *homeResponse2
+      "403": *homeResponse3
+      "503": *homeResponse13
+      "500": *homeResponse5
+    parameters:
+    - {"name": "scriptId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}

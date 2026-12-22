@@ -1,0 +1,273 @@
+# Reviewed mounted HTTP handlers and inherited dispatch bindings.
+version: 1
+owner: __app_modules/household/agenda
+permissions: []
+operations: []
+operationGroups:
+- defaults: &route6
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+    http: &http6
+      description: "Purge an archived series recoverably after exact title confirmation."
+      responses: {"200": {"description": "Purge an archived series recoverably after exact title confirmation.", "content": {"application/json": {"schema": {"type": "object", "properties": {"seriesId": {"type": "string"}, "title": {"type": "string"}, "purgedTo": {"type": "string"}, "durable": {"type": "boolean"}}, "required": ["seriesId", "title", "purgedTo", "durable"]}, "examples": {"sample": {"value": {"seriesId": "together", "title": "Together", "purgedTo": "agendas/_purged/together", "durable": true}}}}}}, "404": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "409": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "422": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "428": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "503": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"confirmTitle": {"type": "string"}}, "required": ["confirmTitle"], "additionalProperties": false}, "examples": {"sample": {"value": {"confirmTitle": "Together"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+      parameters: [{"name": "seriesId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "together"}]
+  methods: [DELETE]
+  paths: &paths6
+  - {"path": "/api/v1/admin/content/agendas/:seriesId", "id": "agenda.admin.content.agendas.seriesId"}
+- defaults: &route23
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+    permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+    http: &http23
+      description: "List household agenda series and revision records."
+      responses: {"200": {"description": "List household agenda series and revision records.", "content": {"application/json": {"schema": {"type": "object", "properties": {"series": {"type": "array", "items": {"type": "object", "properties": {"document": {"type": "object", "properties": {"schema": {"type": "string"}, "series_id": {"type": "string"}, "household_id": {"type": "string"}, "title": {"type": "string"}, "calendar": {"type": "object", "properties": {"meeting_day": {"type": "string"}, "timezone": {"type": "string"}}, "required": ["meeting_day", "timezone"]}, "status": {"type": "string"}}, "required": ["schema", "series_id", "household_id", "title", "calendar", "status"]}, "etag": {"type": "string"}}, "required": ["document", "etag"]}}}, "required": ["series"]}, "examples": {"sample": {"value": {"series": [{"document": {"schema": "agenda-series/v2", "series_id": "together", "household_id": "home", "title": "Together", "calendar": {"meeting_day": "sunday", "timezone": "UTC"}, "status": "active"}, "etag": "\"1\""}]}}}}}}, "404": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "409": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "422": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "428": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "503": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}]
+      parameters: []
+  methods: [GET]
+  paths: &paths23
+  - {"path": "/api/v1/admin/content/agendas", "id": "agenda.admin.content.agendas"}
+- defaults:
+    <<: *route23
+    http:
+      <<: *http23
+      responses: {"200": {"description": "List household agenda series and revision records."}, "404": {"description": "Agenda request refused"}, "409": {"description": "Agenda request refused"}, "422": {"description": "Agenda request refused"}, "428": {"description": "Agenda request refused"}, "503": {"description": "Agenda request refused"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths23
+- defaults: &route46
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+    permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+    http: &http46
+      description: "Read whether this server uses a shadow data root."
+      responses: {"200": {"description": "Read whether this server uses a shadow data root.", "content": {"application/json": {"schema": {"type": "object", "properties": {"dataRoot": {"type": "string", "enum": ["shadow", "household"]}}, "required": ["dataRoot"]}, "examples": {"sample": {"value": {"dataRoot": "shadow"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}]
+      parameters: []
+  methods: [GET]
+  paths: &paths46
+  - {"path": "/api/v1/admin/content/agendas/_environment", "id": "agenda.admin.content.agendas.environment"}
+- defaults:
+    <<: *route46
+    http:
+      <<: *http46
+      responses: {"200": {"description": "Read whether this server uses a shadow data root."}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths46
+- defaults: &route69
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+    permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+    http: &http69
+      description: "Read the selected series and its ETag."
+      responses: {"200": {"description": "Read the selected series and its ETag.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "series_id": {"type": "string"}, "household_id": {"type": "string"}, "title": {"type": "string"}, "calendar": {"type": "object", "properties": {"meeting_day": {"type": "string"}, "timezone": {"type": "string"}}, "required": ["meeting_day", "timezone"]}, "status": {"type": "string"}}, "required": ["schema", "series_id", "household_id", "title", "calendar"]}, "examples": {"sample": {"value": {"schema": "agenda-series/v2", "series_id": "together", "household_id": "home", "title": "Together", "calendar": {"meeting_day": "sunday", "timezone": "UTC"}, "status": "active"}}}}}, "headers": {"ETag": {"schema": {"type": "string"}, "example": "\"1\""}}}, "404": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "409": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "422": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "428": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "503": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}]
+      parameters: [{"name": "seriesId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "together"}]
+  methods: [GET]
+  paths: &paths69
+  - {"path": "/api/v1/admin/content/agendas/:seriesId", "id": "agenda.admin.content.agendas.seriesId"}
+- defaults:
+    <<: *route69
+    http:
+      <<: *http69
+      responses: {"200": {"description": "Read the selected series and its ETag.", "headers": {"ETag": {"schema": {"type": "string"}, "example": "\"1\""}}}, "404": {"description": "Agenda request refused"}, "409": {"description": "Agenda request refused"}, "422": {"description": "Agenda request refused"}, "428": {"description": "Agenda request refused"}, "503": {"description": "Agenda request refused"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths69
+- defaults: &route92
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+    permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+    http: &http92
+      description: "Read series journal changes touching one meeting date."
+      responses: {"200": {"description": "Read series journal changes touching one meeting date.", "content": {"application/json": {"schema": {"type": "object", "properties": {"entries": {"type": "array", "items": {"type": "object"}}}, "required": ["entries"]}, "examples": {"sample": {"value": {"entries": []}}}}}}, "404": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "409": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "422": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "428": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "503": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "seriesId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "together"}, {"name": "date", "in": "query", "required": false, "schema": {"type": "string", "format": "date"}, "example": "2026-11-22"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths: &paths92
+  - {"path": "/api/v1/admin/content/agendas/:seriesId/journal", "id": "agenda.admin.content.agendas.seriesId.journal"}
+- defaults:
+    <<: *route92
+    http:
+      <<: *http92
+      responses: {"200": {"description": "Read series journal changes touching one meeting date."}, "404": {"description": "Agenda request refused"}, "409": {"description": "Agenda request refused"}, "422": {"description": "Agenda request refused"}, "428": {"description": "Agenda request refused"}, "503": {"description": "Agenda request refused"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths92
+- defaults: &route115
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+    permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+    http: &http115
+      description: "Read the series planner table and projected meeting columns."
+      responses: {"200": {"description": "Read the series planner table and projected meeting columns.", "content": {"application/json": {"schema": {"type": "object", "properties": {"series": {"type": "object", "properties": {"series_id": {"type": "string"}, "title": {"type": "string"}, "image": {"type": "null"}, "calendar": {"type": "object", "properties": {"meeting_day": {"type": "string"}, "timezone": {"type": "string"}}, "required": ["meeting_day", "timezone"]}}, "required": ["series_id", "title", "calendar"]}, "planner": {"type": "string"}, "itemIds": {"type": "object"}, "current": {"type": ["object", "string", "null"]}, "program": {"type": "object"}, "columns": {"type": "array", "items": {"type": "object"}}, "dateChanges": {"type": "boolean"}, "bonusMeetings": {"type": "boolean"}}, "required": ["series", "planner", "itemIds", "current", "program", "columns", "dateChanges", "bonusMeetings"]}, "examples": {"sample": {"value": {"series": {"series_id": "together", "title": "Together", "image": null, "calendar": {"meeting_day": "sunday", "timezone": "UTC"}}, "planner": "series", "itemIds": {}, "current": null, "program": {}, "columns": [], "dateChanges": true, "bonusMeetings": true}}}}}}, "404": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "409": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "422": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "428": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "503": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "seriesId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "together"}, {"name": "from", "in": "query", "required": false, "schema": {"type": "string", "format": "date"}, "example": "2026-11-16"}, {"name": "count", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 60}, "example": 5}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths: &paths115
+  - {"path": "/api/v1/admin/content/agendas/:seriesId/table", "id": "agenda.admin.content.agendas.seriesId.table"}
+- defaults:
+    <<: *route115
+    http:
+      <<: *http115
+      responses: {"200": {"description": "Read the series planner table and projected meeting columns."}, "404": {"description": "Agenda request refused"}, "409": {"description": "Agenda request refused"}, "422": {"description": "Agenda request refused"}, "428": {"description": "Agenda request refused"}, "503": {"description": "Agenda request refused"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths115
+- defaults: &route138
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+    http: &http138
+      description: "Create an agenda series and return its initial revision."
+      responses: {"201": {"description": "Create an agenda series and return its initial revision.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "series_id": {"type": "string"}, "household_id": {"type": "string"}, "title": {"type": "string"}, "calendar": {"type": "object", "properties": {"meeting_day": {"type": "string"}, "timezone": {"type": "string"}}, "required": ["meeting_day", "timezone"]}, "status": {"type": "string"}}, "required": ["schema", "series_id", "household_id", "title", "calendar"]}, "examples": {"sample": {"value": {"schema": "agenda-series/v2", "series_id": "together", "household_id": "home", "title": "Together", "calendar": {"meeting_day": "sunday", "timezone": "UTC"}, "status": "active"}}}}}, "headers": {"ETag": {"schema": {"type": "string"}, "example": "\"1\""}}}, "404": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "409": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "422": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "428": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "503": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string"}, "meeting_day": {"type": "string", "enum": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]}, "series_id": {"type": ["string", "null"]}, "people": {"type": "array", "items": {"oneOf": [{"type": "string", "pattern": "^(user|guest):[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"}, {"type": "object", "properties": {"person": {"type": "object", "properties": {"kind": {"type": "string", "enum": ["user", "guest"]}, "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"}}, "required": ["kind", "id"]}}, "required": ["person"]}]}}}, "required": ["title", "meeting_day"], "additionalProperties": false}, "examples": {"sample": {"value": {"title": "Together", "meeting_day": "sunday", "series_id": null, "people": ["user:parent-1", {"person": {"kind": "user", "id": "parent-2"}}]}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+      parameters: []
+  methods: [POST]
+  paths: &paths138
+  - {"path": "/api/v1/admin/content/agendas", "id": "agenda.admin.content.agendas"}
+- defaults: &route155
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+    http: &http155
+      description: "Archive a series at its current revision."
+      responses: {"200": {"description": "Archive a series at its current revision.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "series_id": {"type": "string"}, "household_id": {"type": "string"}, "title": {"type": "string"}, "calendar": {"type": "object", "properties": {"meeting_day": {"type": "string"}, "timezone": {"type": "string"}}, "required": ["meeting_day", "timezone"]}, "status": {"type": "string"}}, "required": ["schema", "series_id", "household_id", "title", "calendar"]}, "examples": {"sample": {"value": {"schema": "agenda-series/v2", "series_id": "together", "household_id": "home", "title": "Together", "calendar": {"meeting_day": "sunday", "timezone": "UTC"}, "status": "archived"}}}}}, "headers": {"ETag": {"schema": {"type": "string"}, "example": "\"1\""}}}, "404": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "409": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "422": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "428": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "503": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "seriesId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "together"}, {"name": "If-Match", "in": "header", "required": true, "schema": {"type": "string"}, "example": "\"1\""}]
+      requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false}, "examples": {"sample": {"value": {}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths: &paths155
+  - {"path": "/api/v1/admin/content/agendas/:seriesId/archive", "id": "agenda.admin.content.agendas.seriesId.archive"}
+- defaults: &route172
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+    http: &http172
+      description: "Apply an idempotent batch of series or occurrence commands."
+      responses: {"200": {"description": "Apply an idempotent batch of series or occurrence commands.", "content": {"application/json": {"schema": {"type": "object", "properties": {"op_id": {"type": "string"}, "replayed": {"type": "boolean"}, "results": {"type": "array", "items": {"type": "object"}}}, "required": ["op_id", "replayed", "results"]}, "examples": {"sample": {"value": {"op_id": "op-1", "replayed": false, "results": []}}}}}}, "404": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "409": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "422": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "428": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "503": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"op_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"}, "commands": {"type": "array", "minItems": 1, "maxItems": 200, "items": {"type": "object", "properties": {"aggregate": {"type": "string"}, "type": {"type": "string"}, "item": {"type": "object", "properties": {"title": {"type": "string"}, "target": {"type": ["string", "null"]}, "label": {"type": ["string", "null"]}, "action": {"type": ["string", "null"]}, "itemType": {"type": ["string", "null"]}, "parameters": {"type": ["object", "null"]}, "audience": {"type": ["object", "null"]}, "placement": {"type": ["object", "null"]}}, "required": ["title"]}}, "required": ["aggregate", "type"]}}, "said": {"type": ["object", "null"], "properties": {"type": {"type": "string"}}, "required": ["type"]}}, "required": ["op_id", "commands"], "additionalProperties": false}, "examples": {"sample": {"value": {"op_id": "op-1", "commands": [{"aggregate": "together/2026-11-22", "type": "addItem", "item": {"title": "Visitor talk", "target": "video:1"}}]}}, "replay": {"value": {"op_id": "op-1", "commands": [{"aggregate": "together/2026-11-22", "type": "addItem", "item": {"title": "Visitor talk"}}]}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+      parameters: [{"name": "seriesId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "together"}]
+  methods: [POST]
+  paths: &paths172
+  - {"path": "/api/v1/admin/content/agendas/:seriesId/commands", "id": "agenda.admin.content.agendas.seriesId.commands"}
+- defaults: &route189
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+    http: &http189
+      description: "Undo a series command through the journal."
+      responses: {"200": {"description": "Undo a series command through the journal.", "content": {"application/json": {"schema": {"type": "object", "properties": {"op_id": {"type": "string"}, "replayed": {"type": "boolean"}, "results": {"type": "array", "items": {"type": "object"}}}, "required": ["op_id", "replayed", "results"]}, "examples": {"sample": {"value": {"op_id": "op-1:undo", "replayed": false, "results": []}}}}}}, "404": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "409": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "422": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "428": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "503": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"op_id": {"type": "string"}}, "required": [], "additionalProperties": false}, "examples": {"sample": {"value": {}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+      parameters: [{"name": "seriesId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "together"}, {"name": "opId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "op-1"}]
+  methods: [POST]
+  paths: &paths189
+  - {"path": "/api/v1/admin/content/agendas/:seriesId/commands/:opId/undo", "id": "agenda.admin.content.agendas.seriesId.commands.opId.undo"}
+- defaults: &route206
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+    http: &http206
+      description: "Create a bonus occurrence or replay its operation."
+      responses: {"201": {"description": "Create a bonus occurrence or replay its operation.", "content": {"application/json": {"schema": {"type": "object", "properties": {"op_id": {"type": "string"}, "replayed": {"type": "boolean"}, "results": {"type": "array", "items": {"type": "object", "properties": {"occurrenceId": {"type": "string"}}, "required": ["occurrenceId"]}}}, "required": ["op_id", "replayed", "results"]}, "examples": {"sample": {"value": {"op_id": "op-2", "replayed": false, "results": [{"occurrenceId": "together/2026-11-22-1"}]}}}}}}, "200": {"description": "Replayed occurrence", "content": {"application/json": {"schema": {"type": "object", "properties": {"op_id": {"type": "string"}, "replayed": {"type": "boolean"}, "results": {"type": "array", "items": {"type": "object", "properties": {"occurrenceId": {"type": "string"}}, "required": ["occurrenceId"]}}}, "required": ["op_id", "replayed", "results"]}, "examples": {"sample": {"value": {"op_id": "op-2", "replayed": true, "results": [{"occurrenceId": "together/2026-11-22-1"}]}}}}}}, "404": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "409": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "422": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "428": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "503": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"op_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"}, "date": {"type": "string", "format": "date"}, "basis": {"enum": ["template", "empty", null]}}, "required": ["op_id", "date"], "additionalProperties": false}, "examples": {"sample": {"value": {"op_id": "op-2", "date": "2026-11-22", "basis": "template"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+      parameters: [{"name": "seriesId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "together"}]
+  methods: [POST]
+  paths: &paths206
+  - {"path": "/api/v1/admin/content/agendas/:seriesId/occurrences", "id": "agenda.admin.content.agendas.seriesId.occurrences"}
+- defaults: &route223
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+    http: &http223
+      description: "Check whether a content source supports sequencing."
+      responses: {"200": {"description": "Check whether a content source supports sequencing.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "title": {"type": ["string", "null"]}, "count": {"type": "integer"}}, "required": ["ok", "title", "count"]}, "examples": {"sample": {"value": {"ok": true, "title": "Fixture collection", "count": 5}}, "untitled": {"value": {"ok": true, "title": null, "count": 1}}}}}}, "404": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "409": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "422": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "428": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "503": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"within": {"type": "string"}}, "required": ["within"], "additionalProperties": false}, "examples": {"sample": {"value": {"within": "plex:123"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+      parameters: [{"name": "seriesId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "together"}]
+  methods: [POST]
+  paths: &paths223
+  - {"path": "/api/v1/admin/content/agendas/:seriesId/rules/check", "id": "agenda.admin.content.agendas.seriesId.rules.check"}
+- defaults: &route240
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+    http: &http240
+      description: "Legacy calendar edit is refused; use series commands."
+      responses: {"409": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "404": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "422": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "428": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "503": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}]
+      parameters: [{"name": "seriesId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "together"}]
+  methods: [PUT]
+  paths: &paths240
+  - {"path": "/api/v1/admin/content/agendas/:seriesId/calendar", "id": "agenda.admin.content.agendas.seriesId.calendar"}
+- defaults: &route256
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+    http: &http256
+      description: "Update or clear the series image with its current ETag."
+      responses: {"200": {"description": "Update or clear the series image with its current ETag.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "series_id": {"type": "string"}, "household_id": {"type": "string"}, "title": {"type": "string"}, "calendar": {"type": "object", "properties": {"meeting_day": {"type": "string"}, "timezone": {"type": "string"}}, "required": ["meeting_day", "timezone"]}, "status": {"type": "string"}, "image": {"type": ["string", "null"]}}, "required": ["schema", "series_id", "household_id", "title", "calendar"]}, "examples": {"sample": {"value": {"schema": "agenda-series/v2", "series_id": "together", "household_id": "home", "title": "Together", "calendar": {"meeting_day": "sunday", "timezone": "UTC"}, "status": "active", "image": "/media/img/lists/art.jpg"}}}}}, "headers": {"ETag": {"schema": {"type": "string"}, "example": "\"1\""}}}, "404": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "409": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "422": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "428": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "503": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "seriesId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "together"}, {"name": "If-Match", "in": "header", "required": true, "schema": {"type": "string"}, "example": "\"1\""}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"image": {"type": ["string", "null"]}}, "required": ["image"], "additionalProperties": false}, "examples": {"sample": {"value": {"image": "/media/img/lists/art.jpg"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [PUT]
+  paths: &paths256
+  - {"path": "/api/v1/admin/content/agendas/:seriesId/image", "id": "agenda.admin.content.agendas.seriesId.image"}

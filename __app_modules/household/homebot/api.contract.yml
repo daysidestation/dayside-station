@@ -1,0 +1,33 @@
+# Home bot health check. Only an enrolled service may read it.
+version: 1
+owner: __app_modules/household/homebot
+components:
+  schemas:
+    HomebotHealth: {"type":"object","properties":{"status":{"enum":["ok"]},"bot":{"enum":["homebot"]}},"required":["status","bot"]}
+permissions:
+- {"id":"homebot.read","serviceId":"homebot","resourceType":"bot","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["service"],"surfaces":["service"],"proof":["service"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.homebot
+  channel: http
+  operation: "GET /api/v1/homebot/health"
+  variant: ""
+  operationId: homebot.health.get
+  action: homebot.read
+  access: protected
+  registeredDispatch: {"owner":"homebot","kind":"data","projectionId":"homebot.read.response"}
+  http:
+    description: "Tell a monitoring service that the home bot is running."
+    security: [{"service":[]}]
+    responses: {"200":{"description":"The bot is running","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomebotHealth"},"examples":{"sample":{"value":{"status":"ok","bot":"homebot"}}}}}},"401":{"description":"Current service credential required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.homebot
+  channel: http
+  operation: "HEAD /api/v1/homebot/health"
+  variant: ""
+  operationId: homebot.health.head
+  action: homebot.read
+  access: protected
+  registeredDispatch: {"owner":"homebot","kind":"data","projectionId":"homebot.read.response"}
+  http:
+    description: "Tell a monitoring service that the home bot is running."
+    security: [{"service":[]}]
+    responses: {"200":{"description":"The bot is running"},"401":{"description":"Current service credential required"},"403":{"description":"Current household grant refused"}}

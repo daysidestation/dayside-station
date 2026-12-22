@@ -26,11 +26,11 @@ export function configureLocalOperator({ env, syncedRoots, uid, logger }) {
       consumeRecovery: ({ recovery, key }) => recovery.rotate(key),
       notifyRecovery: event => logger.warn('access.operator.emergency_recovery', event),
     },
-    listen: authority => listenForLocalOperator({ authority, host, port, logger }),
+    listen: (authority, allowOperation) => listenForLocalOperator({ authority, allowOperation, host, port, logger }),
   };
 }
 
-export async function listenForLocalOperator({ authority, host, port, logger }) {
+export async function listenForLocalOperator({ authority, allowOperation, host, port, logger }) {
   if (!authority || !loopbacks.has(host) || !Number.isInteger(port) || port < 0 || port > 65535) {
     throw new Error('Invalid local operator listener configuration');
   }
@@ -46,7 +46,7 @@ export async function listenForLocalOperator({ authority, host, port, logger }) 
     }
     return next();
   });
-  app.use(createOperatorRouter({ authority, extractProof: req => req.get('X-Dayside-Operator-Key') }));
+  app.use(createOperatorRouter({ authority, allowOperation, extractProof: req => req.get('X-Dayside-Operator-Key') }));
   app.use((_req, res) => res.status(404).json({ code: 'not_found' }));
   app.use((error, _req, res, _next) => {
     if (error.status === 400 || error.status === 413) return res.status(error.status).json({ code: 'invalid_binding' });

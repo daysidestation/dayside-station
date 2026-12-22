@@ -14,11 +14,26 @@ const uniqueIds = values => Array.isArray(values) && values.every(isAccessIdenti
 
 // The compiler reviews ordinary household defaults. Independent action authority
 // is retained even when an action is included in the built-in catalog bundle.
-const ordinary = p => p?.scope === 'household' && p.sensitive === false
+const household = p => p?.scope === 'household'
   && p.effects?.length > 0 && p.effects.every(effect => ordinaryEffects.includes(effect));
+const ordinary = p => household(p) && p.sensitive === false;
 const authority = p => p.authority || p.id.startsWith('admin.')
-  || ['grants.change', 'household.assign', 'installation.assign', 'access.invite.manage', 'access.sessions.manage'].includes(p.id);
-const delegable = p => ordinary(p) && !authority(p);
+  || ['grants.change', 'household.assign', 'installation.assign', 'access.invite.manage', 'access.sessions.manage', 'explorer.assume'].includes(p.id);
+// An administrator may place a sensitive household permission in a role by
+// naming it. Defaults and future selections never include one.
+export const isDelegableRolePermission = p => household(p) && !authority(p);
+
+// Resolve a single reviewed default source with its actual inheritance path.
+// The authorization preview uses the same selection as runtime expansion.
+export function futureRolePermissions(source, permissions) {
+  if (source.defaultRole) {
+    return permissions.filter(p => p.defaultRoles?.includes(source.defaultRole)
+      && ordinary(p) && (source.path.length === 1 || !authority(p) && p.defaultRoles.includes('admin')));
+  }
+  return permissions.filter(p => ordinary(p) && !authority(p) && p.defaultRoles?.includes('admin')
+    && p.serviceId === source.serviceId
+    && (source.effects === '*' || p.effects.every(effect => source.effects.includes(effect))));
+}
 
 // Keep the existing permission DTO; internal callers enrich it using the
 // authoritative action descriptor when validating and expanding household roles.
@@ -48,7 +63,7 @@ function roleModel(policy, permissions, validatePermissions) {
         || !uniqueIds(role.direct) || !uniqueIds(role.parents)
         || !Array.isArray(role.selectors ?? [])) invalid('Invalid role definition');
     for (const id of role.direct) {
-      if (validatePermissions && !delegable(byAction.get(id))) invalid('Unknown or restricted role action');
+      if (validatePermissions && !isDelegableRolePermission(byAction.get(id))) invalid('Unknown or restricted role action');
     }
     for (const entry of role.selectors ?? []) {
       if (!only(entry, ['serviceId', 'effects', 'includeFuture']) || !isAccessIdentifier(entry.serviceId)
@@ -67,7 +82,11 @@ function roleModel(policy, permissions, validatePermissions) {
   }
   const assignmentIds = new Set();
   for (const assignment of assignments) {
-    if (!only(assignment, ['id', 'roleId', 'subject', 'resource']) || !isAccessIdentifier(assignment.id)
+    if (!only(assignment, ['id', 'roleId', 'subject', 'resource', 'targetBinding', 'subjectAccountId', 'subjectHomeId', 'subjectPersonId', 'subjectMembers', 'workloadBinding', 'workloadActions']) || !isAccessIdentifier(assignment.id)
+        || (assignment.targetBinding !== undefined && (!assignment.resource || !isResourceId(assignment.targetBinding)))
+        || (assignment.subjectAccountId !== undefined && (assignment.subject?.kind !== 'person' || !isAccessIdentifier(assignment.subjectAccountId)))
+        || (assignment.subjectHomeId !== undefined && (assignment.subject?.kind !== 'account' || !isAccessIdentifier(assignment.subjectHomeId)))
+        || (assignment.subjectPersonId !== undefined && (assignment.subject?.kind !== 'account' || !isAccessIdentifier(assignment.subjectPersonId)))
         || assignmentIds.has(assignment.id) || !definitions.has(assignment.roleId)
         || !only(assignment.subject, ['kind', 'id']) || !subjectKinds.includes(assignment.subject.kind)
         || !isAccessIdentifier(assignment.subject.id)
@@ -75,6 +94,21 @@ function roleModel(policy, permissions, validatePermissions) {
         || (assignment.resource !== null && (!only(assignment.resource, ['type', 'id'])
           || !isAccessIdentifier(assignment.resource.type) || !isResourceId(assignment.resource.id)))) {
       invalid('Invalid role assignment');
+    }
+    if (assignment.workloadBinding !== undefined || assignment.workloadActions !== undefined) {
+      if (!['device', 'service'].includes(assignment.subject.kind) || !assignment.resource
+          || !isResourceId(assignment.workloadBinding) || !uniqueIds(assignment.workloadActions)
+          || !assignment.workloadActions.length) invalid('Invalid workload assignment evidence');
+    }
+    if (assignment.subjectMembers !== undefined) {
+      const pins = assignment.subjectMembers;
+      if (assignment.subject.kind !== 'group' || !Array.isArray(pins)
+          || pins.some(pin => !only(pin, ['personId', 'accountId']) || !isAccessIdentifier(pin.personId) || !isAccessIdentifier(pin.accountId))
+          || !uniqueIds(pins.map(pin => pin.personId)) || !uniqueIds(pins.map(pin => pin.accountId))
+          || pins.length !== groupMap.get(assignment.subject.id).personIds.length
+          || pins.some(pin => !groupMap.get(assignment.subject.id).personIds.includes(pin.personId))) {
+        invalid('Invalid assigned group members');
+      }
     }
     assignmentIds.add(assignment.id);
   }
@@ -84,36 +118,37 @@ function roleModel(policy, permissions, validatePermissions) {
     const role = definitions.get(id);
     const path = [...ancestors, id];
     const builtIn = builtIns.includes(id);
-    const eligible = p => !builtIn ? delegable(p)
-      : ancestors.length ? delegable(p) && p.defaultRoles?.includes('admin') : ordinary(p);
-    const leaves = builtIn ? permissions.filter(p => p.defaultRoles?.includes(id) && eligible(p))
-      : role.direct.map(action => byAction.get(action)).filter(eligible);
     const future = builtIn ? [{ path, defaultRole: id }] : [];
+    const leaves = builtIn ? futureRolePermissions(future[0], permissions)
+      : role.direct.map(action => byAction.get(action)).filter(isDelegableRolePermission);
+    const futureActions = new Set(builtIn ? leaves.map(p => p.id) : []);
     for (const selector of role.selectors ?? []) {
       // Fixed selections are recorded in direct. Only an explicit future
       // selector can pick up newly reviewed administrator defaults.
       if (!selector.includeFuture) continue;
-      future.push({ path, ...selector });
-      leaves.push(...permissions.filter(p => delegable(p) && p.defaultRoles?.includes('admin')
-        && p.serviceId === selector.serviceId
-        && (selector.effects === '*' || p.effects.every(effect => selector.effects.includes(effect)))));
+      const source = { path, ...selector };
+      future.push(source);
+      const selected = futureRolePermissions(source, permissions);
+      leaves.push(...selected);
+      for (const permission of selected) futureActions.add(permission.id);
     }
     const entries = [...new Set(leaves.map(p => p.id))].map(action => ({ action, path }));
     for (const parent of role.parents) {
       const inherited = walk(parent, path);
       entries.push(...inherited.entries);
       future.push(...inherited.future);
+      for (const action of inherited.futureActions) futureActions.add(action);
     }
-    return { entries, future };
+    return { entries, future, futureActions: [...futureActions] };
   }
 
   return {
     assignments, groupMap, byAction, definitions,
     summaries: [...definitions.values()].map(role => {
-      const { entries, future } = walk(role.id);
+      const { entries, future, futureActions } = walk(role.id);
       return { id: role.id, name: role.name, parents: [...role.parents],
         direct: [...new Set(entries.filter(entry => entry.path.length === 1).map(entry => entry.action))],
-        inherited: entries.filter(entry => entry.path.length > 1), future };
+        inherited: entries.filter(entry => entry.path.length > 1), future, futureActions };
     }),
   };
 }
@@ -141,22 +176,27 @@ function assignedTo(subject, actor, member, groupMap) {
 
 const sourceId = (source, action) => 'role.' + createHash('sha256').update(JSON.stringify([source, action])).digest('hex');
 
-export function expandRoleGrants(policy, permissions, ctx) {
+export function expandRoleGrants(policy, permissions, ctx, simulatedRole = null) {
   if (!ctx.actor?.id || !ctx.householdId || policy.householdId !== ctx.householdId) return [];
   const { assignments, groupMap, byAction, summaries, definitions } = roleModel(policy, permissions, false);
   const roles = new Map(summaries.map(row => [row.id, row]));
   const grants = [];
-  function add(roleId, source, actor, resource, membershipRole = false) {
+  function add(roleId, source, actor, resource, membershipRole = false, targetBinding, groupId, assignment) {
     const role = roles.get(roleId);
     const paths = new Map();
     for (const leaf of [...role.direct.map(action => ({ action, path: [roleId] })), ...role.inherited]) {
       const permission = byAction.get(leaf.action);
       // Built-in authority is only derivable from independently verified
       // household membership; custom/workload assignments cannot inherit it.
-      if (!membershipRole && !delegable(permission)) continue;
+      if (!membershipRole && !isDelegableRolePermission(permission)) continue;
       // Workload assignments remain fixed. Their credential must independently
       // name each permitted action and target.
       if (actor.kind !== 'account' && !definitions.get(leaf.path.at(-1)).direct.includes(leaf.action)) continue;
+      if (assignment?.workloadBinding && (!assignment.workloadActions.includes(leaf.action)
+          || !ctx.credentialGrants?.some(grant => grant.workloadBinding === assignment.workloadBinding
+            && grant.grantee?.kind === actor.kind && grant.grantee.id === actor.id
+            && grant.action === leaf.action && grant.scope === 'resource'
+            && grant.resource?.type === resource.type && grant.resource.id === resource.id))) continue;
       if (resource && resource.type !== permission.resourceType) continue;
       const entries = paths.get(leaf.action) ?? [];
       if (!entries.some(path => JSON.stringify(path) === JSON.stringify(leaf.path))) entries.push(leaf.path);
@@ -169,20 +209,40 @@ export function expandRoleGrants(policy, permissions, ctx) {
       grants.push({
         id: sourceId(source, action), action, grantee: { kind: actor.kind, id: actor.id },
         scope: resource ? 'resource' : 'household', resource, resourceType: byAction.get(action).resourceType,
-        effect: 'allow', mandatory: false, roleId, paths: entries, source,
+        effect: 'allow', mandatory: false, roleId, paths: entries, source: groupId ? { ...source, groupId } : source,
+        ...(targetBinding ? { targetBinding } : {}),
       });
     }
   }
   function expandFor(actor) {
     const member = eligibleMembership(ctx, actor);
     if (actor.kind === 'account' && !member) return;
+    // A read-only role selection replaces membership bundles and assigned roles.
+    // Actual membership remains available to the independent authority checks.
+    if (simulatedRole !== null) {
+      if (member?.ageClass === 'adult' && roles.has(simulatedRole)) {
+        add(simulatedRole, { kind: 'simulation', id: simulatedRole }, actor, null, builtIns.includes(simulatedRole));
+      }
+      return;
+    }
     const verifiedRoles = (member?.roles ?? []).filter(id => builtIns.includes(id)
       && (id === 'member' || member.ageClass === 'adult'));
     for (const id of verifiedRoles) add(id, { kind: 'membership', id }, actor, null, true);
     for (const assignment of assignments) {
       if (!assignedTo(assignment.subject, actor, member, groupMap)) continue;
-      if (builtIns.includes(assignment.roleId) && !verifiedRoles.includes(assignment.roleId)) continue;
-      add(assignment.roleId, { kind: 'assignment', id: assignment.id }, actor, assignment.resource);
+      if (assignment.subject.kind === 'group' && assignment.targetBinding && !assignment.subjectMembers) continue;
+      if (assignment.subjectMembers && !assignment.subjectMembers.some(pin =>
+        pin.personId === member?.personId && pin.accountId === member?.accountId)) continue;
+      if (assignment.subjectPersonId && assignment.subjectPersonId !== member?.personId) continue;
+      if (assignment.subjectHomeId && assignment.subjectHomeId !== member?.householdId) continue;
+      if (assignment.subjectAccountId && member?.accountId !== assignment.subjectAccountId) continue;
+      // Reviewed bundles contain ordinary permissions only. Keep the behavior
+      // of legacy unpinned built-in rows and require adults for verified grants.
+      const pinned = assignment.subjectAccountId || assignment.subjectPersonId || assignment.subjectMembers;
+      if (pinned && member?.ageClass !== 'adult') continue;
+      if (builtIns.includes(assignment.roleId) && !pinned && !verifiedRoles.includes(assignment.roleId)) continue;
+      add(assignment.roleId, { kind: 'assignment', id: assignment.id }, actor, assignment.resource, false, assignment.targetBinding,
+        assignment.subject.kind === 'group' ? assignment.subject.id : undefined, assignment);
     }
   }
 

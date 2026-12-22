@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { YamlServiceCredentialStore, NodeServiceCredentialSecrets } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { stationActivityVerifier } from '#api/middleware/screenIdentityResolver.mjs';
 import { bindHouseholdNfc } from '#api/v1/routers/admin/nfc.mjs';
 import { hasEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
@@ -5,6 +7,7 @@ import { authorizePersonal, permitsPersonal } from './personalDispatch.mjs';
 import { hasEmbeddedDeviceCheck, bindNfcDispatch, bindMeetingAccess } from '#api/v1/routers/device.mjs';
 import { contractBinding, contractParentKey, refuseContract, workloadPermission } from './contractDispatch.mjs';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
+import { verifyStationContentTrim } from '#api/middleware/screenIdentityResolver.mjs';
 
 // Each allowed handler uses only the fleet id in the route as its target.
 // Media, admin, phone storage and fleet discovery require distinct grants.
@@ -35,9 +38,11 @@ export function deviceBinding(path, policy, layer) {
   if (path === '/api/v1/homebot/health' && policy.id === 'homebot.read') return 'homebot';
   if (path === '/api/v1/client-log' && policy.id === 'client-log.write') return 'client-log';
   if (policy.id === 'camera.event.write' && path === '/api/v1/camera/:id/event') return 'camera';
+  if (policy.id === 'admin.shutdown.write' && path === '/api/v1/admin/household/shutdown/cooldowns/:deviceId/release') return 'admin';
   if (policy.owner !== 'device') return false;
+  if (policy.id === 'device.content-trim.write' && path === '/api/v1/device/:deviceId/mix/content-trim') return 'content-trim';
   if (policy.id === 'device.read') {
-    if (path === '/api/v1/device' || path === '/api/v1/device/config' || path === '/api/v1/device/activities') return 'directory';
+    if (['/api/v1/device', '/api/v1/device/config', '/api/v1/device/playing', '/api/v1/device/activities'].includes(path)) return 'directory';
     if (path === '/api/v1/device/self/input') return 'input';
   }
   const handlers = layer?.route?.stack;
@@ -76,6 +81,7 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
   // registry owns claim redemption, key verification and phone owner checks.
   if (rule.deviceBinding === 'embedded') return preview ? res.sendStatus(403) : invoke();
   const binding = rule.deviceBinding;
+  const stationTrim = binding === 'content-trim' && !!req.screen && !preview;
   if (binding === 'pairing') {
     // The bridge owns the one-time code, per-household token and stream lifetime.
     if (!req.householdId || req.authIdentity?.session || req.screen) return res.sendStatus(403);
@@ -83,7 +89,7 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
   }
   const station = req.screen && req.path?.endsWith('/activities') && ['directory','fleet','self'].includes(binding)
     && stationActivityVerifier(req,rule.action);
-  if (!primary || req.householdId !== primary || (req.screen && !station)) return res.sendStatus(403);
+  if (!primary || req.householdId !== primary || (req.screen && !stationTrim && !station)) return res.sendStatus(403);
   if (binding === 'provider') {
     if (req.method === 'POST' && (typeof req.verifyWorkload !== 'function' || typeof req.dispatchVerified !== 'function')) {
       return res.sendStatus(503);
@@ -143,7 +149,12 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
     }
     const ctx = { ...identity, surface: 'browser' };
     const resource = { householdId: primary, type: 'device', id };
-    const revalidate = () => runtime.routes.isCurrent(identity)
+    const currentActor = () => {
+      if (rule.action !== 'admin.shutdown.write') return true;
+      const member = runtime.directory.forAccount(primary, identity.actor.id);
+      return member?.active && member.personId === req.user?.sub && member.householdId === primary && req.user?.hid === primary;
+    };
+    const revalidate = () => currentActor() && (req.params.deviceId ?? req.body?.deviceId) === id && runtime.routes.isCurrent(identity)
       && !!runtime.sessionStore.resolve({ householdId: primary, accountId: identity.actor.id, sid: identity.session.id });
     try {
       if (!revalidate()) return res.sendStatus(403);
@@ -162,19 +173,20 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
   const activityRoute = req.path?.endsWith('/activities');
   const deviceTarget = () => activityRoute && req.canonicalActivityDevice
     ? req.canonicalActivityDevice(req.params.deviceId) : req.params.deviceId;
-  const targetId = () => binding === 'homebot' ? 'homebot' : binding === 'client-log' ? primary
+  const targetId = () => binding === 'content-trim' ? primary : binding === 'homebot' ? 'homebot' : binding === 'client-log' ? primary
     : binding === 'camera' ? req.params.id
     : binding === 'directory' ? primary : binding === 'input' ? /^fleet:([\w.-]+)$/.exec(req.deviceId)?.[1] : deviceTarget();
   const id = targetId();
   if (activityRoute && binding === 'self' && id !== req.params.deviceId) return res.sendStatus(403);
-  const type = binding === 'homebot' ? 'bot' : binding === 'client-log' ? 'log-sink'
+  const type = binding === 'content-trim' ? 'content-trims' : binding === 'homebot' ? 'bot' : binding === 'client-log' ? 'log-sink'
     : binding === 'camera' ? 'camera' : binding === 'directory' ? 'fleet'
     : ['storage', 'ambient', 'media', 'queue', 'handoff', 'audio'].includes(binding) ? 'device-' + binding : 'device';
   const kind = ['camera', 'homebot', 'client-log'].includes(binding) ? 'service' : 'device';
-  const verifyWorkload = station || req.verifyWorkload;
+  const verifyWorkload = stationTrim ? (action, resource) => verifyStationContentTrim(req, action, resource)
+    : station || (req.verifyWorkload && ((action, resource) => req.verifyWorkload(action, resource)));
   if (!verifyWorkload) return res.sendStatus(401);
   if (!primary || req.householdId !== primary || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(id ?? '')
-      || req.authIdentity?.session || (req.screen && !station) || req.query?.display !== undefined) return res.sendStatus(403);
+      || req.authIdentity?.session || (req.screen && !stationTrim && !station) || req.query?.display !== undefined) return res.sendStatus(403);
   for (const input of [req.query, req.body]) {
     if (!input) continue;
     if (['householdId', 'homeId', 'hid', 'household', 'deviceId'].some(key => input[key] !== undefined)) return res.sendStatus(403);
@@ -194,6 +206,23 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
         || !current.grants?.some(grant => grant.action === action && grant.scope === 'resource'
           && grant.resource?.type === type && grant.resource.id === id && grant.effect === 'allow'
           && grant.grantee?.kind === kind && grant.grantee.id === current.id)) return null;
+    if (binding === 'content-trim') {
+      // Trims are shared by the household. Require the household trim grant
+      // and the calling screen's exact device-control grant.
+      if (req.params.deviceId !== current.id) return null;
+      const screen = await verifyWorkload('device.control.write', { type: 'device', id: current.id, householdId: primary });
+      if (!screen || ['id', 'kind', 'householdId', 'credentialId', 'version', 'bindingRevision'].some(key => screen[key] !== current[key])
+          || !screen.grants?.some(grant => grant.action === 'device.control.write' && grant.scope === 'resource'
+            && grant.effect === 'allow' && grant.grantee?.kind === 'device' && grant.grantee.id === current.id
+            && grant.resource?.type === 'device' && grant.resource.id === current.id)) return null;
+      const control = await runtime.accessService.authorize({ householdId: primary, actor: { kind, id: current.id }, surface: 'service',
+        credentialGrants: screen.grants, evidence: [{ kind, expiresAt: Date.now() + 30000 }] }, 'device.control.write',
+      { type: 'device', id: current.id, householdId: primary });
+      if (control.effect !== 'allow') return null;
+      // The station session can expire while the control policy is evaluated.
+      // Recheck its pinned credential before returning to the effect boundary.
+      if (stationTrim && !await verifyWorkload(action, resource)) return null;
+    }
     if (binding === 'handoff' && req.body?.params?.op === 'commit-stop') {
       const dest = req.body.params.destinationReceipt?.destination;
       if (dest?.kind !== 'device' || !dest.id) return null;
@@ -207,7 +236,7 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
   try {
     const principal = await verify();
     if (!principal) return res.sendStatus(403);
-    if (req.body?.origin !== undefined || (req.deviceIdSource === 'header'
+    if ((req.body?.origin !== undefined && (binding !== 'content-trim' || !['remote', 'local-touch', 'local-key'].includes(req.body.origin))) || (req.deviceIdSource === 'header'
         && req.deviceId !== 'fleet:' + principal.id)) return res.sendStatus(403);
     const ctx = {
       householdId: primary, actor: { kind, id: principal.id }, surface: 'service',
@@ -263,10 +292,44 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
 
 // The router supplies only the token-authenticated device and the current
 // configuration owner. The credential registry independently pins the enrollment.
+export const nfcDeviceBinding = principal => createHash('sha256').update(JSON.stringify([
+  principal.householdId, principal.id, principal.credentialId, principal.bindingRevision,
+  principal.owner?.accountId, principal.owner?.personId,
+])).digest('hex');
+// Authoring and live dispatch use the same current enrollment, credential,
+// device configuration and verified owner when a grant pins a phone binding.
+export function createNfcAssignmentDirectory({ configService, dataService, directory }) {
+  const secrets = new NodeServiceCredentialSecrets();
+  return householdId => {
+    const devices = configService.getHouseholdDevices?.(householdId)?.devices ?? {};
+    if (!Object.keys(devices).length) return [];
+    const credentialStore = new YamlServiceCredentialStore({ dataService, householdIds: () => configService.getAllHouseholdIds() });
+    const entries = dataService.household.readStrictEntry('auth/workloads', householdId).value?.entries ?? [];
+    return entries.filter(row => row.kind === 'device' && devices[row.id] && row.usages?.includes('phone-inbox')
+      && entries.filter(entry => entry.id === row.id && entry.kind === row.kind).length === 1).flatMap(row => {
+      const phone = devices[row.id];
+      if (phone.content_control?.provider !== 'phone-inbox') return [];
+      const principal = credentialStore.read(householdId, row.credentialId);
+      if (!principal || principal.revoked || principal.id !== row.id || principal.kind !== 'device'
+          || !principal.usages.includes('phone-inbox')) return [];
+      const currentNfcGrants = principal.grants.filter(grant => grant.action.startsWith('nfc.'));
+      if (currentNfcGrants.some(grant => !row.grants?.some(item => item.action === grant.action
+          && item.scope === grant.scope && item.grantee?.kind === 'device' && item.grantee.id === principal.id
+          && item.resource?.type === grant.resource?.type && item.resource?.id === grant.resource?.id
+          && (item.effect === undefined || item.effect === 'allow')))) return [];
+      const member = directory.forAccount(householdId, principal.owner?.accountId);
+      const token = configService.getHouseholdAuth(phone.content_control.auth_ref || 'dayside-android', householdId)?.[row.id]?.token;
+      if (!member?.active || member.personId !== principal.owner?.personId || member.personId !== row.ownerPersonId
+          || member.storageKey !== phone.owner || !token || !secrets.matches(token, principal.verifierDigest)) return [];
+      return [{ principal, enrollment: row, label: phone.label ?? phone.name ?? row.id, nfcAdmin: phone.nfc_admin === true }];
+    });
+  };
+}
+
 const phonePath = '/api/v1/device/:deviceId/';
 const nfcTarget = (ctx, input) => ctx.actor?.kind === 'device' && ctx.actor.id === input.deviceId
   && ctx.deviceOwner?.personId ? { type: 'device', id: input.deviceId, householdId: ctx.householdId,
-    ownerId: ctx.deviceOwner.personId } : null;
+    ownerId: ctx.deviceOwner.personId, ...(ctx.nfcBinding ? { binding: ctx.nfcBinding } : {}) } : null;
 
 const householdTarget = ctx => ctx.actor?.kind === 'account' && ctx.householdId
   ? { type:'household', id:ctx.householdId, householdId:ctx.householdId } : null;
@@ -339,9 +402,19 @@ export const nfcContracts = Object.freeze({
         const principal = await verify(rule.action, target);
         if (!principal) refuseContract();
         const pinned = workloadPermission(principal, verify);
-        const revalidate = async () => Boolean(await pinned(rule.action, target));
+        const binding = () => {
+          try {
+            const enrolled = runtime.nfcAssignmentDevices?.(primary).find(row => row.principal.id === deviceId);
+            return enrolled && nfcDeviceBinding(enrolled.principal) === nfcDeviceBinding(principal) ? nfcDeviceBinding(principal) : undefined;
+          } catch {
+            // Pinned assignments cannot match an unverifiable enrollment.
+            return undefined;
+          }
+        };
+        const verifiedBinding = binding();
+        const revalidate = async () => Boolean(await pinned(rule.action, target)) && binding() === verifiedBinding;
         const ctx = { householdId: primary, actor: { kind: 'device', id: deviceId }, surface: 'service',
-          deviceOwner: principal.owner, evidence: [{ kind: 'device', expiresAt: Date.now() + 30000 }] };
+          deviceOwner: principal.owner, nfcBinding: verifiedBinding, evidence: [{ kind: 'device', expiresAt: Date.now() + 30000 }] };
         const partition = JSON.stringify([primary, principal.owner.personId, principal.owner.accountId,
           principal.credentialId, principal.bindingRevision, principal.version]);
         return dispatch({ ctx, input: { deviceId }, operationId, revalidate, verifyPermission: pinned,

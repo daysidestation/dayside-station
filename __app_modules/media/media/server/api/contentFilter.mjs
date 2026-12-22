@@ -1,3 +1,4 @@
+import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 
@@ -99,7 +100,7 @@ export function createContentFilterRouter({ getContentFilter, contentFilterScene
   if (jobs) {
     const WRITE = new Set(['PUT', 'POST', 'DELETE']);
     const NO_REAUDIT = /^\/(jobs|review|signoff)(\/|$)/;
-    router.use('/:ratingKey', asyncHandler(async (req, res, next) => {
+    router.use('/:ratingKey', markHttpMiddleware(asyncHandler(async (req, res, next) => {
       const key = String(req.params.ratingKey);
       if (!WRITE.has(req.method) || !/^\d+$/.test(key)) return next();
       if (contentFilterLibrary) res.on('finish', () => { if (res.statusCode < 300) contentFilterLibrary.invalidate(key); });
@@ -127,7 +128,7 @@ export function createContentFilterRouter({ getContentFilter, contentFilterScene
         res.on('finish', () => { if (res.statusCode < 300) jobs.audit(key).catch?.(() => {}); });
       }
       next();
-    }));
+    })));
   }
 
   // A nudge sent with an effect is only saved if the effect is valid (nothing half-applied).

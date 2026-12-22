@@ -19,6 +19,7 @@ import {
 import { quickInputRoute, quickInputPreflight } from '../../../../../__capabilities/quick-input/server/api.mjs';
 
 // HTTP middleware
+import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 import { webhookValidationMiddleware } from "#api/v1/middleware/messagingWebhookValidation.mjs";
 import { idempotencyMiddleware } from "#api/v1/middleware/messagingWebhookIdempotency.mjs";
@@ -51,8 +52,8 @@ export function createJournalistRouter(journalistApi, options = {}) {
   }
 
   // These legacy jobs address chats directly, without a verified person binding.
-  router.use(['/morning', '/trigger'], (req, res, next) =>
-    req.personal ? res.sendStatus(403) : next());
+  router.use(['/morning', '/trigger'], markHttpMiddleware((req, res, next) =>
+    req.personal ? res.sendStatus(403) : next()));
 
   // Journal export endpoint
   router.get('/journal', asyncHandler(journalistJournalHandler(journalistApi)));

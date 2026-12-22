@@ -1,0 +1,360 @@
+# Starting, queueing and tracking playback, and each member’s own playback settings.
+# Asking to play an item also saves a bookmark and can take over progress held by the media server, so play.read is not a plain read.
+version: 1
+owner: __capabilities/playback
+components:
+  schemas:
+    PlayItem: {"type":"object","properties":{"id":{"type":"string"},"assetId":{"type":"string"},"mediaUrl":{"anyOf":[{"type":"string"},{"type":"null"}]},"mediaType":{"anyOf":[{"type":"string"},{"type":"null"}]},"format":{"anyOf":[{"type":"string"},{"type":"null"}]},"title":{"anyOf":[{"type":"string"},{"type":"null"}]},"duration":{"anyOf":[{"type":"number"},{"type":"null"}]},"resumable":{"type":"boolean"},"isLive":{"type":"boolean"},"thumbnail":{"anyOf":[{"type":"string"},{"type":"null"}]},"image":{"anyOf":[{"type":"string"},{"type":"null"}]},"metadata":{"type":"object","properties":{},"required":[]},"quality":{"anyOf":[{"type":"string"},{"type":"null"}]},"qualitySource":{"type":"string"},"resume_position":{"type":"number"},"resume_percent":{"type":"number"},"lastPlayedAt":{"type":"string"},"videoUrl":{"type":"string"}},"required":["id","assetId","resumable"]}
+    PlayMissing: {"type":"object","properties":{"error":{"type":"string"},"source":{"type":"string"},"localId":{"type":"string"},"id":{"type":"string"},"reason":{"type":"string"}},"required":["error"]}
+    PlayQueueItem: {"type":"object","properties":{"id":{"type":"string"},"contentId":{"type":"string"},"title":{"anyOf":[{"type":"string"},{"type":"null"}]},"source":{"anyOf":[{"type":"string"},{"type":"null"}]},"mediaUrl":{"anyOf":[{"type":"string"},{"type":"null"}]},"mediaType":{"anyOf":[{"type":"string"},{"type":"null"}]},"format":{"anyOf":[{"type":"string"},{"type":"null"}]},"duration":{"anyOf":[{"type":"number"},{"type":"null"}]},"thumbnail":{"anyOf":[{"type":"string"},{"type":"null"}]},"resumePosition":{"anyOf":[{"type":"number"},{"type":"null"}]},"shuffle":{"type":"boolean"},"continuous":{"type":"boolean"},"active":{"type":"boolean"},"listId":{"anyOf":[{"type":"string"},{"type":"null"}]},"metadata":{"type":"object","properties":{},"required":[]}},"required":["id","contentId","shuffle","continuous","active"]}
+    PlayQueue: {"type":"object","properties":{"source":{"type":"string"},"id":{"type":"string"},"count":{"type":"integer"},"totalDuration":{"type":"number"},"startIndex":{"type":"integer"},"thumbnail":{"anyOf":[{"type":"string"},{"type":"null"}]},"audio":{},"items":{"type":"array","items":{"$ref":"#/components/schemas/PlayQueueItem"}}},"required":["source","id","count","totalDuration","thumbnail","items"]}
+    PlayProgress: {"type":"object","properties":{"type":{"type":"string"},"library":{"anyOf":[{"type":"string"},{"type":"null"}]},"title":{"anyOf":[{"type":"string"},{"type":"null"}]},"contentId":{"type":"string"},"playhead":{"type":"number"},"duration":{"type":"number"},"percent":{"type":"number"},"playCount":{"type":"integer"},"lastPlayed":{"anyOf":[{"type":"string"},{"type":"null"}]},"watchTime":{"type":"number"},"listenedSec":{"anyOf":[{"type":"number"},{"type":"null"}]},"stale":{"type":"boolean"},"deviceId":{"type":"string"},"userProgress":{"type":"object","properties":{},"required":[]}},"required":["type","contentId","playhead","percent"]}
+    PlaybackSetting: {"type":"object","properties":{"value":{"anyOf":[{"type":"string"},{"type":"number"}]},"source":{"type":"string"},"requested":{"type":"string"},"capped":{"type":"boolean"},"best":{"anyOf":[{"type":"string"},{"type":"null"}]},"fitted":{"anyOf":[{"type":"boolean"},{"type":"null"}]}},"required":["value","source"]}
+    PlaybackContext: {"type":"object","properties":{"collectionKey":{"type":"string"},"contentClass":{"type":"string"},"intent":{"type":"string"},"libraryId":{"anyOf":[{"type":"string"},{"type":"null"}]},"resolved":{"type":"boolean"},"intentKnown":{"type":"boolean"}},"required":["collectionKey","contentClass","intent","libraryId","resolved","intentKnown"]}
+    PlaybackChoice: {"type":"object","properties":{"playbackRate":{"type":"number","minimum":0.5,"maximum":3},"quality":{"type":"string"},"autoAdjust":{"enum":["off","down","both"]}},"required":[]}
+permissions:
+- {"id":"play.read","serviceId":"play","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"play.write","serviceId":"play","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"queue.read","serviceId":"queue","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"playback.write","serviceId":"playback","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"playback-settings.history","serviceId":"playback-settings","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"playback-settings.write","serviceId":"playback-settings","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.play
+  channel: http
+  operation: "GET /api/v1/play/:source"
+  variant: ""
+  operationId: play.item.get
+  action: play.read
+  access: protected
+  registeredDispatch: {"owner":"play","kind":"data","projectionId":"play.read.response"}
+  http:
+    description: "Work out what to play for one content id and note that playback is starting."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"source","in":"path","required":true,"schema":{"type":"string"},"example":"example:garden-tour","description":"A content source, or a whole content id"},{"name":"maxResolution","in":"query","required":false,"schema":{"type":"string"},"example":"720","description":"Largest picture height to use"},{"name":"maxVideoBitrate","in":"query","required":false,"schema":{"type":"string"},"example":"4000","description":"Largest video rate in kilobits per second"},{"name":"transcode","in":"query","required":false,"schema":{"type":"string"},"description":"Whether conversion is wanted"},{"name":"adaptive","in":"query","required":false,"schema":{"type":"string"},"description":"Whether the quality may change while playing"},{"name":"resume","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"false","description":"false starts from the beginning"},{"name":"bookmark","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"true","description":"true starts from the saved bookmark"},{"name":"session","in":"query","required":false,"schema":{"type":"string","description":"The caller’s own name for this playback"},"example":"playback-1"},{"name":"display","in":"query","required":false,"schema":{"type":"string"},"example":"den","description":"The screen that will play it"},{"name":"client","in":"query","required":false,"schema":{"type":"string"},"example":"example-player","description":"The program that will play it"}]
+    responses: {"200":{"description":"What to play and where to start","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayItem"},"examples":{"sample":{"value":{"id":"example:garden-tour","assetId":"example:garden-tour","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":null,"title":"Garden tour","duration":90,"resumable":true,"thumbnail":null,"metadata":{}}}}}}},"400":{"description":"A quality setting is not usable","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":false},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]},"examples":{"sample":{"value":{"ok":false,"error":{"type":"TypeError","message":"maxResolution: expected a known resolution"},"traceId":"trace-1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Nothing to play","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayMissing"},"examples":{"source":{"value":{"error":"Unknown source: example"}},"item":{"value":{"error":"Item not found","source":"example","localId":"garden-tour"}}}}}}}
+- surfaceId: http.play
+  channel: http
+  operation: "HEAD /api/v1/play/:source"
+  variant: ""
+  operationId: play.item.head
+  action: play.read
+  access: protected
+  registeredDispatch: {"owner":"play","kind":"data","projectionId":"play.read.response"}
+  http:
+    description: "Work out what to play for one content id and note that playback is starting."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"source","in":"path","required":true,"schema":{"type":"string"},"example":"example:garden-tour","description":"A content source, or a whole content id"},{"name":"maxResolution","in":"query","required":false,"schema":{"type":"string"},"example":"720","description":"Largest picture height to use"},{"name":"maxVideoBitrate","in":"query","required":false,"schema":{"type":"string"},"example":"4000","description":"Largest video rate in kilobits per second"},{"name":"transcode","in":"query","required":false,"schema":{"type":"string"},"description":"Whether conversion is wanted"},{"name":"adaptive","in":"query","required":false,"schema":{"type":"string"},"description":"Whether the quality may change while playing"},{"name":"resume","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"false","description":"false starts from the beginning"},{"name":"bookmark","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"true","description":"true starts from the saved bookmark"},{"name":"session","in":"query","required":false,"schema":{"type":"string","description":"The caller’s own name for this playback"},"example":"playback-1"},{"name":"display","in":"query","required":false,"schema":{"type":"string"},"example":"den","description":"The screen that will play it"},{"name":"client","in":"query","required":false,"schema":{"type":"string"},"example":"example-player","description":"The program that will play it"}]
+    responses: {"200":{"description":"What to play and where to start"},"400":{"description":"A quality setting is not usable"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Nothing to play"}}
+- surfaceId: http.play
+  channel: http
+  operation: "GET /api/v1/play/:source/*splat"
+  variant: ""
+  operationId: play.item.path.get
+  action: play.read
+  access: protected
+  registeredDispatch: {"owner":"play","kind":"data","projectionId":"play.read.response"}
+  http:
+    description: "Work out what to play for a content id that contains slashes, and note that playback is starting."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"source","in":"path","required":true,"schema":{"type":"string"},"example":"example"},{"name":"splat","in":"path","required":true,"schema":{"type":"string"},"example":"shuffle","description":"The rest of the item’s id, or a word such as shuffle"},{"name":"maxResolution","in":"query","required":false,"schema":{"type":"string"},"example":"720","description":"Largest picture height to use"},{"name":"maxVideoBitrate","in":"query","required":false,"schema":{"type":"string"},"example":"4000","description":"Largest video rate in kilobits per second"},{"name":"transcode","in":"query","required":false,"schema":{"type":"string"},"description":"Whether conversion is wanted"},{"name":"adaptive","in":"query","required":false,"schema":{"type":"string"},"description":"Whether the quality may change while playing"},{"name":"resume","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"false","description":"false starts from the beginning"},{"name":"bookmark","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"true","description":"true starts from the saved bookmark"},{"name":"session","in":"query","required":false,"schema":{"type":"string","description":"The caller’s own name for this playback"},"example":"playback-1"},{"name":"display","in":"query","required":false,"schema":{"type":"string"},"example":"den","description":"The screen that will play it"},{"name":"client","in":"query","required":false,"schema":{"type":"string"},"example":"example-player","description":"The program that will play it"}]
+    responses: {"200":{"description":"What to play and where to start","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayItem"},"examples":{"sample":{"value":{"id":"example:garden-tour","assetId":"example:garden-tour","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":null,"title":"Garden tour","duration":90,"resumable":true,"thumbnail":null,"metadata":{}}}}}}},"400":{"description":"A quality setting is not usable","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":false},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]},"examples":{"sample":{"value":{"ok":false,"error":{"type":"TypeError","message":"maxResolution: expected a known resolution"},"traceId":"trace-1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Nothing to play","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayMissing"},"examples":{"source":{"value":{"error":"Unknown source: example"}},"item":{"value":{"error":"Item not found","source":"example","localId":"garden-tour"}}}}}}}
+- surfaceId: http.play
+  channel: http
+  operation: "HEAD /api/v1/play/:source/*splat"
+  variant: ""
+  operationId: play.item.path.head
+  action: play.read
+  access: protected
+  registeredDispatch: {"owner":"play","kind":"data","projectionId":"play.read.response"}
+  http:
+    description: "Work out what to play for a content id that contains slashes, and note that playback is starting."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"source","in":"path","required":true,"schema":{"type":"string"},"example":"example"},{"name":"splat","in":"path","required":true,"schema":{"type":"string"},"example":"shuffle","description":"The rest of the item’s id, or a word such as shuffle"},{"name":"maxResolution","in":"query","required":false,"schema":{"type":"string"},"example":"720","description":"Largest picture height to use"},{"name":"maxVideoBitrate","in":"query","required":false,"schema":{"type":"string"},"example":"4000","description":"Largest video rate in kilobits per second"},{"name":"transcode","in":"query","required":false,"schema":{"type":"string"},"description":"Whether conversion is wanted"},{"name":"adaptive","in":"query","required":false,"schema":{"type":"string"},"description":"Whether the quality may change while playing"},{"name":"resume","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"false","description":"false starts from the beginning"},{"name":"bookmark","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"true","description":"true starts from the saved bookmark"},{"name":"session","in":"query","required":false,"schema":{"type":"string","description":"The caller’s own name for this playback"},"example":"playback-1"},{"name":"display","in":"query","required":false,"schema":{"type":"string"},"example":"den","description":"The screen that will play it"},{"name":"client","in":"query","required":false,"schema":{"type":"string"},"example":"example-player","description":"The program that will play it"}]
+    responses: {"200":{"description":"What to play and where to start"},"400":{"description":"A quality setting is not usable"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Nothing to play"}}
+- surfaceId: http.play
+  channel: http
+  operation: "GET /api/v1/play/plex/mpd/:id"
+  variant: ""
+  operationId: play.manifest.get
+  action: play.read
+  access: protected
+  registeredDispatch: {"owner":"play","kind":"data","projectionId":"play.read.response"}
+  http:
+    description: "Send the player to the stream description of one media server item."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"1"},{"name":"maxResolution","in":"query","required":false,"schema":{"type":"string"},"example":"720","description":"Largest picture height to use"},{"name":"maxVideoBitrate","in":"query","required":false,"schema":{"type":"string"},"example":"4000","description":"Largest video rate in kilobits per second"},{"name":"transcode","in":"query","required":false,"schema":{"type":"string"},"description":"Whether conversion is wanted"},{"name":"adaptive","in":"query","required":false,"schema":{"type":"string"},"description":"Whether the quality may change while playing"}]
+    responses: {"302":{"description":"Where the stream description is, through this server"},"400":{"description":"A quality setting is not usable","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":false},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]},"examples":{"sample":{"value":{"ok":false,"error":{"type":"TypeError","message":"maxResolution: expected a known resolution"},"traceId":"trace-1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No stream for this item","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayMissing"},"examples":{"sample":{"value":{"error":"Media URL not found","id":"1"}}}}}},"501":{"description":"This media server gives no stream","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Plex adapter does not support media URL retrieval"}}}}}},"503":{"description":"No media server is set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Plex adapter not configured"}}}}}}}
+- surfaceId: http.play
+  channel: http
+  operation: "HEAD /api/v1/play/plex/mpd/:id"
+  variant: ""
+  operationId: play.manifest.head
+  action: play.read
+  access: protected
+  registeredDispatch: {"owner":"play","kind":"data","projectionId":"play.read.response"}
+  http:
+    description: "Send the player to the stream description of one media server item."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"1"},{"name":"maxResolution","in":"query","required":false,"schema":{"type":"string"},"example":"720","description":"Largest picture height to use"},{"name":"maxVideoBitrate","in":"query","required":false,"schema":{"type":"string"},"example":"4000","description":"Largest video rate in kilobits per second"},{"name":"transcode","in":"query","required":false,"schema":{"type":"string"},"description":"Whether conversion is wanted"},{"name":"adaptive","in":"query","required":false,"schema":{"type":"string"},"description":"Whether the quality may change while playing"}]
+    responses: {"302":{"description":"Where the stream description is, through this server"},"400":{"description":"A quality setting is not usable"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No stream for this item"},"501":{"description":"This media server gives no stream"},"503":{"description":"No media server is set up"}}
+- surfaceId: http.play
+  channel: http
+  operation: "POST /api/v1/play/log"
+  variant: ""
+  operationId: play.log.post
+  action: play.write
+  access: protected
+  registeredDispatch: {"owner":"play","kind":"command","effectTarget":"play.write"}
+  http:
+    description: "Record how far something has played. This can also complete a lesson, pay a member coins for it and tell other screens."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"type":{"type":"string"},"assetId":{"type":"string"},"percent":{"anyOf":[{"type":"number"},{"type":"string"}]},"seconds":{"anyOf":[{"type":"number"},{"type":"string"}]},"title":{"anyOf":[{"type":"string"},{"type":"null"}]},"watched_duration":{"type":"number"},"listId":{"anyOf":[{"type":"string"},{"type":"null"}]},"userId":{"anyOf":[{"type":"string"},{"type":"null"}],"description":"The member whose lesson progress this is. Any household member is accepted."},"engaged":{"type":"boolean"},"practice":{"anyOf":[{"type":"object","properties":{},"required":[]},{"type":"null"}]},"deviceId":{"anyOf":[{"type":"string"},{"type":"null"}]},"naturalEnd":{"type":"boolean"},"status":{"anyOf":[{"type":"string"},{"type":"null"}]},"context":{"anyOf":[{"type":"object","properties":{},"required":[]},{"type":"null"}]},"observedAt":{"anyOf":[{"type":"number"},{"type":"string"},{"type":"null"}]},"sessionId":{"anyOf":[{"type":"string"},{"type":"null"}]},"rate":{"anyOf":[{"type":"number"},{"type":"null"}]}},"required":["type","assetId","percent"]},"examples":{"sample":{"value":{"type":"example","assetId":"example:garden-tour","percent":50,"seconds":45}}}}}}
+    responses: {"200":{"description":"The progress now stored","content":{"application/json":{"schema":{"type":"object","properties":{"response":{"$ref":"#/components/schemas/PlayProgress"}},"required":["response"]},"examples":{"sample":{"value":{"response":{"type":"example","library":"example","title":"Garden tour","contentId":"example:garden-tour","playhead":45,"duration":90,"percent":50,"playCount":1,"lastPlayed":"2026-01-02 09:00:00","watchTime":45,"listenedSec":0}}}}}}},"400":{"description":"A field is missing, or too little was played","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Missing required field: type"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.queue
+  channel: http
+  operation: "GET /api/v1/queue/catalog/audio-browse"
+  variant: ""
+  operationId: queue.catalog.audio-browse.get
+  action: queue.read
+  access: protected
+  registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  http:
+    description: "List the starting points for browsing sound."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"profile","in":"query","required":true,"schema":{"const":"audio-only"},"example":"audio-only"}]
+    responses: {"200":{"description":"The starting points","content":{"application/json":{"schema":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string"}},"required":["id","title"]}}},"required":["items"]},"examples":{"sample":{"value":{"items":[{"id":"example:music","title":"Music"}]}}}}}},"400":{"description":"Unknown profile or source","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Unknown playback profile"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.queue
+  channel: http
+  operation: "HEAD /api/v1/queue/catalog/audio-browse"
+  variant: ""
+  operationId: queue.catalog.audio-browse.head
+  action: queue.read
+  access: protected
+  registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  http:
+    description: "List the starting points for browsing sound."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"profile","in":"query","required":true,"schema":{"const":"audio-only"},"example":"audio-only"}]
+    responses: {"200":{"description":"The starting points"},"400":{"description":"Unknown profile or source"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.queue
+  channel: http
+  operation: "GET /api/v1/queue/catalog/audio-sources"
+  variant: ""
+  operationId: queue.catalog.audio-sources.get
+  action: queue.read
+  access: protected
+  registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  http:
+    description: "List where playlists can come from."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"profile","in":"query","required":true,"schema":{"const":"audio-only"},"example":"audio-only"}]
+    responses: {"200":{"description":"The sources","content":{"application/json":{"schema":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string"},"default":{"type":"boolean"}},"required":["id","title"]}}},"required":["items"]},"examples":{"sample":{"value":{"items":[{"id":"menu:","title":"Household lists","default":true}]}}}}}},"400":{"description":"Unknown profile or source","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Unknown playback profile"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.queue
+  channel: http
+  operation: "HEAD /api/v1/queue/catalog/audio-sources"
+  variant: ""
+  operationId: queue.catalog.audio-sources.head
+  action: queue.read
+  access: protected
+  registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  http:
+    description: "List where playlists can come from."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"profile","in":"query","required":true,"schema":{"const":"audio-only"},"example":"audio-only"}]
+    responses: {"200":{"description":"The sources"},"400":{"description":"Unknown profile or source"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.queue
+  channel: http
+  operation: "GET /api/v1/queue/catalog/audio-libraries"
+  variant: ""
+  operationId: queue.catalog.audio-libraries.get
+  action: queue.read
+  access: protected
+  registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  http:
+    description: "List the sound libraries and what each holds."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"profile","in":"query","required":true,"schema":{"const":"audio-only"},"example":"audio-only"}]
+    responses: {"200":{"description":"The libraries","content":{"application/json":{"schema":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string"},"sectionId":{"anyOf":[{"type":"string"},{"type":"null"}]},"kind":{"type":"string"},"mediaKind":{"type":"string"}},"required":["id","title","sectionId","kind","mediaKind"]}},"default":{"type":"string"}},"required":["items","default"]},"examples":{"sample":{"value":{"items":[{"id":"example:library","title":"Audiobooks","sectionId":"9","kind":"books","mediaKind":"books"}],"default":"music"}}}}}},"400":{"description":"Unknown profile or source","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Unknown playback profile"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.queue
+  channel: http
+  operation: "HEAD /api/v1/queue/catalog/audio-libraries"
+  variant: ""
+  operationId: queue.catalog.audio-libraries.head
+  action: queue.read
+  access: protected
+  registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  http:
+    description: "List the sound libraries and what each holds."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"profile","in":"query","required":true,"schema":{"const":"audio-only"},"example":"audio-only"}]
+    responses: {"200":{"description":"The libraries"},"400":{"description":"Unknown profile or source"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.queue
+  channel: http
+  operation: "GET /api/v1/queue/catalog/text-collections"
+  variant: ""
+  operationId: queue.catalog.text-collections.get
+  action: queue.read
+  access: protected
+  registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  http:
+    description: "List the texts that can be read along with and how many each holds."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"profile","in":"query","required":true,"schema":{"const":"audio-only"},"example":"audio-only"}]
+    responses: {"200":{"description":"The collections","content":{"application/json":{"schema":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string"},"kind":{"type":"string"},"count":{"anyOf":[{"type":"integer"},{"type":"null"}]}},"required":["id","title"]}}},"required":["items"]},"examples":{"sample":{"value":{"items":[{"id":"text:poem","title":"Poems","kind":"collection","count":1}]}}}}}},"400":{"description":"Unknown profile or source","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Unknown playback profile"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.queue
+  channel: http
+  operation: "HEAD /api/v1/queue/catalog/text-collections"
+  variant: ""
+  operationId: queue.catalog.text-collections.head
+  action: queue.read
+  access: protected
+  registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  http:
+    description: "List the texts that can be read along with and how many each holds."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"profile","in":"query","required":true,"schema":{"const":"audio-only"},"example":"audio-only"}]
+    responses: {"200":{"description":"The collections"},"400":{"description":"Unknown profile or source"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.queue
+  channel: http
+  operation: "GET /api/v1/queue/catalog/audio-lists"
+  variant: ""
+  operationId: queue.catalog.audio-lists.get
+  action: queue.read
+  access: protected
+  registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  http:
+    description: "List the playlists of one source that can play as sound."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"profile","in":"query","required":true,"schema":{"const":"audio-only"},"example":"audio-only"},{"name":"source","in":"query","required":true,"schema":{"type":"string"},"example":"menu:","description":"One of the listed sources"},{"name":"skip","in":"query","required":false,"schema":{"type":"string"},"example":"0","description":"How many to pass over"},{"name":"take","in":"query","required":false,"schema":{"type":"string"},"example":"4","description":"How many to return, 50 at most"}]
+    responses: {"200":{"description":"One page of playlists","content":{"application/json":{"schema":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"title":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["id"]}},"nextCursor":{"type":"integer"}},"required":["items"]},"examples":{"sample":{"value":{"items":[{"id":"menu:music","title":"Music"}]}}}}}},"400":{"description":"Unknown profile or source","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Unknown playback profile"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.queue
+  channel: http
+  operation: "HEAD /api/v1/queue/catalog/audio-lists"
+  variant: ""
+  operationId: queue.catalog.audio-lists.head
+  action: queue.read
+  access: protected
+  registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  http:
+    description: "List the playlists of one source that can play as sound."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"profile","in":"query","required":true,"schema":{"const":"audio-only"},"example":"audio-only"},{"name":"source","in":"query","required":true,"schema":{"type":"string"},"example":"menu:","description":"One of the listed sources"},{"name":"skip","in":"query","required":false,"schema":{"type":"string"},"example":"0","description":"How many to pass over"},{"name":"take","in":"query","required":false,"schema":{"type":"string"},"example":"4","description":"How many to return, 50 at most"}]
+    responses: {"200":{"description":"One page of playlists"},"400":{"description":"Unknown profile or source"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.queue
+  channel: http
+  operation: "GET /api/v1/queue/:source"
+  variant: ""
+  operationId: queue.item.get
+  action: queue.read
+  access: protected
+  registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  http:
+    description: "List what would play for one content id."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"source","in":"path","required":true,"schema":{"type":"string"},"example":"example:garden-tour","description":"A content source, or a whole content id"},{"name":"shuffle","in":"query","required":false,"schema":{"type":"string"},"example":"1","description":"true or 1 mixes the order"},{"name":"limit","in":"query","required":false,"schema":{"type":"string"},"example":"10","description":"At most this many items"},{"name":"start","in":"query","required":false,"schema":{"type":"string"},"example":"example:garden-tour","description":"Begin at this item"},{"name":"profile","in":"query","required":false,"schema":{"enum":["audio-only"]},"example":"audio-only","description":"Give every item as sound"},{"name":"X-Clip-Details","in":"header","required":false,"schema":{"enum":["progressive"]},"example":"progressive","description":"Repeat the details of a long list of clips only once"}]
+    responses: {"200":{"description":"The items in playing order","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayQueue"},"examples":{"sample":{"value":{"source":"example","id":"example:garden","count":1,"totalDuration":90,"thumbnail":null,"items":[{"id":"example:garden-tour","contentId":"example:garden-tour","title":"Garden tour","source":"example","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":"audio","duration":90,"shuffle":false,"continuous":false,"active":true,"listId":null,"metadata":{}}]}}}}}},"400":{"description":"Unknown profile, or this source has no items to play","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayMissing"},"examples":{"sample":{"value":{"error":"Unknown playback profile"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Unknown source","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayMissing"},"examples":{"sample":{"value":{"error":"Unknown source: example"}}}}}}}
+- surfaceId: http.queue
+  channel: http
+  operation: "HEAD /api/v1/queue/:source"
+  variant: ""
+  operationId: queue.item.head
+  action: queue.read
+  access: protected
+  registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  http:
+    description: "List what would play for one content id."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"source","in":"path","required":true,"schema":{"type":"string"},"example":"example:garden-tour","description":"A content source, or a whole content id"},{"name":"shuffle","in":"query","required":false,"schema":{"type":"string"},"example":"1","description":"true or 1 mixes the order"},{"name":"limit","in":"query","required":false,"schema":{"type":"string"},"example":"10","description":"At most this many items"},{"name":"start","in":"query","required":false,"schema":{"type":"string"},"example":"example:garden-tour","description":"Begin at this item"},{"name":"profile","in":"query","required":false,"schema":{"enum":["audio-only"]},"example":"audio-only","description":"Give every item as sound"},{"name":"X-Clip-Details","in":"header","required":false,"schema":{"enum":["progressive"]},"example":"progressive","description":"Repeat the details of a long list of clips only once"}]
+    responses: {"200":{"description":"The items in playing order"},"400":{"description":"Unknown profile, or this source has no items to play"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Unknown source"}}
+- surfaceId: http.queue
+  channel: http
+  operation: "GET /api/v1/queue/:source/*splat"
+  variant: ""
+  operationId: queue.item.path.get
+  action: queue.read
+  access: protected
+  registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  http:
+    description: "List what would play for a content id that contains slashes."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"source","in":"path","required":true,"schema":{"type":"string"},"example":"example"},{"name":"splat","in":"path","required":true,"schema":{"type":"string"},"example":"shuffle","description":"The rest of the item’s id, or a word such as shuffle"},{"name":"shuffle","in":"query","required":false,"schema":{"type":"string"},"example":"1","description":"true or 1 mixes the order"},{"name":"limit","in":"query","required":false,"schema":{"type":"string"},"example":"10","description":"At most this many items"},{"name":"start","in":"query","required":false,"schema":{"type":"string"},"example":"example:garden-tour","description":"Begin at this item"},{"name":"profile","in":"query","required":false,"schema":{"enum":["audio-only"]},"example":"audio-only","description":"Give every item as sound"},{"name":"X-Clip-Details","in":"header","required":false,"schema":{"enum":["progressive"]},"example":"progressive","description":"Repeat the details of a long list of clips only once"}]
+    responses: {"200":{"description":"The items in playing order","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayQueue"},"examples":{"sample":{"value":{"source":"example","id":"example:garden","count":1,"totalDuration":90,"thumbnail":null,"items":[{"id":"example:garden-tour","contentId":"example:garden-tour","title":"Garden tour","source":"example","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":"audio","duration":90,"shuffle":false,"continuous":false,"active":true,"listId":null,"metadata":{}}]}}}}}},"400":{"description":"Unknown profile, or this source has no items to play","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayMissing"},"examples":{"sample":{"value":{"error":"Unknown playback profile"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Unknown source","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayMissing"},"examples":{"sample":{"value":{"error":"Unknown source: example"}}}}}}}
+- surfaceId: http.queue
+  channel: http
+  operation: "HEAD /api/v1/queue/:source/*splat"
+  variant: ""
+  operationId: queue.item.path.head
+  action: queue.read
+  access: protected
+  registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  http:
+    description: "List what would play for a content id that contains slashes."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"source","in":"path","required":true,"schema":{"type":"string"},"example":"example"},{"name":"splat","in":"path","required":true,"schema":{"type":"string"},"example":"shuffle","description":"The rest of the item’s id, or a word such as shuffle"},{"name":"shuffle","in":"query","required":false,"schema":{"type":"string"},"example":"1","description":"true or 1 mixes the order"},{"name":"limit","in":"query","required":false,"schema":{"type":"string"},"example":"10","description":"At most this many items"},{"name":"start","in":"query","required":false,"schema":{"type":"string"},"example":"example:garden-tour","description":"Begin at this item"},{"name":"profile","in":"query","required":false,"schema":{"enum":["audio-only"]},"example":"audio-only","description":"Give every item as sound"},{"name":"X-Clip-Details","in":"header","required":false,"schema":{"enum":["progressive"]},"example":"progressive","description":"Repeat the details of a long list of clips only once"}]
+    responses: {"200":{"description":"The items in playing order"},"400":{"description":"Unknown profile, or this source has no items to play"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Unknown source"}}
+- surfaceId: http.playback
+  channel: http
+  operation: "POST /api/v1/playback/outcomes"
+  variant: ""
+  operationId: playback.outcomes.post
+  action: playback.write
+  access: protected
+  registeredDispatch: {"owner":"playback","kind":"command","effectTarget":"playback.write"}
+  http:
+    description: "Report how well a quality level played, so the next start on that screen can use a better one."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"incidentId":{"type":"string","maxLength":200},"contentId":{"type":"string","maxLength":200},"kind":{"type":"string"},"rung":{"type":"object","properties":{"maxResolution":{"type":"string"},"maxVideoBitrate":{"type":"integer"}},"required":["maxResolution","maxVideoBitrate"]},"display":{"anyOf":[{"type":"string"},{"type":"null"}]},"client":{"anyOf":[{"type":"string"},{"type":"null"}]},"scopeKey":{"anyOf":[{"type":"string"},{"type":"null"}]},"evidence":{"anyOf":[{"type":"object","properties":{},"required":[]},{"type":"null"}]}},"required":["incidentId","contentId","kind","rung"]},"examples":{"sample":{"value":{"incidentId":"visit-1:step-1","contentId":"example:garden-tour","kind":"stepped","display":"den","rung":{"maxResolution":"720","maxVideoBitrate":4000}}}}}}}
+    responses: {"200":{"description":"What was learned","content":{"application/json":{"schema":{"type":"object","properties":{"duplicate":{"type":"boolean"},"change":{"anyOf":[{"type":"string"},{"type":"null"}]},"entry":{"anyOf":[{"type":"object","properties":{},"required":[]},{"type":"null"}]}},"required":["duplicate","change","entry"]},"examples":{"sample":{"value":{"duplicate":false,"change":"recorded","entry":null}}}}}},"400":{"description":"A field is missing or not usable","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":false},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]},"examples":{"sample":{"value":{"ok":false,"error":{"type":"ValidationError","message":"incidentId: required string"},"traceId":"trace-1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.playback-settings
+  channel: http
+  operation: "GET /api/v1/playback-settings"
+  variant: ""
+  operationId: playback-settings.get
+  action: playback-settings.history
+  access: protected
+  registeredDispatch: {"owner":"playback-settings","kind":"data","projectionId":"playback-settings.history.response"}
+  http:
+    description: "Work out the speed and quality the signed-in member would get for one item."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"contentId","in":"query","required":true,"schema":{"type":"string"},"example":"example:garden-tour"},{"name":"intent","in":"query","required":false,"schema":{"type":"string"},"example":"default","description":"Why it is played"},{"name":"network","in":"query","required":false,"schema":{"type":"string"},"description":"The network it is played over"},{"name":"listId","in":"query","required":false,"schema":{"type":"string"},"description":"The list it is played from"}]
+    responses: {"200":{"description":"The settings and where each came from","content":{"application/json":{"schema":{"type":"object","properties":{"context":{"$ref":"#/components/schemas/PlaybackContext"},"settings":{"type":"object","properties":{"playbackRate":{"$ref":"#/components/schemas/PlaybackSetting"},"quality":{"$ref":"#/components/schemas/PlaybackSetting"},"autoAdjust":{"$ref":"#/components/schemas/PlaybackSetting"}},"required":["playbackRate","quality","autoAdjust"]},"options":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}}},"required":["context","settings"]},"examples":{"sample":{"value":{"context":{"collectionKey":"example:garden","contentClass":"screen","intent":"default","libraryId":null,"resolved":true,"intentKnown":true},"settings":{"playbackRate":{"value":1,"source":"class"},"quality":{"value":"auto","source":"class","requested":"auto","capped":false},"autoAdjust":{"value":"down","source":"class"}}}}}}}},"400":{"description":"A field is missing or not usable","content":{"application/json":{"schema":{"anyOf":[{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},{"type":"object","properties":{"ok":{"const":false},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]}]},"examples":{"route":{"value":{"error":"contentId is required"}},"server":{"value":{"ok":false,"error":{"type":"ValidationError","message":"contentId must be source:id"},"traceId":"trace-1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or another person was named"}}
+- surfaceId: http.playback-settings
+  channel: http
+  operation: "HEAD /api/v1/playback-settings"
+  variant: ""
+  operationId: playback-settings.head
+  action: playback-settings.history
+  access: protected
+  registeredDispatch: {"owner":"playback-settings","kind":"data","projectionId":"playback-settings.history.response"}
+  http:
+    description: "Work out the speed and quality the signed-in member would get for one item."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"contentId","in":"query","required":true,"schema":{"type":"string"},"example":"example:garden-tour"},{"name":"intent","in":"query","required":false,"schema":{"type":"string"},"example":"default","description":"Why it is played"},{"name":"network","in":"query","required":false,"schema":{"type":"string"},"description":"The network it is played over"},{"name":"listId","in":"query","required":false,"schema":{"type":"string"},"description":"The list it is played from"}]
+    responses: {"200":{"description":"The settings and where each came from"},"400":{"description":"A field is missing or not usable"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or another person was named"}}
+- surfaceId: http.playback-settings
+  channel: http
+  operation: "POST /api/v1/playback-settings/choice"
+  variant: ""
+  operationId: playback-settings.choice.post
+  action: playback-settings.write
+  access: protected
+  registeredDispatch: {"owner":"playback-settings","kind":"command","effectTarget":"playback-settings.write"}
+  http:
+    description: "Remember the speed or quality the signed-in member chose."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"contentId":{"type":"string"},"intent":{"anyOf":[{"type":"string"},{"type":"null"}]},"listId":{"anyOf":[{"type":"string"},{"type":"null"}]},"scope":{"enum":["collection","class"]},"choice":{"$ref":"#/components/schemas/PlaybackChoice"}},"required":["contentId","choice"]},"examples":{"sample":{"value":{"contentId":"example:garden-tour","choice":{"playbackRate":1.5}}}}}}}
+    responses: {"200":{"description":"What was remembered, or why nothing was","content":{"application/json":{"schema":{"type":"object","properties":{"saved":{"type":"boolean"},"reason":{"type":"string"},"context":{"$ref":"#/components/schemas/PlaybackContext"},"scope":{"type":"string"},"values":{"$ref":"#/components/schemas/PlaybackChoice"}},"required":["saved"]},"examples":{"saved":{"value":{"saved":true,"context":{"collectionKey":"example:garden","contentClass":"screen","intent":"default","libraryId":null,"resolved":true,"intentKnown":true},"scope":"collection","values":{"playbackRate":1.5}}},"not":{"value":{"saved":false,"reason":"item-unresolved"}}}}}},"400":{"description":"A field is missing or not usable","content":{"application/json":{"schema":{"anyOf":[{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},{"type":"object","properties":{"ok":{"const":false},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]}]},"examples":{"route":{"value":{"error":"contentId and choice are required"}},"server":{"value":{"ok":false,"error":{"type":"ValidationError","message":"scope must be collection or class"},"traceId":"trace-1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or another person was named"}}
+- surfaceId: http.playback-settings
+  channel: http
+  operation: "POST /api/v1/playback-settings/step"
+  variant: ""
+  operationId: playback-settings.step.post
+  action: playback-settings.write
+  access: protected
+  registeredDispatch: {"owner":"playback-settings","kind":"command","effectTarget":"playback-settings.write"}
+  http:
+    description: "Decide from recent stalls whether playback should change quality. Nothing is stored."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"contentId":{"type":"string"},"autoAdjust":{"anyOf":[{"enum":["off","down","both"]},{"type":"null"}]},"resolved":{"anyOf":[{"type":"string"},{"type":"null"}]},"current":{"type":"string"},"evidence":{"type":"object","properties":{"atMs":{"type":"number"},"playbackRate":{"type":"number"},"stableSinceMs":{"anyOf":[{"type":"number"},{"type":"null"}]},"stalls":{"type":"array","items":{"type":"object","properties":{},"required":[]}},"samples":{"type":"array","items":{"type":"object","properties":{},"required":[]}},"seeks":{"type":"array","items":{"type":"object","properties":{},"required":[]}}},"required":["atMs"]},"steps":{"type":"array","items":{"type":"object","properties":{"atMs":{"type":"number"}},"required":["atMs"]}}},"required":["contentId","current","evidence"]},"examples":{"sample":{"value":{"contentId":"example:garden-tour","current":"720","evidence":{"atMs":1000}}}}}}}
+    responses: {"200":{"description":"Stay, or the quality to move to","content":{"application/json":{"schema":{"type":"object","properties":{"action":{"type":"string"},"reason":{"anyOf":[{"type":"string"},{"type":"null"}]},"to":{"type":"string"},"direction":{"type":"string"}},"required":["action"]},"examples":{"sample":{"value":{"action":"hold","reason":"healthy"}}}}}},"400":{"description":"A field is missing or not usable","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":false},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]},"examples":{"sample":{"value":{"ok":false,"error":{"type":"ValidationError","message":"contentId is required"},"traceId":"trace-1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or another person was named"}}

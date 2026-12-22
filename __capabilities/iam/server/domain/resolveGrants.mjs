@@ -1,6 +1,7 @@
 function matches(grant, ctx, action, resource) {
   if (grant.action !== action.id || (grant.resourceType && grant.resourceType !== resource.type)) return false;
   if (grant.resource && (grant.resource.type !== resource.type || grant.resource.id !== resource.id)) return false;
+  if (grant.targetBinding && grant.targetBinding !== resource.binding) return false;
   const { actor, membership } = ctx;
   if (grant.scope === 'self' && (!resource.ownerId || resource.ownerId !== membership?.personId)) return false;
   const { kind, id } = grant.grantee;
@@ -16,12 +17,18 @@ function matches(grant, ctx, action, resource) {
 }
 
 // The caller verifies proof, membership and action authority before consulting grants.
-export function resolveGrants(ctx, action, resource, policy, evaluator = 'candidate', roleGrants = []) {
+export function resolveGrants(ctx, action, resource, policy, evaluator = 'candidate', roleGrants = [], simulatedRole = null) {
   const revision = policy?.revision;
   const result = (effect, reason, rows = []) => {
     const roleSources = rows.filter(row => row.paths).map(({ id, roleId, paths, source }) => ({ id, roleId, paths, source }));
+    const mandatoryLimits = rows.filter(row => row.effect === 'deny' && row.mandatory !== false)
+      .map(({ id, effect }) => ({ id, effect }));
+    const exceptions = rows.filter(row => !row.source && row.mandatory === false
+      && ['person', 'account', 'device', 'service'].includes(row.grantee.kind)).map(({ id, effect }) => ({ id, effect }));
     return { effect, reason, revision, sources: [...new Set(rows.map(row => row.id))].sort(),
-      ...(roleSources.length ? { roleSources } : {}) };
+      ...(roleSources.length ? { roleSources } : {}),
+      ...(exceptions.length ? { exceptions } : {}),
+      ...(mandatoryLimits.length ? { mandatoryLimits } : {}) };
   };
   const system = action.scope === 'system';
   if (!Number.isSafeInteger(revision) || revision < 0 || !Array.isArray(policy.grants)
@@ -34,16 +41,25 @@ export function resolveGrants(ctx, action, resource, policy, evaluator = 'candid
     if (!ctx.membership?.active || ctx.membership.personId !== resource.ownerId
         || ctx.membership.accountId !== ctx.deviceOwner?.accountId) return result('deny', 'forbidden');
     const descriptor = { ...action, relationship: null };
-    const device = resolveGrants(ctx, descriptor, resource, policy, evaluator, roleGrants);
+    const device = resolveGrants(ctx, descriptor, resource, policy, evaluator, roleGrants, simulatedRole);
     if (device.effect !== 'allow') return device;
     const owner = resolveGrants({ ...ctx, actor: { kind: 'account', id: ctx.membership.accountId } },
-      descriptor, resource, policy, evaluator, roleGrants);
+      descriptor, resource, policy, evaluator, roleGrants, simulatedRole);
     if (owner.effect !== 'allow') return owner;
     const roleSources = [...device.roleSources ?? [], ...owner.roleSources ?? []];
+    const exceptions = [...device.exceptions ?? [], ...owner.exceptions ?? []];
     return { ...owner, sources: [...new Set([...device.sources, ...owner.sources])].sort(),
-      ...(roleSources.length ? { roleSources } : {}) };
+      ...(roleSources.length ? { roleSources } : {}), ...(exceptions.length ? { exceptions } : {}) };
   }
-  const applicable = row => matches(row, ctx, action, resource);
+  const selectedContext = simulatedRole !== null && ctx.membership
+    ? { ...ctx, membership: { ...ctx.membership, roles: [simulatedRole] } } : null;
+  const applicable = row => {
+    if (!selectedContext || system || row.grantee.kind !== 'role') return matches(row, ctx, action, resource);
+    // Preserve restrictions attached to the actual roles as well as the
+    // selected role. Only role-derived allows are replaced.
+    return matches(row, selectedContext, action, resource)
+      || (row.effect === 'deny' && matches(row, ctx, action, resource));
+  };
   const mandatory = row => row.effect === 'deny' && row.mandatory !== false;
   const limits = (policy.installationLimits ?? []).filter(row => mandatory(row) && applicable(row));
   if (limits.length) return result('deny', 'explicit_denial', limits);

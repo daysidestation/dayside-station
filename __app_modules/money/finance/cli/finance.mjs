@@ -177,14 +177,15 @@ async function actionRefresh(args, deps) {
 }
 
 const ACTIONS = {
-  accounts: actionAccounts,
-  balance: actionBalance,
-  transactions: actionTransactions,
-  refresh: actionRefresh,
+  accounts: { kind: 'data', run: actionAccounts },
+  balance: { kind: 'data', run: actionBalance },
+  transactions: { kind: 'data', run: actionTransactions },
+  refresh: { kind: 'command', run: actionRefresh },
 };
 
 export default {
   actions: Object.freeze(Object.keys(ACTIONS)),
+  actionKinds: Object.freeze(Object.fromEntries(Object.entries(ACTIONS).map(([name, action]) => [name, action.kind]))),
   name: 'finance',
   description: 'Finance operations via Buxfer',
   requiresBackend: false,
@@ -195,12 +196,12 @@ export default {
     }
 
     const action = args.positional[0];
-    if (!action || !ACTIONS[action]) {
+    if (!action || !Object.hasOwn(ACTIONS, action)) {
       deps.stderr.write(`dscli finance: unknown action: ${action ?? '(none)'}\n`);
       deps.stderr.write(HELP);
       return { exitCode: EXIT_USAGE };
     }
 
-    return ACTIONS[action](args, deps);
+    return ACTIONS[action].run(args, deps);
   },
 };

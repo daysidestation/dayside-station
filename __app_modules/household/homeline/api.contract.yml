@@ -1,0 +1,93 @@
+# Home Line video call registrations. Waking and recovering a call act on a real TV.
+version: 1
+owner: __app_modules/household/homeline
+components:
+  schemas:
+    HomelineError: {"type":"object","properties":{"ok":{"enum":[false]},"code":{"type":"string"},"error":{"type":"string"}},"required":["ok","code"]}
+    HomelinePhoneLease: {"type":"object","properties":{"callId":{"type":"string"},"attemptId":{"type":"string"},"dispatchId":{"type":"string"},"deviceId":{"type":"string"},"topic":{"type":"string"},"state":{"type":"string"},"expiresAt":{"type":"number"},"phonePeerId":{"type":"string"},"phoneCredential":{"type":"string"}},"required":["callId","attemptId","dispatchId","deviceId","topic","state","expiresAt","phonePeerId","phoneCredential"]}
+    HomelineTvLease: {"type":"object","properties":{"callId":{"type":"string"},"attemptId":{"type":"string"},"dispatchId":{"type":"string"},"deviceId":{"type":"string"},"topic":{"type":"string"},"state":{"type":"string"},"expiresAt":{"type":"number"},"tvPeerId":{"type":"string"},"tvCredential":{"type":"string"}},"required":["callId","attemptId","dispatchId","deviceId","topic","state","expiresAt","tvPeerId","tvCredential"]}
+    HomelineEnded: {"type":"object","properties":{"callId":{"type":"string"},"attemptId":{"type":"string"},"dispatchId":{"type":"string"},"deviceId":{"type":"string"},"topic":{"type":"string"},"state":{"type":"string"},"expiresAt":{"type":"number"},"ok":{"type":"boolean"},"restoration":{"anyOf":[{"type":"object","properties":{"outcome":{"type":"string"},"action":{"type":"string"},"reason":{"type":"string"},"actions":{"type":"array","items":{"type":"string"}}},"required":["outcome"]},{"type":"null"}]}},"required":["callId","attemptId","dispatchId","deviceId","topic","state","expiresAt","ok","restoration"]}
+    HomelineDeviceResult: {"type":"object","properties":{"ok":{"type":"boolean"},"callId":{"type":"string"},"attemptId":{"type":"string"},"dispatchId":{"type":"string"},"cancelled":{"type":"boolean"},"level":{"type":"string"},"method":{"type":"string"},"coldWake":{"type":"boolean"},"cameraAvailable":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"error":{"anyOf":[{"type":"string"},{"type":"null"}]},"steps":{}},"required":["ok","callId"]}
+permissions:
+- {"id":"homeline.write","serviceId":"homeline","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.homeline
+  channel: http
+  operation: "POST /api/v1/homeline/calls"
+  variant: ""
+  operationId: homeline.call.post
+  action: homeline.write
+  access: protected
+  registeredDispatch: {"owner":"homeline","kind":"command","effectTarget":"homeline.write"}
+  http:
+    description: "Reserve a TV for a video call from a phone."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"deviceId":{"type":"string"},"attemptId":{"type":"string"},"phonePeerId":{"type":"string"}},"required":["deviceId","attemptId","phonePeerId"]},"examples":{"sample":{"value":{"deviceId":"den-tv","attemptId":"attempt-1","phonePeerId":"phone-1"}}}}}}
+    responses: {"201":{"description":"The reserved call","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelinePhoneLease"},"examples":{"sample":{"value":{"callId":"call-1","attemptId":"attempt-1","dispatchId":"dispatch-1","deviceId":"den-tv","topic":"homeline:call-1","state":"reserved","expiresAt":1767225600000,"phonePeerId":"phone-1","phoneCredential":"[redacted]"}}}}}},"400":{"description":"The device, attempt or phone is missing","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"INVALID_REQUEST"}}}}}},"401":{"description":"No current authenticated caller, or the caller is off the home network","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"NOT_ON_HOME_NETWORK"}}}}}},"403":{"description":"Current household grant refused, or: the caller may not place calls","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_FORBIDDEN"}}}}}},"404":{"description":"No such device","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"DEVICE_NOT_FOUND"}}}}}},"409":{"description":"The TV is in another call","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"DEVICE_BUSY"}}}}}}}
+- surfaceId: http.homeline
+  channel: http
+  operation: "POST /api/v1/homeline/calls/:callId/wake"
+  variant: ""
+  operationId: homeline.wake.post
+  action: homeline.write
+  access: protected
+  registeredDispatch: {"owner":"homeline","kind":"command","effectTarget":"homeline.write"}
+  http:
+    description: "Turn on the TV for a reserved call and open the call on it."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"callId","in":"path","required":true,"schema":{"type":"string"},"example":"call-1"}]
+    responses: {"200":{"description":"The TV was woken","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineDeviceResult"},"examples":{"sample":{"value":{"ok":true,"callId":"call-1","attemptId":"attempt-1"}}}}}},"401":{"description":"No current authenticated caller, or the caller is off the home network","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"NOT_ON_HOME_NETWORK"}}}}}},"403":{"description":"Current household grant refused, or: the caller may not place calls","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_FORBIDDEN"}}}}}},"404":{"description":"No such call, or it belongs to someone else","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_NOT_FOUND"}}}}}},"409":{"description":"The TV was already woken for this call, or something else is under way","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"WAKE_ALREADY_DISPATCHED"}}}}}},"502":{"description":"The TV did not wake","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineDeviceResult"},"examples":{"sample":{"value":{"ok":false,"callId":"call-1","attemptId":"attempt-1","error":"Power on failed"}}}}}}}
+- surfaceId: http.homeline
+  channel: http
+  operation: "POST /api/v1/homeline/devices/:deviceId/join-active"
+  variant: ""
+  operationId: homeline.join.post
+  action: homeline.write
+  access: protected
+  registeredDispatch: {"owner":"homeline","kind":"command","effectTarget":"homeline.write"}
+  http:
+    description: "Let a TV join the call that is waiting for it."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"deviceId","in":"path","required":true,"schema":{"type":"string"},"example":"den-tv"},{"name":"X-Dayside-Device","in":"header","required":true,"schema":{"type":"string"},"example":"fleet:den-tv"}]
+    responses: {"200":{"description":"The TV's place in the call","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineTvLease"},"examples":{"sample":{"value":{"callId":"call-1","attemptId":"attempt-1","dispatchId":"dispatch-1","deviceId":"den-tv","topic":"homeline:call-1","state":"reserved","expiresAt":1767225600000,"tvPeerId":"tv-1","tvCredential":"[redacted]"}}}}}},"204":{"description":"No call is waiting for this TV"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or: the request is not from that TV on the home network","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"DEVICE_ID_MISMATCH"}}}}}}}
+- surfaceId: http.homeline
+  channel: http
+  operation: "POST /api/v1/homeline/calls/:callId/resume"
+  variant: ""
+  operationId: homeline.resume.post
+  action: homeline.write
+  access: protected
+  registeredDispatch: {"owner":"homeline","kind":"command","effectTarget":"homeline.write"}
+  http:
+    description: "Let the phone that placed a call take it up again. Its earlier call credential stops working."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"callId","in":"path","required":true,"schema":{"type":"string"},"example":"call-1"}]
+    responses: {"200":{"description":"The call","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelinePhoneLease"},"examples":{"sample":{"value":{"callId":"call-1","attemptId":"attempt-1","dispatchId":"dispatch-1","deviceId":"den-tv","topic":"homeline:call-1","state":"reserved","expiresAt":1767225600000,"phonePeerId":"phone-1","phoneCredential":"[redacted]"}}}}}},"401":{"description":"No current authenticated caller, or the caller is off the home network","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"NOT_ON_HOME_NETWORK"}}}}}},"403":{"description":"Current household grant refused, or: the caller may not place calls","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_FORBIDDEN"}}}}}},"404":{"description":"No such call, or it belongs to someone else","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_NOT_FOUND"}}}}}}}
+- surfaceId: http.homeline
+  channel: http
+  operation: "POST /api/v1/homeline/calls/:callId/recover"
+  variant: ""
+  operationId: homeline.recover.post
+  action: homeline.write
+  access: protected
+  registeredDispatch: {"owner":"homeline","kind":"command","effectTarget":"homeline.write"}
+  http:
+    description: "Reload the call on the TV, or restart the TV after a confirmation."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"callId","in":"path","required":true,"schema":{"type":"string"},"example":"call-1"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"level":{"enum":["soft","hard"]},"confirmed":{"type":"boolean"}},"required":["level"]},"examples":{"sample":{"value":{"level":"hard","confirmed":true}}}}}}
+    responses: {"200":{"description":"The TV is showing the call again","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineDeviceResult"},"examples":{"sample":{"value":{"ok":true,"level":"soft","method":"reload","coldWake":false,"cameraAvailable":true,"callId":"call-1","dispatchId":"dispatch-1"}}}}}},"400":{"description":"The level is not soft or hard","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"INVALID_RECOVERY_LEVEL"}}}}}},"401":{"description":"No current authenticated caller, or the caller is off the home network","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"NOT_ON_HOME_NETWORK"}}}}}},"403":{"description":"Current household grant refused, or: the caller may not place calls","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_FORBIDDEN"}}}}}},"404":{"description":"No such call, or it belongs to someone else","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_NOT_FOUND"}}}}}},"409":{"description":"A confirmation is needed, the recovery was already used, or something else is under way","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"HARD_RECOVERY_CONFIRMATION_REQUIRED"}}}}}},"502":{"description":"The TV did not recover","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineDeviceResult"},"examples":{"sample":{"value":{"ok":false,"level":"soft","error":"Reload failed","callId":"call-1"}}}}}}}
+- surfaceId: http.homeline
+  channel: http
+  operation: "POST /api/v1/homeline/calls/:callId/end"
+  variant: ""
+  operationId: homeline.end.post
+  action: homeline.write
+  access: protected
+  registeredDispatch: {"owner":"homeline","kind":"command","effectTarget":"homeline.write"}
+  http:
+    description: "End a call and put the TV back as it was."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"callId","in":"path","required":true,"schema":{"type":"string"},"example":"call-1"}]
+    requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"reason":{"type":"string"}},"required":[]},"examples":{"sample":{"value":{"reason":"hangup"}}}}}}
+    responses: {"200":{"description":"The ended call","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineEnded"},"examples":{"sample":{"value":{"callId":"call-1","attemptId":"attempt-1","dispatchId":"dispatch-1","deviceId":"den-tv","topic":"homeline:call-1","state":"ended","expiresAt":1767225600000,"ok":true,"restoration":{"outcome":"restored","action":"power_off"}}}}}}},"401":{"description":"No current authenticated caller, or the caller is off the home network","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"NOT_ON_HOME_NETWORK"}}}}}},"403":{"description":"Current household grant refused, or: the caller may not place calls","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_FORBIDDEN"}}}}}},"404":{"description":"No such call, or it belongs to someone else","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_NOT_FOUND"}}}}}}}

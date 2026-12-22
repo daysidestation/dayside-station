@@ -1,6 +1,10 @@
 import { ResourceRef } from '#domains/access/value-objects/ResourceRef.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 
+// Only adapters reviewed for scoped effect contexts can accept an assumption.
+export const supportsExplorerAssumption = parent => parent.surfaceId === 'http.access' && parent.channel === 'http'
+  && ['GET /api/v1/admin/api-explorer/catalog', 'HEAD /api/v1/admin/api-explorer/catalog'].includes(parent.operation);
+
 export const contractParentKey = ({ surfaceId, channel, operation }) => JSON.stringify([surfaceId, channel, operation]);
 
 export function refuseContract(reason = 'forbidden', evaluated = null) {
@@ -17,6 +21,10 @@ export function refuseContract(reason = 'forbidden', evaluated = null) {
 // an independently retained legacy binding may use the existing dispatch path.
 export function contractBinding(catalog, key) {
   const contract = catalog.contractOperation(key);
+  if (contract?.registeredDispatch) {
+    const registered = catalog.registeredDispatchSurface(key);
+    return registered ? { legacy: registered } : null;
+  }
   if (contract) return { contract };
   if (catalog.contractVariants(key).length) return null;
   const legacy = catalog.surface(key);
@@ -36,12 +44,13 @@ export function workloadPermission(principal, verifyWorkload) {
 
 /** Call after transport authentication and input validation, with server-owned input. */
 export async function dispatchContract({ key, ctx, input, resolve, invoke, accessService, catalog,
-  operationId = null, revalidate = null, preview = false, verifyPermission = null }) {
+  operationId = null, revalidate = null, preview = false, verifyPermission = null, assumption = null }) {
   const rule = key && catalog.contractOperation(key);
+  if (['spa', 'ws'].includes(key?.channel) || rule?.registeredDispatch) refuseContract('unknown_operation');
   const run = (binding, effect) => {
     const telemetryTrace = accessService.telemetry?.start({ operationId: rule?.operationId, mode: preview ? 'simulation' : 'live' });
     const dispatch = () => dispatchPermission({ binding, ctx, input, resolve, invoke: effect,
-      accessService, catalog, operationId, revalidate, preview, verifyPermission, telemetryTrace });
+      accessService, catalog, operationId, revalidate, preview, verifyPermission, telemetryTrace, assumption });
     return telemetryTrace ? telemetryTrace.run(dispatch, effectDecision) : dispatch();
   };
   if (!rule?.additionalPermissions?.length) return run(rule, invoke);
@@ -70,7 +79,8 @@ function effectDecision(result) {
 }
 
 async function dispatchPermission({ binding: rule, ctx, input, resolve, invoke, accessService, catalog,
-  operationId, revalidate, preview, verifyPermission, telemetryTrace }) {
+  operationId, revalidate, preview, verifyPermission, telemetryTrace, assumption }) {
+  if (assumption && (preview || verifyPermission || rule?.access !== 'protected' || rule.scope === 'system')) refuseContract();
   if (rule?.access === 'refused') refuseContract();
   if (!rule || !['public', 'protected'].includes(rule.access)) refuseContract('unknown_operation');
   if (rule.access === 'public') {
@@ -91,13 +101,27 @@ async function dispatchPermission({ binding: rule, ctx, input, resolve, invoke, 
       || (rule.scope !== 'system' && !resource.householdId) || (rule.scope === 'person' && !resource.ownerId)) {
     refuseContract('foreign_resource');
   }
+  if (assumption) {
+    const issuer = ctx;
+    const currentTransport = revalidate;
+    ctx = await assumption.resolve({ identity: issuer, resource, action: rule.action });
+    if (!ctx || !ctx.assumption.actions.includes(rule.action)) refuseContract();
+    // Keep the issuer's original transport pin and re-resolve the handle at
+    // the effect boundary. An unavailable assumption cannot fall back to it.
+    revalidate = async () => (!currentTransport || await currentTransport())
+      && Boolean(await assumption.resolve({ identity: issuer, resource, action: rule.action }));
+  }
   if (verifyPermission) {
     const principal = await verifyPermission(rule.action, resource);
     if (!principal) refuseContract('forbidden');
     ctx = { ...ctx, credentialGrants: principal.grants };
     const currentTransport = revalidate;
-    revalidate = async () => (!currentTransport || await currentTransport())
-      && Boolean(await verifyPermission(rule.action, resource));
+    revalidate = async () => {
+      if (currentTransport && !await currentTransport()) return false;
+      const current = await verifyPermission(rule.action, resource);
+      return Boolean(current) && principal.grants.every(grant => !grant.workloadBinding
+        || current.grants.some(row => row.id === grant.id && row.workloadBinding === grant.workloadBinding));
+    };
   }
   if (preview) {
     if (revalidate && !await revalidate()) refuseContract('unauthenticated');

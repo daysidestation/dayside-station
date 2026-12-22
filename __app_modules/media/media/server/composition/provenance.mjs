@@ -82,8 +82,12 @@ export function createProvenanceRuntime({ configService, rootLogger, contentRegi
   const plexClient = contentRegistry?.get?.('plex')?.client || null;
   const logos = new FilesystemProviderLogoCatalog({ dir: path.join(configService.getDataDir(), 'content', 'providers') });
 
-  if (!apiKey) logger.warn('provenance.disabled', { reason: 'no watchmode api_key in system auth' });
-  if (!plexClient) logger.warn('provenance.disabled', { reason: 'no plex client' });
+  // A household that never turned this on needs no warning about its missing parts.
+  const configured = configService.getHouseholdAppConfig(null, 'provenance');
+  const enabled = Boolean(configured) && configured.enabled !== false;
+  const disabled = detail => logger[enabled ? 'warn' : 'info']?.('provenance.disabled', detail);
+  if (!apiKey) disabled({ reason: 'no watchmode api_key in system auth', ...(enabled && { action: 'Add api_key to watchmode.yml in system auth.' }) });
+  if (!plexClient) disabled({ reason: 'no plex client' });
 
   const getTitleProvenance = new GetTitleProvenance({
     identityReader: plexClient

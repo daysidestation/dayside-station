@@ -152,6 +152,16 @@ export function preparationRouter({ lessons, actorFor, artwork, cards, log }) {
 
 // The editor fetches draft assets with its bearer. Legacy and released
 // assets retain opaque URLs for native playback on the audience screen.
+const assetBindings = new WeakMap();
+
+// The shared dispatcher recognizes only these installed handlers and their
+// closed-over visibility checks, including the separate image/voice formats.
+export function learningAssetBinding(path, layer) {
+  const binding = assetBindings.get(layer);
+  return binding?.path === path && layer.route.stack.length === 1
+    && layer.route.stack[0].handle === binding.handler ? binding.resolve : null;
+}
+
 export function imageRouter(artwork, cards, allowed) {
   const router = express.Router();
   router.get('/voice/:id', async (req, res, next) => {
@@ -176,5 +186,10 @@ export function imageRouter(artwork, cards, allowed) {
       next(error);
     }
   });
+  for (const [path, use] of [['/voice/:id', 'voice'], ['/:id', 'image@1']]) {
+    const layer = router.stack.find(row => row.route?.path === path);
+    assetBindings.set(layer, { path: '/api/v1/learning/images' + path, handler: layer.route.stack[0].handle,
+      resolve: req => allowed(req, req.params.id, use) });
+  }
   return router;
 }

@@ -6,6 +6,6 @@ export default {
   mediaTypes: ['video'],
   adapter: () => import('./YouTubeAdapter.mjs'),
   configSchema: {
-    host: { type: 'string', required: true, description: 'Piped API base URL (e.g., https://pipedapi.kckern.net)' },
+    host: { type: 'string', required: true, description: 'Piped API base URL (e.g., https://piped-api.example.net)' },
   },
 };

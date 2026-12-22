@@ -71,6 +71,7 @@ COPY --chown=node:node frontend/ ./frontend/
 COPY --chown=node:node __app_modules/ ./__app_modules/
 COPY --chown=node:node __capabilities/ ./__capabilities/
 COPY --chown=node:node tools/cli/ ./tools/cli/
+COPY --chown=node:node tools/api.contract.yml ./tools/api.contract.yml
 # Verify the copied image filesystem, including paths nested in an owner.
 RUN set -eu; \
     simulation=__app_modules/wellness/fitness/services/fitness-controller/simulation.mjs; \

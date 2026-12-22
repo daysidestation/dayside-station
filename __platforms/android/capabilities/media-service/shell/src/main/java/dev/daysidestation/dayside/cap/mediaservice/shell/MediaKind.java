@@ -27,7 +27,9 @@ final class MediaKind {
         SHUFFLE, PLAY_ON, KEEP, SPEED, CHAPTERS,
         /** Shuffle play on a screen (a show or a season: a video is never shuffled on this phone). */
         SHUFFLE_ON,
-        PLAY_FROM_START, MARK_FINISHED, ADD_TO_PLAYLISTS
+        PLAY_FROM_START, MARK_FINISHED, ADD_TO_PLAYLISTS,
+        /** A film's or an episode's page: the queue's verbs, as its row in a list has them. */
+        PLAY_NEXT, ADD_TO_QUEUE
     }
 
     enum Tap { PLAY_FROM_HERE, OPEN, NONE }
@@ -96,7 +98,7 @@ final class MediaKind {
                 // Once begun, Start over is a button under Resume (owner, 2026-12-22), not a row in ⋮.
                 return new ActionSet(started ? Action.RESUME : Action.PLAY,
                         started ? Arrays.asList(Action.PLAY_ON, Action.PLAY_FROM_START) : Collections.singletonList(Action.PLAY_ON),
-                        Collections.singletonList(Action.MARK_FINISHED));
+                        Arrays.asList(Action.PLAY_NEXT, Action.ADD_TO_QUEUE, Action.MARK_FINISHED));
             // A show or a season plays its queue in order (the backend's: unwatched first); on a screen it can
             // also be shuffled (the screen's load with shuffle), never on this phone.
             case "show": case "season":

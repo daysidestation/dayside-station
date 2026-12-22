@@ -1,5 +1,19 @@
 import { it, expect } from 'vitest';
 import express from 'express';
+import { METHODS } from 'node:http';
+import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
+import { createRequire } from 'node:module';
+import { stationIngress, roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
+import { createProxyRouter } from '#api/v1/routers/proxy.mjs';
+import { createDevProxy } from '#api/v1/middleware/createDevProxy.mjs';
+import { checkSurfaceCoverage } from '#composition/access/surfaceCatalog.mjs';
+import { InMemoryRequestDeduplicationStore } from '#adapters/http/InMemoryRequestDeduplicationStore.mjs';
+import { createHomebotRouter } from '../../__app_modules/household/homebot/server/api/homebot.mjs';
+import { createNutribotRouter } from '../../__app_modules/wellness/nutribot/server/api/routers/nutribot.mjs';
+import { createFitnessRouter } from '../../__app_modules/wellness/fitness/server/api/fitness.mjs';
+import { FitnessWebhookService } from '../../__app_modules/wellness/fitness/server/application/services/FitnessWebhookService.mjs';
+import { StravaWebhookAdapter } from '../../__app_modules/wellness/fitness/server/adapters/strava/StravaWebhookAdapter.mjs';
+import { createJournalistRouter } from '../../__app_modules/personal/journalist/server/api/journalist.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { registerHttpSelectors } from '#system/http/inspectableRouterMount.mjs';
@@ -114,4 +128,206 @@ it.each(['', 'map'])('reports a live dispatcher registered as unavailable (varia
   expect(capture.opaque).toContainEqual({ channel: 'http', parentPath: path, reason: 'unavailable_handler_unverified' });
   expect(capture.mounted.find(row => row.operation === operation && row.variant === unavailableVariant)).not.toHaveProperty('unavailable', true);
   expect(inventory(capture).issues).toContainEqual(expect.objectContaining({ code: 'opaque', operation: path }));
+});
+
+it('keeps a reviewed station ingress guard in dispatch and reports an unreviewed lookalike', async () => {
+  const catalog = new ActionCatalog();
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog, assemble() {
+    return express().use('/station', stationIngress('https://station.example'), express.Router().post('/challenge', (_req, res) => res.end()))
+      .use('/unknown', (_req, res, next) => next())
+      .use('/errors', (_err, _req, res, _next) => res.sendStatus(503));
+  } });
+  expect(capture.opaque).toEqual([expect.objectContaining({ parentPath: '/unknown', reason: 'opaque_middleware' })]);
+  expect(capture.mounted.map(row => row.operation)).toEqual(['POST /station/challenge']);
+  await request(capture.result).post('/station/challenge').expect(403);
+});
+
+it('enumerates the actual proxy prefix methods while preserving preceding routes and URL rewrites', async () => {
+  const catalog = new ActionCatalog();
+  const backendRouter = createRequire(new URL('../../__backend/package.json', import.meta.url))('express').Router;
+  const capture = await captureExpressAssembly({ Router: backendRouter, catalog, assemble() {
+    const proxy = createProxyRouter({ passthroughHandlers: {
+      plex: (req, res) => res.json({ method: req.method, url: req.url }),
+      komga: (req, res) => res.json({ url: req.url }),
+    }, compositeHeroService: { get: async () => ({ kind: 'invalid' }) } });
+    return express().use('/proxy', proxy).use('/alias', proxy);
+  } });
+  expect(capture.opaque).toEqual([]);
+  const prefixes = capture.mounted.filter(row => row.unboundTerminal);
+  expect(prefixes.map(row => row.operation).sort()).toEqual(['proxy', 'alias'].flatMap(mount =>
+    ['plex', 'plex-live', 'plex-live-art', 'immich', 'reddit', 'komga', 'abs'].flatMap(path =>
+      METHODS.filter(method => method !== 'CONNECT').map(method => `${method} /${mount}/${path}{/*splat}`))).sort());
+  expect(prefixes.every(row => row.surfaceId === 'unattributed-http')).toBe(true);
+  const coverage = checkSurfaceCoverage({ catalog, ...capture });
+  expect(coverage.ok).toBe(false);
+  expect(coverage.unboundTerminal).toEqual(prefixes);
+  await request(capture.result).get('/proxy/plex/image?w=20&h=30').expect(200, {
+    method: 'GET', url: '/photo/:/transcode?width=20&height=30&upscale=1&url=%2Fimage',
+  });
+  await request(capture.result).put('/alias/plex').expect(200, { method: 'PUT', url: '/' });
+  await request(capture.result).trace('/proxy/plex/target').expect(200, { method: 'TRACE', url: '/target' });
+  await request(capture.result).get('/proxy/komga/composite/book/1').expect(400);
+  await request(capture.result).delete('/proxy/abs').expect(503);
+});
+
+it('captures conditional dev forwarding even while disabled and preserves the real dispatch', async () => {
+  const catalog = new ActionCatalog();
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog, assemble() {
+    const proxy = createDevProxy({ forwarder: {
+      getTargetHost: () => 'test.example',
+      forward: async ({ method, originalUrl }) => ({ status: 202, json: true, body: { method, originalUrl } }),
+    } });
+    return express().use('/dev', proxy.router).use('/webhook', proxy.middleware)
+      .post('/webhook', (_req, res) => res.json({ local: true }));
+  } });
+  expect(capture.opaque).toEqual([]);
+  expect(capture.mounted.filter(row => row.unboundTerminal).map(row => row.operation).sort())
+    .toEqual(METHODS.filter(method => method !== 'CONNECT').map(method => `${method} /webhook{/*splat}`).sort());
+  await request(capture.result).post('/webhook').expect(200, { local: true });
+  await request(capture.result).post('/dev/proxy_toggle').expect(200);
+  await request(capture.result).delete('/webhook/child').expect(202, { method: 'DELETE', originalUrl: '/webhook/child' });
+});
+
+it('leaves scoped webhook forwarding unmounted and preserves the actual provider checks', async () => {
+  const catalog = new ActionCatalog();
+  const forwarded = [];
+  const delivered = [];
+  const bots = ['nutribot', 'journalist', 'homebot'];
+  const paths = [...bots.map(bot => `/api/v1/${bot}/webhook`), '/api/v1/fitness/provider/webhook'];
+  const proxy = createDevProxy({ allowForwarding: false, forwarder: {
+    getTargetHost: () => 'test.example',
+    forward: async input => { forwarded.push(input); return { status: 202 }; },
+  } });
+  const logger = { info() {}, warn() {}, error() {}, debug() {} };
+  const adapter = new StravaWebhookAdapter({ verifyToken: 'challenge-secret', logger });
+  const fitnessWebhookService = new FitnessWebhookService({ householdId: 'home', providerWebhookAdapters: { strava: adapter }, logger });
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog, assemble() {
+    const app = express().use(express.json());
+    app.use('/api/v1/dev', proxy.router);
+    if (proxy.middleware) app.use(paths, proxy.middleware);
+    const routerOptions = bot => ({ logger, secretToken: `${bot}-secret`,
+      idempotencyStore: new InMemoryRequestDeduplicationStore(),
+      webhookHandler: (req, res) => { delivered.push([bot, req.body.update_id]); res.sendStatus(200); },
+    });
+    app.use('/api/v1/nutribot', createNutribotRouter({}, routerOptions('nutribot')));
+    app.use('/api/v1/journalist', createJournalistRouter({}, routerOptions('journalist')));
+    app.use('/api/v1/homebot', createHomebotRouter(routerOptions('homebot')));
+    app.use('/api/v1/fitness', createFitnessRouter({ fitnessWebhookService, logger }));
+    return app;
+  } });
+  expect(capture.mounted.filter(row => row.unboundTerminal)).toEqual([]);
+  expect(capture.mounted.filter(row => paths.includes(row.operation.split(' ')[1])).map(row => row.operation).sort())
+    .toEqual([...paths.map(path => `POST ${path}`), `GET ${paths.at(-1)}`, `HEAD ${paths.at(-1)}`].sort());
+  const client = request(capture.result);
+  await client.post('/api/v1/dev/proxy_toggle').expect(403);
+  await client.post('/api/v1/dev/proxy_toggle').expect(403);
+  await client.get('/api/v1/dev/proxy_status').expect(200, { proxyEnabled: false, targetHost: 'test.example', configured: true });
+  for (const bot of bots) {
+    const path = `/api/v1/${bot}/webhook`;
+    const post = token => client.post(path).set('x-telegram-bot-api-secret-token', token)
+      .send({ update_id: 7, message: { chat: { id: 4 }, message_id: 1, text: 'fixture' } });
+    await post('wrong').expect(200, { ok: true });
+    expect(delivered.some(([name]) => name === bot)).toBe(false);
+    await post(`${bot}-secret`).expect(200);
+    await post(`${bot}-secret`).expect(200, { ok: true, skipped: true, reason: 'duplicate' });
+    await client.delete(`${path}/child`).expect(404);
+  }
+  const path = paths.at(-1);
+  const query = { 'hub.mode': 'subscribe', 'hub.challenge': 'echo' };
+  await client.get(path).query(query).expect(403);
+  await client.get(path).query({ ...query, 'hub.verify_token': 'challenge-secret' }).expect(200, { 'hub.challenge': 'echo' });
+  expect(delivered).toEqual(bots.map(bot => [bot, 7]));
+  expect(forwarded).toEqual([]);
+  expect(proxy.getState().proxyEnabled).toBe(false);
+});
+
+it('captures room seat mutations and preserves the station refusal and allowed effect', async () => {
+  const catalog = new ActionCatalog();
+  const effects = [];
+  const station = { kind: 'device', id: 'station', householdId: 'home', grants: [
+    { action: 'room.view', scope: 'resource', resource: { type: 'app', id: 'piano' } },
+    { action: 'activity.record', scope: 'resource', resource: { type: 'app', id: 'piano' } },
+  ] };
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog, assemble() {
+    const app = express().set('trust proxy', true).use(express.json());
+    app.use((req, _res, next) => { req.householdId = 'home'; next(); });
+    const middleware = roomAccess({
+      activitySeats: { issueRoomSeat: (input, body) => { effects.push({ input, body }); return 'seat'; } },
+      registry: { verifyStation: async token => token === 'valid' ? station : null },
+      stationOrigin: 'https://station.example', scopedAuth: { catalog, routes: { enabledFor: () => true } },
+      installationHousehold: 'home',
+    });
+    return app.use('/api/v1', middleware).use('/alias', middleware);
+  } });
+  expect(capture.opaque).toEqual([]);
+  const bound = capture.mounted.filter(row => !row.unboundTerminal);
+  const unbound = capture.mounted.filter(row => row.unboundTerminal);
+  expect(bound.map(row => row.operation).sort()).toEqual(['fitness', 'piano', 'school'].map(app => `POST /api/v1/${app}/activity/seat`));
+  expect(unbound.map(row => row.operation).sort()).toEqual(['fitness', 'piano', 'school'].map(app => `POST /alias/${app}/activity/seat`));
+  expect(checkSurfaceCoverage({ catalog, ...capture, mounted: bound }).ok).toBe(true);
+  expect(inventory({ ...capture, mounted: bound }).issues).toEqual([]);
+  expect(catalog.action('activity.record')).toMatchObject({
+    scope: 'household', callerKinds: ['device'], proof: ['device'], surfaces: ['kiosk', 'room'],
+  });
+  for (const row of bound) {
+    expect(catalog.surface(row)).toMatchObject({
+      owner: 'household-identity', kind: 'command', action: 'activity.record', effectTarget: 'activity.seat',
+    });
+  }
+  const post = path => request(capture.result).post(path).set('Host', 'station.example')
+    .set('X-Forwarded-Proto', 'https').set('Origin', 'https://station.example').send({ test: true });
+  await post('/api/v1/piano/activity/seat').expect(401);
+  const cookie = '__Host-dayside_station=valid';
+  await post('/api/v1/school/activity/seat').set('Cookie', cookie).expect(403);
+  await post('/api/v1/piano/activity/seat').set('Cookie', cookie).unset('Origin').expect(403);
+  await post('/api/v1/piano/activity/seat').set('Cookie', cookie).set('Origin', 'https://other.example').expect(403);
+  await post('/api/v1/piano/activity/seat').set('Cookie', cookie + '; ' + cookie).expect(401);
+  await post('/api/v1/piano/activity/seat').set('Cookie', cookie).set('X-Forwarded-Proto', 'http').expect(403);
+  await post('/api/v1/piano/activity/seat/').set('Cookie', cookie).expect(403);
+  await post('/api/v1/unknown/activity/seat').set('Cookie', cookie).expect(403);
+  await post('/alias/piano/activity/seat').set('Cookie', cookie).expect(403);
+  const grants = station.grants;
+  for (const action of ['room.view', 'activity.record']) {
+    station.grants = grants.filter(grant => grant.action !== action);
+    await post('/api/v1/piano/activity/seat').set('Cookie', cookie).expect(403);
+  }
+  station.grants = grants;
+  expect(effects).toEqual([]);
+  await post('/api/v1/piano/activity/seat').set('Cookie', '__Host-dayside_station=valid').expect(200, { seatId: 'seat' });
+  expect(effects).toEqual([{ input: { hostId: 'home', stationId: 'station', activityId: 'piano' }, body: { test: true } }]);
+});
+
+it('keeps an undispatched terminal unbound even if a catalog operation has the same path', async () => {
+  const catalog = new ActionCatalog([{ id: 'activity.record', scope: 'household',
+    callerKinds: ['device'], proof: ['device'], surfaces: ['kiosk', 'room'] }]);
+  catalog.registerSurface({ surfaceId: 'http.household-identity', channel: 'http', operation: 'POST /api/v1/piano/activity/seat',
+    owner: 'household-identity', action: 'activity.record', kind: 'command', effectTarget: 'activity.seat' });
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog, assemble() {
+    return express().use('/api/v1', markHttpMiddleware((_req, res) => res.sendStatus(403),
+      [{ method: 'POST', path: '/piano/activity/seat' }]));
+  } });
+  expect(capture.mounted).toEqual([expect.objectContaining({ surfaceId: 'unattributed-http', unboundTerminal: true })]);
+  expect(checkSurfaceCoverage({ catalog, ...capture }).ok).toBe(false);
+});
+
+it('keeps the journalist legacy job refusal ahead of both actual routes', async () => {
+  const catalog = new ActionCatalog();
+  const effects = [];
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog, assemble() {
+    const router = createJournalistRouter({
+      trigger: async input => { effects.push(input); return true; },
+      resolveUsername: username => username,
+      morning: async input => { effects.push(input); return { date: input.date, delivery: { success: true, messageId: 'message' } }; },
+    }, { logger: { warn() {}, info() {} } });
+    return express().use((req, _res, next) => { req.personal = req.get('x-test-personal'); next(); })
+      .use('/journalist', router);
+  } });
+  expect(capture.opaque).toEqual([]);
+  expect(capture.mounted.map(row => row.operation)).toEqual(expect.arrayContaining(['GET /journalist/morning', 'GET /journalist/trigger']));
+  await request(capture.result).get('/journalist/trigger?chatId=chat').set('x-test-personal', 'yes').expect(403);
+  await request(capture.result).get('/journalist/morning?user=person&date=2026-01-01').set('x-test-personal', 'yes').expect(403);
+  expect(effects).toEqual([]);
+  await request(capture.result).get('/journalist/trigger?chatId=chat').expect(200);
+  await request(capture.result).get('/journalist/morning?user=person&date=2026-01-01').expect(200);
+  expect(effects).toEqual([{ chatId: 'chat' }, { requestedUsername: 'person', date: '2026-01-01' }]);
 });

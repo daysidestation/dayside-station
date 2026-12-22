@@ -15,6 +15,7 @@ import ConfigIndex from '../modules/Admin/Config/ConfigIndex.jsx';
 import ConfigFileEditor from '../modules/Admin/Config/ConfigFileEditor.jsx';
 import SchedulerIndex from '../modules/Admin/Scheduler/SchedulerIndex.jsx';
 import JobDetail from '../modules/Admin/Scheduler/JobDetail.jsx';
+import ApiExplorer from '../modules/Admin/Explorer/ApiExplorer.jsx';
 import AccessSettings from '../modules/Admin/Household/AccessSettings.jsx';
 import AppSetup from '../modules/Admin/Household/AppSetup.jsx';
 import StarterLibrary from '../modules/Admin/Household/StarterLibrary.jsx';
@@ -115,6 +116,7 @@ function AdminApp() {
 
               {/* Household */}
               <Route path="household/access" element={<AccessSettings />} />
+              <Route path="household/access/:section" element={<AccessSettings />} />
               <Route path="household/setup" element={<AppSetup />} />
               <Route path="household/starter-library" element={<StarterLibrary />} />
               <Route path="household/members" element={<MembersIndex />} />
@@ -167,6 +169,8 @@ function AdminApp() {
               <Route path="school/review" element={<SchoolReviewQueue />} />
               <Route path="school/sessions" element={<SchoolSessionHistory />} />
               <Route path="school/planning" element={<SchoolCurriculumPlanner />} />
+
+              <Route path="developer/api-explorer" element={<ApiExplorer />} />
 
               {/* System */}
               <Route path="system/integrations" element={<IntegrationsIndex />} />

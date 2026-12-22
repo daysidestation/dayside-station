@@ -59,8 +59,12 @@ async function captureInstalled(out) {
     schema: 'nfc-contract-rollout/v1', householdId: 'default', approved: true, reviewId: 'synthetic-empty-fleet', phones: [],
   }));
   const reviewed = await capture();
+  // Without a reviewed NFC rollout, only the two meeting permissions are installed.
+  const starterDevice = (starter.registrations.contracts ?? []).filter(row => row.owner === '__capabilities/device-dispatch');
   const owners = report => [...new Set(report.registrations.contracts?.map(row => row.owner) ?? [])].sort();
-  if (!owners(starter).includes('__capabilities/iam') || owners(starter).includes('__capabilities/device-dispatch')
+  if (!owners(starter).includes('__backend') || !owners(reviewed).includes('__backend')
+      || !owners(starter).includes('__app_modules/learning/school') || !owners(reviewed).includes('__app_modules/learning/school')
+      || !owners(starter).includes('__capabilities/iam') || !starterDevice.length || starterDevice.some(row => !row.operation.endsWith('/meetings/zoom'))
       || !owners(reviewed).includes('__capabilities/iam') || !owners(reviewed).includes('__capabilities/device-dispatch')) {
     throw new Error('Unexpected contract owners during starter/reviewed capture');
   }
@@ -90,7 +94,7 @@ async function installed() {
     result.coverage = { exit: coverage.exit, mounted: runtime.mounted.length };
     result.channels = Object.fromEntries(['http', 'spa', 'ws', 'cli', 'job', 'mqtt'].map(channel =>
       [channel, runtime.mounted.filter(row => row.channel === channel).length]));
-    for (const field of ['unclassified', 'pendingEnforcement', 'duplicateOperations', 'opaque', 'unmounted', 'unowned', 'legacyHeld',
+    for (const field of ['unclassified', 'unboundTerminal', 'pendingEnforcement', 'duplicateOperations', 'opaque', 'unmounted', 'unowned', 'legacyHeld',
       'dataOperationsWithoutProjection', 'effectsWithoutTarget']) result.coverage[field] = coverage.value?.[field]?.length ?? null;
     // Report only declared policy IDs and aggregate counts, never captured
     // paths, arguments, household names or caller identities.

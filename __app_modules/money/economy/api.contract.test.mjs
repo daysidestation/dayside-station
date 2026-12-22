@@ -1,0 +1,410 @@
+import express from 'express';
+import request from 'supertest';
+import { expect, it, onTestFinished } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { stringify } from 'yaml';
+import { loadYaml } from '#system/utils/FileIO.mjs';
+import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { AccessService } from '#apps/auth/AccessService.mjs';
+import { MembershipDirectory } from '#apps/auth/MembershipDirectory.mjs';
+import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
+import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
+import { verifyRegisteredOwnerContract } from '../../../tests/_lib/api-contract/verifyOwnerContract.mjs';
+import { createEconomyApi } from './server/composition/economyApi.mjs';
+import { createEarningsRouter } from './server/api/earnings.mjs';
+import { EarningsPreviewService } from './server/application/EarningsPreviewService.mjs';
+import { WorkoutEarningsService } from './server/application/WorkoutEarningsService.mjs';
+import { GemBoardService } from './server/application/GemBoardService.mjs';
+import { houseId, walletId } from './server/domain/market/journal.mjs';
+import { BASE_CONFIG } from './server/testing/marketTestkit.mjs';
+
+const owner = '__app_modules/money/economy';
+const economy = '/api/v1/economy';
+const market = economy + '/market';
+const admin = '/api/v1/admin/economy';
+const earnings = '/api/v1/earnings';
+const logger = { info() {}, warn() {}, error() {}, debug() {} };
+
+async function fixture({ journal = false, cashOut = false } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'economy-contract-'));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'config.yml');
+  let now = new Date('2026-11-25T20:00:00Z');
+  let config = {
+    ledger: journal ? 'journal' : 'per-user', mode: 'live', earn: { 'piano-lesson-complete': { reward: 5, per: 'completion' } },
+    spend: { 'arcade-play': { cost: 2, per: '10min', blackout: [] } },
+    passes: { 'early-pass': { privileges: ['piano.games'], price: { silver: 3, gold: 1 }, cap: { per: 'study-day', count: 2, across: 'all-passes' }, authorization: 'trust', refund_within_ms: 60000 } },
+    market: { ...BASE_CONFIG, parents: ['parent'], admin: { confirm_over: { silver: 1 } }, transfers: { enabled: true, currencies: ['silver'] } },
+  };
+  if (cashOut) {
+    config.market.price_sources = { ...config.market.price_sources, 'gold-usd': { kind: 'fixed', value: 0.5 } };
+    config.market.cash_out = { enabled: true, currency: 'gold', rate: { source: 'gold-usd' }, tranches: ['earned', 'returns'],
+      min_usd: 1, parent_preapproval_over_usd: 1, certificate: { expires: '60d', on_expire: 'refund' } };
+  }
+  writeFileSync(file, stringify(config));
+  const printing = { fail: false, attempts: 0 };
+  const printerRegistry = { resolve: () => ({ print: async () => {
+    printing.attempts += 1;
+    return printing.fail ? { dispatched: true, verification: 'faulted', faults: ['fixture jam'] } : true;
+  } }) };
+  const members = ['kid', 'other', 'parent'].map(id => ({ householdId: 'home', personId: id, storageKey: id,
+    accountId: id, active: true, ageClass: id === 'parent' ? 'adult' : 'child', roles: [id === 'parent' ? 'admin' : 'member'] }));
+  const configService = {
+    getHouseholdAppConfig: () => config, getHouseholdAppConfigPath: () => file,
+    reloadHouseholdAppConfig: () => { config = loadYaml(file); },
+    getUserProfile: id => members.some(m => m.storageKey === id) ? { id, display_name: id } : null,
+    getUserDir: id => join(dir, id), getHouseholdPath: rel => join(dir, rel),
+  };
+  let api, rt, gemBoard;
+  const catalog = new ActionCatalog([]);
+  const directory = new MembershipDirectory({ memberships: { read: () => ({ members }) } });
+  const grants = [];
+  let actor = 'kid';
+  let current = true;
+  let signed = true;
+  const runtime = { catalog, directory, routes: { enabledFor: () => true, isCurrent: () => current },
+    sessionStore: { resolve: () => current }, accessService: new AccessService({ catalog, memberships: directory,
+      clock: () => 1, audit: () => true, policies: { read: () => ({ householdId: 'home', revision: 1, grants }) } }) };
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog,
+    policyRuntime: () => ({ runtime, primary: 'home', enforce: true }),
+    assemble() {
+      api = createEconomyApi({ configService, clock: () => now, timezone: 'UTC', logger });
+      rt = api.market;
+      onTestFinished(() => rt.stop());
+      rt.bind({ userService: { getProfile: configService.getUserProfile }, listUsers: () => members.map(m => m.storageKey), ...(cashOut && { printerRegistry }) });
+      const preview = new EarningsPreviewService({
+        rules: api.earnRulesService, schoolEvidence: { schoolWeek: async ({ week }) => ({
+          sectionDays: [{ day: week.from, subject: 'language', state: 'served', reason: null, timeliness: 'on-time' }],
+          days: [], week: { weekId: week.from, state: 'met', open: false }, units: [],
+        }) },
+        ringEvidence: { standings: async ({ learnerIds }) => learnerIds.map(learnerId => ({ learnerId, rings: 0 })) },
+        learners: async () => [{ id: 'kid', name: 'Kid' }, { id: 'other', name: 'Other' }],
+        clock: () => now, timezone: 'UTC', logger,
+      });
+      gemBoard = new GemBoardService({ preview, rules: api.earnRulesService, economy: api.economyService, config: api.configProjection, logger });
+      const workoutEarnings = new WorkoutEarningsService({ preview, economy: api.economyService, config: api.configProjection, gemBoard, logger });
+      rt.bindAdmin({ earnRules: api.earnRulesService, earningsPreview: preview });
+      const app = express();
+      app.use(express.json(), (req, _res, next) => {
+        req.householdId = 'home';
+        const member = members.find(m => m.accountId === actor);
+        if (member) {
+          if (signed) req.user = { sub: member.personId, hid: 'home', roles: member.roles };
+          req.authIdentity = { householdId: 'home', membership: member, actor: { kind: 'account', id: member.accountId },
+            session: { id: 'session' }, evidence: [{ kind: 'session', ref: 'session', expiresAt: 100 }] };
+        }
+        next();
+      });
+      app.use(economy, api.router);
+      app.use(admin, rt.adminRouter);
+      app.use(earnings, createEarningsRouter({ earningsPreview: preview, earnRules: api.earnRulesService, workoutEarnings, gemBoard, logger }));
+      return app;
+    },
+  });
+  for (const descriptor of catalog.inventory().actions) {
+    for (const member of members) {
+      grants.push({ id: descriptor.id + member.accountId, action: descriptor.id, effect: 'allow',
+        scope: descriptor.scope === 'person' ? 'self' : 'household', grantee: { kind: 'account', id: member.accountId } });
+    }
+  }
+  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, owned: row => row.sourceOwner === owner, count: 111 });
+  expect(compiled.permissions).toHaveLength(28);
+  expect(compiled.permissions.every(p => p.defaultRoles.length === 0)).toBe(true);
+  const call = request(capture.result);
+  const invoke = async (method, path, template = path.split('?')[0], body, status = 200) => {
+    const req = call[method](path);
+    if (body !== undefined) req.send(body);
+    const res = await req.expect(status);
+    const document = compiled.openApi;
+    const op = document.paths[template][method];
+    if (body !== undefined && status === 200) {
+      const schema = op.requestBody.content['application/json'].schema;
+      expect(validateApiPayload(schema, body, document)).toEqual([]);
+      expect(validateApiPayload(schema, false, document)).not.toEqual([]);
+    }
+    if (method !== 'head' && res.type === 'application/json') {
+      const schema = op.responses[status].content['application/json'].schema;
+      expect(validateApiPayload(schema, res.body, document), method + ' ' + path).toEqual([]);
+      expect(validateApiPayload(schema, false, document)).not.toEqual([]);
+    }
+    return res.body;
+  };
+  return { api, rt, call, invoke, grants, compiled, gemBoard, printing, file, dir, actor: id => { actor = id; },
+    current: value => { current = value; }, signed: value => { signed = value; }, advance: ms => { now = new Date(now.getTime() + ms); } };
+}
+
+it('preserves wallet owners, issuer authority, parent confirmation and signed admin mutations', async () => {
+  const f = await fixture();
+  const wallet = economy + '/users/kid/wallet';
+  const user = economy + '/users/kid';
+  const route = economy + '/users/{userId}';
+  const ledger = () => f.api.economyService.getHistory('kid');
+  await f.call.post(user + '/deposit').send({ amount: 20 }).expect(403);
+  expect(await ledger()).toEqual([]);
+  f.actor('parent');
+  await f.invoke('post', user + '/deposit', route + '/deposit', { amount: 20, source: 'payout' });
+  await f.invoke('post', user + '/earn', route + '/earn', { action: 'piano-lesson-complete', source: 'payout' });
+  const adjust = { delta: 1, ref: 'fixture-adjust', source: 'payout' };
+  await f.invoke('post', user + '/adjust', route + '/adjust', adjust);
+  expect((await f.invoke('post', user + '/adjust', route + '/adjust', adjust)).duplicate).toBe(true);
+  await f.call.post(economy + '/users/guest/deposit').send({ amount: 1 }).expect(403);
+  expect((await ledger()).map(t => t.source)).toEqual(['admin', 'api', 'admin']);
+  f.actor('kid');
+  await f.invoke('get', wallet, route + '/wallet');
+  await f.invoke('head', wallet, route + '/wallet');
+  await f.call.get(economy + '/users/other/wallet').expect(403);
+  const session = await f.invoke('post', user + '/sessions', route + '/sessions', { action: 'arcade-play', source: 'fixture' });
+  const settle = user + '/sessions/' + session.sessionId + '/settle';
+  const before = await ledger();
+  f.current(false);
+  await f.call.post(settle).send({ coins: 3 }).expect(403);
+  expect(await ledger()).toEqual(before);
+  f.current(true);
+  await f.invoke('post', settle, route + '/sessions/{sessionId}/settle', { coins: 3 });
+  await f.invoke('post', user + '/sessions/' + session.sessionId + '/close', route + '/sessions/{sessionId}/close', { coins: 4 });
+  await f.invoke('get', user + '/bank', route + '/bank');
+  const open = await f.invoke('post', user + '/sessions', route + '/sessions', { action: 'arcade-play' });
+  expect((await f.invoke('get', wallet, route + '/wallet')).session.id).toBe(open.sessionId);
+  f.advance(6 * 60_000);
+  // A denied stale-wallet read cannot reap the persisted session. Restore the
+  // clock temporarily to see whether the original session survived.
+  f.actor('other');
+  await f.call.get(wallet).expect(403);
+  f.advance(-6 * 60_000);
+  f.actor('kid');
+  expect((await f.invoke('get', wallet, route + '/wallet')).session.id).toBe(open.sessionId);
+  f.advance(6 * 60_000);
+  expect((await f.invoke('get', wallet, route + '/wallet')).session).toBeNull();
+  const bought = await f.invoke('post', user + '/passes', route + '/passes', { privilege: 'piano.games', coin: 'silver' });
+  await f.invoke('post', user + '/passes/' + bought.pass.passId + '/refund', route + '/passes/{passId}/refund', { playedMs: 0 });
+  const refundedHistory = await ledger();
+  const duplicateRefund = await f.invoke('post', user + '/passes/' + bought.pass.passId + '/refund', route + '/passes/{passId}/refund', { playedMs: 0 });
+  expect(duplicateRefund).toMatchObject({ duplicate: true, refunded: 0, pass: { state: 'refunded' } });
+  expect(await ledger()).toEqual(refundedHistory);
+  const consumeRoute = route + '/passes/{passId}/consume';
+  const deniedConsume = await f.invoke('post', user + '/passes/' + bought.pass.passId + '/consume', consumeRoute, { playedMs: 0 }, 409);
+  const consumeExample = f.compiled.openApi.paths[consumeRoute].post.responses['409'].content['application/json'].examples.PASS_NOT_ACTIVE.value;
+  expect(deniedConsume).toEqual({ ...consumeExample, error: consumeExample.error.replace('pass:kid:2026-11-25', bought.pass.passId) });
+  expect(await ledger()).toEqual(refundedHistory);
+  const nextPass = await f.invoke('post', user + '/passes', route + '/passes', { privilege: 'piano.games', coin: 'silver' });
+  await f.invoke('post', user + '/passes/' + nextPass.pass.passId + '/consume', route + '/passes/{passId}/consume', { playedMs: 60000 });
+  const consumedHistory = await ledger();
+  const refundRoute = route + '/passes/{passId}/refund';
+  const deniedRefund = await f.invoke('post', user + '/passes/' + nextPass.pass.passId + '/refund', refundRoute, { playedMs: 0 }, 409);
+  const refundExample = f.compiled.openApi.paths[refundRoute].post.responses['409'].content['application/json'].examples.PASS_NOT_ACTIVE.value;
+  expect(deniedRefund).toEqual({ ...refundExample, error: refundExample.error.replace('pass:kid:2026-11-25', nextPass.pass.passId) });
+  expect(await ledger()).toEqual(consumedHistory);
+  const intent = await f.invoke('post', market + '/intents', market + '/intents', { owner: 'kid', action: 'identify' });
+  f.actor('other');
+  await f.invoke('delete', market + '/intents/' + intent.id, market + '/intents/{id}', undefined, 404);
+  expect(f.rt.intents.get(intent.id).state).toBe('open');
+  f.actor('kid');
+  await f.invoke('get', market + '/intents/' + intent.id, market + '/intents/{id}');
+  await f.invoke('delete', market + '/intents/' + intent.id, market + '/intents/{id}');
+  f.actor('parent');
+  const switches = f.rt.store.readState('switches');
+  await f.call.post(market + '/parent/switches').send({ spending_paused: true }).expect(403);
+  expect(f.rt.store.readState('switches')).toEqual(switches);
+  const proof = await f.invoke('post', market + '/intents', market + '/intents', { owner: 'parent', action: 'identify' });
+  f.rt.intents.onMatched({ userId: 'parent' });
+  await expect.poll(() => f.rt.intents.get(proof.id).state).toBe('done');
+  await f.invoke('post', market + '/parent/switches', market + '/parent/switches', { parentIntentId: proof.id, spending_paused: true });
+  expect(f.rt.store.readState('switches').spending_paused).toBe(true);
+  f.signed(false);
+  await f.call.post(admin + '/waiting/switches').send({ spending_paused: false }).expect(401);
+  expect(f.rt.store.readState('switches').spending_paused).toBe(true);
+  f.signed(true);
+  await f.invoke('post', admin + '/waiting/switches', admin + '/waiting/switches', { spending_paused: false });
+  expect(f.rt.store.readState('switches')).toMatchObject({ spending_paused: false, _by: 'admin:parent' });
+  f.actor(null);
+  await f.call.get(wallet).expect(401);
+});
+
+it('validates actual earnings and market read models and their subject gates', async () => {
+  const f = await fixture();
+  f.actor('parent');
+  for (const path of ['/overview', '/settings', '/settings/history', '/earn-rules', '/earn-rules/history',
+    '/earn-rules/what-if', '/rollout', '/corrections', '/ledger', '/why?person=kid']) {
+    await f.invoke('get', admin + path);
+  }
+  for (const path of ['/preview', '/rules', '/standings', '/gems?fresh=1', '/workout/session', '/workout/session/paid']) {
+    await f.invoke('get', earnings + path, earnings + path.split('?')[0].replace('session', '{sessionId}'));
+  }
+  f.actor('kid');
+  await f.invoke('get', earnings + '/preview/kid', earnings + '/preview/{learnerId}');
+  await f.call.get(earnings + '/preview/other').expect(403);
+  const stats = f.gemBoard.stats();
+  await f.call.get(earnings + '/gems?fresh=1').expect(403);
+  expect(f.gemBoard.stats()).toEqual(stats);
+  for (const path of ['/people', '/people/kid/bank', '/status']) {
+    await f.invoke('get', market + path, market + path.replace('/people/kid', '/people/{id}'));
+  }
+  await f.call.get(market + '/people/other/bank').expect(403);
+});
+
+it('keeps parent proofs, grant ownership and admin draft/correction effects independently guarded', async () => {
+  const f = await fixture({ journal: true });
+  f.actor('parent');
+  const proof = await f.invoke('post', market + '/intents', market + '/intents', { owner: 'parent', action: 'identify' });
+  f.rt.intents.onMatched({ userId: 'parent' });
+  await expect.poll(() => f.rt.intents.get(proof.id).state).toBe('done');
+  const free = { parentIntentId: proof.id, person: 'kid', product: 'game-time', units: 10 };
+  await f.call.post(market + '/parent/free-grant').send({ ...free, person: 'guest' }).expect(403);
+  expect(f.rt.store.readState('overrides')).toEqual({});
+  await f.invoke('post', market + '/parent/free-grant', market + '/parent/free-grant', free);
+  expect(Object.values(f.rt.store.readState('overrides'))).toHaveLength(1);
+  await f.invoke('get', market + '/parent/overview?parentIntentId=' + proof.id, market + '/parent/overview');
+  f.actor('kid');
+  const identify = await f.invoke('post', market + '/intents', market + '/intents', { owner: 'kid', action: 'identify' });
+  const open = { intentId: identify.id, product: 'game-time', device: 'fixture-tv', consumer: 'arcade' };
+  await f.call.post(market + '/grants').send(open).expect(403);
+  f.rt.intents.onMatched({ userId: 'kid' });
+  await expect.poll(() => f.rt.intents.get(identify.id).state).toBe('done');
+  const grant = await f.invoke('post', market + '/grants', market + '/grants', open);
+  await f.invoke('get', market + '/grants/' + grant.id, market + '/grants/{id}');
+  f.actor('other');
+  const grantBefore = f.rt.market.grant(grant.id);
+  await f.call.post(market + '/grants/' + grant.id + '/usage').send({ observedPlayingMs: 60000 }).expect(404);
+  expect(f.rt.market.grant(grant.id)).toEqual(grantBefore);
+  f.actor('kid');
+  await f.invoke('post', market + '/grants/' + grant.id + '/usage', market + '/grants/{id}/usage', { observedPlayingMs: 60000 });
+  await f.invoke('post', market + '/grants/' + grant.id + '/close', market + '/grants/{id}/close', { observedPlayingMs: 60000 });
+  f.actor('parent');
+  const patch = { area: 'money-movement', patch: { transfers: { enabled: false } } };
+  await f.invoke('post', admin + '/settings/draft', admin + '/settings/draft', patch);
+  const draft = f.rt.settings.get().draft;
+  const index = f.grants.findIndex(g => g.id === 'admin.economy.writeparent');
+  const [removed] = f.grants.splice(index, 1);
+  await f.call.post(admin + '/settings/save').expect(403);
+  expect(f.rt.settings.get().draft).toEqual(draft);
+  f.grants.push(removed);
+  await f.invoke('post', admin + '/settings/save');
+  expect(f.rt.settings.get().draft).toBeNull();
+  const batch = await f.invoke('post', admin + '/corrections/plan', admin + '/corrections/plan', { kind: 'adjust', person: 'kid', currency: 'silver', delta: 2 });
+  const before = structuredClone(f.rt.ledger.transactions());
+  await f.invoke('post', admin + '/corrections/' + batch.id + '/apply', admin + '/corrections/{id}/apply', { confirm: false }, 428);
+  expect(f.rt.ledger.transactions()).toEqual(before);
+  await f.invoke('post', admin + '/corrections/' + batch.id + '/apply', admin + '/corrections/{id}/apply', { confirm: true });
+  expect(f.rt.ledger.transactions().length).toBeGreaterThan(before.length);
+  await f.invoke('get', admin + '/corrections/' + batch.id, admin + '/corrections/{id}');
+  await f.invoke('post', admin + '/corrections/' + batch.id + '/undo', admin + '/corrections/{id}/undo');
+  await f.invoke('get', admin + '/ledger');
+  await f.invoke('get', admin + '/ledger/' + f.rt.ledger.transactions()[0].id, admin + '/ledger/{txnId}');
+  await f.invoke('get', admin + '/settings/history');
+  await f.invoke('post', admin + '/settings/rollback/1', admin + '/settings/rollback/{n}');
+  const rules = await f.invoke('get', admin + '/earn-rules');
+  await f.invoke('put', admin + '/earn-rules', admin + '/earn-rules', { doc: rules.ruleset });
+  await f.invoke('put', admin + '/earn-rules', admin + '/earn-rules', { doc: rules.ruleset });
+  await f.invoke('get', admin + '/earn-rules/history');
+  const liveRules = join(f.dir, 'economy', 'earn-rules.yml');
+  const invalidRules = stringify({ rules: {} });
+  writeFileSync(liveRules, invalidRules);
+  const invalidRuleResult = await f.invoke('get', admin + '/earn-rules', admin + '/earn-rules', undefined, 400);
+  expect(invalidRuleResult).toEqual({ error: 'rules must be a list', code: 'INVALID_EARN_RULES' });
+  await f.call.head(admin + '/earn-rules').expect(400).expect(res => expect(res.text ?? '').toBe(''));
+  expect(f.compiled.openApi.paths[admin + '/earn-rules'].head.responses['400'].content).toBeUndefined();
+  expect(await f.invoke('get', earnings + '/rules', earnings + '/rules', undefined, 400)).toEqual(invalidRuleResult);
+  for (const path of ['/preview', '/gems?fresh=1', '/standings', '/workout/session', '/workout/session/paid']) {
+    expect(await f.invoke('get', earnings + path, earnings + path.split('?')[0].replace('session', '{sessionId}'), undefined, 400))
+      .toEqual(invalidRuleResult);
+  }
+  f.actor('kid');
+  expect(await f.invoke('get', earnings + '/preview/kid', earnings + '/preview/{learnerId}', undefined, 400)).toEqual(invalidRuleResult);
+  f.actor('parent');
+  expect(await f.invoke('get', admin + '/earn-rules/what-if', admin + '/earn-rules/what-if', undefined, 400)).toEqual(invalidRuleResult);
+  expect(readFileSync(liveRules, 'utf8')).toBe(invalidRules);
+});
+
+it('validates real numerical quotes, purchase intents and route-specific service refusals', async () => {
+  const f = await fixture({ journal: true, cashOut: true });
+  const ledger = () => structuredClone(f.rt.ledger.transactions());
+  const beforeQuote = ledger();
+  const quote = await f.invoke('post', market + '/quotes', market + '/quotes', { person: 'kid', offer: 'block', currency: 'silver' });
+  expect(quote).toMatchObject({ units: 10, amount: 10, outcome: 'allow' });
+  const schema = f.compiled.openApi.paths[market + '/quotes'].post.responses['200'].content['application/json'].schema;
+  expect(validateApiPayload(schema, { ...quote, units: { minutes: 10 } }, f.compiled.openApi)).not.toEqual([]);
+  const purchase = await f.invoke('post', market + '/intents', market + '/intents', { owner: 'kid', action: 'purchase', offer: 'block', currency: 'silver' });
+  expect(purchase).toMatchObject({ owner: 'kid', action: 'purchase', state: 'open', quote: { units: 10, amount: 10 } });
+  const intentSchema = f.compiled.openApi.paths[market + '/intents'].post.responses['200'].content['application/json'].schema;
+  expect(validateApiPayload(intentSchema, { ...purchase, quote: { ...purchase.quote, units: { minutes: 10 } } }, f.compiled.openApi)).not.toEqual([]);
+  expect(ledger()).toEqual(beforeQuote);
+  const intent = await f.invoke('post', market + '/intents', market + '/intents', { owner: 'kid', action: 'identify' });
+  f.rt.intents.onMatched({ userId: 'kid' });
+  await expect.poll(() => f.rt.intents.get(intent.id).state).toBe('done');
+  const beforeGrants = f.rt.store.readState('grants');
+  expect(await f.invoke('post', market + '/grants', market + '/grants',
+    { intentId: intent.id, product: 'game-time', device: 'fixture-tv', consumer: 'arcade' }, 402)).toMatchObject({ code: 'NO_TIME', person: 'kid' });
+  expect(f.rt.store.readState('grants')).toEqual(beforeGrants);
+  expect(ledger()).toEqual(beforeQuote);
+
+  f.actor('parent');
+  const invalid = await f.invoke('post', admin + '/settings/draft', admin + '/settings/draft',
+    { area: 'rates', patch: { price_sources: {} } });
+  expect(invalid.valid).toBe(false);
+  const savedConfig = readFileSync(f.file, 'utf8');
+  const draftBefore = f.rt.settings.get().draft;
+  const historyBefore = f.rt.settings.history();
+  expect(await f.invoke('post', admin + '/settings/save', admin + '/settings/save', undefined, 422)).toMatchObject({ code: 'CONFIG_INVALID', errors: expect.any(Array) });
+  expect(readFileSync(f.file, 'utf8')).toBe(savedConfig);
+  expect(f.rt.settings.get().draft).toEqual(draftBefore);
+  expect(f.rt.settings.history()).toEqual(historyBefore);
+  // An invalid historical revision is also refused before any configuration write.
+  mkdirSync(join(f.dir, 'config.history'), { recursive: true });
+  writeFileSync(join(f.dir, 'config.history', '0001.yml'), stringify({ market: { ...BASE_CONFIG, price_sources: {} } }));
+  const rollbackHistory = f.rt.settings.history();
+  expect(await f.invoke('post', admin + '/settings/rollback/1', admin + '/settings/rollback/{n}', undefined, 422)).toMatchObject({ code: 'CONFIG_INVALID' });
+  expect(readFileSync(f.file, 'utf8')).toBe(savedConfig);
+  expect(f.rt.settings.get().draft).toEqual(draftBefore);
+  expect(f.rt.settings.history()).toEqual(rollbackHistory);
+
+  for (const action of ['apply', 'undo']) {
+    expect(await f.invoke('post', admin + '/corrections/missing/' + action, admin + '/corrections/{id}/' + action, undefined, 404)).toMatchObject({ code: 'UNKNOWN_BATCH' });
+  }
+  const approvalsBefore = f.rt.store.readState('approvals');
+  expect(await f.invoke('post', admin + '/waiting/approvals/missing', admin + '/waiting/approvals/{id}', { approve: true }, 404)).toMatchObject({ code: 'NO_APPROVAL' });
+  expect(f.rt.store.readState('approvals')).toEqual(approvalsBefore);
+  expect(ledger()).toEqual(beforeQuote);
+  const parentProof = await f.invoke('post', market + '/intents', market + '/intents', { owner: 'parent', action: 'identify' });
+  f.rt.intents.onMatched({ userId: 'parent' });
+  await expect.poll(() => f.rt.intents.get(parentProof.id).state).toBe('done');
+  expect(await f.invoke('post', market + '/parent/approvals/missing', market + '/parent/approvals/{id}',
+    { approve: true, parentIntentId: parentProof.id }, 404)).toMatchObject({ code: 'NO_APPROVAL' });
+  expect(f.rt.store.readState('approvals')).toEqual(approvalsBefore);
+  expect(ledger()).toEqual(beforeQuote);
+
+  // Fund the synthetic wallet to prepare real certificate approval requests.
+  await f.rt.ledger.post({ type: 'payout', ref: 'fixture-gold', authorizedBy: { kind: 'system', job: 'fixture' },
+    lines: [{ account: houseId('mint', 'gold'), delta: -30 }, { account: walletId('kid', 'gold'), delta: 30, tranche: 'earned' }] });
+  const cashOut = id => f.rt.money.cashOut({ person: 'kid', coins: 4, intentId: id, authorizedBy: { kind: 'fingerprint', person: 'kid' } });
+  const parentApproval = await cashOut('parent-approval');
+  const parentAction = market + '/parent/approvals/' + parentApproval.approval;
+  const pending = structuredClone(f.rt.money.instruments());
+  const held = ledger();
+  await f.call.post(parentAction).send({ approve: true }).expect(403);
+  expect(f.rt.money.instruments()).toEqual(pending);
+  expect(ledger()).toEqual(held);
+  expect(f.printing.attempts).toBe(0);
+  f.printing.fail = true;
+  expect(await f.invoke('post', parentAction, market + '/parent/approvals/{id}', { approve: true, parentIntentId: parentProof.id }, 502))
+    .toMatchObject({ code: 'PRINT_FAILED', error: 'fixture jam' });
+  expect(f.rt.money.instruments()[parentApproval.certificate.id].state).toBe('voided');
+  expect(f.rt.ledger.balance(walletId('kid', 'gold'))).toBe(30);
+
+  const adminApproval = await cashOut('admin-approval');
+  expect(await f.invoke('post', admin + '/waiting/approvals/' + adminApproval.approval, admin + '/waiting/approvals/{id}', { approve: true }, 502))
+    .toMatchObject({ code: 'PRINT_FAILED', error: 'fixture jam' });
+  expect(f.rt.money.instruments()[adminApproval.certificate.id].state).toBe('voided');
+  expect(f.rt.ledger.balance(walletId('kid', 'gold'))).toBe(30);
+
+  f.printing.fail = false;
+  const forReprint = await cashOut('reprint-approval');
+  const issued = await f.invoke('post', admin + '/waiting/approvals/' + forReprint.approval, admin + '/waiting/approvals/{id}', { approve: true });
+  expect(issued.state).toBe('issued');
+  f.printing.fail = true;
+  expect(await f.invoke('post', market + '/parent/reprint/' + issued.certificate.id, market + '/parent/reprint/{id}',
+    { parentIntentId: parentProof.id }, 502)).toMatchObject({ code: 'PRINT_FAILED', error: 'fixture jam' });
+  expect(f.rt.ledger.balance(walletId('kid', 'gold'))).toBe(30);
+  expect(f.printing.attempts).toBe(4);
+});

@@ -199,13 +199,14 @@ async function actionTranscript(args, deps) {
 }
 
 const ACTIONS = {
-  satellites: actionSatellites,
-  transcripts: actionTranscripts,
-  transcript: actionTranscript,
+  satellites: { kind: 'data', run: actionSatellites },
+  transcripts: { kind: 'data', run: actionTranscripts },
+  transcript: { kind: 'data', run: actionTranscript },
 };
 
 export default {
   actions: Object.freeze(Object.keys(ACTIONS)),
+  actionKinds: Object.freeze(Object.fromEntries(Object.entries(ACTIONS).map(([name, action]) => [name, action.kind]))),
   name: 'concierge',
   description: 'Agent satellite + transcript inspection',
   requiresBackend: false,
@@ -215,11 +216,11 @@ export default {
       return { exitCode: EXIT_OK };
     }
     const action = args.positional[0];
-    if (!action || !ACTIONS[action]) {
+    if (!action || !Object.hasOwn(ACTIONS, action)) {
       deps.stderr.write(`dscli concierge: unknown action: ${action ?? '(none)'}\n`);
       deps.stderr.write(HELP);
       return { exitCode: EXIT_USAGE };
     }
-    return ACTIONS[action](args, deps);
+    return ACTIONS[action].run(args, deps);
   },
 };

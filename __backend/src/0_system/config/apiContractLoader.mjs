@@ -9,7 +9,10 @@ export function isContractOwnerPath(owner) {
     && !owner.split('/').some(segment => ['.', '..'].includes(segment));
 }
 
-/** Installed owners are named by the composition root; no directory scanning. */
+/** Installed owners are named by the composition root; no directory scanning.
+ * Return source declarations intact for the compiler's shared validation and
+ * expansion boundary. The file loader never infers operations from mounts.
+ */
 export function loadContractManifests(owners) {
   const root = resolveRealPathStrict(repoRoot);
   return owners.map(owner => {

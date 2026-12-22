@@ -59,6 +59,18 @@ public final class Backend {
         }
     }
 
+    /** Get a provisioned phone credential only for the already selected HTTPS request origin. */
+    public static String phoneCredentialForUrl(dev.daysidestation.dayside.api.ShellServices shell, String requestUrl) {
+        if (shell == null) return "";
+        String origin = Origins.of(requestUrl);
+        try {
+            if (origin == null || !origin.startsWith("https://") || !origin.equals(shell.phoneOrigin())) return "";
+            return shell.phoneCredential(origin);
+        } catch (IllegalStateException | LinkageError unavailable) {
+            return "";
+        }
+    }
+
     public static Backend from(SettingsRegistry s, String deviceId) {
         return from(s, deviceId, dev.daysidestation.dayside.core.Emulator.running());
     }

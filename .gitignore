@@ -14,6 +14,9 @@ __backend/node_modules
 !/__capabilities/**/api.contract.yml
 !/__app_modules/**/api.contract.yml
 !/__backend/**/api.contract.yml
+!/frontend/api.contract.yml
+!/tools/api.contract.yml
+!/tools/api.contract.test.mjs
 !/__docs/assets/assets.manifest.yml
 !/__docs/reference/core/device-targets.yml
 !/__app_modules/*/*/device-profiles/*/*.yml

@@ -1,13 +1,12 @@
-import Ajv from 'ajv';
 import { createHash } from 'node:crypto';
 import { registerCatalogTelemetry } from '#apps/auth/AccessTelemetry.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { isContractOwnerPath } from '#system/config/apiContractLoader.mjs';
-import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
-import { resolveApiReference, walkApiDocument } from './apiDocumentTraversal.mjs';
-import schema from './apiContract.schema.json' with { type: 'json' };
-
-const validate = new Ajv({ allErrors: true, strict: false, ownProperties: true }).compile(schema);
+import { ActionCatalog, stationBootstrapPolicy } from '#apps/auth/ActionCatalog.mjs';
+import { resolveApiReference, walkApiDocument } from '#system/http/apiDocumentTraversal.mjs';
+import { conditionalOpenPermission, learningAssetPolicy, matchesPermissionReference, registeredResolver, reviewedRegistration, unresolvedRegisteredResource } from './registeredDispatch.mjs';
+import { validBrowserEntry, browserPermissionReference } from './browserEntryContract.mjs';
+import { expandContractManifest } from './contractManifest.mjs';
 const key = ({ surfaceId, channel, operation, variant = '' }) => JSON.stringify([surfaceId, channel, operation, variant]);
 const parentKey = row => key({ ...row, variant: '' });
 const constraints = ['scope', 'authority', 'relationship', 'policyDomain', 'checks', 'callerKinds', 'surfaces', 'proof'];
@@ -23,7 +22,13 @@ function immutable(value) {
 }
 
 function redactExample(value, sensitive = false) {
-  if (sensitive) return '[redacted]';
+  if (sensitive) {
+    if (Array.isArray(value)) return [];
+    if (value && typeof value === 'object') return {};
+    if (typeof value === 'number') return 0;
+    if (typeof value === 'boolean') return false;
+    return value === null ? null : '[redacted]';
+  }
   if (Array.isArray(value)) return value.map(item => redactExample(item));
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'externalValue')
@@ -56,7 +61,7 @@ function sanitizeExamples(value, sensitive, references) {
   ]));
 }
 
-function sanitizeDocumentation(value, references, sensitive = false) {
+function sanitizeDocumentation(value, references, sensitive = false, kind = null) {
   if (Array.isArray(value)) return value.map(item => sanitizeDocumentation(item, references, sensitive));
   if (!value || typeof value !== 'object') return value;
   const sensitiveContext = sensitive || value.in === 'cookie'
@@ -70,13 +75,17 @@ function sanitizeDocumentation(value, references, sensitive = false) {
     }
     if (name === 'example') return [name, redactExample(item, sensitiveContext)];
     if (name === 'examples') return [name, sanitizeExamples(item, sensitiveContext, references)];
-    return [name, sanitizeDocumentation(item, references, sensitiveContext || sensitiveExampleKey.test(name))];
+    // OpenAPI's top-level paths map contains routes, not example field names.
+    // A route named /sessions or /token must still publish its ordinary fields.
+    const childSensitive = sensitiveContext || (kind !== 'paths' && sensitiveExampleKey.test(name));
+    const childKind = kind === 'document' && name === 'paths' ? 'paths' : null;
+    return [name, sanitizeDocumentation(item, references, childSensitive, childKind)];
   }));
 }
 
 function sanitizedDocument(openApi) {
   const sensitiveReferences = new Map();
-  const document = sanitizeDocumentation(openApi, sensitiveReferences);
+  const document = sanitizeDocumentation(openApi, sensitiveReferences, false, 'document');
   // Component examples and schemas referenced by a sensitive parameter must
   // also be sanitized when they have a generic name and are shared elsewhere.
   for (const [ref, isExample] of sensitiveReferences) {
@@ -138,13 +147,20 @@ function acceptsSelector(schema, value) {
   return schema?.const === value || schema?.enum?.includes(value);
 }
 
-function httpPath(operation) {
-  const match = /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|TRACE|QUERY) (\/[^\s?*]+|\/)$/.exec(operation);
-  if (!match) return null;
-  const path = match[2].replace(/:([A-Za-z_][\w]*)/g, '{$1}');
+const standardHttpMethods = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'TRACE', 'QUERY']);
+
+// A route mounted for every method has no OpenAPI method to publish under. It
+// can only answer everyone alike, so it must be public or refused.
+const anyMethod = 'x-dayside-any-method';
+
+function httpPath(operation, { refused, unprotected }) {
+  const match = /^(\*|[A-Z][A-Z0-9-]*) (\/[^\s?]+|\/)$/.exec(operation);
+  if (!match || (match[1] === '*' ? !unprotected : !standardHttpMethods.has(match[1]) && !refused)) return null;
+  const optional = /\{\/[:*]([A-Za-z_][\w]*)\}$/.exec(match[2]);
+  const path = match[2].replace(/\{\/[:*]([A-Za-z_][\w]*)\}$/, '/{$1}').replace(/\/\*([A-Za-z_][\w]*)$/, '/{$1}').replace(/\/\{\*([A-Za-z_][\w]*)\}$/, '/{$1}').replace(/:([A-Za-z_][\w]*)/g, '{$1}');
   // Unsupported Express path syntax has to be resolved by the owner.
-  if (/[:()[\]{}]/.test(path.replace(/\{[A-Za-z_][\w.-]*\}/g, ''))) return null;
-  return { method: match[1].toLowerCase(), path };
+  if (/[:*()[\]{}]/.test(path.replace(/\{[A-Za-z_][\w.-]*\}/g, ''))) return null;
+  return { method: match[1], path, ...(optional ? { optionalParameter: optional[1] } : {}) };
 }
 
 function withPathParameters(http, path, document, report, row) {
@@ -178,12 +194,14 @@ function baseDocument() {
       session: { type: 'http', scheme: 'bearer' },
       sessionCookie: { type: 'apiKey', in: 'cookie', name: 'dayside_session' },
       device: { type: 'http', scheme: 'bearer' },
+      stationCookie: { type: 'apiKey', in: 'cookie', name: '__Host-dayside_station' },
       service: { type: 'http', scheme: 'bearer' },
+      providerChallenge: { type: 'apiKey', in: 'query', name: 'hub.verify_token' },
     } },
   };
 }
 
-export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
+export function compileContracts({ catalog, manifests, rows, resolvers = {}, httpAdapters = {} }) {
   const issues = [];
   const report = (code, row, detail) => issues.push({
     code, owner: row?.owner ?? null, operation: row?.operation ?? null, variant: row?.variant ?? null,
@@ -199,6 +217,9 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
   const usedResolvers = new Map();
   const operationIds = new Map();
   const groups = new Map();
+  const joined = [];
+  const conditional = new Map();
+  const declarations = [];
 
   for (const row of rows) {
     if (row.observed !== true) continue;
@@ -210,15 +231,17 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
       observedVariants.set(parentKey(row), variants);
     }
   }
-  for (const declaration of manifests) {
-    if (!validate(declaration)) {
-      report('invalid_manifest', declaration, validate.errors.map(error => error.instancePath + ' ' + error.message));
+  for (const raw of manifests) {
+    const { declaration, errors } = expandContractManifest(raw);
+    if (errors.length) {
+      report('invalid_manifest', raw, errors);
       continue;
     }
     const { owner } = declaration;
     if (!isContractOwnerPath(owner)) report('invalid_owner', declaration);
     if (owners.has(owner)) report('duplicate', declaration, 'owner');
     owners.add(owner);
+    declarations.push(declaration);
     for (const [section, entries] of Object.entries(declaration.components ?? {})) {
       const component = openApi.components[section] ??= Object.create(null);
       for (const [name, entry] of Object.entries(entries)) {
@@ -231,16 +254,23 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
     for (const permission of declaration.permissions) {
       const entry = { ...permission, owner };
       if (permissions.has(permission.id)) report('duplicate', entry, permission.id);
+      if (permission.sharedWith && (permission.resolver !== registeredResolver
+          || permission.sharedWith.some(importer => importer === owner || !isContractOwnerPath(importer)))) {
+        report('invalid_permission_reference', entry, permission.id);
+      }
+      if (permission.browserEntryOwners && permission.browserEntryOwners.some(importer => importer === owner || !isContractOwnerPath(importer))) report('invalid_permission_reference', entry, permission.id);
       const resolver = Object.hasOwn(resolvers, permission.resolver) ? resolvers[permission.resolver] : null;
-      if (typeof resolver !== 'function') report('missing_resolver', entry, permission.resolver);
-      else usedResolvers.set(permission.resolver, resolver);
+      if (permission.resolver !== registeredResolver) {
+        if (typeof resolver !== 'function') report('missing_resolver', entry, permission.resolver);
+        else usedResolvers.set(permission.resolver, resolver);
+      } else usedResolvers.set(registeredResolver, unresolvedRegisteredResource);
       if (permission.defaultRoles.length && (permission.scope !== 'household' || permission.sensitive
           || permission.effects.some(effect => harnessEffects.includes(effect)))) {
         report('invalid_default_roles', entry, permission.id);
       }
       try {
         const action = matchingAction(catalog, permission);
-        if (!action || action.proof.includes('open') || (permission.defaultRoles.length && !action.callerKinds.includes('account'))) {
+        if (!action || (action.proof.includes('open') && !conditionalOpenPermission(entry, action)) || (permission.defaultRoles.length && !action.callerKinds.includes('account'))) {
           report('invalid_action_constraints', entry, permission.id);
         } else actions.set(action.id, action);
       } catch {
@@ -248,23 +278,52 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
       }
       permissions.set(permission.id, { ...entry, operations: [] });
     }
+  }
 
+  // Collect canonical definitions before resolving any operation references.
+  for (const declaration of declarations) {
+    const { owner } = declaration;
     for (const operation of declaration.operations) {
       const entry = { ...operation, owner };
       if (declared.has(key(entry))) report('duplicate', entry);
       declared.set(key(entry), entry);
       if (!observed.has(key(entry))) report('unobserved_operation', entry);
+      if (observed.get(key(entry))?.unboundTerminal) report('unbound_terminal_dispatch', entry);
       if (observed.get(key(entry))?.ambiguous) report('duplicate', entry, 'observed operation');
       if (entry.access === 'unresolved') report('unresolved', entry);
+      if ((catalog.legacySurface(entry)?.kind === 'unavailable' || observed.get(key(entry))?.unavailable === true)
+          && entry.access !== 'refused') report('invalid_refusal', entry);
       const permission = permissions.get(entry.action);
+      if (entry.channel === 'spa' && entry.owner === 'frontend' && !entry.browserEntry) report('invalid_browser_entry', entry);
+      if (entry.browserEntry) {
+        const binding = catalog.legacySurface(entry);
+        if (!validBrowserEntry(entry, observed.get(key(entry)), permission, catalog.action(entry.action), binding)) {
+          report('invalid_browser_entry', entry);
+        } else if (entry.browserEntry.retainRegistration) joined.push(binding);
+      }
+      if ((entry.channel === 'ws' || (entry.channel === 'http' && stationBootstrapPolicy(entry.operation)))
+          && !entry.registeredDispatch) report('invalid_registered_dispatch', entry);
+      if (entry.registeredDispatch) {
+        const binding = catalog.legacySurface(entry);
+        if (Object.hasOwn(httpAdapters, JSON.stringify([entry.surfaceId, entry.channel, entry.operation]))
+            || !reviewedRegistration(entry, permission, observed.get(key(entry)), binding, catalog.action(entry.action))) {
+          report('invalid_registered_dispatch', entry);
+        } else {
+          joined.push(binding);
+          if (binding.conditionalPolicy) conditional.set(key(entry), binding.conditionalPolicy);
+        }
+      } else if (permission?.resolver === registeredResolver) report('invalid_registered_dispatch', entry);
       if (entry.access === 'protected') {
-        if (!permission || permission.owner !== owner) report('unknown_action', entry, entry.action);
-        else permission.operations.push({
+        if (!matchesPermissionReference(entry, permission) && !browserPermissionReference(entry, permission)) {
+          report(entry.permissionRef || permission?.sharedWith ? 'invalid_permission_reference' : 'unknown_action', entry, entry.action);
+        } else permission.operations.push({
+          ...(permission.sharedWith || permission.browserEntryOwners && owner !== permission.owner ? { owner } : {}),
+          ...(conditional.has(key(entry)) ? { conditionalPolicy: conditional.get(key(entry)) } : {}),
           surfaceId: entry.surfaceId, channel: entry.channel, operation: entry.operation, variant: entry.variant, operationId: entry.operationId,
         });
         for (const id of entry.additionalActions ?? []) {
           const additional = permissions.get(id);
-          if (!additional || additional.owner !== owner || id === entry.action) report('unknown_additional_action', entry, id);
+          if (!additional || additional.resolver === registeredResolver || additional.owner !== owner || id === entry.action) report('unknown_additional_action', entry, id);
           else additional.operations.push({
             surfaceId: entry.surfaceId, channel: entry.channel, operation: entry.operation, variant: entry.variant,
             operationId: entry.operationId, conditional: true,
@@ -309,49 +368,96 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
       if (names.size !== 1) report('ambiguous_selector', first);
     }
     if (first.channel !== 'http') continue;
-    const address = httpPath(first.operation);
+    const address = httpPath(first.operation, {
+      refused: group.every(row => row.access === 'refused'), unprotected: group.every(row => row.access !== 'protected') });
     if (!address) { report('invalid_http_operation', first); continue; }
-    const { method, path } = address;
+    const { method, path, optionalParameter } = address;
     if (group.some(row => row.operationId !== first.operationId || !isDeepStrictEqual(row.http, first.http))) {
       report('conflicting_http_fields', first);
     }
-    const http = withPathParameters(first.http, path, openApi, report, first);
+    const { optionalPath, ...fields } = first.http;
+    // An exact route declared for the empty form owns it and its document entry.
+    const exact = optionalParameter && declared.has(key({ ...first, operation: first.operation.replace(/\{\/[:*]\w+\}$/, '') }));
+    if (Boolean(optionalPath) !== Boolean(optionalParameter && !exact) || optionalParameter && group.some(row => row.variant)) {
+      report('invalid_optional_path', first);
+    }
+    const http = withPathParameters(fields, path, openApi, report, first);
     for (const requirement of http.security ?? []) {
       for (const scheme of Object.keys(requirement)) {
         if (!Object.hasOwn(openApi.components.securitySchemes, scheme)) report('invalid_security', first, scheme);
       }
     }
+    const conditionalOpen = group.every(row => conditional.has(key(row)));
+    const anonymous = http.security?.some(requirement => !Object.keys(requirement).length);
+    if (conditionalOpen) {
+      const learning = group.every(row => conditional.get(key(row)) === learningAssetPolicy);
+      if (learning ? (!anonymous || !http.security.some(requirement => isDeepStrictEqual(requirement, { session: [] }))
+          || !http.security.some(requirement => isDeepStrictEqual(requirement, { sessionCookie: [] }))
+          || http.security.length !== 3) : !isDeepStrictEqual(http.security, [{}])) report('invalid_security', first);
+    }
     if (group.some(row => row.access === 'protected')
-        && (!http.security?.length || http.security.some(requirement => !Object.keys(requirement).length))) {
+        && (!http.security?.length || (anonymous && !conditionalOpen))) {
       report('invalid_security', first);
     }
     if (group.every(row => row.access === 'public') && http.security?.some(requirement => Object.keys(requirement).length)) {
       report('invalid_security', first);
     }
-    if (openApi.paths[path]?.[method]) report('duplicate', first, 'HTTP operation');
+    const pathItem = openApi.paths[path] ??= {};
+    const methodKey = method === '*' ? anyMethod : standardHttpMethods.has(method) ? method.toLowerCase() : method;
+    const target = method === '*' || standardHttpMethods.has(method) ? pathItem : (pathItem.additionalOperations ??= {});
+    if (target[methodKey]) report('duplicate', first, 'HTTP operation');
     const extension = Object.fromEntries(group.map(row => {
       const p = permissions.get(row.action);
       return [row.variant, {
         action: row.action, access: row.access, ...(row.reason ? { reason: row.reason } : {}),
         ...(row.selector ? { selector: row.selector } : {}),
         ...(row.additionalActions ? { additionalActions: row.additionalActions } : {}),
+        ...(row.permissionRef ? { permissionRef: row.permissionRef } : {}),
+        ...(conditional.has(key(row)) ? { conditionalPolicy: conditional.get(key(row)) } : {}),
         ...(p ? { serviceId: p.serviceId, effects: p.effects, resourceType: p.resourceType, scope: p.scope } : {}),
       }];
     }));
-    (openApi.paths[path] ??= {})[method] = {
+    target[methodKey] = {
       ...http, operationId: first.operationId, 'x-dayside-iam': { variants: extension },
     };
+    if (optionalPath && optionalParameter) {
+      // A trailing optional Express parameter represents two URL shapes but one
+      // mounted selector. The empty URL needs its own OpenAPI operation ID
+      // and response contract. It cannot create another permission binding.
+      const basePath = path.slice(0, -optionalParameter.length - 3) || '/';
+      const pathItem = openApi.paths[basePath] ??= {};
+      const baseTarget = standardHttpMethods.has(method) ? pathItem : (pathItem.additionalOperations ??= {});
+      if (baseTarget[methodKey] || operationIds.has(optionalPath.operationId)) {
+        report('duplicate', first, 'optional path operationId or HTTP operation');
+      }
+      operationIds.set(optionalPath.operationId, JSON.stringify(['http-optional', first.operation]));
+      const parameters = (http.parameters ?? []).filter(item => {
+        const parameter = dereference(item, openApi);
+        return parameter?.in !== 'path' || parameter.name !== optionalParameter;
+      });
+      baseTarget[methodKey] = {
+        ...http, ...optionalPath, parameters,
+        'x-dayside-iam': { variants: extension, registeredOperationId: first.operationId },
+      };
+    }
   }
 
   for (const permission of permissions.values()) {
     if (!permission.operations.length) report('missing_operation', permission, permission.id);
+    if (permission.sharedWith) {
+      const used = new Set(permission.operations.map(operation => operation.owner));
+      for (const owner of [permission.owner, ...permission.sharedWith]) {
+        if (!used.has(owner)) report('unused_permission_reference', { owner }, permission.id);
+      }
+      permission.operations.sort((left, right) => key(left).localeCompare(key(right)));
+    }
   }
   const documentation = sanitizedDocument(openApi);
   walkApiDocument(documentation, { reference(ref) {
     const target = resolveApiReference(ref, documentation);
     if (target === null || (typeof target !== 'object' && typeof target !== 'boolean')) report('invalid_reference', null, ref);
   } });
-  if (issues.length) return { permissions: [], openApi: null, issues };
+  if (issues.length) return { permissions: [], openApi: null, issues, declarations: [...declared.values()] };
 
   const operations = [...declared.values()].map(({ http: _http, ...entry }) => {
     const permission = permissions.get(entry.action);
@@ -365,10 +471,14 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
         scope: permission.scope, resolver: permission.resolver } : {}),
     };
   });
-  const permissionDTOs = [...permissions.values()].map(({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId }) =>
-    ({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId, authority: actions.get(id).authority }));
+  const permissionDTOs = [...permissions.values()].map(({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId, owner, sharedWith, browserEntryOwners }) =>
+    ({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId, authority: actions.get(id).authority,
+      ...(browserEntryOwners ? { owner, browserEntryOwners } : {}),
+      ...(sharedWith ? { owner, sharedWith: [...sharedWith].sort() } : {}) }));
   const legacy = [...observed.values()].flatMap(row => {
-    if (declared.has(key(row))) return [];
+    // Scoped socket effects require a reviewed join after compilation. A
+    // removed declaration must not reactivate its original registration.
+    if (declared.has(key(row)) || row.channel === 'ws') return [];
     const registered = catalog.legacySurface(row);
     if (registered && (registered.action ?? null) === (row.action ?? null)) return [row];
     if (!row.legacyOperation) return [];
@@ -378,7 +488,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {} }) {
   });
   const result = { operations: immutable(structuredClone(operations)), permissions: immutable(structuredClone(permissionDTOs)), openApi: immutable(structuredClone(documentation)), issues };
   catalog.installContracts({
-    actions: [...actions.values()], ...result, resolvers: usedResolvers, legacy,
+    actions: [...actions.values()], ...result, resolvers: usedResolvers, legacy, joined,
   });
   const canonical = value => Array.isArray(value) ? value.map(canonical)
     : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(name => [name, canonical(value[name])])) : value;

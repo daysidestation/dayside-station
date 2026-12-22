@@ -394,6 +394,42 @@ export class PlexClient {
   }
 
   /**
+   * One library's items of one type whose title holds the words, in hubSearch's shape. Far cheaper than the hub
+   * search for a word that is in thousands of track titles ("bible": 26 s against 0.5 s, 2026-12-22).
+   * @param {string} sectionId
+   * @param {number} type - Plex type number (1 movie, 2 show, 8 artist, 9 album, 18 collection)
+   * @param {string} query
+   * @param {{ limit?: number, signal?: AbortSignal }} [options]
+   */
+  async searchSectionTitles(sectionId, type, query, { limit = 10, signal } = {}) {
+    const response = await this.request(
+      `/library/sections/${encodeURIComponent(sectionId)}/all?type=${type}&title=${encodeURIComponent(query)}`
+        + `&X-Plex-Container-Start=0&X-Plex-Container-Size=${limit}`,
+      signal ? { signal } : {},
+    );
+    const container = response.MediaContainer || {};
+    return (container.Metadata || []).map(item => ({
+      ratingKey: item.ratingKey,
+      id: item.ratingKey,
+      title: item.title,
+      parent: item.parentTitle || null,
+      grandparent: item.grandparentTitle || null,
+      original: item.originalTitle || null,
+      year: item.year,
+      type: item.type,
+      guid: item.guid,
+      thumb: item.thumb || null,
+      parentThumb: item.parentThumb || null,
+      grandparentThumb: item.grandparentThumb || null,
+      composite: item.composite || null,
+      leafCount: item.leafCount || null,
+      childCount: item.childCount || null,
+      librarySectionTitle: item.librarySectionTitle || container.librarySectionTitle || null,
+      librarySectionID: item.librarySectionID || container.librarySectionID || sectionId,
+    }));
+  }
+
+  /**
    * Search seasons by title. `/hubs/search` has no season hub, so a season
    * named "Ancient Philosophy" (Peterson Academy) never came back from it;
    * `/search?type=3` does match season titles.

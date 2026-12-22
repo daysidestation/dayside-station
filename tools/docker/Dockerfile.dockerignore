@@ -43,6 +43,8 @@ AGENTS.md
 *.yml
 !config/*.yml
 !__backend/config/*.yml
+!frontend/api.contract.yml
+!tools/api.contract.yml
 # Authored Fitness course YAML must reach the image at its owner path.
 # School Rubiks course data is compiled into courseSource.mjs and needs no YAML exception.
 !__app_modules/wellness/fitness/server/adapters/skylineGlider/**/*.yml

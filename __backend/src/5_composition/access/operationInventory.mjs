@@ -1,3 +1,6 @@
+import { matchesRegisteredDispatch } from './registeredDispatch.mjs';
+import { matchesBrowserRegistration } from './browserEntryContract.mjs';
+
 const key = row => JSON.stringify([row.surfaceId, row.channel, row.operation, row.variant ?? '']);
 const compare = (a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b), 'en');
 
@@ -11,13 +14,23 @@ export function inventory(capture) {
     owner: row.owner ?? row.sourceOwner ?? null, surfaceId: row.surfaceId ?? null, channel: row.channel ?? null,
     variant: row.variant ?? '', action: row.action ?? row.inheritedPolicy?.action ?? null, ...(row.reason ? { reason: row.reason } : {}) });
   const registered = new Map();
+  const surfaces = new Map();
   for (const row of registrations) {
     if (registered.has(key(row))) report('duplicate', row);
-    else registered.set(key(row), row);
+    else {
+      registered.set(key(row), row);
+      surfaces.set(key(row), row);
+    }
   }
+  const contracts = new Set();
+  const duplicates = new Set();
   for (const row of capture.registrations.contracts ?? []) {
-    if (registered.has(key(row))) report('duplicate', row);
-    else registered.set(key(row), row);
+    const identity = key(row);
+    if (contracts.has(identity) || registered.has(identity) && !matchesRegisteredDispatch(row, surfaces.get(identity)) && !matchesBrowserRegistration(row, surfaces.get(identity))) {
+      report('duplicate', row);
+      duplicates.add(identity);
+    } else registered.set(identity, row);
+    contracts.add(identity);
   }
   const observed = new Map();
   const matched = new Set();
@@ -43,8 +56,9 @@ export function inventory(capture) {
       const alias = row.mountedOperation && registered.get(key(row));
       const owner = entry?.owner ?? row.owner ?? row.sourceOwner ?? null;
       if (!owner) report('missing-owner', row);
+      const registeredBinding = surfaces.get(identity);
       const observation = { owner, surfaceId: row.surfaceId, channel: row.channel, operation: row.mountedOperation ?? row.operation,
-        variant, action: entry?.action ?? null, ...(row.status ? { status: row.status } : {}), ...(alias ? { legacyOperation: alias.operation, legacyAction: alias.action ?? null } : {}), source: row.source ?? entry?.source ?? null, observed: true };
+        variant, action: entry?.action ?? null, ...(row.status ? { status: row.status } : {}), ...(alias ? { legacyOperation: alias.operation, legacyAction: alias.action ?? null } : {}), source: row.source ?? entry?.source ?? null, observed: true, ...(row.channel === 'spa' ? { browserRender: row.browserRender, developmentOnly: row.developmentOnly, browserParent: row.browserParent } : {}), ...(row.sourceOwner ? { sourceOwner: row.sourceOwner } : {}), ...(row.stationIngress === true ? { stationIngress: true } : {}), ...(row.workloadAuthority ? { workloadAuthority: row.workloadAuthority, workloadOwner: row.workloadOwner, workloadAction: row.workloadAction, workloadKind: row.workloadKind, ...(row.channel === 'cli' ? { workloadListenerConfigured: row.workloadListenerConfigured, workloadListenerListening: row.workloadListenerListening } : {}), ...(Object.hasOwn(row, 'workloadModule') ? { workloadModule: row.workloadModule } : {}) } : {}), ...(row.channel === 'ws' ? { socketPolicy: row.socketPolicy, socketResourceType: row.socketResourceType } : {}), ...(registeredBinding ? { registeredBinding } : {}), ...(row.mountedBinding ? { mountedBinding: row.mountedBinding } : {}), ...(duplicates.has(identity) ? { ambiguous: true } : {}), ...(row.unboundTerminal ? { unboundTerminal: true } : {}), ...(row.unavailable === true ? { unavailable: true } : {}) };
       rows.push(observation);
       observed.set(identity, observation);
     }

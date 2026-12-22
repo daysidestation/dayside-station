@@ -1,5 +1,12 @@
 import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
 
+// Only the guard factory can associate a handler with its captured registration.
+const routeGuards = new WeakMap();
+
+export function httpRouteGuardBinding(handler) {
+  return routeGuards.get(handler);
+}
+
 const closed = res => res.status(503).json({ code: 'access_surface_unavailable' });
 
 export function bindAuthorizedSurface({ catalog, authorization }, operation, resolveContext, resolveResource) {
@@ -25,8 +32,9 @@ export function createAccessGuard({ catalog, accessService, authorization, resol
     if (!operation || typeof resolveResource !== 'function') return (_req, res) => closed(res);
     const descriptor = catalog.action(operation.action);
     const execute = bindAuthorizedSurface({ catalog, authorization }, operation, resolveContext, resolveResource);
-    return async (req, res, next) => {
+    const handler = async (req, res, next) => {
       const mode = modeFor({ req, operation });
+      if (catalog.registeredDispatchSurface?.(operation) && mode !== 'enforce') return closed(res);
       if (mode !== 'enforce' && mode !== 'observe') return closed(res);
       if (mode === 'enforce' && operation.channel === 'http' && !operation.operation.startsWith(`${req.method} `)) {
         return closed(res);
@@ -64,6 +72,8 @@ export function createAccessGuard({ catalog, accessService, authorization, resol
         return res.status(status).json({ code: error.code ?? 'foreign_resource' });
       }
     };
+    if (operation.channel === 'http' && (operation.kind === 'data' || effect)) routeGuards.set(handler, operation);
+    return handler;
   }
 
   function requireAction(action, resolveResource, { channel = 'http', surfaceId, operation, effect } = {}) {
