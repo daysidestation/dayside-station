@@ -51,6 +51,6 @@ The presence gate ends each entry with one of:
 
 See [presence-gate.md](presence-gate.md).
 
-## Known limit
+## Piano courses
 
-The piano guest courses still open through `/show/:id/playable` for library 17, so 17 stays in `show_libraries` until they move to the piano's own route.
+The piano kiosk reads course lectures from `GET /api/v1/piano/courses/:courseId/playable?userId=<id>`, never from the fitness show route. A guest asks as `userId=guest` (same lectures, no per-user credit). So the course library does not need to be in `show_libraries`; the fitness scope can stay on the fitness library alone.
