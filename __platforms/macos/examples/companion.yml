@@ -1,0 +1,11 @@
+version: 1
+id: companion
+label: Dayside
+capabilities: [links, journal-capture, meal-capture, food-reminders, tracker-status]
+# serverURL: https://dayside.example.com
+# username: your-account
+links:
+  - {label: Home, path: /home}
+  - {label: Media, path: /media}
+  - {label: Health, path: /health}
+reminders: {lunch: "13:00", evening: "20:00"}

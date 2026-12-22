@@ -1,0 +1,6 @@
+schema: 1
+id: meal-capture
+module: FoodCapture
+depends: [capability/desktop/shell, capability/desktop/session, capability/desktop/companion]
+constraints: {feature: meal-capture, microphone: true}
+defaults: {shortcut: F19}

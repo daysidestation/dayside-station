@@ -1,0 +1,7 @@
+version: 1
+id: links
+label: Dayside Links
+capabilities: [links]
+links:
+  - {label: Home, path: /home}
+  - {label: Media, path: /media}

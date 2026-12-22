@@ -1,0 +1,6 @@
+schema: 1
+id: food-reminders
+module: FoodCapture
+depends: [app/wellness/health/meal-capture]
+constraints: {feature: food-reminders}
+defaults: {}

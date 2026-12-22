@@ -1,0 +1,6 @@
+schema: 1
+id: tracker-status
+module: DesktopApp
+depends: [capability/desktop/companion]
+constraints: {feature: tracker-status}
+defaults: {}
