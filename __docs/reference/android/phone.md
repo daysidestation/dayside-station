@@ -4161,49 +4161,29 @@ never the words), `browse.action` (verb, kind), `browse.swipe` (kind, direction,
 
 ### Lexicon: what a collection and its items are called
 
-Owner, 2026-12-11: "for this course" was said of things that are not courses. `shell-kit`'s `Lexicon` is the only
-source of the collection nouns on the phone. `Lexicon.classify(kind, textKind, contentId)` reads what the app
-already knows: a text kind first (poem, scripture, talk, hymn), then the id's shape (`text:poem/…`,
-`text:scripture/…`, `text:talk/…`, `readalong:poetry/…`, `readalong:…`), then Browse's level kind; a season is
-a course when its title is a name (`Lexicon.season`). Unknown is "collection" / "item", never "course".
+Owner, 2026-12-11: "for this course" was said of things that are not courses. What an item is called is home's to
+say: it resolves the kind and sends the words (`terms`) with every item and container, from the one table in
+`__capabilities/content-catalog/server/domain/media/mediaTerms.mjs`. The phone never works a kind out from an id, a
+title or a library. `shell-kit`'s `Lexicon` reads the words (`Lexicon.of(terms)`), and `MediaFacts` is the block they
+travel in. What home sent no words for says `Lexicon.DEFAULT`: "collection" / "track", never "course".
 
-| Kind | Collection | "this ___" | Unit | Ordinal | Plays in order |
-|---|---|---|---|---|---|
-| show | show / shows | this show | episode | Episode 12 of 31 | no |
-| season | season / seasons | this season | episode | Episode 12 of 31 | no |
-| course (named season) | course / courses | this course | lesson | Lesson 2 of 31 | yes |
-| album | album / albums | this album | track | Track 3 of 12 | no |
-| artist | artist / artists | this artist | album | Album 2 of 9 | no |
-| playlist | playlist / playlists | this playlist | track | Track 3 of 12 | no |
-| audiobook | book / books | this book | chapter | Chapter 4 of 20 | yes |
-| poems | poem collection / poem collections | this poem collection | poem | Poem 70 of 74 | yes |
-| scripture | book / books | this book | chapter | Chapter 4 of 20 | yes |
-| talks | series / series | this series | talk | Talk 3 of 33 | yes |
-| hymns | hymnbook / hymnbooks | this hymnbook | hymn | Hymn 12 of 341 | no |
-| readalong | collection / collections | this collection | reading | Reading 2 of 9 | yes |
-| music | library / libraries | this library | track | Track 3 of 12 | no |
-| sessions (fitness, slow TV) | collection / collections | this collection | session | Session 4 of 12 | yes |
-| unknown | collection / collections | this collection | item | 2 of 9 (no noun) | no |
+- **The playing item** says its own (`NodeItems.media`): the settings scope ("Kept for this poem collection", "2× is
+  saved for this show"), the Quality reasons, the queue's "Poem 70 of 74 · 1 min left in this poem collection".
+- **A page** says its own (`PageWords`): its about's words, else its level's, else those of the row or Continue card
+  that opened it. Its count line, the HOW sheet's in-order note ("Courses play in order"), a swipe's "Last series",
+  and whether a season may shuffle (`inOrder`) come from there. Words that arrive after the first frame are said
+  again (`BrowseActivity.sayWordsAgain`).
+- **An episode page's list** is headed by what the episode is directly in (`MediaFacts.parentWords`): "In this
+  season", "In this course". A row's way up names the page's parent ("Up to course"), or "Up" until home names it.
+- **A show's page** counts its rows, which its units (episodes) do not name: "5 seasons", or "5 courses" for a show
+  of courses.
+- **Places.** `Words.ordinal(n, of)` makes "Lesson 2 of 31" from the unit. `Words.place` is home's own text for the
+  item ("S1 E3", "1999 · 2h 16m"), used as it is only for music's "Album · Track 3 of 12".
 
-Every sentence that names one asks it with the current item's or page's kind: the settings scope
-("Kept for this poem collection", "2× is saved for this show", "Remembered for this album: 2×", the Quality
-reasons), the HOW sheet's in-order note ("Courses play in order", "Poem collections play in order"), the episode
-list's heading ("In this course" / "In this season"), the series line's "Episode 12 of 31", Continue's text part
-("Poem 70 of 74 · 1 min left in poem"), a speaker's count of series, a swipe's "Last series", and TalkBack's
-"Open the show". `LexiconGuardTest` fails on a string literal saying "course" in the shells' main code outside
-the Lexicon.
-
-**Item labels** (owner, 2026-12-11: "the lexicon should have labels for items too"). The unit is the item's
-label: a course's items are lessons, a book's chapters, a fitness or slow-TV collection's sessions, and an
-unknown kind's place has no noun ("3 of 12"). `Words.openThis()` ("Open this lesson") and `Words.upTo()` ("Up to
-the course") say them in TalkBack's actions. The series line follows its season: a named season (a course) says
-"Lesson 2 of 31", a numbered one "Episode 3 of 10" (`SeriesLine.place`). A book's count line is "5 chapters".
-Fitness is classified by the item's library section, `Lexicon.classify(kind, textKind, contentId,
-librarySection)` with "Fitness"; the phone's items do not carry the section yet, and home's `library_kinds`
-(each library's kind, server side) is pending, so today a fitness item is still unknown. Still to move onto the
-lexicon: `ItemPage.rowSpokenFull` ("Episode 12, The Goal, …") and `DetailLook.countLine`'s season and series
-nouns. The payload's own Continue line (`BrowseTree.textContinueLine`, the car's) is in a module without
-shell-kit; the phone's Play tab says the lexicon's words over it.
+`LexiconGuardTest` fails on a string literal saying "course" in the shells' main code outside the Lexicon, on any
+classifier of kinds, and on a role word ("Author", "Speaker") that is not on its short list of labels that name no
+person. The payload's own Continue line (`BrowseTree.textContinueLine`, the car's) is in a module without shell-kit;
+the phone's Play tab says the lexicon's words over it.
 
 ### The series line: where an episode sits
 
