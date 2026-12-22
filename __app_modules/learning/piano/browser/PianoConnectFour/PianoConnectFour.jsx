@@ -10,7 +10,7 @@ import { useAnyKeyToContinue } from '../game-platform/input/useAnyKeyToContinue.
 import { useMatchRematch } from '../game-platform/host/useMatchRematch.js';
 import AddressRail from '../game-platform/families/addressed-board/AddressRail.jsx';
 import { BOARD_LAYOUTS } from '../game-platform/families/addressed-board/contracts.js';
-import { useAddressedBoardGame } from '../game-platform/families/addressed-board/useAddressedBoardGame.js';
+import { GEM_LOST_TO_HINTS, useAddressedBoardGame } from '../game-platform/families/addressed-board/useAddressedBoardGame.js';
 import { useAddressing } from '../game-platform/addressing/useAddressing.js';
 import { useAddressingLadder } from '../game-platform/addressing/useAddressingLadder.js';
 import { managedAddressingAt } from '../game-platform/addressing/managedAddressing.js';
@@ -106,6 +106,9 @@ function Board({ game, hint, drop }) {
 
 export default function PianoConnectFour({ activeNotes = new Map(), currentUser = null, addressingPolicy = null, onNoteOn, onNoteOff, onDeactivate = null }) {
   const [hint, setHint] = useState(null);
+  // Said with the hint that costs the weekly gem, and left up after the keys are
+  // let go (the hint itself is not) until the player drops or asks again.
+  const [gemLost, setGemLost] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [rosterOpen, setRosterOpen] = useState(false);
   const [opening, setOpening] = useState(true);
@@ -114,7 +117,8 @@ export default function PianoConnectFour({ activeNotes = new Map(), currentUser 
 
   // The checkpointed-local Gaming coordinator owns the transcript. Piano keeps
   // MIDI addressing, pedagogy, pacing, and presentation composition.
-  const { moves, play: commitColumn, reset: resetAuthority } = useConnectFourAuthority({ userId: currentUser?.id || currentUser?.username || 'household' });
+  const authorityUserId = currentUser?.id || currentUser?.username || 'household';
+  const { sessionId: authoritySessionId, moves, play: commitColumn, reset: resetAuthority } = useConnectFourAuthority({ userId: authorityUserId });
   const game = useMemo(() => replayGame({ moves }), [moves]);
   const result = !game.status.gameOver
     ? null
@@ -122,7 +126,7 @@ export default function PianoConnectFour({ activeNotes = new Map(), currentUser 
 
   const {
     config, configSettled, updateConfig, ladder, level, seed, gameSessionId, userId,
-    localPractice, noteLocalPractice, restart: resetSession, logger, archiveContextRef,
+    localPractice, noteLocalPractice, noteHint, restart: resetSession, logger, archiveContextRef,
   } = useAddressedBoardGame({
     gameId: 'connect-four',
     client: connectFourClient,
@@ -131,6 +135,8 @@ export default function PianoConnectFour({ activeNotes = new Map(), currentUser 
     ladderLevels: LADDER_LEVELS,
     moves,
     result,
+    authorityUserId,
+    authoritySessionId,
   });
 
   // Which key drops into which column, resolved from the layers rather than
@@ -277,6 +283,7 @@ export default function PianoConnectFour({ activeNotes = new Map(), currentUser 
       // the "best column" it suggested was one that handed the game away.
       const suggested = chooseColumn(game.board, { player: 1, level: HINT_SEARCH_LEVEL });
       setHint(suggested);
+      setGemLost(noteHint(game.board.map((row) => row.map((cell) => cell || '.').join('')).join('/')));
       logger.info('connect-four.hint', { column: suggested, level, hintLevel: HINT_SEARCH_LEVEL });
       latchedRef.current = true;
       return;
@@ -285,13 +292,14 @@ export default function PianoConnectFour({ activeNotes = new Map(), currentUser 
     if (column === null) return;
     const next = playColumn({ moves }, column);
     if (!next.error) {
+      setGemLost(false);
       commitColumn(column).catch((error) => logger.error('connect-four.commit-failed', { column, error: error.message }));
       logger.info('connect-four.drop', { column, ply: next.moves.length });
     }
     // A full column is a refused address, not a landed one.
     recordReading({ ok: !next.error });
     latchedRef.current = true;
-  }, [activeNotes, columns, commitColumn, configSettled, deal, game, level, logger, moves, recordReading, thinking]);
+  }, [activeNotes, columns, commitColumn, configSettled, deal, game, level, logger, moves, noteHint, recordReading, thinking]);
 
   // The gate is consulted HERE, above `resetAuthority()`, and not only inside
   // `resetSession()`. `resetAuthority()` closes the finished session and mints
@@ -302,6 +310,7 @@ export default function PianoConnectFour({ activeNotes = new Map(), currentUser 
   const restart = useMatchRematch(() => {
     resetAuthority();
     setHint(null);
+    setGemLost(false);
     dialogue.reset();
     // A key already down when the game restarts must not immediately address a
     // column — the latch opens on the next release, not on this render.
@@ -343,7 +352,8 @@ export default function PianoConnectFour({ activeNotes = new Map(), currentUser 
         ? 'You win! Your four yellow discs are lit up'
         : `${opponentName} wins — the four red discs are lit up`
     : thinking ? `${opponentName} is thinking…`
-      : hint !== null ? 'Suggested column is glowing.' : 'Your turn — play a key to drop a disc';
+      : hint !== null ? (gemLost ? `Suggested move is glowing. ${GEM_LOST_TO_HINTS}` : 'Suggested column is glowing.')
+        : gemLost ? GEM_LOST_TO_HINTS : 'Your turn — play a key to drop a disc';
 
   // The rail's own cards, one per column, already inverted through the deal —
   // see columnAddresses. The active card follows whatever the held keys

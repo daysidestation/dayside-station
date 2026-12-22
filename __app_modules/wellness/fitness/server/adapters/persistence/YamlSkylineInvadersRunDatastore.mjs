@@ -1,10 +1,15 @@
 import path from 'path';
-import { ensureDir, listDirsMatching, listYamlFiles, loadYamlSafe, saveYaml } from '#system/utils/FileIO.mjs';
+import { ensureDir, listSubdirectories, listYamlFiles, loadYamlSafe, saveYaml } from '#system/utils/FileIO.mjs';
+import { createParsedRunLoader, createRunLogReader } from './parsedRunFiles.mjs';
 
 export class YamlSkylineInvadersRunDatastore {
-  constructor({ configService } = {}) {
+  #load = createParsedRunLoader();
+  #readLog;
+
+  constructor({ configService, now } = {}) {
     if (!configService) throw new Error('YamlSkylineInvadersRunDatastore requires configService');
     this.configService = configService;
+    this.#readLog = createRunLogReader({ load: this.#load, scoreOf: (record) => record.run.score, now });
   }
   _base(householdId) { return this.configService.getHouseholdPath('fitness/log/skyline-invaders', householdId); }
   _date(record) { return String(record?.run?.started_at || '').slice(0, 10); }
@@ -24,12 +29,25 @@ export class YamlSkylineInvadersRunDatastore {
   }
   async findByDate(date, householdId) {
     const dir = path.join(this._base(householdId), date);
-    return listYamlFiles(dir).map((id) => loadYamlSafe(path.join(dir, id))).filter(Boolean);
+    return listYamlFiles(dir).map((id) => this.#load(path.join(dir, id))).filter(Boolean);
+  }
+  /**
+   * Every run, and in the same pass what it could not see: `unread`, the run
+   * files of the days `from` to `to` that are not whole or have gone,
+   * `unreadable`, those of any date that failed to open, and `fresh`, whether
+   * it only started to read those days in the last hour. A run missing here
+   * does not make the read fail, as it does in `findAll`.
+   * @returns {Promise<{runs: object[], unread: string[], unreadable: string[], fresh: boolean}>}
+   */
+  async readAll(range, householdId) {
+    return this.#readLog(this._base(householdId), this._dates(householdId), range);
   }
   async findAll(householdId) {
     return (await Promise.all(this._dates(householdId).map((date) => this.findByDate(date, householdId)))).flat();
   }
   _dates(householdId) {
-    return listDirsMatching(this._base(householdId), /^\d{4}-\d{2}-\d{2}$/);
+    // Throws when the folder is there but cannot be listed. A missing one is no
+    // runs: a new household has none (`readAll` knows the runs it saw before).
+    return listSubdirectories(this._base(householdId)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
   }
 }

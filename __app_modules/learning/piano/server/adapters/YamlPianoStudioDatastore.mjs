@@ -199,12 +199,16 @@ export class YamlPianoStudioDatastore extends ILoopManifestSource {
     return loadYaml(path.join(dir, scoreKey)) || {};
   }
 
-  /** Every practice record of one player, with its score key. */
-  listPractice(userId) {
+  /**
+   * Every practice record of one player, with its score key. One that cannot be read is left out. `strict` throws
+   * for a file the disk will not give, which may work later; a file that is not YAML never will, and is still left out.
+   */
+  listPractice(userId, { strict = false } = {}) {
     const dir = this.#userPianoDir(userId, 'practice');
     if (!dir) return [];
     return listYamlFiles(dir).flatMap((scoreKey) => {
       try { return [{ scoreKey, record: loadYaml(path.join(dir, scoreKey)) || {} }]; } catch (error) {
+        if (strict && error?.name !== 'YAMLException') throw error;
         this.#logger?.warn?.('piano.practice.unreadable', { userId, scoreKey, error: error.message });
         return [];
       }

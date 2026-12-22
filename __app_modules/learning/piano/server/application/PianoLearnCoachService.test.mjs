@@ -145,11 +145,11 @@ describe('acknowledged piano coaching', () => {
       const f = pianoCoachFixture(); const notes = []; const info = [];
       const service = new PianoLearnCoachService({ ...f, pieceLog: { note: (entry) => notes.push(entry) }, logger: { info: (name, data) => info.push([name, data]), warn() {} } });
       await service.record('learner4', SCORE, f.outcome('silver-take', { task: silverTask(f) }));
-      expect(notes).toHaveLength(1);
+      expect(notes.map((note) => note.level)).toEqual(['bronze', 'silver']); // one passage: both in one take
       const before = structuredClone(f.records.get(`learner4/${SCORE}`).learnCoach.achievements);
       info.length = 0;
       await service.record('learner4', SCORE, f.outcome('review-take', { task: { ...silverTask(f), review: true, reason: 'freshness' } }));
-      expect(notes).toHaveLength(1);
+      expect(notes).toHaveLength(2);
       expect(info.filter(([name]) => name === 'piano.learn.certified')).toEqual([]);
       expect(f.records.get(`learner4/${SCORE}`).learnCoach.achievements).toEqual(before);
     });
@@ -175,7 +175,9 @@ describe('acknowledged piano coaching', () => {
       f.records.set(key, { ...record, learnCoach: { ...record.learnCoach, silverBar: bar, silverFails: fails } });
       await service.record('learner4', SCORE, f.outcome('attempt-two'));
       const stored = f.records.get(key).learnCoach;
-      expect(stored.silverBar).toEqual(bar);
+      // Stored without its bars, it gets the saved passage's.
+      const { start, end } = record.learnCoach.summary.passages[0];
+      expect(stored.silverBar).toEqual({ opening: { ...bar.opening, start, end } });
       expect(stored.silverFails).toEqual(fails);
     });
 
@@ -314,18 +316,19 @@ describe('acknowledged piano coaching', () => {
       return { f, plan, notes, info, service, take };
     };
 
-    it('notes Silver when one saved take finishes the final join, and only once', async () => {
+    it('notes Bronze with the last passage and Silver with the final join, each only once', async () => {
       const { notes, info, service, take } = setup();
       await service.record('learner4', SCORE, take('silver-a', 'a', 'silver'));
       await service.record('learner4', SCORE, take('silver-b', 'b', 'silver'));
-      expect(notes).toEqual([]); // every passage Bronze is not the piece played through
+      // Every passage Bronze is not the piece played through.
+      expect(notes).toEqual([{ userId: 'learner4', scoreId: 'files:test.musicxml', level: 'bronze', passages: 2, fingerprint: 'content-a', at: '2026-10-26T18:00:00.000Z', strict: true }]);
       const last = take('silver-join', 'join:a:b', 'silver');
       await service.record('learner4', SCORE, last);
-      expect(notes).toEqual([{ userId: 'learner4', scoreId: 'files:test.musicxml', level: 'silver', passages: 2, fingerprint: 'content-a', at: '2026-10-26T18:00:00.000Z' }]);
+      expect(notes.slice(1)).toEqual([{ userId: 'learner4', scoreId: 'files:test.musicxml', level: 'silver', passages: 2, fingerprint: 'content-a', at: '2026-10-26T18:00:00.000Z', strict: true }]);
       expect(info).toContainEqual(['piano.learn.piece-certified', { userId: 'learner4', scoreId: 'files:test.musicxml', level: 'silver', passages: 2 }]);
       await service.record('learner4', SCORE, structuredClone(last)); // replayed receipt
       await service.record('learner4', SCORE, take('silver-join-again', 'join:a:b', 'silver')); // already piece Silver
-      expect(notes).toHaveLength(1);
+      expect(notes).toHaveLength(2);
     });
 
     it('logs the takes a passage cost to reach Bronze, and marks a join', async () => {
@@ -367,9 +370,9 @@ describe('acknowledged piano coaching', () => {
       await service.record('learner4', SCORE, take('gold-b1', 'b', 'mastery'));
       expect(notes).toEqual([]);
       await service.record('learner4', SCORE, take('gold-b2', 'b', 'mastery'));
-      expect(notes.map((note) => note.level)).toEqual(['gold']);
+      expect(notes.map((note) => note.level)).toEqual(['bronze', 'gold']);
       await service.record('learner4', SCORE, take('join-silver', 'join:a:b', 'silver'));
-      expect(notes.map((note) => note.level)).toEqual(['gold', 'silver']);
+      expect(notes.map((note) => note.level)).toEqual(['bronze', 'gold', 'silver']);
     });
 
     it('never notes a piece that legacy credit already finished, a failed take, or a selection', async () => {

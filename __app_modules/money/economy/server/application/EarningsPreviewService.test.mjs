@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { EarningsPreviewService } from "./EarningsPreviewService.mjs";
 import { validateRuleset } from "../domain/earnings/index.mjs";
 
@@ -47,7 +47,7 @@ describe('EarningsPreviewService.preview', () => {
     // Monday 04:00 PDT = 11:00Z; Saturday 12:00 PDT = 19:00Z.
     expect(calls.rings[0]).toEqual({ learnerIds: ['learner-a', 'learner-b'], fromMs: Date.parse('2026-09-21T11:00:00.000Z'), toMs: Date.parse('2026-09-26T19:00:00.000Z') });
     expect(out.windows).toEqual({ school: { from: '2026-09-21', to: '2026-09-27' }, rings: { from: '2026-09-21T11:00:00.000Z', to: '2026-09-26T19:00:00.000Z' } });
-    expect(out.totals).toEqual({ silver: 7, gems: 1 });
+    expect(out.totals).toEqual({ silver: 7, gems: 1, pearls: 0 });
     expect(out.rulesRevision).toBe(2);
     expect(out.learnerName).toBe('Learner A');
     expect(out.evidence).toEqual({ school: 'ok', rings: 'ok' });
@@ -173,14 +173,14 @@ describe('EarningsPreviewService.ifDone / quote', () => {
     const out = await buildDay().ifDone({ learnerId: 'learner-a', subject: 'language', finishesDay: true });
     expect(out.silver).toBe(2);
     expect(out.gems).toBe(0);
-    expect(out.dayBonus).toEqual({ silver: 5, gems: 0 });
+    expect(out.dayBonus).toEqual({ silver: 5, gems: 0, pearls: 0 });
     expect(out.lines.map((l) => [l.ruleId, l.silver])).toEqual([['korean', 2], ['green-day', 5]]);
   });
 
   it('is worth nothing when the subject is already served today', async () => {
     const out = await buildDay({ sectionState: 'served' }).ifDone({ learnerId: 'learner-a', subject: 'language' });
     expect(out.silver).toBe(0);
-    expect(out.dayBonus).toEqual({ silver: 0, gems: 0 });
+    expect(out.dayBonus).toEqual({ silver: 0, gems: 0, pearls: 0 });
   });
 
   it('returns null when School evidence is unavailable', async () => {
@@ -188,10 +188,26 @@ describe('EarningsPreviewService.ifDone / quote', () => {
     expect(await service.ifDone({ learnerId: 'learner-a', subject: 'language' })).toBeNull();
   });
 
+  it('counts the pearl a sheet would finish', async () => {
+    const service = new EarningsPreviewService({
+      rules: { get: async () => validateRuleset({ rules: [{ id: 'korean-week', kind: 'section-week', match: { subject: 'language' }, reward: { pearls: 1 }, effective: { from: '2026-10-19' }, gem: { category: 'language' } }], awardsFrom: '2026-10-19' }) },
+      schoolEvidence: { async schoolWeek() {
+        return { sectionDays: [{ day: '2026-10-24', subject: 'language', state: 'obligated', makeupOpen: true }, { day: '2026-10-25', subject: 'language', state: 'excused' }], days: [], week: null, units: [], coverage: 'ok' };
+      } },
+      ringEvidence: { async standings() { return []; } },
+      learners: async () => [{ id: 'learner-a' }],
+      clock: () => new Date('2026-10-24T17:00:00.000Z'), // Saturday
+      timezone: TZ, logger: silent,
+    });
+    const out = await service.ifDone({ learnerId: 'learner-a', subject: 'language' });
+    expect(out).toMatchObject({ silver: 0, gems: 0, pearls: 1, dayBonus: { pearls: 0 } });
+    expect(out.lines).toEqual([{ ruleId: 'korean-week', label: 'korean-week', silver: 0, gems: 0, pearls: 1 }]);
+  });
+
   it('quote is the current week for one learner', async () => {
     const out = await buildDay({ sectionState: 'served' }).quote({ learnerId: 'learner-a' });
-    expect(out.totals).toEqual({ silver: 2, gems: 0 });
-    expect(out.lines.find((l) => l.ruleId === 'korean').amount).toEqual({ silver: 2, gems: 0 });
+    expect(out.totals).toEqual({ silver: 2, gems: 0, pearls: 0 });
+    expect(out.lines.find((l) => l.ruleId === 'korean').amount).toEqual({ silver: 2, gems: 0, pearls: 0 });
   });
 
   it('quote prices the week a study day names (a late grade prices its own week)', async () => {
@@ -234,4 +250,93 @@ describe('EarningsPreviewService.preview fresh', () => {
     await service.preview({ learnerId: 'learner-a', fresh: true });
     expect(reads).toBe(2);
   });
+});
+
+describe('EarningsPreviewService: recorded contest winners', () => {
+  const AWARDS = validateRuleset({
+    awardsFrom: '2026-09-21',
+    rules: [
+      { id: 'korean', kind: 'section-day', match: { subject: 'language' }, reward: 2 },
+      { id: 'contest', kind: 'ring-contest', tie: { gems: 'split' }, reward: { gems: 1 }, gem: { category: 'rings' }, effective: { from: '2026-09-21' } },
+    ],
+  });
+  const setup = (week, { now = '2026-09-27T17:00:00.000Z', settled = true } = {}) => new EarningsPreviewService({
+    rules: { get: async () => AWARDS },
+    schoolEvidence: { schoolWeek: async () => ({ sectionDays: [{ day: '2026-09-21', subject: 'language', state: 'served' }], days: [], week: null, units: [] }) },
+    ringEvidence: { standings: async () => [{ learnerId: 'kid-a', rings: 12, settled }, { learnerId: 'kid-b', rings: 4 }] },
+    contestResults: { week },
+    learners: async () => [{ id: 'kid-a' }, { id: 'kid-b' }],
+    clock: () => new Date(now), timezone: TZ, logger: silent,
+  });
+  const contest = (w) => w.lines.find((l) => l.ruleId === 'contest');
+
+  it('preview and roster price from the record, read by the week\'s Monday every time', async () => {
+    const asked = [];
+    let record = {};
+    const service = setup(async (monday) => { asked.push(monday); return record; });
+    expect(contest(await service.preview({ learnerId: 'kid-a' }))).toMatchObject({ status: 'earned', decided: false });
+    record = { contest: { winners: ['kid-b'] } };
+    const { learners } = await service.roster({ week: '2026-09-24' });
+    expect(learners.map((l) => [l.awardWeek, contest(l).status, contest(l).decided])).toEqual([[true, 'none', true], [true, 'earned', true]]);
+    expect(asked).toEqual(['2026-09-21', '2026-09-21']);
+  });
+
+  it('a record that cannot be read leaves contests indeterminate, open ones too, and other lines priced (ifDone as well)', async () => {
+    for (const now of ['2026-09-27T17:00:00.000Z', '2026-09-23T17:00:00.000Z']) {
+      const service = setup(async () => { throw new Error('unreadable'); }, { now });
+      const week = await service.preview({ learnerId: 'kid-a' });
+      expect(week.lines.map((l) => [l.ruleId, l.status])).toEqual([['korean', 'earned'], ['contest', 'indeterminate']]);
+      expect(week.totals).toEqual({ silver: 2, gems: 0, pearls: 0 });
+      expect((await service.ifDone({ learnerId: 'kid-a', subject: 'language' })).silver).toBe(2);
+    }
+  });
+
+  it('a week before awardsFrom never reads the record, and does not wait for a workout', async () => {
+    const week = vi.fn(async () => ({}));
+    const out = await setup(week, { settled: false }).preview({ learnerId: 'kid-a', week: '2026-09-16' });
+    expect(out.awardWeek).toBe(false);
+    expect(week).not.toHaveBeenCalled();
+  });
+
+  it('a closed contest waits for a running workout, unless its winners are already recorded', async () => {
+    expect(contest(await setup(async () => ({}), { settled: false }).preview({ learnerId: 'kid-a' }))).toMatchObject({ status: 'pending', leader: true, note: 'Leading — waiting for a workout to finish' });
+    expect(contest(await setup(async () => ({}), { settled: false }).preview({ learnerId: 'kid-b' })).status).toBe('pending');
+    expect(contest(await setup(async () => ({ contest: { winners: ['kid-a'] } }), { settled: false }).preview({ learnerId: 'kid-a' })).status).toBe('earned');
+  });
+});
+
+it('an undecided contest of an award week waits ten minutes past its close for the last results', async () => {
+  const gem = (id, over) => ({ id, tie: { gems: 'split' }, reward: { gems: 1 }, gem: { category: id }, effective: { from: '2026-09-21' }, ...over });
+  const rules = validateRuleset({ awardsFrom: '2026-09-21', rules: [
+    gem('rings', { kind: 'ring-contest' }), ...['ring-improved', 'race'].map((activity) => gem(activity, { kind: 'activity-contest', match: { activity } })),
+  ] });
+  let now;
+  let decided = {};
+  const past = (iso) => Date.parse(now) >= Date.parse(iso);
+  const contest = (closed) => ({ closed, standings: [{ learnerId: 'kid-a', score: 5 }] });
+  const service = new EarningsPreviewService({
+    rules: { get: async () => rules },
+    schoolEvidence: { schoolWeek: async () => ({ sectionDays: [], days: [], week: null, units: [] }) },
+    ringEvidence: { standings: async () => [{ learnerId: 'kid-a', rings: 12 }] },
+    achievementEvidence: { week: async () => ({ learners: {}, unavailable: [], contests: { 'ring-improved': contest(past('2026-09-26T19:00:00Z')), race: contest(past('2026-09-28T11:00:00Z')) } }) },
+    contestResults: { week: async () => decided }, learners: async () => [{ id: 'kid-a' }], clock: () => new Date(now), timezone: TZ, logger: silent,
+  });
+  const at = async (iso) => {
+    now = iso;
+    const week = await service.preview({ learnerId: 'kid-a', week: '2026-09-21', fresh: true });
+    return { closed: week.contestClosed, lines: Object.fromEntries(week.lines.map((l) => [l.ruleId, l.status === 'pending' ? l.note : l.status])) };
+  };
+  const WAIT = 'Waiting for the last results';
+  expect(await at('2026-09-26T19:09:59Z')).toEqual({ closed: true, lines: { rings: WAIT, 'ring-improved': WAIT, race: 'Leading' } });
+  expect((await at('2026-09-26T19:10:00Z')).lines).toEqual({ rings: 'earned', 'ring-improved': 'earned', race: 'Leading' });
+  expect((await at('2026-09-28T11:09:59Z')).lines.race).toBe(WAIT);
+  expect((await at('2026-09-28T11:10:00Z')).lines.race).toBe('earned');
+  decided = Object.fromEntries(['rings', 'ring-improved', 'race'].map((id) => [id, { winners: ['kid-a'] }]));
+  expect((await at('2026-09-26T19:00:00Z')).lines).toEqual({ rings: 'earned', 'ring-improved': 'earned', race: 'Leading' });
+  expect((await at('2026-09-28T11:00:00Z')).lines.race).toBe('earned');
+});
+
+it('an older week settles its ring contest at noon whatever is still running, as before', async () => {
+  const { service } = build({ rings: { async standings() { return [{ learnerId: 'learner-a', rings: 12, settled: false }, { learnerId: 'learner-b', rings: 4 }]; } } , now: '2026-09-26T19:00:00.000Z' });
+  expect((await service.preview({ learnerId: 'learner-a' })).lines.find((l) => l.ruleId === 'contest').status).toBe('earned');
 });

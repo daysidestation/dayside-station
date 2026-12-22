@@ -4,12 +4,12 @@
  * Two reads, kept apart:
  *   `workout()`  the PROJECTION: the ride priced the way the payout will, at the
  *                week's running total. For previews; never a ceremony's source.
- *   `paid()`     the PAYOUT: the ring entries (silver, and gems the same step
- *                minted) the bank has actually minted for the ride. A ceremony
+ *   `paid()`     the PAYOUT: the ring entries (silver, and the gems and pearls
+ *                the same step minted) the bank has actually minted for the ride. A ceremony
  *                celebrates only what this returns.
  */
 import { ringAmount, AREA_ORDER, GEM_AREAS } from "../domain/earnings/index.mjs";
-import { PAID_KINDS } from "../domain/index.mjs";
+import { PAID_KINDS, sumCoins } from "../domain/index.mjs";
 
 const ringLineOf = (learner) => (learner?.lines ?? []).find((l) => l?.kind === 'ring-threshold') ?? null;
 const contestLineOf = (learner) => (learner?.lines ?? []).find((l) => l?.kind === 'ring-contest') ?? null;
@@ -46,7 +46,7 @@ export function workoutGain(line, sessionId) {
   const through = before + sessions[at].rings;
   const a = ringAmount(line.priced, before);
   const b = ringAmount(line.priced, through);
-  const gained = { silver: b.silver - a.silver, gems: b.gems - a.gems };
+  const gained = { silver: b.silver - a.silver, gems: sumCoins('gems', [b.gems, -a.gems]), pearls: b.pearls - a.pearls };
   return { rings: sessions[at].rings, gained, nextCoinIn: gained.silver > 0 ? null : ringsToNextCoin(line.priced, through) };
 }
 
@@ -57,7 +57,7 @@ export class WorkoutEarningsService {
    * @param {object} deps
    * @param {(sessionId: string) => Promise<string[]|null>} [deps.participants] - who rode a
    *   session, from the saved session record; when it answers, only those learners are priced.
-   * @param {{board: Function}} [deps.gemBoard] - GemBoardService; without it the standings carry no gems.
+   * @param {{board: Function}} [deps.gemBoard] - GemBoardService; without it the standings carry no gems or pearls.
    */
   constructor({ preview, economy, config, participants = null, gemBoard = null, logger = console }) {
     if (!preview?.roster) throw new Error('WorkoutEarningsService requires preview');
@@ -68,7 +68,7 @@ export class WorkoutEarningsService {
 
   /**
    * The gems each learner HOLDS this week, rolled up by area, as
-   * `(learnerId) => [{area, held, color}]` in AREA_ORDER. held = earned, plus a
+   * `(learnerId) => {gems, pearls}`, each `[{area, held, color}]` in AREA_ORDER. held = earned, plus a
    * contest gem while leading: what the board draws solid, and what its total
    * counts. A cell without `held` (an older board) falls back to its `week`.
    * Only areas holding something: a running day-count or a zero is not a gem.
@@ -76,25 +76,38 @@ export class WorkoutEarningsService {
    * Read off the board itself, so a home card and the board cannot disagree.
    * A board that cannot be read leaves every list empty. `roster` is the
    * standings' own priced week, folded by the board rather than priced twice.
+   * Pearls are the priced lines' earned ones, filed under the area of the
+   * board row their rule sits in; they are a list of their own, so a pearl is
+   * never read as a gem.
    */
   async #heldGems(roster) {
-    if (!this.#gemBoard?.board) return () => [];
+    if (!this.#gemBoard?.board) return () => ({ gems: [], pearls: [] });
     try {
       const board = await this.#gemBoard.board({ week: null, roster });
       const rows = board?.categories ?? [];
-      return (learnerId) => {
+      const byArea = (currency, amountIn) => {
         const by = new Map();
         for (const row of rows) {
           const area = row.area ?? row.group;
-          const cell = board.cells?.[row.id]?.[learnerId];
-          const n = Number(cell?.held ?? cell?.week) || 0;
-          if (n > 0) by.set(area, (by.get(area) ?? 0) + n);
+          const n = amountIn(row);
+          if (n > 0) by.set(area, sumCoins(currency, [by.get(area), n]));
         }
         return AREA_ORDER.filter((area) => by.get(area) > 0).map((area) => ({ area, held: by.get(area), color: GEM_AREAS[area].color }));
       };
+      const linesOf = new Map((roster?.learners ?? []).map((l) => [l.learnerId, l.lines ?? []]));
+      return (learnerId) => ({
+        gems: byArea('gems', (row) => {
+          const cell = board.cells?.[row.id]?.[learnerId];
+          return Number(cell?.held ?? cell?.week) || 0;
+        }),
+        pearls: byArea('pearls', (row) => {
+          const rules = new Set((row.parts ?? []).map((p) => p.ruleId));
+          return sumCoins('pearls', (linesOf.get(learnerId) ?? []).filter((l) => l.status === 'earned' && rules.has(l.ruleId)).map((l) => l.amount?.pearls));
+        }),
+      });
     } catch (err) {
       this.#logger.warn?.('economy.standings.gems-unavailable', { error: err?.message ?? String(err) });
-      return () => [];
+      return () => ({ gems: [], pearls: [] });
     }
   }
 
@@ -137,7 +150,7 @@ export class WorkoutEarningsService {
    * What the bank actually PAID for one workout: the ring-payout entries in
    * each learner's ledger whose `meta.session.id` is this ride. Read-only, and
    * the ceremony's truth: a promise (`workout()`) is not a payout.
-   * @returns {Promise<{sessionId: string, mode: string, learners: Array<{learnerId: string, learnerName: string, entries: Array<{txnId: string, silver: number, gems: number, at: string, rings: number|null}>, wallet: {silver: number}}>}>}
+   * @returns {Promise<{sessionId: string, mode: string, learners: Array<{learnerId: string, learnerName: string, entries: Array<{txnId: string, silver: number, gems: number, pearls: number, at: string, rings: number|null}>, wallet: {silver: number}}>}>}
    */
   async paid(sessionId) {
     const mode = this.#config.catalog().mode;
@@ -172,21 +185,22 @@ export class WorkoutEarningsService {
       if (!ride || !this.#isUser(learner.learnerId)) continue;
       try {
         const since = Number.isFinite(ride.startMs) ? new Date(ride.startMs - 86_400_000).toISOString() : null;
-        // One entry per payout step: its silver, plus the gems the same step
-        // minted (a `:gems` payout carrying the same ring count). A step that
-        // paid only gems is an entry of its own.
+        // One entry per payout step: its silver, plus the gems and pearls the
+        // same step minted (`:gems` and `:pearls` payouts carrying the same
+        // ring count). A step that paid no silver is an entry of its own.
         const steps = new Map();
         for (const t of await this.#economy.getHistory(learner.learnerId, { since })) {
           const currency = t.currency ?? 'silver';
-          if (t.source !== 'payout' || t.meta?.kind !== 'ring-threshold' || (currency !== 'silver' && currency !== 'gems')) continue;
+          if (t.source !== 'payout' || t.meta?.kind !== 'ring-threshold' || !['silver', 'gems', 'pearls'].includes(currency)) continue;
           if (normalizeWorkoutSessionId(t.meta?.session?.id) !== want) continue;
           const key = Number.isFinite(t.meta?.count) ? `count:${t.meta.count}` : `txn:${t.id}`;
-          const step = steps.get(key) ?? { txnId: null, silver: 0, gems: 0, at: t.at, rings: Number.isFinite(t.meta.session.rings) ? t.meta.session.rings : null, gemTxnId: null };
-          if (currency === 'silver') { step.txnId = t.id; step.silver += t.delta || 0; step.at = t.at; }
-          else { step.gemTxnId = t.id; step.gems += t.delta || 0; }
+          const step = steps.get(key) ?? { txnId: null, silver: 0, gems: 0, pearls: 0, at: t.at, rings: Number.isFinite(t.meta.session.rings) ? t.meta.session.rings : null, otherTxnId: null };
+          step[currency] = sumCoins(currency, [step[currency], t.delta]);
+          if (currency === 'silver') { step.txnId = t.id; step.at = t.at; }
+          else step.otherTxnId = t.id;
           steps.set(key, step);
         }
-        const entries = [...steps.values()].map(({ gemTxnId, ...e }) => ({ ...e, txnId: e.txnId ?? gemTxnId }));
+        const entries = [...steps.values()].map(({ otherTxnId, ...e }) => ({ ...e, txnId: e.txnId ?? otherTxnId }));
         const wallet = await this.#economy.peekBalance(learner.learnerId);
         learners.push({
           learnerId: learner.learnerId, learnerName: learner.learnerName ?? learner.learnerId,
@@ -207,7 +221,7 @@ export class WorkoutEarningsService {
     // roster is every learner's school + ring read, so a second one doubled
     // each request's term-verdict projections (2026-11-10: ~50 s under load).
     const roster = await this.#preview.roster({ week: null });
-    const gemsOf = await this.#heldGems(roster);
+    const heldBy = await this.#heldGems(roster);
     const learners = [];
     for (const learner of roster?.learners ?? []) {
       if (!this.#isUser(learner.learnerId)) continue;
@@ -215,7 +229,7 @@ export class WorkoutEarningsService {
         const wallet = await this.#economy.peekBalance(learner.learnerId);
         const contest = contestLineOf(learner);
         const gem = contest?.status === 'earned' ? 'won' : (contest?.leader === true ? 'leading' : null);
-        learners.push({ learnerId: learner.learnerId, learnerName: learner.learnerName ?? learner.learnerId, silver: wallet?.silver ?? 0, weekRings: ringLineOf(learner)?.count ?? 0, gem, gems: gemsOf(learner.learnerId) });
+        learners.push({ learnerId: learner.learnerId, learnerName: learner.learnerName ?? learner.learnerId, silver: wallet?.silver ?? 0, weekRings: ringLineOf(learner)?.count ?? 0, gem, ...heldBy(learner.learnerId) });
       } catch (err) {
         this.#logger.warn?.('economy.standings.learner-failed', { learnerId: learner.learnerId, error: err?.message ?? String(err) });
       }

@@ -17,6 +17,7 @@ import {
   saveYaml,
   saveYamlToPathAtomic,
   listYamlFiles,
+  fileSignature,
   listDirsMatching,
   deleteYaml,
   deleteDir,
@@ -109,6 +110,8 @@ function parseToUnixMs(value, timezone = 'UTC') {
 }
 
 export class YamlSessionDatastore extends ISessionDatastore {
+  #unlisted = new Map(); // session file no listing shows → what it was at its last signature
+
   /**
    * @param {Object} config
    * @param {Object} config.configService - ConfigService instance for path resolution
@@ -798,6 +801,52 @@ export class YamlSessionDatastore extends ISessionDatastore {
     }
 
     return sessions.sort((a, b) => (b.startTime || 0) - (a.startTime || 0));
+  }
+
+  /**
+   * The session files of a date range that a listing (`listed`: its session
+   * ids) lacks because they could not be read. Files already listed are not
+   * opened, and each other file is parsed once per version. A file that reads
+   * now, is not junk and is still not listed was mended in place, which leaves
+   * the day's index stale: it is named this once, and its day is dropped from
+   * the index so the next listing has it.
+   */
+  async findUnread(startDate, endDate, householdId, listed = []) {
+    const known = new Set(listed.map(String));
+    const unread = [];
+    for (const date of await this.listDates(householdId)) {
+      if (date < startDate || date > endDate) continue;
+      const dir = path.join(this.configService.getHouseholdPath('fitness/log', householdId), date);
+      for (const name of listYamlFiles(dir)) {
+        if (known.has(name)) continue;
+        const state = this.#unlistedState(path.join(dir, name));
+        if (state.junk || (state.sessionId && known.has(state.sessionId))) continue;
+        if (state.readable) this.#invalidateIndexDay(date, householdId);
+        unread.push({ sessionId: name, date, startMs: this.#startOfId(name, householdId) });
+      }
+    }
+    return unread;
+  }
+
+  /** `{readable, junk, sessionId}` of a session file no listing shows, kept until the file changes. */
+  #unlistedState(basePath) {
+    const signature = fileSignature(`${basePath}.yml`);
+    const hit = this.#unlisted.get(basePath);
+    if (signature && hit?.signature === signature) return hit.state;
+    const data = loadYamlSafe(basePath);
+    const readable = data != null && typeof data === 'object' && !Array.isArray(data);
+    const state = {
+      readable, junk: readable && evaluateJunkSessionRecord(data).junk === true,
+      sessionId: readable && data.sessionId ? String(data.sessionId) : null,
+    };
+    this.#unlisted.set(basePath, { signature, state });
+    return state;
+  }
+
+  /** The instant a session id (YYYYMMDDHHmmss, household time) names; null for any other name. */
+  #startOfId(name, householdId) {
+    const at = /^\d{14}$/.test(name) ? moment.tz(name, 'YYYYMMDDHHmmss', this.configService.getHouseholdTimezone?.(householdId) || 'UTC') : null;
+    return at?.isValid() ? at.valueOf() : null;
   }
 
   // ── Index internals ─────────────────────────────────────────────────────

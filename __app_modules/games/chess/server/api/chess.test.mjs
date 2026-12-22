@@ -223,6 +223,16 @@ describe('POST /api/v1/piano-games/chess/games', () => {
     expect(res.body.boardGameDay).toMatchObject({ completedGames: 3, counted: true });
   });
 
+  it('a game the ladder already has is answered, and does not count toward another day', async () => {
+    const ladderService = { ...ladderStub(), recordGame: vi.fn(async () => ({ persisted: true, repeated: true, promoted: false })) };
+    const boardGameDayService = { record: vi.fn(), current: vi.fn(() => ({ studyDate: '2026-08-29', completedGames: 0 })) };
+    const app = appWith({ engine: {}, configService: stubConfig(), ladderService, boardGameDayService });
+    const res = await request(app).post('/api/v1/piano-games/chess/games?user=learner4').send(body);
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ saved: true, boardGameDay: { completedGames: 0, counted: false, duplicate: true } });
+    expect(boardGameDayService.record).not.toHaveBeenCalled();
+  });
+
   it('refuses without a user, so nothing is filed anonymously', async () => {
     const ladderService = ladderStub();
     const app = appWith({ engine: {}, configService: stubConfig(), ladderService });
@@ -366,6 +376,19 @@ describe('durable resume endpoints', () => {
     expect((await request(app).get('/c/users/kid/resumable')).body.game.game_id).toBe('g1');
     await request(app).post('/c/history').send(record({ ended_by: 'restarted' }));
     expect((await request(app).get('/c/users/kid/resumable')).body.game).toBeNull();
+  });
+
+  it('keeps whether every reply came from the server, in the archive and in the resume copy, and refuses a marker it cannot read', async () => {
+    const archiveStore = { save: vi.fn(async () => true) };
+    const app = build(memory(), archiveStore);
+    await request(app).post('/c/progress').send(record({ ranked: false }));
+    expect((await request(app).get('/c/users/kid/resumable')).body.game.record.ranked).toBe(false);
+    expect((await request(app).post('/c/history').send(record({ ended_by: 'game_over', completed: true, ranked: false }))).status).toBe(201);
+    expect(archiveStore.save.mock.calls[0][0].ranked).toBe(false);
+    for (const route of ['/c/history', '/c/progress']) {
+      expect((await request(app).post(route).send(record({ ranked: 'false' }))).body).toEqual({ error: 'invalid_ranked' });
+    }
+    expect(archiveStore.save).toHaveBeenCalledTimes(1);
   });
 
   it('a failed archive write still files the resume copy', async () => {

@@ -9,6 +9,7 @@ import path from 'node:path';
 import YAML from 'yaml';
 import { createPianoRungLog } from './rungLog.mjs';
 import { createPianoPieceLog } from './pieceLog.mjs';
+import { createPianoCoinLog } from './coinLog.mjs';
 import { createPianoAchievementEvidence } from './achievements.mjs';
 import { YamlPianoAttemptStore } from '../adapters/persistence/YamlPianoAttemptStore.mjs';
 import { DataServicePianoGameRepository } from '../adapters/game-platform/DataServicePianoGameRepository.mjs';
@@ -54,13 +55,25 @@ describe('piano earnings evidence writers', () => {
     expect(onEvidenceChanged.mock.calls).toEqual([['piano.piece-log'], ['piano.piece-log']]);
   });
 
+  it('coins tell the economy once per take; coins already logged, and a guest, do not', () => {
+    const { configService } = tree();
+    const onEvidenceChanged = vi.fn();
+    const log = createPianoCoinLog({ configService, onEvidenceChanged });
+    const take = { userId: 'kid1', scoreId: 'files:a/minuet.mxl', coins: [{ unitId: 'a', metal: 'bronze' }, { unitId: 'a', metal: 'gold' }], segments: [{ id: 'a', inMeasure: 0, outMeasure: 3 }] };
+    expect(log.note(take)).toHaveLength(2);
+    expect(log.note(take)).toEqual([]);
+    expect(log.note({ ...take, userId: 'guest' })).toEqual([]);
+    expect(onEvidenceChanged.mock.calls).toEqual([['piano.coin-log']]);
+  });
+
   it('a board game saved (per player or archived) tells the economy', () => {
     const { dataService, configService } = tree();
     const onEvidenceChanged = vi.fn();
     const repo = new DataServicePianoGameRepository({ dataService, configService, onEvidenceChanged });
     repo.saveRecord('checkers', 'kid1', { result: 'win', completed: true, opponent: { level: 2 } });
     repo.saveArchive('checkers', 'kid1', { result: 'win', completed: true, played_on: '2026-11-04' });
-    expect(onEvidenceChanged.mock.calls).toEqual([['piano.board-game'], ['piano.board-game']]);
+    repo.saveRecord('tiles-2048', 'kid1', { result: 'loss', completed: true, score: 900 });
+    expect(onEvidenceChanged.mock.calls).toEqual([['piano.board-game'], ['piano.board-game'], ['piano.board-game']]);
   });
 
   it('a challenge attempt saved or voided tells the economy; a practice attempt does not', () => {

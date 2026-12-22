@@ -25,8 +25,8 @@ describe('createTransaction', () => {
 });
 
 describe('currency and the new kinds', () => {
-  it('lists silver, gold and gems', () => {
-    expect(CURRENCIES).toEqual(['silver', 'gold', 'gems']);
+  it('lists silver, gold, gems and pearls', () => {
+    expect(CURRENCIES).toEqual(['silver', 'gold', 'gems', 'pearls']);
   });
   it('defaults to silver and stamps the currency on the entry', () => {
     expect(createTransaction(base()).currency).toBe('silver');
@@ -69,9 +69,14 @@ describe('fractional gold', () => {
     expect(t({ currency: 'gold', delta: 5.6 }).delta).toBe(5.6);
     expect(t({ currency: 'gold', delta: 56 * 0.1 }).delta).toBe(5.6); // 5.6000000000000005 snapped
   });
-  it('silver and gems stay whole', () => {
+  it('gems may be shared: a half and a third are stored on the 6-place grid', () => {
+    expect(t({ currency: 'gems', delta: 0.5 }).delta).toBe(0.5);
+    expect(t({ currency: 'gems', delta: 1 / 3 }).delta).toBe(0.333333);
+    expect(foldBalances([{ currency: 'gems', delta: 0.5 }, { currency: 'gems', delta: 0.333333 }]).gems).toBe(0.833333);
+  });
+  it('silver and pearls stay whole', () => {
     expect(() => t({ currency: 'silver', delta: -5.6 })).toThrow(ValidationError);
-    expect(() => t({ currency: 'gems', delta: 0.5 })).toThrow(ValidationError);
+    expect(() => t({ currency: 'pearls', delta: 0.5 })).toThrow(ValidationError);
   });
   it('a gold figure that rounds to zero on the grid is refused', () => {
     expect(() => t({ currency: 'gold', delta: 1e-9 })).toThrow(ValidationError);
@@ -86,7 +91,7 @@ describe('fractional gold', () => {
     const old = [{ delta: 12 }, { delta: -12, currency: 'silver', kind: 'convert' }, { delta: 12, currency: 'gold', kind: 'convert' },
       { delta: -1, currency: 'gold', kind: 'spend' }, { delta: 3, currency: 'gems' }, { delta: 4 }];
     const folded = foldBalances(old);
-    expect(folded).toEqual({ silver: 4, gold: 11, gems: 3 });
+    expect(folded).toEqual({ silver: 4, gold: 11, gems: 3, pearls: 0 });
     expect(Object.values(folded).every(Number.isInteger)).toBe(true);
   });
 });
@@ -94,14 +99,15 @@ describe('fractional gold', () => {
 describe('foldBalances', () => {
   it('folds each currency separately; an entry without a currency is silver', () => {
     expect(foldBalances([
-      { delta: 5 }, { delta: 3, currency: 'silver' }, { delta: 2, currency: 'gold' }, { delta: 1, currency: 'gems' },
+      { delta: 5 }, { delta: 3, currency: 'silver' }, { delta: 2, currency: 'gold' }, { delta: 1, currency: 'gems' }, { delta: 2, currency: 'pearls' },
       { delta: -4, currency: 'silver', kind: 'convert' }, { delta: 4, currency: 'gold', kind: 'convert' },
       { delta: 0, currency: 'silver', kind: 'pass' },
-    ])).toEqual({ silver: 4, gold: 6, gems: 1 });
+    ])).toEqual({ silver: 4, gold: 6, gems: 1, pearls: 2 });
   });
   it('floors each currency at zero on its own', () => {
-    expect(foldBalances([{ delta: -3, currency: 'gold' }, { delta: 2 }])).toEqual({ silver: 2, gold: 0, gems: 0 });
-    expect(foldBalances(undefined)).toEqual({ silver: 0, gold: 0, gems: 0 });
+    expect(foldBalances([{ delta: -3, currency: 'gold' }, { delta: 2 }])).toEqual({ silver: 2, gold: 0, gems: 0, pearls: 0 });
+    expect(foldBalances([])).toEqual({ silver: 0, gold: 0, gems: 0, pearls: 0 });
+    expect(foldBalances(undefined)).toEqual({ silver: 0, gold: 0, gems: 0, pearls: 0 });
   });
   it('foldBalance stays the silver figure', () => {
     expect(foldBalance([{ delta: 5 }, { delta: 9, currency: 'gold' }])).toBe(5);

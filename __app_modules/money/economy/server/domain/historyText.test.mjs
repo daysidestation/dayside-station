@@ -99,10 +99,10 @@ describe('historyLines: structured fields for the coin window', () => {
   it('each line carries its source, label, signed legs and the balance after it', () => {
     const lines = historyLines(entries, o).map(({ source, label, legs, balanceAfter }) => ({ source, label, legs, balanceAfter }));
     expect(lines).toEqual([
-      { source: 'payout', label: 'Korean (each day done)', legs: [{ currency: 'silver', delta: 2 }], balanceAfter: { silver: 7, gold: 12, gems: 0 } },
-      { source: 'spend', label: 'early pass', legs: [{ currency: 'silver', delta: -3 }], balanceAfter: { silver: 5, gold: 12, gems: 0 } },
-      { source: 'conversion', label: 'silver → gold', legs: [{ currency: 'silver', delta: -12 }, { currency: 'gold', delta: 12 }], balanceAfter: { silver: 8, gold: 12, gems: 0 } },
-      { source: 'deposit', label: 'deposit', legs: [{ currency: 'silver', delta: 20 }], balanceAfter: { silver: 20, gold: 0, gems: 0 } },
+      { source: 'payout', label: 'Korean (each day done)', legs: [{ currency: 'silver', delta: 2 }], balanceAfter: { silver: 7, gold: 12, gems: 0, pearls: 0 } },
+      { source: 'spend', label: 'early pass', legs: [{ currency: 'silver', delta: -3 }], balanceAfter: { silver: 5, gold: 12, gems: 0, pearls: 0 } },
+      { source: 'conversion', label: 'silver → gold', legs: [{ currency: 'silver', delta: -12 }, { currency: 'gold', delta: 12 }], balanceAfter: { silver: 8, gold: 12, gems: 0, pearls: 0 } },
+      { source: 'deposit', label: 'deposit', legs: [{ currency: 'silver', delta: 20 }], balanceAfter: { silver: 20, gold: 0, gems: 0, pearls: 0 } },
     ]);
   });
 
@@ -122,7 +122,7 @@ describe('historyLines: structured fields for the coin window', () => {
 
   it('a conversion half with no partner is one leg, worded alone', () => {
     const [line] = historyLines([entries[3]], o);
-    expect(line).toMatchObject({ source: 'conversion', label: 'converted', legs: [{ currency: 'silver', delta: -12 }], balanceAfter: { silver: 0, gold: 0, gems: 0 } });
+    expect(line).toMatchObject({ source: 'conversion', label: 'converted', legs: [{ currency: 'silver', delta: -12 }], balanceAfter: { silver: 0, gold: 0, gems: 0, pearls: 0 } });
   });
 });
 
@@ -186,7 +186,7 @@ describe('fractional gold', () => {
   });
   it('the balance after accumulates gold exactly (5.6 + 4.7 = 10.3)', () => {
     const lines = historyLines(entries, opts);
-    expect(lines[0].balanceAfter).toEqual({ silver: 0, gold: 10.3, gems: 0 });
+    expect(lines[0].balanceAfter).toEqual({ silver: 0, gold: 10.3, gems: 0, pearls: 0 });
     expect(lines[0].balanceAfter).toEqual(foldBalances(entries));
     expect(lines[2].balanceAfter.gold).toBe(5.6);
   });

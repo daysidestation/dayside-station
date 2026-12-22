@@ -1,14 +1,14 @@
 /**
  * Household economy transaction — immutable ledger entry.
  * delta is a signed amount in one currency; sign must match kind. Silver and
- * gems are whole numbers; gold may be fractional, stored on the 6-place grid
- * (`../coins.mjs`).
+ * pearls are whole numbers; gold and gems may be fractional, stored on the
+ * 6-place grid (`../coins.mjs`).
  * An entry written before currencies existed has no `currency`: it is silver.
  */
 import { ValidationError } from '#domains/core/errors/index.mjs';
 import { isCoinDelta, isFractional, quantize, sumCoins } from '../coins.mjs';
 
-export const CURRENCIES = Object.freeze(['silver', 'gold', 'gems']);
+export const CURRENCIES = Object.freeze(['silver', 'gold', 'gems', 'pearls']);
 
 // 0 = any non-zero sign. adjust: reconciliation. convert: one of a paired
 // −from/+to entry. pass: a voucher marker that moves no coin (delta must be 0).
@@ -69,8 +69,8 @@ export function isPayoutEntry(t) {
 }
 
 /**
- * `{silver, gold, gems}`, each folded on its own and floored at 0 (never
- * reports overdraft). Gold is summed exactly (integer micro-gold), so a
+ * `{silver, gold, gems, pearls}`, each folded on its own and floored at 0 (never
+ * reports overdraft). Gold and gems are summed exactly (integer micro-units), so a
  * fractional balance reads 10.3, not 10.299999999999999. The figure is the
  * stored one; a screen shows `Math.floor` of it.
  */

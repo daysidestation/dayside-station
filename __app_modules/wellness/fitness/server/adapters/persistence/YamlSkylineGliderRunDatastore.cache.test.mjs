@@ -11,6 +11,7 @@ vi.mock('#system/utils/FileIO.mjs', async (importOriginal) => {
   return { ...actual, loadYamlSafe: (...args) => { parses.n += 1; return actual.loadYamlSafe(...args); } };
 });
 const { YamlSkylineGliderRunDatastore } = await import('./YamlSkylineGliderRunDatastore.mjs');
+const { YamlSkylineInvadersRunDatastore } = await import('./YamlSkylineInvadersRunDatastore.mjs');
 
 let root;
 let store;
@@ -30,6 +31,24 @@ describe('YamlSkylineGliderRunDatastore parse cache', () => {
     expect(await store.findAll('home')).toHaveLength(2);
     const first = parses.n;
     expect(await store.findAll('home')).toHaveLength(2);
+    expect(parses.n).toBe(first);
+  });
+
+  it('so are Skyline Invaders runs, the unread check included', async () => {
+    const invaders = new YamlSkylineInvadersRunDatastore({ configService: { getHouseholdPath: (relative) => path.join(root, relative) } });
+    await invaders.create(record('run-1'), 'home');
+    await invaders.readAll({ from: '2026-10-05', to: '2026-10-11' }, 'home');
+    expect(await invaders.findAll('home')).toHaveLength(1);
+    expect(parses.n).toBe(1);
+  });
+
+  it('a log longer than 4,096 runs does not push its own runs out', async () => {
+    const dir = path.join(root, 'fitness/log/skyline-glider/2026-10-06');
+    fs.mkdirSync(dir, { recursive: true });
+    for (let i = 0; i < 4_100; i += 1) fs.writeFileSync(path.join(dir, `run-${i}.yml`), `run: {id: run-${i}}\n`);
+    await store.findAll('home');
+    const first = parses.n;
+    expect(await store.findAll('home')).toHaveLength(4_100);
     expect(parses.n).toBe(first);
   });
 

@@ -91,7 +91,7 @@ describe('WeekCloseService.close', () => {
     expect(silver.meta).toMatchObject({ weekId: WEEK, rate: 1 });
     expect(gold.meta).toMatchObject({ weekId: WEEK, rate: 1 });
     expect(silver.at).toBe(gold.at);
-    expect((await economy.getBalance('learner-a')).balances).toEqual({ silver: 0, gold: 12, gems: 0 });
+    expect((await economy.getBalance('learner-a')).balances).toEqual({ silver: 0, gold: 12, gems: 0, pearls: 0 });
     expect(res.learners.find((l) => l.learnerId === 'learner-a').results[0]).toMatchObject({ status: 'converted', spent: 12, got: 12 });
   });
 
@@ -115,7 +115,7 @@ describe('WeekCloseService.close', () => {
     await fund(economy, 'learner-a', 3, 'earn:learner-a:late'); // late silver waits for next close
     const again = await service.close({ weekId: WEEK });
     expect(converts(ledger('learner-a'))).toHaveLength(2);
-    expect((await economy.getBalance('learner-a')).balances).toEqual({ silver: 3, gold: 12, gems: 0 });
+    expect((await economy.getBalance('learner-a')).balances).toEqual({ silver: 3, gold: 12, gems: 0, pearls: 0 });
     expect(again.learners.find((l) => l.learnerId === 'learner-a').results[0].status).toBe('already-converted');
   });
 
@@ -179,13 +179,13 @@ describe('WeekCloseService.close', () => {
     expect(first.learners.find((l) => l.learnerId === 'learner-a').results[0].error).toBe('disk full');
     expect(log.of('economy.week-close.failed')).toHaveLength(1);
     // The out half landed, so the wallet cache says so too.
-    expect(new YamlEconomyDatastore({ configService }).readWallet('learner-a').balances).toEqual({ silver: 0, gold: 0, gems: 0 });
+    expect(new YamlEconomyDatastore({ configService }).readWallet('learner-a').balances).toEqual({ silver: 0, gold: 0, gems: 0, pearls: 0 });
 
     failGold = false;
     await fund(economy, 'learner-a', 4, 'earn:learner-a:late'); // must not change the repaired amount
     const second = await service.close({ weekId: WEEK });
     expect(converts(ledger('learner-a')).map((t) => [t.currency, t.delta])).toEqual([['silver', -12], ['gold', 12]]);
-    expect((await economy.getBalance('learner-a')).balances).toEqual({ silver: 4, gold: 12, gems: 0 });
+    expect((await economy.getBalance('learner-a')).balances).toEqual({ silver: 4, gold: 12, gems: 0, pearls: 0 });
     expect(second.learners.find((l) => l.learnerId === 'learner-a').results[0].status).toBe('repaired');
     expect(log.of('economy.week-close.repaired')).toHaveLength(1);
   });
@@ -241,7 +241,7 @@ describe('WeekCloseService.close', () => {
     await service.close({ weekId: WEEK });
     expect(converts(ledger('learner-a')).map((t) => t.delta)).toEqual([-56, 5.6]);
     expect(converts(ledger('learner-b')).map((t) => t.delta)).toEqual([-7, 0.7]);
-    expect((await economy.getBalance('learner-a')).balances).toEqual({ silver: 0, gold: 5.6, gems: 0 });
+    expect((await economy.getBalance('learner-a')).balances).toEqual({ silver: 0, gold: 5.6, gems: 0, pearls: 0 });
     // A second close of the same week writes nothing.
     await service.close({ weekId: WEEK });
     expect(converts(ledger('learner-a'))).toHaveLength(2);
@@ -263,7 +263,7 @@ describe('WeekCloseService.close', () => {
   });
 
   it('a fractional rate into a whole-coin currency floors; too little for one converts nothing', async () => {
-    const { service, economy, ledger, log } = setup({ convert: [{ from: 'silver', to: 'gems', rate: 0.1 }] });
+    const { service, economy, ledger, log } = setup({ convert: [{ from: 'silver', to: 'pearls', rate: 0.1 }] });
     await fund(economy, 'learner-a', 25);
     await fund(economy, 'learner-b', 7);
     await service.close({ weekId: WEEK });

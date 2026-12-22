@@ -6,6 +6,10 @@ import path from 'node:path';
 import express from 'express';
 import request from "../../../../../tests/_lib/memory-http/request.mjs";
 import { YamlEconomyDatastore } from "../adapters/persistence/YamlEconomyDatastore.mjs";
+import { YamlMarketStore } from "../adapters/persistence/YamlMarketStore.mjs";
+import { JournalEconomyDatastore } from "../adapters/persistence/JournalEconomyDatastore.mjs";
+import { MarketLedger } from "../application/market/MarketLedger.mjs";
+import { resolveMarketConfig } from "../domain/market/config.mjs";
 import { EconomyService } from "../application/EconomyService.mjs";
 import { EconomyConfigProjection } from '../adapters/config/EconomyConfigProjection.mjs';
 import { BankService } from "../application/BankService.mjs";
@@ -25,9 +29,9 @@ const configService = {
 
 const clean = () => { try { fs.rmSync(USER_DIR, { recursive: true, force: true }); } catch {} };
 
-const makeApp = () => {
+const makeApp = ({ datastore = new YamlEconomyDatastore({ configService }) } = {}) => {
   const economyService = new EconomyService({
-    datastore: new YamlEconomyDatastore({ configService }),
+    datastore,
     configProjection: new EconomyConfigProjection({ configService }),
     logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
   });
@@ -104,6 +108,19 @@ describe('economy router', () => {
     await request(app).post(`/api/v1/economy/users/${USER}/adjust`).send({ currency: 'bronze', delta: 1, ref: 'adj:bronze' }).expect(400);
     const rows = new YamlEconomyDatastore({ configService }).readAllTransactions(USER).filter((t) => t.kind === 'adjust');
     expect(rows.map((t) => [t.currency, t.delta, t.source])).toEqual([['gold', 0.6, 'admin']]);
+  });
+
+  it('adjust answers 400, with the reason, when the market config cannot hold the amount', async () => {
+    const cfg = resolveMarketConfig({ mode: 'live', currencies: { silver: { precision: 0 }, gems: { precision: 0 } } });
+    const ledger = new MarketLedger({ store: new YamlMarketStore({ baseDir: path.join(USER_DIR, 'market') }), getConfig: () => cfg });
+    const app = makeApp({ datastore: new JournalEconomyDatastore({ legacy: new YamlEconomyDatastore({ configService }), ledger }) });
+    const adjust = (body) => request(app).post(`/api/v1/economy/users/${USER}/adjust`).send(body);
+    const half = await adjust({ currency: 'gems', delta: 0.5, ref: 'adj:half-gem' }).expect(400);
+    expect(half.body).toMatchObject({ code: 'OFF_GRID', error: expect.stringContaining('market.currencies.gems.precision') });
+    const pearl = await adjust({ currency: 'pearls', delta: 1, ref: 'adj:pearl' }).expect(400);
+    expect(pearl.body).toMatchObject({ code: 'UNKNOWN_CURRENCY', error: expect.stringContaining('pearls') });
+    expect(ledger.transactions()).toEqual([]);
+    await adjust({ currency: 'gems', delta: 1, ref: 'adj:gem' }).expect(200);
   });
 
   it('maps domain errors to non-200s', async () => {

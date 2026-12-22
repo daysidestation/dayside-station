@@ -63,14 +63,15 @@ export class EarnRulesService {
    * refused by validation, so a rule cannot vanish under someone's rates.
    * The household makeup penalty is kept the same way: an editor that does
    * not know the block cannot wipe it; a document naming `makeup` (even null)
-   * sets it.
+   * sets it. `awardsFrom` (the Monday gems and pearls start) likewise.
    */
   async replace({ doc, actorId }) {
     this.#requireActor(actorId);
     return this.#serialize(async () => {
       const current = await this.get();
       const makeup = doc && Object.hasOwn(doc, 'makeup') ? doc.makeup : current.makeup;
-      const next = validateRuleset({ ...doc, users: doc?.users ?? current.users, makeup });
+      const awardsFrom = doc && Object.hasOwn(doc, 'awardsFrom') ? doc.awardsFrom : current.awardsFrom;
+      const next = validateRuleset({ ...doc, users: doc?.users ?? current.users, makeup, awardsFrom });
       return this.#commit(current, next, actorId, { rules: next.rules.length });
     });
   }

@@ -3122,7 +3122,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // PianoContainer (persistence + the two course algorithms), inject the
   // container into the thin router. fitnessPlayableService provides Plex
   // enrichment for the /courses/:id/playable + /courses/progress endpoints.
-  const { router: pianoRouter, sheetMusicAdminService, pianoStudioDatastore, composerSongStore, pianoContainer, pianoGameBudgetService, pianoDayActivity, pianoChallengeProfileService, schoolPianoChallengeCompletionService, schoolTeacherGate, pianoAttemptStore, pianoPieceLog } = await createPianoModule({
+  const { router: pianoRouter, sheetMusicAdminService, pianoStudioDatastore, composerSongStore, pianoContainer, pianoGameBudgetService, pianoDayActivity, pianoChallengeProfileService, schoolPianoChallengeCompletionService, schoolTeacherGate, pianoAttemptStore, pianoPieceLog, pianoCoinLog } = await createPianoModule({
     configService, userService, rootLogger, contentRegistry, householdId, contentPath, fitnessPlayableService, contentServices, eventBus, shortId, pianoBoardGameDayService, PianoConfigProjection,
     legitDecisionGateway: scopedGateway(decisionGateway, { app: 'piano', feature: 'lesson-legit-notes' }),
     segmentDecisionGateway: scopedGateway(decisionGateway, { app: 'piano', feature: 'sheetmusic-segments' }),
@@ -4311,6 +4311,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       cycleGameConfig: () => fitnessConfigService.getCycleGameConfig(householdId),
       gliderRuns: fitnessServices.skylineGliderRunService,
       gliderActs: fitnessServices.skylineGliderCourseCatalog,
+      invadersRuns: fitnessServices.skylineInvadersRunService,
       reflexBallRuns: fitnessServices.reflexBallRunService,
       fitnessRings,
       sessions: fitnessServices.sessionService,
@@ -4329,6 +4330,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       // whole history again, ~1.5 s on the first Gem Board read after a start.
       attemptStore: pianoAttemptStore ?? null,
       pieceLog: pianoPieceLog ?? null,
+      coinLog: pianoCoinLog ?? null,
     });
   });
   await addAchievementProvider('school', async () => {

@@ -14,10 +14,16 @@
  * Every line carries `ref` — learner + rule + period + timeliness — the
  * idempotency key a future payout uses. The rules revision is recorded on the
  * line (`priced`), never in the ref, so a rate edit cannot pay a week twice.
+ *
+ * Every amount is `{silver, gems, pearls}`. A multiplier and a makeup penalty
+ * change silver only. Weeks from the ruleset's `awardsFrom` on are AWARD WEEKS:
+ * only there does a tied contest share its gem (1/2, 1/3; an older week floors
+ * it, as it was paid), a pearl exist, and a recorded winner count.
  */
-import { resolveRules } from "./ruleset.mjs";
+import { resolveRules, tieOf, isAwardWeek, CONTEST_KINDS, gemContestOf } from "./ruleset.mjs";
+import { shareOf, sumCoins } from "../coins.mjs";
 
-const ZERO = Object.freeze({ silver: 0, gems: 0 });
+const ZERO = Object.freeze({ silver: 0, gems: 0, pearls: 0 });
 const SCHOOL_KINDS = new Set(['unit', 'section-day', 'section-week', 'day-met', 'week-met', 'debrief-day', 'debrief-week']);
 
 /** The payout idempotency key. `timeliness` is reserved for makeup work (D14). */
@@ -43,10 +49,11 @@ function price(rule, count) {
   return {
     silver: Math.round(count * rule.reward.silver * rule.multiplier),
     gems: count * rule.reward.gems,
+    pearls: count * (rule.reward.pearls ?? 0),
   };
 }
 
-const paid = (amount) => amount.silver > 0 || amount.gems > 0;
+const paid = (amount) => amount.silver > 0 || amount.gems > 0 || amount.pearls > 0;
 
 /**
  * MAKEUP PENALTY (School makeup, taxonomy D14). Work made up later in the
@@ -58,7 +65,7 @@ const paid = (amount) => amount.silver > 0 || amount.gems > 0;
  *   weekly lines (section-week, week-met): P% of the week's silver, or N
  *   silver, once per made-up day
  *
- * Never below zero, never takes gems. The line keeps its ref, so a payout
+ * Never below zero, never takes gems or pearls. The line keeps its ref, so a payout
  * already made for it is not re-made; the deduction lands before settlement.
  */
 const MAKEUP_DAY_KINDS = new Set(['section-day', 'day-met']);
@@ -261,6 +268,7 @@ export function ringAmount({ rate, thresholds = [], multiplier = 1 }, rings) {
   return {
     silver: Math.round((Math.floor(rings / rate.rings) * rate.silver + crossed.reduce((s, t) => s + t.reward.silver, 0)) * multiplier),
     gems: crossed.reduce((s, t) => s + t.reward.gems, 0),
+    pearls: crossed.reduce((s, t) => s + (t.reward.pearls ?? 0), 0),
   };
 }
 
@@ -277,22 +285,80 @@ function ringThreshold(rule, facts) {
   return { status: paid(amount) ? 'earned' : 'none', count: rings, amount, evidence, note, sessions: facts.ringSessions ?? [] };
 }
 
+/**
+ * One leader's part of a contest's reward in one currency, `leaders` sharing
+ * the lead. A split gem is a fraction only in a week under the award rules
+ * (`ctx.awardWeek`): an older week was paid the floor, and a settle would
+ * mint the difference.
+ */
+function contestShare(rule, currency, leaders, ctx) {
+  const whole = rule.reward[currency] ?? 0;
+  const mode = leaders > 1 ? tieOf(rule, currency) : 'all';
+  if (mode === 'none') return 0;
+  if (mode !== 'split') return whole;
+  return ctx.awardWeek ? shareOf(currency, whole, leaders) : Math.floor(whole / leaders);
+}
+
+const contestAmount = (rule, leaders, ctx) => ({
+  silver: Math.round(contestShare(rule, 'silver', leaders, ctx) * rule.multiplier),
+  gems: contestShare(rule, 'gems', leaders, ctx),
+  pearls: contestShare(rule, 'pearls', leaders, ctx),
+});
+
+const paysNoTie = (rule) => tieOf(rule, 'silver') === 'none' && tieOf(rule, 'gems') === 'none'
+  && (!rule.reward.pearls || tieOf(rule, 'pearls') === 'none');
+
+/** The winners recorded for this rule's contest; null when it is still open, none are recorded, or this is no award week. */
+function recordedWinners(rule, closed, ctx) {
+  const winners = closed && ctx.awardWeek ? ctx.decided?.[rule.id]?.winners : null;
+  return Array.isArray(winners) ? [...new Set(winners)] : null;
+}
+
+/** The other rule this contest's gem is recorded under this week, else null. */
+function recordedUnder(ruleId, contest, decided) {
+  if (!contest || !decided || Object.hasOwn(decided, ruleId)) return null;
+  return Object.keys(decided).find((id) => decided[id]?.contest === contest) ?? null;
+}
+
+/**
+ * Whether a closed contest may be settled now. In an award week an undecided
+ * one waits (pending) until its grace period is over (`graceOver`: a result
+ * from just before the close is saved after it), then while its evidence says
+ * `settled: false`: a workout that counts can still grow. A recorded winner
+ * waits for nothing.
+ */
+const readyToSettle = (closed, decided, graceOver, settled, ctx) => closed
+  && (decided || !ctx.awardWeek || (graceOver === true && settled !== false));
+
+/** The note of a closed contest still in its grace period, else null. */
+const graceNote = (closed, decided, graceOver, ctx) => (closed && !decided && ctx.awardWeek && graceOver !== true ? 'Waiting for the last results' : null);
+
+/**
+ * The most rings in the roster at the award week's close. A contest line (this
+ * one and `activityContest`) names its `winners`, the leaders' ids in
+ * standings order, and says whether they were `decided`: read from the record
+ * (`ctx.decided`), which outranks the live standings once the contest closed.
+ * `closed` below also waits out the grace period and for every counted workout
+ * to be settled (`readyToSettle`).
+ */
 function ringContest(rule, facts, ctx) {
-  const standings = ctx.standings;
-  if (!Array.isArray(standings)) return { status: 'indeterminate', count: 0, amount: ZERO, evidence: [], note: 'Rings unavailable', leader: false };
-  const best = Math.max(0, ...standings.map((s) => (Number.isFinite(s.rings) ? s.rings : 0)));
-  const leaders = best > 0 ? standings.filter((s) => s.rings === best).map((s) => s.learnerId) : [];
+  const recorded = recordedWinners(rule, ctx.contestClosed, ctx);
+  const decided = recorded != null;
+  const standings = Array.isArray(ctx.standings) ? ctx.standings : null;
+  if (!standings && !decided) return { status: 'indeterminate', count: 0, amount: ZERO, evidence: [], note: 'Rings unavailable', leader: false, winners: [], decided };
+  const best = Math.max(0, ...(standings ?? []).map((s) => (Number.isFinite(s.rings) ? s.rings : 0)));
+  const leaders = recorded ?? (best > 0 ? standings.filter((s) => s.rings === best).map((s) => s.learnerId) : []);
   const leader = leaders.includes(ctx.learnerId);
-  const mine = standings.find((s) => s.learnerId === ctx.learnerId)?.rings ?? facts.rings ?? 0;
-  if (!leader) return { status: ctx.contestClosed ? 'none' : 'pending', count: mine, amount: ZERO, evidence: [], note: null, leader: false };
-  if (leaders.length > 1 && rule.tie === 'none') return { status: ctx.contestClosed ? 'none' : 'pending', count: mine, amount: ZERO, evidence: [], note: 'Tied — this contest pays no tie', leader: true };
-  const share = leaders.length > 1 && rule.tie === 'split' ? leaders.length : 1;
-  const amount = {
-    silver: Math.round(Math.floor(rule.reward.silver / share) * rule.multiplier),
-    gems: Math.floor(rule.reward.gems / share),
-  };
-  if (!ctx.contestClosed) return { status: 'pending', count: mine, amount, evidence: [], note: 'Leading — decided Saturday noon', leader: true };
-  return { status: paid(amount) ? 'earned' : 'none', count: mine, amount, evidence: [], note: leaders.length > 1 ? 'Tied for the most rings' : null, leader: true };
+  const closed = readyToSettle(ctx.contestClosed, decided, ctx.graceOver.rings, !standings?.some((s) => s.settled === false), ctx);
+  const waiting = graceNote(ctx.contestClosed, decided, ctx.graceOver.rings, ctx);
+  // Unknown rings are null, not 0: a recorded winner is paid without standings.
+  const mine = standings?.find((s) => s.learnerId === ctx.learnerId)?.rings ?? facts.rings ?? (standings ? 0 : null);
+  const base = { count: mine, evidence: [], leader, winners: leaders, decided };
+  if (!leader) return { ...base, status: closed ? 'none' : 'pending', amount: ZERO, note: waiting };
+  if (leaders.length > 1 && paysNoTie(rule)) return { ...base, status: closed ? 'none' : 'pending', amount: ZERO, note: 'Tied — this contest pays no tie' };
+  const amount = contestAmount(rule, leaders.length, ctx);
+  if (!closed) return { ...base, status: 'pending', amount, note: waiting ?? (ctx.contestClosed ? 'Leading — waiting for a workout to finish' : 'Leading — decided Saturday noon') };
+  return { ...base, status: paid(amount) ? 'earned' : 'none', amount, note: leaders.length > 1 ? 'Tied for the most rings' : null };
 }
 
 /**
@@ -319,7 +385,7 @@ function ringDays(rule, facts, ctx) {
  * The achievement evidence for one activity, or null when it could not be
  * read (the whole source failed, or that activity's provider did).
  * `facts.achievements`: `{days: {activity: [day]}, milestones: {activity:
- * [{key, day, label}]}, unavailable: [activity]}`.
+ * [{key, day, label, level?}]}, played: [{game, day}], unavailable: [activity]}`.
  */
 function achievement(facts, activity, part) {
   const a = facts.achievements;
@@ -345,8 +411,32 @@ function activityDays(rule, facts, ctx) {
 }
 
 /**
- * One gem per new achievement this week (a first win at a level, an act
- * completed, a personal best…), oldest first, up to `cap`. A milestone is
+ * At least `count` different games played inside the school week, each dated
+ * by the first day it was played. Earned the moment the count is reached; `none`
+ * once the week is over short. When a source could not be read the games known
+ * may be too few, so a short count is indeterminate, never "not done".
+ */
+function activityVariety(rule, facts, ctx) {
+  const a = facts.achievements;
+  const first = new Map();
+  const played = (a?.played ?? []).filter((p) => typeof p?.game === 'string' && typeof p.day === 'string'
+    && inEffect(rule.effective, p.day) && inEffect(ctx.schoolDates, p.day));
+  for (const p of played.sort(byDay)) if (!first.has(p.game)) first.set(p.game, p.day);
+  const evidence = [...first].map(([game, day]) => ({ game, day, state: 'done' }));
+  const progress = { have: Math.min(first.size, rule.count), need: rule.count };
+  const note = `${progress.have} of ${rule.count} games`;
+  if (first.size >= rule.count) return { status: 'earned', count: 1, amount: price(rule, 1), evidence, note, progress };
+  if (!a || (a.unavailable ?? []).includes(rule.match.activity)) return { ...UNREADABLE('Could not check every game'), evidence, progress };
+  return { status: ctx.weekOver ? 'none' : 'pending', count: 0, amount: ZERO, evidence, note, progress };
+}
+
+/** A piece's levels, lowest first: of several reached on one day, the highest is the one paid and shown. */
+const LEVEL_ORDER = Object.freeze(['bronze', 'silver', 'gold', 'diamond']);
+
+/**
+ * One reward per new achievement this week (a first win at a level, an act
+ * completed, a personal best…), oldest day first, then the highest `level`,
+ * up to `cap`. A milestone is
  * dated by its source, so it lands in exactly one week and the week's ref
  * stays its idempotency key; one dated before `effective.from` never pays.
  */
@@ -357,9 +447,10 @@ function milestone(rule, facts) {
   const hits = list
     .filter((m) => m && typeof m.day === 'string' && inEffect(rule.effective, m.day))
     .filter((m) => { const k = String(m.key); if (seen.has(k)) return false; seen.add(k); return true; })
-    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : String(a.key) < String(b.key) ? -1 : 1));
+    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1
+      : LEVEL_ORDER.indexOf(b.level) - LEVEL_ORDER.indexOf(a.level) || (String(a.key) < String(b.key) ? -1 : 1)));
   const paid = rule.cap ? hits.slice(0, rule.cap.count) : hits;
-  const evidence = hits.map((m, i) => ({ day: m.day, key: String(m.key), label: m.label ?? null, state: i < paid.length ? 'paid' : 'over-cap' }));
+  const evidence = hits.map((m, i) => ({ day: m.day, key: String(m.key), label: m.label ?? null, level: m.level ?? null, state: i < paid.length ? 'paid' : 'over-cap' }));
   if (!paid.length) return { status: 'none', count: 0, amount: ZERO, evidence, note: 'None this week' };
   const note = hits.length > paid.length ? `Weekly limit reached (${hits.length - paid.length} more)` : null;
   return { status: 'earned', count: paid.length, amount: price(rule, paid.length), evidence, note };
@@ -369,25 +460,38 @@ function milestone(rule, facts) {
  * The best score in the roster for the activity that week (higher is better).
  * `ctx.contests[activity]`: `{standings: [{learnerId, score}], closed}` —
  * leading until `closed`, then won. A score of 0 or less never leads.
+ * With no evidence nothing says the contest closed, so its own closing time
+ * does: `ring-improved` counts award-week rings and closes with them (Saturday
+ * noon), every other activity once the school week is over. A contest may say
+ * `settled: false`: see `readyToSettle`.
  */
 function activityContest(rule, facts, ctx) {
   const contest = ctx.contests?.[rule.match.activity];
-  if (!contest || !Array.isArray(contest.standings)) return { ...UNREADABLE('Could not check this contest'), leader: false };
-  const scores = contest.standings.filter((s) => Number.isFinite(s.score) && s.score > 0);
+  const readable = Array.isArray(contest?.standings);
+  const byRings = rule.match.activity === 'ring-improved';
+  const over = readable ? contest.closed : (contest?.closed ?? (byRings ? ctx.contestClosed : ctx.weekOver));
+  const graceOver = byRings ? ctx.graceOver.rings : ctx.graceOver.school;
+  const recorded = recordedWinners(rule, over, ctx);
+  const decided = recorded != null;
+  const closed = readyToSettle(over, decided, graceOver, contest?.settled, ctx);
+  const waiting = graceNote(over, decided, graceOver, ctx);
+  if (!readable && !decided) return { ...UNREADABLE('Could not check this contest'), leader: false, winners: [], decided };
+  const standings = readable ? contest.standings : [];
+  const scores = standings.filter((s) => Number.isFinite(s.score) && s.score > 0);
   const best = scores.length ? Math.max(...scores.map((s) => s.score)) : null;
-  const leaders = best == null ? [] : scores.filter((s) => s.score === best).map((s) => s.learnerId);
-  const mine = contest.standings.find((s) => s.learnerId === ctx.learnerId)?.score ?? null;
+  const leaders = recorded ?? (best == null ? [] : scores.filter((s) => s.score === best).map((s) => s.learnerId));
+  const mine = standings.find((s) => s.learnerId === ctx.learnerId)?.score ?? null;
   const leader = leaders.includes(ctx.learnerId);
-  const row = contest.standings.find((s) => s.learnerId === ctx.learnerId);
+  const row = standings.find((s) => s.learnerId === ctx.learnerId);
   // What the score measures, when the provider says (a race's time or distance): the board shows that, never the score.
   const shown = Number.isFinite(row?.value) && row?.unit ? { value: row.value, unit: row.unit, course: contest.course ?? null } : {};
   const evidence = mine == null ? [] : [{ score: mine, best, ...shown }];
-  if (!leader) return { status: contest.closed ? 'none' : 'pending', count: 0, amount: ZERO, evidence, note: null, leader: false };
-  if (leaders.length > 1 && rule.tie === 'none') return { status: contest.closed ? 'none' : 'pending', count: 0, amount: ZERO, evidence, note: 'Tied — this contest pays no tie', leader: true };
-  const share = leaders.length > 1 && rule.tie === 'split' ? leaders.length : 1;
-  const amount = { silver: Math.round(Math.floor(rule.reward.silver / share) * rule.multiplier), gems: Math.floor(rule.reward.gems / share) };
-  if (!contest.closed) return { status: 'pending', count: 1, amount, evidence, note: 'Leading', leader: true };
-  return { status: paid(amount) ? 'earned' : 'none', count: 1, amount, evidence, note: leaders.length > 1 ? 'Tied for the best' : null, leader: true };
+  const base = { evidence, leader, winners: leaders, decided };
+  if (!leader) return { ...base, status: closed ? 'none' : 'pending', count: 0, amount: ZERO, note: waiting };
+  if (leaders.length > 1 && paysNoTie(rule)) return { ...base, status: closed ? 'none' : 'pending', count: 0, amount: ZERO, note: 'Tied — this contest pays no tie' };
+  const amount = contestAmount(rule, leaders.length, ctx);
+  if (!closed) return { ...base, status: 'pending', count: 1, amount, note: waiting ?? 'Leading' };
+  return { ...base, status: paid(amount) ? 'earned' : 'none', count: 1, amount, note: leaders.length > 1 ? 'Tied for the best' : null };
 }
 
 const DEBRIEF_PASS = {
@@ -431,6 +535,9 @@ function debriefWeek(rule, facts, ctx) {
   return { status: 'earned', count: 1, amount: price(rule, 1), evidence, progress, note: null };
 }
 
+// A kind with no evaluator here cannot be judged: its line says so, and the week's other lines still price.
+const unhandled = () => UNREADABLE('This kind of rule cannot be checked yet');
+
 const EVALUATORS = {
   'debrief-day': debriefDay,
   'debrief-week': debriefWeek,
@@ -445,7 +552,17 @@ const EVALUATORS = {
   'activity-days': activityDays,
   'activity-contest': activityContest,
   milestone,
+  'activity-variety': activityVariety,
 };
+
+/** The rule with no pearl in its reward or thresholds, so neither a line nor what is priced from it later has one. */
+function withoutPearls(rule) {
+  const strip = ({ pearls, ...reward }) => reward;
+  return {
+    ...rule, reward: strip(rule.reward),
+    ...(rule.thresholds ? { thresholds: rule.thresholds.map((t) => ({ ...t, reward: strip(t.reward) })) } : {}),
+  };
+}
 
 function windowDates(window) {
   if (!window) return null;
@@ -459,21 +576,32 @@ function windowDates(window) {
  * @param {{sectionDays: object[], days: object[], week: object|null, units: object[], rings: number|null, ringSessions?: object[]}} args.facts
  *   `ringSessions`: the learner's award-week workouts (`fitnessRingsProvider.standings`)
  *   `ringDays`: those workouts that are final, summed per study day: `[{day, rings}]` (ring-days)
- * @param {Array<{learnerId: string, rings: number}>|null} args.standings - the roster's award-week rings (contest)
+ * @param {Array<{learnerId: string, rings: number, settled?: boolean}>|null} args.standings - the roster's award-week
+ *   rings (contest); `settled: false` while a workout behind them can still grow
  * @param {boolean} args.contestClosed - the award week has closed
- * @param {Record<string, {standings: Array<{learnerId, score}>, closed: boolean}>|null} [args.contests]
+ * @param {{rings?: boolean, school?: boolean}} [args.graceOver] - whether the wait for late saves after
+ *   the ring award week, and after the school week, is over. Until it is, an award week's undecided
+ *   contests stay pending; left out reads as not over.
+ * @param {Record<string, {standings: Array<{learnerId, score}>, closed: boolean, settled?: boolean}>|null} [args.contests]
  *   the roster's activity contests (activity-contest), null when unreadable
- *   `facts.achievements`: this learner's achievement evidence (activity-days, milestone), null when unreadable
+ *   `facts.achievements`: this learner's achievement evidence (activity-days, milestone, activity-variety), null when unreadable
+ * @param {Record<string, {winners: string[], contest?: string}>|null} [args.decided] - contests already
+ *   decided, by rule id: once closed, these winners are paid, whatever the
+ *   standings now say. An open contest, or a week before `awardsFrom`, ignores its record.
+ *   A record of the same `contest` under another rule id leaves this rule's line
+ *   indeterminate (`decidedUnder`): the week's gem for it is spoken for.
  * @param {{school: {from, to}, rings: {from, to}}} args.windows
- * @param {{school?: boolean|'outside-term'}} [args.unavailable] - a whole evidence source
+ * @param {{school?: boolean|'outside-term', contestResults?: boolean}} [args.unavailable] - a whole evidence source
  *   failed (or the week lies outside the school term): its lines are
  *   indeterminate, never read as "not done". (Rings signal the same with
- *   `rings: null` / `standings: null`.)
+ *   `rings: null` / `standings: null`.) `contestResults`: the recorded winners
+ *   could not be read, so an award week's contests are indeterminate, never
+ *   judged by the live standings.
  * @param {string|null} [args.today] - the current study day. Today and later
  *   are OPEN: their unfinished work is "still to do", never missed. A week
  *   settles once its Friday has passed (Saturday is payday, D1).
  */
-export function evaluateEarnings({ ruleset, learnerId, facts, standings = null, contestClosed = false, contests = null, windows, unavailable = {}, today = null }) {
+export function evaluateEarnings({ ruleset, learnerId, facts, standings = null, contestClosed = false, graceOver = {}, contests = null, decided = null, windows, unavailable = {}, today = null }) {
   const f = { sectionDays: [], days: [], week: null, units: [], debriefs: [], rings: null, ringSessions: [], ringDays: null, achievements: null, ...(facts ?? {}) };
   const schoolDates = windowDates(windows?.school);
   const isOpen = (day) => today != null && day >= today;
@@ -485,8 +613,10 @@ export function evaluateEarnings({ ruleset, learnerId, facts, standings = null, 
   const weekdaysCovered = f.week?.open === false || (today != null && friday != null && friday < today);
   const notStarted = today != null && schoolDates != null && schoolDates.from > today;
   const unknownDays = (rule) => f.days.filter((d) => d.state === 'unknown' && inEffect(rule.effective, d.day));
+  const awardWeek = isAwardWeek(ruleset, schoolDates?.from);
   const lines = [];
-  for (const rule of resolveRules(ruleset, learnerId)) {
+  for (const resolved of resolveRules(ruleset, learnerId)) {
+    const rule = awardWeek ? resolved : withoutPearls(resolved);
     const school = SCHOOL_KINDS.has(rule.kind);
     // Every line — school or rings — is keyed and scoped by the school week's
     // Monday. The ring award week's start is a UTC instant; east of UTC its
@@ -513,16 +643,31 @@ export function evaluateEarnings({ ruleset, learnerId, facts, standings = null, 
       lines.push({ ...base, status: 'pending', count: 0, amount: ZERO, evidence: [], note: 'Not started yet' });
       continue;
     }
+    if (awardWeek && unavailable.contestResults && CONTEST_KINDS.has(rule.kind)) {
+      lines.push({ ...base, status: 'indeterminate', count: 0, amount: ZERO, evidence: [], note: 'Contest results unavailable', leader: false, winners: [], decided: false });
+      continue;
+    }
+    const contest = awardWeek ? gemContestOf(ruleset, rule) : null;
+    if (contest) base.contest = contest;
+    const decidedUnder = recordedUnder(rule.id, contest, decided);
+    if (decidedUnder) {
+      lines.push({ ...base, status: 'indeterminate', count: 0, amount: ZERO, evidence: [], note: 'Already decided this week under another rule', leader: false, winners: [], decided: false, decidedUnder });
+      continue;
+    }
     const ctx = {
-      learnerId, today, standings, contestClosed, contests, weekdaysCovered, isOpen, unknownDays, schoolDates,
+      learnerId, today, standings, contestClosed, graceOver, contests, decided, weekdaysCovered, isOpen, unknownDays, schoolDates,
+      awardWeek,
       weekOver: today != null && schoolDates != null && schoolDates.to < today,
       ref: (occurrence) => earningRef({ learnerId, ruleId: rule.id, period: occurrence }),
     };
     const penalty = rule.makeup !== undefined ? rule.makeup : (ruleset.makeup ?? null);
-    lines.push(withMakeupPenalty({ ...base, ...EVALUATORS[rule.kind](rule, f, ctx) }, rule, penalty, f));
+    lines.push(withMakeupPenalty({ ...base, ...(EVALUATORS[rule.kind] ?? unhandled)(rule, f, ctx) }, rule, penalty, f));
   }
-  const sum = (status) => lines.filter((l) => l.status === status)
-    .reduce((t, l) => ({ silver: t.silver + l.amount.silver, gems: t.gems + l.amount.gems }), { silver: 0, gems: 0 });
+  const sum = (status) => {
+    const amounts = lines.filter((l) => l.status === status).map((l) => l.amount);
+    const total = (currency) => sumCoins(currency, amounts.map((a) => a[currency]));
+    return { silver: total('silver'), gems: total('gems'), pearls: total('pearls') };
+  };
   return {
     learnerId,
     currency: ruleset.currency ?? 'silver',

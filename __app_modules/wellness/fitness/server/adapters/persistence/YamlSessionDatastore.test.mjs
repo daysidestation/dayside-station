@@ -89,7 +89,7 @@ test('deriveHasVideo: false when no timelapse block at all', () => {
 
 import { YamlSessionDatastore } from './YamlSessionDatastore.mjs';
 import { FitnessTransportIncidentService } from '../../application/services/FitnessTransportIncidentService.mjs';
-import { mkdtemp, rm, readFile as readRawFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, readFile as readRawFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -121,5 +121,41 @@ test('transport retry sidecar survives reopen, stays household scoped and never 
     await reopened.save(session, 'home');
     assert.equal((await create().readTransportIncidents('home')).incidents.incident1.status, 'accepted');
     assert.equal(await readRawFile(historyFile, 'utf8'), original);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('findUnread names what the day list leaves out because it could not be read, never junk or a listed session', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'fitness-unread-'));
+  const store = new YamlSessionDatastore({ mediaRoot: path.join(root, 'media'),
+    configService: { getHouseholdPath: (rel) => path.join(root, rel), getHouseholdTimezone: () => 'America/Los_Angeles' } });
+  const day = '2027-01-09';
+  const put = async (id, text) => {
+    await mkdir(path.join(root, 'fitness/log', day), { recursive: true });
+    await writeFile(path.join(root, 'fitness/log', day, `${id}.yml`), text);
+  };
+  const good = (id) => `sessionId: "${id}"\nstartTime: 1799514000000\ndurationMs: 1800000\nparticipants: {kid-a: {}}\nstrava: {name: x}\n`;
+  const read = async () => {
+    const listed = (await store.findInRange(day, day, 'home')).map((s) => s.sessionId);
+    return { listed, unread: await store.findUnread(day, day, 'home', listed) };
+  };
+  try {
+    await put('20270109090000', good('20270109090000'));
+    await put('20270109093000', 'sessionId: "20270109093000"\nstartTime: 1799515800000\ndurationMs: 3000\nparticipants: {kid-a: {}}\n'); // junk: 3 seconds
+    await put('20270109100000', 'participants: [unclosed');
+    await put('20270109110000', '');
+    const first = await read();
+    assert.deepEqual(first.listed, ['20270109090000']);
+    assert.deepEqual(first.unread, [
+      { sessionId: '20270109100000', date: day, startMs: Date.parse('2027-01-09T18:00:00Z') },
+      { sessionId: '20270109110000', date: day, startMs: Date.parse('2027-01-09T19:00:00Z') },
+    ]);
+    // Repaired in place, one after the other: still unread once (this listing missed it), listed from then on.
+    await put('20270109100000', good('20270109100000'));
+    await put('20270109110000', good('20270109110000'));
+    assert.equal((await read()).unread.length, 2);
+    const last = await read();
+    assert.equal(last.listed.length, 3);
+    assert.deepEqual(last.unread, []);
+    assert.deepEqual(await store.findUnread('2027-01-10', '2027-01-11', 'home', []), []);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

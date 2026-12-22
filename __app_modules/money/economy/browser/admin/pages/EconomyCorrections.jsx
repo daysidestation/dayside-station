@@ -20,7 +20,7 @@ import { LoadingState, ErrorState, EmptyState } from '@/lib/ui/states.jsx';
 import { economyAdminApi } from '../economyAdminApi.js';
 import {
   Amounts, ApplyCorrection, BatchPreview, LedgerNotSwitchedBanner, batchGrandTotals, formatWhen, journalNotLive, notifyFail, notifyOk,
-  rosterKids, useLoad, usePageLogger,
+  rosterKids, useLoad, usePageLogger, IncompleteNote, INCOMPLETE_TITLE,
 } from '../components.jsx';
 
 const KINDS = [
@@ -164,6 +164,7 @@ function BatchDrawer({ batch, names, onClose }) {
           {batch.txnId && <Text size="sm">Transaction <code>{batch.txnId}</code></Text>}
           {batch.weeks?.length > 0 && <Text size="sm">Weeks: {batch.weeks.join(', ')}</Text>}
           <BatchPreview batch={batch} names={names} />
+          {batch.incomplete?.length > 0 && <Alert color="yellow" title={INCOMPLETE_TITLE}><IncompleteNote batch={batch} names={names} /></Alert>}
           {batch.appliedAt || batch.appliedBy ? <Text size="sm">Applied {formatWhen(batch.appliedAt)} by {batch.appliedBy}</Text> : null}
           {batch.undoneAt || batch.undoneBy ? <Text size="sm">Undone {formatWhen(batch.undoneAt)} by {batch.undoneBy}</Text> : null}
           <Stack gap={2}><Text size="sm" fw={500}>Whole batch</Text><Code block>{JSON.stringify(batch, null, 2)}</Code></Stack>
@@ -346,11 +347,13 @@ function CorrectionsPage({ params }) {
       )}
 
       {result && (
-        <Alert color={result.dryRun ? 'blue' : 'green'} title={result.dryRun ? 'Dry run: nothing was posted' : 'Correction applied'} withCloseButton onClose={() => setResult(null)}>
+        <Alert color={result.dryRun ? 'blue' : result.incomplete?.length ? 'yellow' : 'green'}
+          title={result.dryRun ? 'Dry run: nothing was posted' : result.incomplete?.length ? INCOMPLETE_TITLE : 'Correction applied'} withCloseButton onClose={() => setResult(null)}>
           {result.dryRun ? (
             <Text size="sm">The market is not live, so the batch stays planned.</Text>
           ) : (
             <Stack gap={2}>
+              <IncompleteNote batch={result} names={names} />
               <Text size="sm">Batch <code>{result.id}</code> posted {(result.postedRefs || []).length} transaction(s).</Text>
               {(result.postedRefs || []).map((ref) => <Text key={ref} size="xs"><code>{ref}</code></Text>)}
             </Stack>

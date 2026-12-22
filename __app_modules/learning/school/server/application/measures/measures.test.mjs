@@ -106,7 +106,7 @@ describe('fitnessRingsProvider.standings — the ring award week (Mon 04:00 → 
       timezone: TZ,
       sessions: sourceOf([{ date: '2026-08-25', participants: { user_4: { rings: 9 } } }]),
     });
-    expect(await p.standings({ learnerIds: ['user_4'], fromMs: FROM, toMs: TO })).toEqual([{ learnerId: 'user_4', rings: 0, sessions: [] }]);
+    expect(await p.standings({ learnerIds: ['user_4'], fromMs: FROM, toMs: TO })).toEqual([{ learnerId: 'user_4', rings: 0, sessions: [], settled: true }]);
   });
 });
 
@@ -137,6 +137,43 @@ describe('fitnessRingsProvider.standings — each learner\'s workouts', () => {
     ]);
     // A session with no rings for this learner is not one of theirs.
     expect(other.sessions).toEqual([]);
+    // Only the rider of the running workout can still gain rings.
+    expect([kid.settled, other.settled]).toEqual([false, true]);
+  });
+
+  it('a running workout with no rings yet already leaves its rider unsettled', async () => {
+    const p = createFitnessRingsProvider({ studyDayFor, isInWindow, timezone: TZ, now: () => NOW,
+      sessions: sourceOf([{ ...session('2026-08-25T19:58:00Z', { user_4: { rings: null } }), durationMs: MIN, sessionId: 's1' }]),
+    });
+    expect(await p.standings({ learnerIds: ['user_4'], fromMs: FROM, toMs: TO })).toEqual([{ learnerId: 'user_4', rings: 0, sessions: [], settled: false }]);
+  });
+});
+
+describe('fitnessRingsProvider.standings — how long it waits', () => {
+  const FROM = Date.parse('2026-08-24T11:00:00Z');
+  const TO = Date.parse('2026-08-29T19:00:00Z');
+  const HOUR = 3_600_000;
+  const read = (now, sessions) => createFitnessRingsProvider({ studyDayFor, isInWindow, timezone: TZ, now: () => now, sessions })
+    .standings({ learnerIds: ['user_4', 'user_3'], fromMs: FROM, toMs: TO });
+
+  it('a session that never says it ended counts as settled six hours after its start, but is still not final', async () => {
+    const start = Date.parse('2026-08-28T18:00:00Z');
+    const open = sourceOf([{ ...session('2026-08-28T18:00:00Z', { user_4: { rings: 9 } }), durationMs: null, sessionId: 's1' }]);
+    expect((await read(start + 6 * HOUR - 1, open))[0]).toMatchObject({ settled: false, sessions: [{ final: false }] });
+    expect((await read(start + 6 * HOUR, open))[0]).toMatchObject({ settled: true, sessions: [{ final: false }] });
+  });
+
+  it('an unread session file unsettles everyone, until six hours after the window; one outside the window does not', async () => {
+    const asked = [];
+    const source = (unread) => ({ ...sourceOf([{ ...session('2026-08-25T18:00:00Z', { user_4: { rings: 9 } }), durationMs: 1, sessionId: 's1' }]),
+      listUnread: async (q) => { asked.push(q); return unread; } });
+    const inside = [{ sessionId: 's2', date: '2026-08-26', startMs: TO - 1 }];
+    expect((await read(TO + 6 * HOUR - 1, source(inside))).map((r) => r.settled)).toEqual([false, false]);
+    expect(asked).toEqual([{ from: '2026-08-23', to: '2026-08-29', listed: ['s1'] }]);
+    expect((await read(TO + 6 * HOUR, source(inside))).map((r) => r.settled)).toEqual([true, true]);
+    expect((await read(TO, source([{ ...inside[0], startMs: TO }]))).map((r) => r.settled)).toEqual([true, true]);
+    // A name that is no timestamp cannot be placed: it counts.
+    expect((await read(TO, source([{ ...inside[0], startMs: null }])))[0].settled).toBe(false);
   });
 });
 

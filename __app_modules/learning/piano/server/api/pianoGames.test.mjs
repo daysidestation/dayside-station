@@ -107,3 +107,21 @@ test('a game without resume answers 501 on the resume routes', async () => {
   const read = await request(app).get('/api/v1/piano-games/connect-four/users/kid/resumable');
   assert.equal(read.status, 501);
 });
+
+test('a finished game says how many hints it took as a whole number, or not at all', async () => {
+  const filed = [];
+  const app = appFor({
+    recordGame: async (_gameId, _userId, record) => { filed.push(record.hints); return { saved: true }; },
+    archiveGame: async (_gameId, _segment, record) => { filed.push(record.hints); return true; },
+  });
+  const post = async (hints) => {
+    const body = { moves: [1], result: 'win', ...(hints === undefined ? {} : { hints }) };
+    const saved = await request(app).post('/api/v1/piano-games/checkers/games?user=kid-a').send(body);
+    const archived = await request(app).post('/api/v1/piano-games/checkers/history').send({ ...body, user_id: 'kid-a' });
+    assert.equal(saved.status, archived.status);
+    return [saved.status, saved.body.error ?? null];
+  };
+  for (const bad of [-1, 1.5, '2', null, [1]]) assert.deepEqual(await post(bad), [400, 'invalid_hints']);
+  for (const good of [undefined, 0, 7]) assert.deepEqual(await post(good), [201, null]);
+  assert.deepEqual(filed, [undefined, undefined, 0, 0, 7, 7]);
+});

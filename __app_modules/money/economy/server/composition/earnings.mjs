@@ -219,6 +219,7 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
       // The same provider the board's weekly ring figure uses.
       ringEvidence: fitnessRings,
       achievementEvidence,
+      contestResults: economyApi.contestResults,
       learners: async () => schoolLearnerDirectory.listLearners(),
       clock: () => new Date(),
       // One study calendar for the preview and the passes (the bank's "today").
@@ -243,6 +244,7 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
     const payoutService = new PayoutService({
       preview: earningsPreview,
       economy: economyApi.economyService,
+      contestResults: economyApi.contestResults,
       config: economyApi.configProjection,
       logger: rootLogger.child({ module: 'economy-payout' }),
     });
