@@ -8,6 +8,12 @@ import { AccessService } from '#apps/auth/AccessService.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
 import { createAdminAgendasRouter } from '../../../__app_modules/household/agenda/server/api/adminAgendas.mjs';
+import { AgendaProgramService } from '../../../__app_modules/household/agenda/server/application/AgendaProgramService.mjs';
+import { YamlOccurrenceRepository } from '../../../__app_modules/household/agenda/server/adapters/yaml/YamlOccurrenceRepository.mjs';
+import { YamlJournal } from '../../../__app_modules/household/agenda/server/adapters/yaml/YamlJournal.mjs';
+import { ApplyCommands } from '../../../__app_modules/household/agenda/server/application/usecases/ApplyCommands.mjs';
+import { Undo } from '../../../__app_modules/household/agenda/server/application/usecases/Undo.mjs';
+import { SeriesSerialization } from '../../../__app_modules/household/agenda/server/application/SeriesSerialization.mjs';
 import { AgendaPlanningService } from '../../../__app_modules/household/agenda/server/application/AgendaPlanningService.mjs';
 import { YamlSeriesRepository } from '../../../__app_modules/household/agenda/server/adapters/yaml/YamlSeriesRepository.mjs';
 import { createAdminContentRouter } from '../../../__capabilities/content-catalog/server/api/admin/content.mjs';
@@ -24,6 +30,11 @@ import { createSiblingsRouter } from '../../../__capabilities/content-catalog/se
 import { createNeutralStreamRouter } from '../../../__capabilities/content-catalog/server/api/stream.mjs';
 import { createTextRouter } from '../../../__capabilities/content-catalog/server/api/text.mjs';
 import { createParticipantLaunchesRouter } from '../../../__capabilities/content-catalog/server/api/participantLaunches.mjs';
+import { ComposePresentationUseCase } from '../../../__capabilities/playback/server/application/usecases/ComposePresentationUseCase.mjs';
+import { ParticipantLaunchService } from '../../../__capabilities/content-catalog/server/application/participants/ParticipantLaunchService.mjs';
+import { ParticipantConsumerRegistry } from '../../../__capabilities/content-catalog/server/application/participants/ParticipantConsumerRegistry.mjs';
+import { MemoryLaunchRepository } from '../../../__capabilities/content-catalog/server/application/participants/launch/MemoryLaunchRepository.mjs';
+import { createContentTargetResolver, createParticipantTargetResolver } from '#composition/participants/targetResolver.mjs';
 import { UpdateContentProgress } from '../../../__capabilities/playback/server/application/usecases/UpdateContentProgress.mjs';
 import { inventory } from '../../../scripts/access/api-inventory.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
@@ -38,7 +49,7 @@ export const agendaOwner = '__app_modules/household/agenda';
 export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
   const catalog = new ActionCatalog();
   const member = { householdId: 'home', personId: 'p', accountId: 'a', roles: ['admin'], ageClass: 'adult', active: true };
-  const grants = ['admin.content.read', 'admin.content.write', 'content.read', 'content.write'].map(action => ({
+  const grants = ['admin.content.read', 'admin.content.write', 'content.read', 'content.write', 'participant-launches.write'].map(action => ({
     id: action, action, scope: 'household', effect: 'allow', grantee: { kind: 'account', id: 'a' },
   }));
   const session = { live: true };
@@ -48,8 +59,21 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
       policies: { read: () => ({ householdId: 'home', revision: 1, grants }) } }) };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agenda-contract-'));
   onTestFinished(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const series = new YamlSeriesRepository({ agendasDir: id => path.join(dir, id, 'agendas') });
-  const planning = new AgendaPlanningService({ series, clock: () => new Date('2026-11-16T20:00:00Z'), householdTimezone: 'UTC', logger: {} });
+  const agendasDir = id => path.join(dir, id, 'agendas');
+  const clock = () => new Date('2026-11-16T20:00:00Z');
+  const series = new YamlSeriesRepository({ agendasDir });
+  const planning = new AgendaPlanningService({ series, clock, householdTimezone: 'UTC', logger: {} });
+  const occurrences = new YamlOccurrenceRepository({ agendasDir });
+  const journal = new YamlJournal({ agendasDir, householdId: 'home', clock, logger: {} });
+  const serialization = new SeriesSerialization();
+  const apply = new ApplyCommands({ series, occurrences, journal, clock, serialization, logger: {} });
+  const program = new AgendaProgramService({
+    store: { readProgram() {} }, heldState: { read() {} }, clock, logger: {},
+    lists: { openTable() {}, source: async ids => planning.readSeries(ids),
+      sequenceSource: { sequence: async () => ({ ids: ['plex:123'] }) } },
+  });
+  const seriesCommands = { apply, undo: new Undo({ series, occurrences, journal, serialization, applyCommands: apply }),
+    knowsOp: async opId => (await journal.find(opId)).length > 0 };
   const lists = {};
   const listManagementService = new ListManagementService({ listStore: {
     createList(type, name, home) {
@@ -69,6 +93,43 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
       saveProgress: state => { progress[state.contentId] = state.toJSON(); } },
     nowTimestamp: () => '2026-11-16T20:00:00Z',
   });
+  const composePresentationUseCase = new ComposePresentationUseCase({
+    contentSourceRegistry: { getAdapter: source => source === 'plex' ? {
+      getItem: async id => ({ id: 'plex:' + id, title: 'Fixture film', mediaType: 'video', mediaUrl: '/fixture.mp4', duration: 60 }),
+    } : null }, logger: {},
+  });
+  const target = { kind: 'app', appId: 'sample', participantConsumer: { id: 'sample', version: 1 } };
+  const ready = snapshot => ({
+    schema: 'participant-launch-result/v1', kind: 'ready', launch_id: snapshot.launch_id,
+    consumer: snapshot.consumer, snapshot_hash: snapshot.snapshot_hash, participant_context: snapshot.participant_context,
+    output: { schema: 'sample/v1', data: ['fixture', 1] }, runtime_ref: { provider: 'sample', id: 'runtime-1' },
+  });
+  const consumer = {
+    id: 'sample', version: 1, targets: [{ action: 'open', kind: 'app', appId: 'sample' }, { action: 'play', kind: 'content', source: 'plex', capability: 'playable' }],
+    describe: () => ({ participantRequirement: 'optional', minParticipants: 0, maxParticipants: 5, selectorSupport: ['all'] }),
+    prepareSetup: async () => ({ schema: 'participant-prepared-setup/v1', consumer: target.participantConsumer,
+      setup: { schema: 'sample/v1', data: [] }, preview: { schema: 'sample-preview/v1', data: 'fixture' }, artifacts: [], confirmation: 'none' }),
+    begin: async ({ snapshot }) => ready(snapshot), resume: async ({ snapshot }) => ready(snapshot),
+    findResumable: async ({ receipts }) => receipts.map(r => ({ launch_id: r.launch_id, runtime_ref: r.runtime_ref, label: 'Sample launch' })),
+  };
+  const registry = new ParticipantConsumerRegistry();
+  registry.register({ consumer });
+  const launchRepository = new MemoryLaunchRepository();
+  let launchTime = clock().getTime();
+  const resolveContent = createContentTargetResolver({
+    contentIdResolver: { resolve: id => id === 'plex:123' ? { source: 'plex', localId: '123' } : null },
+    contentCatalog: { getItem: async () => ({ id: 'plex:123' }), capabilities: () => ['playable'],
+      participantActionDescriptor: async () => ({ participantConsumer: target.participantConsumer }) },
+    authorize: async () => true,
+  });
+  const launchService = new ParticipantLaunchService({ registry, repository: launchRepository, clock: () => new Date(launchTime++), logger: {},
+    resolveDirectTarget: createParticipantTargetResolver({ apps: { sample: () => target }, resolveContent }),
+    providers: [{ id: 'agenda', authorizeAccess: async () => ({ scope_key: 'fixture' }),
+      resolve: async () => ({ scope: { provider: 'agenda', id: 'fixture', revision: 1 },
+        roster: [{ key: 'a', participant_id: 'anon:p:a', identity: { kind: 'anonymous', scope_id: 'p', slot_id: 'a' }, display: { name: 'Fixture guest', avatar: null } }],
+        selector: { schema: 'participant-selector/v1', mode: 'all' }, target, action: 'open',
+        consumer: target.participantConsumer, settings: {} }) }],
+  });
   const capture = await captureExpressAssembly({ Router: express.Router, catalog,
     policyRuntime: () => ({ runtime, primary: 'home', enforce: true }), assemble() {
       const app = express();
@@ -83,10 +144,10 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
       });
       const mounts = {
         'admin/content': createAdminContentRouter({ householdContext: { resolve: () => 'home' }, listManagementService }),
-        'admin/content/agendas': createAdminAgendasRouter({ householdId: 'home', planning, logger: {} }),
+        'admin/content/agendas': createAdminAgendasRouter({ householdId: 'home', planning, program, seriesCommands, logger: {} }),
         'admin/content/segments': createAdminContentSegmentsRouter({ writer: {} }),
         catalog: createCatalogRouter({ generateCatalog() {}, contentExpression: { fromQuery() {} } }),
-        content: createContentRouter({ contentDiscovery: {}, updateContentProgress }),
+        content: createContentRouter({ contentDiscovery: {}, updateContentProgress, composePresentationUseCase }),
         display: createDisplayRouter({}),
         info: createInfoRouter({}),
         library: createLibraryRouter({ libraryService: {} }),
@@ -95,7 +156,7 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
         siblings: createSiblingsRouter({}),
         stream: createNeutralStreamRouter({ mintPlaybackStream: { execute() {} }, releaseStreamSession: {} }),
         text: createTextRouter({ textService: { item() {}, anchor() {} } }),
-        'participant-launches': createParticipantLaunchesRouter({ householdId: 'home' }),
+        'participant-launches': createParticipantLaunchesRouter({ householdId: 'home', service: launchService, logger: {} }),
       };
       for (const [mount, router] of Object.entries(mounts)) app.use('/api/v1/' + mount, router);
       return app;
@@ -126,8 +187,8 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
   }
   const validate = (method, route, body, response) => {
     const op = compiled.openApi.paths['/api/v1/' + route][method];
-    if (body) expect(validateApiPayload(op.requestBody.content['application/json'].schema, body, compiled.openApi)).toEqual([]);
-    expect(validateApiPayload(op.responses[response.status].content['application/json'].schema, response.body, compiled.openApi)).toEqual([]);
+    if (body) expect.soft(validateApiPayload(op.requestBody.content['application/json'].schema, body, compiled.openApi)).toEqual([]);
+    expect.soft(validateApiPayload(op.responses[response.status].content['application/json'].schema, response.body, compiled.openApi)).toEqual([]);
   };
   return { app: capture.result, lists, planning, progress, member, session, compiled, validate };
 }
