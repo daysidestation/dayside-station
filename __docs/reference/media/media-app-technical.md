@@ -2635,7 +2635,11 @@ all six. The Media app does not offer a locked control
 (`controller/lockedControls.js`): the queue panel hides Shuffle, Repeat,
 Clear and the row edits (move, remove; Play now stays), the remote reports
 speed unavailable ("This speaker plays at normal speed"), and the track menu
-offers no subtitles.
+offers no subtitles. A speaker's snapshot always carries
+`config.playbackRate` (1 unless the hub reports another rate), so a remote can work out
+time left; the speed control is hidden by `rate` in `config.locked`, never by the rate
+being absent. A client that reads no rate shows "Playback speed unconfirmed" and drops
+the time left (the phone did for every speaker until 2026-12-22).
 
 **Origin on every session route.** `transport`, `queue/:op`, the config PUTs,
 `claim` and the routes above accept `origin`. A fleet device naming itself in
