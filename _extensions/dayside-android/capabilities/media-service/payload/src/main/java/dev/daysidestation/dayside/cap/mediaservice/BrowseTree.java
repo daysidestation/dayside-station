@@ -184,6 +184,7 @@ final class BrowseTree {
                 // The row's description (an episode's or a season's Plex summary): "Title • summary" on the row.
                 String summary = Descriptions.clean(Json.first(Json.str(item, "summary"), Json.str(item, "episodeDescription")));
                 if (!summary.isEmpty() && !"null".equals(summary)) f.put("summary", summary);
+                MediaBlock.onto(item, f);
                 n.facts = f;
             } catch (JSONException impossible) {
                 continue;
@@ -214,6 +215,7 @@ final class BrowseTree {
             JSONObject pic = item.optJSONObject("art");
             String shape = pic == null ? "" : Json.str(pic, "shape");
             if (!shape.isEmpty()) f.put("artShape", shape);
+            MediaBlock.onto(item, f);
             n.facts = f;
         } catch (JSONException impossible) { }
         return n;
@@ -286,7 +288,7 @@ final class BrowseTree {
      * (c:); a playable row plays from itself with the rest of its list after it (p:&lt;id&gt;|&lt;listId&gt;,
      * readalong P11), a hymn alone (home gives it no list). Each node's facts: kind (the
      * phone's, {@link #textRowKind}), textKind on a playable row (home's kind), durationSec,
-     * progress (0..1), chapter, number, session; a container row's {@code byline} is this
+     * progress (0..1), chapter, number, session, media ({@link MediaBlock}); a container row's {@code byline} is this
      * level's title (a book's page names its volume). Where the rows carry a session, a
      * heading node (h:&lt;n&gt;, kind section, neither browsable nor playable) goes before each
      * session's first row (plan P2: none today). Rows that are not what home documents are
@@ -336,6 +338,7 @@ final class BrowseTree {
                 if (progress > 0 && !Double.isNaN(progress)) f.put("progress", Math.min(1.0, progress));
                 if (item.optInt("chapter", 0) > 0) f.put("chapter", item.optInt("chapter"));
                 if (item.optInt("number", 0) > 0) f.put("number", item.optInt("number"));
+                MediaBlock.onto(item, f);
                 String its = Json.str(item, "session");
                 if (!its.isEmpty()) {
                     f.put("session", its);
@@ -393,8 +396,8 @@ final class BrowseTree {
     }
 
     /**
-     * A list item's facts for a phone row (year, durationSec, trackCount, artist), so the
-     * shell never guesses them; null when it has none. The list route copies metadata onto
+     * A list item's facts for a phone row (year, durationSec, trackCount, artist, home's words), so
+     * the shell never guesses them; null when it has none. The list route copies metadata onto
      * the item.
      */
     static JSONObject facts(JSONObject item) {
@@ -428,6 +431,7 @@ final class BrowseTree {
             JSONObject pic = item.optJSONObject("art");
             String shape = pic == null ? "" : Json.str(pic, "shape");
             if (!shape.isEmpty()) f.put("artShape", shape);
+            MediaBlock.onto(item, f);
             return f.length() == 0 ? null : f;
         } catch (JSONException impossible) {
             return null;
@@ -514,14 +518,22 @@ final class BrowseTree {
             String id = QueueMapper.id(item);
             String title = Json.str(item, "title");
             if (!id.isEmpty() && !title.isEmpty()) {
-                nodes.add(new MediaNode(MediaId.leaf(id, parent), title, Json.str(item, "artist"),
-                        art(backend, Json.str(item, "thumbnail")), false, true));
+                MediaNode n = new MediaNode(MediaId.leaf(id, parent), title, Json.str(item, "artist"),
+                        art(backend, Json.str(item, "thumbnail")), false, true);
+                n.facts = words(MediaBlock.of(item));
+                nodes.add(n);
             }
         }
         if (end < count && end <= MediaId.MAX_SKIP) {
             nodes.add(new MediaNode(MediaId.audioList(parent, end), "More tracks", "", null, true, false));
         }
         return nodes;
+    }
+
+    /** The facts of a row that has only home's words; null for none. */
+    private static JSONObject words(JSONObject media) {
+        try { return media == null ? null : new JSONObject().put(MediaBlock.KEY, media); }
+        catch (JSONException impossible) { return null; }
     }
 
     /** A GET /api/v1/media/household/recent response. An entry whose lookup failed has null display fields and is left out. */
@@ -584,7 +596,7 @@ final class BrowseTree {
      * minimum. Each is {id: the play node of the part to resume, contentId: the book (what
      * Remove and Mark finished act on), playContentId, title: the book, subtitle: the author,
      * art, playhead and duration of the part, remainingSec in the book, partTitle, partIndex,
-     * partCount, legacy}. An older entry home has no listened time for comes with legacy true.
+     * partCount, legacy, media: home's words for that part ({@link MediaBlock})}. An older entry home has no listened time for comes with legacy true.
      */
     static JSONArray continueRows(JSONObject answer, Backend backend, int limit) throws org.json.JSONException {
         JSONArray out = new JSONArray();
@@ -611,6 +623,7 @@ final class BrowseTree {
             if (item.optInt("partIndex", 0) > 0 && item.optInt("partCount", 0) > 1) {
                 o.put("partIndex", item.optInt("partIndex")).put("partCount", item.optInt("partCount"));
             }
+            MediaBlock.onto(item, o);
             // A text collection (a scripture book, a conference, a poem collection: readalong spec 8.4)
             // says its part as the reading does ("Chapter 32 of 63 · 6 min left in chapter").
             String textKind = Json.str(item, "textKind");
@@ -695,21 +708,27 @@ final class BrowseTree {
         return n > 0 && of > 1 ? "Part " + n + " of " + of + " · " + leftText : leftText;
     }
 
+    /** What one item is called when home sent no words: the {@code unknown} row of the server's mediaTerms.mjs. */
+    private static final String DEFAULT_UNIT = "track";
+
     /**
      * A text collection's Continue line (readalong spec 8.4): the part as the reading names it
      * and what is left in that part, "Chapter 32 of 63 · 6 min left in chapter" (a D&amp;C section
      * "Section 4 of 138 · … in section"), "Talk 3 of 33 · 8 min left in talk", "Poem 2 of 10 ·
-     * 1 min left in poem". Home's partTitle names a scripture part; a talk's or a poem's is its
-     * title, so those are counted instead.
+     * 1 min left in poem". Home's partTitle names a scripture part, and says when it is a section; a
+     * talk's or a poem's is its title, so those are counted instead, in home's word for one
+     * ({@code media.terms.unit}, {@link #DEFAULT_UNIT} when home sent none).
      */
     static String textContinueLine(JSONObject row) {
         String kind = row.optString("textKind", "");
         String part = row.optString("partTitle", "");
         int n = row.optInt("partIndex", 0), of = row.optInt("partCount", 0);
-        String noun = "talk".equals(kind) ? "talk" : "poem".equals(kind) ? "poem"
-                : part.toLowerCase(java.util.Locale.ROOT).startsWith("section") ? "section" : "chapter";
+        boolean scripture = "scripture".equals(kind);
+        JSONObject media = row.optJSONObject(MediaBlock.KEY), terms = media == null ? null : media.optJSONObject("terms");
+        String noun = scripture && part.toLowerCase(java.util.Locale.ROOT).startsWith("section") ? "section"
+                : Json.first(Json.str(terms, "unit"), DEFAULT_UNIT);
         String which;
-        if ("scripture".equals(kind) && !part.isEmpty()) which = of > 1 ? part + " of " + of : part;
+        if (scripture && !part.isEmpty()) which = of > 1 ? part + " of " + of : part;
         else if (n > 0 && of > 1) which = Character.toUpperCase(noun.charAt(0)) + noun.substring(1) + " " + n + " of " + of;
         else which = part;
         long minutes = Math.max(0, row.optLong("duration") - row.optLong("playhead")) / 60;   // rounded down, as TimeLeft
@@ -772,8 +791,11 @@ final class BrowseTree {
         for (int i = skip; tracks != null && i < tracks.length() && out.size() < pageSize; i++) {
             JSONObject t = tracks.optJSONObject(i);
             if (t == null || !ContentId.valid(t.optString("id"))) continue;
-            out.add(new MediaNode(MediaId.leaf(t.optString("id"), cid), Json.first(t.optString("title"), "Untitled"),
-                    Json.first(t.optString("artist"), t.optString("album")), t.has("artUrl") ? t.optString("artUrl") : null, false, true));
+            MediaNode n = new MediaNode(MediaId.leaf(t.optString("id"), cid), Json.first(t.optString("title"), "Untitled"),
+                    Json.first(t.optString("artist"), t.optString("album")), t.has("artUrl") ? t.optString("artUrl") : null, false, true);
+            // Kept as Track.toJson wrote it.
+            n.facts = words(t.optJSONObject(MediaBlock.KEY));
+            out.add(n);
         }
         return out;
     }

@@ -6,16 +6,25 @@ import org.json.JSONObject;
 
 /**
  * Home's words ({@code terms}), relations and picture shape for one item, compact: it rides on every queue
- * item, so a field no screen reads is left out. The shell reads it as {@code MediaFacts}. Pure.
+ * item, page, level row and Continue row ({@link #KEY}), so a field no screen reads is left out. The shell
+ * reads it as {@code MediaFacts}. Pure.
  */
 final class MediaBlock {
+    /** The field an answer to the shell carries its block in. */
+    static final String KEY = "media";
     private static final String[] TERMS = { "kind", "collection", "collections", "unit", "units", "parent", "ordinal", "next" };
     /** The most tree nodes, and the most credits, one item carries. */
     private static final int MOST = 6;
 
     private MediaBlock() { }
 
-    /** The block of a /queue item or a /play answer; null when home sent no terms, or none known here. */
+    /** Puts {@code item}'s block on {@code out}, the answer or row made from it; nothing when it has none. */
+    static void onto(JSONObject item, JSONObject out) throws JSONException {
+        JSONObject media = of(item);
+        if (media != null) out.put(KEY, media);
+    }
+
+    /** The block of any item, container or row home describes ({@code terms}, {@code relations} and {@code art} on it); null when home sent no terms, or none known here. */
     static JSONObject of(JSONObject item) {
         JSONObject terms = item == null ? null : item.optJSONObject("terms");
         if (terms == null) return null;

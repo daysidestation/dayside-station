@@ -14,7 +14,7 @@ final class MediaNode {
     final boolean playable;
     /**
      * What a phone page's row says under its title instead of repeating the page (§8 of the
-     * lookup spec): year, durationSec, trackCount, artist, kind. Null for none; the car never
+     * lookup spec): year, durationSec, trackCount, artist, kind; and home's words for it ({@link MediaBlock}). Null for none; the car never
      * reads them.
      */
     JSONObject facts;

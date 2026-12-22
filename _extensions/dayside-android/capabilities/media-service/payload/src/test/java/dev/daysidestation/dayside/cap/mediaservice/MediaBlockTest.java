@@ -87,4 +87,42 @@ public class MediaBlockTest {
         }
         return v instanceof String ? JSONObject.quote((String) v) : String.valueOf(v);
     }
+
+    // Home's answers as its describer writes them: terms, relations and art beside the item's own fields.
+
+    /** One poem: what a list row, a text level row and a Continue row carry. */
+    static final String DESCRIBED_POEM = "\"terms\":{\"kind\":\"poems\",\"collection\":\"poem collection\",\"collections\":\"poem collections\",\"unit\":\"poem\",\"units\":\"poems\","
+            + "\"parent\":\"poem collection\",\"grandparent\":\"anthology\",\"ordinal\":\"Poem 70\",\"next\":\"Next poem\",\"inOrder\":true,\"roles\":{\"maker\":\"Poet\",\"owner\":\"Editor\"}},"
+            + "\"relations\":{\"tree\":[{\"role\":\"parent\",\"kind\":\"collection\",\"id\":\"readalong:poetry/sample\",\"title\":\"Sample Poems\"}],"
+            + "\"credits\":[{\"role\":\"maker\",\"label\":\"Poet\",\"name\":\"Ada Quill\"}]},\"art\":{\"url\":\"/t/70\",\"shape\":\"square\"}";
+
+    /** A book itself: a container has no ordinal. */
+    static final String DESCRIBED_BOOK = "\"terms\":{\"kind\":\"book\",\"collection\":\"book\",\"collections\":\"books\",\"unit\":\"chapter\",\"units\":\"chapters\","
+            + "\"parent\":\"book\",\"grandparent\":\"series\",\"ordinal\":null,\"next\":\"Next chapter\",\"inOrder\":true,\"roles\":{\"maker\":\"Author\",\"narrator\":\"Narrator\"}},"
+            + "\"relations\":{\"tree\":[{\"role\":\"parent\",\"kind\":\"artist\",\"id\":\"plex:50\",\"title\":\"Ada Quill\"}],\"credits\":[]},\"art\":{\"url\":\"/t/500\",\"shape\":\"square\"}";
+
+    /** A named season: a course of lessons. */
+    static final String DESCRIBED_COURSE = "\"terms\":{\"kind\":\"course\",\"collection\":\"course\",\"collections\":\"courses\",\"unit\":\"lesson\",\"units\":\"lessons\","
+            + "\"parent\":\"course\",\"grandparent\":\"collection\",\"ordinal\":null,\"next\":\"Next lesson\",\"inOrder\":true,\"roles\":{\"maker\":\"Presenter\",\"owner\":\"Provider\"}},"
+            + "\"relations\":{\"tree\":[],\"credits\":[]},\"art\":{\"url\":null,\"shape\":\"landscape\"}";
+
+    /** A scripture chapter. */
+    static final String DESCRIBED_CHAPTER = "\"terms\":{\"kind\":\"scripture\",\"collection\":\"book\",\"collections\":\"books\",\"unit\":\"chapter\",\"units\":\"chapters\","
+            + "\"parent\":\"book\",\"grandparent\":\"volume\",\"ordinal\":\"Chapter 32\",\"next\":\"Next chapter\",\"inOrder\":true,\"roles\":{}},"
+            + "\"relations\":{\"tree\":[],\"credits\":[]},\"art\":{\"url\":null,\"shape\":\"square\"}";
+
+    /** A talk. */
+    static final String DESCRIBED_TALK = "\"terms\":{\"kind\":\"talks\",\"collection\":\"series\",\"collections\":\"series\",\"unit\":\"talk\",\"units\":\"talks\","
+            + "\"parent\":\"series\",\"grandparent\":\"speaker\",\"ordinal\":\"Talk 3 of 33\",\"next\":\"Next talk\",\"inOrder\":true,\"roles\":{\"maker\":\"Speaker\",\"owner\":\"Publisher\"}},"
+            + "\"relations\":{\"tree\":[],\"credits\":[]},\"art\":{\"url\":null,\"shape\":\"square\"}";
+
+    /** {@code o} with a description's fields ({@link #DESCRIBED_POEM}) put on it, as home assigns them. */
+    static JSONObject described(JSONObject o, String description) throws Exception {
+        JSONObject d = new JSONObject("{" + description + "}");
+        for (java.util.Iterator<String> k = d.keys(); k.hasNext(); ) { String key = k.next(); o.put(key, d.get(key)); }
+        return o;
+    }
+
+    /** The unit a node, an about or a row says ("poem"), from its block. */
+    static String unit(JSONObject o) throws Exception { return o.getJSONObject("media").getJSONObject("terms").getString("unit"); }
 }

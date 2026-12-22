@@ -1,6 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
 import dev.daysidestation.dayside.api.MediaPartition;
+import dev.daysidestation.dayside.shellkit.MediaFacts;
 import dev.daysidestation.dayside.shellkit.MediaHistory;
 import dev.daysidestation.dayside.shellkit.OptionChip;
 
@@ -108,11 +109,11 @@ public final class BrowseActivity extends Activity {
     static final String EXTRA_ROW_WATCHED_AT = "rowWatchedAt";
     /**
      * A page opened from a Continue card (phone 369, 2026-12-11): its play button comes armed. What it resumes
-     * (the play node, its content id, the words "Resume 70" and "1 min left", its text kind) and where (the
+     * (the play node, its content id, the words "Resume 70" and "1 min left", its text kind, home's words for it) and where (the
      * device the item was left on, else "local": this phone). The widgets' Play tab sets them by name.
      */
     static final String EXTRA_ARM_ID = "arm.id", EXTRA_ARM_CONTENT = "arm.content", EXTRA_ARM_HEAD = "arm.head", EXTRA_ARM_TIME = "arm.time",
-            EXTRA_ARM_TEXT_KIND = "arm.textKind", EXTRA_ARM_TARGET = "arm.target", EXTRA_ARM_TARGET_NAME = "arm.targetName";
+            EXTRA_ARM_TEXT_KIND = "arm.textKind", EXTRA_ARM_MEDIA = "arm.media", EXTRA_ARM_TARGET = "arm.target", EXTRA_ARM_TARGET_NAME = "arm.targetName";
     private static final int REQ_DETAIL = 41;
     private static final String PREFS = "dayside.browse";
     /** A covered row: M3's two-line list item with a 56 dp cover. */
@@ -362,6 +363,7 @@ public final class BrowseActivity extends Activity {
         armHead = nz(in.getStringExtra(EXTRA_ARM_HEAD));
         armTime = nz(in.getStringExtra(EXTRA_ARM_TIME));
         armTextKind = nz(in.getStringExtra(EXTRA_ARM_TEXT_KIND));
+        armMedia = MediaFacts.decode(in.getStringExtra(EXTRA_ARM_MEDIA));
         armParent = armId.isEmpty() ? "" : nz(parent);
         if (!armId.isEmpty() && onTarget.isEmpty()) {
             // The chip starts on the device the item was left on (this phone when the card named none).
@@ -3885,6 +3887,8 @@ public final class BrowseActivity extends Activity {
 
     /** The Continue card's arming (EXTRA_ARM_*): "" for none. Only on the page it was opened for (a swipe leaves it). */
     private String armId = "", armContent = "", armHead = "", armTime = "", armTextKind = "", armParent = "";
+    /** Home's words for what the card arms (EXTRA_ARM_MEDIA); NONE when the card had none. */
+    private MediaFacts armMedia = MediaFacts.NONE;
 
     private boolean armActive() { return !armId.isEmpty() && armParent.equals(parent); }
 

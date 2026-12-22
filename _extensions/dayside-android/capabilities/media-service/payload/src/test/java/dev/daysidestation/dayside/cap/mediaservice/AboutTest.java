@@ -66,4 +66,13 @@ public class AboutTest {
         assertFalse(noYear.has("year"));
         assertFalse(noYear.has("bylineId"));
     }
+
+    @Test public void aPageCarriesHomesWords() throws Exception {
+        JSONObject info = new JSONObject().put("id", "plex:500").put("title", "A Sample Book").put("metadata", new JSONObject());
+        assertFalse("home sent none", About.of(info, null, null, null).has("media"));
+        JSONObject a = About.of(MediaBlockTest.described(info, MediaBlockTest.DESCRIBED_BOOK), null, null, null);
+        assertEquals("chapter", MediaBlockTest.unit(a));
+        assertEquals("Ada Quill", a.getJSONObject("media").getJSONObject("relations").getJSONArray("tree").getJSONObject(0).getString("title"));
+        assertFalse(About.of(null, null, null, null).has("media"));
+    }
 }

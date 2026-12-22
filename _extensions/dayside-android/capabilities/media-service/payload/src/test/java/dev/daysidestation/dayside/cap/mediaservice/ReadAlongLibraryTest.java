@@ -220,7 +220,7 @@ public class ReadAlongLibraryTest {
     // ── Continue listening ─────────────────────────────────────────────────────
 
     @Test public void aScriptureBookInProgressSaysItsChapterAndWhatIsLeftInIt() throws Exception {
-        JSONObject answer = new JSONObject().put("items", new JSONArray().put(new JSONObject()
+        JSONObject answer = new JSONObject().put("items", new JSONArray().put(MediaBlockTest.described(new JSONObject(), MediaBlockTest.DESCRIBED_CHAPTER)
                 .put("contentId", "text:scripture/bom/alma").put("playContentId", "readalong:scripture/bom/sebom/40000")
                 .put("title", "Alma").put("byline", "Book of Mormon").put("textKind", "scripture")
                 .put("partTitle", "Chapter 32").put("partIndex", 32).put("partCount", 63)
@@ -231,15 +231,62 @@ public class ReadAlongLibraryTest {
         assertEquals("Chapter 32 of 63 · 6 min left in chapter", row.getString("textLine"));
     }
 
-    @Test public void aConferenceAndAPoemCollectionCountTheirParts() throws Exception {
+    /** A Continue row as the payload answers it, from home's item with {@code description}'s words ("" for none). */
+    private static JSONObject continued(JSONObject item, String description) throws Exception {
+        item.put("contentId", "text:sample/one").put("playContentId", "readalong:sample/one/2").put("title", "A Sample Collection");
+        if (!description.isEmpty()) MediaBlockTest.described(item, description);
+        return BrowseTree.continueRows(new JSONObject().put("items", new JSONArray().put(item)), null, 6).getJSONObject(0);
+    }
+
+    @Test public void aConferenceAndAPoemCollectionCountTheirPartsInHomesWord() throws Exception {
         JSONObject talk = new JSONObject().put("textKind", "talk").put("partTitle", "The Tongue of Angels").put("partIndex", 3).put("partCount", 33)
                 .put("playhead", 60).put("duration", 540);
-        assertEquals("Talk 3 of 33 · 8 min left in talk", BrowseTree.textContinueLine(talk));
+        JSONObject row = continued(talk, MediaBlockTest.DESCRIBED_TALK);
+        assertEquals("talk", MediaBlockTest.unit(row));
+        assertEquals("Talk 3 of 33 · 8 min left in talk", row.getString("textLine"));
         JSONObject poem = new JSONObject().put("textKind", "poem").put("partIndex", 2).put("partCount", 10).put("playhead", 50).put("duration", 60);
-        assertEquals("Poem 2 of 10 · <1 min left in poem", BrowseTree.textContinueLine(poem));
+        assertEquals("Poem 2 of 10 · <1 min left in poem", continued(poem, MediaBlockTest.DESCRIBED_POEM).getString("textLine"));
+        // Home's own word, whatever the text kind.
+        JSONObject verse = new JSONObject().put("textKind", "poem").put("partIndex", 2).put("partCount", 10).put("playhead", 0).put("duration", 120);
+        assertEquals("Sonnet 2 of 10 · 2 min left in sonnet",
+                continued(verse, MediaBlockTest.DESCRIBED_POEM.replace("\"unit\":\"poem\"", "\"unit\":\"sonnet\"")).getString("textLine"));
+    }
+
+    /** Home names a section itself (its partTitle); only scripture's part title does, never a poem's own title. */
+    @Test public void aSectionIsHomesOwnPartTitle() throws Exception {
         JSONObject section = new JSONObject().put("textKind", "scripture").put("partTitle", "Section 4").put("partIndex", 4).put("partCount", 138)
                 .put("playhead", 0).put("duration", 300);
-        assertEquals("Section 4 of 138 · 5 min left in section", BrowseTree.textContinueLine(section));
+        assertEquals("Section 4 of 138 · 5 min left in section", continued(section, MediaBlockTest.DESCRIBED_CHAPTER).getString("textLine"));
+        JSONObject poem = new JSONObject().put("textKind", "poem").put("partTitle", "Section of a Wall").put("partIndex", 4).put("partCount", 10)
+                .put("playhead", 0).put("duration", 300);
+        assertEquals("Poem 4 of 10 · 5 min left in poem", continued(poem, MediaBlockTest.DESCRIBED_POEM).getString("textLine"));
+    }
+
+    @Test public void aRowHomeSentNoWordsForCountsTracks() throws Exception {
+        JSONObject poem = new JSONObject().put("textKind", "poem").put("partIndex", 2).put("partCount", 10).put("playhead", 0).put("duration", 120);
+        JSONObject row = continued(poem, "");
+        assertFalse(row.has("media"));
+        assertEquals("Track 2 of 10 · 2 min left in track", row.getString("textLine"));
+    }
+
+    /** A place this phone heard since (HeardHere) makes a new row: it keeps the words. */
+    @Test public void aRowWithThisPhonesPlaceKeepsItsWords() throws Exception {
+        JSONObject poem = new JSONObject().put("textKind", "poem").put("partIndex", 2).put("partCount", 10).put("playhead", 0).put("duration", 120);
+        HeardHere heard = new HeardHere();
+        heard.heard("readalong:sample/one/2", 30, false, 1_000);
+        JSONObject patched = heard.patch(new JSONArray().put(continued(poem, MediaBlockTest.DESCRIBED_POEM)), 2_000).getJSONObject(0);
+        assertEquals(30, patched.getLong("playhead"));
+        assertEquals("poem", MediaBlockTest.unit(patched));
+    }
+
+    @Test public void aTextLevelsRowsCarryHomesWords() throws Exception {
+        String level = "{\"id\":\"text:poem/sample\",\"title\":\"Sample Poems\",\"kind\":\"series\",\"items\":["
+                + "{\"id\":\"readalong:poetry/sample/70\",\"title\":\"A Sample Poem\",\"kind\":\"poem\",\"playable\":true,\"browsable\":false,"
+                + "\"listId\":\"text:poem/sample\"," + MediaBlockTest.DESCRIBED_POEM + "},"
+                + "{\"id\":\"readalong:poetry/sample/71\",\"title\":\"Another\",\"kind\":\"poem\",\"playable\":true,\"browsable\":false}]}";
+        List<MediaNode> nodes = BrowseTree.fromTextBrowse(new JSONObject(level)).nodes;
+        assertEquals("poem", MediaBlockTest.unit(nodes.get(0).toJson()));
+        assertFalse(nodes.get(1).toJson().has("media"));
     }
 
     @Test public void aShortTextCollectionIsStillListening() throws Exception {

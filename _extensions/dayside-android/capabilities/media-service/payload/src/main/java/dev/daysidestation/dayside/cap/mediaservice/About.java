@@ -17,7 +17,7 @@ import java.util.Map;
  * them (the list endpoint's allLeaves of the author: each track's book and length) with
  * each book's progress from the household's recent list. Pure.
  *
- * <p>{portrait?, summary?, year?, byline?, bylineId? (an album's artist), countries[], genres[], styles[], children, totalSec, books:{<book
+ * <p>{portrait?, summary?, year?, byline?, bylineId? (an album's artist), media? (home's words: {@link MediaBlock}), countries[], genres[], styles[], children, totalSec, books:{<book
  * content id>: {seconds, parts[], playedSec, started, finished}}, continue?: {id, title,
  * partId}}. "continue" is the started, unfinished book played last.
  */
@@ -37,6 +37,7 @@ final class About {
         // is titled from these, never "Library".
         String title = info == null ? "" : Json.str(info, "title");
         if (!title.isEmpty()) out.put("title", title);
+        MediaBlock.onto(info, out);
         String by = meta == null ? "" : Json.first(Json.str(meta, "artist"), Json.str(meta, "grandparentTitle"), Json.str(meta, "parentTitle"));
         if (!by.isEmpty()) out.put("byline", by);
         // An album's year and its artist's page (the header's "Rush · 2007", the artist tappable).

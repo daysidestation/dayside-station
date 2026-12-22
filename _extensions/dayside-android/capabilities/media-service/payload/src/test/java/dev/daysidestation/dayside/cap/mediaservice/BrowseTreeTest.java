@@ -483,4 +483,41 @@ public class BrowseTreeTest {
         assertEquals(3, nodes.size());
         assertEquals("p:readalong:scripture/x/2", nodes.get(0).id);
     }
+
+    private static JSONObject listed(JSONObject item) throws Exception {
+        return new JSONObject().put("items", new org.json.JSONArray().put(item));
+    }
+
+    /** Every level from home carries home's words on its rows: a list, a video level, its groups and a playlist's queue. */
+    @Test public void aRowCarriesHomesWords() throws Exception {
+        JSONObject book = MediaBlockTest.described(new JSONObject().put("id", "plex:500").put("title", "A Sample Book")
+                .put("itemType", "container"), MediaBlockTest.DESCRIBED_BOOK);
+        assertEquals("chapter", MediaBlockTest.unit(BrowseTree.fromList(listed(book), "plex:50", backend).nodes.get(0).toJson()));
+        JSONObject season = MediaBlockTest.described(new JSONObject().put("id", "plex:900").put("title", "Sample Lessons")
+                .put("itemType", "container").put("type", "season"), MediaBlockTest.DESCRIBED_COURSE);
+        assertEquals("lesson", MediaBlockTest.unit(BrowseTree.fromVideoList(listed(season), "plex:90", "show", backend).nodes.get(0).toJson()));
+        JSONObject group = MediaBlockTest.described(new JSONObject().put("id", "plex:77").put("title", "A Sample Collection")
+                .put("itemType", "container").put("type", "collection"), MediaBlockTest.DESCRIBED_COURSE);
+        assertEquals("lesson", MediaBlockTest.unit(BrowseTree.fromVideoList(listed(group), "plex:3", "library-shows", backend).nodes.get(0).toJson()));
+        JSONObject queued = MediaBlockTest.described(new JSONObject().put("contentId", "readalong:poetry/sample/70").put("id", "readalong:poetry/sample/70")
+                .put("title", "A Sample Poem").put("mediaType", "audio"), MediaBlockTest.DESCRIBED_POEM);
+        assertEquals("poem", MediaBlockTest.unit(BrowseTree.fromAudioQueue(listed(queued), "plex:9", 0, 50, backend).get(0).toJson()));
+    }
+
+    @Test public void aRowHomeSentNoWordsForHasNoBlock() throws Exception {
+        JSONObject plain = new JSONObject().put("id", "plex:10").put("title", "Plain").put("itemType", "container");
+        assertNull("a row with nothing to say keeps no facts", BrowseTree.fromList(listed(plain), "plex:9", backend).nodes.get(0).facts);
+        assertFalse(BrowseTree.fromVideoList(listed(plain.put("type", "season")), "plex:9", "show", backend).nodes.get(0).toJson().has("media"));
+    }
+
+    /** A kept collection opened offline: its rows say what was kept with each track. */
+    @Test public void aKeptRowCarriesTheWordsItWasKeptWith() throws Exception {
+        JSONObject media = MediaBlock.of(new JSONObject("{" + MediaBlockTest.DESCRIBED_POEM + "}"));
+        JSONObject kept = new JSONObject().put("contentId", "text:poem/sample").put("tracks", new org.json.JSONArray()
+                .put(new JSONObject().put("id", "readalong:poetry/sample/70").put("title", "A Sample Poem").put("media", media))
+                .put(new JSONObject().put("id", "readalong:poetry/sample/71").put("title", "Another")));
+        List<MediaNode> rows = BrowseTree.keptTracks(kept, 0, 50);
+        assertEquals("poem", MediaBlockTest.unit(rows.get(0).toJson()));
+        assertFalse(rows.get(1).toJson().has("media"));
+    }
 }
