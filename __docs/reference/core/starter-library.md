@@ -43,7 +43,7 @@ Files install under `.daylight-starter/` in the media folder, and the index unde
 
 Admin routes follow the ordinary Admin rule. A signed-in person's session and role are read again before an install is published, because a download can outlast them.
 
-There is no Admin page for packs yet, and no public release exists.
+No public release exists yet.
 
 ## Films, television, music and books
 
@@ -61,7 +61,7 @@ Installed items play through the normal player and queue as `starter:` content.
 - **Artwork** shows on art screens when the household has no artwork of its own, or when a screen's `art` widget sets `collection: starter` (a household collection with that name wins). The works take turns, always start uncropped, and carry a Credits panel. The screen rechecks each work while it is up, takes a withdrawn one down, and asks again every 30 seconds until something can replace it.
 - **Count to five** is a School lesson: a page to read, a short video on the lesson screen with one question stop, and a recorded result. It appears in the School catalog for a learner who is assigned the unit `starter-count-five`. The learner starts it there with Start assigned lesson, and it opens only when it is the next work School offers. Clearing the question stop and finishing the video is the whole assessment, so nothing prints. That rule (`checkpointAssessment`) is reserved for installed content. If the result cannot be saved, the screen offers Try saving again. The answer key is never served. A withdrawn lesson closes at once, mid-video included, and records nothing further.
 
-Packs are installed and turned off in Admin > Household > Starter Library. Every install is reviewed first: the packs it adds, the download size and the credits.
+Packs are installed and turned off in Admin > Household > Starter Library. Every install is reviewed first: the packs it adds, the download size and the credits. `dscli packs` does the same from a terminal: `list`, `preview`, `install`, `disable`, `rollback`.
 
 `__capabilities/starter-library/packs/` holds the pack proposals. A proposal whose rights review is pending cannot be released. The proposals are left out of `git archive` output and the server image.
 

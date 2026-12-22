@@ -569,7 +569,7 @@ it('requires the reviewed dispatch table and every implementation, and rejects l
   const {readFileSync} = await import('node:fs')
   const entry = 'tools/cli/_commands.mjs'
   const code = readFileSync(new URL('../../../tools/cli/_commands.mjs',import.meta.url), 'utf8')
-  const files = new Map([[entry,code], ...['system','ha','content','memory','finance','concierge','health']
+  const files = new Map([[entry,code], ...['system','ha','content','memory','finance','concierge','health','packs']
     .map(name=>['tools/cli/commands/'+name+'.mjs','export default 1'])])
   const run = links => deviceReport(files,{links}).find(e=>e.kind==='import'&&!e.spec).scope
   expect(run()).toBe('host')
