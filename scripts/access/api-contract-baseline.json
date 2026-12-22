@@ -523,164 +523,6 @@
     {"key":["missing-declaration","feedback","http.feedback","http","HEAD /api/v1/feedback/cooldown","","installation.feedback.read","__backend/src/4_api/v1/routers/feedback.mjs",null],"count":1},
     {"key":["missing-declaration","feedback","http.feedback","http","PATCH /api/v1/feedback/:app/:id","","installation.feedback.write","__backend/src/4_api/v1/routers/feedback.mjs",null],"count":1},
     {"key":["missing-declaration","feedback","http.feedback","http","POST /api/v1/feedback","","feedback.submit.write","__backend/src/4_api/v1/routers/feedback.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","DELETE /api/v1/fitness/fingerprints","","fitness.operations.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","DELETE /api/v1/fitness/live-session","","fitness.shared.release.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","DELETE /api/v1/fitness/session_lock","","fitness.shared.unlock.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","DELETE /api/v1/fitness/sessions/:sessionId","","fitness.shared.delete-session.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","DELETE /api/v1/fitness/simulate","","fitness.operations.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","DELETE /api/v1/fitness/workouts/:id","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/cycle-races","","fitness.shared.races.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/cycle-races/:raceId","","fitness.shared.race.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/cycle-races/ladder","","fitness.shared.ladder.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/cycle-races/personal-bests","","fitness.participant.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/cycle-races/rival-pool","","fitness.shared.rivals.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/emergency","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/equipment_fan/status","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/exercises","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/exercises/:slug","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/exercises/taxonomy","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/fingerprints","","fitness.operations.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/governed-content","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/menu-music","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/playback-budgets","","fitness.shared.budgets.read","__app_modules/wellness/fitness/server/api/fitnessPlaybackBudgets.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/presence","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/provider/webhook","","fitness.provider.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/receipt/:sessionId","","fitness.participant.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/receipt/:sessionId/print{/:location}","","fitness.receipt.print.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/reflex-ball/board","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/reflex-ball/review","","fitness.reflex-ball.review.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/reflex-ball/runs/:runId","","fitness.participant.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/remote-buttons","","fitness.read","__app_modules/wellness/fitness/server/api/fitnessRemoteButtons.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/resumable","","fitness.shared.resumable.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/reward-episodes","","fitness.read","__app_modules/wellness/fitness/server/api/fitnessRewardEpisodes.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/reward-episodes/:childId/options","","fitness.read","__app_modules/wellness/fitness/server/api/fitnessRewardEpisodes.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/school-attempts/:workSessionId/plan","","fitness.participant.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/session_lock/:sessionId","","fitness.shared.lock.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/sessions","","fitness.shared.sessions.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/sessions/:sessionId","","fitness.participant.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/sessions/dates","","fitness.shared.session-dates.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/sessions/episode-history","","fitness.shared.episode-history.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/show/:id","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/show/:id/playable","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/simulate/status","","fitness.operations.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/skyline-glider/courses","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/skyline-glider/runs/:runId","","fitness.participant.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/skyline-glider/world","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/skyline-invaders/levels","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/skyline-invaders/runs/:runId","","fitness.participant.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/skyline-invaders/world","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/strava/health","","fitness.operations.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/suggestions","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/voice_memo/artifacts","","fitness.shared.artifacts.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/workouts","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/workouts/:id","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/workouts/:id/run","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/zone_led/metrics","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","GET /api/v1/fitness/zone_led/status","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/cycle-races","","fitness.shared.races.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/cycle-races/:raceId","","fitness.shared.race.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/cycle-races/ladder","","fitness.shared.ladder.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/cycle-races/personal-bests","","fitness.participant.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/cycle-races/rival-pool","","fitness.shared.rivals.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/emergency","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/equipment_fan/status","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/exercises","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/exercises/:slug","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/exercises/taxonomy","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/fingerprints","","fitness.operations.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/governed-content","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/menu-music","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/playback-budgets","","fitness.shared.budgets.read","__app_modules/wellness/fitness/server/api/fitnessPlaybackBudgets.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/presence","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/provider/webhook","","fitness.provider.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/receipt/:sessionId","","fitness.participant.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/receipt/:sessionId/print{/:location}","","fitness.receipt.print.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/reflex-ball/board","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/reflex-ball/review","","fitness.reflex-ball.review.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/reflex-ball/runs/:runId","","fitness.participant.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/remote-buttons","","fitness.read","__app_modules/wellness/fitness/server/api/fitnessRemoteButtons.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/resumable","","fitness.shared.resumable.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/reward-episodes","","fitness.read","__app_modules/wellness/fitness/server/api/fitnessRewardEpisodes.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/reward-episodes/:childId/options","","fitness.read","__app_modules/wellness/fitness/server/api/fitnessRewardEpisodes.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/school-attempts/:workSessionId/plan","","fitness.participant.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/session_lock/:sessionId","","fitness.shared.lock.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/sessions","","fitness.shared.sessions.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/sessions/:sessionId","","fitness.participant.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/sessions/dates","","fitness.shared.session-dates.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/sessions/episode-history","","fitness.shared.episode-history.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/show/:id","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/show/:id/playable","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/simulate/status","","fitness.operations.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/skyline-glider/courses","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/skyline-glider/runs/:runId","","fitness.participant.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/skyline-glider/world","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/skyline-invaders/levels","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/skyline-invaders/runs/:runId","","fitness.participant.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/skyline-invaders/world","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/strava/health","","fitness.operations.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/suggestions","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/voice_memo/artifacts","","fitness.shared.artifacts.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/workouts","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/workouts/:id","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/workouts/:id/run","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/zone_led/metrics","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","HEAD /api/v1/fitness/zone_led/status","","fitness.read","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/activity","","fitness.station-activity.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/ambience/:id/effect/:effectId","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/ambience/:id/start","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/ambience/:id/stop","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/cycle-races","","fitness.shared.race.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/dance/accent","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/dance/bpm","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/dance/start","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/dance/stop","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/debug/voice-memo","","fitness.operations.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/emergency/abort","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/emergency/commit","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/emergency/release","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/equipment_fan","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/equipment_fan/reset","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/fingerprints/enroll","","fitness.operations.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/garage-human-activity","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/garage-speaker/events","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/kiosk_screenshot","","fitness.operations.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/live-session/claim","","fitness.shared.claim.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/playback-budgets/observe","","fitness.shared.observe.write","__app_modules/wellness/fitness/server/api/fitnessPlaybackBudgets.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/provider/webhook","","fitness.webhook","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/reflex-ball/review/:runId/verify","","fitness.reflex-ball.review.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/reflex-ball/review/:runId/void","","fitness.reflex-ball.review.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/reflex-ball/runs","","fitness.participant.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/reflex-ball/scan-window","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/reward-episodes/:childId/claim","","fitness.write","__app_modules/wellness/fitness/server/api/fitnessRewardEpisodes.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/reward-episodes/:childId/complete","","fitness.write","__app_modules/wellness/fitness/server/api/fitnessRewardEpisodes.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/reward-episodes/:childId/resume","","fitness.write","__app_modules/wellness/fitness/server/api/fitnessRewardEpisodes.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/reward-episodes/:childId/scan","","fitness.write","__app_modules/wellness/fitness/server/api/fitnessRewardEpisodes.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/save_screenshot","","fitness.shared.screenshot.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/save_session","","fitness.shared.save.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/school-attempts/:workSessionId/accept","","fitness.participant.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/school-attempts/:workSessionId/assess","","fitness.participant.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/school-attempts/:workSessionId/decline","","fitness.participant.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/session_lock","","fitness.shared.lock.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/sessions/:sessionId/end","","fitness.shared.end-session.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/sessions/:sessionId/strength","","fitness.shared.strength.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/sessions/:sessionId/timelapse","","fitness.shared.timelapse.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/sessions/merge","","fitness.shared.merge.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/simulate","","fitness.operations.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/skyline-glider/progress/:riderId/unlock","","fitness.unlock.skyline-glider.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/skyline-glider/runs","","fitness.participant.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/skyline-glider/suspensions","","fitness.participant.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/skyline-invaders/progress/:riderId/controls","","fitness.participant.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/skyline-invaders/progress/:riderId/unlock","","fitness.unlock.skyline-invaders.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/skyline-invaders/runs","","fitness.participant.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/voice_memo","","fitness.shared.memo.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/voice_memo/artifacts/:ref/retry","","fitness.shared.retry.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/workouts","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/workouts/run","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/zone_led","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","POST /api/v1/fitness/zone_led/reset","","fitness.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
-    {"key":["missing-declaration","fitness","http.fitness","http","PUT /api/v1/fitness/remote-buttons/:address","","fitness.write","__app_modules/wellness/fitness/server/api/fitnessRemoteButtons.mjs",null],"count":1},
     {"key":["missing-declaration","fleet","http.fleet","http","GET /api/v1/fleet/:id","","installation.fleet.read","__backend/src/4_api/v1/routers/fleet.mjs",null],"count":1},
     {"key":["missing-declaration","fleet","http.fleet","http","GET /api/v1/fleet/status","","installation.fleet.read","__backend/src/4_api/v1/routers/fleet.mjs",null],"count":1},
     {"key":["missing-declaration","fleet","http.fleet","http","HEAD /api/v1/fleet/:id","","installation.fleet.read","__backend/src/4_api/v1/routers/fleet.mjs",null],"count":1},
@@ -11374,6 +11216,1711 @@
         "read"
       ],
       "serviceId": "iam",
+      "authority": null
+    },
+    {
+      "id": "fitness.operations.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/fingerprints",
+          "variant": "",
+          "operationId": "fitness.fingerprints.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/fingerprints",
+          "variant": "",
+          "operationId": "fitness.fingerprints.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/simulate/status",
+          "variant": "",
+          "operationId": "fitness.simulate.status.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/simulate/status",
+          "variant": "",
+          "operationId": "fitness.simulate.status.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/strava/health",
+          "variant": "",
+          "operationId": "fitness.strava.health.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/strava/health",
+          "variant": "",
+          "operationId": "fitness.strava.health.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.operations.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/debug/voice-memo",
+          "variant": "",
+          "operationId": "fitness.debug.voice-memo.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "DELETE /api/v1/fitness/fingerprints",
+          "variant": "",
+          "operationId": "fitness.fingerprints.delete"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/fingerprints/enroll",
+          "variant": "",
+          "operationId": "fitness.fingerprints.enroll.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/kiosk_screenshot",
+          "variant": "",
+          "operationId": "fitness.kiosk_screenshot.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "DELETE /api/v1/fitness/simulate",
+          "variant": "",
+          "operationId": "fitness.simulate.delete"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/simulate",
+          "variant": "",
+          "operationId": "fitness.simulate.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.participant.read",
+      "resourceType": "person",
+      "scope": "person",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/cycle-races/personal-bests",
+          "variant": "",
+          "operationId": "fitness.cycle-races.personal-bests.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/cycle-races/personal-bests",
+          "variant": "",
+          "operationId": "fitness.cycle-races.personal-bests.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/receipt/:sessionId",
+          "variant": "",
+          "operationId": "fitness.receipt.sessionId.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/receipt/:sessionId",
+          "variant": "",
+          "operationId": "fitness.receipt.sessionId.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/reflex-ball/runs/:runId",
+          "variant": "",
+          "operationId": "fitness.reflex-ball.runs.runId.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/reflex-ball/runs/:runId",
+          "variant": "",
+          "operationId": "fitness.reflex-ball.runs.runId.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/school-attempts/:workSessionId/plan",
+          "variant": "",
+          "operationId": "fitness.school-attempts.workSessionId.plan.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/school-attempts/:workSessionId/plan",
+          "variant": "",
+          "operationId": "fitness.school-attempts.workSessionId.plan.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/sessions/:sessionId",
+          "variant": "",
+          "operationId": "fitness.sessions.sessionId.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/sessions/:sessionId",
+          "variant": "",
+          "operationId": "fitness.sessions.sessionId.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/skyline-glider/runs/:runId",
+          "variant": "",
+          "operationId": "fitness.skyline-glider.runs.runId.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/skyline-glider/runs/:runId",
+          "variant": "",
+          "operationId": "fitness.skyline-glider.runs.runId.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/skyline-invaders/runs/:runId",
+          "variant": "",
+          "operationId": "fitness.skyline-invaders.runs.runId.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/skyline-invaders/runs/:runId",
+          "variant": "",
+          "operationId": "fitness.skyline-invaders.runs.runId.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "fitness",
+      "authority": null
+    },
+    {
+      "id": "fitness.participant.write",
+      "resourceType": "person",
+      "scope": "person",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/reflex-ball/runs",
+          "variant": "",
+          "operationId": "fitness.reflex-ball.runs.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/school-attempts/:workSessionId/accept",
+          "variant": "",
+          "operationId": "fitness.school-attempts.workSessionId.accept.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/school-attempts/:workSessionId/assess",
+          "variant": "",
+          "operationId": "fitness.school-attempts.workSessionId.assess.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/school-attempts/:workSessionId/decline",
+          "variant": "",
+          "operationId": "fitness.school-attempts.workSessionId.decline.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/skyline-glider/runs",
+          "variant": "",
+          "operationId": "fitness.skyline-glider.runs.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/skyline-glider/suspensions",
+          "variant": "",
+          "operationId": "fitness.skyline-glider.suspensions.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/skyline-invaders/progress/:riderId/controls",
+          "variant": "",
+          "operationId": "fitness.skyline-invaders.progress.riderId.controls.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/skyline-invaders/runs",
+          "variant": "",
+          "operationId": "fitness.skyline-invaders.runs.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "fitness",
+      "authority": null
+    },
+    {
+      "id": "fitness.provider.read",
+      "resourceType": "integration",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/provider/webhook",
+          "variant": "",
+          "operationId": "fitness.provider.webhook.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/provider/webhook",
+          "variant": "",
+          "operationId": "fitness.provider.webhook.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "fitness",
+      "authority": null
+    },
+    {
+      "id": "fitness.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness",
+          "variant": "",
+          "operationId": "fitness.config.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness",
+          "variant": "",
+          "operationId": "fitness.config.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/emergency",
+          "variant": "",
+          "operationId": "fitness.emergency.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/emergency",
+          "variant": "",
+          "operationId": "fitness.emergency.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/equipment_fan/status",
+          "variant": "",
+          "operationId": "fitness.equipment_fan.status.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/equipment_fan/status",
+          "variant": "",
+          "operationId": "fitness.equipment_fan.status.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/exercises",
+          "variant": "",
+          "operationId": "fitness.exercises.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/exercises",
+          "variant": "",
+          "operationId": "fitness.exercises.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/exercises/:slug",
+          "variant": "",
+          "operationId": "fitness.exercises.slug.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/exercises/:slug",
+          "variant": "",
+          "operationId": "fitness.exercises.slug.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/exercises/taxonomy",
+          "variant": "",
+          "operationId": "fitness.exercises.taxonomy.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/exercises/taxonomy",
+          "variant": "",
+          "operationId": "fitness.exercises.taxonomy.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/governed-content",
+          "variant": "",
+          "operationId": "fitness.governed-content.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/governed-content",
+          "variant": "",
+          "operationId": "fitness.governed-content.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/menu-music",
+          "variant": "",
+          "operationId": "fitness.menu-music.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/menu-music",
+          "variant": "",
+          "operationId": "fitness.menu-music.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/presence",
+          "variant": "",
+          "operationId": "fitness.presence.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/presence",
+          "variant": "",
+          "operationId": "fitness.presence.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/reflex-ball/board",
+          "variant": "",
+          "operationId": "fitness.reflex-ball.board.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/reflex-ball/board",
+          "variant": "",
+          "operationId": "fitness.reflex-ball.board.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/remote-buttons",
+          "variant": "",
+          "operationId": "fitness.remote-buttons.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/remote-buttons",
+          "variant": "",
+          "operationId": "fitness.remote-buttons.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/reward-episodes",
+          "variant": "",
+          "operationId": "fitness.reward-episodes.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/reward-episodes",
+          "variant": "",
+          "operationId": "fitness.reward-episodes.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/reward-episodes/:childId/options",
+          "variant": "",
+          "operationId": "fitness.reward-episodes.childId.options.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/reward-episodes/:childId/options",
+          "variant": "",
+          "operationId": "fitness.reward-episodes.childId.options.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/show/:id",
+          "variant": "",
+          "operationId": "fitness.show.id.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/show/:id",
+          "variant": "",
+          "operationId": "fitness.show.id.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/show/:id/playable",
+          "variant": "",
+          "operationId": "fitness.show.id.playable.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/show/:id/playable",
+          "variant": "",
+          "operationId": "fitness.show.id.playable.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/skyline-glider/courses",
+          "variant": "",
+          "operationId": "fitness.skyline-glider.courses.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/skyline-glider/courses",
+          "variant": "",
+          "operationId": "fitness.skyline-glider.courses.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/skyline-glider/world",
+          "variant": "",
+          "operationId": "fitness.skyline-glider.world.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/skyline-glider/world",
+          "variant": "",
+          "operationId": "fitness.skyline-glider.world.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/skyline-invaders/levels",
+          "variant": "",
+          "operationId": "fitness.skyline-invaders.levels.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/skyline-invaders/levels",
+          "variant": "",
+          "operationId": "fitness.skyline-invaders.levels.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/skyline-invaders/world",
+          "variant": "",
+          "operationId": "fitness.skyline-invaders.world.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/skyline-invaders/world",
+          "variant": "",
+          "operationId": "fitness.skyline-invaders.world.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/suggestions",
+          "variant": "",
+          "operationId": "fitness.suggestions.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/suggestions",
+          "variant": "",
+          "operationId": "fitness.suggestions.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/workouts",
+          "variant": "",
+          "operationId": "fitness.workouts.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/workouts",
+          "variant": "",
+          "operationId": "fitness.workouts.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/workouts/:id",
+          "variant": "",
+          "operationId": "fitness.workouts.id.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/workouts/:id",
+          "variant": "",
+          "operationId": "fitness.workouts.id.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/workouts/:id/run",
+          "variant": "",
+          "operationId": "fitness.workouts.id.run.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/workouts/:id/run",
+          "variant": "",
+          "operationId": "fitness.workouts.id.run.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/zone_led/metrics",
+          "variant": "",
+          "operationId": "fitness.zone_led.metrics.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/zone_led/metrics",
+          "variant": "",
+          "operationId": "fitness.zone_led.metrics.head"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/zone_led/status",
+          "variant": "",
+          "operationId": "fitness.zone_led.status.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/zone_led/status",
+          "variant": "",
+          "operationId": "fitness.zone_led.status.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "fitness",
+      "authority": null
+    },
+    {
+      "id": "fitness.receipt.print.write",
+      "resourceType": "person",
+      "scope": "person",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/receipt/:sessionId/print{/:location}",
+          "variant": "",
+          "operationId": "fitness.receipt.sessionId.print.location.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/receipt/:sessionId/print{/:location}",
+          "variant": "",
+          "operationId": "fitness.receipt.sessionId.print.location.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "execute"
+      ],
+      "serviceId": "fitness",
+      "authority": null
+    },
+    {
+      "id": "fitness.reflex-ball.review.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/reflex-ball/review",
+          "variant": "",
+          "operationId": "fitness.reflex-ball.review.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/reflex-ball/review",
+          "variant": "",
+          "operationId": "fitness.reflex-ball.review.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.reflex-ball.review.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/reflex-ball/review/:runId/verify",
+          "variant": "",
+          "operationId": "fitness.reflex-ball.review.runId.verify.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/reflex-ball/review/:runId/void",
+          "variant": "",
+          "operationId": "fitness.reflex-ball.review.runId.void.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "write"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.artifacts.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/voice_memo/artifacts",
+          "variant": "",
+          "operationId": "fitness.voice_memo.artifacts.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/voice_memo/artifacts",
+          "variant": "",
+          "operationId": "fitness.voice_memo.artifacts.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.budgets.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/playback-budgets",
+          "variant": "",
+          "operationId": "fitness.playback-budgets.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/playback-budgets",
+          "variant": "",
+          "operationId": "fitness.playback-budgets.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.claim.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/live-session/claim",
+          "variant": "",
+          "operationId": "fitness.live-session.claim.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "write"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.delete-session.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "DELETE /api/v1/fitness/sessions/:sessionId",
+          "variant": "",
+          "operationId": "fitness.sessions.sessionId.delete"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "write"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.end-session.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/sessions/:sessionId/end",
+          "variant": "",
+          "operationId": "fitness.sessions.sessionId.end.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.episode-history.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/sessions/episode-history",
+          "variant": "",
+          "operationId": "fitness.sessions.episode-history.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/sessions/episode-history",
+          "variant": "",
+          "operationId": "fitness.sessions.episode-history.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.ladder.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/cycle-races/ladder",
+          "variant": "",
+          "operationId": "fitness.cycle-races.ladder.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/cycle-races/ladder",
+          "variant": "",
+          "operationId": "fitness.cycle-races.ladder.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.lock.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/session_lock/:sessionId",
+          "variant": "",
+          "operationId": "fitness.session_lock.sessionId.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/session_lock/:sessionId",
+          "variant": "",
+          "operationId": "fitness.session_lock.sessionId.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.lock.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/session_lock",
+          "variant": "",
+          "operationId": "fitness.session_lock.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "write"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.memo.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/voice_memo",
+          "variant": "",
+          "operationId": "fitness.voice_memo.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.merge.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/sessions/merge",
+          "variant": "",
+          "operationId": "fitness.sessions.merge.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.observe.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/playback-budgets/observe",
+          "variant": "",
+          "operationId": "fitness.playback-budgets.observe.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "write"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.race.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/cycle-races/:raceId",
+          "variant": "",
+          "operationId": "fitness.cycle-races.raceId.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/cycle-races/:raceId",
+          "variant": "",
+          "operationId": "fitness.cycle-races.raceId.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.race.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/cycle-races",
+          "variant": "",
+          "operationId": "fitness.cycle-races.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.races.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/cycle-races",
+          "variant": "",
+          "operationId": "fitness.cycle-races.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/cycle-races",
+          "variant": "",
+          "operationId": "fitness.cycle-races.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.release.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "DELETE /api/v1/fitness/live-session",
+          "variant": "",
+          "operationId": "fitness.live-session.delete"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "write"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.resumable.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/resumable",
+          "variant": "",
+          "operationId": "fitness.resumable.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/resumable",
+          "variant": "",
+          "operationId": "fitness.resumable.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.retry.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/voice_memo/artifacts/:ref/retry",
+          "variant": "",
+          "operationId": "fitness.voice_memo.artifacts.ref.retry.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.rivals.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/cycle-races/rival-pool",
+          "variant": "",
+          "operationId": "fitness.cycle-races.rival-pool.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/cycle-races/rival-pool",
+          "variant": "",
+          "operationId": "fitness.cycle-races.rival-pool.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.save.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/save_session",
+          "variant": "",
+          "operationId": "fitness.save_session.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.screenshot.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/save_screenshot",
+          "variant": "",
+          "operationId": "fitness.save_screenshot.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.session-dates.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/sessions/dates",
+          "variant": "",
+          "operationId": "fitness.sessions.dates.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/sessions/dates",
+          "variant": "",
+          "operationId": "fitness.sessions.dates.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.sessions.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "GET /api/v1/fitness/sessions",
+          "variant": "",
+          "operationId": "fitness.sessions.get"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "HEAD /api/v1/fitness/sessions",
+          "variant": "",
+          "operationId": "fitness.sessions.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.strength.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/sessions/:sessionId/strength",
+          "variant": "",
+          "operationId": "fitness.sessions.sessionId.strength.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.timelapse.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/sessions/:sessionId/timelapse",
+          "variant": "",
+          "operationId": "fitness.sessions.sessionId.timelapse.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.shared.unlock.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "DELETE /api/v1/fitness/session_lock",
+          "variant": "",
+          "operationId": "fitness.session_lock.delete"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "write"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.station-activity.write",
+      "resourceType": "app",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/activity",
+          "variant": "",
+          "operationId": "fitness.activity.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "fitness",
+      "authority": null
+    },
+    {
+      "id": "fitness.unlock.skyline-glider.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/skyline-glider/progress/:riderId/unlock",
+          "variant": "",
+          "operationId": "fitness.skyline-glider.progress.riderId.unlock.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "write"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.unlock.skyline-invaders.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/skyline-invaders/progress/:riderId/unlock",
+          "variant": "",
+          "operationId": "fitness.skyline-invaders.progress.riderId.unlock.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "write"
+      ],
+      "serviceId": "fitness",
+      "authority": "admin"
+    },
+    {
+      "id": "fitness.webhook",
+      "resourceType": "integration",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/provider/webhook",
+          "variant": "",
+          "operationId": "fitness.provider.webhook.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "fitness",
+      "authority": null
+    },
+    {
+      "id": "fitness.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/ambience/:id/effect/:effectId",
+          "variant": "",
+          "operationId": "fitness.ambience.id.effect.effectId.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/ambience/:id/start",
+          "variant": "",
+          "operationId": "fitness.ambience.id.start.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/ambience/:id/stop",
+          "variant": "",
+          "operationId": "fitness.ambience.id.stop.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/dance/accent",
+          "variant": "",
+          "operationId": "fitness.dance.accent.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/dance/bpm",
+          "variant": "",
+          "operationId": "fitness.dance.bpm.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/dance/start",
+          "variant": "",
+          "operationId": "fitness.dance.start.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/dance/stop",
+          "variant": "",
+          "operationId": "fitness.dance.stop.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/emergency/abort",
+          "variant": "",
+          "operationId": "fitness.emergency.abort.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/emergency/commit",
+          "variant": "",
+          "operationId": "fitness.emergency.commit.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/emergency/release",
+          "variant": "",
+          "operationId": "fitness.emergency.release.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/equipment_fan",
+          "variant": "",
+          "operationId": "fitness.equipment_fan.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/equipment_fan/reset",
+          "variant": "",
+          "operationId": "fitness.equipment_fan.reset.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/garage-human-activity",
+          "variant": "",
+          "operationId": "fitness.garage-human-activity.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/garage-speaker/events",
+          "variant": "",
+          "operationId": "fitness.garage-speaker.events.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/reflex-ball/scan-window",
+          "variant": "",
+          "operationId": "fitness.reflex-ball.scan-window.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "PUT /api/v1/fitness/remote-buttons/:address",
+          "variant": "",
+          "operationId": "fitness.remote-buttons.address.put"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/reward-episodes/:childId/claim",
+          "variant": "",
+          "operationId": "fitness.reward-episodes.childId.claim.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/reward-episodes/:childId/complete",
+          "variant": "",
+          "operationId": "fitness.reward-episodes.childId.complete.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/reward-episodes/:childId/resume",
+          "variant": "",
+          "operationId": "fitness.reward-episodes.childId.resume.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/reward-episodes/:childId/scan",
+          "variant": "",
+          "operationId": "fitness.reward-episodes.childId.scan.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/workouts",
+          "variant": "",
+          "operationId": "fitness.workouts.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "DELETE /api/v1/fitness/workouts/:id",
+          "variant": "",
+          "operationId": "fitness.workouts.id.delete"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/workouts/run",
+          "variant": "",
+          "operationId": "fitness.workouts.run.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/zone_led",
+          "variant": "",
+          "operationId": "fitness.zone_led.post"
+        },
+        {
+          "surfaceId": "http.fitness",
+          "channel": "http",
+          "operation": "POST /api/v1/fitness/zone_led/reset",
+          "variant": "",
+          "operationId": "fitness.zone_led.reset.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "fitness",
       "authority": null
     }
   ]

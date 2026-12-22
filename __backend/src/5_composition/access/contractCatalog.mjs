@@ -192,6 +192,7 @@ function baseDocument() {
       device: { type: 'http', scheme: 'bearer' },
       stationCookie: { type: 'apiKey', in: 'cookie', name: '__Host-dayside_station' },
       service: { type: 'http', scheme: 'bearer' },
+      providerChallenge: { type: 'apiKey', in: 'query', name: 'hub.verify_token' },
     } },
   };
 }
