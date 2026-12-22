@@ -73,7 +73,7 @@ public class MediaBlockTest {
     }
 
     /** JSON as text with every object's keys in order: two blocks that say the same are equal. */
-    private static String sorted(Object v) throws Exception {
+    static String sorted(Object v) throws Exception {
         StringBuilder out = new StringBuilder();
         if (v instanceof JSONObject) {
             java.util.TreeSet<String> keys = new java.util.TreeSet<>();

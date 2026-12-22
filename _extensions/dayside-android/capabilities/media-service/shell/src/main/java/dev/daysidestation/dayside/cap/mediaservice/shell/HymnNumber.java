@@ -33,9 +33,14 @@ final class HymnNumber {
 
     /** The field's hint ("Hymn number or title", "Song number or title"); a hymn's until home has said. */
     static String hint(Lexicon.Words page) {
-        String unit = page.said() ? page.unit : "hymn";
+        String unit = unit(page);
         return Character.toUpperCase(unit.charAt(0)) + unit.substring(1) + " number or title";
     }
+
+    /** What the bar's search is called ("Find a hymn", "Find a song"); a hymn's until home has said. */
+    static String searchName(Lexicon.Words page) { return "Find a " + unit(page); }
+
+    private static String unit(Lexicon.Words page) { return page.said() ? page.unit : "hymn"; }
 
     /** {@link #find}: the hymn is on a page not loaded yet; load the next one and look again. */
     static final int LOAD_MORE = -2;

@@ -58,6 +58,8 @@ public final class ScreenSnapshot {
          * album), as shared/contracts/media/itemCredits.mjs names them; "" when the snapshot does not say.
          */
         public String artist = "", album = "";
+        /** What home says the item is ({@code media}, the payload's block): its words and shape, and on the item playing its relations. */
+        public MediaFacts media = MediaFacts.NONE;
 
         /**
          * The id the phone knows this item by: a text item's canonical id (a legacy id on the screen asks its
@@ -234,6 +236,7 @@ public final class ScreenSnapshot {
             made.series = seriesOf(best.optJSONObject("series") != null ? best : item);
             made.artist = first(best, item, "artist");
             made.album = first(best, item, "album");
+            made.media = MediaFacts.of(best.optJSONObject("media") != null ? best.optJSONObject("media") : item.optJSONObject("media"));
             entries.add(made);
             if (playing) currentIndex = entries.size() - 1;
         }
@@ -254,6 +257,7 @@ public final class ScreenSnapshot {
             made.series = seriesOf(currentItem);
             made.artist = first(currentItem, null, "artist");
             made.album = first(currentItem, null, "album");
+            made.media = MediaFacts.of(currentItem.optJSONObject("media"));
             entries.add(0, made);
             currentIndex = 0;
         }

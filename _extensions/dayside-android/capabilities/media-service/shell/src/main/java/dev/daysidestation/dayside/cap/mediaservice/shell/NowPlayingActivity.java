@@ -6833,7 +6833,7 @@ public class NowPlayingActivity extends Activity {
         row.setPaddingRelative(dp(20), dp(4), dp(20), dp(8));
         TextView whole = new TextView(this), one = new TextView(this);
         whole.setText("Whole queue");
-        one.setText("Just this " + lexiconNow().unit);
+        one.setText(SpeedSteps.justThis(isVideo(), lexiconNow()));
         TextView[] both = { whole, one };
         Runnable paint = () -> {
             for (TextView t : both) {

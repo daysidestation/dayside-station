@@ -726,4 +726,45 @@ public class ScreenRemoteTest {
         assertEquals(2, byId.get("screen-a").getJSONObject("mix").getJSONArray("channels").length());
         assertFalse("no mix, no advertisement", byId.get("screen-b").has("mix"));
     }
+
+    /** One item each of what a screen plays, described as home describes it: terms, relations and art. */
+    private static final String[] DESCRIBED = { MediaBlockTest.DESCRIBED_POEM, MediaBlockTest.DESCRIBED_BOOK, MediaBlockTest.DESCRIBED_COURSE,
+            MediaBlockTest.DESCRIBED_CHAPTER, MediaBlockTest.DESCRIBED_TALK,
+            MediaBlockTest.TRACK.substring(1, MediaBlockTest.TRACK.length() - 1) };
+
+    /** The same block the phone's own queue gives the same item: one mapping (MediaBlock) for both players. */
+    @Test public void aScreensItemHasTheBlockThePhonesOwnQueueGivesIt() throws Exception {
+        for (String described : DESCRIBED) {
+            JSONObject item = MediaBlockTest.described(new JSONObject().put("contentId", "plex:1").put("title", "A"), described);
+            body = new JSONObject().put("state", "playing").put("currentItem", item).toString();
+            JSONObject seen = remote.session("office-tv").getJSONObject("snapshot").getJSONObject("currentItem");
+            assertEquals(MediaBlockTest.sorted(MediaBlock.of(new JSONObject(item.toString()))), MediaBlockTest.sorted(seen.getJSONObject("media")));
+            for (String raw : new String[] { "terms", "art" }) assertFalse(raw + " is said once", seen.has(raw));
+            assertTrue("the show and season are read from them", seen.has("relations"));
+        }
+    }
+
+    /** A queue row has its words and shape; the row playing keeps its relations, for a screen whose current item has no block. */
+    @Test public void aScreensRowHasTheRowFormAndTheOnePlayingTheWholeBlock() throws Exception {
+        JSONObject row = MediaBlockTest.described(new JSONObject().put("contentId", "plex:1"), DESCRIBED[0]);
+        body = new JSONObject().put("state", "playing").put("currentItem", new JSONObject().put("contentId", "plex:1"))
+                .put("queue", new JSONObject().put("currentIndex", 1).put("items", new org.json.JSONArray()
+                        .put(new JSONObject(row.toString())).put(new JSONObject(row.toString())).put(new JSONObject().put("contentId", "plex:3")))).toString();
+        JSONObject snap = remote.session("office-tv").getJSONObject("snapshot");
+        org.json.JSONArray items = snap.getJSONObject("queue").getJSONArray("items");
+        assertFalse(items.getJSONObject(0).getJSONObject("media").has("relations"));
+        assertFalse(items.getJSONObject(0).has("relations"));
+        assertEquals("square", items.getJSONObject(0).getJSONObject("media").getString("shape"));
+        assertTrue(items.getJSONObject(1).getJSONObject("media").has("relations"));
+        assertFalse(items.getJSONObject(2).has("media"));
+        assertFalse(snap.getJSONObject("currentItem").has("media"));
+    }
+
+    @Test public void aBrokenBlockNeverStopsTheAnswer() throws Exception {
+        body = "{\"state\":\"playing\",\"currentItem\":{\"contentId\":\"plex:1\",\"terms\":7,\"relations\":[],\"art\":\"x\",\"media\":\"x\"},"
+                + "\"queue\":{\"currentIndex\":\"x\",\"items\":[null,{\"terms\":[]}]}}";
+        JSONObject current = remote.session("office-tv").getJSONObject("snapshot").getJSONObject("currentItem");
+        assertEquals("plex:1", current.getString("contentId"));
+        assertFalse(current.has("media"));
+    }
 }

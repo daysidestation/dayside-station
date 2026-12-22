@@ -16,7 +16,20 @@ public class SpeedStepsTest {
         assertEquals("never \"this book\" for a poem collection", false,
                 SpeedSteps.scopeLine(SpeedSteps.Scope.BOOK, HomeWords.POEMS.words()).contains("book"));
         assertEquals("Remembered for this episode", SpeedSteps.scopeLine(SpeedSteps.Scope.VIDEO, HomeWords.SHOW.words()));
-        assertEquals("Remembered for this track", SpeedSteps.scopeLine(SpeedSteps.Scope.VIDEO, null));
+        assertEquals("Remembered for this video", SpeedSteps.scopeLine(SpeedSteps.Scope.VIDEO, null));
         assertEquals("", SpeedSteps.scopeLine(SpeedSteps.Scope.NONE, HomeWords.POEMS.words()));
+    }
+
+    /** The default row's unit is a track's: a video home gave no word of its own is a video. */
+    @Test public void aVideoWithNoWordOfItsOwnIsAVideo() {
+        dev.daysidestation.dayside.shellkit.Lexicon.Words none = dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT;
+        dev.daysidestation.dayside.shellkit.Lexicon.Words unknown = HomeWords.facts("unknown", "collection", "collections", "track", "tracks", "collection", false).words();
+        for (dev.daysidestation.dayside.shellkit.Lexicon.Words w : new dev.daysidestation.dayside.shellkit.Lexicon.Words[] { none, unknown }) {
+            assertEquals("Remembered for this video", SpeedSteps.scopeLine(SpeedSteps.Scope.VIDEO, w));
+            assertEquals("Just this video", SpeedSteps.justThis(true, w));
+            assertEquals("Just this track", SpeedSteps.justThis(false, w));
+        }
+        assertEquals("Just this episode", SpeedSteps.justThis(true, HomeWords.SHOW.words()));
+        assertEquals("a music video is a track", "Just this track", SpeedSteps.justThis(true, HomeWords.ALBUM.words()));
     }
 }

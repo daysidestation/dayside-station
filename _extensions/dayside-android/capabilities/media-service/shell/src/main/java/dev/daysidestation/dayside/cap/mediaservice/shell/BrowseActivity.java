@@ -664,7 +664,7 @@ public final class BrowseActivity extends Activity {
             any = true;
         }
         if (levelSearchable()) {
-            MenuItem s = menu.add(0, R.id.dayside_browse_level_search, 1, songbook() ? "Find a hymn" : "Search " + (title.isEmpty() ? "here" : title));
+            MenuItem s = menu.add(0, R.id.dayside_browse_level_search, 1, songbook() ? HymnNumber.searchName(pageWords()) : "Search " + (title.isEmpty() ? "here" : title));
             s.setIcon(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_search);
             if (s.getIcon() != null) s.getIcon().mutate().setTint(t.ink);
             s.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
@@ -3598,6 +3598,8 @@ public final class BrowseActivity extends Activity {
         if (!"level".equals(mode)) return;
         sayCountAgain();
         if (levelField != null) hintLevelField(levelField);
+        // The bar's search names a song by the page's unit.
+        if (songbook()) invalidateOptionsMenu();
         if (!detail()) return;
         fillHeader();
         redrawRows();

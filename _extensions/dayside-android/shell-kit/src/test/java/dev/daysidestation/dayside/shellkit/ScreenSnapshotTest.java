@@ -244,4 +244,30 @@ public class ScreenSnapshotTest {
         assertEquals("Hymn 10", parsed.entries.get(0).artist);
         assertEquals("Hymns", parsed.entries.get(0).album);
     }
+
+    private static ScreenSnapshot playing(String current, String queue) throws Exception {
+        return ScreenSnapshot.parse(new JSONObject("{\"ok\":true,\"status\":200,\"snapshot\":{\"state\":\"playing\",\"currentItem\":" + current + queue + "}}"));
+    }
+
+    /** What home says an item is: the payload's block ("media"), on a queue item and on one that is in no queue. */
+    @Test public void anItemSaysWhatHomeSaysItIsOnBothPaths() throws Exception {
+        String block = "\"media\":" + MediaFactsTest.BLOCK;
+        String row = "\"media\":{\"terms\":{\"kind\":\"music\",\"unit\":\"track\",\"ordinal\":\"Track 4 of 12\"},\"shape\":\"square\"}";
+        ScreenSnapshot s = playing("{\"contentId\":\"plex:1\"," + block + "}",
+                ",\"queue\":{\"currentIndex\":0,\"items\":[{\"queueItemId\":\"q1\",\"contentId\":\"plex:1\"},{\"queueItemId\":\"q2\",\"contentId\":\"plex:2\"," + row + "}]}");
+        assertEquals("Track 3 of 12", s.currentEntry().media.words().place);
+        assertEquals("Ada Quill", s.currentEntry().media.relations().personLine());
+        assertEquals("Track 4 of 12", s.entries.get(1).media.words().place);
+        assertEquals("square", s.entries.get(1).media.shape());
+        assertEquals("this album", playing("{\"contentId\":\"plex:1\"," + block + "}", "").currentEntry().media.words().thisCollection());
+        // A screen that says it on its queue item alone.
+        assertTrue(playing("{\"contentId\":\"plex:1\"}", ",\"queue\":{\"currentIndex\":0,\"items\":[{\"queueItemId\":\"q1\",\"contentId\":\"plex:1\"," + block + "}]}")
+                .currentEntry().media.hasWords());
+    }
+
+    @Test public void anItemHomeSaidNothingOfHasNoWords() throws Exception {
+        for (String media : new String[] { "", ",\"media\":null", ",\"media\":\"x\"", ",\"media\":[]", ",\"media\":{}" }) {
+            assertSame(media, MediaFacts.NONE, playing("{\"contentId\":\"plex:1\"" + media + "}", "").currentEntry().media);
+        }
+    }
 }

@@ -3688,6 +3688,14 @@ Absent for anything that is not an episode (a film, a song: an album and an
 artist are a parent and grandparent too, never a show). The validator refuses
 an id without its source (`shared/contracts/media/episodeContext.mjs`).
 
+An item also carries what home says it is: `terms` (its words), `relations`
+(what it belongs to, who made it, the list it was started from) and `art` (its
+picture and shape). A session snapshot has all three on `currentItem`, and
+`terms` with `art.shape` alone on each queue row. All are optional, a broken one
+reads as missing, and none is validated: words never make a snapshot invalid
+(`shared/contracts/media/itemMedia.mjs`). The phone's payload turns them into the
+same block its own queue carries (`ScreenRemote`, `MediaBlock`).
+
 ### 9.2 `SessionSnapshot`
 Central portable type.
 

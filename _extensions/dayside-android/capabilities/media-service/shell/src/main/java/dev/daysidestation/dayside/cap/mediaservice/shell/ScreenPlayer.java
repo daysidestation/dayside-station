@@ -1,5 +1,6 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.MediaFacts;
 import dev.daysidestation.dayside.shellkit.ShowContext;
 import dev.daysidestation.dayside.shellkit.ShareRef;
 import dev.daysidestation.dayside.shellkit.SeriesLine;
@@ -463,19 +464,17 @@ final class ScreenPlayer extends SimpleBasePlayer {
                     extras.putBoolean(ShareRef.EXTRA_UPGRADE, true);
                     extras.putFloat(ShareRef.EXTRA_UPGRADE_PROGRESS, e.share.upgradeProgress);
                 }
-                // Media3 compares metadata without its extras, so an item whose only change is the upgrade (the screen's
-                // swap dropping it, or its progress) would reach no controller and the mark would stay. The same state in
-                // a compared field nothing draws makes it a change.
-                meta.setStation(upgradeStamp(e.share));
             }
             // Its place in its series (currentItem.series): the remote's context block says it as the phone does.
             if (!e.series.isEmpty()) extras.putString(SeriesLine.EXTRA, e.series);
+            if (factsExtra(e) != null) extras.putString(MediaFacts.EXTRA, factsExtra(e));
             meta.setExtras(extras);
         } else {
             // A text item carries its kind (and a talk its picture) as the phone's own queue does: Now playing shows
             // its text following the screen, and the preloader warms that text (spec 7.7).
             java.util.Map<String, Object> text = textExtras(e);
             if (!e.series.isEmpty()) text.put(SeriesLine.EXTRA, e.series);
+            if (factsExtra(e) != null) text.put(MediaFacts.EXTRA, factsExtra(e));
             if (!text.isEmpty()) {
                 android.os.Bundle extras = new android.os.Bundle();
                 for (java.util.Map.Entry<String, Object> x : text.entrySet()) {
@@ -485,6 +484,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
                 meta.setExtras(extras);
             }
         }
+        meta.setStation(stamp(e));
         String art = ScreenShareHint.art(e);
         if (art.startsWith("https://")) meta.setArtworkUri(Uri.parse(art));
         MediaItem media = new MediaItem.Builder().setMediaId(e.mediaId()).setMediaMetadata(meta.build()).build();
@@ -502,6 +502,22 @@ final class ScreenPlayer extends SimpleBasePlayer {
         x.put(TextFields.EXTRA_TEXT, e.textKind);
         if (e.picture) x.put(TextFields.EXTRA_PICTURE, true);
         return x;
+    }
+
+    /** What home says the item is, as its extra: read as the phone's own item's is (NodeItems.media). Null for nothing said. Pure. */
+    static String factsExtra(ScreenSnapshot.Entry e) { return e.media == MediaFacts.NONE ? null : e.media.encode(); }
+
+    /**
+     * What an item's extras say that can change while it plays, as a compared metadata value nothing draws; null for
+     * none. Media3 compares metadata without its extras, so an item whose only change is its share's upgrade (the
+     * screen's swap dropping it, or its progress) or home's words (they can come after the item) would reach no
+     * controller. The two parts stand side by side, so neither hides a change of the other. Pure.
+     */
+    static String stamp(ScreenSnapshot.Entry e) {
+        String upgrade = upgradeStamp(e.share), facts = factsExtra(e);
+        if (facts == null) return upgrade;
+        String said = "facts:" + Integer.toHexString(facts.hashCode());
+        return upgrade == null ? said : upgrade + " " + said;
     }
 
     /** A share's upgrade as a compared metadata value: null with none, else its whole percent (or "?" when unknown). Pure. */

@@ -87,5 +87,8 @@ public class HymnNumberTest {
         assertEquals("Hymn number or title", HymnNumber.hint(hymns));
         assertEquals("Song number or title", HymnNumber.hint(songs));
         assertEquals("Hymn number or title", HymnNumber.hint(Lexicon.DEFAULT));
+        assertEquals("Find a hymn", HymnNumber.searchName(hymns));
+        assertEquals("Find a song", HymnNumber.searchName(songs));
+        assertEquals("Find a hymn", HymnNumber.searchName(Lexicon.DEFAULT));
     }
 }
