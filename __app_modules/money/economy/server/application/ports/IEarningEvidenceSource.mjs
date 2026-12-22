@@ -26,7 +26,8 @@ export class IRingEvidence {
 
 /**
  * IAchievementEvidence.week(args) → {
- *   learners:    { [learnerId]: { days: {activity: [studyDay]}, milestones: {activity: [{key, day, label}]} } },
+ *   learners:    { [learnerId]: { days: {activity: [studyDay]}, milestones: {activity: [{key, day, label, level?}]},
+ *                                played?: [{game, day}] } },   // each game played, on each day (activity-variety)
  *   contests:    { [activity]: { standings: [{learnerId, score}], closed } },
  *   unavailable: [activity],   // a provider that failed: its activities read indeterminate
  * }
@@ -35,7 +36,7 @@ export class IRingEvidence {
  *
  * Achievements are the household's other activities (cycle races, Skyline
  * Glider, board games, piano, flashcards, reading, worksheets) for the
- * activity-days / activity-contest / milestone earn rules. Each producing
+ * activity-days / activity-contest / milestone / activity-variety earn rules. Each producing
  * module implements a provider; `CompositeAchievementEvidence` merges them.
  */
 export class IAchievementEvidence {

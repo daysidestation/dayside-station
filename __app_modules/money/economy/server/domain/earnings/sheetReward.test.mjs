@@ -35,7 +35,7 @@ const todayOpen = (subject = 'language', state = 'obligated') => ({
 describe('sheetReward', () => {
   it('section-day not yet earned today: that rule\'s amount for one day', () => {
     const w = week(ruleset([KOREAN]), todayOpen());
-    expect(sheetReward({ week: w, unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 2, gems: 0 });
+    expect(sheetReward({ week: w, unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 2, gems: 0, pearls: 0 });
   });
 
   it('section-day already earned today: null, another sheet adds nothing', () => {
@@ -51,10 +51,16 @@ describe('sheetReward', () => {
     expect(sheetReward({ week: week(rs, noRowToday), unit: LANGUAGE_UNIT, mode: 'live' })).toBeNull();
   });
 
+  it('carries the pearl a week-long subject pays', () => {
+    const rs = ruleset([{ id: 'language-week', kind: 'section-week', match: { subject: 'language' }, reward: { pearls: 1 } }]);
+    const w = week(rs, { sectionDays: sections('language', [[WEDNESDAY, 'served'], [FRIDAY, 'obligated']]) }, { today: FRIDAY });
+    expect(sheetReward({ week: w, unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 0, gems: 0, pearls: 1 });
+  });
+
   it('carries gems, and the learner\'s multiplier, as the payout would price one more day', () => {
     const rs = ruleset([{ ...KOREAN, reward: { silver: 3, gems: 1 } }], { kid: { multiplier: 1.5 } });
     // Two days served: round(13.5) − round(9) = 14 − 9 = 5.
-    expect(sheetReward({ week: week(rs, todayOpen()), unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 5, gems: 1 });
+    expect(sheetReward({ week: week(rs, todayOpen()), unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 5, gems: 1, pearls: 0 });
   });
 
   it('green day, green week and rings are never attributed to a sheet', () => {
@@ -68,7 +74,7 @@ describe('sheetReward', () => {
     expect(sheetReward({ week: w, unit: LANGUAGE_UNIT, mode: 'live' })).toBeNull();
     // ...and they do not make a priced subject ambiguous either.
     const both = week(ruleset([KOREAN, { id: 'green-day', kind: 'day-met', reward: { silver: 1 } }]), todayOpen());
-    expect(sheetReward({ week: both, unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 2, gems: 0 });
+    expect(sheetReward({ week: both, unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 2, gems: 0, pearls: 0 });
   });
 
   it('a subject no rule prices is null', () => {
@@ -86,7 +92,7 @@ describe('sheetReward', () => {
 
   it('a learner override: the overridden price, as the payout prices it', () => {
     const overridden = ruleset([KOREAN], { kid: { rules: { 'korean-daily': { reward: { silver: 4 } } } } });
-    expect(sheetReward({ week: week(overridden, todayOpen()), unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 4, gems: 0 });
+    expect(sheetReward({ week: week(overridden, todayOpen()), unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 4, gems: 0, pearls: 0 });
   });
 
   it('a fractional multiplier: what the rounded week TOTAL gains, not one rounded day', () => {
@@ -96,16 +102,16 @@ describe('sheetReward', () => {
     };
     const s1 = ruleset([{ ...KOREAN, reward: { silver: 1 } }], { kid: { multiplier: 1.5 } });
     // round(1.5) = 2 paid; round(3) = 3 → this sheet adds 1, not round(1.5) = 2.
-    expect(sheetReward({ week: week(s1, oneServed), unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 1, gems: 0 });
+    expect(sheetReward({ week: week(s1, oneServed), unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 1, gems: 0, pearls: 0 });
     // 0.5: round(0.5) = 1 paid; round(1.0) = 1 → adds nothing: null, never "+0".
     const half = ruleset([{ ...KOREAN, reward: { silver: 1 } }], { kid: { multiplier: 0.5 } });
     expect(sheetReward({ week: week(half, oneServed), unit: LANGUAGE_UNIT, mode: 'live' })).toBeNull();
     // 0.5 with nothing served yet: round(0.5) = 1 → +1.
     const noneServed = { days: days([[WEDNESDAY, 'partial']]), sectionDays: sections('language', [[WEDNESDAY, 'obligated']]) };
-    expect(sheetReward({ week: week(half, noneServed), unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 1, gems: 0 });
+    expect(sheetReward({ week: week(half, noneServed), unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 1, gems: 0, pearls: 0 });
     // Gems ride along even when the silver diff is 0.
     const gems = ruleset([{ ...KOREAN, reward: { silver: 1, gems: 1 } }], { kid: { multiplier: 0.5 } });
-    expect(sheetReward({ week: week(gems, oneServed), unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 0, gems: 1 });
+    expect(sheetReward({ week: week(gems, oneServed), unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 0, gems: 1, pearls: 0 });
   });
 
   it('a unit rule outside its effective dates today is null', () => {
@@ -115,12 +121,12 @@ describe('sheetReward', () => {
     const notYet = ruleset([{ id: 'math-sheets', kind: 'unit', match: { subject: 'math' }, reward: 1, effective: { from: '2026-09-24' } }]);
     expect(sheetReward({ week: week(notYet, todayOpen('math')), unit, mode: 'live' })).toBeNull();
     const now = ruleset([{ id: 'math-sheets', kind: 'unit', match: { subject: 'math' }, reward: 1, effective: { from: '2026-09-23', to: '2026-09-23' } }]);
-    expect(sheetReward({ week: week(now, todayOpen('math')), unit, mode: 'live' })).toEqual({ silver: 1, gems: 0 });
+    expect(sheetReward({ week: week(now, todayOpen('math')), unit, mode: 'live' })).toEqual({ silver: 1, gems: 0, pearls: 0 });
   });
 
   it('section rules match on subject only, as the evaluator does', () => {
     const byCourse = ruleset([{ ...KOREAN, match: { subject: 'language', courseId: 'korean-1' } }]);
-    expect(sheetReward({ week: week(byCourse, todayOpen()), unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 2, gems: 0 });
+    expect(sheetReward({ week: week(byCourse, todayOpen()), unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 2, gems: 0, pearls: 0 });
     // A section rule's unitId is ignored too: with a unit rule beside it, two candidates.
     const two = ruleset([
       { ...KOREAN, match: { subject: 'language', unitId: 'other.' } },
@@ -137,13 +143,13 @@ describe('sheetReward', () => {
   it('a rule switched off for this learner is not a match', () => {
     const rs = ruleset([KOREAN, { id: 'korean-unit', kind: 'unit', match: { subject: 'language' }, reward: { silver: 1 } }],
       { kid: { rules: { 'korean-unit': { disabled: true } } } });
-    expect(sheetReward({ week: week(rs, todayOpen()), unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 2, gems: 0 });
+    expect(sheetReward({ week: week(rs, todayOpen()), unit: LANGUAGE_UNIT, mode: 'live' })).toEqual({ silver: 2, gems: 0, pearls: 0 });
   });
 
   it('a unit rule: its per-unit price, matched by subject and unit id', () => {
     const rs = ruleset([{ id: 'math-sheets', kind: 'unit', match: { subject: 'math', unitId: 'math.4' }, reward: { silver: 1, gems: 1 } }]);
     const w = week(rs, todayOpen('math'));
-    expect(sheetReward({ week: w, unit: { unitId: 'math.4-02', subject: 'math' }, mode: 'live' })).toEqual({ silver: 1, gems: 1 });
+    expect(sheetReward({ week: w, unit: { unitId: 'math.4-02', subject: 'math' }, mode: 'live' })).toEqual({ silver: 1, gems: 1, pearls: 0 });
     expect(sheetReward({ week: w, unit: { unitId: 'math.5-01', subject: 'math' }, mode: 'live' })).toBeNull();
   });
 
@@ -156,7 +162,7 @@ describe('sheetReward', () => {
       return week(rs, { days: days(rows.map(([d]) => [d, 'met'])), sectionDays: sections('scripture', rows) }, { today });
     };
     // Friday, every earlier day served, today still to do: this sheet finishes it.
-    expect(sheetReward({ week: through(FRIDAY, 'obligated'), unit, mode: 'live' })).toEqual({ silver: 5, gems: 0 });
+    expect(sheetReward({ week: through(FRIDAY, 'obligated'), unit, mode: 'live' })).toEqual({ silver: 5, gems: 0, pearls: 0 });
     // …unless the subject meets on the weekend too: Saturday and Sunday are still to come.
     const weekendLearner = through(FRIDAY, 'obligated');
     weekendLearner.work.week = { weekId: WEEK.from, open: true, weekendSubjects: ['scripture'] };

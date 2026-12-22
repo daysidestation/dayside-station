@@ -141,3 +141,81 @@ describe('activity-contest evidence carries what the score measures', () => {
     expect(line(evaluate(rs, null, { contests }), 'race').evidence).toEqual([{ score: 12, best: 12 }]);
   });
 });
+
+describe('activity-variety', () => {
+  const rs = ruleset([{ id: 'variety', kind: 'activity-variety', match: { activity: 'game-variety' }, count: 3, reward: { silver: 2, pearls: 1 }, effective: { from: '2026-11-03' } }]);
+  const play = (...list) => ({ days: {}, milestones: {}, played: list.map(([game, day]) => ({ game, day })) });
+  const three = [['chess', '2026-11-05'], ['race', '2026-11-03'], ['chess', '2026-11-04'], ['tetris', '2026-11-04']];
+
+  it('earns once the count of different games is reached, each dated by its first day', () => {
+    const seen = play(...three);
+    seen.played.unshift(null, { game: 'hero' }); // unreadable entries never count
+    const l = line(evaluate(rs, seen), 'variety');
+    expect(l).toMatchObject({ status: 'earned', count: 1, amount: { silver: 2, gems: 0, pearls: 1 }, progress: { have: 3, need: 3 }, note: '3 of 3 games' });
+    expect(l.evidence).toEqual([
+      { game: 'race', day: '2026-11-03', state: 'done' }, { game: 'chess', day: '2026-11-04', state: 'done' }, { game: 'tetris', day: '2026-11-04', state: 'done' },
+    ]);
+    const more = line(evaluate(rs, play(...three, ['hero', '2026-11-05'])), 'variety');
+    expect(more).toMatchObject({ count: 1, amount: { pearls: 1 }, progress: { have: 3, need: 3 } });
+    expect(more.evidence).toHaveLength(4);
+  });
+
+  it('pending in the week, none once it is over short; a day outside effective does not count', () => {
+    const facts = play(['chess', '2026-11-02'], ['race', '2026-11-03'], ['race', '2026-11-04']);
+    expect(line(evaluate(rs, facts), 'variety')).toMatchObject({ status: 'pending', count: 0, amount: { pearls: 0 }, progress: { have: 1, need: 3 }, note: '1 of 3 games' });
+    expect(line(evaluate(rs, facts, { today: '2026-11-09' }), 'variety')).toMatchObject({ status: 'none', progress: { have: 1, need: 3 } });
+  });
+
+  it('a source that failed leaves it indeterminate with what is known, unless the known games already reach the count', () => {
+    const partial = { ...play(['chess', '2026-11-04']), unavailable: ['game-variety'] };
+    const l = line(evaluate(rs, partial, { today: '2026-11-09' }), 'variety');
+    expect(l).toMatchObject({ status: 'indeterminate', amount: { pearls: 0 }, progress: { have: 1, need: 3 } });
+    expect(l.evidence).toEqual([{ game: 'chess', day: '2026-11-04', state: 'done' }]);
+    expect(line(evaluate(rs, { ...play(...three), unavailable: ['game-variety'] }), 'variety').status).toBe('earned');
+    expect(line(evaluate(rs, null), 'variety')).toMatchObject({ status: 'indeterminate', evidence: [], progress: { have: 0, need: 3 } });
+  });
+});
+
+describe('milestone pearls', () => {
+  it('pays one pearl under a cap of one, and the evidence says the level when the source does', () => {
+    const rs = ruleset([{ id: 'polish', kind: 'milestone', match: { activity: 'piano-polish-gem' }, cap: { count: 1 }, reward: { pearls: 1 } }]);
+    const l = line(evaluate(rs, { days: {}, milestones: { 'piano-polish-gem': [{ key: 'a', day: '2026-11-02', level: 'gold' }, { key: 'b', day: '2026-11-03' }] } }), 'polish');
+    expect(l).toMatchObject({ status: 'earned', amount: { silver: 0, gems: 0, pearls: 1 } });
+    expect(l.evidence.map((e) => e.level)).toEqual(['gold', null]);
+  });
+});
+
+describe('an activity contest that is tied or decided', () => {
+  const race = { id: 'race', kind: 'activity-contest', match: { activity: 'race' }, tie: { silver: 'all', gems: 'split' }, reward: { silver: 2, gems: 1 }, gem: { category: 'racing' } };
+  const rs = validateRuleset({ rules: [race], awardsFrom: WEEK.from });
+  const tied = (closed = true) => ({ race: { closed, standings: [{ learnerId: 'kid-c', score: 1 }, { learnerId: 'kid-b', score: 9 }, { learnerId: 'kid-a', score: 9 }] } });
+  const raceLine = (learnerId, extra) => line(evaluate(rs, null, { learnerId, contests: tied(), ...extra }), 'race');
+  const decided = { race: { winners: ['kid-a'] } };
+
+  it('shares the gem and names the winners in standings order', () => {
+    expect(raceLine('kid-a')).toMatchObject({ status: 'earned', amount: { silver: 2, gems: 0.5, pearls: 0 }, winners: ['kid-b', 'kid-a'], decided: false });
+    expect(raceLine('kid-c')).toMatchObject({ status: 'none', winners: ['kid-b', 'kid-a'], decided: false });
+    expect(raceLine('kid-a', { contests: { race: { closed: true, standings: [] } } })).toMatchObject({ status: 'none', winners: [] });
+    expect(raceLine('kid-a', { contests: null })).toMatchObject({ status: 'indeterminate', winners: [], decided: false });
+  });
+
+  it('a closed contest pays the recorded winners, whatever the standings say now', () => {
+    expect(raceLine('kid-a', { decided })).toMatchObject({ status: 'earned', leader: true, amount: { silver: 2, gems: 1 }, winners: ['kid-a'], decided: true, note: null });
+    expect(raceLine('kid-b', { decided })).toMatchObject({ status: 'none', leader: false, amount: { silver: 0, gems: 0 }, winners: ['kid-a'], decided: true, evidence: [{ score: 9, best: 9 }] });
+    expect(raceLine('kid-c', { decided: { race: { winners: ['kid-c', 'kid-a'] } } })).toMatchObject({ status: 'earned', amount: { gems: 0.5 }, evidence: [{ score: 1, best: 9 }] });
+    expect(raceLine('kid-a', { decided: { race: { winners: [] } } })).toMatchObject({ status: 'none', winners: [], decided: true });
+    expect(raceLine('kid-a', { decided: { other: { winners: ['kid-b'] } } })).toMatchObject({ amount: { gems: 0.5 }, decided: false });
+  });
+
+  it('an open contest ignores the record', () => {
+    expect(raceLine('kid-b', { contests: tied(false), decided })).toMatchObject({ status: 'pending', leader: true, amount: { gems: 0.5 }, decided: false });
+  });
+
+  it('pays the record with no evidence once the contest must have closed', () => {
+    for (const over of [{ today: '2026-11-09' }, { contestClosed: true }]) {
+      expect(raceLine('kid-a', { contests: null, decided, ...over })).toMatchObject({ status: 'earned', amount: { gems: 1 }, evidence: [], decided: true });
+      expect(raceLine('kid-b', { contests: {}, decided, ...over })).toMatchObject({ status: 'none', decided: true });
+    }
+    expect(raceLine('kid-a', { contests: null, decided })).toMatchObject({ status: 'indeterminate', decided: false });
+  });
+});

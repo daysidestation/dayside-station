@@ -302,7 +302,7 @@ describe('evaluateEarnings — school kinds', () => {
     ] });
     expect(line(out, 'korean')).toMatchObject({ status: 'earned', count: 2, amount: { silver: 4, gems: 0 } });
     expect(line(out, 'korean').evidence.map((e) => e.day)).toEqual(['2026-09-21', '2026-09-22', '2026-09-26']);
-    expect(out.totals).toEqual({ silver: 4, gems: 0 });
+    expect(out.totals).toEqual({ silver: 4, gems: 0, pearls: 0 });
   });
 
   it('section-week pays once when every obligated day was served (weekly_satisfied counts), nothing when one was missed', () => {
@@ -350,7 +350,7 @@ describe('evaluateEarnings — school kinds', () => {
     });
     expect(line(out, 'green-day')).toMatchObject({ status: 'earned', count: 5, amount: { silver: 5, gems: 0 } });
     expect(line(out, 'green-week')).toMatchObject({ status: 'earned', count: 1, amount: { silver: 5, gems: 1 } });
-    expect(out.totals).toEqual({ silver: 10, gems: 1 });
+    expect(out.totals).toEqual({ silver: 10, gems: 1, pearls: 0 });
   });
 
   // 2026-09-26, on real data: the term grid's WEEK ROW covers weekly-cadence
@@ -621,11 +621,11 @@ describe('evaluateEarnings — rings', () => {
     const standings = [{ learnerId: 'kid', rings: 23 }, { learnerId: 'sib', rings: 11 }];
     const open = evaluate(rings, { rings: 23 }, { standings });
     expect(line(open, 'contest')).toMatchObject({ status: 'pending', leader: true, amount: { silver: 5, gems: 1 } });
-    expect(open.totals).toEqual({ silver: 28, gems: 0 });
-    expect(open.pending).toEqual({ silver: 5, gems: 1 });
+    expect(open.totals).toEqual({ silver: 28, gems: 0, pearls: 0 });
+    expect(open.pending).toEqual({ silver: 5, gems: 1, pearls: 0 });
     const closed = evaluate(rings, { rings: 23 }, { standings, contestClosed: true });
     expect(line(closed, 'contest')).toMatchObject({ status: 'earned', leader: true });
-    expect(closed.totals).toEqual({ silver: 33, gems: 1 });
+    expect(closed.totals).toEqual({ silver: 33, gems: 1, pearls: 0 });
   });
 
   it('never ranks: a non-leader gets none and the line names no position', () => {
@@ -637,8 +637,8 @@ describe('evaluateEarnings — rings', () => {
   it('a tie follows the rule: all winners, split, or nobody', () => {
     const standings = [{ learnerId: 'kid', rings: 20 }, { learnerId: 'sib', rings: 20 }];
     const tie = (t) => ruleset([{ id: 'contest', kind: 'ring-contest', tie: t, reward: { silver: 6, gems: 1 } }]);
-    expect(line(evaluate(tie('all'), { rings: 20 }, { standings, contestClosed: true }), 'contest').amount).toEqual({ silver: 6, gems: 1 });
-    expect(line(evaluate(tie('split'), { rings: 20 }, { standings, contestClosed: true }), 'contest').amount).toEqual({ silver: 3, gems: 0 });
+    expect(line(evaluate(tie('all'), { rings: 20 }, { standings, contestClosed: true }), 'contest').amount).toEqual({ silver: 6, gems: 1, pearls: 0 });
+    expect(line(evaluate(tie('split'), { rings: 20 }, { standings, contestClosed: true }), 'contest').amount).toEqual({ silver: 3, gems: 0, pearls: 0 });
     expect(line(evaluate(tie('none'), { rings: 20 }, { standings, contestClosed: true }), 'contest').status).toBe('none');
   });
 
@@ -774,5 +774,61 @@ describe('green week and debrief week count their days (a segmented gem)', () =>
     expect(line(evaluate(rs, { debriefs: missed }, { today: '2026-09-27' }), 'debrief-week')).toMatchObject({ status: 'none', progress: { have: 1, need: 2 } });
     const full = debriefs([['2026-09-21', 'completed'], ['2026-09-22', 'completed'], ['2026-09-23', 'completed'], ['2026-09-24', 'completed'], ['2026-09-25', 'completed']]);
     expect(line(evaluate(rs, { debriefs: full }, { today: '2026-09-27' }), 'debrief-week')).toMatchObject({ status: 'earned', progress: { have: 5, need: 5 } });
+  });
+});
+
+describe('evaluateEarnings — pearls and shared gems', () => {
+  const contest = (id, over = {}) => ({ id, kind: 'ring-contest', tie: { silver: 'split', gems: 'split' }, reward: { silver: 5, gems: 1 }, gem: { category: id }, ...over });
+  const rings = (n) => Array.from({ length: n }, (_, i) => ({ learnerId: ['kid', 'kid-b', 'kid-c'][i], rings: 20 }));
+  const priced = (awardsFrom, leaders, extra = {}) => evaluate(
+    validateRuleset({ rules: [contest('contest')], ...(awardsFrom ? { awardsFrom } : {}) }), { rings: 20 },
+    { standings: rings(leaders), contestClosed: true, ...extra },
+  );
+
+  it('a tied gem is shared to six places; silver is still floored', () => {
+    expect(line(priced(WEEK.from, 1), 'contest').amount).toEqual({ silver: 5, gems: 1, pearls: 0 });
+    expect(line(priced(WEEK.from, 2), 'contest')).toMatchObject({ status: 'earned', amount: { silver: 2, gems: 0.5, pearls: 0 }, winners: ['kid', 'kid-b'], decided: false });
+    expect(line(priced(WEEK.from, 3), 'contest').amount).toEqual({ silver: 1, gems: 0.333333, pearls: 0 });
+  });
+
+  it('a week before awardsFrom, or a file without it, keeps the whole-gem floor', () => {
+    expect(line(priced('2026-09-28', 2), 'contest').amount).toEqual({ silver: 2, gems: 0, pearls: 0 });
+    expect(line(priced(null, 2), 'contest').amount).toEqual({ silver: 2, gems: 0, pearls: 0 });
+    expect(line(priced('2026-09-14', 2), 'contest').amount.gems).toBe(0.5);
+  });
+
+  it('sums shared gems exactly', () => {
+    const rules = [contest('contest'), ...['race', 'reflex-streak'].map((activity) => contest(activity, { kind: 'activity-contest', match: { activity } }))];
+    const contests = Object.fromEntries(['race', 'reflex-streak'].map((a) => [a, { closed: true, standings: rings(3).map((s) => ({ learnerId: s.learnerId, score: 1 })) }]));
+    const args = { standings: rings(2), contestClosed: true, contests };
+    expect(evaluate(validateRuleset({ rules, awardsFrom: WEEK.from }), { rings: 20 }, args).totals).toEqual({ silver: 4, gems: 1.166666, pearls: 0 });
+  });
+
+  it('pays the recorded ring winners once closed, even with no standings', () => {
+    const decided = { contest: { winners: ['kid'] } };
+    expect(line(priced(WEEK.from, 2, { decided }), 'contest')).toMatchObject({ status: 'earned', count: 20, amount: { gems: 1 }, winners: ['kid'], decided: true });
+    expect(line(priced(WEEK.from, 2, { decided, learnerId: 'kid-b' }), 'contest')).toMatchObject({ status: 'none', leader: false, count: 20, decided: true });
+    expect(line(priced(WEEK.from, 2, { decided, contestClosed: false }), 'contest')).toMatchObject({ status: 'pending', amount: { gems: 0.5 }, decided: false });
+    expect(line(priced(WEEK.from, 2, { decided, standings: null }), 'contest')).toMatchObject({ status: 'earned', amount: { gems: 1 }, decided: true });
+    expect(line(priced(WEEK.from, 2, { standings: null }), 'contest')).toMatchObject({ status: 'indeterminate', winners: [], decided: false });
+  });
+
+  it('pays and totals pearls, which no multiplier or makeup penalty touches', () => {
+    const rs = validateRuleset({
+      makeup: { percent: 100 },
+      rules: [
+        { id: 'korean', kind: 'section-week', match: { subject: 'language' }, reward: { silver: 4, pearls: 1 } },
+        { id: 'moved', kind: 'ring-days', days: 1, reward: { pearls: 1 } },
+        { id: 'rings', kind: 'ring-threshold', thresholds: [{ at: 10, reward: { pearls: 1 } }, { at: 20, reward: { silver: 1 } }] },
+      ],
+      users: { kid: { multiplier: 2 } },
+    });
+    const sectionDays = sections('language', [['2026-09-21', 'served']]).map((s) => ({ ...s, timeliness: 'makeup' }));
+    const out = evaluate(rs, { sectionDays, rings: 20, ringDays: [{ day: '2026-09-21', rings: 20 }] });
+    expect(line(out, 'korean')).toMatchObject({ status: 'earned', amount: { silver: 0, gems: 0, pearls: 1 }, makeup: { deducted: 8 } });
+    expect(line(out, 'moved')).toMatchObject({ status: 'earned', amount: { silver: 0, gems: 0, pearls: 1 } });
+    expect(line(out, 'rings')).toMatchObject({ status: 'earned', amount: { silver: 2, gems: 0, pearls: 1 } });
+    expect(out.totals).toEqual({ silver: 2, gems: 0, pearls: 3 });
+    expect(out.pending).toEqual({ silver: 0, gems: 0, pearls: 0 });
   });
 });

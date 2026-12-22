@@ -26,6 +26,13 @@ describe('CompositeAchievementEvidence', () => {
     expect(out.unavailable).toEqual(['board-game-level', 'piano-practice']);
     expect(warned).toEqual([['economy.gems.evidence-unavailable', 'piano']]);
   });
+
+  it('joins the games two providers saw played', async () => {
+    const sees = (name, ...games) => ({ name, activities: ['game-variety'], async week() { return { learners: { 'kid-a': { played: games.map((game) => ({ game, day: '2026-11-02' })) } } }; } });
+    const out = await new CompositeAchievementEvidence({ providers: [sees('piano', 'chess'), sees('fitness', 'race', 'glider')], logger: silent }).week({ learnerIds: ['kid-a', 'kid-b'] });
+    expect(out.learners['kid-a'].played.map((p) => p.game)).toEqual(['chess', 'race', 'glider']);
+    expect(out.learners['kid-b'].played).toBeUndefined();
+  });
 });
 
 describe('EarningsPreviewService with achievements', () => {
@@ -36,9 +43,9 @@ describe('EarningsPreviewService with achievements', () => {
       { id: 'race', kind: 'activity-contest', match: { activity: 'race' }, reward: { gems: 1 } },
     ],
   });
-  function build(achievementEvidence) {
+  function build(achievementEvidence, rules = RULES) {
     return new EarningsPreviewService({
-      rules: { get: async () => RULES },
+      rules: { get: async () => rules },
       schoolEvidence: { async schoolWeek() { return {}; } },
       ringEvidence: { async standings({ learnerIds }) { return learnerIds.map((learnerId) => ({ learnerId, rings: 0, sessions: [] })); } },
       achievementEvidence,
@@ -69,6 +76,13 @@ describe('EarningsPreviewService with achievements', () => {
     const b = out.learners.find((l) => l.learnerId === 'b');
     expect(a.lines.find((l) => l.ruleId === 'cards').status).toBe('earned');
     expect(b.lines.find((l) => l.ruleId === 'race')).toMatchObject({ status: 'pending', leader: true });
+  });
+
+  it('reads the evidence for a game-variety rule alone, and hands each learner the games they played', async () => {
+    const rules = validateRuleset({ rules: [{ id: 'variety', kind: 'activity-variety', match: { activity: 'game-variety' }, count: 2, reward: { pearls: 1 } }] });
+    const played = [{ game: 'chess', day: '2026-11-02' }, { game: 'race', day: '2026-11-03' }];
+    const out = await build({ async week() { return { learners: { a: { days: {}, milestones: {}, played } }, contests: {}, unavailable: [] }; } }, rules).roster();
+    expect(out.learners.map((l) => [l.lines[0].status, l.totals.pearls])).toEqual([['earned', 1], ['pending', 0]]);
   });
 
   it('without a source, or when it throws, the achievement lines are indeterminate', async () => {

@@ -47,7 +47,7 @@ describe('EarningsPreviewService.preview', () => {
     // Monday 04:00 PDT = 11:00Z; Saturday 12:00 PDT = 19:00Z.
     expect(calls.rings[0]).toEqual({ learnerIds: ['learner-a', 'learner-b'], fromMs: Date.parse('2026-09-21T11:00:00.000Z'), toMs: Date.parse('2026-09-26T19:00:00.000Z') });
     expect(out.windows).toEqual({ school: { from: '2026-09-21', to: '2026-09-27' }, rings: { from: '2026-09-21T11:00:00.000Z', to: '2026-09-26T19:00:00.000Z' } });
-    expect(out.totals).toEqual({ silver: 7, gems: 1 });
+    expect(out.totals).toEqual({ silver: 7, gems: 1, pearls: 0 });
     expect(out.rulesRevision).toBe(2);
     expect(out.learnerName).toBe('Learner A');
     expect(out.evidence).toEqual({ school: 'ok', rings: 'ok' });
@@ -173,14 +173,14 @@ describe('EarningsPreviewService.ifDone / quote', () => {
     const out = await buildDay().ifDone({ learnerId: 'learner-a', subject: 'language', finishesDay: true });
     expect(out.silver).toBe(2);
     expect(out.gems).toBe(0);
-    expect(out.dayBonus).toEqual({ silver: 5, gems: 0 });
+    expect(out.dayBonus).toEqual({ silver: 5, gems: 0, pearls: 0 });
     expect(out.lines.map((l) => [l.ruleId, l.silver])).toEqual([['korean', 2], ['green-day', 5]]);
   });
 
   it('is worth nothing when the subject is already served today', async () => {
     const out = await buildDay({ sectionState: 'served' }).ifDone({ learnerId: 'learner-a', subject: 'language' });
     expect(out.silver).toBe(0);
-    expect(out.dayBonus).toEqual({ silver: 0, gems: 0 });
+    expect(out.dayBonus).toEqual({ silver: 0, gems: 0, pearls: 0 });
   });
 
   it('returns null when School evidence is unavailable', async () => {
@@ -188,10 +188,26 @@ describe('EarningsPreviewService.ifDone / quote', () => {
     expect(await service.ifDone({ learnerId: 'learner-a', subject: 'language' })).toBeNull();
   });
 
+  it('counts the pearl a sheet would finish', async () => {
+    const service = new EarningsPreviewService({
+      rules: { get: async () => validateRuleset({ rules: [{ id: 'korean-week', kind: 'section-week', match: { subject: 'language' }, reward: { pearls: 1 } }] }) },
+      schoolEvidence: { async schoolWeek() {
+        return { sectionDays: [{ day: '2026-10-24', subject: 'language', state: 'obligated', makeupOpen: true }, { day: '2026-10-25', subject: 'language', state: 'excused' }], days: [], week: null, units: [], coverage: 'ok' };
+      } },
+      ringEvidence: { async standings() { return []; } },
+      learners: async () => [{ id: 'learner-a' }],
+      clock: () => new Date('2026-10-24T17:00:00.000Z'), // Saturday
+      timezone: TZ, logger: silent,
+    });
+    const out = await service.ifDone({ learnerId: 'learner-a', subject: 'language' });
+    expect(out).toMatchObject({ silver: 0, gems: 0, pearls: 1, dayBonus: { pearls: 0 } });
+    expect(out.lines).toEqual([{ ruleId: 'korean-week', label: 'korean-week', silver: 0, gems: 0, pearls: 1 }]);
+  });
+
   it('quote is the current week for one learner', async () => {
     const out = await buildDay({ sectionState: 'served' }).quote({ learnerId: 'learner-a' });
-    expect(out.totals).toEqual({ silver: 2, gems: 0 });
-    expect(out.lines.find((l) => l.ruleId === 'korean').amount).toEqual({ silver: 2, gems: 0 });
+    expect(out.totals).toEqual({ silver: 2, gems: 0, pearls: 0 });
+    expect(out.lines.find((l) => l.ruleId === 'korean').amount).toEqual({ silver: 2, gems: 0, pearls: 0 });
   });
 
   it('quote prices the week a study day names (a late grade prices its own week)', async () => {

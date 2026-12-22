@@ -32,7 +32,7 @@ import { JournalEconomyDatastore } from "../adapters/persistence/JournalEconomyD
  *   configProjection: EconomyConfigProjection, ledgerStore: 'journal'|'per-user', studyCalendar: {timezone: string|null, boundaryHour: number},
  *   useEvidenceLabels: (fn: (userId: string) => Promise<Map<string,string>|null>) => void,
  *   useSheetRewards: (fn: (args: {learnerId: string, unit: object}) => Promise<object|null>) => void,
- *   rewardFor: (args: {learnerId: string, unit: object}) => Promise<{silver: number, gems: number}|null>,
+ *   rewardFor: (args: {learnerId: string, unit: object}) => Promise<{silver: number, gems: number, pearls: number}|null>,
  *   useEarningsQuote: (service: {quote: Function, ifDone: Function}|null) => void,
  *   earningsQuote: () => ({quote: Function, ifDone: Function}|null),
  *   router: import('express').Router }}

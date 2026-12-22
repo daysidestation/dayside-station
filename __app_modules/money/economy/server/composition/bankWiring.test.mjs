@@ -104,7 +104,7 @@ describe('cachedSheetRewards', () => {
 
   it('live: the section-day price for a subject still open today', async () => {
     const { rewardFor } = setup();
-    expect(await rewardFor({ learnerId: 'kid', unit: UNIT })).toEqual({ silver: 2, gems: 0 });
+    expect(await rewardFor({ learnerId: 'kid', unit: UNIT })).toEqual({ silver: 2, gems: 0, pearls: 0 });
   });
   it('off and dry-run: null, and no preview is run', async () => {
     const { state, preview, rewardFor } = setup({ mode: 'off' });

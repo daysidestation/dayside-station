@@ -12,12 +12,13 @@
  * `preview` (one learner) and `roster` (everyone, one standings read).
  */
 import { evaluateEarnings, withSubjectDone } from "../domain/earnings/index.mjs";
+import { quantize } from "../domain/coins.mjs";
 import { weekWindowFor } from "../../../../learning/school/server/study-calendar.mjs";
 import { studyDayForInstant, studyDayWindowForDate } from "../../../../learning/school/server/domain-study-day.mjs";
 import { EntityNotFoundError, ValidationError } from '#domains/core/errors/index.mjs';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const ACHIEVEMENT_KINDS = new Set(['activity-days', 'activity-contest', 'milestone']);
+const ACHIEVEMENT_KINDS = new Set(['activity-days', 'activity-contest', 'milestone', 'activity-variety']);
 const ACHIEVEMENT_TTL_MS = 60_000;
 const CONTEST_CLOSE_HOUR = 12; // Saturday noon, local
 
@@ -90,7 +91,7 @@ export class EarningsPreviewService {
 
   /**
    * What finishing `subject` today would add to this learner's week, priced
-   * from ONE facts read: the subject alone (`silver`/`gems`), the green-day
+   * from ONE facts read: the subject alone (`silver`/`gems`/`pearls`), the green-day
    * bonus when `finishesDay` (`dayBonus`), and the rules that moved (`lines`).
    * Null when School's evidence is unavailable or outside the term — a price
    * that could not be checked is no price.
@@ -108,18 +109,17 @@ export class EarningsPreviewService {
     const full = finishesDay
       ? this.#evaluate(learner, ctx, read, withSubjectDone(read.school, { day, subject, unitId, courseId, finishesDay: true }))
       : base;
-    const gain = (a, b, k) => Math.max(0, (a.totals?.[k] ?? 0) - (b.totals?.[k] ?? 0));
+    const more = (now, was, k) => Math.max(0, quantize(k, (now?.[k] ?? 0) - (was?.[k] ?? 0)));
+    const gains = (now, was) => ({ silver: more(now, was, 'silver'), gems: more(now, was, 'gems'), pearls: more(now, was, 'pearls') });
     // Earned amounts only: a pending line's amount is not paid (yet).
-    const earned = (l) => (l.status === 'earned' ? (l.amount ?? { silver: 0, gems: 0 }) : { silver: 0, gems: 0 });
+    const earned = (l) => (l.status === 'earned' ? l.amount : null);
     const byRule = new Map(actual.lines.map((l) => [l.ruleId, earned(l)]));
-    const lines = full.lines.map((l) => {
-      const was = byRule.get(l.ruleId) ?? { silver: 0, gems: 0 };
-      const now = earned(l);
-      return { ruleId: l.ruleId, label: l.label, silver: Math.max(0, (now.silver ?? 0) - was.silver), gems: Math.max(0, (now.gems ?? 0) - was.gems) };
-    }).filter((l) => l.silver > 0 || l.gems > 0);
+    const lines = full.lines
+      .map((l) => ({ ruleId: l.ruleId, label: l.label, ...gains(earned(l), byRule.get(l.ruleId)) }))
+      .filter((l) => l.silver > 0 || l.gems > 0 || l.pearls > 0);
     return {
-      silver: gain(base, actual, 'silver'), gems: gain(base, actual, 'gems'),
-      dayBonus: { silver: gain(full, base, 'silver'), gems: gain(full, base, 'gems') },
+      ...gains(base.totals, actual.totals),
+      dayBonus: gains(full.totals, base.totals),
       lines,
     };
   }

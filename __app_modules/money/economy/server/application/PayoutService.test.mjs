@@ -358,9 +358,9 @@ describe('PayoutService with the real EarningsPreviewService', () => {
     await payout.settleAll({});
     for (const learner of priced.learners) {
       const { balances } = await economy.getBalance(learner.learnerId);
-      expect({ silver: balances.silver, gems: balances.gems }).toEqual(learner.totals);
+      expect({ silver: balances.silver, gems: balances.gems, pearls: balances.pearls }).toEqual(learner.totals);
     }
-    expect(priced.learners[0].totals).toEqual({ silver: 14, gems: 2 });
+    expect(priced.learners[0].totals).toEqual({ silver: 14, gems: 2, pearls: 0 });
     expect(priced.learners[1].lines.find((l) => l.ruleId === 'contest').status).toBe('disabled');
     const ledgerA = new YamlEconomyDatastore({ configService }).readAllTransactions('learner-a');
     expect(ledgerA.find((t) => t.ruleId === 'contest' && t.currency === 'silver')).toMatchObject({ kind: 'prize', timeliness: 'on-time', ref: 'earn:learner-a:contest:2026-09-21:on-time' });
