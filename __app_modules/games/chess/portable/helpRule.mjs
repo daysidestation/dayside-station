@@ -1,4 +1,4 @@
-import { helpWithinCeilings, mergeLadderConfig, resolvePolicy } from '../portable/ladder.mjs';
+import { helpWithinCeilings, mergeLadderConfig, resolvePolicy } from './ladder.mjs';
 
 /** The ladder config a player climbs under: the household's chess file with the player's own laid over it. */
 export function createChessLadderConfigReader({ configService, dataService }) {

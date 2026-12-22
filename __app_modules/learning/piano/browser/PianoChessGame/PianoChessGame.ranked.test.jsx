@@ -34,7 +34,7 @@ import { DEFAULT_LADDER_POLICY } from '../../../../games/chess/portable/ladder.m
 import { createChessRouter } from '../../../../games/chess/server/api/chess.mjs';
 import { createChessLadderService } from '../../../../games/chess/server/application/ChessLadderService.mjs';
 import { createChessResumeService } from '../../../../games/chess/server/application/ChessResumeService.mjs';
-import { createChessArchiveStore } from '../../../../games/chess/server/composition/runtime.mjs';
+import { createChessArchiveStore } from '../../../../games/chess/server/adapters/persistence/ChessArchiveStore.mjs';
 import { createPianoAchievementEvidence } from '../../server/composition/achievements.mjs';
 import { PianoChessGame } from './PianoChessGame.jsx';
 import { archiveGame, fetchLadder, fetchResumableGame, requestOpponentMove, saveGameProgress, saveGameRecord } from './chessApi.js';

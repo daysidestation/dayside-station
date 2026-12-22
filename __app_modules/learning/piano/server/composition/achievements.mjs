@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { YamlPianoAttemptStore } from "../adapters/persistence/YamlPianoAttemptStore.mjs";
 import { DataServicePianoGameRepository } from "../adapters/game-platform/DataServicePianoGameRepository.mjs";
 import { createPianoAchievementProvider } from "../application/PianoAchievementProvider.mjs";
-import { createChessPracticeRule } from "../../../../games/chess/server/helpRule.mjs";
+import { createChessPracticeRule } from "../../../../games/chess/portable/helpRule.mjs";
 import { hintsKeepGem } from "../../portable/game-opponents/gemHints.mjs";
 import { createPianoRungLog } from "./rungLog.mjs";
 import { createPianoPieceLog } from "./pieceLog.mjs";

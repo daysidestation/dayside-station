@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 import { saveYaml } from '#system/utils/FileIO.mjs';
-import { createChessArchiveStore } from './runtime.mjs';
+import { createChessArchiveStore } from './ChessArchiveStore.mjs';
 
 describe('createChessArchiveStore', () => {
   it('writes the game under its day and tells the economy', () => {
