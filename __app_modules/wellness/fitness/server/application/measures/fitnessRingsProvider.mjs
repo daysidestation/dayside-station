@@ -69,7 +69,9 @@ export function createFitnessRingsProvider({ sessions, timezone = 'UTC', studyDa
      * policy's "settled" (finalized, or ended longer ago than the resume
      * window): until then the workout can still grow or be merged, so the
      * economy pays its rings only once it is final.
-     * @returns {Promise<Array<{learnerId: string, rings: number, sessions: object[]}>>}
+     * `settled` is false while any of the learner's sessions in the window is
+     * not final, one with no rings yet included: the total can still grow.
+     * @returns {Promise<Array<{learnerId: string, rings: number, sessions: object[], settled: boolean}>>}
      */
     async standings({ learnerIds = [], fromMs, toMs }) {
       // List the study days the window touches, one day early for margin,
@@ -80,6 +82,7 @@ export function createFitnessRingsProvider({ sessions, timezone = 'UTC', studyDa
       const all = await sessions.listSessions({ from, to });
       const totals = new Map(learnerIds.map((id) => [id, 0]));
       const mine = new Map(learnerIds.map((id) => [id, []]));
+      const moving = new Set(); // learners with a session that is not final
       const at = now();
       for (const session of all ?? []) {
         const start = typeof session.startTime === 'number' ? session.startTime : Date.parse(session.startTime ?? '');
@@ -89,6 +92,7 @@ export function createFitnessRingsProvider({ sessions, timezone = 'UTC', studyDa
         const title = typeof session.media?.primary?.title === 'string' && session.media.primary.title.trim()
           ? session.media.primary.title.trim() : null;
         for (const id of learnerIds) {
+          if (!final && session.participants?.[id]) moving.add(id);
           const rings = session.participants?.[id]?.rings;
           if (!Number.isFinite(rings)) continue;
           totals.set(id, totals.get(id) + rings);
@@ -99,6 +103,7 @@ export function createFitnessRingsProvider({ sessions, timezone = 'UTC', studyDa
         learnerId,
         rings: totals.get(learnerId),
         sessions: mine.get(learnerId).sort((a, b) => a.startMs - b.startMs),
+        settled: !moving.has(learnerId),
       }));
     },
   };

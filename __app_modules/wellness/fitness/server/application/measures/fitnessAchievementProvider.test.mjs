@@ -150,7 +150,16 @@ describe('createFitnessAchievementProvider', () => {
       return learnerIds.map((learnerId) => ({ learnerId, rings: byWeek[i]?.[learnerId] ?? 0 }));
     } } });
     const out = await createFitnessAchievementProvider(d).week(args({ contestClosed: true }));
-    expect(out.contests['ring-improved']).toEqual({ standings: [{ learnerId: 'kidA', score: 27.5 }], closed: true });
+    expect(out.contests['ring-improved']).toEqual({ standings: [{ learnerId: 'kidA', score: 27.5 }], closed: true, settled: true });
+  });
+
+  it('ring-improved is not settled while anyone\'s workout this week can still grow; older weeks do not matter', async () => {
+    const read = (moving) => createFitnessAchievementProvider(deps({ fitnessRings: { standings: async ({ learnerIds, fromMs }) => {
+      const i = Math.round((MON4 - fromMs) / (7 * 24 * H));
+      return learnerIds.map((learnerId) => ({ learnerId, rings: 10, settled: !(i === moving && learnerId === 'kidB') }));
+    } } })).week(args({ contestClosed: true }));
+    expect((await read(0)).contests['ring-improved'].settled).toBe(false);
+    expect((await read(1)).contests['ring-improved'].settled).toBe(true);
   });
 
   it('reflex-streak: the week\'s longest streak among the roster; of equal streaks only the first leads; open until the week is over', async () => {

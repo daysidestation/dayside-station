@@ -209,7 +209,7 @@ export function createFitnessAchievementProvider({
     return { 'glider-act': firstActs, 'glider-bells': bells };
   }
 
-  /** ring-improved (contest): this award week minus the mean of the 4 before it. */
+  /** ring-improved (contest): this award week minus the mean of the 4 before it. Not `settled` while a workout of this week can still grow. */
   async function ringImproved({ learnerIds, ringMs, contestClosed }) {
     const windows = [0, 1, 2, 3, 4].map((i) => ({ fromMs: ringMs.fromMs - i * WEEK_MS, toMs: ringMs.toMs - i * WEEK_MS }));
     const reads = await Promise.all(windows.map((w) => fitnessRings.standings({ learnerIds, ...w })));
@@ -221,7 +221,7 @@ export function createFitnessAchievementProvider({
       const mean = prior.reduce((a, b) => a + b, 0) / PRIOR_WEEKS;
       standings.push({ learnerId: id, score: Math.round((ringsOf(reads[0], id) - mean) * 10) / 10 });
     }
-    return { 'ring-improved': { standings, closed: contestClosed === true } };
+    return { 'ring-improved': { standings, closed: contestClosed === true, settled: reads[0].every((r) => r.settled !== false) } };
   }
 
   /**

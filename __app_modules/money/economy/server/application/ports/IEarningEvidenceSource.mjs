@@ -11,8 +11,9 @@
  *   debriefs:    [{day, state: completed|excused|rejected|open|missed|unknown, timeliness, substantive, quiz:{right,graded}, quizPassed}],
  * }
  *
- * IRingEvidence.standings({learnerIds, fromMs, toMs}) → [{learnerId, rings}]
+ * IRingEvidence.standings({learnerIds, fromMs, toMs}) → [{learnerId, rings, settled?}]
  *   every learner's rings from fitness sessions STARTED in [fromMs, toMs) — the award week.
+ *   `settled: false` while one of those sessions is not final and can still grow.
  */
 export class ISchoolEarningEvidence {
   // eslint-disable-next-line no-unused-vars
@@ -28,7 +29,7 @@ export class IRingEvidence {
  * IAchievementEvidence.week(args) → {
  *   learners:    { [learnerId]: { days: {activity: [studyDay]}, milestones: {activity: [{key, day, label, level?}]},
  *                                played?: [{game, day}] } },   // each game played, on each day (activity-variety)
- *   contests:    { [activity]: { standings: [{learnerId, score}], closed } },
+ *   contests:    { [activity]: { standings: [{learnerId, score}], closed, settled? } },  // settled: false = closed, but a score can still move
  *   unavailable: [activity],   // a provider that failed: its activities read indeterminate
  * }
  * args: { learnerIds, week: {from, to}, schoolMs: {fromMs, toMs}, ringMs: {fromMs, toMs},

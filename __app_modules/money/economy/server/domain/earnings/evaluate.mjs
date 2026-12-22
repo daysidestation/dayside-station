@@ -20,7 +20,7 @@
  * only there does a tied contest share its gem (1/2, 1/3; an older week floors
  * it, as it was paid), a pearl exist, and a recorded winner count.
  */
-import { resolveRules, tieOf } from "./ruleset.mjs";
+import { resolveRules, tieOf, isAwardWeek, CONTEST_KINDS } from "./ruleset.mjs";
 import { shareOf, sumCoins } from "../coins.mjs";
 
 const ZERO = Object.freeze({ silver: 0, gems: 0, pearls: 0 });
@@ -315,10 +315,18 @@ function recordedWinners(rule, closed, ctx) {
 }
 
 /**
+ * Whether a closed contest may be settled now. In an award week an undecided
+ * one waits (pending) while its evidence says `settled: false`: a workout that
+ * counts can still grow. A recorded winner waits for nothing.
+ */
+const readyToSettle = (closed, decided, settled, ctx) => closed && (decided || !ctx.awardWeek || settled !== false);
+
+/**
  * The most rings in the roster at the award week's close. A contest line (this
  * one and `activityContest`) names its `winners`, the leaders' ids in
  * standings order, and says whether they were `decided`: read from the record
  * (`ctx.decided`), which outranks the live standings once the contest closed.
+ * `closed` below also waits for every counted workout to be final (`readyToSettle`).
  */
 function ringContest(rule, facts, ctx) {
   const recorded = recordedWinners(rule, ctx.contestClosed, ctx);
@@ -328,13 +336,14 @@ function ringContest(rule, facts, ctx) {
   const best = Math.max(0, ...(standings ?? []).map((s) => (Number.isFinite(s.rings) ? s.rings : 0)));
   const leaders = recorded ?? (best > 0 ? standings.filter((s) => s.rings === best).map((s) => s.learnerId) : []);
   const leader = leaders.includes(ctx.learnerId);
+  const closed = readyToSettle(ctx.contestClosed, decided, !standings?.some((s) => s.settled === false), ctx);
   // Unknown rings are null, not 0: a recorded winner is paid without standings.
   const mine = standings?.find((s) => s.learnerId === ctx.learnerId)?.rings ?? facts.rings ?? (standings ? 0 : null);
   const base = { count: mine, evidence: [], leader, winners: leaders, decided };
-  if (!leader) return { ...base, status: ctx.contestClosed ? 'none' : 'pending', amount: ZERO, note: null };
-  if (leaders.length > 1 && paysNoTie(rule)) return { ...base, status: ctx.contestClosed ? 'none' : 'pending', amount: ZERO, note: 'Tied — this contest pays no tie' };
+  if (!leader) return { ...base, status: closed ? 'none' : 'pending', amount: ZERO, note: null };
+  if (leaders.length > 1 && paysNoTie(rule)) return { ...base, status: closed ? 'none' : 'pending', amount: ZERO, note: 'Tied — this contest pays no tie' };
   const amount = contestAmount(rule, leaders.length, ctx);
-  if (!ctx.contestClosed) return { ...base, status: 'pending', amount, note: 'Leading — decided Saturday noon' };
+  if (!closed) return { ...base, status: 'pending', amount, note: ctx.contestClosed ? 'Leading — waiting for a workout to finish' : 'Leading — decided Saturday noon' };
   return { ...base, status: paid(amount) ? 'earned' : 'none', amount, note: leaders.length > 1 ? 'Tied for the most rings' : null };
 }
 
@@ -434,14 +443,16 @@ function milestone(rule, facts) {
  * leading until `closed`, then won. A score of 0 or less never leads.
  * With no evidence nothing says the contest closed, so its own closing time
  * does: `ring-improved` counts award-week rings and closes with them (Saturday
- * noon), every other activity once the school week is over.
+ * noon), every other activity once the school week is over. A contest may say
+ * `settled: false`: see `readyToSettle`.
  */
 function activityContest(rule, facts, ctx) {
   const contest = ctx.contests?.[rule.match.activity];
   const readable = Array.isArray(contest?.standings);
-  const closed = readable ? contest.closed : (contest?.closed ?? (rule.match.activity === 'ring-improved' ? ctx.contestClosed : ctx.weekOver));
-  const recorded = recordedWinners(rule, closed, ctx);
+  const over = readable ? contest.closed : (contest?.closed ?? (rule.match.activity === 'ring-improved' ? ctx.contestClosed : ctx.weekOver));
+  const recorded = recordedWinners(rule, over, ctx);
   const decided = recorded != null;
+  const closed = readyToSettle(over, decided, contest?.settled, ctx);
   if (!readable && !decided) return { ...UNREADABLE('Could not check this contest'), leader: false, winners: [], decided };
   const standings = readable ? contest.standings : [];
   const scores = standings.filter((s) => Number.isFinite(s.score) && s.score > 0);
@@ -543,19 +554,22 @@ function windowDates(window) {
  * @param {{sectionDays: object[], days: object[], week: object|null, units: object[], rings: number|null, ringSessions?: object[]}} args.facts
  *   `ringSessions`: the learner's award-week workouts (`fitnessRingsProvider.standings`)
  *   `ringDays`: those workouts that are final, summed per study day: `[{day, rings}]` (ring-days)
- * @param {Array<{learnerId: string, rings: number}>|null} args.standings - the roster's award-week rings (contest)
+ * @param {Array<{learnerId: string, rings: number, settled?: boolean}>|null} args.standings - the roster's award-week
+ *   rings (contest); `settled: false` while a workout behind them can still grow
  * @param {boolean} args.contestClosed - the award week has closed
- * @param {Record<string, {standings: Array<{learnerId, score}>, closed: boolean}>|null} [args.contests]
+ * @param {Record<string, {standings: Array<{learnerId, score}>, closed: boolean, settled?: boolean}>|null} [args.contests]
  *   the roster's activity contests (activity-contest), null when unreadable
  *   `facts.achievements`: this learner's achievement evidence (activity-days, milestone, activity-variety), null when unreadable
  * @param {Record<string, {winners: string[]}>|null} [args.decided] - contests already
  *   decided, by rule id: once closed, these winners are paid, whatever the
  *   standings now say. An open contest, or a week before `awardsFrom`, ignores its record.
  * @param {{school: {from, to}, rings: {from, to}}} args.windows
- * @param {{school?: boolean|'outside-term'}} [args.unavailable] - a whole evidence source
+ * @param {{school?: boolean|'outside-term', contestResults?: boolean}} [args.unavailable] - a whole evidence source
  *   failed (or the week lies outside the school term): its lines are
  *   indeterminate, never read as "not done". (Rings signal the same with
- *   `rings: null` / `standings: null`.)
+ *   `rings: null` / `standings: null`.) `contestResults`: the recorded winners
+ *   could not be read, so an award week's contests are indeterminate, never
+ *   judged by the live standings.
  * @param {string|null} [args.today] - the current study day. Today and later
  *   are OPEN: their unfinished work is "still to do", never missed. A week
  *   settles once its Friday has passed (Saturday is payday, D1).
@@ -572,7 +586,7 @@ export function evaluateEarnings({ ruleset, learnerId, facts, standings = null, 
   const weekdaysCovered = f.week?.open === false || (today != null && friday != null && friday < today);
   const notStarted = today != null && schoolDates != null && schoolDates.from > today;
   const unknownDays = (rule) => f.days.filter((d) => d.state === 'unknown' && inEffect(rule.effective, d.day));
-  const awardWeek = Boolean(ruleset.awardsFrom && schoolDates && schoolDates.from >= ruleset.awardsFrom);
+  const awardWeek = isAwardWeek(ruleset, schoolDates?.from);
   const lines = [];
   for (const resolved of resolveRules(ruleset, learnerId)) {
     const rule = awardWeek ? resolved : withoutPearls(resolved);
@@ -600,6 +614,10 @@ export function evaluateEarnings({ ruleset, learnerId, facts, standings = null, 
     }
     if (school && notStarted) {
       lines.push({ ...base, status: 'pending', count: 0, amount: ZERO, evidence: [], note: 'Not started yet' });
+      continue;
+    }
+    if (awardWeek && unavailable.contestResults && CONTEST_KINDS.has(rule.kind)) {
+      lines.push({ ...base, status: 'indeterminate', count: 0, amount: ZERO, evidence: [], note: 'Contest results unavailable', leader: false, winners: [], decided: false });
       continue;
     }
     const ctx = {

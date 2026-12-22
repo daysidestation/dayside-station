@@ -5,6 +5,7 @@
 
 import { YamlEconomyDatastore } from "../adapters/persistence/YamlEconomyDatastore.mjs";
 import { YamlEarnRulesStore } from "../adapters/persistence/YamlEarnRulesStore.mjs";
+import { YamlContestResultsStore } from "../adapters/persistence/YamlContestResultsStore.mjs";
 import { EconomyConfigProjection } from '../adapters/config/EconomyConfigProjection.mjs';
 import { EconomyService } from "../application/EconomyService.mjs";
 import { EarnRulesService } from "../application/EarnRulesService.mjs";
@@ -28,7 +29,7 @@ import { JournalEconomyDatastore } from "../adapters/persistence/JournalEconomyD
  * @param {Object|null} [config.eventBus] - the house bus; with it, every write
  *   that moves a balance or a pass publishes `economy.coins-changed {userId}`.
  *   Without it nobody is told.
- * @returns {{ economyService: EconomyService, earnRulesService: EarnRulesService, bankService: BankService,
+ * @returns {{ economyService: EconomyService, earnRulesService: EarnRulesService, contestResults: YamlContestResultsStore, bankService: BankService,
  *   configProjection: EconomyConfigProjection, ledgerStore: 'journal'|'per-user', studyCalendar: {timezone: string|null, boundaryHour: number},
  *   useEvidenceLabels: (fn: (userId: string) => Promise<Map<string,string>|null>) => void,
  *   useSheetRewards: (fn: (args: {learnerId: string, unit: object}) => Promise<object|null>) => void,
@@ -81,6 +82,9 @@ export function createEconomyApi({ configService, logger = console, clock = () =
     clock,
     logger,
   });
+  // Each week's contest winners, recorded before anyone is paid. One instance:
+  // the preview and the payout must share its write queue.
+  const contestResults = new YamlContestResultsStore({ configService, clock, logger });
   // The bank names payout lines from the current week's preview, which is
   // built later (the earnings runtime); until it binds a source, the ruleset
   // labels name them.
@@ -102,7 +106,7 @@ export function createEconomyApi({ configService, logger = console, clock = () =
   // Late-bound for the same reason as `rewardFor`: null until the runtime binds it.
   let earningsQuote = null;
   return {
-    economyService, earnRulesService, bankService, configProjection, studyCalendar, ledgerStore,
+    economyService, earnRulesService, contestResults, bankService, configProjection, studyCalendar, ledgerStore,
     useEvidenceLabels(fn) { evidenceLabels = typeof fn === 'function' ? fn : null; },
     useSheetRewards(fn) { sheetRewards = typeof fn === 'function' ? fn : null; },
     rewardFor: async (args) => (sheetRewards ? sheetRewards(args) : null),

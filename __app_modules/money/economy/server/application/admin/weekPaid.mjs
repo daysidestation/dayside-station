@@ -1,11 +1,11 @@
 /**
  * What the payout actually paid a person for one school week, per currency
- * it mints (silver, gems), read from the journal the way the payout itself
+ * it mints (silver, gems, pearls), read from the journal the way the payout itself
  * counts "paid" (PayoutService, EconomyService.mint): per earning-line ref,
  * through the legacy entry each journal transaction carries (`meta.legacy`)
  * and `paidRefOf` (an earn/prize pays its ref; an `adjust` under
  * `reverse:<ref>` un-pays it). Only earning-line refs count
- * (`earn:<learner>:<rule>:<week Monday>:<timeliness>[:gems]`,
+ * (`earn:<learner>:<rule>:<week Monday>:<timeliness>[:gems|:pearls]`,
  * domain/earnings/evaluate.mjs `earningRef`): a pass refund, a school
  * session's `earn()`, a hand-made earn are not payouts and count nowhere.
  * The Admin's corrections compare it with what the earnings preview says was
@@ -29,9 +29,9 @@ import { weekWindowFor, isInWindow } from '../../../../../learning/school/server
 import { walletId } from '../../domain/market/journal.mjs';
 import { paidRefOf } from '../../domain/index.mjs';
 
-export const PAID_CURRENCIES = Object.freeze(['silver', 'gems']);
+export const PAID_CURRENCIES = Object.freeze(['silver', 'gems', 'pearls']);
 const EARNING_REF = 'earn:';
-const REF_WEEK = /:(\d{4}-\d{2}-\d{2}):[a-z-]+(?::gems)?$/;
+const REF_WEEK = /:(\d{4}-\d{2}-\d{2}):[a-z-]+(?::(?:gems|pearls))?$/;
 
 /** The study day an earning-line ref names (its week's Monday), or null. */
 export function weekOfRef(ref) {

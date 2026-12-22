@@ -241,7 +241,7 @@ describe('CorrectionsService: backfill and reprice pay through the payout', () =
     await t.svc.apply({ id: (await backfill(t)).id, actor: 'grown-up' });
     expect((await backfill(t)).people).toEqual([]);
     // Applied on 2026-11-25, two weeks later: still counted in W1.
-    expect(await t.svc.weekRows({ weeks: [W1], people: ['kid-one'] })).toEqual([{ person: 'kid-one', week: W1, paid: { silver: 4, gems: 0 }, owed: { silver: 4, gems: 0 } }]);
+    expect(await t.svc.weekRows({ weeks: [W1], people: ['kid-one'] })).toEqual([{ person: 'kid-one', week: W1, paid: { silver: 4, gems: 0, pearls: 0 }, owed: { silver: 4, gems: 0, pearls: 0 } }]);
   });
 
   it('a line that grew pays only the difference', async () => {
@@ -364,8 +364,8 @@ describe('CorrectionsService: backfill and reprice pay through the payout', () =
     expect((await t.payout.settle({ learnerId: 'kid-two', week: W3 })).minted).toEqual([]);
     expect((await t.svc.plan({ kind: 'reprice', actor: 'grown-up', weeks: [W3] })).people).toEqual([]);
     expect(await t.svc.weekRows({ weeks: [W3] })).toEqual([
-      { person: 'kid-one', week: W3, paid: { silver: 10, gems: 0 }, owed: { silver: 10, gems: 0 } },
-      { person: 'kid-two', week: W3, paid: { silver: 6, gems: 0 }, owed: { silver: 6, gems: 0 } },
+      { person: 'kid-one', week: W3, paid: { silver: 10, gems: 0, pearls: 0 }, owed: { silver: 10, gems: 0, pearls: 0 } },
+      { person: 'kid-two', week: W3, paid: { silver: 6, gems: 0, pearls: 0 }, owed: { silver: 6, gems: 0, pearls: 0 } },
     ]);
   });
 

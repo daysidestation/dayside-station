@@ -106,7 +106,7 @@ describe('fitnessRingsProvider.standings — the ring award week (Mon 04:00 → 
       timezone: TZ,
       sessions: sourceOf([{ date: '2026-08-25', participants: { user_4: { rings: 9 } } }]),
     });
-    expect(await p.standings({ learnerIds: ['user_4'], fromMs: FROM, toMs: TO })).toEqual([{ learnerId: 'user_4', rings: 0, sessions: [] }]);
+    expect(await p.standings({ learnerIds: ['user_4'], fromMs: FROM, toMs: TO })).toEqual([{ learnerId: 'user_4', rings: 0, sessions: [], settled: true }]);
   });
 });
 
@@ -137,6 +137,15 @@ describe('fitnessRingsProvider.standings — each learner\'s workouts', () => {
     ]);
     // A session with no rings for this learner is not one of theirs.
     expect(other.sessions).toEqual([]);
+    // Only the rider of the running workout can still gain rings.
+    expect([kid.settled, other.settled]).toEqual([false, true]);
+  });
+
+  it('a running workout with no rings yet already leaves its rider unsettled', async () => {
+    const p = createFitnessRingsProvider({ studyDayFor, isInWindow, timezone: TZ, now: () => NOW,
+      sessions: sourceOf([{ ...session('2026-08-25T19:58:00Z', { user_4: { rings: null } }), durationMs: MIN, sessionId: 's1' }]),
+    });
+    expect(await p.standings({ learnerIds: ['user_4'], fromMs: FROM, toMs: TO })).toEqual([{ learnerId: 'user_4', rings: 0, sessions: [], settled: false }]);
   });
 });
 

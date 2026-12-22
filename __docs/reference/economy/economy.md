@@ -898,8 +898,8 @@ is the preview's current study day, `currentStudyDay()`).
 - Only `earned` lines pay. `indeterminate` and `pending` lines are held (H9) and
   logged `economy.payout.held`; `none` and `disabled` pay nothing. Evidence
   missing is not evidence of work, and an open period is not over.
-- A line that pays both currencies writes one entry per currency: silver under the
-  line's `ref`, gems under `<ref>:gems`. Each entry carries `ruleId`,
+- A line that pays several currencies writes one entry per currency: silver under the
+  line's `ref`, gems under `<ref>:gems`, pearls under `<ref>:pearls`. Each entry carries `ruleId`,
   `timeliness` (the line's), `evidenceRef` (the line's `ref`), `source: payout`,
   `meta` (`payoutMeta`: what the line looked like when it paid, so the bank can
   say what the entry was for) and `action: payout:<ruleId>`, a namespace `earn()`'s per-action daily cap never
@@ -914,6 +914,20 @@ is the preview's current study day, `currentStudyDay()`).
   a clawback is an `adjust` under its own ref (e.g. `<ref>:clawback`), and even
   an adjust that reuses the line's ref does not count, so a correction never
   makes the payout mint again.
+- **A contest's winners are recorded before anyone is paid.** In a week on or
+  after the rules' `awardsFrom`, the first live settle to price a closed contest
+  (the loser's settle too) writes its winners to
+  `<household>/economy/contest-results/<week Monday>.yml`
+  (`{ <ruleId>: { winners, at } }`, `IContestResults`), and every later preview
+  and payout uses that record. A score that arrives late changes nothing. A
+  dry run records nothing. When the winners cannot be recorded
+  (`economy.payout.contest-not-recorded`), or another settle recorded others
+  first (`economy.payout.contest-decided-otherwise`), the contest line is held
+  and the learner's other lines still pay. A file that cannot be read makes the
+  week's contests `indeterminate` (`economy.earnings.contest-results-unavailable`).
+  `ring-contest` and `ring-improved` also stay `pending` past Saturday noon
+  until every roster workout of the award week is final (`settled` on
+  `fitnessRingsProvider.standings`). Older weeks do none of this.
 - **Rings pay per finished workout.** A `ring-threshold` line's `count` and
   `amount` stay live (the board and its pop count rings as they happen), but the
   payout mints only for its FINISHED workouts: the line's `sessions`
@@ -935,10 +949,10 @@ is the preview's current study day, `currentStudyDay()`).
     For each learner who rode, it returns the ring-payout entries the economy
     actually minted for that session (ledger entries with `source: 'payout'`,
     `meta.kind: 'ring-threshold'` and this `meta.session.id`) as
-    `entries: [{ txnId, silver, gems, at, rings }]`, oldest first, plus the
-    learner's `wallet.silver`. A step's silver and the gems the same step minted
-    (its `:gems` payout, same ring count) arrive as one entry; a step that paid
-    only gems is an entry with `silver: 0`. Who rode comes from the saved session
+    `entries: [{ txnId, silver, gems, pearls, at, rings }]`, oldest first, plus the
+    learner's `wallet.silver`. A step's silver and the gems and pearls the same step
+    minted (its `:gems` and `:pearls` payouts, same ring count) arrive as one entry; a
+    step that paid no silver is an entry with `silver: 0`. Who rode comes from the saved session
     record (`participants`), falling back to pricing the whole roster. A ride that
     minted nothing yet returns an empty `entries`: **ceremonies correspond to
     payouts, not promises**, so nothing shows until the payout lands and its
@@ -957,7 +971,8 @@ is the preview's current study day, `currentStudyDay()`).
     area's cells' `held` (earned, plus a contest gem while leading: the gems
     the board draws whole), `color` the area's own (`GEM_AREAS`), in
     Move · School · Games order, only areas with `held > 0`; a running
-    day-count or a zero is never in it. Empty,
+    day-count or a zero is never in it. `pearls` is a list of the same shape for
+    the week's earned pearls. Both empty,
     with `economy.standings.gems-unavailable` logged, when the board cannot be
     read). The standings price the roster once and hand it to the board
     (`GemBoardService.board({roster})`), so one request reads each learner's
@@ -1583,8 +1598,8 @@ All economy code lives in `__app_modules/money/economy/server/`:
 | Layer | Files |
 |---|---|
 | Domain (pure, no I/O) | `domain/entities/Transaction.mjs` (`createTransaction`, `CURRENCIES`, `PAID_KINDS`, `isPayoutEntry`, `foldBalances`, `foldBalance`); `domain/services/policy.mjs` (`resolvePolicy`, `inBlackout`, `drainPerSecond`); `domain/passes.mjs`; `domain/historyText.mjs`; `domain/earnings/` (`validateRuleset`, `resolveRules`, `withUserOverride`, `evaluateEarnings`, `earningRef`, `sheetReward`); barrel `domain/index.mjs` |
-| Application | `application/EconomyService.mjs` (balance math, policy, `mint`, `convert`, passes, `peekBalance`, `getHistory`, `REFUND_SETUP_MS`); `EarningsPreviewService.mjs` (windows, contest close, per-source failures); `PayoutService.mjs`; `WeekCloseService.mjs`; `BankService.mjs`; `EarnRulesService.mjs` (revisions); ports `ports/IEarnRulesStore.mjs`, `ports/IEarningEvidenceSource.mjs`, `ports/IEconomyEvents.mjs` |
-| Adapters | `adapters/persistence/YamlEconomyDatastore.mjs` (ledger and wallet storage, `withUserLock`, strict reads); `adapters/persistence/YamlEarnRulesStore.mjs`; `adapters/config/EconomyConfigProjection.mjs`; `adapters/eventbus/EventBusEconomyEvents.mjs`; `adapters/school/SchoolEarningEvidence.mjs` (term verdicts read with `detail: true` for per-subject rows; graded sessions plus curriculum subject/course) |
+| Application | `application/EconomyService.mjs` (balance math, policy, `mint`, `convert`, passes, `peekBalance`, `getHistory`, `REFUND_SETUP_MS`); `EarningsPreviewService.mjs` (windows, contest close, per-source failures); `PayoutService.mjs`; `WeekCloseService.mjs`; `BankService.mjs`; `EarnRulesService.mjs` (revisions); ports `ports/IEarnRulesStore.mjs`, `ports/IContestResults.mjs`, `ports/IEarningEvidenceSource.mjs`, `ports/IEconomyEvents.mjs` |
+| Adapters | `adapters/persistence/YamlEconomyDatastore.mjs` (ledger and wallet storage, `withUserLock`, strict reads); `adapters/persistence/YamlEarnRulesStore.mjs`; `adapters/persistence/YamlContestResultsStore.mjs`; `adapters/config/EconomyConfigProjection.mjs`; `adapters/eventbus/EventBusEconomyEvents.mjs`; `adapters/school/SchoolEarningEvidence.mjs` (term verdicts read with `detail: true` for per-subject rows; graded sessions plus curriculum subject/course) |
 | API | `api/economy.mjs` (`/api/v1/economy`), `api/earnings.mjs` (`/api/v1/earnings`) |
 | Composition | `composition/economyApi.mjs` (`createEconomyApi`: services, `studyCalendar`, `rewardFor`, router); `composition/earnings.mjs` (`createEconomyEarningsRuntime`, `cachedWeekPreview`, `cachedEvidenceLabels`, `cachedSheetRewards`, `startEconomyPayouts`, `startWeekClose`) |
 

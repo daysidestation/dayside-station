@@ -190,6 +190,27 @@ describe('createEconomyApi + createEconomyEarningsRuntime', () => {
     expect(economyApi.economyService.currentStudyDay()).toBe('2026-10-19');
     expect(runtime.earningsPreview.currentStudyDay()).toBe('2026-10-19');
   });
+  it('a live settle records the week\'s contest winner in the household and pays from it', async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'econ-wiring-'));
+    fs.mkdirSync(path.join(dir, 'economy'));
+    fs.writeFileSync(path.join(dir, 'economy', 'earn-rules.yml'), JSON.stringify({ revision: 1, awardsFrom: '2026-10-05', rules: [
+      { id: 'gem-rings', kind: 'ring-contest', tie: { gems: 'split' }, reward: { gems: 1 }, gem: { category: 'rings' }, effective: { from: '2026-10-05' } },
+    ] }));
+    const configService = {
+      getUserProfile: (id) => ({ id }), getUserDir: (id) => path.join(dir, id), getDataDir: () => dir, getHouseholdPath: (rel) => path.join(dir, rel ?? ''),
+      getHouseholdAppConfig: () => ({ mode: 'live', earn: {}, passes: {} }),
+    };
+    const economyApi = createEconomyApi({ configService, logger: quiet(), timezone: 'UTC' });
+    const runtime = await createEconomyEarningsRuntime({
+      schoolLifecycle: null, economyApi, fitnessRings: { standings: async () => [{ learnerId: 'kid-a', rings: 5 }, { learnerId: 'kid-b', rings: 3 }] },
+      schoolLearnerDirectory: { listLearners: async () => [{ id: 'kid-a' }, { id: 'kid-b' }] }, measuresTimezone: 'UTC', rootLogger: quiet(),
+    });
+    await runtime.payoutService.settle({ learnerId: 'kid-b', week: '2026-10-05' });
+    expect((await economyApi.contestResults.week('2026-10-05'))['gem-rings'].winners).toEqual(['kid-a']);
+    expect(fs.existsSync(path.join(dir, 'economy', 'contest-results', '2026-10-05.yml'))).toBe(true);
+    await runtime.payoutService.settle({ learnerId: 'kid-a', week: '2026-10-05' });
+    expect((await economyApi.economyService.getBalance('kid-a')).balances.gems).toBe(1);
+  });
   it('warns once at build when the process TZ (the week-close job\'s) differs from the household timezone', () => {
     const configService = { getHouseholdAppConfig: () => ({}), getUserProfile: () => null, getUserDir: () => '/nonexistent', getHouseholdPath: () => '/nonexistent' };
     const make = (processTimezone) => { const logger = quiet(); createEconomyApi({ configService, logger, timezone: 'America/Los_Angeles', processTimezone }); return logger.warn; };

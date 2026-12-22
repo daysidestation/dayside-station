@@ -8,10 +8,13 @@
  *
  * Evidence comes through ports the producing contexts implement (School,
  * Fitness); a source that fails makes its lines indeterminate, never zero.
+ * In an award week the recorded contest winners (`contestResults`) are read
+ * with every pricing, and an unreadable record leaves its contests
+ * indeterminate too.
  * Reusable by any surface — teacher console, fitness, admin — through
  * `preview` (one learner) and `roster` (everyone, one standings read).
  */
-import { evaluateEarnings, withSubjectDone } from "../domain/earnings/index.mjs";
+import { evaluateEarnings, isAwardWeek, withSubjectDone } from "../domain/earnings/index.mjs";
 import { quantize } from "../domain/coins.mjs";
 import { weekWindowFor } from "../../../../learning/school/server/study-calendar.mjs";
 import { studyDayForInstant, studyDayWindowForDate } from "../../../../learning/school/server/domain-study-day.mjs";
@@ -30,6 +33,7 @@ export class EarningsPreviewService {
   #school;
   #rings;
   #achievements;
+  #contestResults;
   #achievementCache = new Map(); // weekId → {at, promise}: polled surfaces share one read a minute
   #learners;
   #clock;
@@ -43,12 +47,13 @@ export class EarningsPreviewService {
    * @param {import('./ports/IEarningEvidenceSource.mjs').ISchoolEarningEvidence} deps.schoolEvidence
    * @param {import('./ports/IEarningEvidenceSource.mjs').IRingEvidence} deps.ringEvidence
    * @param {import('./ports/IEarningEvidenceSource.mjs').IAchievementEvidence|null} [deps.achievementEvidence]
+   * @param {import('./ports/IContestResults.mjs').IContestResults|null} [deps.contestResults] - without it no contest reads as decided
    * @param {() => Promise<Array<{id: string, name?: string}>>} deps.learners - the school roster
    * @param {() => Date} deps.clock
    * @param {string} deps.timezone
    * @param {number} [deps.boundaryHour=4]
    */
-  constructor({ rules, schoolEvidence, ringEvidence, achievementEvidence = null, learners, clock, timezone, boundaryHour = 4, logger = console }) {
+  constructor({ rules, schoolEvidence, ringEvidence, achievementEvidence = null, contestResults = null, learners, clock, timezone, boundaryHour = 4, logger = console }) {
     if (!rules?.get) throw new Error('EarningsPreviewService requires rules');
     if (!schoolEvidence?.schoolWeek) throw new Error('EarningsPreviewService requires schoolEvidence');
     if (!ringEvidence?.standings) throw new Error('EarningsPreviewService requires ringEvidence');
@@ -58,6 +63,7 @@ export class EarningsPreviewService {
     this.#school = schoolEvidence;
     this.#rings = ringEvidence;
     this.#achievements = achievementEvidence?.week ? achievementEvidence : null;
+    this.#contestResults = contestResults;
     this.#learners = learners;
     this.#clock = clock;
     this.#timezone = timezone ?? null;
@@ -175,8 +181,19 @@ export class EarningsPreviewService {
         this.#logger.warn?.('economy.gems.evidence-unavailable', { source: 'all', error: err?.message ?? String(err) });
       }
     }
+    const awardWeek = isAwardWeek(ruleset, w.school.from);
+    let decided = null;
+    let contestResultsOk = true;
+    if (awardWeek && this.#contestResults) {
+      try {
+        decided = await this.#contestResults.week(w.school.from);
+      } catch (err) {
+        contestResultsOk = false;
+        this.#logger.warn?.('economy.earnings.contest-results-unavailable', { week: w.school.from, error: err?.message ?? String(err) });
+      }
+    }
     return {
-      ruleset, standings, contestClosed: w.contestClosed, today: w.today, achievements,
+      ruleset, standings, contestClosed: w.contestClosed, today: w.today, achievements, awardWeek, decided, contestResultsOk,
       windows: { school: w.school, rings: w.rings },
     };
   }
@@ -272,14 +289,17 @@ export class EarningsPreviewService {
       },
       standings: ctx.standings,
       contests: ctx.achievements?.contests ?? null,
+      decided: ctx.decided,
       contestClosed: ctx.contestClosed,
       windows: ctx.windows,
       today: ctx.today,
-      unavailable: { school: !schoolOk ? true : (outsideTerm ? 'outside-term' : false) },
+      unavailable: { school: !schoolOk ? true : (outsideTerm ? 'outside-term' : false), contestResults: !ctx.contestResultsOk },
     });
     return {
       ...result,
       learnerName: learner.name,
+      // Gems and pearls exist this week, and its contests are paid from their recorded winners.
+      awardWeek: ctx.awardWeek,
       contestClosed: ctx.contestClosed,
       today: ctx.today,
       evidence: {

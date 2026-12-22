@@ -89,7 +89,7 @@ A batch is planned, stored in `state/batches.yml`, then applied once:
 `PayoutService.settle`'s dry run for each person and week (`settleWeek`,
 `application/admin/settleWeek.mjs`, bound from the earnings runtime as
 `bindAdmin({ payout })`): one line per earning-line ref and currency it would
-mint (silver under the line's ref, gems under `<ref>:gems`, `payout: true`).
+mint (silver under the line's ref, gems under `<ref>:gems`, pearls under `<ref>:pearls`, `payout: true`).
 Apply first checks that dry run again (`STALE_PREVIEW` when what is owed
 changed, or the hourly settle paid it first), then runs the real settle under
 the batch: each minted entry carries `meta.correction { batch, week, actor }`,
@@ -554,8 +554,8 @@ positive) or Reprice (any negative) in Corrections.
 journal the way the payout counts it (`application/admin/weekPaid.mjs`):
 per earning-line ref, through each transaction's legacy entry and
 `paidRefOf` (an earn/prize pays its ref, an `adjust` under `reverse:<ref>`
-un-pays it), silver and gems. Only earning-line refs count
-(`earn:<learner>:<rule>:<week Monday>:<timeliness>[:gems]`): a pass refund, a
+un-pays it), silver, gems and pearls. Only earning-line refs count
+(`earn:<learner>:<rule>:<week Monday>:<timeliness>[:gems|:pearls]`): a pass refund, a
 school session's `earn()` or a hand-made earn are not payouts. An entry
 counts in the week its ref names, however late it posted (last week's grace
 settle, a ring-contest prize, a workout finished after the rollover); a ref
@@ -565,7 +565,7 @@ reversal puts it back; the payout itself does not un-pay on a journal
 reversal (it reads one as a spend), so after one the what-if shows a gap the
 payout will not fill: use Adjust. From that, `paid` less what applied, not undone
 reprice batches clawed back of the week. `owed` is the earnings preview's
-`totals.silver` and `totals.gems`, read fresh (the same evidence as the
+`totals.silver`, `totals.gems` and `totals.pearls`, read fresh (the same evidence as the
 payout's dry run; `application/admin/weekOwed.mjs`, bound as
 `bindAdmin({ earningsPreview })`), or `null` for anyone the preview does not know (off the
 school roster): such a row is shown and never compared. A reprice also skips

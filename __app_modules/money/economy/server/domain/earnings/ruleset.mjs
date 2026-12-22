@@ -72,7 +72,8 @@ export const ACTIVITIES = Object.freeze({
 });
 const DEBRIEF_CRITERIA = ['completed', 'substantive', 'quiz-passed', 'teachable'];
 const SECTION_KINDS = new Set(['section-day', 'section-week']);
-const CONTEST_KINDS = new Set(['ring-contest', 'activity-contest']);
+/** The kinds one winner (or a tie) takes: the only ones that pay a gem from `awardsFrom` on. */
+export const CONTEST_KINDS = new Set(['ring-contest', 'activity-contest']);
 /** The non-contest kinds that pay at most once a week, so may pay a pearl (a milestone only with `cap.count: 1`). */
 const WEEKLY_KINDS = new Set(['section-week', 'week-met', 'debrief-week', 'ring-days', 'activity-days', 'activity-variety', 'milestone']);
 const TIES = new Set(['all', 'split', 'none']);
@@ -146,6 +147,9 @@ function normalizeTie(tie, field) {
   }
   return { ...tie };
 }
+
+/** Whether the week starting `monday` is an award week: on or after the ruleset's `awardsFrom`. */
+export const isAwardWeek = (ruleset, monday) => Boolean(ruleset?.awardsFrom && monday && monday >= ruleset.awardsFrom);
 
 /** How a contest rule settles a tie in one currency: `all`, `split` or `none`. */
 export const tieOf = (rule, currency) => (typeof rule.tie === 'string' ? rule.tie : rule.tie?.[currency]) ?? 'all';
