@@ -20,10 +20,6 @@ const EXCLUDED = [
   /^tools\/cli\/secrets\//,
   /^tools\/scripts\/migrate-auth-state-out-of-auth\.mjs$/,
   /\.(test|spec)\./,
-  // PENDING: the Libby credential provider polls and rewrites its own credential file
-  // (stat-based reload, token-line persist). Moving it onto the provider needs its own
-  // change; remove this entry when it lands.
-  /^__capabilities\/content-catalog\/server\/composition\/libby\.mjs$/,
   // The secret-scan hooks look the FKB password up through the provider first and fall
   // back to the plain file on a checkout/build that predates the provider CLI; the
   // fallback names the file on purpose.
@@ -31,6 +27,8 @@ const EXCLUDED = [
   /^\.claude\/hooks\/secret-guard\.sh$/,
   // Validates the auth/ file tree by design (it walks the directories).
   /^tools\/cli\/auth-validator\.cli\.mjs$/,
+  // Decides whether the data folder is empty: it lists file names and opens none of them.
+  /^__backend\/src\/0_system\/boot\/emptyInstall\.mjs$/,
   /^__docs\//,
   /\.md$/,
   /^\.superpowers\//,

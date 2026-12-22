@@ -46,6 +46,8 @@ export default function LearningCatalogBrowser({ onLaunch, surfaceId = null, res
   const [reload, setReload] = useState(0);
   const [path, setPath] = useState([]);
   const [lesson, setLesson] = useState(null);
+  const [starting, setStarting] = useState(false);
+  const [startNotice, setStartNotice] = useState(null);
   const [loadingLesson, setLoadingLesson] = useState(false);
   const [error, setError] = useState(null);
   const retryRef = useRef(null);
@@ -202,6 +204,7 @@ export default function LearningCatalogBrowser({ onLaunch, surfaceId = null, res
     setPath((trail) => trail.slice(0, count));
     setLoadingLesson(false);
     setLesson(null);
+    setStartNotice(null);
     setError(null);
     setCertification(null);
     certRequestRef.current += 1; // invalidate any certification request still in flight
@@ -274,6 +277,19 @@ export default function LearningCatalogBrowser({ onLaunch, surfaceId = null, res
             <h2 ref={lessonHeadingRef} tabIndex={-1} aria-current="page">
               {lesson.lesson.title}
             </h2>
+            {learnerId && lesson.lesson.lifecycleUnitId && <>
+              <SchoolButton variant="secondary" density="compact" disabled={starting} onClick={async () => {
+                if (starting) return;
+                setStarting(true); setStartNotice(null);
+                const { catalog, subject, course, unit } = lesson.context;
+                let response;
+                try { response = await schoolApi.startCatalogMediaLesson({ learnerId, catalogId: catalog.catalogId, subjectId: subject.subjectId, courseId: course.courseId, unitId: unit.unitId, lessonId: lesson.lesson.lessonId }); }
+                catch { response = null; }
+                setStarting(false);
+                setStartNotice(response?.data?.message ?? 'This lesson is not available right now.');
+              }}>{starting ? 'Starting…' : 'Start assigned lesson'}</SchoolButton>
+              {startNotice && <p role="status">{startNotice}</p>}
+            </>}
             {lesson.lesson.objectives?.length > 0 && (
               <ul>{lesson.lesson.objectives.map((objective) => <li key={objective}>{objective}</li>)}</ul>
             )}

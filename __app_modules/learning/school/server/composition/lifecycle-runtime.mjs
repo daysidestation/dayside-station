@@ -1,4 +1,5 @@
 import { createGuidedLessonRuntime } from './guidedLesson.mjs';
+import { StartCatalogMediaLesson } from '../application/usecases/StartCatalogMediaLesson.mjs';
 /** Existing school lifecycle runtime assembly; preserves construction order. */
 import { createGratitudeRuntime } from './gratitude-runtime.mjs';
 import { declaredEntryActions as declaredEntryActions } from "../domain/reachability.mjs";
@@ -44,6 +45,7 @@ import { DebriefAnswerJudge } from "../application/debrief/DebriefAnswerJudge.mj
 import { debriefConfigOf } from "../domain/schoolDebrief.mjs";
 import { createSchoolDebriefRouter } from "../api/schoolDebrief.mjs";
 import { FilesystemDebriefAudio } from "../adapters/debrief/FilesystemDebriefAudio.mjs";
+import { isSchoolLifecycleEnabled } from "./schoolConfigured.mjs";
 
 /**
  * The worksheet platforms the printed-activity program prints from, keyed by
@@ -89,8 +91,11 @@ export async function createSchoolLifecycleRuntime(dependencies) {
   const guidedLesson = createGuidedLessonRuntime(dependencies);
 try {
     const { createSchoolLifecycle } = await import("./schoolLifecycle.mjs");
-    worksheetPlatforms = await buildWorksheetPlatforms({ configService, rootLogger, logger: schoolLifecycleLogger });
+    if (isSchoolLifecycleEnabled(dependencies.schoolFullConfig)) {
+      worksheetPlatforms = await buildWorksheetPlatforms({ configService, rootLogger, logger: schoolLifecycleLogger });
+    }
     dependencies.schoolLifecycle = await createSchoolLifecycle({
+      installedSchool: dependencies.installedSchool ?? null,
       authorizeKioskAction: dependencies.authorizeKioskAction ?? null,
       mountReceiptKey: dependencies.mountReceiptKey ?? null,
       // The printed-activity program's page sources. Empty when unconfigured:
@@ -205,7 +210,8 @@ try {
       logger: schoolLifecycleLogger,
     })
     : null;
-  if (!bookPileFiler) schoolLifecycleLogger.warn('school.book-pile.unwired', {});
+  const schoolLifecycleEnabled = isSchoolLifecycleEnabled(schoolFullConfig);
+  if (!bookPileFiler && schoolLifecycleEnabled) schoolLifecycleLogger.warn('school.book-pile.unwired', {});
   const bookScans = dependencies.schoolLifecycle.bookLogLauncher && dependencies.schoolLifecycle.realtime ? new PrepareBookScan({
     // The scan target is always a School panel surface, and every panel
     // surface mounts the pile (`SchoolApp` passes `pile` to BookScanEntry):
@@ -242,7 +248,7 @@ try {
     : null;
   // A missing door is invisible on the panel — the icon simply is not drawn —
   // so say which piece was absent rather than leaving it to be rediscovered.
-  if (!openBookShelfAtPanel) {
+  if (!openBookShelfAtPanel && schoolLifecycleEnabled) {
     schoolLifecycleLogger.warn('school.book-shelf.panel-door-unavailable', {
       launcher: Boolean(dependencies.schoolLifecycle.bookLogLauncher),
       grants: Boolean(dependencies.schoolBookPanelGrants),
@@ -260,7 +266,7 @@ try {
       logger: schoolLifecycleLogger,
     })
     : null;
-  if (!openBankAtPanel) {
+  if (!openBankAtPanel && schoolLifecycleEnabled) {
     schoolLifecycleLogger.warn('school.bank.panel-door-unavailable', { target: false });
   }
 
@@ -922,6 +928,12 @@ try {
     getLearningProgress,
     getInstructionalInsights,
     learningCatalog: schoolCatalog.query,
+    startCatalogMediaLesson: new StartCatalogMediaLesson({
+      catalog: schoolCatalog.query,
+      next: dependencies.schoolLifecycle.useCases?.resolveSubjectNext,
+      dispatch: dependencies.schoolLifecycle.useCases?.dispatchMedia,
+      completion: dependencies.schoolLifecycle.useCases?.recordMediaCompletion,
+    }),
     issueContinuationCode: dependencies.issueContinuationCode,
     openCatalogLearningSession,
     recordLearningReflection,

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { readDirectory } from '#system/utils/FileIO.mjs';
+import { loadYaml, readDirectory } from '#system/utils/FileIO.mjs';
 
 /** Where setup builds a household before moving it into place. */
 export const SETUP_WORK_DIR = '.setup';
@@ -19,7 +19,7 @@ export function isEmptyInstall(dataDir) {
     const top = readDirectory(dataDir);
     const work = top.includes(SETUP_WORK_DIR) ? readDirectory(path.join(dataDir, SETUP_WORK_DIR)) : [];
     const publishing = work.includes(path.basename(SETUP_MARKER));
-    if (!only(top, ['.DS_Store', SETUP_WORK_DIR, 'system', ...(publishing ? ['household', 'users'] : [])])) return false;
+    if (!only(top, ['.DS_Store', SETUP_WORK_DIR, 'system', ...(publishing ? ['users', 'household'] : [])])) return false;
     if (!top.includes('system')) return true;
     const system = readDirectory(path.join(dataDir, 'system'));
     if (!only(system, ['.DS_Store', 'auth'])) return false;
@@ -27,4 +27,9 @@ export function isEmptyInstall(dataDir) {
   } catch {
     return false;
   }
+}
+
+/** The time zone the new household chose, or null. */
+export function readHouseholdTimezone(dataDir) {
+  return loadYaml(path.join(dataDir, 'system', 'config', 'system'))?.timezone ?? null;
 }

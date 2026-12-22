@@ -1,0 +1,3 @@
+feedback:
+  show_destination_labels: {{CHESS_LABELS}}
+  sound: {{CHESS_SOUND}}

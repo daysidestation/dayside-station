@@ -220,7 +220,7 @@ export class TextSearchIndex {
     const bytes = Math.max(0, this.#heapUsed() - heapBefore);
     const stats = { collections, entries: index.size, docs: index.docs, words: index.words, ms, bytes, failed };
     if (!index.size) {
-      this.#logger?.warn?.('text.index.empty', { ms, failed });
+      this.#logger?.[failed ? 'warn' : 'info']?.('text.index.empty', { ms, failed });
       return stats;
     }
     this.#index = index;

@@ -1,0 +1,24 @@
+app: party-games
+title: Party games
+opt_in: PARTY_GAMES_ENABLED
+reload: boot
+asks:
+  - id: PARTY_GAMES_ENABLED
+    kind: yes-no
+    prompt: Choose defaults for party games?
+    default: false
+  - id: PARTY_GAMES_MUTE
+    kind: yes-no
+    when: PARTY_GAMES_ENABLED
+    prompt: Start with sounds muted?
+    default: true
+  - id: PARTY_GAMES_COMMENTARY
+    kind: yes-no
+    when: PARTY_GAMES_ENABLED
+    prompt: Allow AI commentary through a configured service? This can send game data to a provider.
+    default: false
+  - id: PARTY_GAMES_JUDGMENT
+    kind: yes-no
+    when: PARTY_GAMES_ENABLED
+    prompt: Allow AI advice on answers? This can send answers to a configured provider.
+    default: false

@@ -1,5 +1,6 @@
 import express from 'express';
 import { crossSiteGuard } from '#system/http/middleware/crossSiteGuard.mjs';
+import { sendInternalError } from '#api/utils/internalError.mjs';
 import { createFrontendStaticRouter, frameAncestorsPolicy } from '#api/middleware/platformHttp.mjs';
 
 const STATUS = Object.freeze({
@@ -48,7 +49,7 @@ export function createSetupApp({ setup, frontendPath, onCreated, logger = consol
     if (res.headersSent) return res.destroy();
     if (error.status === 400 || error.status === 413) return res.status(error.status).json({ code: 'invalid_input', error: 'The request could not be read' });
     logger.error?.('[Setup] The household could not be created:', error.message);
-    return res.status(500).json({ code: 'setup_failed', error: 'The household could not be saved. Check the data folder, then try again.' });
+    return sendInternalError(res, { code: 'setup_failed', error: 'The household could not be saved. Check the data folder, then try again.' });
   });
   return app;
 }

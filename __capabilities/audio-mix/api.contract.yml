@@ -1,0 +1,144 @@
+version: 1
+owner: __capabilities/audio-mix
+permissions:
+- id: device.content-trim.write
+  serviceId: device
+  resourceType: content-trims
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects:
+  - read
+  - write
+  - execute
+  callerKinds:
+  - device
+  surfaces:
+  - kiosk
+  - room
+  - service
+  proof:
+  - device
+operations:
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "GET /api/v1/device/:deviceId/mix"
+  variant: ""
+  operationId: "device.deviceId.mix.get"
+  action: "device.control.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.control.read.response"}
+  permissionRef: {"owner": "__backend", "action": "device.control.read"}
+  http:
+    description: "Read the mix; first read seeds configured defaults and persists them. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AudioMixView"}, "examples": {"sample": {"value": {"deviceId": "screen-a", "revision": 1, "curve": {"kind": "db", "rangeDb": 60}, "step": 5, "channels": {"master": {"level": 50, "muted": false}}, "locks": [], "updatedAt": "2026-01-01T00:00:00Z", "updatedBy": {"origin": "system"}, "migrated": false, "importVersion": 0, "contentTrims": {}, "advertisement": {"channels": ["master"], "step": 5, "locks": [], "phoneVolume": "master"}}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "404": {"description": "This device has no sound mix", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "This device has no sound mix", "code": "NO_MIX"}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/:deviceId/mix"
+  variant: ""
+  operationId: "device.deviceId.mix.head"
+  action: "device.control.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.control.read.response"}
+  permissionRef: {"owner": "__backend", "action": "device.control.read"}
+  http:
+    description: "Read the mix; first read seeds configured defaults and persists them. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Service unavailable"}
+      "404": {"description": "This device has no sound mix"}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "POST /api/v1/device/:deviceId/mix/import"
+  variant: ""
+  operationId: "device.deviceId.mix.import.post"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  permissionRef: {"owner": "__backend", "action": "device.control.write"}
+  http:
+    description: "Seed device mix and shared legacy trim values once per version; a newer version may repair values left by the previous import. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "seeded": {"type": "boolean"}, "view": {"$ref": "#/components/schemas/AudioMixView"}}, "required": ["ok", "seeded", "view"]}, "examples": {"sample": {"value": {"ok": true, "seeded": true, "view": {"deviceId": "screen-a", "revision": 1, "curve": {"kind": "db", "rangeDb": 60}, "step": 5, "channels": {"master": {"level": 50, "muted": false}}, "locks": [], "updatedAt": "2026-01-01T00:00:00Z", "updatedBy": {"origin": "system"}, "migrated": false, "importVersion": 0, "contentTrims": {}, "advertisement": {"channels": ["master"], "step": 5, "locks": [], "phoneVolume": "master"}}}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "400": {"description": "Invalid mix value", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "Invalid mix value", "code": "INVALID_VALUE"}}}}}}
+      "404": {"description": "This device has no sound mix", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "This device has no sound mix", "code": "NO_MIX"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"channels": {"type": "object", "additionalProperties": {"type": "object", "properties": {"level": {"type": "number"}, "muted": {"type": "boolean"}}, "required": []}}, "contentTrims": {"type": "object", "additionalProperties": {"type": "number"}}, "version": {"type": "integer", "minimum": 1}, "replaces": {"type": "object", "properties": {"channels": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "object", "properties": {"level": {"type": "number"}, "muted": {"type": "boolean"}}, "required": []}}}, "contentTrims": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "number"}}}}, "required": []}}, "required": []}, "examples": {"sample": {"value": {"channels": {"master": {"level": 50}}, "contentTrims": {"plex:1": -2}, "version": 1}}, "repair": {"value": {"version": 2, "replaces": {"channels": {"master": [{"level": 50}]}, "contentTrims": {"plex:1": [-2]}}, "channels": {"master": {"level": 60}}}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "PUT /api/v1/device/:deviceId/mix"
+  variant: ""
+  operationId: "device.deviceId.mix.put"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  permissionRef: {"owner": "__backend", "action": "device.control.write"}
+  http:
+    description: "Apply a mix change; the scoped dispatcher refuses explicit body origin on this route, so the handler uses remote. Supports revision and command ID. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "appliedAs": {"type": "object", "properties": {"channel": {"type": "string"}, "level": {"type": "integer"}, "muted": {"type": "boolean"}, "revision": {"type": "integer"}}, "required": ["channel", "level", "muted", "revision"]}}, "required": ["ok", "appliedAs"]}, "examples": {"sample": {"value": {"ok": true, "appliedAs": {"channel": "master", "level": 55, "muted": false, "revision": 2}}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "400": {"description": "Invalid mix value", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "Invalid mix value", "code": "INVALID_VALUE"}}}}}}
+      "404": {"description": "This device has no sound mix", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "This device has no sound mix", "code": "NO_MIX"}}}}}}
+      "409": {"description": "That dial is locked on this screen", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "That dial is locked on this screen", "code": "MIX_LOCKED"}}}}}}
+      "422": {"description": "Unknown channel", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "Unknown channel", "code": "UNKNOWN_CHANNEL"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"channel": {"type": "string", "minLength": 1}, "level": {"type": "integer", "minimum": 0, "maximum": 100}, "step": {"enum": [-1, 1]}, "muted": {"type": "boolean"}, "toggleMute": {"enum": [true]}, "revision": {"type": "integer", "minimum": 0}, "commandId": {"type": "string", "minLength": 1, "maxLength": 128}}, "required": ["channel"], "allOf": [{"anyOf": [{"required": ["level"]}, {"required": ["step"]}, {"required": ["muted"]}, {"required": ["toggleMute"]}]}, {"not": {"required": ["level", "step"]}}, {"not": {"required": ["muted", "toggleMute"]}}]}, "examples": {"sample": {"value": {"channel": "master", "step": 1, "revision": 1}}, "mute": {"value": {"channel": "master", "toggleMute": true, "commandId": "fixture-command"}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "PUT /api/v1/device/:deviceId/mix/content-trim"
+  variant: ""
+  operationId: "device.deviceId.mix.content-trim.put"
+  action: "device.content-trim.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.content-trim.write"}
+  http:
+    description: "Change shared household trim; requires exact content-trims grant and a second exact device.control.write grant on the signed calling device, both in credential and household policy. Station admission requires its canonical HTTPS origin, matching Origin and pinned cookie."
+    security: [{"device": []}, {"stationCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "selector": {"type": "string"}, "db": {"type": "number"}, "previous": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "view": {"$ref": "#/components/schemas/AudioMixView"}}, "required": ["ok", "selector", "db", "previous", "view"]}, "examples": {"sample": {"value": {"ok": true, "selector": "plex:1", "db": -2, "previous": null, "view": {"deviceId": "screen-a", "revision": 1, "curve": {"kind": "db", "rangeDb": 60}, "step": 5, "channels": {"master": {"level": 50, "muted": false}}, "locks": [], "updatedAt": "2026-01-01T00:00:00Z", "updatedBy": {"origin": "system"}, "migrated": false, "importVersion": 0, "contentTrims": {}, "advertisement": {"channels": ["master"], "step": 5, "locks": [], "phoneVolume": "master"}}}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "400": {"description": "Invalid mix value", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "Invalid mix value", "code": "INVALID_VALUE"}}}}}}
+      "404": {"description": "This device has no sound mix", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "This device has no sound mix", "code": "NO_MIX"}}}}}}
+      "502": {"description": "The content trims file cannot be read", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "The content trims file cannot be read", "code": "TRIMS_UNREADABLE"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"selector": {"type": "string", "minLength": 1, "maxLength": 200}, "db": {"type": "number"}, "origin": {"enum": ["remote", "local-touch", "local-key"]}}, "required": ["selector", "db"]}, "examples": {"sample": {"value": {"selector": "plex:1", "db": -2, "origin": "local-touch"}}}}}}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "PUT /api/v1/device/:deviceId/mix/surface"
+  variant: ""
+  operationId: "device.deviceId.mix.surface.put"
+  action: "device.control.write"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  permissionRef: {"owner": "__backend", "action": "device.control.write"}
+  http:
+    description: "Declare active app and available channels; persist the mix and return its view. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AudioMixView"}, "examples": {"sample": {"value": {"deviceId": "screen-a", "revision": 1, "curve": {"kind": "db", "rangeDb": 60}, "step": 5, "channels": {"master": {"level": 50, "muted": false}}, "locks": [], "updatedAt": "2026-01-01T00:00:00Z", "updatedBy": {"origin": "system"}, "migrated": false, "importVersion": 0, "contentTrims": {}, "advertisement": {"channels": ["master"], "step": 5, "locks": [], "phoneVolume": "master"}}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+      "400": {"description": "Invalid mix value", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "Invalid mix value", "code": "INVALID_VALUE"}}}}}}
+      "404": {"description": "This device has no sound mix", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "This device has no sound mix", "code": "NO_MIX"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"app": {"type": "string", "minLength": 1, "maxLength": 80}, "channels": {"type": "array", "items": {"type": "string"}}}, "required": ["app", "channels"]}, "examples": {"sample": {"value": {"app": "fixture-app", "channels": ["video"]}}}}}}
+components:
+  schemas:
+    AudioMixView: {"type": "object", "properties": {"deviceId": {"type": "string"}, "revision": {"type": "integer"}, "curve": {"type": "object", "properties": {"kind": {"enum": ["db"]}, "rangeDb": {"type": "number"}}, "required": ["kind", "rangeDb"]}, "step": {"type": "number"}, "channels": {"type": "object", "additionalProperties": {"type": "object", "properties": {"level": {"type": "integer", "minimum": 0, "maximum": 100}, "muted": {"type": "boolean"}}, "required": ["level", "muted"]}}, "locks": {"type": "array", "items": {"type": "string"}}, "updatedAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "updatedBy": {"type": "object", "properties": {"origin": {"type": "string"}}, "required": ["origin"]}, "migrated": {"type": "boolean"}, "importVersion": {"type": "integer"}, "contentTrims": {"type": "object", "additionalProperties": {"type": "number"}}, "advertisement": {"type": "object", "properties": {"channels": {"type": "array", "items": {"type": "string"}}, "step": {"type": "number"}, "locks": {"type": "array", "items": {"type": "string"}}, "phoneVolume": {"type": "string"}}, "required": ["channels", "step", "locks", "phoneVolume"]}}, "required": ["deviceId", "revision", "curve", "step", "channels", "locks", "updatedAt", "updatedBy", "migrated", "importVersion", "contentTrims", "advertisement"]}

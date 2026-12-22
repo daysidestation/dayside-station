@@ -133,7 +133,8 @@ export async function createDonow({
     try {
       thermalPrinter = thermalPrinterRegistry.resolve(cfg.thermalPrinterLocation ?? undefined);
     } catch (err) {
-      logger.warn?.('donow.thermal.no-printer', { location: cfg.thermalPrinterLocation ?? null, error: err.message });
+      // Only a printer somebody named can be missing.
+      logger[cfg.thermalPrinterLocation ? 'warn' : 'info']?.('donow.thermal.no-printer', { location: cfg.thermalPrinterLocation ?? null, error: err.message });
     }
   }
   const receipts = new ReceiptPrinting({

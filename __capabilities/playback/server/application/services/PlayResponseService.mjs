@@ -98,6 +98,9 @@ export class PlayResponseService {
       mediaUrl: descriptor.mediaUrl ?? item.mediaUrl,
       mediaType: descriptor.mediaType ?? item.mediaType,
       format: descriptor.format ?? item.format ?? null,
+      ...(item.contentType === 'paged' && item.manifestUrl
+        ? { manifestUrl: item.manifestUrl, totalPages: item.totalPages }
+        : {}),
       title: item.title,
       duration: item.duration,
       // Catalog seconds are authoritative; descriptor/native duration is observational.

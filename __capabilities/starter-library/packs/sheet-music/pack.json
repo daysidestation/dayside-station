@@ -1,0 +1,92 @@
+{
+  "id": "sheet-music",
+  "version": "1",
+  "category": "sheet-music",
+  "releaseStatus": "pending-rights",
+  "bytes": 50886,
+  "requires": [],
+  "items": [
+    {
+      "id": "first-minuet",
+      "alias": "starter:score/first-minuet",
+      "kind": "score",
+      "reader": "sheet-music",
+      "readerVersion": "1",
+      "metadata": {
+        "title": "Minuet in A minor, BWV Anh. 120",
+        "creator": "Bach family notebook. Edition maintained by Steven McDougall."
+      },
+      "assets": [
+        {
+          "id": "first-minuet-xml",
+          "editionId": "first-minuet-xml-edition-1",
+          "path": "first-minuet.musicxml",
+          "role": "score",
+          "mime": "application/vnd.recordare.musicxml+xml",
+          "bytes": 50629,
+          "sha256": "48521a843d888380bbf3c540bbbc3dc8061ddbd392155ac54a84c6005af0faa1",
+          "children": [
+            "first-minuet-practice"
+          ],
+          "reviewCandidate": {
+            "kind": "score",
+            "source": "https://www.mutopiaproject.org/ftp/BachJS/BWVAnh120/BWV-120/BWV-120.ly",
+            "sourceSha256": "94eb4cee31216e0c90157011774305ff898d19f37e6f5ed34195065f82e54bbe",
+            "sourceAttribution": "Mutopia-2009/01/06-1612, Steven McDougall. Score source: Bach-Gesellschaft, volume 43, 1894.",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
+            "attribution": "Mutopia-2009/01/06-1612, Steven McDougall. Score source: Bach-Gesellschaft, volume 43, 1894.",
+            "creator": "Bach family notebook. Edition maintained by Steven McDougall.",
+            "territories": [
+              "US"
+            ],
+            "modified": true,
+            "changes": "Converted the specified LilyPond notation to two-staff MusicXML. Compared 165 sounding notes to the reference MIDI.",
+            "projectAuthored": true,
+            "releaseLicense": null,
+            "grantEvidence": null,
+            "contributor": "Dayside Station contributors",
+            "reviewStatus": "pending-project-grant",
+            "parts": [
+              "original composition",
+              "1894 printed edition",
+              "specific Mutopia notation artifact"
+            ],
+            "notes": "The 1894 source edition predates the US publication cutoff. Mutopia and the LilyPond source explicitly mark this typesetting public domain. Preserve the edition credit. Treat its Bach attribution as a source credit. Any subsequent MusicXML conversion or practice arrangement needs its own hash and review.",
+            "associatedMedia": "No separate poster or audio recording."
+          }
+        },
+        {
+          "id": "first-minuet-practice",
+          "editionId": "first-minuet-practice-edition-1",
+          "path": "first-minuet.learn.json",
+          "role": "practice",
+          "mime": "application/json",
+          "bytes": 257,
+          "sha256": "3dd711d510919e3c226cdd79e36bf88639dcadeebfb04c22c6b0acd10b140d41",
+          "children": [],
+          "reviewCandidate": {
+            "kind": "practice",
+            "source": "https://www.mutopiaproject.org/ftp/BachJS/BWVAnh120/BWV-120/BWV-120.ly",
+            "sourceSha256": "94eb4cee31216e0c90157011774305ff898d19f37e6f5ed34195065f82e54bbe",
+            "sourceAttribution": "Mutopia-2009/01/06-1612, Steven McDougall. Score source: Bach-Gesellschaft, volume 43, 1894.",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
+            "attribution": "Mutopia-2009/01/06-1612, Steven McDougall. Score source: Bach-Gesellschaft, volume 43, 1894.",
+            "creator": "Bach family notebook. Edition maintained by Steven McDougall.",
+            "territories": [
+              "US"
+            ],
+            "modified": true,
+            "changes": "Opening four measures in inclusive, zero-based positions. No changes to notes.",
+            "projectAuthored": true,
+            "releaseLicense": null,
+            "grantEvidence": null,
+            "contributor": "Dayside Station contributors",
+            "reviewStatus": "pending-project-grant",
+            "sourceEditionId": "first-minuet-xml-edition-1",
+            "scoreSha256": "48521a843d888380bbf3c540bbbc3dc8061ddbd392155ac54a84c6005af0faa1"
+          }
+        }
+      ]
+    }
+  ]
+}

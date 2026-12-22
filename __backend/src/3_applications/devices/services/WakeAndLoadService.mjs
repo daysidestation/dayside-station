@@ -27,6 +27,7 @@
 import { isMoveId } from '#shared-contracts/media/move.mjs';
 import { decodeItemAction } from '#shared-contracts/media/item-action.mjs';
 import { isLoadContentQueueOp } from '#shared-contracts/media/commands.mjs';
+import { commandAllowed } from '#shared-contracts/media/capabilities.mjs';
 import { isEndOfQueueMode } from '#shared-contracts/media/sessionControls.mjs';
 import { SHARE_PARAMS } from '#shared-contracts/media/shareRef.mjs';
 
@@ -929,14 +930,19 @@ export class WakeAndLoadService {
             origin: commandOrigin,
           });
           if (stopIfCancelled('load')) return result;
+          // The capability gate (step 3), for loads too: a receiver that said what it takes and does not take
+          // this load is refused here, now, not after a round trip (or a URL load that would do something else).
+          const refusal = this.#loadRefusal(deviceId, envelope);
+          if (refusal) return this.#refuseLoad(result, { deviceId, dispatchId, refusal, startTime });
           wsAttempted = true;
-          this.#screenGateway.publishScreenCommand(deviceId, envelope);
 
-          // Wait for device-ack from useCommandAckPublisher (frontend emits
-          // this once the command reaches a handler).
+          // Armed before the command goes out, so a fast answer cannot be missed. The wait is the shared one:
+          // device-ack:<id>, the same topic every other command's answer comes on.
           const ackStart = this.#clock.now();
           const pendingAck = this.#screenGateway.awaitCommandAck(deviceId, dispatchId, 4000);
           if (!pendingAck) throw new Error('screen gateway cannot await acknowledgements');
+          Promise.resolve(pendingAck).catch(() => {});
+          this.#screenGateway.publishScreenCommand(deviceId, envelope);
           const ack = await pendingAck;
           if (ack?.ok !== true) {
             throw new Error(ack?.error || ack?.code || 'receiver rejected command');
@@ -1155,6 +1161,8 @@ export class WakeAndLoadService {
             origin: commandOrigin,
           });
           if (stopIfCancelled('load')) return result;
+          const fbRefusal = this.#loadRefusal(deviceId, fbEnvelope);
+          if (fbRefusal) return this.#refuseLoad(result, { deviceId, dispatchId, refusal: fbRefusal, startTime });
           this.#screenGateway.publishScreenCommand(deviceId, fbEnvelope);
           this.#logger.info?.('wake-and-load.load.wsFallbackSent', {
             deviceId, dispatchId, contentId: fbContentId,
@@ -1335,6 +1343,28 @@ export class WakeAndLoadService {
    * Emit a wake-progress event for the screen.
    * @private
    */
+  /**
+   * The capability gate for a load: what the receiver said it takes (its presence frame) against the load about to be
+   * sent. null when the load is allowed or the receiver said nothing (an older build: unknown, nothing refused).
+   */
+  #loadRefusal(deviceId, envelope) {
+    const advertised = this.#commandHandlerLivenessService?.capabilitiesOf?.(deviceId) ?? null;
+    const verdict = commandAllowed(advertised, envelope);
+    return verdict.allowed ? null : verdict;
+  }
+
+  #refuseLoad(result, { deviceId, dispatchId, refusal, startTime }) {
+    const error = `This device does not take ${refusal.group} "${refusal.word}"`;
+    this.#logger.warn?.('wake-and-load.load.unsupported-by-capabilities', { deviceId, dispatchId, group: refusal.group, word: refusal.word });
+    this.#emitProgress(deviceId, dispatchId, 'load', 'failed', { error });
+    result.steps.load = { ok: false, method: 'websocket', wsError: error, code: 'UNSUPPORTED' };
+    result.error = error;
+    result.code = 'UNSUPPORTED';
+    result.failedStep = 'load';
+    result.totalElapsedMs = this.#clock.now() - startTime;
+    return result;
+  }
+
   #emitProgress(deviceId, dispatchId, step, status, extra = {}) {
     this.#screenGateway?.publishProgress({
       deviceId,

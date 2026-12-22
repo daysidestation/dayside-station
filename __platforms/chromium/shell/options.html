@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Dayside Dispatch settings</title>
+<link rel="stylesheet" href="shell.css">
+<body class="page">
+<h1>Dayside Dispatch</h1>
+<form>
+  <label>Station address<input type="url" placeholder="https://dayside.example.org" required autocomplete="off"></label>
+  <button>Save station</button>
+</form>
+<p role="status"></p>
+<section id="commands" hidden>
+  <h2>Address bar</h2>
+  <p>Type <kbd>ds</kbd>, a space, then one of these and your text.</p>
+  <ul></ul>
+  <label>Without a code, text goes to<select></select></label>
+</section>
+<div id="features"></div>
+<script type="module" src="options.js"></script>
+</html>

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { mountInspectableRouter } from '#system/http/inspectableRouterMount.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,9 +8,12 @@ import express from 'express';
 import request from 'supertest';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { createAdminRouter } from '#api/v1/routers/admin/index.mjs';
+import { signToken } from '#system/auth/jwt.mjs';
+import { tokenResolver, SESSION_COOKIE } from '#api/middleware/tokenResolver.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { createAccessFoundation, installedContracts } from '#composition/access/foundation.mjs';
-import { createPolicyAdministration, iamContracts } from '#composition/access/policyAdministration.mjs';
+import { createApiExplorerRouter } from '#api/v1/routers/apiExplorer.mjs';
+import { createPolicyAdministration, iamContracts, nativePilotContract } from '#composition/access/policyAdministration.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
@@ -31,6 +35,7 @@ const fixturePermissions = [
 const operations = fixturePermissions.map(({ id }) => ({
   surfaceId: 'unattributed-http', channel: 'http', operation: `POST /fixture/${id}`,
   variant: '', action: id, operationId: id, access: 'protected',
+  ...(id === 'nfc.tags.map' ? { additionalActions: ['nfc.tags.read'] } : {}),
   http: { security: [{ session: [] }], responses: { 200: { description: 'OK' } } },
 }));
 
@@ -45,7 +50,14 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     dataService.system.writeAtomic('auth/home-registry', { schema: 'dayside-homes/v1', revision: 1,
       homes: configService.getAllHouseholdIds().map(householdId => ({ householdId, primary: householdId === 'home',
         personIds: ['alice', 'bob'].map(name => `${householdId}-${name}`) })) });
-    const runtime = createAccessFoundation({ configService, dataService, contractRegistry: iamContracts });
+    let now = Date.now();
+    const runtime = createAccessFoundation({ configService, dataService, contractRegistry: iamContracts, clock: () => now });
+    const assumptionAudits = [];
+    const auditSink = runtime.audit;
+    runtime.audit = event => {
+      if (event.action === 'explorer.assume') assumptionAudits.push(event);
+      return auditSink(event);
+    };
     const identities = {};
     for (const householdId of configService.getAllHouseholdIds()) {
       const members = ['alice', 'bob'].map(name => {
@@ -58,15 +70,20 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
         id: action, action, scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' },
       })) });
       identities[householdId] = { householdId, membership: runtime.directory.member(householdId, members[0].personId),
-        actor: { kind: 'account', id: members[0].accountId }, session: { id: `${householdId}-session`, authMethod: 'passkey', proofAt: Date.now() },
-        evidence: [{ kind: 'session', ref: `${householdId}-session`, expiresAt: Date.now() + 60000 }] };
+        actor: { kind: 'account', id: members[0].accountId }, session: { id: `${householdId}-session`, authMethod: 'passkey', proofAt: now, expiresAt: now + 60000 },
+        evidence: [{ kind: 'session', ref: `${householdId}-session`, expiresAt: now + 60000 }] };
     }
     let identity = identities.home;
     let active = true;
     let householdId = 'home';
     runtime.routes = { enabledFor: () => true, isCurrent: () => true };
     runtime.eligibilityConflicts = () => false;
-    runtime.sessionStore = { resolve: ({ sid }) => active && sid === identity.session.id ? identity.session : null };
+    runtime.sessionStore = { resolve: ({ sid, householdId, accountId }) => active && sid === identity.session.id
+      && householdId === identity.householdId && accountId === identity.actor.id ? identity.session : null };
+    const jwtConfig = { issuer: 'dayside-fixture', algorithm: 'HS256' };
+    const jwtSecret = 'fixture-key';
+    const authenticate = tokenResolver({ jwtConfig, jwtSecret, sessionStore: runtime.sessionStore,
+      scopedSessions: { memberships: runtime.directory } });
     const api = createPolicyAdministration({ runtime, dataService,
       browserCutover: { surface: () => ({ enabledFor: () => true, revisionFor: () => 1 }) } });
     const capture = await captureExpressAssembly({ Router: express.Router, catalog: runtime.catalog,
@@ -76,8 +93,11 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
           schedulerAdminService: {}, integrationsQueryService: {}, householdAdminService: {}, adminImageService: {},
           adminArtService: { listWorks() {}, patchWork() {} } });
         mountAdministration(admin, api, { path: '/access' });
+        mountInspectableRouter(admin, '/api-explorer', createApiExplorerRouter(api.explorer));
         router.use(express.json(), (req, res, next) => {
-          req.authIdentity = identity; req.householdId = householdId; req.user = identity.actor; req.roles = ['admin']; next();
+          req.householdId = householdId;
+          if (req.headers.cookie) return authenticate(req, res, next);
+          req.authIdentity = identity; req.user = identity.actor; req.roles = ['admin']; next();
         });
         router.use('/api/v1', permissionGate({ requireAdmission: enforce, roles: { admin: { apps: ['admin'] } },
           appRoutes: { admin: ['admin/*'] }, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }));
@@ -88,26 +108,111 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
       } });
     // Install the production IAM declaration from actual assembly observations.
     expect(installedContracts.owners).toContain('__capabilities/iam');
-    const observed = inventory(capture).rows;
+    const observed = inventory({ ...capture, mounted: [...capture.mounted,
+      { surfaceId: 'admin', channel: 'spa', operation: '/admin/household/access/:section' },
+      { surfaceId: 'admin', channel: 'spa', operation: '/admin/household/nfc' },
+      { surfaceId: 'admin', channel: 'spa', operation: '/admin/developer/api-explorer' }] }).rows;
+    expect(observed.filter(row => row.operation?.includes('api-explorer'))).toEqual(expect.arrayContaining([expect.objectContaining({ surfaceId: 'http.access' })]));
     expect(runtime.installContracts(observed).issues).toEqual([]);
     // Add synthetic compiled NFC declarations before its real registry is delivered in Task 7.
     const resolve = ctx => ({ type: 'device', id: `${ctx.householdId}-device`, householdId: ctx.householdId });
     const compiled = compileContracts({ catalog: runtime.catalog,
-      manifests: [...loadContractManifests(iamContracts.owners), { version: 1, owner: '__capabilities/device-dispatch', permissions: fixturePermissions, operations }],
+      manifests: [...loadContractManifests(iamContracts.owners).map(nativePilotContract), { version: 1, owner: '__capabilities/device-dispatch', permissions: fixturePermissions, operations }],
       rows: observed, resolvers: { ...iamContracts.resolvers, 'nfc.tags.map': resolve, 'nfc.tags.read': () => ({ type: 'device', id: 'other-device', householdId: 'other' }),
         'nfc.tags.submit': () => null, 'nfc.install': () => null } });
     expect(compiled.issues).toEqual([]);
+    expect(compiled.openApi.paths[path + '/effective'].post).toMatchObject({ operationId: 'iam.effective.explain' });
     for (const id of ['home', 'other']) {
       const policy = runtime.policies.read(id);
       const extra = (enforce ? ['access.policy.read', 'access.policy.write'] : []).map(action => ({
         id: action, action, scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' },
       }));
+      extra.push({ id: 'explorer.assume.admin', action: 'explorer.assume', scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' } });
       extra.push({ id: 'nfc.map.target', action: 'nfc.tags.map', scope: 'resource', effect: 'allow',
         grantee: { kind: 'role', id: 'admin' }, resource: { type: 'device', id: `${id}-device` } });
       extra.push({ id: 'nfc.read', action: 'nfc.tags.read', scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' } });
-      runtime.policies.activate(id, policy.revision, { ...policy, grants: [...policy.grants, ...extra] });
+      runtime.policies.activate(id, policy.revision, { ...policy, roles: [{ id: 'teacher', name: 'Teacher', direct: ['nfc.tags.map'], parents: [] }, { id: 'reader', name: 'Reader', direct: ['explorer.view'], parents: [] }], grants: [...policy.grants, ...extra] });
     }
     const app = express().use(capture.result);
+    const explorerPath = '/api/v1/admin/api-explorer';
+    const explorer = await request(app).get(explorerPath + '/catalog').expect(200);
+    expect(explorer.headers['cache-control']).toBe('no-store');
+    expect(explorer.body.openApi.paths['/fixture/nfc.tags.map']).toBeTruthy();
+    expect(explorer.body.openApi.paths['/fixture/nfc.tags.read']).toBeUndefined();
+    expect(explorer.body.permissions.map(row => row.id)).not.toContain('nfc.tags.read');
+    await request(app).head(explorerPath + '/catalog').expect(200);
+    const selectionBody = { roleId: 'reader', subjectId: 'home-alice', resource: { type: 'app', id: 'admin', householdId: 'home' },
+      reason: 'diagnostics', expiresAt: now + 30000 };
+    const signed = req => req.set('Cookie', `${SESSION_COOKIE}=${signToken({ aid: identity.actor.id, hid: identity.householdId,
+      sub: identity.membership.personId, sid: identity.session.id }, jwtSecret, { ...jwtConfig, expiresIn: '1h' })}`);
+    const issue = body => signed(request(app).post(explorerPath + '/assumption')).send({ ...selectionBody, ...body });
+    const issued = await issue({}).expect(200);
+    const handle = issued.body.opaqueHandle;
+    expect(handle).toMatch(/^[0-9a-f-]{36}$/);
+    const assumed = (path = explorerPath + '/catalog') => signed(request(app).get(path)).set('X-Explorer-Assumption', handle);
+    const scoped = await assumed().expect(200);
+    expect(scoped.body.permissions.map(row => row.id)).toEqual(['explorer.view']);
+    expect(scoped.body.openApi.paths['/fixture/nfc.tags.map']).toBeUndefined();
+    await assumed('/api/v1/admin/access/catalog').expect(403);
+    await assumed('/api/v1/finance').expect(403);
+    expect(assumptionAudits.at(-1)).toMatchObject({ realActor: undefined, effectiveActor: 'home-alice', reason: 'assumption_refused' });
+    const invalidCookie = request(app).get(explorerPath + '/catalog').set('Cookie', `${SESSION_COOKIE}=invalid`).set('X-Explorer-Assumption', handle);
+    expect([401, 403]).toContain((await invalidCookie).status);
+    expect(assumptionAudits.at(-1)).toMatchObject({ realActor: undefined, effectiveActor: 'home-alice', reason: 'assumption_refused' });
+    await request(app).post('/fixture/nfc.tags.map').set('X-Explorer-Assumption', handle).expect(403);
+    await request(app).post(explorerPath + '/explain').set('X-Explorer-Assumption', handle).expect(403);
+    await issue({ subjectId: 'home-bob' }).expect(403);
+    await issue({ roleId: 'oculusDei' }).expect(403);
+    await issue({ resource: { type: 'device', id: 'home-device', householdId: 'home' } }).expect(403);
+    const sessionIdentity = identity;
+    identity = { ...identity, session: { ...identity.session, id: 'different-browser' } };
+    await assumed().expect(403);
+    identity = sessionIdentity;
+    active = false;
+    expect([401, 403]).toContain((await assumed()).status);
+    active = true;
+    await signed(request(app).delete(explorerPath + '/assumption')).set('X-Explorer-Assumption', handle).expect(200);
+    await assumed().expect(403);
+    await signed(request(app).get(explorerPath + '/catalog')).set('X-Explorer-Assumption', 'unknown').expect(403);
+    const revised = (await issue({}).expect(200)).body.opaqueHandle;
+    const previousPolicy = runtime.policies.read('home');
+    runtime.policies.activate('home', previousPolicy.revision, { ...previousPolicy, grants: previousPolicy.grants.filter(row => row.action !== 'explorer.assume') });
+    await signed(request(app).get(explorerPath + '/catalog')).set('X-Explorer-Assumption', revised).expect(403);
+    await issue({}).expect(403);
+    const curtailed = runtime.policies.read('home');
+    runtime.policies.activate('home', curtailed.revision, { ...curtailed, grants: previousPolicy.grants });
+    const currentHandle = (await issue({}).expect(200)).body.opaqueHandle;
+    const realAudit = runtime.audit;
+    runtime.audit = () => false;
+    await signed(request(app).get(explorerPath + '/catalog')).set('X-Explorer-Assumption', currentHandle).expect(403);
+    runtime.audit = realAudit;
+    const shortHandle = (await issue({ expiresAt: now + 500 }).expect(200)).body.opaqueHandle;
+    now += 501;
+    runtime.audit = event => event.reason === 'assumption_expired' ? false : realAudit(event);
+    await issue({}).expect(403);
+    await signed(request(app).get(explorerPath + '/catalog')).set('X-Explorer-Assumption', shortHandle).expect(403);
+    runtime.audit = realAudit;
+    await issue({}).expect(200);
+    expect(assumptionAudits.filter(row => row.reason === 'assumption_expired')).toEqual([
+      expect.objectContaining({ realActor: 'home-alice', effectiveActor: 'home-alice', effect: 'ended' }),
+    ]);
+    await signed(request(app).get(explorerPath + '/catalog')).set('X-Explorer-Assumption', shortHandle).expect(403);
+
+    const explain = body => request(app).post(explorerPath + '/explain').send({ variant: '', params: {}, ...body });
+    const explanation = await explain({ operationId: 'nfc.tags.map' }).expect(200);
+    const effective = await request(app).post(path + '/effective').send({
+      subject: { kind: 'account', id: identity.actor.id }, action: 'nfc.tags.map',
+      resource: { type: 'device', id: 'home-device', householdId: 'home' },
+      revision: runtime.policies.read('home').revision,
+    }).expect(200);
+    expect(explanation.body).toEqual({ ...effective.body, mode: 'simulation', additionalPermissions: { decisions: [], unresolved: true } });
+    expect(explanation.text).not.toContain('nfc.tags.read');
+    expect((await explain({ operationId: 'nfc.tags.map', roleId: 'teacher' })).body.roleSources)
+      .toContainEqual(expect.objectContaining({ roleId: 'teacher' }));
+    await explain({ operationId: 'nfc.tags.read', roleId: 'teacher' }).expect(404);
+    active = false;
+    await request(app).get(explorerPath + '/catalog').expect(403);
+    active = true;
     const discovery = await request(app).get(`${path}/catalog`).expect(200);
     const rows = discovery.body.permissions;
     expect(rows.map(r => r.id)).toContain('nfc.tags.map');
@@ -116,12 +221,24 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     expect(discovery.body).toEqual({ permissions: expect.any(Array) });
     expect(discovery.text).not.toMatch(/home-alice|home-bob|home-session|home-device/);
     expect((await request(app).head(`${path}/catalog`)).status).toBe(200);
+    const targets = await request(app).get(`${path}/targets?roleId=teacher`).expect(200);
+    expect(targets.body).toEqual({ targets: [] });
+    expect(targets.headers['cache-control']).toBe('no-store');
+    await request(app).head(`${path}/targets?roleId=teacher`).expect(200);
+    const selection = { subject: { kind: 'person', id: 'home-alice' }, action: 'nfc.tags.map',
+      resource: { type: 'device', id: 'home-device', householdId: 'home' }, revision: runtime.policies.read('home').revision };
+    const explained = await request(app).post(path + '/effective').send(selection).expect(200);
+    expect(explained.body).toMatchObject({ effect: 'allow', reason: 'granted', conditional: false, policyRevision: selection.revision });
+    expect(explained.headers['cache-control']).toBe('no-store');
     active = false;
+    await request(app).post(path + '/effective').send(selection).expect(403);
     const expired = await request(app).get(`${path}/catalog`);
     expect(expired.status).toBe(403);
     await request(app).head(`${path}/catalog`).expect(403);
+    await request(app).get(`${path}/targets?roleId=teacher`).expect(403);
     active = true;
     identity = identities.other;
+    await request(app).post(path + '/effective').send(selection).expect(403);
     await request(app).get(`${path}/catalog`).expect(403);
     householdId = 'other';
     expect((await request(app).get(`${path}/catalog`).expect(200)).body).toEqual(discovery.body);
@@ -130,6 +247,12 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     householdId = 'home';
     identity = identities.home;
     const page = await request(app).get(path).expect(200);
+    expect(page.body.catalogAvailable).toBe(true);
+    expect(page.body.effectiveSubjects).toContainEqual(expect.objectContaining({
+      kind: 'person', id: 'home-alice', actions: expect.arrayContaining([expect.objectContaining({ id: 'nfc.tags.map',
+        resources: [{ type: 'device', id: 'home-device', label: 'home-device' }] })]),
+    }));
+    expect(page.body.roles).toContainEqual(expect.objectContaining({ id: 'admin', direct: expect.any(Array), future: expect.any(Array), futureActions: expect.any(Array) }));
     expect(page.body.permissions).toContainEqual(expect.objectContaining({ personId: 'home-alice', action: 'nfc.tags.map', serviceId: 'nfc', effects: ['write'], access: 'allowed' }));
     expect(page.body.permissions).toContainEqual(expect.objectContaining({ personId: 'home-alice', action: 'nfc.tags.read', access: 'conditional' }));
     const candidate = { householdId, personId: 'home-bob', action: 'finance.overview.read', effect: 'allow' };

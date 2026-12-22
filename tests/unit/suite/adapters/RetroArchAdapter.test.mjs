@@ -33,6 +33,17 @@ const mockCatalog = {
 };
 
 describe('RetroArchAdapter', () => {
+  it.each([
+    ['launch.package', { ...mockConfig, launch: undefined }],
+    ['launch.activity', { ...mockConfig, launch: { package: 'com.retroarch.aarch64' } }],
+    ['consoles.n64.core', { ...mockConfig, consoles: { n64: { label: 'Nintendo 64' } } }],
+  ])('names a missing %s instead of failing', async (field, config) => {
+    const logger = { warn: vi.fn() };
+    const incomplete = new RetroArchAdapter({ config, catalog: mockCatalog, logger });
+    expect(await incomplete.getItem('retroarch:n64/mario-kart-64')).toBeNull();
+    expect(logger.warn).toHaveBeenCalledWith('retroarch.config.invalid', expect.objectContaining({ field }));
+  });
+
   let adapter;
 
   beforeEach(() => {

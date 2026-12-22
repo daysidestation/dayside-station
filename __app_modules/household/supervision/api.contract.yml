@@ -1,0 +1,31 @@
+# Supervision registration for an installation with no supervision workflow configured.
+# The routes a configured workflow mounts are not in the captured inventory.
+version: 1
+owner: __app_modules/household/supervision
+components:
+  schemas:
+    SupervisionBootstrap: {"type":"object","properties":{"enabled":{"type":"boolean"}},"required":["enabled"],"additionalProperties":true}
+permissions: []
+operations:
+- surfaceId: http.platform
+  channel: http
+  operation: "GET /api/v1/supervision/bootstrap"
+  variant: ""
+  operationId: supervision.bootstrap.get
+  action: null
+  access: public
+  reason: "Every page asks this before it draws anything, the sign-in page included."
+  http:
+    description: "Tell a household screen whether supervision is turned on."
+    responses: {"200":{"description":"Whether supervision is on; a configured workflow adds the screen's own details","content":{"application/json":{"schema":{"$ref":"#/components/schemas/SupervisionBootstrap"},"examples":{"sample":{"value":{"enabled":false}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "HEAD /api/v1/supervision/bootstrap"
+  variant: ""
+  operationId: supervision.bootstrap.head
+  action: null
+  access: public
+  reason: "Every page asks this before it draws anything, the sign-in page included."
+  http:
+    description: "Tell a household screen whether supervision is turned on."
+    responses: {"200":{"description":"Whether supervision is on; a configured workflow adds the screen's own details"}}

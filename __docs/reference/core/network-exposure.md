@@ -458,8 +458,8 @@ any host, are kept. At render (`feedImageSrc`, through `safeImage` in the
 feed's `cards/utils.js`) a URL on the app's origin loads only if it is one of
 the read-only image endpoints the app's own sources use (`/api/v1/proxy/...`
 for Immich assets, Plex library metadata and photos, Komga composites and book
-page images (`.../books/<id>/pages/<n>` only), Reddit, ABS items,
-Libby covers and media; `/api/v1/static`; `/api/v1/feed/icon` and `/image`);
+page images (`.../books/<id>/pages/<n>` only), Reddit, ABS items
+and media; `/api/v1/static`; `/api/v1/feed/icon` and `/image`);
 an external URL whose path is under `/api` or `/admin` goes through the image
 proxy, whose SSRF guard refuses private targets.
 
@@ -592,6 +592,10 @@ Telegram → Production Server → [Dev Proxy] → Your Local Machine
 ```
 
 #### Setup
+
+Webhook forwarding is available only for legacy single-household installations.
+Installations using scoped sessions or requiring IAM isolation refuse the toggle
+and route webhook requests to the local provider handlers.
 
 1. **Configure LOCAL_DEV_HOST** in production:
    ```yaml

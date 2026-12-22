@@ -17,6 +17,12 @@ export function createWorkloads({ runtime, dataService, householdIds, logger }) 
     repository: new YamlServiceCredentialStore({ dataService, householdIds, logger }),
     secrets: new NodeServiceCredentialSecrets(), now: Date.now, logger,
     resolveMembership: member, resolveEnrollment: enrollment,
+    resolveWorkloadEnrollment(householdId, credentialId) {
+      const entries = dataService.household.readStrictEntry('auth/workloads', householdId).value?.entries ?? [];
+      const matches = entries.filter(row => row.credentialId === credentialId);
+      const match = matches.length === 1 ? matches[0] : null;
+      return match && entries.filter(row => row.kind === match.kind && row.id === match.id).length === 1 ? match : null;
+    },
     runManagementAuthorized({ ctx, householdId, publication }, effect) {
       return runtime.accessService.runAuthorized({
         ctx: { ...ctx, surface: 'browser' }, action: 'grants.change',

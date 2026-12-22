@@ -138,6 +138,7 @@ const ENDED_STATUS = Object.freeze({
   already_completed: 200,
   not_playing: 409,
   checkpoints_outstanding: 409,
+  settlement_unavailable: 503,
   unknown_session: 410,
   // With a sessionId in the path, "I could not correlate this" means the
   // session is not there — which is the 410 the screen ends the lesson on.
@@ -226,6 +227,7 @@ export function createMediaLessonRouter({
       seekCeiling: snapshot.seekCeiling,
       state: snapshot.state,
       playing: snapshot.playing,
+      ...(snapshot.requiresAvailabilityCheck ? { requiresAvailabilityCheck: true } : {}),
     });
   }));
 
@@ -256,6 +258,9 @@ export function createMediaLessonRouter({
    */
   router.post('/:sessionId/position', asyncHandler(async (req, res) => {
     const sessionId = trimmed(req.params.sessionId);
+    if (await readLessonSnapshot.checkAvailable?.({ sessionId }) === false) {
+      return res.status(410).json({ status: 'unknown_session', sessionId });
+    }
     const position = seconds(req.body?.position);
     if (position === null) {
       // The normal case, not an error: `lessonPosition` posts an absent

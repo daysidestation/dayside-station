@@ -158,6 +158,11 @@ function buildSchoolApi(transport, legacy = false) {
     + `/lessons/${encodeURIComponent(lessonId)}`
     + (learnerId ? `?learnerId=${encodeURIComponent(learnerId)}` : ''),
   ),
+  startCatalogMediaLesson: ({ catalogId, subjectId, courseId, unitId, lessonId, learnerId }) => req(
+    `/catalogs/${encodeURIComponent(catalogId)}/subjects/${encodeURIComponent(subjectId)}`
+    + `/courses/${encodeURIComponent(courseId)}/units/${encodeURIComponent(unitId)}`
+    + `/lessons/${encodeURIComponent(lessonId)}/start`, { learnerId }, 'POST',
+  ),
   continuationCode: ({ learnerId, moduleCode }) => req(
     `/continuation-code?learnerId=${encodeURIComponent(learnerId)}&moduleCode=${encodeURIComponent(moduleCode)}`,
   ),

@@ -50,6 +50,10 @@ is exactly one. Otherwise, choose a notebook in the editor. Click **Save**
 to create the note. Text sent through the shortcut travels in a URL and
 may appear in host access logs.
 
+The [Dayside Dispatch extension](../../../__platforms/chromium/shell/README.md) does the same with
+`ds n` and adds **Save page as note** and **Save quote as note**. These keep
+the title, address and quoted text, not the whole article.
+
 ## Save a full article
 
 Enable the [Joplin Web Clipper](https://joplinapp.org/help/apps/clipper/) in

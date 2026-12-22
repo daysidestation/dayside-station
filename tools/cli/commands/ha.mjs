@@ -332,16 +332,17 @@ async function actionCallService(args, deps) {
 }
 
 const ACTIONS = {
-  state: actionState,
-  'list-devices': actionListDevices,
-  'list-areas': actionListAreas,
-  resolve: actionResolve,
-  toggle: actionToggle,
-  'call-service': actionCallService,
+  state: { kind: 'data', run: actionState },
+  'list-devices': { kind: 'data', run: actionListDevices },
+  'list-areas': { kind: 'data', run: actionListAreas },
+  resolve: { kind: 'data', run: actionResolve },
+  toggle: { kind: 'command', run: actionToggle },
+  'call-service': { kind: 'command', run: actionCallService },
 };
 
 export default {
   actions: Object.freeze(Object.keys(ACTIONS)),
+  actionKinds: Object.freeze(Object.fromEntries(Object.entries(ACTIONS).map(([name, action]) => [name, action.kind]))),
   name: 'ha',
   description: 'Home Assistant entity state and listing',
   requiresBackend: false,
@@ -352,12 +353,12 @@ export default {
     }
 
     const action = args.positional[0];
-    if (!action || !ACTIONS[action]) {
+    if (!action || !Object.hasOwn(ACTIONS, action)) {
       deps.stderr.write(`dscli ha: unknown action: ${action ?? '(none)'}\n`);
       deps.stderr.write(HELP);
       return { exitCode: EXIT_USAGE };
     }
 
-    return ACTIONS[action](args, deps);
+    return ACTIONS[action].run(args, deps);
   },
 };

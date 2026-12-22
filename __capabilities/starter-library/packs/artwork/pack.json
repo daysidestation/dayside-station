@@ -1,0 +1,154 @@
+{
+  "id": "artwork",
+  "version": "1",
+  "category": "artwork",
+  "releaseStatus": "pending-rights",
+  "bytes": 13619743,
+  "requires": [],
+  "items": [
+    {
+      "id": "art-landscape",
+      "kind": "artwork",
+      "reader": "art",
+      "readerVersion": "1",
+      "alias": "starter:art/landscape",
+      "metadata": {
+        "title": "Wheat Field with Cypresses",
+        "artist": "Vincent van Gogh",
+        "creator": "Vincent van Gogh",
+        "subtitle": "Vincent van Gogh · 1889"
+      },
+      "assets": [
+        {
+          "id": "art-landscape-image",
+          "editionId": "art-landscape-image-edition-1",
+          "path": "cypresses.jpg",
+          "role": "artwork",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 8291194,
+          "sha256": "b46d02a42fd3bb13b022cefc5beaa997b1d7a28cd7b53e4413d940aa0dc4014d",
+          "reviewCandidate": {
+            "kind": "artwork",
+            "source": "https://images.metmuseum.org/CRDImages/ep/original/DP-42549-001.jpg",
+            "sourceSha256": "b46d02a42fd3bb13b022cefc5beaa997b1d7a28cd7b53e4413d940aa0dc4014d",
+            "creator": "Vincent van Gogh",
+            "statedSourceLicense": "CC0-1.0",
+            "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+            "attribution": "Wheat Field with Cypresses · Vincent van Gogh · 1889 · The Metropolitan Museum of Art · Purchase, The Annenberg Foundation Gift, 1993 · 1993.132",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "parts": [
+              "historic work identified by object 436535",
+              "Met Open Access original reproduction",
+              "no editorial curatorial text, branding or derivatives"
+            ],
+            "evidence": [
+              {
+                "file": "cypresses.json",
+                "url": "https://collectionapi.metmuseum.org/public/collection/v1/objects/436535",
+                "bytes": 2794,
+                "sha256": "40950a2db5846a8771dbc410f9fdb5553232f012130a801a448ae1813cf1b8ae"
+              },
+              {
+                "url": "https://www.metmuseum.org/art/collection/search/436535"
+              },
+              {
+                "url": "https://www.metmuseum.org/hubs/open-access"
+              }
+            ],
+            "notes": "The museum flags this exact object as public domain. Its Open Access policy covers the digital image and basic collection data. Keep the original file and use factual label fields only. The museum does not endorse the selection.",
+            "modified": false,
+            "changes": "Original file unchanged.",
+            "caption": {
+              "text": "Wheat Field with Cypresses · Vincent van Gogh · 1889",
+              "source": "https://collectionapi.metmuseum.org/public/collection/v1/objects/436535",
+              "changes": "Factual object fields only."
+            },
+            "thumbnail": {
+              "sourceSha256": "b46d02a42fd3bb13b022cefc5beaa997b1d7a28cd7b53e4413d940aa0dc4014d",
+              "changes": "Original image displayed at a smaller size. No thumbnail file."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "art-still-life",
+      "kind": "artwork",
+      "reader": "art",
+      "readerVersion": "1",
+      "alias": "starter:art/still-life",
+      "metadata": {
+        "title": "Still Life with Apples and Pears",
+        "artist": "Paul Cézanne",
+        "creator": "Paul Cézanne",
+        "subtitle": "Paul Cézanne · ca. 1891–92"
+      },
+      "assets": [
+        {
+          "id": "art-still-life-image",
+          "editionId": "art-still-life-image-edition-1",
+          "path": "apples.jpg",
+          "role": "artwork",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 5328549,
+          "sha256": "d4f072b4e2f9c458924e69a1f2f744b1ea242a34fd3f84ed6a5cd7fc9de521b4",
+          "reviewCandidate": {
+            "kind": "artwork",
+            "source": "https://images.metmuseum.org/CRDImages/ep/original/DP-14936-049.jpg",
+            "sourceSha256": "d4f072b4e2f9c458924e69a1f2f744b1ea242a34fd3f84ed6a5cd7fc9de521b4",
+            "creator": "Paul Cézanne",
+            "statedSourceLicense": "CC0-1.0",
+            "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+            "attribution": "Still Life with Apples and Pears · Paul Cézanne · ca. 1891–92 · The Metropolitan Museum of Art · Bequest of Stephen C. Clark, 1960 · 61.101.3",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "parts": [
+              "historic work identified by object 435883",
+              "Met Open Access original reproduction",
+              "no editorial curatorial text, branding or derivatives"
+            ],
+            "evidence": [
+              {
+                "file": "apples.json",
+                "url": "https://collectionapi.metmuseum.org/public/collection/v1/objects/435883",
+                "bytes": 2566,
+                "sha256": "cba9c045ecb3d98abb68c1f956b2aaa771ef9367a1ff4c79116d242284e66baa"
+              },
+              {
+                "url": "https://www.metmuseum.org/art/collection/search/435883"
+              },
+              {
+                "url": "https://www.metmuseum.org/hubs/open-access"
+              }
+            ],
+            "notes": "The museum flags this exact object as public domain. Its Open Access policy covers the digital image and basic collection data. Keep the original file and use factual label fields only. The museum does not endorse the selection.",
+            "modified": false,
+            "changes": "Original file unchanged.",
+            "caption": {
+              "text": "Still Life with Apples and Pears · Paul Cézanne · ca. 1891–92",
+              "source": "https://collectionapi.metmuseum.org/public/collection/v1/objects/435883",
+              "changes": "Factual object fields only."
+            },
+            "thumbnail": {
+              "sourceSha256": "d4f072b4e2f9c458924e69a1f2f744b1ea242a34fd3f84ed6a5cd7fc9de521b4",
+              "changes": "Original image displayed at a smaller size. No thumbnail file."
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

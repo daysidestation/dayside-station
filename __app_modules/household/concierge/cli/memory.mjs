@@ -161,14 +161,15 @@ async function actionDelete(args, deps) {
 }
 
 const ACTIONS = {
-  get: actionGet,
-  list: actionList,
-  write: actionWrite,
-  delete: actionDelete,
+  get: { kind: 'data', run: actionGet },
+  list: { kind: 'data', run: actionList },
+  write: { kind: 'command', run: actionWrite },
+  delete: { kind: 'command', run: actionDelete },
 };
 
 export default {
   actions: Object.freeze(Object.keys(ACTIONS)),
+  actionKinds: Object.freeze(Object.fromEntries(Object.entries(ACTIONS).map(([name, action]) => [name, action.kind]))),
   name: 'memory',
   description: 'Read concierge memory state',
   requiresBackend: false,
@@ -179,12 +180,12 @@ export default {
     }
 
     const action = args.positional[0];
-    if (!action || !ACTIONS[action]) {
+    if (!action || !Object.hasOwn(ACTIONS, action)) {
       deps.stderr.write(`dscli memory: unknown action: ${action ?? '(none)'}\n`);
       deps.stderr.write(HELP);
       return { exitCode: EXIT_USAGE };
     }
 
-    return ACTIONS[action](args, deps);
+    return ACTIONS[action].run(args, deps);
   },
 };

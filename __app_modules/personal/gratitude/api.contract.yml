@@ -1,0 +1,403 @@
+# The household gratitude board, its printed card and its administrator tools.
+# Reading the options can also write: when a list has run out, the discarded items become the options again.
+version: 1
+owner: __app_modules/personal/gratitude
+components:
+  schemas:
+    GratitudeItem: {"type":"object","properties":{"id":{"anyOf":[{"type":"string"},{"type":"integer"}]},"text":{"type":"string"}},"required":["id","text"]}
+    GratitudeSelection: {"type":"object","properties":{"id":{"type":"string"},"userId":{"type":"string"},"item":{"$ref":"#/components/schemas/GratitudeItem"},"datetime":{"type":"string"},"printed":{"type":"array","items":{"type":"string"}}},"required":["id","userId","item","datetime","printed"]}
+    GratitudeUser: {"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"group_label":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["id","name"]}
+    GratitudePrintRow: {"type":"object","properties":{"id":{"type":"string"},"userId":{"type":"string"},"displayName":{"type":"string"},"item":{"$ref":"#/components/schemas/GratitudeItem"},"datetime":{"type":"string"},"printCount":{"type":"integer"}},"required":["id","userId","displayName","item","datetime","printCount"]}
+    GratitudePrintResult: {"type":"object","properties":{"success":{"type":"boolean"},"message":{"type":"string"},"printed":{"type":"object","properties":{"gratitude":{"type":"array","items":{"type":"string"}},"hopes":{"type":"array","items":{"type":"string"}}},"required":["gratitude","hopes"]},"timestamp":{"type":"string"}},"required":["success","message","printed","timestamp"]}
+    GratitudePrintError: {"type":"object","properties":{"error":{"type":"string"},"success":{"const":false}},"required":["error","success"]}
+permissions:
+- {"id":"gratitude.board.read","serviceId":"gratitude","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"gratitude.board.write","serviceId":"gratitude","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"gratitude.write","serviceId":"gratitude","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"gratitude.manage.read","serviceId":"gratitude","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
+- {"id":"gratitude.manage.write","serviceId":"gratitude","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
+- {"id":"gratitude.print.write","serviceId":"gratitude","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"gratitude.publish.write","serviceId":"gratitude","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.gratitude
+  channel: http
+  operation: "GET /api/v1/gratitude/bootstrap"
+  variant: ""
+  operationId: gratitude.bootstrap.get
+  action: gratitude.board.read
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  http:
+    description: "Load the whole gratitude board. An empty list of options is refilled from the discarded items."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"The board","content":{"application/json":{"schema":{"type":"object","properties":{"users":{"type":"array","items":{"$ref":"#/components/schemas/GratitudeUser"}},"options":{"type":"object","properties":{"gratitude":{"type":"array","items":{"$ref":"#/components/schemas/GratitudeItem"}},"hopes":{"type":"array","items":{"$ref":"#/components/schemas/GratitudeItem"}}},"required":["gratitude","hopes"]},"selections":{"type":"object","properties":{"gratitude":{"type":"array","items":{"$ref":"#/components/schemas/GratitudeSelection"}},"hopes":{"type":"array","items":{"$ref":"#/components/schemas/GratitudeSelection"}}},"required":["gratitude","hopes"]},"discarded":{"type":"object","properties":{"gratitude":{"type":"array","items":{"$ref":"#/components/schemas/GratitudeItem"}},"hopes":{"type":"array","items":{"$ref":"#/components/schemas/GratitudeItem"}}},"required":["gratitude","hopes"]},"_household":{"type":"string"}},"required":["users","options","selections","discarded","_household"]},"examples":{"sample":{"value":{"users":[{"id":"reader","name":"Reader","group_label":null}],"options":{"gratitude":[{"id":"item-1","text":"Fresh bread"}],"hopes":[]},"selections":{"gratitude":[{"id":"selection-1","userId":"reader","item":{"id":"item-1","text":"Fresh bread"},"datetime":"2026-01-02 09:00:00","printed":[]}],"hopes":[]},"discarded":{"gratitude":[],"hopes":[]},"_household":"home"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "HEAD /api/v1/gratitude/bootstrap"
+  variant: ""
+  operationId: gratitude.bootstrap.head
+  action: gratitude.board.read
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  http:
+    description: "Load the whole gratitude board. An empty list of options is refilled from the discarded items."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"The board"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "GET /api/v1/gratitude/users"
+  variant: ""
+  operationId: gratitude.users.get
+  action: gratitude.board.read
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  http:
+    description: "List the household members shown on the gratitude board."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"The members","content":{"application/json":{"schema":{"type":"object","properties":{"users":{"type":"array","items":{"$ref":"#/components/schemas/GratitudeUser"}},"_household":{"type":"string"}},"required":["users","_household"]},"examples":{"sample":{"value":{"users":[{"id":"reader","name":"Reader","group_label":null}],"_household":"home"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "HEAD /api/v1/gratitude/users"
+  variant: ""
+  operationId: gratitude.users.head
+  action: gratitude.board.read
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  http:
+    description: "List the household members shown on the gratitude board."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"The members"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "GET /api/v1/gratitude/options"
+  variant: ""
+  operationId: gratitude.options.all.get
+  action: gratitude.board.read
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  http:
+    description: "List the items people can choose in both lists. An empty list is refilled from the discarded items."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"The items","content":{"application/json":{"schema":{"type":"object","properties":{"options":{"type":"object","properties":{"gratitude":{"type":"array","items":{"$ref":"#/components/schemas/GratitudeItem"}},"hopes":{"type":"array","items":{"$ref":"#/components/schemas/GratitudeItem"}}},"required":["gratitude","hopes"]},"_household":{"type":"string"}},"required":["options","_household"]},"examples":{"sample":{"value":{"options":{"gratitude":[{"id":"item-1","text":"Fresh bread"}],"hopes":[]},"_household":"home"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "HEAD /api/v1/gratitude/options"
+  variant: ""
+  operationId: gratitude.options.all.head
+  action: gratitude.board.read
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  http:
+    description: "List the items people can choose in both lists. An empty list is refilled from the discarded items."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"The items"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "GET /api/v1/gratitude/options/:category"
+  variant: ""
+  operationId: gratitude.options.get
+  action: gratitude.board.read
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  http:
+    description: "List the items people can choose in one list. An empty list is refilled from the discarded items."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"category","in":"path","required":true,"schema":{"enum":["gratitude","hopes"]},"example":"gratitude","description":"Which list. Letter case does not matter."},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"The items","content":{"application/json":{"schema":{"type":"object","properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/GratitudeItem"}},"_household":{"type":"string"}},"required":["items","_household"]},"examples":{"sample":{"value":{"items":[{"id":"item-1","text":"Fresh bread"}],"_household":"home"}}}}}},"400":{"description":"Unknown category","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid category"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "HEAD /api/v1/gratitude/options/:category"
+  variant: ""
+  operationId: gratitude.options.head
+  action: gratitude.board.read
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  http:
+    description: "List the items people can choose in one list. An empty list is refilled from the discarded items."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"category","in":"path","required":true,"schema":{"enum":["gratitude","hopes"]},"example":"gratitude","description":"Which list. Letter case does not matter."},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"The items"},"400":{"description":"Unknown category"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "POST /api/v1/gratitude/options/:category"
+  variant: ""
+  operationId: gratitude.options.post
+  action: gratitude.board.write
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.board.write"}
+  http:
+    description: "Add an item for people to choose."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"category","in":"path","required":true,"schema":{"enum":["gratitude","hopes"]},"example":"gratitude","description":"Which list. Letter case does not matter."},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]},"examples":{"sample":{"value":{"text":"Fresh bread"}}}}}}
+    responses: {"201":{"description":"The new item","content":{"application/json":{"schema":{"type":"object","properties":{"item":{"$ref":"#/components/schemas/GratitudeItem"},"_household":{"type":"string"}},"required":["item","_household"]},"examples":{"sample":{"value":{"item":{"id":"item-1","text":"Fresh bread"},"_household":"home"}}}}}},"400":{"description":"Unknown category or no text","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Missing text"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "GET /api/v1/gratitude/selections/:category"
+  variant: ""
+  operationId: gratitude.selections.get
+  action: gratitude.board.read
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  http:
+    description: "List what every household member has chosen in one list."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"category","in":"path","required":true,"schema":{"enum":["gratitude","hopes"]},"example":"gratitude","description":"Which list. Letter case does not matter."},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"The choices","content":{"application/json":{"schema":{"type":"object","properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/GratitudeSelection"}},"_household":{"type":"string"}},"required":["items","_household"]},"examples":{"sample":{"value":{"items":[{"id":"selection-1","userId":"reader","item":{"id":"item-1","text":"Fresh bread"},"datetime":"2026-01-02 09:00:00","printed":[]}],"_household":"home"}}}}}},"400":{"description":"Unknown category","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid category"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "HEAD /api/v1/gratitude/selections/:category"
+  variant: ""
+  operationId: gratitude.selections.head
+  action: gratitude.board.read
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  http:
+    description: "List what every household member has chosen in one list."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"category","in":"path","required":true,"schema":{"enum":["gratitude","hopes"]},"example":"gratitude","description":"Which list. Letter case does not matter."},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"The choices"},"400":{"description":"Unknown category"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "POST /api/v1/gratitude/selections/:category"
+  variant: ""
+  operationId: gratitude.selections.post
+  action: gratitude.write
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.write"}
+  http:
+    description: "Choose an item for yourself."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"category","in":"path","required":true,"schema":{"enum":["gratitude","hopes"]},"example":"gratitude","description":"Which list. Letter case does not matter."},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"userId":{"type":"string","description":"The signed-in member’s own name"},"item":{"type":"object","properties":{"id":{"anyOf":[{"type":"string"},{"type":"integer"}]},"text":{"type":"string"}},"required":["id","text"]}},"required":["userId","item"]},"examples":{"sample":{"value":{"userId":"reader","item":{"id":"item-1","text":"Fresh bread"}}}}}}}
+    responses: {"201":{"description":"The new choice","content":{"application/json":{"schema":{"type":"object","properties":{"selection":{"$ref":"#/components/schemas/GratitudeSelection"},"_household":{"type":"string"}},"required":["selection","_household"]},"examples":{"sample":{"value":{"selection":{"id":"selection-1","userId":"reader","item":{"id":"item-1","text":"Fresh bread"},"datetime":"2026-01-02 09:00:00","printed":[]},"_household":"home"}}}}}},"400":{"description":"Unknown category, or no item","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Missing userId or item"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the choice is for another person"},"409":{"description":"Already chosen","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Item already selected by this user"}}}}}}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "DELETE /api/v1/gratitude/selections/:category/:selectionId"
+  variant: ""
+  operationId: gratitude.selection.delete
+  action: gratitude.manage.write
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.manage.write"}
+  http:
+    description: "Remove any member’s choice."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"category","in":"path","required":true,"schema":{"enum":["gratitude","hopes"]},"example":"gratitude","description":"Which list. Letter case does not matter."},{"name":"selectionId","in":"path","required":true,"schema":{"type":"string"},"example":"selection-1"},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"The removed choice","content":{"application/json":{"schema":{"type":"object","properties":{"removed":{"$ref":"#/components/schemas/GratitudeSelection"},"_household":{"type":"string"}},"required":["removed","_household"]},"examples":{"sample":{"value":{"removed":{"id":"selection-1","userId":"reader","item":{"id":"item-1","text":"Fresh bread"},"datetime":"2026-01-02 09:00:00","printed":[]},"_household":"home"}}}}}},"400":{"description":"Unknown category","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid category"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the caller is not an administrator"},"404":{"description":"No such choice","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Selection not found"}}}}}}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "GET /api/v1/gratitude/discarded/:category"
+  variant: ""
+  operationId: gratitude.discarded.get
+  action: gratitude.board.read
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  http:
+    description: "List the discarded items of one list."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"category","in":"path","required":true,"schema":{"enum":["gratitude","hopes"]},"example":"gratitude","description":"Which list. Letter case does not matter."},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"The items","content":{"application/json":{"schema":{"type":"object","properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/GratitudeItem"}},"_household":{"type":"string"}},"required":["items","_household"]},"examples":{"sample":{"value":{"items":[{"id":"item-1","text":"Fresh bread"}],"_household":"home"}}}}}},"400":{"description":"Unknown category","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid category"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "HEAD /api/v1/gratitude/discarded/:category"
+  variant: ""
+  operationId: gratitude.discarded.head
+  action: gratitude.board.read
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  http:
+    description: "List the discarded items of one list."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"category","in":"path","required":true,"schema":{"enum":["gratitude","hopes"]},"example":"gratitude","description":"Which list. Letter case does not matter."},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"The items"},"400":{"description":"Unknown category"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "POST /api/v1/gratitude/discarded/:category"
+  variant: ""
+  operationId: gratitude.discarded.post
+  action: gratitude.board.write
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.board.write"}
+  http:
+    description: "Discard an item so it is no longer offered."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"category","in":"path","required":true,"schema":{"enum":["gratitude","hopes"]},"example":"gratitude","description":"Which list. Letter case does not matter."},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"item":{"type":"object","properties":{"id":{"anyOf":[{"type":"string"},{"type":"integer"}]},"text":{"type":"string"}},"required":["id","text"]}},"required":["item"]},"examples":{"sample":{"value":{"item":{"id":"item-1","text":"Fresh bread"}}}}}}}
+    responses: {"201":{"description":"The discarded item","content":{"application/json":{"schema":{"type":"object","properties":{"item":{"$ref":"#/components/schemas/GratitudeItem"},"_household":{"type":"string"}},"required":["item","_household"]},"examples":{"sample":{"value":{"item":{"id":"item-1","text":"Fresh bread"},"_household":"home"}}}}}},"400":{"description":"Unknown category, or no item","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Missing item"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "POST /api/v1/gratitude/snapshot/save"
+  variant: ""
+  operationId: gratitude.snapshot.save
+  action: gratitude.manage.write
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.manage.write"}
+  http:
+    description: "Save a copy of the whole board."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"201":{"description":"The saved copy","content":{"application/json":{"schema":{"type":"object","properties":{"id":{"type":"string"},"createdAt":{"type":"string"},"file":{"type":"string"},"_household":{"type":"string"}},"required":["id","createdAt","file","_household"]},"examples":{"sample":{"value":{"id":"snapshot-1","createdAt":"2026-01-02 09:00:00","file":"20260102_090000_snapshot-1","_household":"home"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the caller is not an administrator"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "GET /api/v1/gratitude/snapshot/list"
+  variant: ""
+  operationId: gratitude.snapshot.list.get
+  action: gratitude.manage.read
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.manage.read.response"}
+  http:
+    description: "List the saved copies of the board, newest first."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"The copies","content":{"application/json":{"schema":{"type":"object","properties":{"snapshots":{"type":"array","items":{"type":"object","properties":{"file":{"type":"string"},"id":{"anyOf":[{"type":"string"},{"type":"null"}]},"createdAt":{"anyOf":[{"type":"string"},{"type":"null"}]},"name":{"type":"string"}},"required":["file","id","createdAt","name"]}},"_household":{"type":"string"}},"required":["snapshots","_household"]},"examples":{"sample":{"value":{"snapshots":[{"file":"20260102_090000_snapshot-1","id":"snapshot-1","createdAt":"2026-01-02 09:00:00","name":"20260102_090000_snapshot-1"}],"_household":"home"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the caller is not an administrator"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "HEAD /api/v1/gratitude/snapshot/list"
+  variant: ""
+  operationId: gratitude.snapshot.list.head
+  action: gratitude.manage.read
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.manage.read.response"}
+  http:
+    description: "List the saved copies of the board, newest first."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"The copies"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the caller is not an administrator"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "POST /api/v1/gratitude/snapshot/restore"
+  variant: ""
+  operationId: gratitude.snapshot.restore
+  action: gratitude.manage.write
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.manage.write"}
+  http:
+    description: "Replace the whole board with a saved copy. The newest copy is used when none is named or the named one is not found."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":[]},"examples":{"sample":{"value":{"id":"snapshot-1"}}}}}}
+    responses: {"200":{"description":"The copy now in use","content":{"application/json":{"schema":{"type":"object","properties":{"restored":{"type":"string"},"id":{"type":"string"},"createdAt":{"type":"string"},"_household":{"type":"string"}},"required":["restored","id","createdAt","_household"]},"examples":{"sample":{"value":{"restored":"20260102_090000_snapshot-1","id":"snapshot-1","createdAt":"2026-01-02 09:00:00","_household":"home"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the caller is not an administrator"},"404":{"description":"Nothing has been saved","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":false},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]},"examples":{"sample":{"value":{"ok":false,"error":{"type":"EntityNotFoundError","message":"Snapshot not found: latest"},"traceId":"trace-1"}}}}}}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "GET /api/v1/gratitude/new"
+  variant: ""
+  operationId: gratitude.publish.get
+  action: gratitude.publish.write
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.publish.write"}
+  http:
+    description: "Send a custom item to the gratitude screens that are open now. Nothing is stored."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"text","in":"query","required":true,"schema":{"type":"string"},"example":"Fresh bread","description":"The words to show"}]
+    responses: {"200":{"description":"What was sent","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"const":"success"},"message":{"type":"string"},"item":{"$ref":"#/components/schemas/GratitudeItem"},"payload":{"type":"object","properties":{"topic":{"type":"string"},"item":{"$ref":"#/components/schemas/GratitudeItem"},"timestamp":{"type":"string"},"type":{"type":"string"},"isCustom":{"type":"boolean"}},"required":["topic","item","timestamp","type","isCustom"]}},"required":["status","message","item","payload"]},"examples":{"sample":{"value":{"status":"success","message":"Custom item sent to gratitude selector","item":{"id":1,"text":"Fresh bread"},"payload":{"topic":"gratitude","item":{"id":1,"text":"Fresh bread"},"timestamp":"2026-01-02 09:00:00","type":"gratitude_item","isCustom":true}}}}}}},"400":{"description":"No text","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Missing required parameter: text"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "HEAD /api/v1/gratitude/new"
+  variant: ""
+  operationId: gratitude.publish.head
+  action: gratitude.publish.write
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.publish.write"}
+  http:
+    description: "Send a custom item to the gratitude screens that are open now. Nothing is stored."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"text","in":"query","required":true,"schema":{"type":"string"},"example":"Fresh bread","description":"The words to show"}]
+    responses: {"200":{"description":"What was sent"},"400":{"description":"No text"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "GET /api/v1/gratitude/print"
+  variant: ""
+  operationId: gratitude.print.list.get
+  action: gratitude.manage.read
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.manage.read.response"}
+  http:
+    description: "List every choice with how often it has been printed."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"The choices","content":{"application/json":{"schema":{"type":"object","properties":{"gratitude":{"type":"array","items":{"$ref":"#/components/schemas/GratitudePrintRow"}},"hopes":{"type":"array","items":{"$ref":"#/components/schemas/GratitudePrintRow"}},"_household":{"type":"string"}},"required":["gratitude","hopes","_household"]},"examples":{"sample":{"value":{"gratitude":[{"id":"selection-1","userId":"reader","displayName":"Reader","item":{"id":"item-1","text":"Fresh bread"},"datetime":"2026-01-02 09:00:00","printCount":0}],"hopes":[],"_household":"home"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the caller is not an administrator"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "HEAD /api/v1/gratitude/print"
+  variant: ""
+  operationId: gratitude.print.list.head
+  action: gratitude.manage.read
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.manage.read.response"}
+  http:
+    description: "List every choice with how often it has been printed."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"The choices"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the caller is not an administrator"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "POST /api/v1/gratitude/print/mark"
+  variant: ""
+  operationId: gratitude.print.mark
+  action: gratitude.manage.write
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.manage.write"}
+  http:
+    description: "Record that choices have been printed. Nothing is printed."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"category":{"enum":["gratitude","hopes"]},"selectionIds":{"type":"array","items":{"type":"string"}}},"required":["category","selectionIds"]},"examples":{"sample":{"value":{"category":"gratitude","selectionIds":["selection-1"]}}}}}}
+    responses: {"200":{"description":"How many ids were sent","content":{"application/json":{"schema":{"type":"object","properties":{"marked":{"type":"integer"},"_household":{"type":"string"}},"required":["marked","_household"]},"examples":{"sample":{"value":{"marked":1,"_household":"home"}}}}}},"400":{"description":"Unknown category, or no ids","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Missing category or selectionIds"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the caller is not an administrator"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "GET /api/v1/gratitude/card"
+  variant: ""
+  operationId: gratitude.card.get
+  action: gratitude.board.read
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  http:
+    description: "Draw the gratitude card as a picture without printing it."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The card","content":{"image/png":{"schema":{"type":"string","format":"binary"}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"501":{"description":"Card drawing is not configured","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Gratitude card generation not configured"}}}}}}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "HEAD /api/v1/gratitude/card"
+  variant: ""
+  operationId: gratitude.card.head
+  action: gratitude.board.read
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  http:
+    description: "Draw the gratitude card as a picture without printing it."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The card"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"501":{"description":"Card drawing is not configured"}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "GET /api/v1/gratitude/card/print{/:location}"
+  variant: ""
+  operationId: gratitude.card.print.at.get
+  action: gratitude.print.write
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.print.write"}
+  http:
+    description: "Print the gratitude card on the named printer and mark its choices as printed."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"location","in":"path","required":true,"schema":{"type":"string"},"example":"den","description":"Which printer"},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"Whether the card printed, and which selections were marked as printed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GratitudePrintResult"},"examples":{"sample":{"value":{"success":true,"message":"Gratitude card printed successfully","printed":{"gratitude":["selection-1"],"hopes":[]},"timestamp":"2026-01-02 09:00:00"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such printer","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GratitudePrintError"},"examples":{"sample":{"value":{"error":"Unknown printer","success":false}}}}}},"501":{"description":"Card drawing is not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GratitudePrintError"},"examples":{"sample":{"value":{"error":"Gratitude card generation not configured","success":false}}}}}}}
+    optionalPath: {"operationId":"gratitude.card.print.get","description":"Print the gratitude card on the default printer and mark its choices as printed.","responses":{"200":{"description":"Whether the card printed, and which selections were marked as printed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GratitudePrintResult"},"examples":{"sample":{"value":{"success":true,"message":"Gratitude card printed successfully","printed":{"gratitude":["selection-1"],"hopes":[]},"timestamp":"2026-01-02 09:00:00"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such printer","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GratitudePrintError"},"examples":{"sample":{"value":{"error":"Unknown printer","success":false}}}}}},"501":{"description":"Card drawing is not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GratitudePrintError"},"examples":{"sample":{"value":{"error":"Gratitude card generation not configured","success":false}}}}}}}}
+- surfaceId: http.gratitude
+  channel: http
+  operation: "HEAD /api/v1/gratitude/card/print{/:location}"
+  variant: ""
+  operationId: gratitude.card.print.at.head
+  action: gratitude.print.write
+  access: protected
+  registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.print.write"}
+  http:
+    description: "Print the gratitude card on the named printer and mark its choices as printed. Asking for headers only still prints."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"location","in":"path","required":true,"schema":{"type":"string"},"example":"den","description":"Which printer"},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    responses: {"200":{"description":"Whether the card printed, and which selections were marked as printed"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such printer"},"501":{"description":"Card drawing is not configured"}}
+    optionalPath: {"operationId":"gratitude.card.print.head","description":"Print the gratitude card on the default printer and mark its choices as printed.","responses":{"200":{"description":"Whether the card printed, and which selections were marked as printed"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such printer"},"501":{"description":"Card drawing is not configured"}}}

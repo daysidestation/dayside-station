@@ -1,0 +1,15 @@
+app: sheets
+title: Printable sheets
+opt_in: SHEETS_ENABLED
+reload: boot
+asks:
+  - id: SHEETS_ENABLED
+    kind: yes-no
+    prompt: Offer a printable sheet of kitchen scan controls?
+    default: false
+  - id: SHEETS_PAPER
+    kind: choice
+    prompt: What size paper do you use?
+    when: SHEETS_ENABLED
+    values: [letter, a4]
+    default: letter

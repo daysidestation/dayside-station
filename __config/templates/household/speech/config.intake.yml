@@ -1,0 +1,20 @@
+app: speech
+title: Speech
+opt_in: SPEECH_ENABLED
+reload: boot
+asks:
+  - id: SPEECH_ENABLED
+    kind: yes-no
+    prompt: Choose a speech service for screens without a local voice?
+    default: false
+  - id: SPEECH_PROVIDER
+    kind: choice
+    prompt: Which service has the operator connected?
+    when: SPEECH_ENABLED
+    values: [openai, polly]
+    default: openai
+  - id: SPEECH_CLOUD
+    kind: yes-no
+    when: SPEECH_ENABLED
+    prompt: Allow screen text to be sent to this service to create audio? Provider charges can apply.
+    default: false

@@ -45,7 +45,7 @@ export function frameableLink(value, appOrigin) {
 
 // Paths an <img> may load from this app's own origin: the read-only image
 // endpoints the app's own feed sources (Immich, Plex, Komga, Reddit, ABS,
-// Libby, icons) point at. Anything else there, `/api/...` above all, could be
+// icons) point at. Anything else there, `/api/...` above all, could be
 // an action GET, and a same-origin <img> carries the household member's trust.
 const APP_IMAGE_PREFIXES = [
   '/api/v1/proxy/plex/library/metadata',
@@ -54,7 +54,6 @@ const APP_IMAGE_PREFIXES = [
   '/api/v1/proxy/komga/composite',
   '/api/v1/proxy/reddit',
   '/api/v1/proxy/abs/items',
-  '/api/v1/proxy/libby/cover',
   '/api/v1/proxy/media',
   '/api/v1/static',
   '/api/v1/feed/icon',

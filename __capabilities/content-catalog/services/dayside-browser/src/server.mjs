@@ -2,7 +2,6 @@ import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createBrowserPool } from './browserPool.mjs';
 import { createOperationRegistry, failure, failureStatus, safeFailure } from './operationRegistry.mjs';
-import { createLibbyOperation } from './operations/libby/bootstrapLoan.mjs';
 import { DAYSIDE_BROWSER_TIMEOUTS } from './timeouts.mjs';
 
 // Standalone extension structured sink: caller data is never accepted as a log field.
@@ -65,7 +64,8 @@ async function start() {
   const pool = createBrowserPool({ timeoutMs: DAYSIDE_BROWSER_TIMEOUTS.operationMs,
     cleanupTimeoutMs: DAYSIDE_BROWSER_TIMEOUTS.cleanupMs,
     launch: () => chromium.launch({ headless: true, args: ['--disable-dev-shm-usage'] }) });
-  const registry = createOperationRegistry([createLibbyOperation(pool)]);
+  // Each operation is built on the pool: createOperationRegistry([createSomeOperation(pool)]). None is registered today.
+  const registry = createOperationRegistry([]);
   const server = http.createServer({ requestTimeout: DAYSIDE_BROWSER_TIMEOUTS.httpRequestMs,
     headersTimeout: 10_000, maxHeaderSize: 8192 }, createRequestHandler({ registry }));
   server.listen(3000, '0.0.0.0');

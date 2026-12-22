@@ -1,0 +1,4 @@
+schema: 1
+id: capture
+module: capture
+constraints: { target: extension }

@@ -1,0 +1,297 @@
+# Household agents: running one on the caller's own data, administering its memory and assignments,
+# and the chat API that registered voice satellites call.
+# Runs can call a paid model and the agent's tools, which may change the caller's own records.
+version: 1
+owner: __capabilities/agent-runtime
+components:
+  schemas:
+    AgentRunRequest: {"type":"object","properties":{"input":{"type":"string"},"context":{"type":"object","properties":{"userId":{"type":"string","description":"The caller's own user id."},"threadId":{"type":"string"}},"required":["userId"],"additionalProperties":false},"threadId":{"type":"string","description":"Continues an earlier conversation of the same caller."},"messages":{"type":"array","items":{"type":"object","properties":{"role":{"enum":["user","assistant","system"]},"content":{"anyOf":[{"type":"string"},{"type":"array","items":{"type":"object","properties":{"type":{"type":"string"},"text":{"type":"string"}},"required":["type"]}}]}},"required":["role","content"],"additionalProperties":false}}},"required":["input","context"],"additionalProperties":false}
+    AiCompatibilityError: {"type":"object","properties":{"error":{"type":"object","properties":{"message":{"type":"string"},"type":{"type":"string"},"code":{"type":"string"}},"required":["message","type","code"],"additionalProperties":false}},"required":["error"],"additionalProperties":false}
+permissions:
+- {"id":"agents.echo.run.write","serviceId":"agents","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"agents.echo.run-stream.write","serviceId":"agents","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"agents.echo.run-background.write","serviceId":"agents","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"agents.health-coach.run.write","serviceId":"agents","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"agents.health-coach.run-stream.write","serviceId":"agents","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"agents.health-coach.run-background.write","serviceId":"agents","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"agents.lifeplan-guide.run.write","serviceId":"agents","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"agents.lifeplan-guide.run-stream.write","serviceId":"agents","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"agents.lifeplan-guide.run-background.write","serviceId":"agents","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"agents.list.read","serviceId":"agents","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
+- {"id":"agents.assignments.read","serviceId":"agents","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
+- {"id":"agents.assignment.write","serviceId":"agents","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":"subject"}
+- {"id":"agents.memory.read","serviceId":"agents","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":"subject"}
+- {"id":"agents.memory.write","serviceId":"agents","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":"subject"}
+- {"id":"ai.compatibility.read","serviceId":"ai","resourceType":"router","scope":"system","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["service"],"surfaces":["service"],"proof":["service"],"authority":null,"relationship":null}
+- {"id":"ai.compatibility.write","serviceId":"ai","resourceType":"router","scope":"system","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["service"],"surfaces":["service"],"proof":["service"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.agents
+  channel: http
+  operation: "GET /api/v1/agents"
+  variant: ""
+  operationId: agents.list.get
+  action: agents.list.read
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"data","projectionId":"agents.list.read.response"}
+  http:
+    description: "List the agents installed here and what each is for."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Installed agents","content":{"application/json":{"schema":{"type":"object","properties":{"agents":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"description":{"type":"string"}},"required":["id","description"],"additionalProperties":false}}},"required":["agents"],"additionalProperties":false},"examples":{"sample":{"value":{"agents":[{"id":"echo","description":"Repeats its input"}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"}}
+- surfaceId: http.agents
+  channel: http
+  operation: "HEAD /api/v1/agents"
+  variant: ""
+  operationId: agents.list.head
+  action: agents.list.read
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"data","projectionId":"agents.list.read.response"}
+  http:
+    description: "List the agents installed here and what each is for."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Installed agents"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"}}
+- surfaceId: http.agents
+  channel: http
+  operation: "GET /api/v1/agents/:agentId/assignments"
+  variant: ""
+  operationId: agents.assignments.list.get
+  action: agents.assignments.read
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"data","projectionId":"agents.assignments.read.response"}
+  http:
+    description: "List an agent's scheduled assignments and when they run."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"agentId","in":"path","required":true,"schema":{"type":"string"},"example":"health-coach"}]
+    responses: {"200":{"description":"The agent's assignments","content":{"application/json":{"schema":{"type":"object","properties":{"agentId":{"type":"string"},"assignments":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"description":{"type":"string"},"schedule":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["id","description","schedule"],"additionalProperties":false}}},"required":["agentId","assignments"],"additionalProperties":false},"examples":{"sample":{"value":{"agentId":"health-coach","assignments":[{"id":"daily-summary","description":"Summarize the day","schedule":"0 6 * * *"}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"},"404":{"description":"No such agent","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"Agent 'missing' not found"}}}}}}}
+- surfaceId: http.agents
+  channel: http
+  operation: "HEAD /api/v1/agents/:agentId/assignments"
+  variant: ""
+  operationId: agents.assignments.list.head
+  action: agents.assignments.read
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"data","projectionId":"agents.assignments.read.response"}
+  http:
+    description: "List an agent's scheduled assignments and when they run."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"agentId","in":"path","required":true,"schema":{"type":"string"},"example":"health-coach"}]
+    responses: {"200":{"description":"The agent's assignments"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"},"404":{"description":"No such agent"}}
+- surfaceId: http.agents
+  channel: http
+  operation: "POST /api/v1/agents/:agentId/assignments/:assignmentId/run"
+  variant: ""
+  operationId: agents.assignments.run.post
+  action: agents.assignment.write
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"command","effectTarget":"agents.assignment.write"}
+  http:
+    description: "Run one health coach or life plan assignment now, on the calling administrator's own data."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"agentId","in":"path","required":true,"schema":{"enum":["health-coach","lifeplan-guide"]},"example":"health-coach"},{"name":"assignmentId","in":"path","required":true,"schema":{"type":"string"},"example":"daily-summary"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"userId":{"type":"string"},"context":{"type":"object","properties":{},"additionalProperties":false}},"required":["userId"],"additionalProperties":false},"examples":{"sample":{"value":{"userId":"member-1"}}}}}}
+    responses: {"200":{"description":"The assignment finished","content":{"application/json":{"schema":{"type":"object","properties":{"agentId":{"type":"string"},"assignmentId":{"type":"string"},"status":{"enum":["complete"]},"result":{}},"required":["agentId","assignmentId","status"],"additionalProperties":false},"examples":{"sample":{"value":{"agentId":"health-coach","assignmentId":"daily-summary","status":"complete","result":{"summary":"Done"}}}}}}},"401":{"description":"Current account session required"},"403":{"description":"Current personal grant or administrator role refused, or the request names somebody else"},"404":{"description":"No such agent or assignment","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"Unknown assignment: missing"}}}}}},"500":{"description":"The assignment failed"}}
+- surfaceId: http.agents
+  channel: http
+  operation: "GET /api/v1/agents/:agentId/memory/:userId"
+  variant: ""
+  operationId: agents.memory.read.get
+  action: agents.memory.read
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"data","projectionId":"agents.memory.read.response"}
+  http:
+    description: "Show what an agent currently remembers about the calling administrator."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"agentId","in":"path","required":true,"schema":{"type":"string"},"example":"health-coach"},{"name":"userId","in":"path","required":true,"schema":{"type":"string"},"example":"member-1"}]
+    responses: {"200":{"description":"Working memory entries by key","content":{"application/json":{"schema":{"type":"object","properties":{"agentId":{"type":"string"},"userId":{"type":"string"},"entries":{"type":"object","additionalProperties":{"type":"object","properties":{"value":{},"createdAt":{"anyOf":[{"type":"number"},{"type":"null"}]},"expiresAt":{"anyOf":[{"type":"number"},{"type":"null"}]}},"required":["createdAt","expiresAt"]}}},"required":["agentId","userId","entries"],"additionalProperties":false},"examples":{"sample":{"value":{"agentId":"health-coach","userId":"member-1","entries":{"last_check":{"value":"ok","createdAt":1767225600000,"expiresAt":null}}}}}}}},"401":{"description":"Current account session required"},"403":{"description":"Current personal grant or administrator role refused, or the request names somebody else"},"404":{"description":"No such agent","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"Agent 'missing' not found"}}}}}}}
+- surfaceId: http.agents
+  channel: http
+  operation: "HEAD /api/v1/agents/:agentId/memory/:userId"
+  variant: ""
+  operationId: agents.memory.read.head
+  action: agents.memory.read
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"data","projectionId":"agents.memory.read.response"}
+  http:
+    description: "Show what an agent currently remembers about the calling administrator."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"agentId","in":"path","required":true,"schema":{"type":"string"},"example":"health-coach"},{"name":"userId","in":"path","required":true,"schema":{"type":"string"},"example":"member-1"}]
+    responses: {"200":{"description":"Working memory entries by key"},"401":{"description":"Current account session required"},"403":{"description":"Current personal grant or administrator role refused, or the request names somebody else"},"404":{"description":"No such agent"}}
+- surfaceId: http.agents
+  channel: http
+  operation: "DELETE /api/v1/agents/:agentId/memory/:userId"
+  variant: ""
+  operationId: agents.memory.clear.delete
+  action: agents.memory.write
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"command","effectTarget":"agents.memory.write"}
+  http:
+    description: "Erase everything an agent remembers about the calling administrator."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"agentId","in":"path","required":true,"schema":{"type":"string"},"example":"health-coach"},{"name":"userId","in":"path","required":true,"schema":{"type":"string"},"example":"member-1"}]
+    responses: {"200":{"description":"The memory is empty","content":{"application/json":{"schema":{"type":"object","properties":{"agentId":{"type":"string"},"userId":{"type":"string"},"cleared":{"enum":[true]}},"required":["agentId","userId","cleared"],"additionalProperties":false},"examples":{"sample":{"value":{"agentId":"health-coach","userId":"member-1","cleared":true}}}}}},"401":{"description":"Current account session required"},"403":{"description":"Current personal grant or administrator role refused, or the request names somebody else"},"404":{"description":"No such agent","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"Agent 'missing' not found"}}}}}}}
+- surfaceId: http.agents
+  channel: http
+  operation: "DELETE /api/v1/agents/:agentId/memory/:userId/:key"
+  variant: ""
+  operationId: agents.memory.remove.delete
+  action: agents.memory.write
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"command","effectTarget":"agents.memory.write"}
+  http:
+    description: "Erase one entry an agent remembers about the calling administrator."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"agentId","in":"path","required":true,"schema":{"type":"string"},"example":"health-coach"},{"name":"userId","in":"path","required":true,"schema":{"type":"string"},"example":"member-1"},{"name":"key","in":"path","required":true,"schema":{"type":"string"},"example":"last_check"}]
+    responses: {"200":{"description":"Whether the entry existed","content":{"application/json":{"schema":{"type":"object","properties":{"agentId":{"type":"string"},"userId":{"type":"string"},"key":{"type":"string"},"deleted":{"type":"boolean"}},"required":["agentId","userId","key","deleted"],"additionalProperties":false},"examples":{"sample":{"value":{"agentId":"health-coach","userId":"member-1","key":"last_check","deleted":true}}}}}},"401":{"description":"Current account session required"},"403":{"description":"Current personal grant or administrator role refused, or the request names somebody else"},"404":{"description":"No such agent","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"Agent 'missing' not found"}}}}}}}
+- surfaceId: http.agents
+  channel: http
+  operation: "POST /api/v1/agents/echo/run"
+  variant: ""
+  operationId: agents.echo.run.post
+  action: agents.echo.run.write
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"command","effectTarget":"agents.echo.run.write"}
+  http:
+    description: "Run the echo diagnostic agent, which repeats the input without calling a model, and wait for the answer."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/AgentRunRequest"},"examples":{"sample":{"value":{"input":"What should I plan for tomorrow?","context":{"userId":"member-1"},"threadId":"evening"}}}}}}
+    responses: {"200":{"description":"The finished answer","content":{"application/json":{"schema":{"type":"object","properties":{"agentId":{"enum":["echo"]},"output":{},"toolCalls":{"type":"array","items":{}}},"required":["agentId","toolCalls"],"additionalProperties":false},"examples":{"sample":{"value":{"agentId":"echo","output":"Start with a walk.","toolCalls":[]}}}}}},"400":{"description":"No input was given","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"input is required"}}}}}},"401":{"description":"Current account session required"},"403":{"description":"Current personal grant refused, or the request names somebody else"},"404":{"description":"Something the run needs was not found","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"Agent not found"}}}}}},"500":{"description":"The run failed"}}
+- surfaceId: http.agents
+  channel: http
+  operation: "POST /api/v1/agents/echo/run-stream"
+  variant: ""
+  operationId: agents.echo.run-stream.post
+  action: agents.echo.run-stream.write
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"command","effectTarget":"agents.echo.run-stream.write"}
+  http:
+    description: "Run the echo diagnostic agent, which repeats the input without calling a model, and receive the answer as it is written."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/AgentRunRequest"},"examples":{"sample":{"value":{"input":"What should I plan for tomorrow?","context":{"userId":"member-1"},"threadId":"evening"}}}}}}
+    responses: {"200":{"description":"Server-sent events. Each data line is one JSON chunk with a type; the last is done, or error when the run failed part way.","content":{"text/event-stream":{"schema":{"type":"string"},"examples":{"sample":{"value":"data: {\"type\":\"text-delta\",\"text\":\"Start\"}\n\ndata: {\"type\":\"done\"}\n\n"}}}}},"400":{"description":"No input was given","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"input is required"}}}}}},"401":{"description":"Current account session required"},"403":{"description":"Current personal grant refused, or the request names somebody else"}}
+- surfaceId: http.agents
+  channel: http
+  operation: "POST /api/v1/agents/echo/run-background"
+  variant: ""
+  operationId: agents.echo.run-background.post
+  action: agents.echo.run-background.write
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"command","effectTarget":"agents.echo.run-background.write"}
+  http:
+    description: "Start the echo diagnostic agent, which repeats the input without calling a model, and return at once."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/AgentRunRequest"},"examples":{"sample":{"value":{"input":"What should I plan for tomorrow?","context":{"userId":"member-1"},"threadId":"evening"}}}}}}
+    responses: {"202":{"description":"The run was started","content":{"application/json":{"schema":{"type":"object","properties":{"agentId":{"enum":["echo"]},"taskId":{"type":"string"},"status":{"enum":["accepted"]}},"required":["agentId","taskId","status"],"additionalProperties":false},"examples":{"sample":{"value":{"agentId":"echo","taskId":"task-1","status":"accepted"}}}}}},"400":{"description":"No input was given","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"input is required"}}}}}},"401":{"description":"Current account session required"},"403":{"description":"Current personal grant refused, or the request names somebody else"},"404":{"description":"Something the run needs was not found","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"Agent not found"}}}}}},"500":{"description":"The run could not be started"}}
+- surfaceId: http.agents
+  channel: http
+  operation: "POST /api/v1/agents/health-coach/run"
+  variant: ""
+  operationId: agents.health-coach.run.post
+  action: agents.health-coach.run.write
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"command","effectTarget":"agents.health-coach.run.write"}
+  http:
+    description: "Run the health coach agent on the caller's own data, and wait for the answer."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/AgentRunRequest"},"examples":{"sample":{"value":{"input":"What should I plan for tomorrow?","context":{"userId":"member-1"},"threadId":"evening"}}}}}}
+    responses: {"200":{"description":"The finished answer","content":{"application/json":{"schema":{"type":"object","properties":{"agentId":{"enum":["health-coach"]},"output":{},"toolCalls":{"type":"array","items":{}}},"required":["agentId","toolCalls"],"additionalProperties":false},"examples":{"sample":{"value":{"agentId":"health-coach","output":"Start with a walk.","toolCalls":[]}}}}}},"400":{"description":"No input was given","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"input is required"}}}}}},"401":{"description":"Current account session required"},"403":{"description":"Current personal grant refused, or the request names somebody else"},"404":{"description":"Something the run needs was not found","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"Agent not found"}}}}}},"500":{"description":"The run failed"}}
+- surfaceId: http.agents
+  channel: http
+  operation: "POST /api/v1/agents/health-coach/run-stream"
+  variant: ""
+  operationId: agents.health-coach.run-stream.post
+  action: agents.health-coach.run-stream.write
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"command","effectTarget":"agents.health-coach.run-stream.write"}
+  http:
+    description: "Run the health coach agent on the caller's own data, and receive the answer as it is written."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/AgentRunRequest"},"examples":{"sample":{"value":{"input":"What should I plan for tomorrow?","context":{"userId":"member-1"},"threadId":"evening"}}}}}}
+    responses: {"200":{"description":"Server-sent events. Each data line is one JSON chunk with a type; the last is done, or error when the run failed part way.","content":{"text/event-stream":{"schema":{"type":"string"},"examples":{"sample":{"value":"data: {\"type\":\"text-delta\",\"text\":\"Start\"}\n\ndata: {\"type\":\"done\"}\n\n"}}}}},"400":{"description":"No input was given","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"input is required"}}}}}},"401":{"description":"Current account session required"},"403":{"description":"Current personal grant refused, or the request names somebody else"}}
+- surfaceId: http.agents
+  channel: http
+  operation: "POST /api/v1/agents/health-coach/run-background"
+  variant: ""
+  operationId: agents.health-coach.run-background.post
+  action: agents.health-coach.run-background.write
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"command","effectTarget":"agents.health-coach.run-background.write"}
+  http:
+    description: "Start the health coach agent on the caller's own data, and return at once."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/AgentRunRequest"},"examples":{"sample":{"value":{"input":"What should I plan for tomorrow?","context":{"userId":"member-1"},"threadId":"evening"}}}}}}
+    responses: {"202":{"description":"The run was started","content":{"application/json":{"schema":{"type":"object","properties":{"agentId":{"enum":["health-coach"]},"taskId":{"type":"string"},"status":{"enum":["accepted"]}},"required":["agentId","taskId","status"],"additionalProperties":false},"examples":{"sample":{"value":{"agentId":"health-coach","taskId":"task-1","status":"accepted"}}}}}},"400":{"description":"No input was given","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"input is required"}}}}}},"401":{"description":"Current account session required"},"403":{"description":"Current personal grant refused, or the request names somebody else"},"404":{"description":"Something the run needs was not found","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"Agent not found"}}}}}},"500":{"description":"The run could not be started"}}
+- surfaceId: http.agents
+  channel: http
+  operation: "POST /api/v1/agents/lifeplan-guide/run"
+  variant: ""
+  operationId: agents.lifeplan-guide.run.post
+  action: agents.lifeplan-guide.run.write
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"command","effectTarget":"agents.lifeplan-guide.run.write"}
+  http:
+    description: "Run the life plan guide agent on the caller's own data, and wait for the answer."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/AgentRunRequest"},"examples":{"sample":{"value":{"input":"What should I plan for tomorrow?","context":{"userId":"member-1"},"threadId":"evening"}}}}}}
+    responses: {"200":{"description":"The finished answer","content":{"application/json":{"schema":{"type":"object","properties":{"agentId":{"enum":["lifeplan-guide"]},"output":{},"toolCalls":{"type":"array","items":{}}},"required":["agentId","toolCalls"],"additionalProperties":false},"examples":{"sample":{"value":{"agentId":"lifeplan-guide","output":"Start with a walk.","toolCalls":[]}}}}}},"400":{"description":"No input was given","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"input is required"}}}}}},"401":{"description":"Current account session required"},"403":{"description":"Current personal grant refused, or the request names somebody else"},"404":{"description":"Something the run needs was not found","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"Agent not found"}}}}}},"500":{"description":"The run failed"}}
+- surfaceId: http.agents
+  channel: http
+  operation: "POST /api/v1/agents/lifeplan-guide/run-stream"
+  variant: ""
+  operationId: agents.lifeplan-guide.run-stream.post
+  action: agents.lifeplan-guide.run-stream.write
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"command","effectTarget":"agents.lifeplan-guide.run-stream.write"}
+  http:
+    description: "Run the life plan guide agent on the caller's own data, and receive the answer as it is written."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/AgentRunRequest"},"examples":{"sample":{"value":{"input":"What should I plan for tomorrow?","context":{"userId":"member-1"},"threadId":"evening"}}}}}}
+    responses: {"200":{"description":"Server-sent events. Each data line is one JSON chunk with a type; the last is done, or error when the run failed part way.","content":{"text/event-stream":{"schema":{"type":"string"},"examples":{"sample":{"value":"data: {\"type\":\"text-delta\",\"text\":\"Start\"}\n\ndata: {\"type\":\"done\"}\n\n"}}}}},"400":{"description":"No input was given","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"input is required"}}}}}},"401":{"description":"Current account session required"},"403":{"description":"Current personal grant refused, or the request names somebody else"}}
+- surfaceId: http.agents
+  channel: http
+  operation: "POST /api/v1/agents/lifeplan-guide/run-background"
+  variant: ""
+  operationId: agents.lifeplan-guide.run-background.post
+  action: agents.lifeplan-guide.run-background.write
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"command","effectTarget":"agents.lifeplan-guide.run-background.write"}
+  http:
+    description: "Start the life plan guide agent on the caller's own data, and return at once."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/AgentRunRequest"},"examples":{"sample":{"value":{"input":"What should I plan for tomorrow?","context":{"userId":"member-1"},"threadId":"evening"}}}}}}
+    responses: {"202":{"description":"The run was started","content":{"application/json":{"schema":{"type":"object","properties":{"agentId":{"enum":["lifeplan-guide"]},"taskId":{"type":"string"},"status":{"enum":["accepted"]}},"required":["agentId","taskId","status"],"additionalProperties":false},"examples":{"sample":{"value":{"agentId":"lifeplan-guide","taskId":"task-1","status":"accepted"}}}}}},"400":{"description":"No input was given","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"input is required"}}}}}},"401":{"description":"Current account session required"},"403":{"description":"Current personal grant refused, or the request names somebody else"},"404":{"description":"Something the run needs was not found","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"Agent not found"}}}}}},"500":{"description":"The run could not be started"}}
+- surfaceId: http.ai
+  channel: http
+  operation: "GET /v1/models"
+  variant: ""
+  operationId: ai.models.list.get
+  action: ai.compatibility.read
+  access: protected
+  registeredDispatch: {"owner":"ai","kind":"data","projectionId":"ai.compatibility.read.response"}
+  http:
+    description: "List the model names a registered voice satellite may ask for."
+    security: [{"service":[]}]
+    responses: {"200":{"description":"Advertised model names","content":{"application/json":{"schema":{"type":"object","properties":{"object":{"enum":["list"]},"data":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"object":{"enum":["model"]},"created":{"type":"integer"},"owned_by":{"type":"string"}},"required":["id","object","created","owned_by"],"additionalProperties":false}}},"required":["object","data"],"additionalProperties":false},"examples":{"sample":{"value":{"object":"list","data":[{"id":"example-house","object":"model","created":1767225600,"owned_by":"dayside"}]}}}}}},"401":{"description":"The satellite bearer credential is missing or unknown","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AiCompatibilityError"},"examples":{"sample":{"value":{"error":{"message":"missing_token","type":"auth","code":"missing_token"}}}}}}},"403":{"description":"The satellite is not registered to this installation's household"}}
+- surfaceId: http.ai
+  channel: http
+  operation: "HEAD /v1/models"
+  variant: ""
+  operationId: ai.models.list.head
+  action: ai.compatibility.read
+  access: protected
+  registeredDispatch: {"owner":"ai","kind":"data","projectionId":"ai.compatibility.read.response"}
+  http:
+    description: "List the model names a registered voice satellite may ask for."
+    security: [{"service":[]}]
+    responses: {"200":{"description":"Advertised model names"},"401":{"description":"The satellite bearer credential is missing or unknown"},"403":{"description":"The satellite is not registered to this installation's household"}}
+- surfaceId: http.ai
+  channel: http
+  operation: "POST /v1/chat/completions"
+  variant: ""
+  operationId: ai.chat.completions.post
+  action: ai.compatibility.write
+  access: protected
+  registeredDispatch: {"owner":"ai","kind":"command","effectTarget":"ai.compatibility.write"}
+  http:
+    description: "Let a registered voice satellite talk to the household concierge, which may use its tools to act in the home."
+    security: [{"service":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"model":{"type":"string"},"messages":{"type":"array","minItems":1,"items":{"type":"object","properties":{"role":{"type":"string"}},"required":["role"]}},"stream":{"type":"boolean"},"conversation_id":{"anyOf":[{"type":"string"},{"type":"null"}]},"tools":{"type":"array","items":{}}},"required":["messages"]},"examples":{"sample":{"value":{"model":"example-house","messages":[{"role":"user","content":"Is the garage closed?"}],"stream":false}}}}}}
+    responses: {"200":{"description":"The reply, as one document or, with stream set, as server-sent events ending in [DONE]","content":{"application/json":{"schema":{"type":"object","properties":{"id":{"type":"string"},"object":{"enum":["chat.completion"]},"created":{"type":"integer"},"model":{"type":"string"},"choices":{"type":"array","items":{"type":"object","properties":{"index":{"type":"integer"},"message":{"type":"object","properties":{"role":{"enum":["assistant"]},"content":{"type":"string"},"tool_calls":{"type":"array","items":{}}},"required":["role","content"],"additionalProperties":false},"finish_reason":{"type":"string"}},"required":["index","message","finish_reason"],"additionalProperties":false}},"usage":{"type":"object","properties":{}}},"required":["id","object","created","model","choices","usage"],"additionalProperties":false},"examples":{"sample":{"value":{"id":"chatcmpl-1","object":"chat.completion","created":1767225600,"model":"example-house","choices":[{"index":0,"message":{"role":"assistant","content":"Yes, it is closed."},"finish_reason":"stop"}],"usage":{"prompt_tokens":12,"completion_tokens":5,"total_tokens":17}}}}},"text/event-stream":{"schema":{"type":"string"},"examples":{"sample":{"value":"data: {\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Yes\"}}]}\n\ndata: [DONE]\n\n"}}}}},"400":{"description":"No messages were given","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AiCompatibilityError"},"examples":{"sample":{"value":{"error":{"message":"messages required","type":"invalid_request_error","code":"bad_request"}}}}}}},"401":{"description":"The satellite bearer credential is missing or unknown","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AiCompatibilityError"},"examples":{"sample":{"value":{"error":{"message":"missing_token","type":"auth","code":"missing_token"}}}}}}},"403":{"description":"The satellite is not registered to this installation's household"},"502":{"description":"The concierge failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AiCompatibilityError"},"examples":{"sample":{"value":{"error":{"message":"model unavailable","type":"server_error","code":"upstream_unavailable"}}}}}}}}

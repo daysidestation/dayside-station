@@ -26,6 +26,10 @@ const pathUser = req => req.params?.userId;
 const learner = req => req.params?.learnerId;
 const selectionUser = req => req.body?.userId;
 const sessionUser = req => req.user?.sub;
+const learningOwner = req => {
+  const member = req.authIdentity?.membership;
+  return member?.personId === req.user?.sub && req.user?.hid === req.householdId && member?.storageKey;
+};
 const saveUser = req => {
   const sub = sessionUser(req);
   // EmulatorAccessPolicy normalizes the username before saving.
@@ -42,6 +46,8 @@ export function personalBinding(path, policy) {
   switch (policy.owner) {
     case 'school':
       return school.some(pattern => pattern.test(route)) ? pathUser : schoolBinding(route, policy);
+    case 'learning':
+      return /^preparation(?:\/:id(?:\/(?:submit|search|voice|image))?)?$/.test(route) && learningOwner;
     case 'scan':
       return route === 'phone' && sessionUser;
     case 'location':
@@ -94,12 +100,14 @@ export async function authorizePersonal({ runtime, primary, req, res, next, invo
     const member = runtime.directory.forAccount(primary, actor.id);
     if (!member?.active || !member.personId || member.storageKey !== key) return res.sendStatus(403);
     const personId = member.personId;
+    if (rule.personalBinding === learningOwner && personId !== req.user?.sub) return res.sendStatus(403);
     if ((rule.personalBinding === sessionUser || rule.personalBinding === saveUser || rule.personalBinding === locationOwner)
         && personId !== key) return res.sendStatus(403);
     const revalidate = () => {
       const current = runtime.directory.storageOwner(primary, key);
       return current?.active && current.personId === personId && current.accountId === actor.id
         && current.householdId === primary && current.storageKey === key && rule.personalBinding(req, preview) === key
+        && (rule.personalBinding !== learningOwner || current.personId === req.user?.sub)
         && runtime.routes.isCurrent(identity)
         && !!runtime.sessionStore.resolve({ householdId, accountId: actor.id, sid: identity.session.id });
     };

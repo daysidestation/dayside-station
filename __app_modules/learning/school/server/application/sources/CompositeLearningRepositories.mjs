@@ -78,14 +78,16 @@ export class CompositeLearningCatalogRepository {
 export class CompositeLearningContentRepository {
   #sources;
   #logger;
+  #privateQuestionBankIds;
 
-  constructor({ sources, logger = null } = {}) {
+  constructor({ sources, logger = null, privateQuestionBankIds = [] } = {}) {
     const list = (sources ?? []).filter(Boolean);
     if (list.length === 0) {
       throw new Error('CompositeLearningContentRepository requires at least one source');
     }
     this.#sources = list;
     this.#logger = logger;
+    this.#privateQuestionBankIds = new Set(privateQuestionBankIds);
   }
 
   async getDocument(documentId) {
@@ -93,6 +95,7 @@ export class CompositeLearningContentRepository {
   }
 
   async getQuestionBank(bankId) {
+    if (this.#privateQuestionBankIds.has(bankId)) return null;
     return this.#first('getQuestionBank', bankId);
   }
 

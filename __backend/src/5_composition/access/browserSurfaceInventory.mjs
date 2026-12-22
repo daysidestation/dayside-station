@@ -1,3 +1,7 @@
+import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { adminBrowserRender, browserRenderPolicy } from './browserEntryContract.mjs';
+import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
+
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 
@@ -22,21 +26,48 @@ export async function browserAccess(identity, foundation) {
   return { apps, stepUpApps, revision: policyRevision };
 }
 
+// Legacy boot still inventories these entries without enabling the compiled
+// permission catalog. The owner manifest is the single route declaration.
+export function createBrowserSurfaceCatalog() {
+  const catalog = createFoundationActionCatalog();
+  const manifests = loadContractManifests(['frontend', '__capabilities/iam']);
+  const seen = new Set();
+  for (const row of manifests.flatMap(manifest => manifest.operations.filter(row => row.channel === 'spa'))) {
+    if (seen.has(row.operation)) throw new Error('Duplicate browser entry: ' + row.operation);
+    seen.add(row.operation);
+    if (catalog.surface(row)) continue;
+    const { surfaceId, channel, operation } = row;
+    // Before the IAM Explorer contract activates, the legacy admin shell
+    // still owns its entry. The compiled operation has its own action.
+    const action = row.action === 'explorer.view' ? 'admin.enter' : row.action;
+    const owner = action.startsWith('browser.') ? 'browser' : surfaceId;
+    const projectionId = action + (owner === 'browser' ? '.entry' : '.browser');
+    catalog.registerSurface({ surfaceId, channel, operation, action, owner, kind: 'data', projectionId });
+  }
+  return catalog;
+}
+
 /** Report actual built entries, including routes that have no policy registration. */
 export function inspectBuiltBrowserSurfaces(manifest, catalog) {
   const classifications = Object.create(null);
   const mounted = [];
   const opaque = [];
   const missing = reason => opaque.push({ channel: 'spa', reason });
-  const registered = new Map(catalog.surfaces().filter(row => row.channel === 'spa')
+  const [manifestOwner] = loadContractManifests(['frontend']);
+  const reviewed = new Map(manifestOwner.operations.map(operation => [operation.operation, operation.browserEntry]));
+  const registered = new Map([...catalog.surfaces(), ...(catalog.inventory?.().contracts ?? [])].filter(row => row.channel === 'spa')
     .map(row => [row.operation, row.surfaceId]));
-  function add(operation, developmentOnly = false) {
+  function add(operation, developmentOnly = false, browserRender = null, browserParent = null, screenApp = false) {
     const expected = registered.get(operation);
-    const surfaceId = developmentOnly === (expected === 'development-only') ? expected : null;
+    const review = reviewed.get(operation);
+    const surfaceId = developmentOnly === (expected === 'development-only')
+      && (!review || review.render === browserRender)
+      && browserRenderPolicy(browserRender, { nestedAdmin: browserParent === '/admin/*', screenApp, developmentOnly }) === expected ? expected : null;
     classifications[operation] = surfaceId ?? 'unknown';
-    mounted.push({ channel: 'spa', operation, surfaceId: surfaceId ?? 'unattributed-spa' });
+    mounted.push({ channel: 'spa', operation, surfaceId: surfaceId ?? 'unattributed-spa', browserRender, developmentOnly, browserParent,
+      ...(['development-only', 'unavailable'].includes(surfaceId) ? { unavailable: true } : {}) });
   }
-  function collect(group, prefix = '') {
+  function collect(group, prefix = '', browserParent = null) {
     if (!group?.routes?.length || !Array.isArray(group.routes) || !Array.isArray(group.opaque) || group.opaque.length) {
       missing('incomplete_route_inventory');
     }
@@ -46,7 +77,7 @@ export function inspectBuiltBrowserSurfaces(manifest, catalog) {
       } else {
         // The nested catch-all and the parent mount share a URL pattern but
         // are two separate entries. Keep duplicates within either group visible.
-        add(prefix && row.path === '*' ? 'nested:' + prefix + '*' : prefix + row.path, row.developmentOnly);
+        add(prefix && row.path === '*' ? 'nested:' + prefix + '*' : prefix + row.path, row.developmentOnly, row.render ?? null, browserParent);
       }
     }
   }
@@ -59,15 +90,17 @@ export function inspectBuiltBrowserSurfaces(manifest, catalog) {
     missing('nested_route_scope_unavailable');
   }
   for (const group of Array.isArray(manifest.nested) ? manifest.nested : []) {
-    if (!mounted.some(row => row.operation === group?.parent) || !group.parent.endsWith('/*')) missing('unknown_parent');
-    else collect(group, group.parent.slice(0, -1));
+    const parent = mounted.find(row => row.operation === group?.parent);
+    if (!parent || !group.parent.endsWith('/*')) missing('unknown_parent');
+    else collect(group, group.parent.slice(0, -1),
+      parent.browserRender === adminBrowserRender && parent.surfaceId === 'admin' ? group.parent : null);
   }
   const apps = manifest.applications;
   if (!Array.isArray(apps?.ids) || !apps.ids.length || !Array.isArray(apps.opaque) || apps.opaque.length) {
     missing('screen_app_inventory_unavailable');
   }
   for (const id of Array.isArray(apps?.ids) ? apps.ids : []) {
-    if (typeof id === 'string' && /^[a-z0-9_-]{1,120}$/i.test(id)) add('screen-app:' + id);
+    if (typeof id === 'string' && /^[a-z0-9_-]{1,120}$/i.test(id)) add('screen-app:' + id, false, 'ScreenAppRegistry', null, true);
     else missing('invalid_screen_app');
   }
   return { mounted, opaque, classifications };

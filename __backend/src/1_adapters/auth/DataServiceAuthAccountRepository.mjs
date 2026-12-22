@@ -119,6 +119,15 @@ export class DataServiceAuthAccountRepository extends IAuthAccountRepository {
     }, username);
   }
 
+  /** The person can no longer sign in, by password or by an unused invitation. */
+  removeCredentials(username) {
+    const login = this.#login(username);
+    if (!login) return;
+    this.#dataService.user.write('account/login', {
+      ...login, password_hash: null, invite_token: null, invited_by: null, invited_at: null,
+    }, username);
+  }
+
   createInvite(username, { token, invitedBy, invitedAt }) {
     const existing = this.#login(username) || {};
     this.#dataService.user.write('account/login', {

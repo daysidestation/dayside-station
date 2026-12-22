@@ -1,14 +1,34 @@
 {
   "manifest_version": 3,
-  "name": "Share to Dayside",
-  "version": "1.0.0",
-  "description": "Send a link or selected text to your Dayside Station for review.",
-  "permissions": ["activeTab", "contextMenus", "storage"],
-  "action": { "default_title": "Share to Dayside" },
-  "background": { "service_worker": "worker.js", "type": "module" },
+  "name": "Dayside Dispatch",
+  "version": "2.0.0",
+  "description": "Capture and send to your Dayside Station from any page.",
+  "permissions": [
+    "activeTab",
+    "contextMenus",
+    "storage"
+  ],
+  "incognito": "not_allowed",
+  "action": {
+    "default_title": "Dayside Dispatch",
+    "default_popup": "popup.html"
+  },
+  "omnibox": {
+    "keyword": "ds"
+  },
+  "background": {
+    "service_worker": "shell-worker.js"
+  },
   "options_page": "options.html",
-  "content_scripts": [{
-    "matches": ["https://www.youtube.com/*", "https://music.youtube.com/*"],
-    "js": ["youtube.js"]
-  }]
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://music.youtube.com/*"
+      ],
+      "js": [
+        "youtube.js"
+      ]
+    }
+  ]
 }

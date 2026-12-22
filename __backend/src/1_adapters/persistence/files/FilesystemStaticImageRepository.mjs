@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { isPrivateMediaPath } from '#system/utils/privateMediaPath.mjs';
 import { IStaticImageRepository } from '#apps/static-assets/ports/IStaticImageRepository.mjs';
 import { fileExists, getFileStats, readBinaryFromPath } from '#system/utils/FileIO.mjs';
 
@@ -88,7 +89,7 @@ export class FilesystemStaticImageRepository extends IStaticImageRepository {
     if (exact !== this.#root && !exact.startsWith(`${this.#root}${path.sep}`)) return null;
     const candidates = [exact, ...EXTENSIONS.map((extension) => `${exact}.${extension}`)];
     return candidates.find((candidate) => {
-      if (!fileExists(candidate)) return false;
+      if (isPrivateMediaPath(candidate) || !fileExists(candidate)) return false;
       try { return getFileStats(candidate).isFile(); } catch { return false; }
     }) || null;
   }

@@ -22,7 +22,11 @@ export class NewHouseholdFiles {
     const at = relative => path.join(this.dataDir, relative);
     const build = path.join(SETUP_WORK_DIR, `build-${this.clock()}`);
     const files = {
-      'system-config/system.yml': { timezone, households: { default: 'default' } },
+      'system-config/system.yml': {
+        timezone, households: { default: 'default' },
+        // A new station records no device input until an administrator turns that device on.
+        app: { relay_inputs: 'opt-in' },
+      },
       'system-config/auth.yml': authenticationConfiguration,
       'household/household.yml': { household_id: 'default', name: householdName, head: username, users: [username] },
       [`users/${username}/profile.yml`]: {

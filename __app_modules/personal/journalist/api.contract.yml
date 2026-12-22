@@ -1,0 +1,189 @@
+# A member’s private journal: reading it back, and adding to it by voice or in writing.
+# Reading needs journalist.history and is limited to the member’s own journal. Recordings come only from a device assigned to the member.
+# A signed-in person writing at /text needs journalist.write as well as the journalist.quick.write declared for the route.
+# The cross-origin preflight routes belong to the platform and are declared with it.
+version: 1
+owner: __app_modules/personal/journalist
+components:
+  schemas:
+    JournalistInputTaken: {"type":"object","properties":{"ok":{"const":true},"inputId":{"type":"string"},"memoId":{"type":"string"},"duplicate":{"type":"boolean"},"finalReceipt":{}},"required":["ok","duplicate"]}
+    JournalistInputError: {"type":"object","properties":{"ok":{"const":false},"error":{"type":"string"},"message":{"type":"string"},"inputId":{"type":"string"},"memoId":{"type":"string"},"failure":{"type":"string"},"maxBytes":{"type":"integer"},"limit":{"type":"string"},"retryAfterSeconds":{"type":"integer"},"rejected":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["ok","error"]}
+permissions:
+- {"id":"journalist.history","serviceId":"journalist","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"journalist.write","serviceId":"journalist","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"journalist.intake.write","serviceId":"journalist","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["device"],"surfaces":["kiosk","room","service"],"proof":["device"],"authority":null,"relationship":null}
+- {"id":"journalist.quick.write","serviceId":"journalist","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","service"],"proof":["session","device"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.journalist
+  channel: http
+  operation: "GET /api/v1/journalist/health"
+  variant: ""
+  operationId: journalist.health.get
+  action: journalist.history
+  access: protected
+  registeredDispatch: {"owner":"journalist","kind":"data","projectionId":"journalist.history.response"}
+  http:
+    description: "Check that the journal is running."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"It is running","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"const":"ok"},"bot":{"type":"string"}},"required":["status","bot"]},"examples":{"sample":{"value":{"status":"ok","bot":"journalist"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the journal belongs to another person"}}
+- surfaceId: http.journalist
+  channel: http
+  operation: "HEAD /api/v1/journalist/health"
+  variant: ""
+  operationId: journalist.health.head
+  action: journalist.history
+  access: protected
+  registeredDispatch: {"owner":"journalist","kind":"data","projectionId":"journalist.history.response"}
+  http:
+    description: "Check that the journal is running."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"It is running"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the journal belongs to another person"}}
+- surfaceId: http.journalist
+  channel: http
+  operation: "GET /api/v1/journalist/journal"
+  variant: ""
+  operationId: journalist.journal.get
+  action: journalist.history
+  access: protected
+  registeredDispatch: {"owner":"journalist","kind":"data","projectionId":"journalist.history.response"}
+  http:
+    description: "Download the signed-in member’s own journal."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"startDate","in":"query","required":false,"schema":{"type":"string"},"example":"2026-01-01","description":"Leave out anything earlier"},{"name":"chatId","in":"query","required":false,"schema":{"type":"string"},"description":"The member’s own conversation. Any other is refused."}]
+    responses: {"200":{"description":"The journal","content":{"text/markdown":{"schema":{"type":"string"}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the journal belongs to another person"},"501":{"description":"Downloading is not set up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"Export not available"}}}}}}}
+- surfaceId: http.journalist
+  channel: http
+  operation: "HEAD /api/v1/journalist/journal"
+  variant: ""
+  operationId: journalist.journal.head
+  action: journalist.history
+  access: protected
+  registeredDispatch: {"owner":"journalist","kind":"data","projectionId":"journalist.history.response"}
+  http:
+    description: "Download the signed-in member’s own journal."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"startDate","in":"query","required":false,"schema":{"type":"string"},"example":"2026-01-01","description":"Leave out anything earlier"},{"name":"chatId","in":"query","required":false,"schema":{"type":"string"},"description":"The member’s own conversation. Any other is refused."}]
+    responses: {"200":{"description":"The journal"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the journal belongs to another person"},"501":{"description":"Downloading is not set up"}}
+- surfaceId: http.journalist
+  channel: http
+  operation: "GET /api/v1/journalist/morning"
+  variant: ""
+  operationId: journalist.morning.get
+  action: journalist.history
+  access: protected
+  registeredDispatch: {"owner":"journalist","kind":"data","projectionId":"journalist.history.response"}
+  http:
+    description: "Send a member’s morning summary. Signed-in people are always refused."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"401":{"description":"Current authenticated caller required"},"403":{"description":"Always refused for a signed-in person, whatever they hold"}}
+- surfaceId: http.journalist
+  channel: http
+  operation: "HEAD /api/v1/journalist/morning"
+  variant: ""
+  operationId: journalist.morning.head
+  action: journalist.history
+  access: protected
+  registeredDispatch: {"owner":"journalist","kind":"data","projectionId":"journalist.history.response"}
+  http:
+    description: "Send a member’s morning summary. Signed-in people are always refused."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"401":{"description":"Current authenticated caller required"},"403":{"description":"Always refused for a signed-in person, whatever they hold"}}
+- surfaceId: http.journalist
+  channel: http
+  operation: "GET /api/v1/journalist/trigger"
+  variant: ""
+  operationId: journalist.trigger.get
+  action: journalist.write
+  access: protected
+  registeredDispatch: {"owner":"journalist","kind":"command","effectTarget":"journalist.write"}
+  http:
+    description: "Start a journal prompt in a conversation. Signed-in people are always refused."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"401":{"description":"Current authenticated caller required"},"403":{"description":"Always refused for a signed-in person, whatever they hold"}}
+- surfaceId: http.journalist
+  channel: http
+  operation: "HEAD /api/v1/journalist/trigger"
+  variant: ""
+  operationId: journalist.trigger.head
+  action: journalist.write
+  access: protected
+  registeredDispatch: {"owner":"journalist","kind":"command","effectTarget":"journalist.write"}
+  http:
+    description: "Start a journal prompt in a conversation. Signed-in people are always refused."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"401":{"description":"Current authenticated caller required"},"403":{"description":"Always refused for a signed-in person, whatever they hold"}}
+- surfaceId: http.journalist
+  channel: http
+  operation: "POST /api/v1/journalist/voice"
+  variant: ""
+  operationId: journalist.voice.post
+  action: journalist.intake.write
+  access: protected
+  registeredDispatch: {"owner":"journalist","kind":"command","effectTarget":"journalist.intake.write"}
+  http:
+    description: "Add a voice recording to a member’s journal from a device assigned to them."
+    security: [{"device":[]}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:example-device","description":"The sending device’s own name"},{"name":"user","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"Sent by a device: the member it is assigned to"},{"name":"X-Dayside-Input-Id","in":"header","required":true,"schema":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},"example":"input-1","description":"The sender’s own id for this input, so a repeat is not stored twice"},{"name":"X-Dayside-Recorded-At","in":"header","required":false,"schema":{"type":"string"},"example":"1767344400000","description":"When it was recorded"},{"name":"X-Dayside-Capture-Receipt","in":"header","required":false,"schema":{"enum":["1"]},"example":"1","description":"1 asks for the final receipt"}]
+    requestBody: {"required":true,"content":{"audio/mp4":{"schema":{"type":"string","format":"binary"}},"audio/m4a":{"schema":{"type":"string","format":"binary"}},"audio/mpeg":{"schema":{"type":"string","format":"binary"}},"audio/mp3":{"schema":{"type":"string","format":"binary"}},"audio/ogg":{"schema":{"type":"string","format":"binary"}},"audio/webm":{"schema":{"type":"string","format":"binary"}},"audio/wav":{"schema":{"type":"string","format":"binary"}},"audio/x-wav":{"schema":{"type":"string","format":"binary"}}}}
+    responses: {"200":{"description":"Taken in, or taken in earlier","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputTaken"},"examples":{"sample":{"value":{"ok":true,"inputId":"input-1","duplicate":false,"memoId":"input-1"}}}}}},"400":{"description":"No user, no usable input id, or an empty or unreadable body","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_input_id"}}}}}},"401":{"description":"A signed-in person is not accepted here"},"403":{"description":"The credential or grant was refused, or the sender may not write for this member","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed"}}}}}},"404":{"description":"This member has no conversation with this bot","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user"}}}}}},"413":{"description":"The body is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","maxBytes":1024}}}}}},"415":{"description":"Not one of the accepted content types","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unsupported_media_type"}}}}}},"422":{"description":"Nothing usable was found in it","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unusable_input","inputId":"input-1"}}}}}},"429":{"description":"The daily allowance is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","limit":"inputs","retryAfterSeconds":60}}}}}},"500":{"description":"It could not be processed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"processing_failed","inputId":"input-1"}}}}}},"503":{"description":"This input is unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable"}}}}}}}
+- surfaceId: http.journalist
+  channel: http
+  operation: "POST /api/v1/journalist/memo"
+  variant: ""
+  operationId: journalist.memo.post
+  action: journalist.intake.write
+  access: protected
+  registeredDispatch: {"owner":"journalist","kind":"command","effectTarget":"journalist.intake.write"}
+  http:
+    description: "Add a voice recording to a member’s journal, under the route’s earlier name."
+    security: [{"device":[]}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:example-device","description":"The sending device’s own name"},{"name":"user","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"Sent by a device: the member it is assigned to"},{"name":"X-Dayside-Memo-Id","in":"header","required":true,"schema":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},"example":"input-1","description":"The sender’s own id for this input, so a repeat is not stored twice"},{"name":"X-Dayside-Recorded-At","in":"header","required":false,"schema":{"type":"string"},"example":"1767344400000","description":"When it was recorded"}]
+    requestBody: {"required":true,"content":{"audio/mp4":{"schema":{"type":"string","format":"binary"}},"audio/m4a":{"schema":{"type":"string","format":"binary"}},"audio/mpeg":{"schema":{"type":"string","format":"binary"}},"audio/mp3":{"schema":{"type":"string","format":"binary"}},"audio/ogg":{"schema":{"type":"string","format":"binary"}},"audio/webm":{"schema":{"type":"string","format":"binary"}},"audio/wav":{"schema":{"type":"string","format":"binary"}},"audio/x-wav":{"schema":{"type":"string","format":"binary"}}}}
+    responses: {"200":{"description":"Taken in, or taken in earlier","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputTaken"},"examples":{"sample":{"value":{"ok":true,"memoId":"input-1","duplicate":false}}}}}},"400":{"description":"No user, no usable input id, or an empty or unreadable body","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_memo_id"}}}}}},"401":{"description":"A signed-in person is not accepted here"},"403":{"description":"The credential or grant was refused, or the sender may not write for this member","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed"}}}}}},"404":{"description":"This member has no conversation with this bot","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user"}}}}}},"413":{"description":"The body is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","maxBytes":1024}}}}}},"415":{"description":"Not one of the accepted content types","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unsupported_media_type"}}}}}},"422":{"description":"Nothing usable was found in it","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unusable_input","inputId":"input-1"}}}}}},"429":{"description":"The daily allowance is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","limit":"inputs","retryAfterSeconds":60}}}}}},"500":{"description":"It could not be processed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"processing_failed","inputId":"input-1"}}}}}},"503":{"description":"This input is unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable"}}}}}}}
+- surfaceId: http.journalist
+  channel: http
+  operation: "POST /api/v1/journalist/text"
+  variant: ""
+  operationId: journalist.text.post
+  action: journalist.quick.write
+  access: protected
+  registeredDispatch: {"owner":"journalist","kind":"command","effectTarget":"journalist.quick.write"}
+  http:
+    description: "Add a written note to a member’s journal, from the member’s own session or a device assigned to them."
+    security: [{"session":[]},{"device":[]}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:example-device","description":"The sending device’s own name"},{"name":"user","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"Sent by a device: the member it is assigned to"},{"name":"X-Dayside-Input-Id","in":"header","required":true,"schema":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},"example":"input-1","description":"The sender’s own id for this input, so a repeat is not stored twice"},{"name":"X-Dayside-Recorded-At","in":"header","required":false,"schema":{"type":"string"},"example":"1767344400000","description":"When it was recorded"},{"name":"X-Dayside-Capture-Receipt","in":"header","required":false,"schema":{"enum":["1"]},"example":"1","description":"1 asks for the final receipt"}]
+    requestBody: {"required":true,"content":{"text/plain":{"schema":{"type":"string"}}}}
+    responses: {"200":{"description":"Taken in, or taken in earlier","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputTaken"},"examples":{"sample":{"value":{"ok":true,"inputId":"input-1","duplicate":false}}}}}},"400":{"description":"No user, no usable input id, or an empty or unreadable body","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_input_id"}}}}}},"401":{"description":"Current session or device credential required"},"403":{"description":"The credential or grant was refused, or the sender may not write for this member","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed"}}}}}},"404":{"description":"This member has no conversation with this bot","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user"}}}}}},"413":{"description":"The body is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","maxBytes":1024}}}}}},"415":{"description":"Not one of the accepted content types","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unsupported_media_type"}}}}}},"422":{"description":"Nothing usable was found in it","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unusable_input","inputId":"input-1"}}}}}},"429":{"description":"The daily allowance is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","limit":"inputs","retryAfterSeconds":60}}}}}},"500":{"description":"It could not be processed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"processing_failed","inputId":"input-1"}}}}}},"503":{"description":"This input is unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "OPTIONS /api/v1/journalist/memo"
+  variant: ""
+  operationId: journalist.preflight.memo
+  action: null
+  access: public
+  reason: "Browsers send preflights without credentials. The answer is always a refusal and no entry is read."
+  http:
+    description: "Refuse a browser preflight, so a page on another site cannot send an entry."
+    responses: {"403": {"description": "Always refused.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error", "message"], "properties": {"ok": {"const": false}, "error": {"const": "cross_origin"}, "message": {"type": "string"}}}, "examples": {"sample": {"value": {"ok": false, "error": "cross_origin", "message": "This can only be sent from the household site."}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "OPTIONS /api/v1/journalist/text"
+  variant: ""
+  operationId: journalist.preflight.text
+  action: null
+  access: public
+  reason: "Browsers send preflights without credentials. The answer is always a refusal and no entry is read."
+  http:
+    description: "Refuse a browser preflight, so a page on another site cannot send an entry."
+    responses: {"403": {"description": "Always refused.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error", "message"], "properties": {"ok": {"const": false}, "error": {"const": "cross_origin"}, "message": {"type": "string"}}}, "examples": {"sample": {"value": {"ok": false, "error": "cross_origin", "message": "This can only be sent from the household site."}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "OPTIONS /api/v1/journalist/voice"
+  variant: ""
+  operationId: journalist.preflight.voice
+  action: null
+  access: public
+  reason: "Browsers send preflights without credentials. The answer is always a refusal and no entry is read."
+  http:
+    description: "Refuse a browser preflight, so a page on another site cannot send an entry."
+    responses: {"403": {"description": "Always refused.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error", "message"], "properties": {"ok": {"const": false}, "error": {"const": "cross_origin"}, "message": {"type": "string"}}}, "examples": {"sample": {"value": {"ok": false, "error": "cross_origin", "message": "This can only be sent from the household site."}}}}}}}

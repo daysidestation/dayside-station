@@ -15,6 +15,18 @@ The [browser middleware](../../../__backend/src/4_api/middleware/liveBrowserAcce
 
 The [live policy](../../../__backend/src/5_composition/access/liveBrowserPolicy.mjs) checks the signed session against the current session store, household roster and adult profile. A network role alone cannot satisfy it. Finance rejects a conflicting household in the query or request body. The context response lists app entry permissions only.
 
+## What a screen may read without a sign-in
+
+Screens never sign in, so the policy refuses their Finance and Admin requests. One exception exists: `GET /finance/data/daytoday`, the current month's budget totals per day (no transactions, no accounts), which draws the finance chart on a screen. A screen gets it only when its entry in the household's `devices.yml` grants it:
+
+```yaml
+devices:
+  office-tv:
+    screen_reads: [finance.daytoday]
+```
+
+The screen must also be a declared screen on the house network (`screenIdentityResolver`). Its name is a header, not a credential: any device on that network can claim it. Add a route to `SCREEN_READS` in `liveBrowserAccess.mjs` only if that is acceptable for its data. Without the grant, the widget says "Sign in to see finances".
+
 ## Check without changing access
 
 Run on the Docker host. The second command prints only the browser access summary.
@@ -43,6 +55,8 @@ sudo docker exec dayside-station node tools/cli/iam-rollout.mjs on
 The [CLI](../../../tools/cli/iam-rollout.mjs) atomically writes the boolean `enabled` in `system/auth/iam-rollout.yml` under the data root. Deleting the file after the running process has seen it can cause protected requests to return 503. Restore a valid setting with the CLI.
 
 ## How scoped rollback differs
+
+The scoped Finance catalog identifies HTTP operations by their complete mounted method and path, for example `GET /api/v1/finance/accounts` or `GET /api/v1/cost/dashboard`. Its guard is itself mounted at `/api/v1` and matches the remaining path before authorizing the original catalog operation. The `finance` owner label covers both the Finance app and the cost reporting router; their captured registration sources identify the respective declaration roots. Configured Finance aliases without a registered operation remain unavailable in scoped mode.
 
 [Installation rollout](../../../__backend/src/5_composition/access/browserCutover.mjs) requires a verified release when the household count differs from one or a release revision is pinned. Adding a second household before readiness can close public routes with HTTP 503.
 

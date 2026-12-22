@@ -8,7 +8,7 @@
  *   user buxfer                     -> dropped (household is the one in use)
  *   household foursquare, memos     -> dropped (user copies are the personal accounts)
  *   household payroll               -> merged into each user payroll (fields the user lacks), then dropped
- *   libby, login, sessions          -> never migrated (discontinued / app state)
+ *   login, sessions                 -> never migrated (app state)
  *
  * Create-only by default: a name Infisical already holds with a different
  * value (a token refreshed there since) is reported `skip:differs` and left
@@ -24,7 +24,7 @@ import { encodeName, encodeValue, folderFor } from '#adapters/secrets/secretName
 import { parseSecretValue } from '#adapters/secrets/InfisicalOverlaySecretsProvider.mjs';
 import { APP_STATE_SERVICES } from '#adapters/secrets/authTree.mjs';
 
-const NEVER = new Set(['libby', ...APP_STATE_SERVICES]);
+const NEVER = new Set(APP_STATE_SERVICES);
 const GOOGLE_MOVES = { GOOGLE_API_KEY: 'api_key', GOOGLE_BOOKS_API_KEY: 'books_api_key', GOOGLE_CSE_ID: 'cse_id' };
 const DROP_HOUSEHOLD = new Set(['foursquare', 'memos', 'payroll', 'google']);
 const DROP_USER = new Set(['buxfer']);

@@ -55,21 +55,23 @@ const todo = (r) => {
 export function ContentSegmentsLibrary() {
   const [state, setState] = useState({ loading: true, error: null, folders: [] });
   const [q, setQ] = useState('');
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     DaysideAPI(`${SEGMENTS_API}/folders`)
       .then((r) => { if (live) setState({ loading: false, error: null, folders: Array.isArray(r?.folders) ? r.folders : [] }); })
       .catch((error) => { if (live) setState({ loading: false, error, folders: [] }); });
     return () => { live = false; };
-  }, []);
+  }, [attempt]);
   const needle = q.trim().toLowerCase();
   const shown = useMemo(() => state.folders.map((f) => ({
     ...f,
     recordings: f.recordings.filter((r) => !needle || `${f.folder} ${r.title} ${r.file}`.toLowerCase().includes(needle)),
   })).filter((f) => f.recordings.length), [state.folders, needle]);
   if (state.loading) return <LoadingState label="recordings" rows={4} />;
-  if (state.error) return <ErrorState title="The recordings did not load" message={state.error.message} />;
-  if (!state.folders.length) return <EmptyState title="No recordings with segments" message="Surround sidecars that name a work file show up here." />;
+  if (state.error) return <ErrorState title="The recordings did not load" error={state.error}
+    onRetry={() => { setState({ loading: true, error: null, folders: [] }); setAttempt((n) => n + 1); }} />;
+  if (!state.folders.length) return <EmptyState title="No recordings with segments" hint="Surround sidecars that name a work file show up here." />;
   return (
     <div className="cs-library" role="region" aria-label="Content segments library">
       <header className="cs-library__head">
@@ -137,8 +139,8 @@ export function ContentSegmentsEditor() {
   const file = params.get('file') || '';
   const rec = useSegmentRecording(folder, file, { autosave: true, canSave });
   useUnsavedGuard(rec.dirty, { label: `content-segments:${folder}/${file}` });
-  if (!folder || !file) return <ErrorState title="No recording named" message="Open a recording from the Content Segments list." />;
-  if (rec.status === 'error' && !rec.data) return <ErrorState title="The recording did not load" message={rec.error?.message} />;
+  if (!folder || !file) return <EmptyState title="No recording named" hint="Open a recording from the Content Segments list." />;
+  if (rec.status === 'error' && !rec.data) return <ErrorState title="The recording did not load" error={rec.error} onRetry={() => window.location.reload()} />;
   if (!rec.data) return <LoadingState label="recording" rows={6} />;
   return <Editor key={`${folder}/${file}`} rec={rec} />;
 }
@@ -525,8 +527,8 @@ function Editor({ rec }) {
       <Modal opened={history != null} onClose={() => setHistory(null)} title="History" size="lg">
         <p className="cs-history__lede">Every save keeps the version it replaced. Restoring one keeps the current version too, so Undo brings it back.</p>
         {history?.loading ? <LoadingState label="versions" rows={3} /> : null}
-        {history?.error ? <ErrorState title="The versions did not load" message={history.error.message} /> : null}
-        {history?.list && !history.list.length ? <EmptyState title="No earlier versions yet" message="A version is kept each time this recording is saved." /> : null}
+        {history?.error ? <ErrorState title="The versions did not load" error={history.error} onRetry={openHistory} /> : null}
+        {history?.list && !history.list.length ? <EmptyState title="No earlier versions yet" hint="A version is kept each time this recording is saved." /> : null}
         {history?.list?.length ? (
           <ul className="cs-history">
             {history.list.map((v) => (

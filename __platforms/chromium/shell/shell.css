@@ -1,0 +1,16 @@
+:root { color-scheme: dark; font: 16px "Roboto Condensed", system-ui; background: #141519; color: #f4f4f6 }
+body.page { max-width: 34rem; margin: 8vh auto; padding: 1rem }
+body.popup { width: 20rem; margin: 0; padding: 1rem }
+h1 { font-size: 1.5rem; margin: 0 0 1rem } .popup h1 { font-size: 1.1rem; margin-bottom: .7rem }
+h2 { font-size: 1.2rem; margin: 2.2rem 0 .3rem } h3 { font-size: 1.05rem; margin: 0 }
+p { line-height: 1.5; color: #c2c4cd; margin: .3rem 0 }
+input, select, button { font: inherit; border-radius: .6rem; padding: .7rem .9rem; box-sizing: border-box }
+input, select { width: 100%; margin: .4rem 0; background: #1f2026; color: inherit; border: 1px solid #878794 }
+button { background: #e5ab3a; color: #181818; font-weight: 600; border: 0; cursor: pointer }
+button:disabled { background: #2a2c35; color: #a4a7b3; cursor: default }
+.popup button { display: block; width: 100%; text-align: left; margin-top: .4rem; background: #1f2026; color: #f4f4f6 }
+.popup button:hover { background: #2a2c35 }
+ul { list-style: none; padding: 0; margin: 1rem 0 }
+li { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: .9rem 0; border-top: 1px solid #33353f }
+li button { flex: none }
+kbd { font: inherit; font-weight: 600; color: #e5ab3a }

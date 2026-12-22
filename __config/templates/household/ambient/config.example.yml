@@ -1,0 +1,9 @@
+enabled: {{AMBIENT_ENABLED}}
+{{#if AMBIENT_ENABLED}}
+zones:
+  - topic: ambient
+    entities:
+      - {{AMBIENT_SENSOR}}
+{{else}}
+zones: []
+{{/if}}

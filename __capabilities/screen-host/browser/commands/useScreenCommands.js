@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useRef } from 'react';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
-import { HOMELINE_TOPIC } from '@shared-contracts/media/topics.mjs';
 import { resolveBriefMode } from '@shared-contracts/media/playerFeatures.mjs';
 import { deliverPress } from '../input/deliverPress.js';
 import { pickMoveParams } from '@shared-contracts/media/move.mjs';
@@ -32,6 +31,10 @@ function logger() {
  *   Add only rewrites remote Play into Add, remote pause/stop/replace/move
  *   leave a screen note, and every playback command stamps its origin.
  */
+// The ActionBus event each system action goes to ('reload' is the page itself).
+const SYSTEM_EVENTS = Object.freeze({ reset: 'home', sleep: 'display:sleep', wake: 'display:wake', reload: 'reload' });
+// How long reload waits after answering, so the answer is on the wire before the page goes.
+const SYSTEM_RELOAD_DELAY_MS = 250;
 const SESSION_SETTINGS = new Set(['addOnly', 'endOfQueue', 'stopAfterCurrent']);
 const ORIGINLESS_SETTINGS = new Set(['volume', 'shader', 'playbackRate']);
 
@@ -87,8 +90,8 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
   }, []);
 
   // One handler for every word of the screen's table (screenCapabilities.js): the envelope, put on the ActionBus.
-  // Acks are not its business: CommandAckPublisher answers from the bus.
-  const handleMessage = useCallback((data) => {
+  // Acks are CommandAckPublisher's, from the bus, except `system`, which answers through the receiver (its result, or ctx.ack).
+  const handleMessage = useCallback((data, ctx) => {
     const g = guardrailsRef.current;
     const bus = busRef.current;
     if (!bus) return;
@@ -278,48 +281,48 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
       return;
     }
 
+    // A phone's `system` command is answered by what the screen did (remote-control protocol step 7): ok once the
+    // action is initiated, UNSUPPORTED when nothing on the screen takes it. Reset and reload answer BEFORE they act
+    // (the page may go with them); reload then waits a beat so the answer has left.
     if (command === 'system') {
       const { action } = params;
       logger().info('commands.system', { commandId, params });
-      if (action === 'reset') {
-        // The same unwind as a Home press: Back, level by level, to the root view.
-        bus.emit('home', { reason: 'reset' });
-        return;
+      const event = SYSTEM_EVENTS[action];
+      if (!event) {
+        logger().warn('commands.system-unhandled', { action });
+        return { ok: false, code: 'UNSUPPORTED', error: `This screen does not take the system action "${action}"` };
+      }
+      // A screen with nothing listening for the action cannot take it; a bus that cannot say is believed.
+      if (event !== 'reload' && bus.hasSubscribers && !bus.hasSubscribers(event)) {
+        return { ok: false, code: 'UNSUPPORTED', error: `This screen has nothing that takes "${action}"` };
       }
       if (action === 'reload') {
-        // Terminal — no ActionBus emit.
-        window.location.reload();
-        return;
+        ctx?.ack?.({ ok: true });
+        setTimeout(() => window.location.reload(), SYSTEM_RELOAD_DELAY_MS);
+        return undefined;
       }
-      if (action === 'sleep') {
-        bus.emit('display:sleep', {});
-        return;
+      if (action === 'reset') {
+        ctx?.ack?.({ ok: true });
+        // The same unwind as a Home press: Back, level by level, to the root view.
+        bus.emit('home', { reason: 'reset' });
+        return undefined;
       }
-      if (action === 'wake') {
-        // `display:wake` is not yet in the actionMap. Emit it anyway — if no
-        // one is listening, ActionBus will just have no handlers. Log debug
-        // so we know this path is exercised.
-        logger().debug('commands.system-wake', { commandId });
-        bus.emit('display:wake', {});
-        return;
-      }
-      // Unhandled system action — validator should have caught this, but be
-      // defensive.
-      logger().warn('commands.system-unhandled', { action });
-      return;
+      bus.emit(event, {});
+      return { ok: true };
     }
 
     // Unreachable if validation is correct.
     logger().warn('commands.unhandled-kind', { command });
   }, []);
 
-  // Heard on exact topics only, when the screen has commands on: screen:<id>, homeline:<id> (wake-and-load) and the
-  // topic the server says this device's content is configured to go to (`websocket.commandTopics`, if it has one).
+  // Heard on exact topics only, when the screen has commands on: screen:<id> (every command, wake-and-load's load
+  // included; the receiver also still takes a command on homeline:<id> for one release, its compatibility shim) and
+  // the topic the server says this device's content is configured to go to (`websocket.commandTopics`, if it has one).
   // The handler table is the shared receiver's. Acks and presence are CommandAckPublisher's.
   const handlers = useMemo(() => screenHandlerTable(handleMessage), [handleMessage]);
   const deviceId = wsConfig?.guardrails?.device ?? null;
   const configured = wsConfig?.commandTopics;
-  const topicKey = [deviceId ? HOMELINE_TOPIC(deviceId) : null, ...(Array.isArray(configured) ? configured : [])]
+  const topicKey = (Array.isArray(configured) ? configured : [])
     .filter((t) => typeof t === 'string' && t.length > 0).join('|');
   const topics = useMemo(() => (topicKey ? topicKey.split('|') : []), [topicKey]);
   useDeviceCommandReceiver({

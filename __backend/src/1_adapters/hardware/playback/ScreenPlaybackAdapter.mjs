@@ -213,7 +213,7 @@ export class ScreenPlaybackAdapter {
    *   a room that never came back to listen — every one of them BEFORE any
    *   broadcast
    */
-  async dispatch({ target, contentId, sessionId, learnerId = null, durationSec = 0 } = {}) {
+  async dispatch({ target, contentId, sessionId, learnerId = null, durationSec = 0, deferOpen = false } = {}) {
     // Every refusal below happens before the TV is touched: a dispatch we know
     // is malformed must not leave a room lit up with nothing on it.
     if (!isNonEmptyString(target)) {
@@ -250,48 +250,51 @@ export class ScreenPlaybackAdapter {
       endedAt: null,
     };
 
-    // The frame the widget acts on. Deliberately thin — ids only, no lesson
-    // content: the widget fetches its own snapshot, so a checkpoint's answers
-    // never travel over a topic anybody in the house can subscribe to.
-    this.#eventBus.broadcast(topic, {
-      type: 'lesson.open',
-      sessionId,
-      learnerId,
-      dispatchId: record.dispatchId,
-      target: record.target,
-      ts: record.startedAt,
-    });
-
-    // And the port's own announcement, in the double's shape. WRAPPED, unlike
-    // the one above: the room has already been told, so a fault on this
-    // observability topic must not throw — `DispatchMedia` would file a
-    // `failed`, the child would scan again, and the lesson would open twice.
-    try {
-      this.#eventBus.broadcast(this.#topic, {
-        source: SOURCE,
-        type: 'dispatched',
+    const announce = () => {
+      // The frame the widget acts on. Deliberately thin — ids only, no lesson
+      // content: the widget fetches its own snapshot, so a checkpoint's answers
+      // never travel over a topic anybody in the house can subscribe to.
+      this.#eventBus.broadcast(topic, {
+        type: 'lesson.open',
+        sessionId,
+        learnerId,
         dispatchId: record.dispatchId,
         target: record.target,
-        contentId: record.contentId,
-        learnerId: record.learnerId,
-        sessionId: record.sessionId,
-        location: screen.location,
-        seconds: 0,
-        durationSec: record.durationSec,
-        percent: 0,
         ts: record.startedAt,
       });
-    } catch (err) {
-      this.#logger.warn?.('screen-playback.announce-failed', {
-        dispatchId: record.dispatchId, topic: this.#topic, error: err?.message ?? String(err),
-      });
-    }
 
-    this.#logger.info?.('screen-playback.dispatched', {
-      dispatchId: record.dispatchId, target: record.target, location: screen.location,
-      contentId, learnerId, sessionId,
-    });
-    return { ...record };
+      // And the port's own announcement, in the double's shape. WRAPPED, unlike
+      // the one above: the room has already been told, so a fault on this
+      // observability topic must not throw — `DispatchMedia` would file a
+      // `failed`, the child would scan again, and the lesson would open twice.
+      try {
+        this.#eventBus.broadcast(this.#topic, {
+          source: SOURCE,
+          type: 'dispatched',
+          dispatchId: record.dispatchId,
+          target: record.target,
+          contentId: record.contentId,
+          learnerId: record.learnerId,
+          sessionId: record.sessionId,
+          location: screen.location,
+          seconds: 0,
+          durationSec: record.durationSec,
+          percent: 0,
+          ts: record.startedAt,
+        });
+      } catch (err) {
+        this.#logger.warn?.('screen-playback.announce-failed', {
+          dispatchId: record.dispatchId, topic: this.#topic, error: err?.message ?? String(err),
+        });
+      }
+
+      this.#logger.info?.('screen-playback.dispatched', {
+        dispatchId: record.dispatchId, target: record.target, location: screen.location,
+        contentId, learnerId, sessionId,
+      });
+    };
+    if (!deferOpen) announce();
+    return { ...record, ...(deferOpen ? { announce } : {}) };
   }
 
   /**

@@ -6,26 +6,27 @@ import { SchoolButton } from '../portal/SchoolButton.jsx';
 import { SchoolSurfaceProvider } from '../portal/SchoolSurface.jsx';
 import './MediaLessonScreen.scss';
 
-export default function MediaLessonInterlude({ view, lessonCelebration, learner, title, notice, onDismissNotice }) {
+export default function MediaLessonInterlude({ view, lessonCelebration, learner, title, notice, onDismissNotice, onRetryCompletion }) {
   const name = learner?.name || learner?.displayName;
   const showInterlude = view === 'open' || lessonCelebration;
   const canDismissNotice = Boolean(notice && onDismissNotice && (view === 'idle' || view === 'done'));
   const dismissRef = useRef(null);
+  const retryRef = useRef(null);
   useEffect(() => {
-    const button = dismissRef.current;
+    const button = retryRef.current ?? dismissRef.current;
     if (canDismissNotice && button && button.ownerDocument.activeElement === button.ownerDocument.body) {
       button.focus({ preventScroll: true });
     }
-  }, [canDismissNotice]);
+  }, [canDismissNotice, notice?.retryCompletion]);
   useEffect(() => {
     if (!canDismissNotice) return undefined;
     return getActionBus().capture(['select'], () => {
-      const button = dismissRef.current;
-      if (!button || button.ownerDocument.activeElement !== button) return false;
+      const button = [retryRef.current, dismissRef.current].find(candidate => candidate && candidate.ownerDocument.activeElement === candidate);
+      if (!button) return false;
       button.click();
       return true;
     });
-  }, [canDismissNotice]);
+  }, [canDismissNotice, notice?.retryCompletion]);
   const NoticeHeading = showInterlude ? 'h2' : 'h1';
   return (
     <div className={`media-lesson-layer${view === 'idle' ? ' media-lesson-layer--notice' : ''}`}>
@@ -38,6 +39,7 @@ export default function MediaLessonInterlude({ view, lessonCelebration, learner,
                 <NoticeHeading>{notice.title}</NoticeHeading>
                 {notice.detail && <p>{notice.detail}</p>}
               </div>
+              {notice.retryCompletion && onRetryCompletion && <SchoolButton ref={retryRef} variant="primary" density="compact" onClick={onRetryCompletion}>Try saving again</SchoolButton>}
               {canDismissNotice && <SchoolButton ref={dismissRef} variant="secondary" density="compact" onClick={onDismissNotice}>Dismiss</SchoolButton>}
             </div>}
             {showInterlude && <div className="media-lesson__interlude"

@@ -84,11 +84,11 @@ export function createLearning({
     images: imageRouter(artwork, cards, async (req, id, use) => {
       if (!/^[a-f0-9]{40}$/.test(id)) return false;
       const actor = actorFor(req);
-      if (canPublish(actor)) return true;
-      if ((await released.load(id)) || !(await privateAssets.load(id))) return true;
+      if ((await released.load(id)) || !(await privateAssets.load(id))) return 'public';
+      if (canPublish(actor)) return 'private';
       if (!actor?.id || actor.foreign || !req.query.draft) return false;
       const src = '/api/v1/learning/images/' + (use === 'voice' ? 'voice/' : '') + id;
-      return lessons.workflow.canReadAsset(req.query.draft, actor, use, src);
+      return (await lessons.workflow.canReadAsset(req.query.draft, actor, use, src)) ? 'private' : null;
     }),
     router: lessonRouter({ cards, artwork, lessons, actorFor, canPublish, log }),
   };
@@ -108,3 +108,5 @@ export function installRooms({ learning, actorFor, logger, ...ports }) {
   });
   return { ...rooms, router: roomRouter({ rooms, actorFor, logger }) };
 }
+
+export { learningAssetBinding } from './api/lessons.mjs';

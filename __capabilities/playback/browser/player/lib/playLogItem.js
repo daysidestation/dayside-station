@@ -5,7 +5,7 @@
 // prefix alias), and that lookup supplies the play ledger's kind, parent and
 // grandparent, and the progress namespace. So the type is the item id's own
 // source. It is never read from `type` / `metadata.type`: a Plex play response
-// has no top-level `type`, and a Libby audiobook part says `track` in its metadata.
+// has no top-level `type`, and an audiobook part says `track` in its metadata.
 
 const SOURCE_PREFIX = /^([a-z][a-z0-9-]*):/i;
 

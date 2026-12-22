@@ -49,6 +49,7 @@
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
     "abcjs": "^6.5.2",
+    "ajv": "^8.20.0",
     "aria-hidden": "1.2.6",
     "camera-controls": "^2.10.1",
     "codemirror": "^6.0.2",

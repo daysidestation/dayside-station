@@ -55,7 +55,8 @@ export default function RestTimer({
   afterLabel = null,
   onDone = null,
   tickSound = null,
-  goSound = null
+  goSound = null,
+  kind = 'rest'
 }) {
   const logger = useMemo(() => getLogger().child({ component: 'rest-timer' }), []);
 
@@ -76,12 +77,12 @@ export default function RestTimer({
   useEffect(() => {
     doneRef.current = false;
     setRemaining(total);
-    logger.info('rest-start', { seconds: total, after: afterLabel, next: nextLabel });
+    logger.info(kind + '-start', { seconds: total, after: afterLabel, next: nextLabel });
 
     const finish = (reason) => {
       if (doneRef.current) return;
       doneRef.current = true;
-      logger.info('rest-end', { reason, seconds: total });
+      logger.info(kind + '-end', { reason, seconds: total });
       if (soundsRef.current.goSound) playCueOnce({ asset: 'rest_timer', sound: soundsRef.current.goSound });
       onDoneRef.current?.(reason);
     };
@@ -124,13 +125,13 @@ export default function RestTimer({
       timer = null;
       if (!doneRef.current) {
         doneRef.current = true;
-        logger.info('rest-end', { reason: 'interrupted', seconds: total });
+        logger.info(kind + '-end', { reason: 'interrupted', seconds: total });
       }
     };
     // `logger` is useMemo-stable; the labels are display-only and deliberately
     // excluded so relabeling never restarts the clock.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [total, logger]);
+  }, [total, logger, kind]);
 
   const urgent = remaining > 0 && remaining <= CUE_FROM_SECONDS;
 
@@ -142,7 +143,7 @@ export default function RestTimer({
       role="timer"
       aria-live="off"
     >
-      <div className="rest-timer__eyebrow">Rest</div>
+      <div className="rest-timer__eyebrow">{kind === 'work' ? 'Time left' : 'Rest'}</div>
 
       {/* key on the value re-triggers the punch-in animation each second */}
       <div className="rest-timer__count" data-testid="rest-timer-count" key={remaining}>
@@ -173,5 +174,6 @@ RestTimer.propTypes = {
   afterLabel: PropTypes.string,
   onDone: PropTypes.func,
   tickSound: PropTypes.string,
-  goSound: PropTypes.string
+  goSound: PropTypes.string,
+  kind: PropTypes.oneOf(['rest', 'work'])
 };

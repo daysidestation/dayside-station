@@ -1,0 +1,174 @@
+{
+  "schemaVersion": 1,
+  "units": [
+    {
+      "id": "middle",
+      "part": "Meet the keyboard",
+      "title": "Find middle C",
+      "body": "Look for two black keys together near the center of a piano. Rest your right thumb on the white key just to their left. That is middle C.",
+      "task": "Play middle C.",
+      "notes": [
+        60
+      ],
+      "fingers": [
+        1
+      ]
+    },
+    {
+      "id": "five",
+      "part": "Meet the keyboard",
+      "title": "One finger per key",
+      "body": "Number your right fingers from 1 at your thumb to 5 at your little finger. Keep each finger over its own white key and play gently.",
+      "task": "Go up five white keys, then walk back down.",
+      "notes": [
+        60,
+        62,
+        64,
+        65,
+        67,
+        65,
+        64,
+        62,
+        60
+      ],
+      "fingers": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        4,
+        3,
+        2,
+        1
+      ]
+    },
+    {
+      "id": "letters",
+      "part": "Learn the notes",
+      "title": "After G comes A",
+      "body": "The white keys repeat seven letters. From C, move right through D, E, F and G. Then start the alphabet again with A and B. The next C is an octave higher.",
+      "task": "Start on G and finish on the higher C.",
+      "notes": [
+        67,
+        69,
+        71,
+        72
+      ]
+    },
+    {
+      "id": "accidentals",
+      "part": "Learn the notes",
+      "title": "A half step away",
+      "body": "A sharp moves one key right. A flat moves one key left. C sharp and D flat share a black key. Find F sharp just above F and B flat just below B.",
+      "task": "Play C, C sharp, D, F sharp and B flat.",
+      "notes": [
+        60,
+        61,
+        62,
+        66,
+        70
+      ]
+    },
+    {
+      "id": "staff",
+      "part": "Read music",
+      "title": "Follow the staff",
+      "body": "In treble clef, middle C sits on a short line below the staff. D is just above it. E sits on the bottom line. Move up one space or line for each new white key.",
+      "task": "Read the notes from left to right.",
+      "staff": true
+    },
+    {
+      "id": "ascending",
+      "part": "Your first scale",
+      "title": "Pass the thumb under",
+      "body": "Play C, D and E with fingers 1, 2 and 3. Slide your thumb under your middle finger onto F. Now use the rest of your hand to reach the higher C.",
+      "task": "Play C major with the right hand.",
+      "notes": [
+        60,
+        62,
+        64,
+        65,
+        67,
+        69,
+        71,
+        72
+      ],
+      "fingers": [
+        1,
+        2,
+        3,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "id": "descending",
+      "part": "Your first scale",
+      "title": "Come back down",
+      "body": "Start with finger 5 on the high C. When your thumb reaches F, cross your middle finger over it to E. Finish with your index finger and thumb.",
+      "task": "Descend to middle C.",
+      "notes": [
+        72,
+        71,
+        69,
+        67,
+        65,
+        64,
+        62,
+        60
+      ],
+      "fingers": [
+        5,
+        4,
+        3,
+        2,
+        1,
+        3,
+        2,
+        1
+      ]
+    },
+    {
+      "id": "read",
+      "part": "Check your playing",
+      "title": "Read three notes",
+      "body": "Use the short line below the staff and the bottom line as landmarks. Take your time. A missed note stays in place for another try.",
+      "task": "Play these notes in order.",
+      "staff": true,
+      "assessment": true
+    },
+    {
+      "id": "flat",
+      "part": "Check your playing",
+      "title": "Find B flat",
+      "body": "Think of the direction a flat moves. Use the black key next to B.",
+      "task": "Play B flat.",
+      "notes": [
+        70
+      ],
+      "assessment": true
+    },
+    {
+      "id": "memory",
+      "part": "Check your playing",
+      "title": "Play from memory",
+      "body": "Play the right-hand C-major scale up one octave. The keyboard checks your notes. Check for yourself that your thumb lands on F.",
+      "task": "Start on middle C and finish on high C.",
+      "notes": [
+        60,
+        62,
+        64,
+        65,
+        67,
+        69,
+        71,
+        72
+      ],
+      "assessment": true
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "groups": [
+    {
+      "rounds": 1,
+      "exercises": [
+        {
+          "slug": "bike-warm-up",
+          "sets": 1,
+          "seconds": 120,
+          "restSeconds": 0
+        }
+      ]
+    },
+    {
+      "rounds": 1,
+      "exercises": [
+        {
+          "slug": "bike-steady-effort",
+          "sets": 1,
+          "seconds": 300,
+          "restSeconds": 0
+        }
+      ]
+    },
+    {
+      "rounds": 1,
+      "exercises": [
+        {
+          "slug": "bike-cooldown",
+          "sets": 1,
+          "seconds": 120,
+          "restSeconds": 0
+        }
+      ]
+    }
+  ]
+}

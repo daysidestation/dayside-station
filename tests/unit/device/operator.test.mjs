@@ -14,16 +14,6 @@ it('separate operator and integration dependencies', () => {
   }
 })
 
-it('never opens credentials or fetches without explicit live configuration', async () => {
-  const { runLiveProbe } = await import('../../live/device/libby.mjs')
-  const runtimeFactory = vi.fn(), fetch = vi.fn()
-  for (const env of [{}, { LIBBY_LIVE: '1' }]) {
-    expect(await runLiveProbe({ env, runtimeFactory, fetch })).toMatchObject({ success: false })
-  }
-  expect(runtimeFactory).not.toHaveBeenCalled()
-  expect(fetch).not.toHaveBeenCalled()
-})
-
 const env = { DAYSIDE_DATA_PATH: '/fixture' }
 const fixture = t => {
   const dir = mkdtempSync(join(tmpdir(), 'operator-'))

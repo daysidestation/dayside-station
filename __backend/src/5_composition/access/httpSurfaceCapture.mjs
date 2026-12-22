@@ -5,13 +5,18 @@ import { routerHandoff } from '#system/http/routerHandoff.mjs';
 import { fixedHttpPrefixPattern, isFixedHttpRefusal } from '#system/http/fixedHttpRefusal.mjs';
 import { requestContextTarget } from '#system/http/middleware/requestContext.mjs';
 import { inspectableRouterMountPath, httpSelectorRegistry } from '#system/http/inspectableRouterMount.mjs';
-import { isTerminalHttpMount } from '#system/http/terminalHttpMount.mjs';
+import { httpMiddlewareOperations, isTerminalHttpMount, requestHttpMethods } from '#system/http/terminalHttpMount.mjs';
 
+import { registeredBindingDTO } from './registeredDispatch.mjs';
 import { inheritHttp } from './inheritedHttp.mjs';
-import { contractParentKey, dispatchContract } from './contractDispatch.mjs';
+import { contractParentKey, dispatchContract, supportsExplorerAssumption } from './contractDispatch.mjs';
 import { selectHttpContract } from './routerPolicies.mjs';
 import { refusalForStatus } from '#apps/auth/AccessTelemetry.mjs';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
+import { financeHandoffBinding, financeHandoffAdmitted } from '#api/middleware/sensitiveBrowserAccess.mjs';
+import { httpRouteGuardBinding } from '#api/middleware/accessGuard.mjs';
+import { isStationIngress } from '#api/middleware/screenIdentityResolver.mjs';
+import { stationBootstrapPolicy } from '#apps/auth/ActionCatalog.mjs';
 
 const capturing = new WeakSet();
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -40,9 +45,11 @@ const pathsFor = value => Array.isArray(value) ? value.flat(Infinity) : [value];
 const literalPath = path => typeof path === 'string' && path.startsWith('/');
 
 export async function captureExpressAssembly({ Router, assemble, catalog, policyRuntime, edgeOperations = [] }) {
-  // App modules resolve Express from the workspace, which can have its own Router.
+  // Root-level tests and installed owner server modules may resolve separate
+  // Express installations. Capture both even when the caller passes only one.
   const appRouter = createRequire(new URL('../../../../package.json', import.meta.url))('express').Router;
-  const prototypes = new Set([Router.prototype, appRouter.prototype]);
+  const backendRouter = createRequire(import.meta.url)('express').Router;
+  const prototypes = new Set([Router.prototype, appRouter.prototype, backendRouter.prototype]);
   if ([...prototypes].some(proto => capturing.has(proto))) throw new Error('Express route capture is already active');
   const mounts = new WeakMap();
   const originals = new Map();
@@ -81,8 +88,13 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
 
   const binding = policyRuntime?.();
   const liveCatalog = typeof catalog === 'function' ? catalog() : catalog;
-  if (policyRuntime && !binding && !liveCatalog) return { result, mounted: [], opaque: [] };
   const root = result.router ?? result;
+  if (policyRuntime && !binding && !liveCatalog) {
+    // Disabled installations cannot interpret an assumption header as an
+    // authorization using the issuer's ordinary legacy grants.
+    if (Array.isArray(root?.stack)) installAssumptionGuard(root, null);
+    return { result, mounted: [], opaque: [] };
+  }
   if (!Array.isArray(root?.stack)) throw new Error('No assembled Express router to inspect');
   const registrations = liveCatalog.inventory();
   const byOperation = new Map();
@@ -95,20 +107,20 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
   const mounted = [];
   const opaque = [];
   const inherited = binding && inheritHttp(binding, opaque);
-  const terminalPrefixes = new Set();
   const uninspectable = (parentPath, reason) => opaque.push({ channel: 'http', parentPath, reason });
-  function registerTerminalPrefix(path) {
+  // A terminal without its own verified dispatch binding is unbound. Never
+  // infer authority or install an inherited rule for such a handler.
+  function observeUnboundTerminal(method, path, layer) {
+    const source = sources.get(layer) ?? null;
+    mounted.push({ channel: 'http', surfaceId: 'unattributed-http', operation: `${method} ${path}`,
+      source, sourceOwner: sourceOwner(source), unboundTerminal: true });
+  }
+  function registerTerminalPrefix(path, layer) {
     const prefix = path.replace(/\/$/, '') || '/';
-    if (terminalPrefixes.has(prefix)) return;
-    terminalPrefixes.add(prefix);
     const pattern = prefix === '/' ? '/{*splat}' : prefix + '{/*splat}';
-    const operation = '* ' + pattern;
-    const matches = byOperation.get(operation) ?? [];
-    if (matches.length === 1 && matches[0].kind === 'legacy-held') {
-      mounted.push({ channel: 'http', surfaceId: matches[0].surfaceId, operation });
-      return;
-    }
-    opaque.push({ channel: 'http', parentPath: prefix, operation, reason: 'terminal_middleware' });
+    // Node delivers CONNECT via its separate connect event, never to Express's
+    // request listener. The other parser-supported methods may reach .use().
+    for (const method of requestHttpMethods) observeUnboundTerminal(method, pattern, layer);
   }
   function matching(method, path) {
     const direct = byOperation.get(`${method} ${path}`);
@@ -121,7 +133,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
     uninspectable(path, 'unavailable_handler_unverified');
     return {};
   }
-  function register(method, path, fixedRefusal = false, layer = null, variants = null) {
+  function register(method, path, fixedRefusal = false, layer = null, variants = null, stationIngress = false) {
     const matches = matching(method, path);
     // Bind explicit variant registrations against the dispatcher selector keys
     // before considering the older caller-kind based HTTP distinction.
@@ -150,7 +162,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       uninspectable(path, 'ambiguous_registration');
     }
     if (!matches.length && inherited) {
-      mounted.push(inherited.classify(method, path, layer, fixedRefusal));
+      mounted.push(inherited.classify(method, path, layer, fixedRefusal, stationIngress));
       return;
     }
     const row = matches.length === 1 ? matches[0] : null;
@@ -160,6 +172,9 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
 
   const headPaths = new Set();
   const contractLayers = new Map();
+  const observedRouteLayers = new Map();
+  const precedingFinanceHandoffs = new Map();
+  const observedFinanceHandoffs = new Map();
   // Use Express's matcher with the original owning router's settings. Mount
   // prefixes use middleware matching (non-strict and non-ending), while the
   // leaf uses its router's route matching. Replay each captured prefix, since
@@ -191,11 +206,11 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
     }
     return matchedBase === base && remaining === path;
   }
-  function observe(method, path, fixed, layer, owningRouter = null, prefixes = [], routePath = path) {
+  function observe(method, path, fixed, layer, owningRouter = null, prefixes = [], routePath = path, stationIngress = false) {
     const start = mounted.length;
     const registry = httpSelectorRegistry(layer?.route, method);
     const variants = registry instanceof Map ? [...registry.keys()] : registry ? Object.keys(registry) : null;
-    register(method, path, fixed, layer, variants);
+    register(method, path, fixed, layer, variants, stationIngress);
     const source = sources.get(layer?.route ?? layer) ?? null;
     const owner = sourceOwner(source);
     const rows = mounted.slice(start);
@@ -211,19 +226,40 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       contractLayers.set(layer, methods);
     }
     for (const row of rows) {
+      if (layer?.route) observedRouteLayers.set(row, layer);
+      const handoffs = precedingFinanceHandoffs.get(row.operation);
+      if (handoffs?.length === 1) observedFinanceHandoffs.set(row, handoffs[0]);
       if (source) row.source = source;
       if (owner) row.sourceOwner = owner;
       const operation = `${method} ${path}`;
+      if (stationIngress && stationBootstrapPolicy(operation)) row.stationIngress = true;
       if (row.operation !== operation) row.mountedOperation = operation;
       if (registry && row.variant === undefined) row.variants = variants;
     }
   }
-  function visit(router, parent = '/', pathRouters = [], prefixes = []) {
+  function visit(router, parent = '/', pathRouters = [], prefixes = [], stationIngress = false) {
     if (pathRouters.includes(router)) return uninspectable(parent, 'cyclic_router_mount');
-    for (const layer of router.stack) {
+    for (const [index, layer] of router.stack.entries()) {
       if (layer.route) {
         const { path, methods, stack } = layer.route;
-        if (stack.at(-1)?.handle === routerHandoff) continue;
+        if (stack.at(-1)?.handle === routerHandoff) {
+          // Handoffs are guards, not endpoint observations. Record only the
+          // actual factory-created first handler with its exact live binding.
+          const handler = stack[0]?.handle;
+          const entry = financeHandoffBinding(handler);
+          if (stack.length === 2 && entry && liveCatalog.surface(entry) === entry
+              && literalPath(path) && Object.keys(methods).length === 1) {
+            const method = Object.keys(methods)[0].toUpperCase();
+            let full = concatenated(parent, path);
+            if (!router.strict && full !== '/') full = full.replace(/\/$/, '');
+            if (entry.operation === method + ' ' + full && stack.every(item => item.method === method.toLowerCase())) {
+              const existing = precedingFinanceHandoffs.get(entry.operation) ?? [];
+              existing.push(handler);
+              precedingFinanceHandoffs.set(entry.operation, existing);
+            }
+          }
+          continue;
+        }
         const hasFixedRefusal = handlers => handlers.length === 1 && isFixedHttpRefusal(handlers[0].handle);
         const fixedRefusalFor = method => hasFixedRefusal(stack.filter(handler => !handler.method || handler.method === method));
         for (const route of pathsFor(path)) {
@@ -231,17 +267,42 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
           let full = concatenated(parent, route);
           if (!router.strict && full !== '/') full = full.replace(/\/$/, '');
           if (methods._all) {
-            if (hasFixedRefusal(stack)) observe('*', full, true, layer, router, prefixes, route);
+            if (hasFixedRefusal(stack)) observe('*', full, true, layer, router, prefixes, route, stationIngress);
             else opaque.push({ channel: 'http', parentPath: parent, operation: '* ' + full, reason: 'wildcard_method' });
             continue;
           }
-          for (const method of Object.keys(methods)) observe(method.toUpperCase(), full, fixedRefusalFor(method), layer, router, prefixes, route);
-          if (methods.get && !methods.head && !headPaths.has(full)) observe('HEAD', full, fixedRefusalFor('get'), layer, router, prefixes, route);
+          for (const method of Object.keys(methods)) observe(method.toUpperCase(), full, fixedRefusalFor(method), layer, router, prefixes, route, stationIngress);
+          if (methods.get && !methods.head && !headPaths.has(full)) observe('HEAD', full, fixedRefusalFor('get'), layer, router, prefixes, route, stationIngress);
           if (methods.head) headPaths.add(full);
         }
         continue;
       }
       const child = layer.handle?.[requestContextTarget] ?? layer.handle;
+      // Express only calls four-argument handlers while processing an error.
+      if (child?.length === 4 && !Array.isArray(child.stack)) continue;
+      const middleware = httpMiddlewareOperations(child);
+      if (middleware !== undefined) {
+        for (const mount of mounts.get(layer) ?? [inspectableRouterMountPath(layer) ?? absent]) {
+          if (!literalPath(mount)) { uninspectable(parent, 'unknown_middleware_mount'); continue; }
+          for (const { method, path, binding, refusal = false } of middleware) {
+            const prefix = concatenated(parent, mount);
+            const full = path === '' ? prefix : concatenated(prefix, path);
+            const operation = method + ' ' + full;
+            // An independently dispatched middleware operation can provide its
+            // own exact registered binding. Never infer one from the pathname.
+            const registered = binding && liveCatalog.surface?.(binding);
+            if (!registered || registered.operation !== operation || registered.channel !== 'http'
+                || registered !== binding || registered.kind !== (refusal ? 'unavailable' : 'command')) {
+              observeUnboundTerminal(method, full, layer);
+              continue;
+            }
+            const source = sources.get(layer) ?? null;
+            mounted.push({ channel: 'http', surfaceId: registered.surfaceId, operation, source, sourceOwner: sourceOwner(source),
+              ...(refusal ? { unavailable: true } : { mountedBinding: registeredBindingDTO(registered) }) });
+          }
+        }
+        continue;
+      }
       const fixed = isFixedHttpRefusal(child);
       const terminal = fixed || isTerminalHttpMount(child);
       if (!terminal && !Array.isArray(child?.stack)) {
@@ -265,14 +326,42 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
           const matches = pattern ? matching('*', pattern) : [];
           if (matches.length === 1 && matches[0].kind === 'unavailable') observe('*', pattern, true, layer);
           else uninspectable(full, pattern ? 'unverified_fixed_prefix' : 'nonliteral_terminal_mount');
-        } else if (terminal) registerTerminalPrefix(full);
-        else visit(child, full, [...pathRouters, router], binding ? [...prefixes, pathMatcher(path, router, true)] : []);
+        } else if (terminal) registerTerminalPrefix(full, layer);
+        else {
+          // The genuine gate and station router must be adjacent layers of
+          // the same router with the same exact, singly mounted literal path.
+          const previous = router.stack[index - 1];
+          const previousMounts = previous && mounts.get(previous);
+          const checkedStationMount = full === '/api/v1/device/station' && mounts.get(layer)?.length === 1
+            && previousMounts?.length === 1 && previousMounts[0] === path && isStationIngress(previous?.handle);
+          visit(child, full, [...pathRouters, router], binding ? [...prefixes, pathMatcher(path, router, true)] : [], checkedStationMount);
+        }
       }
     }
   }
   visit(root);
   for (const { method, path } of edgeOperations) register(method, path);
   inherited?.install();
+  function mountedGuard(row, layer) {
+    if (row.mountedOperation || row.variant || row.variants) return null;
+    const method = row.operation.split(' ', 1)[0].toLowerCase();
+    // A preceding route handler could terminate the request before a later
+    // guard runs. Only the first effective handler is independent evidence.
+    const first = layer.route.stack.find(handler => !handler.method || handler.method === method
+      || method === 'head' && handler.method === 'get' && !layer.route.methods.head);
+    const guarded = httpRouteGuardBinding(first?.handle);
+    const registered = liveCatalog.surface?.(row);
+    if (!registered) return null;
+    if (registered.surfaceId === 'finance-household') {
+      return financeHandoffBinding(observedFinanceHandoffs.get(row)) === registered ? registered : null;
+    }
+    if (guarded === registered || inherited?.registeredBinding(layer, row) === registered) return registered;
+    return null;
+  }
+  for (const [row, layer] of observedRouteLayers) {
+    const guarded = mountedGuard(row, layer);
+    if (guarded) row.mountedBinding = registeredBindingDTO(guarded);
+  }
   if (binding) for (const [layer, { original, methods }] of contractLayers) {
     const legacy = layer.handle;
     const { runtime } = binding;
@@ -292,7 +381,18 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       }
       const { parent, legacyKey } = matches[0];
       if (!runtime.catalog.contractVariants(parent).length) {
-        if (runtime.catalog.legacySurface(legacyKey) && !runtime.catalog.surface(legacyKey)) return res.sendStatus(403);
+        const retained = runtime.catalog.surface(legacyKey);
+        if (selected.some(candidate => runtime.catalog.registeredDispatchSurface(candidate.parent))
+            && (!retained || runtime.catalog.registeredDispatchSurface(legacyKey))) return res.sendStatus(403);
+        if (runtime.catalog.legacySurface(legacyKey) && !retained) return res.sendStatus(403);
+        return legacy.call(this, req, res, next);
+      }
+      const joined = runtime.catalog.registeredDispatchSurface(parent);
+      if (joined) {
+        if (runtime.catalog.legacySurface(legacyKey) !== joined || mountedGuard(legacyKey, layer) !== joined
+            || req.headers['x-explorer-assumption'] !== undefined) return res.sendStatus(403);
+        if (joined.surfaceId === 'finance-household'
+            && !financeHandoffAdmitted(req, observedFinanceHandoffs.get(legacyKey), joined)) return res.sendStatus(403);
         return legacy.call(this, req, res, next);
       }
       const selectKey = () => selectHttpContract(runtime.catalog, parent, req);
@@ -306,13 +406,20 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
         if (refusal) earlyTrace.finish(selectKey() ? refusal : { effect: 'deny', reason: 'unknown_operation' });
       });
       const adapter = runtime.contractHttpAdapters?.[contractParentKey(parent)];
+      const handle = req.headers['x-explorer-assumption'];
+      const assuming = handle !== undefined && parent.operation !== 'DELETE /api/v1/admin/api-explorer/assumption';
+      if (assuming && (!runtime.explorerAssumption || !supportsExplorerAssumption(parent) || !adapter)) {
+        runtime.explorerAssumption?.refuse(req.authIdentity, handle);
+        return res.sendStatus(403);
+      }
       const invoke = () => original.call(this, req, res, next);
       const dispatch = ({ ctx, input, resolve, operationId, revalidate, verifyPermission, preview = false, invoke: effect = invoke }) => {
         const key = selectKey();
         dispatched = true;
         return dispatchContract({ key, ctx, input, resolve, operationId, preview, verifyPermission, invoke: effect,
           revalidate: async () => selectKey()?.variant === key?.variant && (!revalidate || await revalidate()),
-          catalog: runtime.catalog, accessService: runtime.accessService });
+          catalog: runtime.catalog, accessService: runtime.accessService,
+          assumption: assuming ? { resolve: input => runtime.explorerAssumption.resolve({ ...input, handle }) } : null });
       };
       try {
         if (typeof adapter === 'function') return await adapter({ req, res, next, parent, selectKey, dispatch, invoke, runtime, primary: binding.primary });
@@ -325,5 +432,33 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       }
     };
   }
+  if (policyRuntime) installAssumptionGuard(root, binding?.runtime);
   return { result, mounted, opaque, registrations: binding ? binding.runtime.catalog.inventory() : registrations };
+}
+
+// These reviewed account handlers consume the authorized context at their
+// effect boundary. Existing device routes and legacy handlers have no such
+// contract: reject the header before they can execute.
+function installAssumptionGuard(root, runtime) {
+  root.use((req, res, next) => {
+    const handle = req.headers['x-explorer-assumption'];
+    if (handle === undefined) return next();
+    const operation = `${req.method} ${req.path}`;
+    const parent = { surfaceId: 'http.access', channel: 'http', operation };
+    const permitted = operation === 'DELETE /api/v1/admin/api-explorer/assumption' || supportsExplorerAssumption(parent);
+    if (typeof handle === 'string' && runtime?.explorerAssumption && permitted
+        && runtime.catalog.contractVariants(parent).length && runtime.contractHttpAdapters?.[contractParentKey(parent)]) {
+      res.once('finish', () => {
+        if (res.statusCode >= 400) runtime.explorerAssumption.refuse(req.authIdentity, handle);
+      });
+      return next();
+    }
+    // This ingress refusal precedes authentication. The handle cannot
+    // establish the identity of the attempted caller.
+    runtime?.explorerAssumption?.refuse(undefined, handle);
+    return res.sendStatus(403);
+  });
+  const guard = root.stack.pop();
+  // Keep the initial request context so refusals have the normal request ID.
+  root.stack.splice(root.stack[0]?.handle?.[requestContextTarget] ? 1 : 0, 0, guard);
 }

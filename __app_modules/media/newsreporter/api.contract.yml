@@ -1,0 +1,185 @@
+# News reporter registrations. Run and compose spend model time; run and deliver can print.
+version: 1
+owner: __app_modules/media/newsreporter
+components:
+  schemas:
+    NewsreporterEntry: {"type":"object","properties":{"id":{"type":"string"},"kind":{"type":"string"},"title":{"type":"string"},"enabled":{"type":"boolean"}},"required":["id","kind","title","enabled"]}
+    NewsreporterSummary: {"type":"object","properties":{"date":{"type":"string"},"number":{"anyOf":[{"type":"integer"},{"type":"null"}]},"status":{"anyOf":[{"type":"string"},{"type":"null"}]},"composedAt":{"anyOf":[{"type":"string"},{"type":"null"}]},"deliveredAt":{"anyOf":[{"type":"string"},{"type":"null"}]},"printer":{"anyOf":[{"type":"string"},{"type":"null"}]},"costUsd":{"anyOf":[{"type":"number"},{"type":"null"}]},"leadHeadline":{"anyOf":[{"type":"string"},{"type":"null"}]},"missing":{"type":"array","items":{"type":"string"}}},"required":["date","number","status","composedAt","deliveredAt","printer","costUsd","leadHeadline","missing"]}
+    NewsreporterEdition: {"type":"object","properties":{"date":{"type":"string"},"number":{"anyOf":[{"type":"integer"},{"type":"null"}]},"status":{"type":"string"},"composedAt":{"type":"string"},"layout":{"anyOf":[{"type":"object","properties":{"masthead":{"type":"object"},"blocks":{"type":"array","items":{"type":"object"}}},"required":["masthead","blocks"]},{"type":"null"}]},"inputs":{"anyOf":[{"type":"object","properties":{"headlines":{"type":"integer"},"missing":{"type":"array","items":{"type":"string"}}},"required":["headlines","missing"]},{"type":"null"}]},"stories":{"type":"array","items":{"type":"object","properties":{"category":{"type":"string"},"headline":{"type":"string"},"ids":{"type":"array","items":{"type":"string"}},"urls":{"type":"array","items":{"anyOf":[{"type":"string"},{"type":"null"}]}},"titles":{"type":"array","items":{"type":"string"}},"sources":{"type":"array","items":{"type":"string"}},"interest":{"anyOf":[{"type":"number"},{"type":"null"}]}},"required":["category","headline","ids","urls","titles","sources","interest"]}},"deliveries":{"type":"array","items":{"type":"object","properties":{"at":{"type":"string"},"printer":{"type":"string"},"trigger":{"type":"string"},"confirmed":{"type":"boolean"}},"required":["at","printer","trigger","confirmed"]}},"costUsd":{"anyOf":[{"type":"number"},{"type":"null"}]},"model":{"anyOf":[{"type":"string"},{"type":"null"}]},"error":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["date","number","status","composedAt","layout","inputs","stories","deliveries","costUsd","model","error"]}
+    NewsreporterComposed: {"type":"object","properties":{"status":{"enum":["composed","failed"]},"dryRun":{"type":"boolean"},"edition":{"$ref":"#/components/schemas/NewsreporterEdition"},"png":{"type":"string"},"error":{"type":"string"}},"required":["status"]}
+    NewsreporterRun: {"type":"object","properties":{"status":{"enum":["ok","empty","error","composed"]},"sourceCounts":{"type":"object","additionalProperties":{"type":"integer"}},"sinkResults":{"type":"array","items":{"type":"object"}},"sections":{"type":"array","items":{}},"preview":{"type":"string"},"error":{"type":"string"},"dryRun":{"type":"boolean"},"edition":{"$ref":"#/components/schemas/NewsreporterEdition"},"png":{"type":"string"}},"required":["status"]}
+    NewsreporterDelivery: {"type":"object","properties":{"status":{"enum":["printed","already_delivered","expired","composed_then_printed","print_failed","compose_failed"]},"edition":{"anyOf":[{"$ref":"#/components/schemas/NewsreporterSummary"},{"type":"null"}]},"printer":{"type":"string"},"error":{"type":"string"}},"required":["status","edition"]}
+permissions:
+- {"id":"newsreporter.read","serviceId":"newsreporter","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"newsreporter.write","serviceId":"newsreporter","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.newsreporter
+  channel: http
+  operation: "GET /api/v1/newsreporter"
+  variant: ""
+  operationId: newsreporter.list.get
+  action: newsreporter.read
+  access: protected
+  registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  http:
+    description: "List the news reporters and whether each is on."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The reporters","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/NewsreporterEntry"}},"examples":{"sample":{"value":[{"id":"sample-paper","kind":"edition","title":"Sample Paper","enabled":true}]}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.newsreporter
+  channel: http
+  operation: "HEAD /api/v1/newsreporter"
+  variant: ""
+  operationId: newsreporter.list.head
+  action: newsreporter.read
+  access: protected
+  registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  http:
+    description: "List the news reporters and whether each is on."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The reporters"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.newsreporter
+  channel: http
+  operation: "POST /api/v1/newsreporter/:id/run"
+  variant: ""
+  operationId: newsreporter.run.post
+  action: newsreporter.write
+  access: protected
+  registeredDispatch: {"owner":"newsreporter","kind":"command","effectTarget":"newsreporter.write"}
+  http:
+    description: "Run a reporter now: gather, write, and print its report. A paper is composed but not printed."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"sample-paper"}]
+    requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"date":{"type":"string"},"printer":{"type":"string"},"dryRun":{"type":"boolean"},"force":{"type":"boolean"}},"required":[]},"examples":{"sample":{"value":{"dryRun":true}}}}}}
+    responses: {"200":{"description":"How the run went, a failed run included","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NewsreporterRun"},"examples":{"sample":{"value":{"status":"ok","sourceCounts":{"wire":4},"sinkResults":[{"status":"ok"}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such reporter, or it is turned off or of another kind","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["error"]},"error":{"type":"string"}},"required":["status","error"]},"examples":{"sample":{"value":{"status":"error","error":"newsreporter sample-paper not found"}}}}}}}
+- surfaceId: http.newsreporter
+  channel: http
+  operation: "GET /api/v1/newsreporter/:id/editions"
+  variant: ""
+  operationId: newsreporter.editions.get
+  action: newsreporter.read
+  access: protected
+  registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  http:
+    description: "List a paper's past editions, newest first."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"sample-paper"},{"name":"limit","in":"query","required":false,"schema":{"type":"string"},"example":"30"}]
+    responses: {"200":{"description":"The editions","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/NewsreporterSummary"}},"examples":{"sample":{"value":[{"date":"2026-01-02","number":1,"status":"composed","composedAt":"2026-01-02T13:30:00.000Z","deliveredAt":null,"printer":null,"costUsd":null,"leadHeadline":"Garden opens","missing":[]}]}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such reporter, or it is turned off or of another kind","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["error"]},"error":{"type":"string"}},"required":["status","error"]},"examples":{"sample":{"value":{"status":"error","error":"newsreporter sample-paper not found"}}}}}}}
+- surfaceId: http.newsreporter
+  channel: http
+  operation: "HEAD /api/v1/newsreporter/:id/editions"
+  variant: ""
+  operationId: newsreporter.editions.head
+  action: newsreporter.read
+  access: protected
+  registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  http:
+    description: "List a paper's past editions, newest first."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"sample-paper"},{"name":"limit","in":"query","required":false,"schema":{"type":"string"},"example":"30"}]
+    responses: {"200":{"description":"The editions"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such reporter, or it is turned off or of another kind"}}
+- surfaceId: http.newsreporter
+  channel: http
+  operation: "GET /api/v1/newsreporter/:id/editions/:date"
+  variant: ""
+  operationId: newsreporter.edition.get
+  action: newsreporter.read
+  access: protected
+  registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  http:
+    description: "Show one day's edition of a paper in full."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"sample-paper"},{"name":"date","in":"path","required":true,"schema":{"type":"string"},"example":"2026-01-02"}]
+    responses: {"200":{"description":"The edition","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NewsreporterEdition"},"examples":{"sample":{"value":{"date":"2026-01-02","number":1,"status":"composed","composedAt":"2026-01-02T13:30:00.000Z","layout":{"masthead":{"title":"Sample Paper"},"blocks":[]},"inputs":{"headlines":4,"missing":[]},"stories":[],"deliveries":[],"costUsd":null,"model":null,"error":null}}}}}},"400":{"description":"The date is not written as YYYY-MM-DD","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["error"]},"error":{"type":"string"}},"required":["status","error"]},"examples":{"sample":{"value":{"status":"error","error":"bad date: tomorrow"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such paper or edition","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["error"]},"error":{"type":"string"}},"required":["status","error"]},"examples":{"sample":{"value":{"status":"error","error":"no edition for 2026-01-02"}}}}}}}
+- surfaceId: http.newsreporter
+  channel: http
+  operation: "HEAD /api/v1/newsreporter/:id/editions/:date"
+  variant: ""
+  operationId: newsreporter.edition.head
+  action: newsreporter.read
+  access: protected
+  registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  http:
+    description: "Show one day's edition of a paper in full."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"sample-paper"},{"name":"date","in":"path","required":true,"schema":{"type":"string"},"example":"2026-01-02"}]
+    responses: {"200":{"description":"The edition"},"400":{"description":"The date is not written as YYYY-MM-DD"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such paper or edition"}}
+- surfaceId: http.newsreporter
+  channel: http
+  operation: "GET /api/v1/newsreporter/:id/editions/:date/image.png"
+  variant: ""
+  operationId: newsreporter.edition-image.get
+  action: newsreporter.read
+  access: protected
+  registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  http:
+    description: "Send the printed picture of one day's edition."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"sample-paper"},{"name":"date","in":"path","required":true,"schema":{"type":"string"},"example":"2026-01-02"}]
+    responses: {"200":{"description":"The edition as a picture","content":{"image/png":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"The date is not written as YYYY-MM-DD","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["error"]},"error":{"type":"string"}},"required":["status","error"]},"examples":{"sample":{"value":{"status":"error","error":"bad date: tomorrow"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such paper or picture","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["error"]},"error":{"type":"string"}},"required":["status","error"]},"examples":{"sample":{"value":{"status":"error","error":"no image for 2026-01-02"}}}}}}}
+- surfaceId: http.newsreporter
+  channel: http
+  operation: "HEAD /api/v1/newsreporter/:id/editions/:date/image.png"
+  variant: ""
+  operationId: newsreporter.edition-image.head
+  action: newsreporter.read
+  access: protected
+  registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  http:
+    description: "Send the printed picture of one day's edition."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"sample-paper"},{"name":"date","in":"path","required":true,"schema":{"type":"string"},"example":"2026-01-02"}]
+    responses: {"200":{"description":"The edition as a picture"},"400":{"description":"The date is not written as YYYY-MM-DD"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such paper or picture"}}
+- surfaceId: http.newsreporter
+  channel: http
+  operation: "POST /api/v1/newsreporter/:id/compose"
+  variant: ""
+  operationId: newsreporter.compose.post
+  action: newsreporter.write
+  access: protected
+  registeredDispatch: {"owner":"newsreporter","kind":"command","effectTarget":"newsreporter.write"}
+  http:
+    description: "Write an edition of a paper with the language model and keep it. A dry run keeps nothing."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"sample-paper"}]
+    requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"date":{"anyOf":[{"type":"string"},{"type":"null"}]},"dryRun":{"type":"boolean"}},"required":[]},"examples":{"sample":{"value":{"date":"2026-01-02","dryRun":false}}}}}}
+    responses: {"200":{"description":"The edition, or why it could not be written","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NewsreporterComposed"},"examples":{"sample":{"value":{"status":"composed","edition":{"date":"2026-01-02","number":1,"status":"composed","composedAt":"2026-01-02T13:30:00.000Z","layout":{"masthead":{"title":"Sample Paper"},"blocks":[]},"inputs":{"headlines":4,"missing":[]},"stories":[],"deliveries":[],"costUsd":null,"model":null,"error":null}}}}}}},"400":{"description":"The date is not written as YYYY-MM-DD","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["error"]},"error":{"type":"string"}},"required":["status","error"]},"examples":{"sample":{"value":{"status":"error","error":"bad date: tomorrow"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such reporter, or it is turned off or of another kind","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["error"]},"error":{"type":"string"}},"required":["status","error"]},"examples":{"sample":{"value":{"status":"error","error":"newsreporter sample-paper not found"}}}}}}}
+- surfaceId: http.newsreporter
+  channel: http
+  operation: "POST /api/v1/newsreporter/:id/deliver"
+  variant: ""
+  operationId: newsreporter.deliver.post
+  action: newsreporter.write
+  access: protected
+  registeredDispatch: {"owner":"newsreporter","kind":"command","effectTarget":"newsreporter.write"}
+  http:
+    description: "Print an edition of a paper, writing it first when there is none."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"sample-paper"}]
+    requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"date":{"anyOf":[{"type":"string"},{"type":"null"}]},"printer":{"anyOf":[{"type":"string"},{"type":"null"}]},"force":{"type":"boolean"},"trigger":{"type":"string"}},"required":[]},"examples":{"sample":{"value":{"date":"2026-01-02","printer":"desk"}}}}}}
+    responses: {"200":{"description":"How the delivery went, a failed print included","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NewsreporterDelivery"},"examples":{"sample":{"value":{"status":"printed","printer":"desk","edition":{"date":"2026-01-02","number":1,"status":"delivered","composedAt":"2026-01-02T13:30:00.000Z","deliveredAt":"2026-01-02T13:31:00.000Z","printer":"desk","costUsd":null,"leadHeadline":"Garden opens","missing":[]}}}}}}},"400":{"description":"The date is not written as YYYY-MM-DD","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["error"]},"error":{"type":"string"}},"required":["status","error"]},"examples":{"sample":{"value":{"status":"error","error":"bad date: tomorrow"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such reporter, or it is turned off or of another kind","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["error"]},"error":{"type":"string"}},"required":["status","error"]},"examples":{"sample":{"value":{"status":"error","error":"newsreporter sample-paper not found"}}}}}}}
+- surfaceId: http.newsreporter
+  channel: http
+  operation: "GET /api/v1/newsreporter/:id/printers"
+  variant: ""
+  operationId: newsreporter.printers.get
+  action: newsreporter.read
+  access: protected
+  registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  http:
+    description: "List the printers a paper can be printed on."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"sample-paper"}]
+    responses: {"200":{"description":"Printer names","content":{"application/json":{"schema":{"type":"array","items":{"type":"string"}},"examples":{"sample":{"value":["desk"]}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such reporter, or it is turned off or of another kind","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["error"]},"error":{"type":"string"}},"required":["status","error"]},"examples":{"sample":{"value":{"status":"error","error":"newsreporter sample-paper not found"}}}}}}}
+- surfaceId: http.newsreporter
+  channel: http
+  operation: "HEAD /api/v1/newsreporter/:id/printers"
+  variant: ""
+  operationId: newsreporter.printers.head
+  action: newsreporter.read
+  access: protected
+  registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  http:
+    description: "List the printers a paper can be printed on."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"sample-paper"}]
+    responses: {"200":{"description":"Printer names"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such reporter, or it is turned off or of another kind"}}

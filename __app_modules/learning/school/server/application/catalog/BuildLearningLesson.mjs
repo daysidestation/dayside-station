@@ -89,7 +89,7 @@ export class BuildLearningLesson {
         // A compact title is a presentation hint supplied by ordinary authored
         // content.  It stays neutral here so every constrained delivery family
         // can select it without inventing a subject or device branch.
-        ...pick(entry.lesson, ['shortTitle', 'areaIds', 'classifications', 'tags']),
+        ...pick(entry.lesson, ['shortTitle', 'areaIds', 'classifications', 'tags', 'lifecycleUnitId']),
         objectives: [...(entry.lesson.objectives ?? [])],
         modules,
       },

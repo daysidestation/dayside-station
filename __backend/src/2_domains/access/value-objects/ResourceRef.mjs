@@ -7,12 +7,12 @@ export function isResourceId(value) {
 }
 
 export class ResourceRef {
-  constructor({ type, id, householdId, ownerId = null } = {}) {
-    if (!isAccessIdentifier(type) || !isResourceId(id)
+  constructor({ type, id, householdId, ownerId = null, binding } = {}) {
+    if ((binding !== undefined && !isResourceId(binding)) || !isAccessIdentifier(type) || !isResourceId(id)
       || (householdId !== null && !isAccessIdentifier(householdId))
       || (ownerId !== null && (householdId === null || !isAccessIdentifier(ownerId)))) {
       throw new ValidationError('Invalid access resource', { code: 'invalid_access_resource' });
     }
-    Object.freeze(Object.assign(this, { type, id, householdId, ownerId }));
+    Object.freeze(Object.assign(this, { type, id, householdId, ownerId, ...(binding !== undefined ? { binding } : {}) }));
   }
 }

@@ -11,7 +11,10 @@ The [IAM](../../../__capabilities/iam/api.contract.yml) and [NFC](../../../__cap
 | Service | Action | Effects | Default roles | Additional boundary |
 | --- | --- | --- | --- | --- |
 | IAM | `admin.enter` | Read | Admin, owner | Adult administrator, session and app target |
-| NFC | `nfc.tags.read` | Read | Admin, owner | Controls disclosure of tag details |
+| NFC | `nfc.tags.read` | Read | Admin, owner | Enrolled NFC-admin phone, device and owner grants for tag lists and details |
+| NFC | `nfc.household.read` | Read | Admin, owner | Adult administrator authority and household browser session |
+| NFC | `nfc.household.map` | Write | Admin, owner | Adult administrator authority, household browser session and read access |
+| NFC | `nfc.household.remove` | Write | Admin, owner | Adult administrator authority, household browser session and read access |
 | NFC | `nfc.tags.map` | Write | Admin, owner | Verified device and eligible administrator |
 | NFC | `nfc.tags.remove` | Write | Admin, owner | Verified device and eligible administrator |
 | NFC | `nfc.taps.submit` | Write, execute | Member, admin, owner | Verified device and owner, including tap proof |
@@ -19,6 +22,14 @@ The [IAM](../../../__capabilities/iam/api.contract.yml) and [NFC](../../../__cap
 | Tablet | `tablet.escape.request` | Write | None | [Dedicated tablet credential](devices.md#tablet-escape), explicit device and owner grants, parent code or phone approval |
 
 Map and remove share an HTTP endpoint. The selected command determines the permission. A successful map does not grant permission to inspect the assignment. Tap submission can record data and trigger an effect, so neither a read-only nor a write-only selection covers it. A read grant alone cannot submit a tap.
+
+## NFC privilege review (2026-12-20)
+
+The NFC management expansion adds the read, map and remove variants of `POST /api/v1/admin/household/nfc` to the reviewed administrator and owner defaults. All three apply to the caller's verified household and require independent adult administrator authority. The browser map and remove variants also require `nfc.household.read` before changing an assignment and returning its updated detail. Explicit denials and session revocation remain effective.
+
+`nfc.tags.read` retains its previous device scope and defaults and adds the `read` variant of `POST /api/v1/device/:deviceId/nfc/admin`. It can list or inspect tags without recording a scan, submitting a tap or altering an assignment. The enrolled phone must have NFC admin eligibility and both its credential and its current owner must authorize the read. Unlock or signing proof continues to apply to mutations according to the phone configuration. Existing conditional uses of `nfc.tags.read` for map, remove and tap disclosure remain in effect.
+
+The household permissions are authority-restricted and excluded from custom direct actions, service/effect selectors and inherited built-in defaults. Existing delegable phone read selections can use the new read variant with the same device and owner requirements. The three additional household permissions and the extra phone read operation have been reviewed without changing activation settings.
 
 ## Household inheritance
 

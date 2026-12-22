@@ -71,6 +71,7 @@ COPY --chown=node:node frontend/ ./frontend/
 COPY --chown=node:node __app_modules/ ./__app_modules/
 COPY --chown=node:node __capabilities/ ./__capabilities/
 COPY --chown=node:node tools/cli/ ./tools/cli/
+COPY --chown=node:node tools/api.contract.yml ./tools/api.contract.yml
 # Verify the copied image filesystem, including paths nested in an owner.
 RUN set -eu; \
     simulation=__app_modules/wellness/fitness/services/fitness-controller/simulation.mjs; \
@@ -84,6 +85,7 @@ RUN set -eu; \
         test ! -e "$owner/$folder" || { echo "Unexpected device input $owner/$folder"; exit 1; }; \
       done; \
     done
+COPY --chown=node:node __config/templates/ ./__config/templates/
 COPY --chown=node:node package*.json ./
 COPY tools/scripts/install-git-hooks.mjs ./tools/scripts/install-git-hooks.mjs
 COPY tools/scripts/setup-owner-dependencies.mjs ./tools/scripts/setup-owner-dependencies.mjs

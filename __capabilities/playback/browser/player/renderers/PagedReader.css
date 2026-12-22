@@ -1,0 +1,94 @@
+.paged-reader {
+  box-sizing: border-box;
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: clamp(0.75rem, 3vw, 2rem);
+  overflow: auto;
+  background: #211b16;
+  color: #fff5e1;
+  font: 1rem/1.5 system-ui, sans-serif;
+  text-align: center;
+}
+
+.paged-reader--placeholder {
+  align-content: center;
+}
+
+.paged-reader__header h1 {
+  margin: 0 0 0.75rem;
+  font-size: clamp(1.25rem, 3vw, 2rem);
+}
+
+.paged-reader__controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.paged-reader__controls button,
+.paged-reader__credits > summary {
+  min-block-size: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #b7a68e;
+  border-radius: 0.35rem;
+  background: #42352a;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.paged-reader__controls button:disabled {
+  color: #c1b2a1;
+  cursor: default;
+}
+
+.paged-reader :focus-visible {
+  outline: 2px solid #fff5e1;
+  outline-offset: 2px;
+}
+
+.paged-reader__page {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.paged-reader__page img {
+  display: block;
+  inline-size: min(100%, 42rem);
+  block-size: auto;
+  max-block-size: min(60vh, 46rem);
+  object-fit: contain;
+}
+
+.paged-reader__page figcaption,
+.paged-reader__credits {
+  box-sizing: border-box;
+  inline-size: min(100%, 44rem);
+  margin-inline: auto;
+  text-align: start;
+}
+
+.paged-reader__page figcaption p {
+  white-space: pre-wrap;
+}
+
+.paged-reader__credits > summary {
+  box-sizing: border-box;
+  inline-size: max-content;
+}
+
+.paged-reader__credits section {
+  margin-block-start: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.paged-reader__credits a {
+  color: #f9d396;
+}

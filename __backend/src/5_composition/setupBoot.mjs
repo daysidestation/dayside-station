@@ -1,7 +1,6 @@
 import { createServer } from 'node:http';
 import path from 'node:path';
-import { isEmptyInstall } from '#system/boot/emptyInstall.mjs';
-import { loadYaml } from '#system/utils/FileIO.mjs';
+import { isEmptyInstall, readHouseholdTimezone } from '#system/boot/emptyInstall.mjs';
 import { NewHouseholdFiles } from '#adapters/auth/NewHouseholdFiles.mjs';
 import { NodeAuthenticationPrimitives } from '#adapters/auth/NodeAuthenticationPrimitives.mjs';
 import { YamlSetupClaimStore } from '#adapters/auth/YamlSetupClaimStore.mjs';
@@ -47,6 +46,6 @@ export async function serveSetup({ dataDir, repoRoot, port, host = '0.0.0.0', wa
     setTimeout(() => server.closeAllConnections(), 1500).unref();
   });
   // The container sets TZ from system.yml at start, before this file existed.
-  const { timezone } = loadYaml(path.join(dataDir, 'system', 'config', 'system')) ?? {};
+  const timezone = readHouseholdTimezone(dataDir);
   if (timezone && !process.env.TZ) process.env.TZ = timezone;
 }

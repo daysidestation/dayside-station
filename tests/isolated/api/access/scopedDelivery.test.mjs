@@ -4,6 +4,10 @@ import { AccessService } from '#apps/auth/AccessService.mjs';
 import { registerMqttProjections, mqttDeliveryTopics } from '#composition/access/householdMqttInputs.mjs';
 import { createInstallationRollout } from '#composition/access/browserCutover.mjs';
 import { releaseRevision } from '#adapters/auth/YamlAccessCutoverStore.mjs';
+import { browserEntryResolvers } from '#composition/access/browserEntryContract.mjs';
+import { compileContracts } from '#composition/access/contractCatalog.mjs';
+import { inventory } from '#composition/access/operationInventory.mjs';
+import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { createScopedSocketAccess } from '#composition/access/scopedSocketAccess.mjs';
 
 it('authorizes each live broker projection against current membership and policy', async () => {
@@ -31,6 +35,11 @@ it('authorizes each live broker projection against current membership and policy
     accountSessions: { authenticate: () => identity }, resolveScope: () => ({}) };
   const access = createScopedSocketAccess({ domainConfig: { domain_mapping: { 'home.test': householdId } },
     scopedAuth: { catalog, accessService, policies, tokenOptions, sessionStore: { resolve: () => session }, routes: { now: () => 100 } } });
+  const [backend] = loadContractManifests(['__backend']);
+  const operations = backend.operations.filter(row => row.channel === 'ws' && !row.operation.includes('media:'));
+  const permissions = backend.permissions.filter(row => operations.some(op => op.action === row.id));
+  const rows = inventory({ ...access.inventory('/ws'), registrations: catalog.inventory() }).rows;
+  expect(compileContracts({ catalog, manifests: [{ version: 1, owner: backend.owner, operations, permissions }], rows, resolvers: browserEntryResolvers }).issues).toEqual([]);
   const headers = { host: 'home.test', origin: 'https://home.test', authorization: 'Bearer fixture' };
   for (const [topic, [action, projectionId, type]] of Object.entries(mqttDeliveryTopics)) {
     const frame = { topic, action, projectionId, householdId, resource: { type, id: 'bike', householdId } };

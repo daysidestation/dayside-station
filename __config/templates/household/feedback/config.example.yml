@@ -1,0 +1,2 @@
+review:
+  enabled: {{FEEDBACK_REVIEW_ENABLED}}

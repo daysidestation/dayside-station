@@ -5,7 +5,7 @@ Use Dayside Station to browse your own libraries, play them on household screens
 | Experience | What you bring |
 | --- | --- |
 | Movies and TV | A configured media server such as Plex. [Media sources](../reference/media/integration.md) |
-| Audiobooks | An Audiobookshelf library or a supported active Libby loan. [Audiobook sources](../reference/media/integration.md) |
+| Audiobooks | An Audiobookshelf library. [Audiobook sources](../reference/media/integration.md) |
 | Photos and artwork | An Immich album or a local artwork collection. [ArtMode](../reference/content/features/artmode.md) |
 | Comics | A configured Komga library. [Media integrations](../reference/media/integration.md) |
 

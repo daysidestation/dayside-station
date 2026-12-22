@@ -64,7 +64,7 @@ import { createWatchCompletionRules } from "#shared/contracts/media/watchComplet
  * @returns {Object} Router configuration
  */
 export function createApiRouters(config) {
-  const { viewerForRequest, registry, sequenceStore = null, mediaProgressMemory, progressSyncService, progressSyncSources, menuMemoryRepository, cacheBasePath, dataPath, mediaBasePath, proxyService, retroarchProxy, composePresentationUseCase, configService, prefixAliases = {}, savedQueryService = null, eventBus = null, lessonGoodFaithGateway = null, searchIntentGateway = null, genreWordsGateway = null, presenceLadderNotifier = null, economyService = null, reportPlaybackSession = null, playLedger = null, isKnownSpotDevice = null, libbyStreamService = null, libbyCoverService = null, playbackRiskMemory = null, releasedStreamSessions = null, logger = console } = config;
+  const { viewerForRequest, registry, sequenceStore = null, mediaProgressMemory, progressSyncService, progressSyncSources, menuMemoryRepository, cacheBasePath, dataPath, mediaBasePath, proxyService, retroarchProxy, composePresentationUseCase, configService, prefixAliases = {}, savedQueryService = null, eventBus = null, lessonGoodFaithGateway = null, searchIntentGateway = null, genreWordsGateway = null, presenceLadderNotifier = null, economyService = null, reportPlaybackSession = null, playLedger = null, isKnownSpotDevice = null, playbackRiskMemory = null, releasedStreamSessions = null, logger = console } = config;
 
   const { contentCatalog, contentIdResolver, aliasResolver, contentQueryService, siblingsService } = createContentQueryContext({ prefixAliases, registry, logger, configService, mediaProgressMemory, searchIntentGateway, genreWordsGateway });
 
@@ -96,7 +96,7 @@ export function createApiRouters(config) {
 
   const contentAccessPolicy = new ContentAccessPolicyService({
     loadSourceConfig: (name) => configService?.reloadHouseholdAppConfig?.(null, name) || {},
-    checkSchedule,
+    checkSchedule: schedule => checkSchedule(schedule, { timezone: configService?.getHouseholdTimezone?.(null) }),
   });
   // One completion rule per library (household media config `watch_completion`);
   // re-read on every judgement so a config reload takes effect.
@@ -126,13 +126,13 @@ export function createApiRouters(config) {
     routers: {
       content: createContentQueryRouter({ cacheBasePath, composePresentationUseCase, contentQueryService, contentAccessPolicy, contentDiscovery, updateContentProgress, contentAlternatesService, validateSearchQuery, logger, aliasResolver }),
       proxy: createProxyRouter({
+        scopedAuth: config.scopedAuth,
         proxyMediaService,
+        starterAliases: config.starterAssetAliases?.proxy,
         getSubtitleSidecar,
         compositeHeroService,
         remoteThumbnailService,
         dynamicStreamService,
-        libbyStreamService,
-        libbyCoverService,
         passthroughHandlers,
         logger: proxyLogger,
       }),
@@ -147,7 +147,10 @@ export function createApiRouters(config) {
       list: createListRouter({ browseCatalog, listBrowse, viewerForRequest, recordMenuSelection: itemService.recordMenuSelection.bind(itemService), mediaDescriber, logger }),
       siblings: createSiblingsRouter({ siblingsService, contentIdResolver, logger }),
       queue: createPlaybackQueueRouter({ contentIdResolver, contentCatalog, mediaProgressMemory, surroundStore, surroundEnforceOrder, sequenceStore, dataPath, configService, mediaDescriber, logger }),
-      local: createLocalMediaRouter({ localMediaAdapter, getLocalMediaResource, getLocalMediaThumbnail, logger }),
+      local: createLocalMediaRouter({
+        localMediaAdapter, installedSource: registry.get('starter'), starterAliases: config.starterAssetAliases?.local,
+        getLocalMediaResource, getLocalMediaThumbnail, logger,
+      }),
       // /api/v1/stream: the singalong, readalong and ambient files first, then the
       // neutral stream request (GET /stream/:contentId, spec S1) for `source:` ids.
       stream: [

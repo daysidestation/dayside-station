@@ -88,6 +88,13 @@ const SEARCH_PLAYLISTS_FETCH_DEADLINE_MS = 15_000;
 const SEARCH_SECTION_TYPES_TTL_MS = 10 * 60_000;
 const SEARCH_SECTION_TYPES_RETRY_MS = 60_000;
 const SEARCH_SECTION_TYPES_FETCH_DEADLINE_MS = 15_000;
+// A hub search can stick on a word in thousands of track titles. The libraries are asked by title once it has run
+// this long, and stand in for it from SEARCH_HUB_PATIENCE_MS: before the leading rows are fixed at 3 s.
+const SEARCH_TITLES_START_MS = 1200;
+const SEARCH_HUB_PATIENCE_MS = 2400;
+const SEARCH_TITLE_READS_AT_ONCE = 6;
+// The Plex types worth opening in each kind of library (1 movie, 2 show, 8 artist, 9 album, 18 collection).
+const SEARCH_TITLE_TYPES = Object.freeze({ movie: [1, 18], show: [2, 18], artist: [8, 9, 18] });
 // search() keeps only these Plex types for a mediaType (an empty or absent
 // list means no filter). The season search is skipped only where this drops seasons.
 const SEARCH_MEDIA_TYPE_TYPES = Object.freeze({
@@ -3413,11 +3420,11 @@ export class PlexAdapter {
       // ONE hub search. Plex ignores `sectionId` (sections 6 and 12 answered
       // byte-identical bodies), so a call per library only multiplied the
       // load; the librarySectionID post-filter below does the scoping.
-      const hubSearch = this.client.hubSearch(query.text, {
+      const hubSearch = this.#hubOrTitles(query.text, {
         limit,
         ...(libraryIds.length === 1 && { libraryId: libraryIds[0] }),
         ...withSignal,
-      });
+      }, tier === 1 ? libraryIds : null);
       // Playlists answer from a cached list and must not wait on the hub.
       const playlistSearch = this._searchPlaylists(query.text, withSignal).then((playlists) => {
         if (tier === 1 && playlists.length > 0 && onPartial && !signal?.aborted) {
@@ -3577,6 +3584,61 @@ export class PlexAdapter {
       });
       return { items: [], total: 0 };
     }
+  }
+
+  /**
+   * The hub search, or, when it has not answered in SEARCH_HUB_PATIENCE_MS, a title search of each library
+   * (films, shows, artists, albums, collections; no tracks or episodes) if that is first. The loser is cancelled.
+   * `libraryIds` null: the hub search alone.
+   */
+  async #hubOrTitles(text, options, libraryIds) {
+    if (!libraryIds) return this.client.hubSearch(text, options);
+    const { signal, limit } = options;
+    const hubStop = new AbortController();
+    const titleStop = new AbortController();
+    const joined = (own) => (signal ? AbortSignal.any([signal, own.signal]) : own.signal);
+    const timers = [];
+    const after = (ms) => new Promise((resolve) => { timers.push(setTimeout(resolve, ms)); });
+    const hub = this.client.hubSearch(text, { ...options, signal: joined(hubStop) });
+    const patience = after(SEARCH_HUB_PATIENCE_MS);
+    const titles = after(SEARCH_TITLES_START_MS)
+      .then(() => this.#searchTitles(text, libraryIds, { limit, signal: joined(titleStop) }))
+      .then(async (results) => {
+        await patience;
+        // No titles is no answer: the hub may still find a track or an episode.
+        return results.length ? { results, collectionTags: [], byTitle: true } : hub;
+      }, () => hub);
+    try {
+      const answer = await Promise.race([hub, titles]);
+      if (answer?.byTitle) {
+        hub.catch(() => {});
+        hubStop.abort();
+        this.logger.info?.('plex.search.by-title', { count: answer.results.length });
+      }
+      return answer;
+    } finally {
+      titleStop.abort();
+      timers.forEach(clearTimeout);
+    }
+  }
+
+  /** Every library's titles that hold the words, a few reads at a time. A library that fails is left out. */
+  async #searchTitles(text, libraryIds, { limit, signal }) {
+    const wanted = new Set(libraryIds);
+    const queue = (await this.#knownSections())
+      .filter(({ key }) => wanted.size === 0 || wanted.has(String(key)))
+      .flatMap(({ key, type }) => (SEARCH_TITLE_TYPES[type] || []).map((number) => [String(key), number]));
+    const answers = new Array(queue.length).fill(null);
+    let next = 0;
+    const worker = async () => {
+      while (next < queue.length && !signal.aborted) {
+        const at = next++;
+        const [section, number] = queue[at];
+        answers[at] = await this.client.searchSectionTitles(section, number, text, { limit, signal }).catch(() => []);
+      }
+    };
+    await Promise.all(Array.from({ length: SEARCH_TITLE_READS_AT_ONCE }, worker));
+    return answers.flatMap((found) => found || []);
   }
 
   /**

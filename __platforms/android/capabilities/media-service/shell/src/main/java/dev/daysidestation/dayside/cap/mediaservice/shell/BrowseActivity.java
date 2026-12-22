@@ -4840,6 +4840,8 @@ public final class BrowseActivity extends Activity {
                     break;
                 }
                 case PLAY_FROM_START: sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_replay, "Play from the start", this::playFromStart); break;
+                case PLAY_NEXT: sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play_next, "Play next", () -> enqueue(self(), true, title)); break;
+                case ADD_TO_QUEUE: sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_queue_add, "Add to queue", () -> enqueue(self(), false, title)); break;
                 case MARK_FINISHED:
                     if (video()) {
                         final boolean was = pageWatched();

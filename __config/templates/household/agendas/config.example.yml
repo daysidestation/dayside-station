@@ -1,0 +1,3 @@
+# Background program jobs remain off until explicitly configured.
+enabled: {{AGENDA_ENABLED}}
+program_jobs: false

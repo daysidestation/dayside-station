@@ -364,6 +364,16 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     });
   }, [ensurePlaybackOwner, sessionSource]);
 
+  // The answer to a play-now / play-next: what the Player (or this screen) said it did (see handleMediaQueueOp).
+  const answerQueueStart = useCallback((payload, outcome) => {
+    if (!payload?.commandId) return;
+    if (outcome?.ok === false) {
+      getActionBus().emit('command-handler-error', { commandId: payload.commandId, code: outcome.code, error: outcome.error });
+      return;
+    }
+    getActionBus().emit('media:queue-op-applied', { ...payload });
+  }, []);
+
   // --- Queue ops (envelope command=queue) ---
   // Both play-now and play-next share the same active-vs-idle routing.
   // Active player → dispatch to the single registered owner; the running Player
@@ -454,6 +464,13 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
           if (op === 'clear' && held === 0) return { ok: true, operationId, alreadyEmpty: true };
           return { ok: false, code: 'QUEUE_OWNER_UNAVAILABLE', reason: 'No playback owner holds this queue.' };
         }
+        // A Remove of a row that is not in the held queue changed nothing, and says so (a Jump says the same).
+        if (op === 'remove') {
+          const held = (sessionSource?.getBareSnapshot?.() ?? sessionSource?.getSnapshot?.())?.queue?.items;
+          if (Array.isArray(held) && !held.some((item) => item?.queueItemId === payload.queueItemId)) {
+            return { ok: false, code: 'QUEUE_ITEM_NOT_FOUND', reason: 'That row is no longer in the queue.' };
+          }
+        }
         return itemActions.execute({ kind: op, queueItemId: payload.queueItemId, operationId, tappedAt: Date.now() });
       })().then((result) => {
         if (result?.ok) {
@@ -499,7 +516,16 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
         }
         if (payload.fit != null && payload.fit !== '') setPlaybackFit(payload.fit);
       }
-      if (getPlayerQueueOpRegistry().dispatch({ op, ...payload, ...resultCallbacks })) {
+      // A start (play-now / play-next) is answered by the Player's own result: ok once it holds the item, a typed
+      // refusal when it could not (CONTENT_RESOLVE_FAILED, PLAYBACK_CHANGED, ...). An owner still resolving after
+      // OUTCOME_WAIT_MS has accepted it and is answered ok (a YouTube id resolves in ~5 s, wake-and-load waits 4).
+      const pendingStart = op === 'add' ? null : getPlayerQueueOpRegistry().dispatchForResult({ op, ...payload });
+      if (pendingStart) {
+        if (payload.commandId) pendingStart.then((outcome) => answerQueueStart(payload, outcome));
+        logger().info('media.queue-op.dispatched', { op, contentId: payload.contentId, ...(moving ? { moveId: payload.moveId ?? null } : {}) });
+        return;
+      }
+      if (op === 'add' && getPlayerQueueOpRegistry().dispatch({ op, ...payload, ...resultCallbacks })) {
         logger().info('media.queue-op.dispatched', { op, contentId: payload.contentId, ...(moving ? { moveId: payload.moveId ?? null } : {}) });
         return;
       }
@@ -520,10 +546,13 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       if (unownedPlayerActive) {
         logger().warn('media.queue-op.owner-missing', { op, contentId: payload.contentId });
         if (moving) abandonMove('owner-missing');
+        answerQueueStart(payload, { ok: false, code: 'PLAYBACK_OWNER_UNAVAILABLE', error: 'The screen\'s player is not ready to take this' });
         return;
       }
       if (isMediaDuplicate(payload.contentId)) {
         if (moving) abandonMove('duplicate');
+        // The same item was started a moment ago: this screen is already taking it.
+        answerQueueStart(payload, { ok: true });
         return;
       }
       dismissOverlay();
@@ -531,6 +560,8 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
         queue: { contentId: payload.contentId, ...payload },
         clear: () => dismissOverlay(),
       }, { chrome: 'media', suspendsNavStack: true });
+      // A fresh Player was mounted holding this item as its queue; it loads it itself (a failure shows on the screen).
+      answerQueueStart(payload, { ok: true });
       return;
     }
 
@@ -542,7 +573,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       code: 'QUEUE_OP_UNSUPPORTED',
       error: `This screen cannot apply the queue op "${op}"`,
     });
-  }, [showOverlay, dismissOverlay, isMediaDuplicate, itemActions, sessionSource, ensurePlaybackOwner, deviceId]);
+  }, [showOverlay, dismissOverlay, isMediaDuplicate, itemActions, sessionSource, ensurePlaybackOwner, deviceId, answerQueueStart]);
 
   // --- Remote shuffle / repeat / volume / playback speed / shader (`config` command -> media:config-set) ---
   // Only the playback-config settings are handled here; the session-control settings
@@ -552,7 +583,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     const fail = (code, error) => getActionBus().emit('command-handler-error', { commandId, code, error });
     // A player's own fullscreen is an app's (the garage player's); a screen has none, so it says so at once.
     if (setting === 'fullscreen') return fail('UNSUPPORTED', 'This screen has no fullscreen of its own');
-    if (!['shuffle', 'repeat', 'volume', 'mix', 'playbackRate', 'fit', 'shader'].includes(setting)) return;
+    if (!['shuffle', 'repeat', 'volume', 'mix', 'playbackRate', 'fit', 'shader'].includes(setting)) return fail('UNSUPPORTED', `This screen does not take the "${setting}" setting`);
     if (setting === 'shader') {
       // The foreground Player's shader: it validates the name and acks by its outcome.
       // Before 2026-12-17 this reached only the dimming overlay below, so a remote
@@ -600,6 +631,22 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   }, []);
 
   // --- Media playback controls ---
+  // A remote transport command (play, pause, stop, skip, seek, go-live) is answered by what the playback owner says
+  // when it has run it (`media:playback-applied`, ok or refused), never by the command having arrived. A command that
+  // reaches no owner, or that this screen cannot run, is refused here, at once, in the same event.
+  const answerPlayback = useCallback((commandId, command, outcome) => {
+    if (!commandId) return;
+    const { slow: _slow, ...answer } = outcome;
+    getActionBus().emit('media:playback-applied', { command, commandId, ...answer });
+  }, []);
+  // Hands the command to the owner and answers with its result; false (nothing answered for) when no owner is mounted.
+  const dispatchTransport = useCallback((request, command) => {
+    const pending = getPlayerQueueOpRegistry().dispatchForResult(request);
+    if (!pending) return false;
+    if (request.commandId) pending.then((outcome) => answerPlayback(request.commandId, command, outcome));
+    return true;
+  }, [answerPlayback]);
+
   const handleMediaSeek = useCallback((op, payload) => {
     if (!Number.isFinite(payload?.value)) {
       getActionBus().emit('command-handler-error', {
@@ -609,24 +656,24 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       });
       return;
     }
-    if (!getPlayerQueueOpRegistry().dispatch({ op, value: payload.value, commandId: payload?.commandId })) {
+    if (!dispatchTransport({ op, value: payload.value, commandId: payload?.commandId }, op)) {
       getActionBus().emit('command-handler-error', {
         commandId: payload?.commandId,
         code: 'PLAYBACK_OWNER_UNAVAILABLE',
         error: 'No playback owner is available to seek',
       });
     }
-  }, []);
+  }, [dispatchTransport]);
 
   const handleMediaGoLive = useCallback((payload) => {
-    if (!getPlayerQueueOpRegistry().dispatch({ op: 'go-live', commandId: payload?.commandId })) {
+    if (!dispatchTransport({ op: 'go-live', commandId: payload?.commandId }, 'go-live')) {
       getActionBus().emit('command-handler-error', {
         commandId: payload?.commandId,
         code: 'PLAYBACK_OWNER_UNAVAILABLE',
         error: 'No playback owner is available to go live',
       });
     }
-  }, []);
+  }, [dispatchTransport]);
 
   // A remote's playback speed (transport `rate`): the Player applies it and
   // acks by its outcome (refused for a live stream or an embed).
@@ -645,9 +692,15 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   const handleMediaSeekRel = useCallback((payload) => handleMediaSeek('seek-rel', payload), [handleMediaSeek]);
 
   const handleMediaPlayback = useCallback((payload) => {
-    if (artSceneActive && ['play','pause','toggle','next','prev','previous','skipnext','skipprev'].includes(payload?.command?.toLowerCase())) return;
+    if (artSceneActive && ['play','pause','toggle','next','prev','previous','skipnext','skipprev'].includes(payload?.command?.toLowerCase())) {
+      // The scene owns the transport: nothing here ran the command, so the sender is told so.
+      if (payload?.commandId) getActionBus().emit('command-handler-error', {
+        commandId: payload.commandId, code: 'ART_SCENE_ACTIVE', error: 'An art scene is showing; it has no transport to command',
+      });
+      return;
+    }
     if (payload?.command?.toLowerCase() === 'stop') {
-      if (!getPlayerQueueOpRegistry().dispatch({ op: 'stop', commandId: payload?.commandId })) {
+      if (!dispatchTransport({ op: 'stop', commandId: payload?.commandId }, 'stop')) {
         getActionBus().emit('command-handler-error', {
           commandId: payload?.commandId,
           code: 'PLAYBACK_OWNER_UNAVAILABLE',
@@ -678,6 +731,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       } else if (action === 'menu:open') {
         handleMenuOpen(secPayload);
       }
+      answerPlayback(payload?.commandId, payload?.command, { ok: true });
       return;
     }
 
@@ -692,12 +746,12 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       const snapshot = sessionSource?.getBareSnapshot?.() ?? sessionSource?.getSnapshot?.();
       const current = snapshot?.currentItem;
       if ((current?.format === 'image' || snapshot?.meta?.problem?.target)
-        && getPlayerQueueOpRegistry().dispatch({ op: 'skip-next', commandId: payload?.commandId })) {
+        && dispatchTransport({ op: 'skip-next', commandId: payload?.commandId }, 'skipNext')) {
         return;
       }
     }
     if (transportOp === 'skipprev') {
-      if (!getPlayerQueueOpRegistry().dispatch({ op: 'skip-prev', commandId: payload?.commandId })) {
+      if (!dispatchTransport({ op: 'skip-prev', commandId: payload?.commandId }, 'skipPrev')) {
         getActionBus().emit('command-handler-error', {
           commandId: payload?.commandId,
           code: 'PLAYBACK_OWNER_UNAVAILABLE',
@@ -717,7 +771,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       return;
     }
     if ((transportOp === 'play' || transportOp === 'pause' || transportOp === 'toggle')
-      && getPlayerQueueOpRegistry().dispatch({ op: transportOp, commandId: payload?.commandId })) {
+      && dispatchTransport({ op: transportOp, commandId: payload?.commandId }, transportOp)) {
       // A move's pause: "Playing on <target>" over the paused frame, then Home once
       // the target starts (screen/move/moveProgress.js).
       if (transportOp === 'pause' && payload?.moveId) {
@@ -746,10 +800,23 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     const key = keyMapping[payload.command?.toLowerCase()];
     if (!key) {
       logger().warn('playback.unknown-command', { command: payload.command });
+      if (payload?.commandId) getActionBus().emit('command-handler-error', {
+        commandId: payload.commandId, code: 'UNSUPPORTED', error: `This screen does not take the transport "${payload.command}"`,
+      });
+      return;
+    }
+    // A synthetic key has no result to wait for, so it is the one transport answered on delivery, and only when
+    // something is there to hear it: no registered owner and no media element means nothing is playing here.
+    if (payload?.commandId && !getPlayerQueueOpRegistry().hasOwner()
+      && !document.querySelector('audio, video, dash-video')) {
+      getActionBus().emit('command-handler-error', {
+        commandId: payload.commandId, code: 'PLAYBACK_OWNER_UNAVAILABLE', error: 'Nothing is playing on this screen',
+      });
       return;
     }
     window.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, bubbles: true }));
-  }, [actions, showOverlay, dismissOverlay, sessionSource, handleMenuOpen, artSceneActive]);
+    answerPlayback(payload?.commandId, payload?.command, { ok: true });
+  }, [actions, showOverlay, dismissOverlay, sessionSource, handleMenuOpen, artSceneActive, dispatchTransport, answerPlayback]);
 
   // --- Playback rate ---
   // ArtMode's background music is excluded: rate is meaningless for it, and the
@@ -824,6 +891,13 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       }
     }
   }, [getShader, actions]);
+
+  // A system `wake`: puts the screen back if it is asleep (full black), and is a no-op when it is awake, so it can be
+  // repeated safely (sleep is the toggle; wake never blacks the screen out).
+  const handleWake = useCallback(() => {
+    const el = getShader();
+    if ((parseFloat(el.style.opacity) || 0) >= 0.99) handleSleep();
+  }, [getShader, handleSleep]);
 
   // --- Escape ---
   const handleEscape = useCallback((payload) => {
@@ -1132,6 +1206,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   useScreenAction('display:volume', handleVolume);
   useScreenAction('display:shader', handleShader);
   useScreenAction('display:sleep', handleSleep);
+  useScreenAction('display:wake', handleWake);
   useScreenAction('escape', handleEscape);
   useScreenAction('home', handleHome);
 

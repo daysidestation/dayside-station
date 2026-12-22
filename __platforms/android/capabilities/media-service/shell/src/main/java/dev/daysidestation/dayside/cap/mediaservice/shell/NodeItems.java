@@ -2,7 +2,6 @@ package dev.daysidestation.dayside.cap.mediaservice.shell;
 
 import dev.daysidestation.dayside.shellkit.MediaFacts;
 import dev.daysidestation.dayside.shellkit.ShowContext;
-import dev.daysidestation.dayside.shellkit.ShareRef;
 import dev.daysidestation.dayside.shellkit.SeriesLine;
 
 import android.net.Uri;
@@ -293,8 +292,6 @@ final class NodeItems {
         if (t.durationMs > 0) x.put(EXTRA_DURATION_MS, t.durationMs);
         if (t.longForm) x.put(EXTRA_LONG_FORM, true);
         if (t.video) x.put(EXTRA_VIDEO, true);
-        // The share that brought it (a direct share's part, under its own id): what lands the share's Starting frame.
-        if (!t.shareJob.isEmpty()) x.put(ShareRef.EXTRA_JOB, t.shareJob);
         if (!t.textKind.isEmpty()) x.put(TextFields.EXTRA_TEXT, t.textKind);
         if (!t.recording.isEmpty()) x.put(EXTRA_RECORDING, t.recording);
         if (t.picture) x.put(TextFields.EXTRA_PICTURE, true);

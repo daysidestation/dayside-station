@@ -40,11 +40,13 @@ async function readPrivateKey(keyFile, dataPaths) {
   }
 }
 
+export const requiresRecoveryKey = operation => operation === 'recover-owner' || operation === 'recover-factor';
+
 export async function readIdentityOperator(env, fetch) {
   const origin = localOrigin(env.DAYSIDE_OPERATOR_URL);
   const key = await readPrivateKey(env.DAYSIDE_OPERATOR_KEY_FILE, [env.DAYSIDE_DATA_PATH, env.DAYSIDE_BASE_PATH]);
   return async function request(operation, body) {
-    const emergency = operation === 'recover-owner' || operation === 'recover-factor';
+    const emergency = requiresRecoveryKey(operation);
     const offline = emergency && await readPrivateKey(env.DAYSIDE_RECOVERY_KEY_FILE, [env.DAYSIDE_DATA_PATH, env.DAYSIDE_BASE_PATH]);
     const response = await fetch(`${origin}/${operation}`, {
       method: body === null ? 'GET' : 'POST', redirect: 'error', signal: AbortSignal.timeout(30_000),

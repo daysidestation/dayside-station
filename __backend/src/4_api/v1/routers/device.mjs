@@ -1242,6 +1242,8 @@ export function createDeviceRouter({ meetings, activityService, logger = console
     else if (result.failedStep === 'prewarm' && result.permanent === true) {
       status = 422; extra = { code: ERROR_CODES.CONTENT_NOT_FOUND };
     }
+    // The receiver said what it takes and does not take this load (the capability gate, as for any command).
+    else if (result.failedStep === 'load' && result.code === 'UNSUPPORTED') status = 422;
     return res.status(status).json(extra ? { ...result, ...extra } : result);
   }));
 

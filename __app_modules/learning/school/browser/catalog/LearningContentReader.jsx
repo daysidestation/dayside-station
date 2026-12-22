@@ -1,3 +1,4 @@
+import { StarterCredits } from '../../../../../__capabilities/starter-library/browser/public.mjs';
 import { useReadingActivity } from '../../../../../__capabilities/playback/browser/readalong.mjs';
 import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
@@ -18,6 +19,12 @@ export default function LearningContentReader({ module, onExit }) {
       <article className="school-learning-reader__body" aria-label={kind}>
         {blocks.map(block => <LearningBlock key={block.blockId} block={block} />)}
         {blocks.length === 0 && <p>No material has been added yet.</p>}
+        {module.document?.starterCredits?.length > 0 && (
+          <details>
+            <summary>Credits</summary>
+            <StarterCredits records={module.document.starterCredits} label="Lesson credits" />
+          </details>
+        )}
       </article>
     </SchoolActivityFrame>
   );

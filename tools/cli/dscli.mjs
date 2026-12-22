@@ -31,6 +31,8 @@ function printTopLevelHelp(stdout) {
     '  finance   Buxfer accounts and transactions',
     '  concierge List satellites and read transcript files',
     '  health    Health analytics — aggregate, etc.',
+    '  packs     Review, install and turn off Starter Library packs',
+    '  connections  Connect Plex or Immich',
     '',
     'Output:',
     '  JSON to stdout on success (exit 0).',

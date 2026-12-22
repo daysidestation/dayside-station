@@ -1,3 +1,4 @@
+import { scheduleTimeout } from '#system/scheduling/timeout.mjs';
 import { sha256Text } from '#system/utils/sha256.mjs';
 import { canonicalizeNfcUid } from '../domain/nfcUid.mjs';
 import { normalizeNfcAction } from '../domain/NfcAssignment.mjs';
@@ -129,11 +130,11 @@ export class NfcTagManager {
       };
       this.#batch = Promise.all(Array.from({ length: 4 }, worker)).finally(() => { this.#batch = null; });
     }
-    let timer;
+    let cancel;
     try {
-      await Promise.race([this.#batch, new Promise(resolve => { timer = setTimeout(resolve, 1500); })]);
+      await Promise.race([this.#batch, new Promise(resolve => { cancel = scheduleTimeout(resolve, 1500); })]);
     } finally {
-      clearTimeout(timer);
+      cancel?.();
     }
   }
 

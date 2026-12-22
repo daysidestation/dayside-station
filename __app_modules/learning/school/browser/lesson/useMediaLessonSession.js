@@ -196,6 +196,7 @@ export function useMediaLessonSession({
   dueRef.current = dueCheckpoint;
 
   const sessionIdRef = useRef(null);
+  const restrictedRef = useRef(false);
   const learnerRef = useRef(null);          // FROZEN at open; never re-read
   const positionRef = useRef(null);
   const startedRef = useRef(false);
@@ -305,6 +306,7 @@ export function useMediaLessonSession({
     clearTimeout(celebrateTimer.current);
     sessionIdRef.current = sessionId;
     learnerRef.current = null;
+    restrictedRef.current = false;
     positionRef.current = null;
     startedRef.current = false;
     endedRef.current = false;
@@ -336,6 +338,7 @@ export function useMediaLessonSession({
     }
 
     const data = res.data;
+    restrictedRef.current = data.requiresAvailabilityCheck === true;
     const who = data.learner ?? {
       id: data.learnerId ?? null,
       name: data.learnerName ?? data.displayName ?? null,
@@ -348,6 +351,7 @@ export function useMediaLessonSession({
       contentId: data.contentId ?? null,
       title: data.title ?? null,
       resumePosition: finiteOrNull(data.resumePosition),
+      requiresAvailabilityCheck: data.requiresAvailabilityCheck === true,
     });
     setCheckpoints(Array.isArray(data.checkpoints) ? data.checkpoints : EMPTY);
     setClearedIds(Array.isArray(data.cleared ?? data.clearedIds) ? (data.cleared ?? data.clearedIds) : EMPTY);
@@ -394,7 +398,9 @@ export function useMediaLessonSession({
       sessionId, learnerId: learnerRef.current?.id ?? null, position: positionRef.current,
     });
 
-    const res = await schoolApi.lessonEnded(sessionId);
+    let res;
+    try { res = await schoolApi.lessonEnded(sessionId); }
+    catch { res = { ok: false, status: 0, data: null }; }
     if (!mounted.current || gen !== generationRef.current) return;
     if (res.status === 410) {
       // The media finished and the server had already let the session go. There
@@ -412,11 +418,19 @@ export function useMediaLessonSession({
     // refusal is recognised by what the BODY says, not by the status, and only
     // a response that says nothing falls to the transport branch. A 409 with an
     // empty body really is a lesson that was watched and not written down.
+    if (res.data?.status === 'settlement_unavailable') {
+      cue('error');
+      say({ tone: 'error', title: "I couldn't save that lesson", detail: 'Your answers are saved. Try saving your lesson again.', retryCompletion: true });
+      setView('done');
+      return;
+    }
     const refused = res.data?.completed === false;
     if (!res.ok && !refused) {
       logger().error('school.lesson.completion.failed', { sessionId, status: res.status });
       cue('error');
-      say({ tone: 'error', title: "I couldn't save that lesson", detail: 'Tell a grown-up — you watched it, it just needs writing down.' });
+      say(restrictedRef.current
+        ? { tone: 'error', title: "I couldn't save that lesson", detail: 'Your answers are saved. Try saving your lesson again.', retryCompletion: true }
+        : { tone: 'error', title: "I couldn't save that lesson", detail: 'Tell a grown-up — you watched it, it just needs writing down.' });
       setView('done');
       return;
     }
@@ -444,6 +458,14 @@ export function useMediaLessonSession({
       setView('done');
     }, lessonCelebrateMs);
   }, [commitClear, cue, lessonCelebrateMs, say, schoolApi]);
+
+  const retryCompletion = useCallback(async () => {
+    if (!noticeRef.current?.retryCompletion || !endedRef.current) return;
+    noticeRef.current = null;
+    say(null);
+    endedRef.current = false;
+    await notePlaybackCompleted();
+  }, [notePlaybackCompleted, say]);
 
   /**
    * The Player went away without a natural-end notification — a load failure,
@@ -602,10 +624,10 @@ export function useMediaLessonSession({
   // accepts a checkpoint answer from a stalled session precisely because a
   // child thinking for two minutes is the normal case.
   useEffect(() => {
-    if (view !== 'playing') return undefined;
+    if (view !== 'playing' && !(lesson?.requiresAvailabilityCheck && (view === 'checkpoint' || view === 'celebrating'))) return undefined;
     const id = setInterval(() => { sendPosition(); }, heartbeatMs);
     return () => clearInterval(id);
-  }, [view, heartbeatMs, sendPosition]);
+  }, [view, lesson?.requiresAvailabilityCheck, heartbeatMs, sendPosition]);
 
   const handle = useCallback((payload) => {
     const event = eventNameOf(payload);
@@ -645,6 +667,7 @@ export function useMediaLessonSession({
     notePosition,
     notePlaybackStarted,
     notePlaybackCompleted,
+    retryCompletion,
     notePlaybackDismissed,
     noteCheckpointDue,
     answer,

@@ -1,4 +1,5 @@
 import { createAdminNfcRouter } from './nfc.mjs';
+import { createAdminSetupRouter } from './setup.mjs';
 import express from 'express';
 import { createAdminContentRouter } from "../../../../../../__capabilities/content-catalog/server/api/admin/content.mjs";
 import { createAdminConfigRouter } from './config.mjs';
@@ -41,16 +42,20 @@ import { createAdminDeviceRemoteRouter } from './device-remote.mjs';
  * @param {Object} [config.adminMediaService] - AdminMediaService instance (optional)
  * @param {Object} [config.eventBus] - WebSocketEventBus instance (optional)
  * @param {Object} config.householdAdminService - Injected HouseholdAdminService
+ * @param {Object} [config.appSetup] - Guided app settings (absent when the household is not in household/)
  * @param {Object} [config.deviceRemoteAdministrationService] - Registered-device administration use cases
  * @param {Object} config.yamlConfigFileService - Injected YamlConfigFileService
  * @param {Object} config.appsConfigService - Injected AppsConfigService
  * @param {Object} config.schedulerAdminService - Injected SchedulerAdminService
  * @param {Object} config.integrationsQueryService - Injected IntegrationsQueryService
+ * @param {Object} [config.serviceConnections] - Connects Immich and Plex (absent when the household is not in household/)
+ * @param {Function} [config.checkAuthority] - Asks again whether the requester is an administrator
  * @param {Object} config.adminArtService - Injected AdminArtService
  * @param {Object} [config.sheetMusicAdminService] - Injected piano SheetMusicAdminService (optional)
  * @param {express.Router} [config.economyAdminRouter] - Prebuilt economy Admin router (optional)
  * @param {express.Router} [config.contentSegmentsRouter] - Prebuilt Content Segments router (optional)
  * @param {express.Router} [config.oauthRouter] - Prebuilt OAuth reconnect router (optional)
+ * @param {express.Router} [config.starterLibraryRouter] - Starter Library packs and reviews (absent without a library)
  * @param {Object} [config.logger=console] - Logger instance
  * @returns {express.Router}
  */
@@ -59,6 +64,7 @@ export function createAdminRouter(config) {
     householdContext,
     agendaRouter,
     healthCoachAdminRouter,
+    starterLibraryRouter,
     economyAdminRouter,
     peopleRouter,
     lessonsRouter,
@@ -86,6 +92,7 @@ export function createAdminRouter(config) {
   const router = express.Router();
 
   if (agendaRouter) router.use('/content/agendas', agendaRouter);
+  if (starterLibraryRouter) router.use('/starter-library', starterLibraryRouter);
   if (lessonsRouter) router.use('/content/lessons', lessonsRouter);
   if (contentSegmentsRouter) router.use('/content/segments', contentSegmentsRouter);
   if (healthCoachAdminRouter) router.use('/health-coach', healthCoachAdminRouter);
@@ -124,6 +131,8 @@ export function createAdminRouter(config) {
 
   if (config.nfcManager) router.use('/household/nfc', createAdminNfcRouter({manager:config.nfcManager}));
 
+  if (config.appSetup) router.use('/setup', createAdminSetupRouter({ appSetup: config.appSetup, logger: logger.child?.({ submodule: 'setup' }) || logger }));
+
   // Mount household router (persistence + rules live in the injected HouseholdAdminService)
   const householdRouter = createAdminHouseholdRouter({
     householdAdminService,
@@ -136,6 +145,8 @@ export function createAdminRouter(config) {
   // Mount integrations router (merge + rules live in the injected IntegrationsQueryService)
   const integrationsRouter = createAdminIntegrationsRouter({
     integrationsQueryService,
+    connections: config.serviceConnections,
+    checkAuthority: config.checkAuthority,
     logger: logger.child?.({ submodule: 'integrations' }) || logger
   });
   router.use('/integrations', integrationsRouter);

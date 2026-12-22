@@ -179,6 +179,118 @@ it('does not interpret example payload, enum, const or default properties as doc
   expect(validateApiDocument(document)).toContainEqual(expect.objectContaining({ code: 'invalid-reference', location: '/components/schemas/Unused/properties/nested' }));
 });
 
+it('validates every example with its document-local schema, including escaped locations and boolean schemas', () => {
+  const document = {
+    openapi: '3.2.0', info: { title: 'Fixture', version: '1' },
+    paths: { '/space~/{id}': { post: {
+      requestBody: { content: {
+        'application/json': {
+          schema: { $ref: '#/components/schemas/Request', unevaluatedProperties: false },
+          example: { count: 'wrong', credential: '[redacted]' },
+          examples: {
+            valid: { value: { count: 1, credential: '[redacted]' } },
+            invalid: { $ref: '#/components/examples/Bad' },
+            invalidSibling: { value: { count: 2, credential: '[redacted]', extra: true } },
+          },
+        },
+        'application/x-forbidden': { schema: false, example: 1 },
+        'application/x-any': { schema: true, example: { $ref: 'literal' } },
+        'application/x-invalid': { schema: { type: 'string', pattern: '[' }, example: 'x' },
+        'application/x-missing': { schema: { $ref: '#/components/schemas/Absent' }, example: 1 },
+        'application/x-async': { schema: { $async: true, type: 'integer' }, example: 'wrong' },
+      } },
+      responses: { 200: { description: 'OK' } },
+    } } },
+    components: {
+      schemas: {
+        Request: { type: 'object', required: ['count', 'credential'], properties: { count: { $ref: '#/components/schemas/Count' }, credential: { const: '[redacted]' } } },
+        Count: { type: 'integer' },
+        Invalid: { type: 'invalid-type' },
+      },
+      examples: { Bad: { dataValue: { count: 2, credential: 'unredacted' } } },
+    },
+  };
+  // A whole-document validator and independent payload calls must agree on
+  // each example. Multiple examples intentionally share a single schema.
+  const original = structuredClone(document);
+  const content = document.paths['/space~/{id}'].post.requestBody.content;
+  const mediaLocation = '/paths/~1space~0~1{id}/post/requestBody/content/';
+  const expected = Object.entries(content).flatMap(([name, media]) => {
+    const location = mediaLocation + name.replaceAll('/', '~1');
+    return [[media.example, location + '/example'], ...Object.entries(media.examples ?? {}).map(([key, example]) =>
+      example.$ref ? [document.components.examples.Bad.dataValue, location + '/examples/' + key + '/dataValue']
+        : [example.value, location + '/examples/' + key + '/value'])]
+      .flatMap(([value, location]) => {
+        const detail = validateApiPayload(media.schema, value, document);
+        return detail.length ? [{ code: 'invalid-example', location, detail }] : [];
+      });
+  });
+  const issues = validateApiDocument(document);
+  expect(issues.filter(issue => issue.code === 'invalid-example')).toEqual(expected);
+  expect(expected).toHaveLength(7);
+  expect(issues.filter(issue => issue.code === 'invalid-payload-schema').map(issue => issue.location)).toEqual([
+    mediaLocation + 'application~1x-invalid/schema',
+    mediaLocation + 'application~1x-missing/schema',
+    mediaLocation + 'application~1x-async/schema',
+    '/components/schemas/Invalid',
+  ]);
+  expect(issues).toContainEqual(expect.objectContaining({ code: 'invalid-reference', detail: '#/components/schemas/Absent' }));
+  expect(document).toEqual(original);
+});
+
+it.each([{ $id: 'urn:example:payload' }, { $anchor: 'payload' }])('validates attached schemas with %j in both contexts', identifier => {
+  const schema = { ...identifier, type: 'string' };
+  const media = { schema, example: 'ok' };
+  const document = { openapi: '3.2.0', info: { title: 'Fixture', version: '1' }, paths: { '/space~/{id}': { post: {
+    requestBody: { content: { 'application/json': media } },
+    responses: { 200: { description: 'OK' } },
+  } } } };
+  expect(validateApiDocument(document)).toEqual([]);
+  expect(validateApiPayload(schema, 'ok', document)).toEqual([]);
+  media.example = 1;
+  const detail = validateApiPayload(schema, media.example, document);
+  expect(detail).toEqual([' must be string']);
+  expect(validateApiDocument(document)).toEqual([{
+    code: 'invalid-example', location: '/paths/~1space~0~1{id}/post/requestBody/content/application~1json/example', detail,
+  }]);
+
+  // A payload caller can also validate a nested schema taken directly from
+  // an attached schema object.
+  media.schema = { type: 'object', properties: { 'nested/~value': schema } };
+  media.example = { 'nested/~value': 'ok' };
+  expect(validateApiDocument(document)).toEqual([]);
+  expect(validateApiPayload(schema, 'ok', document)).toEqual([]);
+  expect(validateApiPayload(schema, 1, document)).toEqual(detail);
+
+  const other = structuredClone(document);
+  const otherSchema = other.paths['/space~/{id}'].post.requestBody.content['application/json'].schema.properties['nested/~value'];
+  otherSchema.type = 'integer';
+  expect(validateApiPayload(otherSchema, 1, other)).toEqual([]);
+  expect(validateApiPayload(schema, 1, document)).toEqual(detail);
+  schema.type = 'integer';
+  expect(validateApiPayload(schema, 1, document)).toEqual([]);
+});
+
+it('uses fresh schema references on later validations, including after a document is edited', () => {
+  const document = {
+    openapi: '3.2.0', info: { title: 'Fixture', version: '1' },
+    paths: { '/fixture': { get: { responses: { 200: { description: 'OK', content: {
+      'application/json': { schema: { $ref: '#/components/schemas/Result' }, example: { value: 1 } },
+    } } } } } },
+    components: { schemas: { Result: { type: 'object', properties: { value: { type: 'integer' } } } } },
+  };
+  const other = structuredClone(document);
+  other.components.schemas.Result.properties.value.type = 'string';
+  expect(validateApiDocument(document)).toEqual([]);
+  expect(validateApiDocument(other)).toEqual([expect.objectContaining({ code: 'invalid-example', detail: ['/value must be string'] })]);
+  expect(validateApiDocument(document)).toEqual([]);
+  document.components.schemas.Result.properties.value.type = 'boolean';
+  expect(validateApiDocument(document)).toEqual([expect.objectContaining({ code: 'invalid-example', detail: ['/value must be boolean'] })]);
+  expect(validateApiPayload(undefined, 1, document)).not.toEqual([]);
+  expect(validateApiPayload(null, 1, document)).not.toEqual([]);
+  expect(validateApiPayload({ $ref: '#/components/schemas/Result' }, { value: true }, document)).toEqual([]);
+});
+
 it('preserves fixed refusal registrations across compilation and serialized coverage', () => {
   const catalog = new ActionCatalog();
   const refusal = { surfaceId: 'fixed-refusal', channel: 'http', operation: '* /unavailable', owner: 'platform', kind: 'unavailable' };
@@ -258,4 +370,52 @@ it('treats missing historical authority conservatively during baseline migration
   expect(checkApiContracts(input).issues).toContainEqual(expect.objectContaining({
     code: 'invalid-authority', severity: 'error', action: permission.id,
   }));
+});
+
+it('checks reviewed registered dispatch independently of the installed contract DTO', () => {
+  const key = { surfaceId: 'fixture', channel: 'http', operation: 'POST /fixture/write', variant: '' };
+  const policy = { scope: 'household', callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
+  const catalog = new ActionCatalog([{ id: 'fixture.write', ...policy }]);
+  catalog.registerSurface({ ...key, owner: 'fixture', action: 'fixture.write', kind: 'command', effectTarget: 'fixture.target' });
+  const mounted = [{ ...key, source: '__backend/fixture.mjs', sourceOwner: '__backend', mountedBinding: catalog.inventory().surfaces[0] }];
+  const rows = normalizeInventory({ mounted, registrations: catalog.inventory() }).rows;
+  const manifest = { version: 1, owner: '__backend', permissions: [{ id: 'fixture.write', ...policy,
+    resolver: 'registered.dispatch', resourceType: 'fixture', serviceId: 'fixture', effects: ['write'], defaultRoles: [], sensitive: false }],
+  operations: [{ ...key, action: 'fixture.write', operationId: 'fixture.write', access: 'protected',
+    registeredDispatch: { owner: 'fixture', kind: 'command', effectTarget: 'fixture.target' },
+    http: { security: [{ session: [] }], responses: { 200: { description: 'OK' } } } }] };
+  const compiled = compileContracts({ catalog, manifests: [manifest], rows });
+  expect(compiled.issues).toEqual([]);
+  const capture = JSON.parse(JSON.stringify({ mounted, registrations: catalog.inventory() }));
+  const normalized = normalizeInventory(capture);
+  const input = { inventory: { ...normalized, bindings: capture.registrations.contracts,
+    registeredSurfaces: capture.registrations.surfaces }, compiled, baseline: { permissions: compiled.permissions }, mode: 'ci' };
+  expect(checkApiContracts(input).exitCode).toBe(0);
+  const duplicate = structuredClone(capture);
+  duplicate.registrations.contracts.push(duplicate.registrations.contracts[0]);
+  expect(normalizeInventory(duplicate).issues).toContainEqual(expect.objectContaining({ code: 'duplicate', operation: key.operation }));
+  const repeated = structuredClone(input.inventory);
+  repeated.bindings.push(repeated.bindings[0]);
+  expect(checkApiContracts({ ...input, inventory: repeated }).issues)
+    .toContainEqual(expect.objectContaining({ code: 'duplicate', severity: 'error', operation: key.operation }));
+  for (const tamper of [
+    inventory => { inventory.registeredSurfaces = []; },
+    inventory => { inventory.registeredSurfaces.push(inventory.registeredSurfaces[0]); },
+    inventory => { inventory.registeredSurfaces[0].effectTarget = 'fixture.other'; },
+    inventory => { inventory.registeredSurfaces[0].action = 'fixture.other'; },
+    inventory => { inventory.registeredSurfaces[0].owner = 'other'; },
+    inventory => { inventory.rows[0].registeredBinding = undefined; },
+    inventory => { inventory.rows[0].mountedBinding = undefined; },
+  ]) {
+    const damaged = structuredClone(input.inventory);
+    tamper(damaged);
+    const result = checkApiContracts({ ...input, inventory: damaged });
+    expect(result.issues).toContainEqual(expect.objectContaining({ code: 'invalid_registered_dispatch', severity: 'error', operation: key.operation }));
+  }
+  const counterfeit = structuredClone(capture);
+  counterfeit.registrations.surfaces = [];
+  expect(checkSurfaceCoverage({ catalog: inventoryCatalog(counterfeit.registrations), mounted }).ok).toBe(false);
+  const damaged = structuredClone(rows);
+  damaged[0].registeredBinding.effectTarget = 'fixture.drift';
+  expect(compileContracts({ catalog, manifests: [manifest], rows: damaged }).issues).toContainEqual(expect.objectContaining({ code: 'invalid_registered_dispatch' }));
 });

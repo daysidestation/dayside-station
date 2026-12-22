@@ -47,6 +47,7 @@ import { NodeApplicationScheduler } from "#adapters/scheduling/NodeApplicationSc
 import { createAgendaEconomyPort } from "./agendaEconomy.mjs";
 import { SchoolTeacherConfigSource } from "../adapters/SchoolTeacherConfigSource.mjs";
 import { HouseholdSchoolRoster } from "../adapters/HouseholdSchoolRoster.mjs";
+import { createInstalledSchoolRuntime } from "../adapters/catalog/InstalledSchoolRuntime.mjs";
 import { YamlCurriculumDatastore } from "../adapters/persistence/YamlCurriculumDatastore.mjs";
 import { YamlFitnessCourseProjectionStore } from "../adapters/persistence/YamlFitnessCourseProjectionStore.mjs";
 import { YamlWorkSessionDatastore } from "../adapters/persistence/YamlWorkSessionDatastore.mjs";
@@ -284,6 +285,7 @@ function cryptoRng(crypto) {
  * }>}
  */
 export async function createSchoolLifecycle({
+  installedSchool = null,
   authorizeKioskAction = null, mountReceiptKey = null,
   configService, householdId = null, schoolService,
   attemptDatastore = null,
@@ -895,7 +897,7 @@ export async function createSchoolLifecycle({
   // entropy above what the mixed-case 8 gave. Existing ids stay valid.
   const newSessionId = () => createSchoolSessionId();
   const bankReader = new SchoolServiceBankReader({ schoolService });
-  const curriculum = new CurriculumAccess({
+  const localCurriculum = new CurriculumAccess({
     stages: readStages,
     catalog: stores.catalog,
     // Read per call, never captured: banks warm asynchronously after boot, and
@@ -908,6 +910,8 @@ export async function createSchoolLifecycle({
     activityValidators: () => new Map([['fitness', validateFitnessActivityDescriptor]]),
     logger,
   });
+  // The installed starter lesson joins the household's own curriculum by its reserved ids.
+  const { curriculum } = createInstalledSchoolRuntime({ curriculum: localCurriculum, bankReader: schoolService, installed: installedSchool });
   // An enrichment / major-holiday break names a date-bound unit; check, once
   // the catalog has loaded, that it exists and covers the break. A missing
   // one degrades the day to stay-home, which works but loses the special.
@@ -1316,6 +1320,7 @@ export async function createSchoolLifecycle({
   const recordMediaCompletion = new RecordMediaCompletion({
     curriculum, sessions: stores.sessions, clock,
     graceSec: lifecycleCfg.media?.graceSec ?? 600, logger, realtime: schoolRealtime,
+    settleCheckpoint: sessionId => closeSessionOutcome.execute({ sessionId, checkpointClose: true, announce: true }),
   });
   // `worksheetInstances` reaches BOTH paper use cases read-only, for one
   // reason: a unit with a `bank` and no `document` prints a SAMPLED subset of
@@ -1806,7 +1811,7 @@ export async function createSchoolLifecycle({
   }
 
   const useCases = {
-    buildAgenda, issueDocument, issueComposedWorksheet, dispatchMedia, recordMediaCompletion,
+    buildAgenda, resolveSubjectNext, issueDocument, issueComposedWorksheet, dispatchMedia, recordMediaCompletion,
     submitPaperWork, gradeSubmission, closeSessionOutcome, openRemediation, replaceRemediation,
     resolvePersonalCard, resolveScanAction, resolveReviewItem, resolveCardScan, reviewHeldCardScan,
     setAssignments, closeLanguageDay,

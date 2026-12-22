@@ -91,8 +91,11 @@ export function createVerifiedDispatch({ householdId, household, enrollment, run
       if (sender.contractDispatch) return await sender.contractDispatch({ ctx, input: { target, providerEvent }, revalidate, verifyPermission, invoke });
       if (catalog && accessService) {
         const key = { surfaceId: 'http.fitness', channel: 'http', operation: 'POST /api/v1/fitness/provider/webhook', variant: '' };
-        if (operation === 'fitness.webhook' && catalog.contractVariants(key).length) {
-          return await dispatchContract({ key, ctx, input: { target, providerEvent }, revalidate, verifyPermission, invoke, catalog, accessService });
+        if (operation === 'fitness.webhook') {
+          if (catalog.contractVariants(key).length && !catalog.registeredDispatchSurface?.(key)) {
+            return await dispatchContract({ key, ctx, input: { target, providerEvent }, revalidate, verifyPermission, invoke, catalog, accessService });
+          }
+          if (catalog.legacySurface(key) && !catalog.surface(key)) return denied;
         }
       }
       return await runAuthorized({ action: operation, resource: target, ctx, revalidate }, invoke);

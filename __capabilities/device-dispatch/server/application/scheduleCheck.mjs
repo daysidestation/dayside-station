@@ -1,66 +1,45 @@
-/**
- * Check if content is currently within its allowed schedule.
- * @param {Object} schedule - The schedule config object (per-day time windows)
- * @returns {{ available: boolean, nextWindow: { day: string, start: string } | null }}
- */
-export function checkSchedule(schedule) {
-  if (!schedule) {
-    return { available: true, nextWindow: null };
-  }
+const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
-  const now = new Date();
-  const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-  const today = days[now.getDay()];
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
-
-  const windows = schedule[today];
-  if (!windows || windows.length === 0) {
-    return { available: false, nextWindow: findNextWindow(schedule, now) };
-  }
-
-  const inWindow = windows.some(w => {
-    const [sh, sm] = w.start.split(':').map(Number);
-    const [eh, em] = w.end.split(':').map(Number);
-    return currentMinutes >= sh * 60 + sm && currentMinutes < eh * 60 + em;
-  });
-
-  if (!inWindow) {
-    return { available: false, nextWindow: findNextWindowFromToday(schedule, now, windows) };
-  }
-
-  return { available: true, nextWindow: null };
+function minute(value) {
+  if (typeof value !== 'string' || !/^\d{1,2}:\d{2}$/.test(value)) return null;
+  const [hour, min] = value.split(':').map(Number);
+  // 24:00 is a window's end at midnight.
+  return (hour < 24 && min < 60) || (hour === 24 && min === 0) ? hour * 60 + min : null;
 }
 
-function findNextWindow(schedule, now) {
-  const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-  const currentDay = now.getDay();
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
-
-  const todayWindows = schedule[days[currentDay]] || [];
-  for (const w of todayWindows) {
-    const [sh, sm] = w.start.split(':').map(Number);
-    if (sh * 60 + sm > currentMinutes) return { day: days[currentDay], start: w.start };
-  }
-
-  for (let i = 1; i <= 7; i++) {
-    const dayIdx = (currentDay + i) % 7;
-    const dayName = days[dayIdx];
-    const dayWindows = schedule[dayName];
-    if (dayWindows?.length > 0) {
-      return { day: dayName, start: dayWindows[0].start };
+/** A malformed schedule fails closed. A missing schedule leaves access unrestricted. */
+export function checkSchedule(schedule, { timezone, now = new Date() } = {}) {
+  if (schedule == null) return { available: true, nextWindow: null };
+  if (typeof schedule !== 'object' || Array.isArray(schedule)) return { available: false, nextWindow: null };
+  const parsed = {};
+  for (const day of DAYS) {
+    const windows = schedule[day] ?? [];
+    if (!Array.isArray(windows)) return { available: false, nextWindow: null };
+    parsed[day] = [];
+    for (const window of windows) {
+      const start = minute(window?.start), end = minute(window?.end);
+      if (start == null || end == null || end <= start) return { available: false, nextWindow: null };
+      parsed[day].push({ start, end, label: window.start });
     }
+    parsed[day].sort((a, b) => a.start - b.start);
   }
-  return null;
-}
-
-function findNextWindowFromToday(schedule, now, todayWindows) {
-  const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
-
-  for (const w of todayWindows) {
-    const [sh, sm] = w.start.split(':').map(Number);
-    if (sh * 60 + sm > currentMinutes) return { day: days[now.getDay()], start: w.start };
+  let dayIndex, currentMinutes;
+  if (timezone) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', { timeZone: timezone, weekday: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+      const value = type => parts.find(part => part.type === type)?.value;
+      dayIndex = DAYS.indexOf(value('weekday')?.toLowerCase());
+      currentMinutes = Number(value('hour')) * 60 + Number(value('minute'));
+    } catch { return { available: false, nextWindow: null }; }
+  } else {
+    dayIndex = now.getDay(); currentMinutes = now.getHours() * 60 + now.getMinutes();
   }
-
-  return findNextWindow(schedule, now);
+  if (dayIndex < 0 || !Number.isFinite(currentMinutes)) return { available: false, nextWindow: null };
+  if (parsed[DAYS[dayIndex]].some(window => currentMinutes >= window.start && currentMinutes < window.end)) return { available: true, nextWindow: null };
+  for (let offset = 0; offset <= 7; offset++) {
+    const day = DAYS[(dayIndex + offset) % 7];
+    const next = parsed[day].find(window => offset > 0 || window.start > currentMinutes);
+    if (next) return { available: false, nextWindow: { day, start: next.label } };
+  }
+  return { available: false, nextWindow: null };
 }

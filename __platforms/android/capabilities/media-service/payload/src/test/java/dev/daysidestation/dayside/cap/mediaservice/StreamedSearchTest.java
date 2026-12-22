@@ -252,6 +252,9 @@ public class StreamedSearchTest {
         JSONObject lead = groups.getJSONObject(0).getJSONArray("items").getJSONObject(0);
         assertEquals("c:plex:9", lead.getString("id"));
         assertEquals("Movie collection · 147 films", lead.getString("topLine"));
+        assertEquals("a film collection opens as posters", "library-movies", lead.getString("kind"));
+        assertEquals("library-shows", Lookup.kindOf(set("plex:10", "collection", "show", "Cartoons"), LookupTest.KINDS));
+        assertEquals("playlist", Lookup.kindOf(set("plex:11", "collection", "artist", "Carols"), LookupTest.KINDS));
         // The collection is not listed twice; the genre opens as its library's page does.
         JSONArray sets = groups.getJSONObject(3).getJSONArray("items");
         assertEquals(1, sets.length());

@@ -112,7 +112,7 @@ export function createSheetService({ getConfig, providers, cellKinds, layoutShee
   async function build(sheetId, params = {}) {
     const config = getConfig(sheetId) || {};
     const spec = Object.hasOwn(config.sheets || {}, sheetId) ? config.sheets[sheetId] : null;
-    if (!spec) throw new Error(`unknown sheet "${sheetId}"`);
+    if (!spec || spec.enabled === false) throw new Error(`unknown sheet "${sheetId}"`);
 
     const defaults = config.defaults || {};
     const sizeKey = spec.page?.size || defaults.page?.size || 'letter';

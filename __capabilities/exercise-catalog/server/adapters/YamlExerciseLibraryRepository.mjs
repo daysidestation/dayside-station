@@ -151,6 +151,7 @@ export class YamlExerciseLibraryRepository {
   #indexPath;
   #mediaBase;
   #logger;
+  #expected;
   /** Null until the first `load()`; an object (possibly empty) forever after. */
   #corpus = null;
 
@@ -162,8 +163,10 @@ export class YamlExerciseLibraryRepository {
    * @param {string} [deps.mediaBase] URL prefix for corpus-relative media paths.
    * @param {Object} [deps.logger] Anything with `warn`/`info`. Defaults to `console`,
    *   matching every sibling adapter.
+   * @param {boolean} [deps.expected] False when no app that uses the library is on,
+   *   so its absence is not worth a warning.
    */
-  constructor({ indexPath, mediaBase = DEFAULT_MEDIA_BASE, logger = console } = {}) {
+  constructor({ indexPath, mediaBase = DEFAULT_MEDIA_BASE, logger = console, expected = true } = {}) {
     this.#indexPath = typeof indexPath === 'string' && indexPath.trim() !== ''
       ? indexPath.trim()
       : null;
@@ -172,6 +175,7 @@ export class YamlExerciseLibraryRepository {
       : DEFAULT_MEDIA_BASE;
     this.#mediaBase = base.replace(/\/+$/, '');
     this.#logger = logger ?? console;
+    this.#expected = expected;
   }
 
   // -- loading --------------------------------------------------------------
@@ -201,7 +205,7 @@ export class YamlExerciseLibraryRepository {
       return null;
     }
     if (!fileExists(this.#indexPath)) {
-      this.#logger.warn?.('exercise-library.manifest.missing', {
+      this.#logger[this.#expected ? 'warn' : 'info']?.('exercise-library.manifest.missing', {
         indexPath: this.#indexPath,
         reason: 'run `exercise-library build`; serving an empty corpus',
       });

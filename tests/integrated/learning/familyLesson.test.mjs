@@ -41,7 +41,7 @@ it('classifies the teacher exchange and only the two opaque media routes', () =>
   for (const path of ['/:id', '/voice/:id'])
     expect(policyForHttp('GET', '/api/v1/learning/images' + path)).toMatchObject({
       owner: 'learning',
-      proof: ['open'],
+      proof: ['open', 'session'],
     });
   expect(policyForHttp('PUT','/api/v1/learning/preparation/:id')).toMatchObject({proof:['session'],scope:'person'});
   expect(policyForHttp('POST','/api/v1/learning/preparation/:id/publish')).toBeNull();

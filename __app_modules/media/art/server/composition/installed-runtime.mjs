@@ -1,9 +1,10 @@
 import { createArtAdapter } from '../adapters/ArtAdapter.mjs';
 import { createArtRouter } from '../api/art.mjs';
 import path from 'node:path';
+import { StarterFeaturedArt } from '../adapters/StarterFeaturedArt.mjs';
 import { createArtRecencyStore } from '../adapters/artRecencyStore.mjs';
 
-export async function createArtContentRuntime({ configService, immichConfig, axios, imgBasePath, rootLogger, contentRegistry }) {
+export async function createArtContentRuntime({ configService, immichConfig, axios, imgBasePath, rootLogger, contentRegistry, installedLibrary = null }) {
   // Art collections + optional Immich source for ArtMode.
   const artConfig = configService.getHouseholdAppConfig(null, 'art') || {};
   let artImmichSource = null;
@@ -64,7 +65,9 @@ export async function createArtContentRuntime({ configService, immichConfig, axi
         householdDir: configService.getHouseholdPath(''),
         logger: rootLogger.child({ module: 'art-catalog' }),
       }),
-      artSource: artAdapter,
+      artSource: installedLibrary
+        ? new StarterFeaturedArt({ library: installedLibrary, artSource: artAdapter, collections: artConfig.collections })
+        : artAdapter,
     });
   const artRouter = createArtRouter({ ambianceService, artService,
     logger: rootLogger.child({ module: 'art-api' })

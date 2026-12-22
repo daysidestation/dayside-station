@@ -106,10 +106,10 @@ it('packages the registered MV3 contributions and checks the load-unpacked snaps
   const build = target => chromiumPackage(JSON.parse(generateRegistration(
     fixedManifest(target, target.variants[0], files))[0].content), path => files.get(path))
   const packaged = build(share)
-  expect(packaged.get('worker.js')).toEqual(files.get(share.fixed.moves['worker.js']))
+  expect(packaged.get('features.js')).toEqual(files.get(share.fixed.moves['features.js']))
   expect(JSON.parse(packaged.get('manifest.json'))).toEqual(JSON.parse(files.get(share.fixed.moves['manifest.json'])))
-  expect([...packaged.keys()].sort()).toEqual(['destination.js', 'manifest.json', 'options.html', 'options.js',
-    'share.js', 'worker.js', 'youtube-worker.js', 'youtube.js'])
+  expect([...packaged.keys()].sort()).toEqual(['commands.js', 'features.js', 'manifest.json', 'options.html',
+    'options.js', 'popup.html', 'popup.js', 'share.js', 'shell-worker.js', 'shell.css', 'station.js', 'youtube-worker.js', 'youtube.js'])
   const reduced = structuredClone(share)
   delete reduced.fixed.common['app/household/share/youtube']
   for (const [path, bytes] of build(reduced)) {

@@ -1,0 +1,61 @@
+{
+  "id": "fitness-foundations",
+  "version": "1",
+  "category": "fitness",
+  "releaseStatus": "pending-rights",
+  "bytes": 1262,
+  "requires": [],
+  "items": [
+    {
+      "id": "starter-bike-easy-ride",
+      "kind": "workout",
+      "reader": "fitness",
+      "readerVersion": "1",
+      "metadata": {
+        "title": "Easy bike ride",
+        "description": "Nine minutes of low-effort stationary cycling with a warm-up, steady effort, and cooldown.",
+        "duration": 540
+      },
+      "assets": [
+        {
+          "id": "fitness-easy-ride-plan-v1",
+          "editionId": "fitness-easy-ride-plan-1",
+          "path": "workout/easy-ride.json",
+          "role": "workout",
+          "children": [
+            "fitness-easy-ride-cues-v1"
+          ],
+          "mime": "application/json",
+          "bytes": 617,
+          "sha256": "7c3968e45f1d63699e432bc176f4f4b469b3f8235f7dc5b7e8fce6fac1259f88",
+          "reviewCandidate": {
+            "kind": "workout",
+            "source": "workout/easy-ride.json",
+            "projectAuthored": true,
+            "reviewStatus": "pending-rights",
+            "releaseLicense": null,
+            "grantEvidence": null
+          }
+        },
+        {
+          "id": "fitness-easy-ride-cues-v1",
+          "editionId": "fitness-easy-ride-cues-1",
+          "path": "workout/easy-ride-cues.json",
+          "role": "cues",
+          "children": [],
+          "mime": "application/json",
+          "bytes": 645,
+          "sha256": "07816bfe4a9fab26399f3b22d749c8f0b1afbe9828bdbf68a9bbc65f063a3eb3",
+          "reviewCandidate": {
+            "kind": "text",
+            "source": "workout/easy-ride-cues.json",
+            "projectAuthored": true,
+            "reviewStatus": "pending-rights",
+            "releaseLicense": null,
+            "grantEvidence": null
+          }
+        }
+      ]
+    }
+  ]
+}

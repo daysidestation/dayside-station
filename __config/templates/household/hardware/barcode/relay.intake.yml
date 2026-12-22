@@ -1,0 +1,14 @@
+app: barcode-relay
+title: Barcode relay
+opt_in: BARCODE_RELAY_ENABLED
+reload: boot
+asks:
+  - id: BARCODE_RELAY_ENABLED
+    kind: yes-no
+    prompt: Configure Barcode relay?
+    default: false
+  - id: BARCODE_RELAY_ACCEPT_INPUT
+    kind: yes-no
+    when: BARCODE_RELAY_ENABLED
+    prompt: Accept scans from connected relays? A scan can open content or start a configured action.
+    default: false

@@ -1,0 +1,6 @@
+enabled: {{PROVENANCE_ENABLED}}
+{{#if PROVENANCE_ENABLED}}
+kinds: [movie]
+lookup:
+  region: {{PROVENANCE_LOOKUP_REGION}}
+{{/if}}

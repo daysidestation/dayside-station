@@ -1,4 +1,5 @@
 import express from 'express';
+import { markHttpMiddleware, markTerminalHttpMount, requestHttpMethods } from '#system/http/terminalHttpMount.mjs';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 import { statLocalFileResource, streamMediaResourceWithRanges } from '#system/http/streamFile.mjs';
 import { sendPlaceholderSvg } from '#system/proxy/placeholders.mjs';
@@ -11,21 +12,6 @@ const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
 // keep their filename when replaced. A year-long max-age pinned a replaced
 // fireball.mp3 in the garage kiosk's cache; revalidating costs a 304.
 const REVALIDATE_CACHE = 'public, no-cache';
-
-function waitForDrainOrClose(res) {
-  if (res.destroyed) return Promise.resolve('close');
-  return new Promise((resolve) => {
-    const finish = (event) => {
-      res.off('drain', onDrain);
-      res.off('close', onClose);
-      resolve(event);
-    };
-    const onDrain = () => finish('drain');
-    const onClose = () => finish('close');
-    res.once('drain', onDrain);
-    res.once('close', onClose);
-  });
-}
 
 /** Build HTTP passthrough handlers at composition time; these are not ports. */
 export function createProxyPassthroughHandlers(proxyService) {
@@ -54,144 +40,33 @@ export function createProxyRouter(config = {}) {
   const router = express.Router();
   const {
     proxyMediaService,
+    starterAliases,
     getSubtitleSidecar = null,
     compositeHeroService,
     remoteThumbnailService = null,
     dynamicStreamService,
-    libbyStreamService = null,
-    libbyCoverService = null,
     passthroughHandlers = {},
+    scopedAuth = null,
     logger = console,
   } = config;
 
+  const authorizedTargets = new WeakMap();
+  const scoped = req => Boolean(req.authorizePlayback || scopedAuth?.routes.enabledFor(req));
   router.use(async (req, res, next) => {
-    if (!req.authorizePlayback) return next();
+    if (!scoped(req)) return next();
     res.set('Cache-Control', 'private, no-store');
-    if (!['GET', 'HEAD'].includes(req.method)) return res.sendStatus(403);
+    if (!['GET', 'HEAD'].includes(req.method) || !req.authorizePlayback) return res.sendStatus(403);
     // Include the complete provider target, including dynamic src and stream selectors.
     const operation = req.path.startsWith('/audio/') || req.query.stream === 'audio' ? 'audio'
       : req.path.startsWith('/plex/subtitles/') ? 'subtitle' : req.headers.range ? 'range' : 'play';
-    const grant = await req.authorizePlayback(req.url, operation);
-    if (!grant.ok) return res.sendStatus(403);
+    const target = { baseUrl: req.baseUrl, url: req.url, method: req.method };
+    const grant = await req.authorizePlayback(target.url, operation);
+    if (!grant?.ok) return res.sendStatus(403);
+    authorizedTargets.set(req, target);
     return next();
   });
 
-  router.get('/libby/cover/:cardId/:titleId', asyncHandler(async (req, res) => {
-    if (!libbyCoverService) return res.status(503).json({ error: 'Libby cover proxy not configured' });
-    const controller = new AbortController();
-    let result;
-    let reader;
-    let cancellation;
-    let bodyComplete = false;
-    const cancelReader = () => {
-      if (reader && !cancellation) cancellation = reader.cancel().catch(() => {});
-      return cancellation;
-    };
-    const abort = () => { controller.abort(); void cancelReader(); };
-    req.once('aborted', abort);
-    res.once('close', abort);
-    try {
-      result = await libbyCoverService.open({ cardId: req.params.cardId, titleId: req.params.titleId, signal: controller.signal });
-      if (controller.signal.aborted || res.destroyed) return;
-      if (result.kind === 'gone') return res.status(410).json({ error: 'Libby loan is no longer available' });
-      if (result.kind === 'credential_unavailable') return res.status(401).json({ error: 'Libby authentication unavailable' });
-      if (result.kind !== 'opened') return res.status(502).json({ error: 'Libby cover upstream unavailable' });
-      res.status(200).set({
-        'Content-Type': result.contentType,
-        'Cache-Control': 'private, no-store',
-        'X-Content-Type-Options': 'nosniff',
-      });
-      if (result.contentLength != null) res.set('Content-Length', result.contentLength);
-      reader = result.body.getReader();
-      while (!controller.signal.aborted) {
-        const { done, value } = await reader.read();
-        if (done) { bodyComplete = true; break; }
-        if (controller.signal.aborted) break;
-        if (!res.write(Buffer.from(value)) && await waitForDrainOrClose(res) === 'close') break;
-      }
-      if (!res.destroyed) res.end();
-    } catch {
-      logger.warn?.('libby.cover.relay_failed', { reason: 'stream_unavailable' });
-      if (!res.destroyed) {
-        if (res.headersSent) res.destroy();
-        else res.status(502).json({ error: 'Libby cover upstream unavailable' });
-      }
-    } finally {
-      req.off('aborted', abort);
-      res.off('close', abort);
-      if (reader) {
-        if (!bodyComplete) await cancelReader();
-        else await cancellation;
-        reader.releaseLock();
-      } else if (result?.body) await result.body.cancel().catch(() => {});
-      await result?.cleanup?.();
-    }
-  }));
-
-  router.get('/libby/stream/:handle', asyncHandler(async (req, res) => {
-    if (!libbyStreamService) {
-      return res.status(503).json({ error: 'Libby stream proxy not configured' });
-    }
-
-    const controller = new AbortController();
-    const abort = () => controller.abort();
-    req.once('aborted', abort);
-    res.once('close', abort);
-    let result;
-    let reader;
-    let bodyComplete = false;
-    try {
-      result = await libbyStreamService.open({
-        handle: req.params.handle,
-        method: req.method,
-        range: req.headers.range ?? null,
-        signal: controller.signal,
-      });
-
-      if (result.kind === 'gone') {
-        return res.status(410).json({ error: 'Libby loan or stream lease is no longer available' });
-      }
-      if (result.kind === 'invalid_range') {
-        return res.status(416).json({ error: 'Invalid byte range' });
-      }
-      if (result.kind === 'range_not_satisfiable') {
-        if (result.contentRange) res.set('Content-Range', result.contentRange);
-        return res.status(416).json({ error: 'Byte range not satisfiable' });
-      }
-      if (result.kind === 'credential_unavailable') {
-        return res.status(401).json({ error: 'Libby authentication unavailable' });
-      }
-      if (result.kind !== 'opened') {
-        return res.status(502).json({ error: 'Libby audio upstream unavailable' });
-      }
-
-      res.status(result.status);
-      res.set({
-        'Content-Type': result.contentType,
-        'Cache-Control': 'private, no-store',
-        'X-Content-Type-Options': 'nosniff',
-      });
-      if (result.contentLength) res.set('Content-Length', result.contentLength);
-      if (result.contentRange) res.set('Content-Range', result.contentRange);
-      if (result.acceptRanges) res.set('Accept-Ranges', result.acceptRanges);
-      if (result.etag) res.set('ETag', result.etag);
-      if (result.lastModified) res.set('Last-Modified', result.lastModified);
-      if (!result.body) return res.end();
-
-      reader = result.body.getReader();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) { bodyComplete = true; break; }
-        if (!res.write(Buffer.from(value)) && await waitForDrainOrClose(res) === 'close') break;
-      }
-      if (!res.destroyed) return res.end();
-    } finally {
-      req.off('aborted', abort);
-      res.off('close', abort);
-      if (reader && !bodyComplete) await reader.cancel().catch(() => {});
-      result?.cleanup?.();
-    }
-  }));
+  if (starterAliases) router.use(starterAliases);
 
   async function sendAudio(req, res, result) {
     if (result.kind !== 'audio_stream') {
@@ -332,23 +207,56 @@ export function createProxyRouter(config = {}) {
     });
   }
 
-  router.use('/plex', resizePlexThumbnail, requiredPassthrough(
+  const catalog = scopedAuth?.catalog;
+  const boundNames = new Set(['plex', 'plex-live', 'plex-live-art', 'immich', 'libby', 'audio', 'media', 'local-content', 'retroarch', 'stream', 'komga', 'abs', 'reddit']);
+  // The concrete provider mount and its nested paths share the existing
+  // query-bearing playback target check. A mount never establishes authority.
+  const passthrough = (name, handler, { bind = true } = {}) => {
+    const prefix = `/api/v1/proxy/${name}`;
+    const operations = catalog && bind ? requestHttpMethods.flatMap(method => ['', '/*splat'].map(path => {
+      const refusal = !['GET', 'HEAD'].includes(method);
+      const binding = catalog.registerSurface({ surfaceId: 'http.proxy', channel: 'http', owner: 'proxy',
+        operation: `${method} ${prefix}${path}`, ...(refusal ? { kind: 'unavailable' }
+          : { kind: 'command', action: 'media.play', effectTarget: 'media.delivery' }) });
+      return { method, path, binding, refusal };
+    })) : [];
+    const terminal = (req, res, next) => {
+      if (scoped(req)) {
+        const target = authorizedTargets.get(req);
+        const suffix = req.path === '/' ? '' : '/*splat';
+        const operation = operations.find(row => row.method === req.method && row.path === suffix);
+        if (!target || target.method !== req.method || req.baseUrl.toLowerCase() !== prefix
+            || !req.baseUrl.startsWith(target.baseUrl) || !operation || operation.refusal
+            || catalog.surface(operation.binding) !== operation.binding) return res.sendStatus(403);
+        const mountedPrefix = req.baseUrl.slice(target.baseUrl.length);
+        const relativeUrl = target.url.slice(mountedPrefix.length);
+        const expectedUrl = relativeUrl.startsWith('/') ? relativeUrl : '/' + relativeUrl;
+        if (req.url !== expectedUrl || /^\/[\/\\]/.test(req.path) || req.path.includes('\\')) return res.sendStatus(403);
+      }
+      return handler(req, res, next);
+    };
+    return operations.length ? markHttpMiddleware(terminal, operations) : markTerminalHttpMount(terminal);
+  };
+
+  router.use('/plex', passthrough('plex', requiredPassthrough(
     passthroughHandlers.plex,
-    'Plex proxy not configured (ProxyService required)',
-  ));
-  router.use('/plex-live', requiredPassthrough(
+    'Plex proxy not configured (ProxyService required)', resizePlexThumbnail,
+  )));
+  router.use('/plex-live', passthrough('plex-live', requiredPassthrough(
     passthroughHandlers.plexLive,
     'Plex live TV proxy not configured (needs a Plex token)',
-  ));
-  router.use('/plex-live-art', placeholderPassthrough(passthroughHandlers.plexLiveArt, 'plex-live-art'));
-  router.use('/immich', requiredPassthrough(
+  )));
+  router.use('/plex-live-art', passthrough('plex-live-art', placeholderPassthrough(passthroughHandlers.plexLiveArt, 'plex-live-art')));
+  router.use('/immich', passthrough('immich', requiredPassthrough(
     passthroughHandlers.immich,
     'Immich proxy not configured (ProxyService required)',
-  ));
+  )));
   for (const [name, handler] of Object.entries(passthroughHandlers.immichInstances || {})) {
-    router.use(`/${name}`, requiredPassthrough(handler, `Immich proxy "${name}" not configured`));
+    const bind = /^[a-z][a-z0-9-]*$/.test(name) && !boundNames.has(name);
+    boundNames.add(name.toLowerCase());
+    router.use(`/${name}`, passthrough(name, requiredPassthrough(handler, `Immich proxy "${name}" not configured`), { bind }));
   }
-  router.use('/reddit', placeholderPassthrough(passthroughHandlers.reddit, 'reddit'));
+  router.use('/reddit', passthrough('reddit', placeholderPassthrough(passthroughHandlers.reddit, 'reddit')));
 
   router.get('/komga/composite/:bookId/:page', asyncHandler(async (req, res) => {
     const result = await compositeHeroService.get({ id: req.params.bookId, page: req.params.page });
@@ -372,11 +280,11 @@ export function createProxyRouter(config = {}) {
     return res.send(result.artifact);
   }));
 
-  router.use('/komga', placeholderPassthrough(passthroughHandlers.komga, 'komga'));
-  router.use('/abs', requiredPassthrough(
+  router.use('/komga', passthrough('komga', placeholderPassthrough(passthroughHandlers.komga, 'komga')));
+  router.use('/abs', passthrough('abs', requiredPassthrough(
     passthroughHandlers.audiobookshelf,
     'Audiobookshelf proxy not configured',
-  ));
+  )));
 
   router.get('/retroarch/thumbnail{/*splat}', asyncHandler(async (req, res) => {
     if (!remoteThumbnailService) {
@@ -490,18 +398,18 @@ export function createProxyRouter(config = {}) {
   return router;
 }
 
-function resizePlexThumbnail(req, _res, next) {
+function resizePlexThumbnail(req) {
   const width = Number.parseInt(req.query?.w, 10);
   const height = Number.parseInt(req.query?.h, 10);
   if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0
       && !req.path.startsWith('/photo/')) {
     req.url = `/photo/:/transcode?width=${width}&height=${height}&upscale=1&url=${encodeURIComponent(req.path)}`;
   }
-  next();
 }
 
-function requiredPassthrough(handler, message) {
+function requiredPassthrough(handler, message, prepare) {
   return async (req, res, next) => {
+    prepare?.(req);
     if (!handler) return res.status(503).json({ error: message });
     try {
       await handler(req, res);

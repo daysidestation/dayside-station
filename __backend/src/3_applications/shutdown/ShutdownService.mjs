@@ -120,7 +120,8 @@ export class ShutdownService {
         // The reconciler retries every few seconds, so an unreachable or
         // unconfigured Portal fails every time. Warn when the failure starts or
         // changes; status() keeps reporting it on every read.
-        if(health.error!==priorError)this.#logger.warn?.('shutdown.portal_sync_failed',{error:health.error,...(error.detail?{detail:error.detail}:{})});
+        // Nothing to lock, no targets and never an answer: nobody set shutdown up.
+        if(health.error!==priorError)this.#logger[desired.locked||this.#ackSignature||this.#policy()?.targets?.length?'warn':'info']?.('shutdown.portal_sync_failed',{error:health.error,...(error.detail?{detail:error.detail}:{})});
       }
       const completedAt=this.#clock.now();
       if(health.acknowledged)health.lastContactAt=completedAt;

@@ -123,6 +123,7 @@ export class SchedulerOrchestrator {
     const due = [];
     for (const { job, state } of jobsWithState) {
       if (!job.enabled) continue;
+      if (this.harvesterExecutor?.shouldSchedule && !this.harvesterExecutor.shouldSchedule(job.id, job.options || {})) continue;
       if (!state.needsToRun(now)) continue;
 
       const deps = this.schedulerService.checkDependencies(job, states);
@@ -161,7 +162,7 @@ export class SchedulerOrchestrator {
     execution.start(timestamp);
 
     try {
-      await this.runInJobContext(job.id, receipt => this.#dispatch(job, executionId, execution, receipt));
+      await this.runInJobContext(job.id, receipt => this.#dispatch(job, executionId, execution, receipt), job.module);
     } catch (err) {
       // Only the scheduler's own deadline (#runWithinDeadline) is a timeout; a
       // provider error that mentions 'timeout' is an ordinary failure.

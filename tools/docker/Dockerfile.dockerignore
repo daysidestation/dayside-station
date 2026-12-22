@@ -43,11 +43,15 @@ AGENTS.md
 *.yml
 !config/*.yml
 !__backend/config/*.yml
+!frontend/api.contract.yml
+!tools/api.contract.yml
 # Authored Fitness course YAML must reach the image at its owner path.
 # School Rubiks course data is compiled into courseSource.mjs and needs no YAML exception.
 !__app_modules/wellness/fitness/server/adapters/skylineGlider/**/*.yml
 # School's seed installer reads these examples from its owning module.
 !__app_modules/learning/school/seeds/**/*.yml
+# Setup reads these templates to write a new household's app settings.
+!__config/templates/**/*.yml
 secrets.dev.yaml
 values.dev.yaml
 **/charts
@@ -63,6 +67,9 @@ values.dev.yaml
 **/compose.*.yml
 **/compose.*.yaml
 **/obj
+
+# Draft Starter Library packs belong to the separate, reviewed media release.
+__capabilities/starter-library/packs/
 
 # Data and logs (mounted at runtime)
 _deleteme/

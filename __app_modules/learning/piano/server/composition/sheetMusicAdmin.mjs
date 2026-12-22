@@ -15,10 +15,10 @@ const MAX_SHA_CACHE = 500;
  * a stat, not an unzip. Null without a media dir. Read failures reject with the
  * reader's coded ScoreReadError.
  */
-export function createSheetMusicScoreSha({ configService }) {
+export function createSheetMusicScoreSha({ configService, installedLibrary = null }) {
   const mediaDir = configService.getMediaDir?.();
   if (!mediaDir) return null;
-  const reader = new SheetMusicScoreReader({ mediaDir });
+  const reader = new SheetMusicScoreReader({ mediaDir, installedLibrary });
   const cache = new Map();
   return async (scoreId) => {
     const signature = await reader.signature(scoreId);

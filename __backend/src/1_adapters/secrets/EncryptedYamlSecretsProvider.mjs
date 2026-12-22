@@ -206,8 +206,12 @@ export class EncryptedYamlSecretsProvider extends ISecretsProvider {
     return commitHouseholdAuthFile({
       dataDir: this.#dataDir, householdId, service, expected,
       read: rel => this.#readFile(rel), cached: key => this.getHouseholdAuth(householdId, key),
-      encode: rel => encryptDocument(rel, value, this.#key),
-      publish: () => { (this.#households[householdId] ??= {})[service] = value; },
+      encode: rel => value === null ? null : encryptDocument(rel, value, this.#key),
+      publish: () => {
+        const entries = this.#households[householdId] ??= {};
+        if (value === null) delete entries[service];
+        else entries[service] = value;
+      },
     });
   }
 

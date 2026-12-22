@@ -214,3 +214,54 @@ describe('an abandoned search cancels its Plex requests', () => {
     expect(items.map(i => i.id)).toEqual(['plex:1']);
   });
 });
+
+describe('a hub search that stalls', () => {
+  const routes = [
+    ['/library/sections', SECTIONS],
+    ['/library/sections/6/all', (call) => ({ MediaContainer: { librarySectionID: 6, Metadata: call.path.includes('type=18')
+      ? [{ ratingKey: '71', title: 'Bible Films', type: 'collection' }] : [{ ratingKey: '70', title: 'The Bible', type: 'movie' }] } })],
+  ];
+
+  it('is answered by title from each library, and is cancelled', async () => {
+    vi.useFakeTimers();
+    try {
+      const { adapter, calls } = plexWith(routes, { hang: new Set(['/hubs/search']) });
+      const search = adapter.search({ text: 'bible' });
+      await vi.advanceTimersByTimeAsync(2600);
+      const { items } = await search;
+      expect(items.map(i => i.id)).toEqual(expect.arrayContaining(['plex:70', 'plex:71']));
+      expect(calls.find(c => c.pathname === '/hubs/search').signal.aborted).toBe(true);
+      expect(count(calls, '/library/sections/2/all')).toBe(2);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('asks only the libraries the caller named', async () => {
+    vi.useFakeTimers();
+    try {
+      const { adapter, calls } = plexWith(routes, { hang: new Set(['/hubs/search']) });
+      const search = adapter.search({ text: 'bible', 'plex.libraryId': '6' });
+      await vi.advanceTimersByTimeAsync(2600);
+      expect((await search).items.map(i => i.id)).toContain('plex:70');
+      expect(count(calls, '/library/sections/2/all')).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a hub that is only slow still answers, tracks and all', async () => {
+    vi.useFakeTimers();
+    try {
+      const late = new Promise((resolve) => { setTimeout(() => resolve(hub({ ratingKey: '9', title: 'Bible Song', type: 'track' })), 2000); });
+      const { adapter, httpClient } = plexWith(routes);
+      const get = httpClient.get.getMockImplementation();
+      httpClient.get.mockImplementation((url, options) => (url.includes('/hubs/search') ? late.then((data) => ({ status: 200, data })) : get(url, options)));
+      const search = adapter.search({ text: 'bible' });
+      await vi.advanceTimersByTimeAsync(2100);
+      expect((await search).items.map(i => i.id)).toEqual(['plex:9']);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a hub that answers in time costs no title reads', async () => {
+    const { adapter, calls } = plexWith([...routes, ['/hubs/search', hub({ ratingKey: '1', title: 'Bible', type: 'album' })]]);
+    await adapter.search({ text: 'bible' });
+    expect(count(calls, '/library/sections/6/all')).toBe(0);
+  });
+});

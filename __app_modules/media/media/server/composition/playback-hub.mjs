@@ -14,7 +14,7 @@ export async function createPlaybackHubServices(config) {
   const services = configService.getAllServices?.() ?? {};
   const hubServiceCfg = services.playback_hub;
   if (!hubServiceCfg) {
-    logger.warn?.('playback-hub.disabled', { reason: 'services.playback_hub missing' });
+    logger.info?.('playback-hub.disabled', { reason: 'services.playback_hub missing' });
     return null;
   }
   const baseUrl = hubServiceCfg.docker;

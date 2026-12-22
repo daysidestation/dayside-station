@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { isPrivateMediaPath } from '#system/utils/privateMediaPath.mjs';
 import {
   createReadStream,
   fileExists,
@@ -56,7 +57,7 @@ export class FilesystemProxyMediaRepository extends IProxyMediaRepository {
     if (!adapter) return { kind: 'unconfigured' };
     const item = await adapter.getItem(mediaRef);
     const filePath = item?.metadata?.filePath;
-    if (!filePath) return { kind: 'not_found' };
+    if (!filePath || isPrivateMediaPath(filePath)) return { kind: 'not_found' };
     if (stream === 'audio') {
       const source = await adapter.audioSource?.(item);
       if (!source || !this.#audioStreams) return { kind: 'unsupported_audio' };
@@ -95,6 +96,7 @@ export class FilesystemProxyMediaRepository extends IProxyMediaRepository {
     const item = await adapter.getItem(`${type}:${mediaRef}`);
     if (!item?.metadata?.mediaFile) return { kind: 'not_found' };
     const filePath = path.join(adapter.mediaPath, item.metadata.mediaFile);
+    if (isPrivateMediaPath(filePath)) return { kind: 'not_found' };
     if (!fileExists(filePath)) return { kind: 'disk_missing', path: filePath };
     const mimeType = LOCAL_MIME_TYPES[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
     return { kind: 'found', resource: resource(filePath, mimeType) };
@@ -104,13 +106,15 @@ export class FilesystemProxyMediaRepository extends IProxyMediaRepository {
     if (!this.#mediaBasePath) return { kind: 'unconfigured' };
     const safePath = path.normalize(mediaRef).replace(/^(\.\.(\/|\\|$))+/, '');
     const fullPath = path.join(this.#mediaBasePath, safePath);
-    if (!fullPath.startsWith(path.resolve(this.#mediaBasePath))) return { kind: 'forbidden' };
+    const root = path.resolve(this.#mediaBasePath);
+    if (fullPath !== root && !fullPath.startsWith(root + path.sep)) return { kind: 'forbidden' };
+    if (isPrivateMediaPath(fullPath)) return { kind: 'not_found' };
 
     let resolvedPath = fullPath;
     if (!fileExists(resolvedPath)) {
       for (const extension of EXTENSION_FALLBACKS) {
         const candidate = `${fullPath}.${extension}`;
-        if (fileExists(candidate)) {
+        if (fileExists(candidate) && !isPrivateMediaPath(candidate)) {
           resolvedPath = candidate;
           break;
         }

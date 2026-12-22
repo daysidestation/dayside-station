@@ -352,7 +352,7 @@ export const operations = new Map([
       '__app_modules/wellness/fitness/services/fitness-controller/simulation.mjs',
     ],
     callers: {
-      '__app_modules/wellness/fitness/server/composition/fitnessApi.mjs': 'ce2fe1914d1ae9cd572c40ba7dc910625dd3748621b1afa0f6780c340a01b90c',
+      '__app_modules/wellness/fitness/server/composition/fitnessApi.mjs': 'e6243a090b5b49ce3689e594968858f5ee18069ac5733a751b6349f4f9807fa3',
     },
   }],
   ['tools/config/seed-demo-activity.mjs', {
@@ -1004,7 +1004,7 @@ export const operations = new Map([
     sites: ['import:93', 'import:94'],
   }],
   ['tools/cli/_commands.mjs', {
-    digest: 'e64dd73b63372f8a8b6b5c9d78b0d39ad391a9ded1d9e35a83349906a03f8b06',
+    digest: '8d337d1b5f80fbc488d0828c903949537dfa2206d3ea9c77c99db30e9555595a',
     type: 'host-source', purpose: 'Frozen command registry with membership check',
     sites: ['import:6'],
     targets: [
@@ -1015,6 +1015,8 @@ export const operations = new Map([
       'tools/cli/commands/finance.mjs',
       'tools/cli/commands/concierge.mjs',
       'tools/cli/commands/health.mjs',
+      'tools/cli/commands/packs.mjs',
+      'tools/cli/commands/connections.mjs',
     ],
   }],
   ['tools/cli/_identityOperator.mjs', {

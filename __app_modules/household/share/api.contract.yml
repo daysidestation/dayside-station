@@ -1,0 +1,331 @@
+# Share registrations. One templated route serves every configured share target; an unknown
+# target gets the app's ordinary 404.
+version: 1
+owner: __app_modules/household/share
+components:
+  schemas:
+    SharePreview: {"type":"object","properties":{"kind":{"enum":["video","audio","playlist","text"]},"castable":{"type":"boolean"},"provider":{"type":"string"},"title":{"anyOf":[{"type":"string"},{"type":"null"}]},"channel":{"anyOf":[{"type":"string"},{"type":"null"}]},"thumbnail":{"anyOf":[{"type":"string"},{"type":"null"}]},"durationSec":{"anyOf":[{"type":"number"},{"type":"null"}]},"contentId":{"type":"string"},"startSeconds":{"anyOf":[{"type":"number"},{"type":"null"}]},"count":{"anyOf":[{"type":"integer"},{"type":"null"}]},"capped":{"type":"boolean"},"note":{"type":"string"},"reason":{"type":"string"},"failure":{"type":"string"},"message":{"type":"string"},"playlist":{"type":"object","properties":{"id":{"type":"string"},"title":{"anyOf":[{"type":"string"},{"type":"null"}]},"count":{"anyOf":[{"type":"integer"},{"type":"null"}]},"capped":{"type":"boolean"}},"required":["id"]},"destination":{"anyOf":[{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"}},"required":["id","label"]},{"type":"null"}]},"destinations":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"}},"required":["id","label"]}}},"required":[]}
+    ShareGone: {"type":"object","properties":{"state":{"enum":["gone"]},"failure":{"type":"string"}},"required":["state"]}
+    ShareSummary: {"type":"object","properties":{"kind":{"type":"string"},"provider":{"anyOf":[{"type":"string"},{"type":"null"}]},"jobId":{"anyOf":[{"type":"string"},{"type":"null"}]},"target":{"anyOf":[{"type":"string"},{"type":"null"}]},"reused":{"type":"boolean"},"previousJobId":{"type":"string"},"ok":{"type":"boolean"}},"required":["kind"]}
+    ShareTargets: {"type":"object","properties":{"defaultTarget":{"type":"string"},"targets":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"},"device":{"anyOf":[{},{"type":"null"}]}},"required":["id","label","device"]}},"phone":{"type":"boolean"},"destinations":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"}},"required":["id","label"]}},"fallback":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["defaultTarget","targets","phone","destinations","fallback"]}
+    ShareJob: {"type":"object","properties":{"id":{"type":"string"},"state":{"type":"string"},"kind":{"type":"string"},"progress":{"anyOf":[{"type":"number"},{"type":"null"}]},"title":{"anyOf":[{"type":"string"},{"type":"null"}]},"channel":{"anyOf":[{"type":"string"},{"type":"null"}]},"thumbnail":{"anyOf":[{"type":"string"},{"type":"null"}]},"durationSec":{"anyOf":[{"type":"number"},{"type":"null"}]},"failed":{"anyOf":[{"type":"string"},{"type":"null"}]},"failure":{"anyOf":[{"type":"string"},{"type":"null"}]},"target":{"anyOf":[{"type":"string"},{"type":"null"}]},"supersededBy":{"anyOf":[{"type":"string"},{"type":"null"}]},"queued":{"type":"boolean"},"stage":{"type":"string"}},"required":["id","state"]}
+    SharePlaylist: {"type":"object","properties":{"id":{"type":"string"},"kind":{"enum":["playlist"]},"title":{"anyOf":[{"type":"string"},{"type":"null"}]},"count":{"type":"integer"},"items":{"type":"array","items":{"type":"object","properties":{"index":{"type":"integer"},"contentId":{"type":"string"},"title":{"anyOf":[{"type":"string"},{"type":"null"}]},"jobId":{"anyOf":[{"type":"string"},{"type":"null"}]},"thumbnail":{"anyOf":[{"type":"string"},{"type":"null"}]},"durationSec":{"anyOf":[{"type":"number"},{"type":"null"}]},"state":{"anyOf":[{"type":"string"},{"type":"null"}]},"failure":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["index","contentId","title","jobId"]}},"target":{"anyOf":[{"type":"string"},{"type":"null"}]},"total":{"anyOf":[{"type":"integer"},{"type":"null"}]},"capped":{"type":"boolean"},"supersededBy":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["id","kind","title","count","items"]}
+    SharePlaylistItem: {"type":"object","properties":{"jobId":{"anyOf":[{"type":"string"},{"type":"null"}]},"index":{"type":"integer"},"count":{"type":"integer"},"state":{"enum":["unavailable"]},"unavailable":{"type":"array","items":{"type":"string"}}},"required":["jobId","index","count"]}
+    ShareReceipt: {"type":"object","properties":{"ok":{"type":"boolean"},"inputId":{"type":"string"},"duplicate":{"type":"boolean"},"share":{"$ref":"#/components/schemas/ShareSummary"},"finalReceipt":{}},"required":["ok","inputId","duplicate"]}
+    ShareIntakeError: {"type":"object","properties":{"ok":{"enum":[false]},"error":{"type":"string"},"message":{"type":"string"},"inputId":{"type":"string"},"failure":{"type":"string"},"maxBytes":{"type":"integer"},"limit":{"type":"string"},"retryAfterSeconds":{"type":"integer"}},"required":["ok","error"]}
+permissions:
+- {"id":"share.read","serviceId":"share","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"share.write","serviceId":"share","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.share
+  channel: http
+  operation: "GET /api/v1/share/preview"
+  variant: ""
+  operationId: share.preview.get
+  action: share.read
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"data","projectionId":"share.read.response"}
+  http:
+    description: "Describe a link for the share sheet without playing it."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"url","in":"query","required":false,"schema":{"type":"string"},"example":"https://video.example/a"},{"name":"text","in":"query","required":false,"schema":{"enum":["1"]},"example":"1"}]
+    responses: {"200":{"description":"What the link is. Nothing is fetched to play or started.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/SharePreview"},"examples":{"video":{"value":{"kind":"video","provider":"example","title":"Garden tour","channel":"Example","thumbnail":null,"durationSec":90}},"text":{"value":{"kind":"text","castable":false,"title":null,"destination":null,"destinations":[]}}}}}},"400":{"description":"Not a link","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"bad url"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Nothing takes this link","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"no_handler"}}}}}}}
+- surfaceId: http.share
+  channel: http
+  operation: "HEAD /api/v1/share/preview"
+  variant: ""
+  operationId: share.preview.head
+  action: share.read
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"data","projectionId":"share.read.response"}
+  http:
+    description: "Describe a link for the share sheet without playing it."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"url","in":"query","required":false,"schema":{"type":"string"},"example":"https://video.example/a"},{"name":"text","in":"query","required":false,"schema":{"enum":["1"]},"example":"1"}]
+    responses: {"200":{"description":"What the link is. Nothing is fetched to play or started."},"400":{"description":"Not a link"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Nothing takes this link"}}
+- surfaceId: http.share
+  channel: http
+  operation: "POST /api/v1/share/preview"
+  variant: ""
+  operationId: share.preview.post
+  action: share.write
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"command","effectTarget":"share.write"}
+  http:
+    description: "Describe a link for the share sheet without playing it. The link stays out of the address."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"url":{"type":"string"},"text":{"enum":["1"]}},"required":[]},"examples":{"sample":{"value":{"url":"https://video.example/a"}}}}}}
+    responses: {"200":{"description":"What the link is. Nothing is fetched to play or started.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/SharePreview"},"examples":{"video":{"value":{"kind":"video","provider":"example","title":"Garden tour","channel":"Example","thumbnail":null,"durationSec":90}},"text":{"value":{"kind":"text","castable":false,"title":null,"destination":null,"destinations":[]}}}}}},"400":{"description":"Not a link","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"bad url"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Nothing takes this link","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"no_handler"}}}}}},"415":{"description":"JSON required","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"unsupported_media_type"}}}}}}}
+- surfaceId: http.share
+  channel: http
+  operation: "GET /api/v1/share/targets"
+  variant: ""
+  operationId: share.targets.get
+  action: share.read
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"data","projectionId":"share.read.response"}
+  http:
+    description: "List the screens and note destinations a share can go to."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    responses: {"200":{"description":"The configured share targets","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareTargets"},"examples":{"sample":{"value":{"defaultTarget":"den-tv","targets":[{"id":"den-tv","label":"Den","device":null}],"phone":true,"destinations":[{"id":"notes","label":"Notes"}],"fallback":"notes"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.share
+  channel: http
+  operation: "HEAD /api/v1/share/targets"
+  variant: ""
+  operationId: share.targets.head
+  action: share.read
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"data","projectionId":"share.read.response"}
+  http:
+    description: "List the screens and note destinations a share can go to."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    responses: {"200":{"description":"The configured share targets"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.share
+  channel: http
+  operation: "POST /api/v1/share/link"
+  variant: ""
+  operationId: share.link.post
+  action: share.write
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"command","effectTarget":"share.write"}
+  http:
+    description: "Play a link on a screen, asked from the household site."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"url":{"type":"string"},"target":{"type":"string"},"from":{"type":"string"}},"required":["url","target"]},"examples":{"sample":{"value":{"url":"https://video.example/a","target":"den-tv","from":"Den browser"}}}}}}
+    responses: {"200":{"description":"The started share","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareSummary"},"examples":{"video":{"value":{"kind":"video","provider":"example","jobId":"s00000000000a","target":"den-tv"}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"unknown target"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"415":{"description":"JSON required","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"unsupported_media_type"}}}}}},"422":{"description":"Nothing here can play the link","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"unusable_input"}}}}}}}
+- surfaceId: http.share
+  channel: http
+  operation: "POST /api/v1/share/text"
+  variant: ""
+  operationId: share.text.post
+  action: share.write
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"command","effectTarget":"share.write"}
+  http:
+    description: "Take a shared link or note from a phone and play it on the {t}, or save it to a destination that keeps notes."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"user","in":"query","required":true,"schema":{"type":"string"},"example":"sample-user"},{"name":"X-Dayside-Device","in":"header","required":true,"schema":{"type":"string"},"example":"fleet:sample-phone"},{"name":"X-Dayside-Input-Id","in":"header","required":true,"schema":{"type":"string"},"example":"input_1"},{"name":"X-Dayside-Recorded-At","in":"header","required":false,"schema":{"type":"string"},"example":"1767225600000"},{"name":"X-Dayside-Share-Features","in":"header","required":false,"schema":{"type":"string"},"example":"playlist"},{"name":"X-Dayside-Capture-Receipt","in":"header","required":false,"schema":{"enum":["1"]},"example":"1"}]
+    requestBody: {"required":true,"content":{"text/plain":{"schema":{"type":"string"},"examples":{"sample":{"value":"https://video.example/a"}}}}}
+    responses: {"200":{"description":"The share was taken, or had been taken before","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareReceipt"},"examples":{"sample":{"value":{"ok":true,"inputId":"input_1","duplicate":false,"share":{"kind":"video","provider":"example","jobId":"s00000000000a","target":"den-tv"}}}}}}},"400":{"description":"The user, input id or text is missing or unreadable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_input_id","message":"The share was not taken"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or: the device may not share for this user, or the page is on another site","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed","message":"The share was not taken"}}}}}},"404":{"description":"The user cannot share here","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user","message":"The share was not taken"}}}}}},"413":{"description":"The text is over the size limit","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","message":"The share was not taken","maxBytes":16384}}}}}},"415":{"description":"Plain text required","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"unsupported_media_type","message":"The share was not taken"}}}}}},"422":{"description":"Nothing here can use this share","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"unusable_input","inputId":"input_1","failure":"not-castable"}}}}}},"429":{"description":"The daily allowance for this user is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","message":"The share was not taken","limit":"inputs","retryAfterSeconds":3600}}}}}},"500":{"description":"The share could not be processed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"processing_failed","inputId":"input_1"}}}}}},"503":{"description":"Sharing is unavailable right now","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable","message":"The share was not taken"}}}}}}}
+- surfaceId: http.share
+  channel: http
+  operation: "OPTIONS /api/v1/share/text"
+  variant: ""
+  operationId: share.text.options
+  action: share.write
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"command","effectTarget":"share.write"}
+  http:
+    description: "Refuse a browser preflight, so a page on another site cannot send a share."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    responses: {"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or: always; other sites may not send shares from a page","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"cross_origin","message":"This route does not take requests from other web origins"}}}}}}}
+- surfaceId: http.share
+  channel: http
+  operation: "POST /api/v1/share/to/:target/text"
+  variant: ""
+  operationId: share.to-text.post
+  action: share.write
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"command","effectTarget":"share.write"}
+  http:
+    description: "Take a shared link or note from a phone and play it on the {t}, or save it to a destination that keeps notes."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"target","in":"path","required":true,"schema":{"type":"string"},"example":"den-tv"},{"name":"user","in":"query","required":true,"schema":{"type":"string"},"example":"sample-user"},{"name":"X-Dayside-Device","in":"header","required":true,"schema":{"type":"string"},"example":"fleet:sample-phone"},{"name":"X-Dayside-Input-Id","in":"header","required":true,"schema":{"type":"string"},"example":"input_1"},{"name":"X-Dayside-Recorded-At","in":"header","required":false,"schema":{"type":"string"},"example":"1767225600000"},{"name":"X-Dayside-Share-Features","in":"header","required":false,"schema":{"type":"string"},"example":"playlist"},{"name":"X-Dayside-Capture-Receipt","in":"header","required":false,"schema":{"enum":["1"]},"example":"1"}]
+    requestBody: {"required":true,"content":{"text/plain":{"schema":{"type":"string"},"examples":{"sample":{"value":"https://video.example/a"}}}}}
+    responses: {"200":{"description":"The share was taken, or had been taken before","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareReceipt"},"examples":{"sample":{"value":{"ok":true,"inputId":"input_1","duplicate":false,"share":{"kind":"video","provider":"example","jobId":"s00000000000a","target":"den-tv"}}}}}}},"400":{"description":"The user, input id or text is missing or unreadable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_input_id","message":"The share was not taken"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or: the device may not share for this user, or the page is on another site","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed","message":"The share was not taken"}}}}}},"404":{"description":"The user cannot share here, or no such target is configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user","message":"The share was not taken"}}}}}},"413":{"description":"The text is over the size limit","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","message":"The share was not taken","maxBytes":16384}}}}}},"415":{"description":"Plain text required","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"unsupported_media_type","message":"The share was not taken"}}}}}},"422":{"description":"Nothing here can use this share","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"unusable_input","inputId":"input_1","failure":"not-castable"}}}}}},"429":{"description":"The daily allowance for this user is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","message":"The share was not taken","limit":"inputs","retryAfterSeconds":3600}}}}}},"500":{"description":"The share could not be processed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"processing_failed","inputId":"input_1"}}}}}},"503":{"description":"Sharing is unavailable right now","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable","message":"The share was not taken"}}}}}}}
+- surfaceId: http.share
+  channel: http
+  operation: "OPTIONS /api/v1/share/to/:target/text"
+  variant: ""
+  operationId: share.to-text.options
+  action: share.write
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"command","effectTarget":"share.write"}
+  http:
+    description: "Refuse a browser preflight for one target, so a page on another site cannot send a share."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"target","in":"path","required":true,"schema":{"type":"string"},"example":"den-tv"}]
+    responses: {"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or: always; other sites may not send shares from a page","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareIntakeError"},"examples":{"sample":{"value":{"ok":false,"error":"cross_origin","message":"This route does not take requests from other web origins"}}}}}},"404":{"description":"No such target is configured"}}
+- surfaceId: http.share
+  channel: http
+  operation: "GET /api/v1/share/jobs/:id"
+  variant: ""
+  operationId: share.job.get
+  action: share.read
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"data","projectionId":"share.read.response"}
+  http:
+    description: "Show how far a started share has got."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"s00000000000a"}]
+    responses: {"200":{"description":"The share's progress","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareJob"},"examples":{"sample":{"value":{"id":"s00000000000a","state":"downloading","progress":0.4}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"bad job id"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"The share is no longer kept","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareGone"},"examples":{"sample":{"value":{"state":"gone"}}}}}}}
+- surfaceId: http.share
+  channel: http
+  operation: "HEAD /api/v1/share/jobs/:id"
+  variant: ""
+  operationId: share.job.head
+  action: share.read
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"data","projectionId":"share.read.response"}
+  http:
+    description: "Show how far a started share has got."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"s00000000000a"}]
+    responses: {"200":{"description":"The share's progress"},"400":{"description":"The request is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"The share is no longer kept"}}
+- surfaceId: http.share
+  channel: http
+  operation: "POST /api/v1/share/jobs/:id/retry"
+  variant: ""
+  operationId: share.job-retry.post
+  action: share.write
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"command","effectTarget":"share.write"}
+  http:
+    description: "Try a share again on the same or another target."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"s00000000000a"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"target":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":[]},"examples":{"sample":{"value":{"target":"den-tv"}}}}}}
+    responses: {"200":{"description":"The new share","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareSummary"},"examples":{"video":{"value":{"kind":"video","provider":"example","jobId":"s00000000000a","target":"den-tv","previousJobId":"s00000000000b","reused":false}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"unknown target"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"The share is no longer kept, or is too old to retry","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareGone"},"examples":{"sample":{"value":{"state":"gone","failure":"stale"}}}}}},"409":{"description":"The share cannot play on that target","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"not playable on the phone"}}}}}},"415":{"description":"JSON required","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"unsupported_media_type"}}}}}},"429":{"description":"Too many retries, or too many shares running","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"too many retries"}}}}}}}
+- surfaceId: http.share
+  channel: http
+  operation: "GET /api/v1/share/jobs/:id/thumbnail"
+  variant: ""
+  operationId: share.job-thumbnail.get
+  action: share.read
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"data","projectionId":"share.read.response"}
+  http:
+    description: "Send the picture kept for a share."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"s00000000000a"}]
+    responses: {"200":{"description":"The picture","content":{"image/jpeg":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"bad job id"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No picture is kept for it","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"no thumbnail"}}}}}}}
+- surfaceId: http.share
+  channel: http
+  operation: "HEAD /api/v1/share/jobs/:id/thumbnail"
+  variant: ""
+  operationId: share.job-thumbnail.head
+  action: share.read
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"data","projectionId":"share.read.response"}
+  http:
+    description: "Send the picture kept for a share."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"s00000000000a"}]
+    responses: {"200":{"description":"The picture"},"400":{"description":"The request is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No picture is kept for it"}}
+- surfaceId: http.share
+  channel: http
+  operation: "GET /api/v1/share/jobs/:id/media"
+  variant: ""
+  operationId: share.job-media.get
+  action: share.read
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"data","projectionId":"share.read.response"}
+  http:
+    description: "Send the fetched file of a share, or a part of it."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"s00000000000a"},{"name":"Range","in":"header","required":false,"schema":{"type":"string"},"example":"bytes=0-99"}]
+    responses: {"200":{"description":"The whole file","content":{"video/mp4":{"schema":{"type":"string","format":"binary"}}}},"206":{"description":"The requested part of the file","content":{"video/mp4":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"bad job id"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"The file is not fetched yet","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"not fetched"}}}}}}}
+- surfaceId: http.share
+  channel: http
+  operation: "HEAD /api/v1/share/jobs/:id/media"
+  variant: ""
+  operationId: share.job-media.head
+  action: share.read
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"data","projectionId":"share.read.response"}
+  http:
+    description: "Send the fetched file of a share, or a part of it."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"s00000000000a"},{"name":"Range","in":"header","required":false,"schema":{"type":"string"},"example":"bytes=0-99"}]
+    responses: {"200":{"description":"The whole file"},"206":{"description":"The requested part of the file"},"400":{"description":"The request is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"The file is not fetched yet"}}
+- surfaceId: http.share
+  channel: http
+  operation: "GET /api/v1/share/playlists/:pl"
+  variant: ""
+  operationId: share.playlist.get
+  action: share.read
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"data","projectionId":"share.read.response"}
+  http:
+    description: "List the items of a shared playlist and which of them have started."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"pl","in":"path","required":true,"schema":{"type":"string"},"example":"pl-0a1b2c3d"}]
+    responses: {"200":{"description":"The playlist","content":{"application/json":{"schema":{"$ref":"#/components/schemas/SharePlaylist"},"examples":{"sample":{"value":{"id":"pl-0a1b2c3d","kind":"playlist","title":"Garden","count":1,"items":[{"index":0,"contentId":"share:pl-0a1b2c3d:0","title":"Garden tour","jobId":null}]}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"bad playlist id"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"The share is no longer kept","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareGone"},"examples":{"sample":{"value":{"state":"gone"}}}}}}}
+- surfaceId: http.share
+  channel: http
+  operation: "HEAD /api/v1/share/playlists/:pl"
+  variant: ""
+  operationId: share.playlist.head
+  action: share.read
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"data","projectionId":"share.read.response"}
+  http:
+    description: "List the items of a shared playlist and which of them have started."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"pl","in":"path","required":true,"schema":{"type":"string"},"example":"pl-0a1b2c3d"}]
+    responses: {"200":{"description":"The playlist"},"400":{"description":"The request is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"The share is no longer kept"}}
+- surfaceId: http.share
+  channel: http
+  operation: "POST /api/v1/share/playlists/:pl/items/:i/job"
+  variant: ""
+  operationId: share.playlist-item-job.post
+  action: share.write
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"command","effectTarget":"share.write"}
+  http:
+    description: "Start fetching a playlist item, and the one after it, because the queue has reached it."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"pl","in":"path","required":true,"schema":{"type":"string"},"example":"pl-0a1b2c3d"},{"name":"i","in":"path","required":true,"schema":{"type":"string"},"example":"0"},{"name":"contentId","in":"query","required":false,"schema":{"type":"string"},"example":"example:clip-1"}]
+    responses: {"200":{"description":"The item's share, or that the item cannot play","content":{"application/json":{"schema":{"$ref":"#/components/schemas/SharePlaylistItem"},"examples":{"sample":{"value":{"jobId":"s00000000000a","index":0,"count":1}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"bad playlist item"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"The share is no longer kept","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShareGone"},"examples":{"sample":{"value":{"state":"gone"}}}}}},"429":{"description":"Asked too often; the Retry-After header says how long to wait","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"too many asks"}}}}}}}
+- surfaceId: http.share
+  channel: http
+  operation: "GET /api/v1/share/playlists/:pl/items/:i/media"
+  variant: ""
+  operationId: share.playlist-item-media.get
+  action: share.read
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"data","projectionId":"share.read.response"}
+  http:
+    description: "Send the fetched file of a playlist item, or a part of it."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"pl","in":"path","required":true,"schema":{"type":"string"},"example":"pl-0a1b2c3d"},{"name":"i","in":"path","required":true,"schema":{"type":"string"},"example":"0"},{"name":"Range","in":"header","required":false,"schema":{"type":"string"},"example":"bytes=0-99"}]
+    responses: {"200":{"description":"The whole file","content":{"video/mp4":{"schema":{"type":"string","format":"binary"}}}},"206":{"description":"The requested part of the file","content":{"video/mp4":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"bad playlist item"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"The file is not fetched yet","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"not fetched"}}}}}}}
+- surfaceId: http.share
+  channel: http
+  operation: "HEAD /api/v1/share/playlists/:pl/items/:i/media"
+  variant: ""
+  operationId: share.playlist-item-media.head
+  action: share.read
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"data","projectionId":"share.read.response"}
+  http:
+    description: "Send the fetched file of a playlist item, or a part of it."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"pl","in":"path","required":true,"schema":{"type":"string"},"example":"pl-0a1b2c3d"},{"name":"i","in":"path","required":true,"schema":{"type":"string"},"example":"0"},{"name":"Range","in":"header","required":false,"schema":{"type":"string"},"example":"bytes=0-99"}]
+    responses: {"200":{"description":"The whole file"},"206":{"description":"The requested part of the file"},"400":{"description":"The request is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"The file is not fetched yet"}}
+- surfaceId: http.share
+  channel: http
+  operation: "GET /api/v1/share/playlists/:pl/items/:i/thumbnail"
+  variant: ""
+  operationId: share.playlist-item-thumbnail.get
+  action: share.read
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"data","projectionId":"share.read.response"}
+  http:
+    description: "Send the picture of a playlist item."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"pl","in":"path","required":true,"schema":{"type":"string"},"example":"pl-0a1b2c3d"},{"name":"i","in":"path","required":true,"schema":{"type":"string"},"example":"0"}]
+    responses: {"200":{"description":"The picture","content":{"image/jpeg":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"bad playlist item"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No picture is kept for it","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"no thumbnail"}}}}}}}
+- surfaceId: http.share
+  channel: http
+  operation: "HEAD /api/v1/share/playlists/:pl/items/:i/thumbnail"
+  variant: ""
+  operationId: share.playlist-item-thumbnail.head
+  action: share.read
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"data","projectionId":"share.read.response"}
+  http:
+    description: "Send the picture of a playlist item."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"pl","in":"path","required":true,"schema":{"type":"string"},"example":"pl-0a1b2c3d"},{"name":"i","in":"path","required":true,"schema":{"type":"string"},"example":"0"}]
+    responses: {"200":{"description":"The picture"},"400":{"description":"The request is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No picture is kept for it"}}

@@ -20,6 +20,8 @@ import {
   ConflictError
 } from '#apps/common/errors/SemanticErrors.mjs';
 
+const roleKey = ({ roles }) => JSON.stringify([...(Array.isArray(roles) ? roles : [])].sort());
+
 /**
  * Validate that an identifier is safe (alphanumeric, hyphens, underscores only).
  * Prevents path traversal attacks.
@@ -34,15 +36,21 @@ const YAML_DUMP_OPTS = { indent: 2, lineWidth: -1, noRefs: true };
 
 export class HouseholdAdminService {
   #configStore;
+  #endAccess;
+  #endSessions;
 
   /**
    * @param {Object} deps
    * @param {Object} deps.configStore - Semantic admin configuration store
+   * @param {(username: string) => void} [deps.endAccess] - Signs a removed person out for good
+   * @param {(username: string) => void} [deps.endSessions] - Signs a person out so new roles apply
    * @param {Object} [deps.logger=console] - Logger instance
    */
-  constructor({ configStore, logger = console }) {
+  constructor({ configStore, endAccess = () => {}, endSessions = () => {}, logger = console }) {
     if (!configStore) throw new Error('HouseholdAdminService requires a configStore dependency');
     this.#configStore = configStore;
+    this.#endAccess = endAccess;
+    this.#endSessions = endSessions;
     this.logger = logger;
   }
 
@@ -241,6 +249,8 @@ export class HouseholdAdminService {
       updatedProfile[key] = value;
     }
 
+    // First, so a failure never leaves a session with roles the profile lost.
+    if (roleKey(updatedProfile) !== roleKey(profile)) this.#endSessions(username);
     this.#writeProfile(username, updatedProfile);
 
     this.logger.info?.('admin.household.member.updated', { username });
@@ -248,11 +258,13 @@ export class HouseholdAdminService {
   }
 
   /**
-   * Remove a member from the household users list (keeps profile on disk).
+   * Remove a member from the household users list and end their sign-in. Their
+   * profile and history stay on disk. The head of the household cannot be removed.
    * @param {string} username
    * @returns {{ username: string }}
    * @throws {ValidationError} invalid username format
    * @throws {NotFoundError} member not in household
+   * @throws {ConflictError} member is the head of the household
    */
   deleteMember(username) {
     if (!isValidId(username)) {
@@ -267,6 +279,13 @@ export class HouseholdAdminService {
       throw new NotFoundError(`Member "${username}" not found in household`);
     }
 
+    if (household.head === username) {
+      throw new ConflictError('The head of the household cannot be removed.');
+    }
+
+    // First, so a failure leaves a listed person without a password, never an
+    // unlisted person who can still sign in.
+    this.#endAccess(username);
     users.splice(index, 1);
     household.users = users;
     this.#writeHousehold(household);

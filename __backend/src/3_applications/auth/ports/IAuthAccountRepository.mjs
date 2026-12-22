@@ -7,6 +7,7 @@ export class IAuthAccountRepository {
   getAccount(_username) { throw new Error('IAuthAccountRepository.getAccount must be implemented'); }
   recordLogin(_username, _at) { throw new Error('IAuthAccountRepository.recordLogin must be implemented'); }
   setCredentials(_username, _credentials) { throw new Error('IAuthAccountRepository.setCredentials must be implemented'); }
+  removeCredentials(_username) { throw new Error('IAuthAccountRepository.removeCredentials must be implemented'); }
   createInvite(_username, _invite) { throw new Error('IAuthAccountRepository.createInvite must be implemented'); }
   findInvite(_token) { throw new Error('IAuthAccountRepository.findInvite must be implemented'); }
   acceptInvite(_username, _acceptance) { throw new Error('IAuthAccountRepository.acceptInvite must be implemented'); }

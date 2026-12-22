@@ -23,6 +23,7 @@ import { GetMaterialProgressSummary as GetMaterialProgressSummary } from "../app
 export async function createSchoolCatalogRuntime(dependencies) {
   const { configService, householdId, schoolLearnerDirectory, exerciseLibrary, rootLogger, schoolService, schoolTeacherGate, schoolFullConfig, dataDir, scopedGateway, schoolDatastore, agentUsageRecorder, notificationStack, server, enableScheduler, schoolLearningLoop, householdDir, getLearningProgress, schoolLearningEvidence, SchoolUserVideoProgressStore, contentRegistry, NodeAsyncScheduler } = dependencies;
 const schoolCatalog = createSchoolCatalog({
+    installed: dependencies.installedSchool ?? null,
     configService,
     householdId,
     learnerDirectory: schoolLearnerDirectory,
@@ -183,12 +184,14 @@ const schoolCatalog = createSchoolCatalog({
   // detail.
   const continuationSlots = schoolFullConfig.schoolcalc?.continuation?.learner_slots;
   let issueContinuationCode = null;
-  try {
-    issueContinuationCode = new IssueSchoolContinuationCode({
-      learners: schoolLearnerDirectory, learnerSlots: continuationSlots,
-    });
-  } catch (error) {
-    rootLogger.child({ module: 'school-continuation' }).warn?.('school.continuation.unwired', { error: error.message });
+  if (schoolFullConfig.schoolcalc?.continuation != null) {
+    try {
+      issueContinuationCode = new IssueSchoolContinuationCode({
+        learners: schoolLearnerDirectory, learnerSlots: continuationSlots,
+      });
+    } catch (error) {
+      rootLogger.child({ module: 'school-continuation' }).warn?.('school.continuation.unwired', { error: error.message });
+    }
   }
 
   // Surface certification (spec §4.2/§7.1/§9): the registry of static

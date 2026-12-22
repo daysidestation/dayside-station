@@ -6,8 +6,8 @@ describe('audioPlayLogType: the item id\'s own source', () => {
     expect(audioPlayLogType({ id: 'plex:9001', assetId: 'plex:9001', metadata: { type: 'track' } })).toBe('plex');
     expect(audioPlayLogType({ plex: '9001' })).toBe('plex');
   });
-  it('libby for a Libby part, though its metadata says track', () => {
-    expect(audioPlayLogType({ id: 'libby:loan/c1/t1/part/p1', metadata: { type: 'track' } })).toBe('libby');
+  it('shelf for a book part, though its metadata says track', () => {
+    expect(audioPlayLogType({ id: 'shelf:book/c1/t1/part/p1', metadata: { type: 'track' } })).toBe('shelf');
   });
   it('files for an Audiobookshelf book (the browser plays only its first audio file)', () => {
     expect(audioPlayLogType({ id: 'abs:book-1', assetId: 'abs:book-1' })).toBe('files');

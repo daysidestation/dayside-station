@@ -2,7 +2,6 @@ package dev.daysidestation.dayside.cap.mediaservice.shell;
 
 import dev.daysidestation.dayside.shellkit.MediaFacts;
 import dev.daysidestation.dayside.shellkit.ShowContext;
-import dev.daysidestation.dayside.shellkit.ShareRef;
 import dev.daysidestation.dayside.shellkit.SeriesLine;
 
 import org.json.JSONArray;
@@ -41,8 +40,6 @@ final class TrackAnswer {
         String recording = "";
         /** A spoken item with a picture (a talk): never {@link #video}; its stream is an mp4. */
         boolean picture;
-        /** The share job that brought it (the payload's "shareJob": a direct share's part), "" for none or a malformed one. */
-        String shareJob = "";
         /** When home last heard this track's resume position (the payload's "lastPlayedAtMs", epoch ms); 0 when unknown. */
         long lastPlayedAtMs;
         /** An episode's place in its series (the payload's "series" block, as JSON text: {@link SeriesLine}); "" for none. */
@@ -105,8 +102,6 @@ final class TrackAnswer {
             track.picture = !track.video && t.optBoolean("picture", false);
             String mime = t.optString("mime", "");
             track.mime = (track.video || track.picture) && !mime.isEmpty() ? mime : null;
-            ShareRef share = ShareRef.of(t.optString("shareJob", ""), null, -1);
-            track.shareJob = share == null ? "" : share.jobId;
             track.lastPlayedAtMs = Math.max(0, t.optLong("lastPlayedAtMs", 0));
             SeriesLine series = SeriesLine.parse(t.optJSONObject("series"));
             track.series = series == null ? "" : series.json();

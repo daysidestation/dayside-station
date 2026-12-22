@@ -37,11 +37,13 @@ const MEDIA_HEADERS = {
 export function createLocalRouter(config) {
   const {
     localMediaCatalog,
+    starterAliases,
     getLocalMediaResource,
     getLocalMediaThumbnail,
     logger = console,
   } = config;
   const router = express.Router();
+  if (starterAliases) router.use(starterAliases);
 
   /**
    * GET /local/roots

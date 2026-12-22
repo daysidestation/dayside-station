@@ -58,10 +58,6 @@ function routeGroup(p) {
   return parts.length ? `/${parts.join('/')}` : '/';
 }
 
-function safePath(p) {
-  return String(p || '/').replace(/((?:\/proxy)?\/libby\/stream\/)[^/]+/i, '$1:handle');
-}
-
 /**
  * Create request logger middleware
  * @param {Object} options
@@ -98,7 +94,7 @@ export function requestLoggerMiddleware(options = {}) {
       const relPath = mount && fullPath.startsWith(mount) ? fullPath.slice(mount.length) || '/' : fullPath;
       const data = {
         method: req.method,
-        path: safePath(fullPath),
+        path: fullPath || '/',
         // Grouped on the path below the mount, so the groups stay `/supervision/bootstrap`,
         // not all `/api/v1`.
         route: routeGroup(relPath),

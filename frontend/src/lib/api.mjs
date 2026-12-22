@@ -161,8 +161,8 @@ const errorBodyDetail = (text) => {
  * @param {string} path - API path (leading/trailing slashes stripped)
  * @returns {Promise<string>} the response body as text
  */
-export const DaysideAPIText = async (path) => {
-    const response = await daysideApiResponse(path, { withContentType: false });
+export const DaysideAPIText = async (path, { signal } = {}) => {
+    const response = await daysideApiResponse(path, { withContentType: false, signal });
     if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }

@@ -538,6 +538,12 @@ export function validateUnit(raw, sets = {}) {
     checkpoints = result.checkpoints;
   }
 
+  if (raw.checkpointAssessment !== undefined && sets.allowCheckpointAssessment !== true) errors.push('checkpointAssessment is reserved for installed content');
+  if (raw.checkpointAssessment !== undefined && raw.checkpointAssessment !== true) errors.push('checkpointAssessment must be true when present');
+  if (raw.checkpointAssessment === true && (!checkpoints?.length || raw.document || raw.companion || raw.practice || raw.launch || raw.activity || raw.program)) {
+    errors.push('checkpointAssessment requires checkpoint media without a separate assessment');
+  }
+
   // The program unit kind: its content IS a whole program (spec Task 2), so it
   // is exclusive with every other composition kind and with the sequential/
   // scored machinery that assumes an authored artefact underneath it.
@@ -725,6 +731,7 @@ export function validateUnit(raw, sets = {}) {
       launch,
       activity,
       ...(checkpoints ? { checkpoints } : {}),
+      ...(raw.checkpointAssessment === true ? { checkpointAssessment: true } : {}),
       ...(schoolcalc ? { schoolcalc } : {}),
       ...(companion ? { companion } : {}),
       ...(onDays ? { onDays } : {}),

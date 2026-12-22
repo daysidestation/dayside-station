@@ -121,7 +121,7 @@ export async function createConciergeServices(config) {
   if (contentQueryService && haGateway) {
     const dsBaseUrl = devicesConfig?.daysideHostInternal || devicesConfig?.daysideHost;
     if (!dsBaseUrl) {
-      logger.warn?.('concierge.media.bundle.skipped', {
+      logger[Object.keys(conciergeConfig).length ? 'warn' : 'info']?.('concierge.media.bundle.skipped', {
         reason: 'no_dayside_host',
         message: 'devices.yml.daysideHostInternal (or daysideHost) is unset — '
                + 'MediaBundle not registered. Set daysideHostInternal to the LAN-routable URL '

@@ -61,3 +61,11 @@ In the content app's configuration:
 ## Logs
 
 `content-query.top` `{ broad, judged, considered, kinds }`, once per search. It holds no typed words.
+
+## When Plex is slow
+
+Plex's own search can stall on a word that is in thousands of track titles ("bible" took 26 s). After 1.2 s
+without an answer, each library is also asked for films, shows, artists, albums and collections whose title holds
+the words (`PlexClient.searchSectionTitles`). From 2.4 s, whichever is ready answers and the other is cancelled, so
+results arrive before the leading rows are fixed at 3 s. A title answer has no tracks or episodes. It is logged as
+`plex.search.by-title`.

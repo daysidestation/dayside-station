@@ -1574,6 +1574,19 @@ export function SessionInspector({ learnerId, sessionId, kids, onBack, backLabel
               <GradedWorksheet assignment={session.assignment} assessment={session.assessment} recorded={scoreCorrected} />
             </section>
           )}
+          {sessionState?.clearedCheckpoints?.length > 0 && (
+            <section className="teacher-panel">
+              <h3 className="teacher-panel__title">Checkpoint results</h3>
+              <ol className="teacher-event-list">
+                {sessionState.clearedCheckpoints.map((checkpoint, index) => (
+                  <li key={checkpoint.checkpointId}>
+                    <strong>Question stop {index + 1}</strong>
+                    <span>Correct after {checkpoint.attempts} {checkpoint.attempts === 1 ? 'attempt' : 'attempts'}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
           {session?.answerSheets?.length > 0 && (
             <details className="teacher-panel teacher-fold">
               <summary><h3 className="teacher-panel__title">Answer card</h3><span>Bubble-sheet capacity and mapping</span></summary>

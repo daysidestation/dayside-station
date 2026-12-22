@@ -162,12 +162,11 @@ Play media from your server, show an album, queue a video, or launch a game. Jel
 <p>
   <img src="__docs/assets/integrations/komga.png" width="105" height="99" alt="Komga">
   <img src="__docs/assets/integrations/audiobookshelf.png" width="105" height="99" alt="Audiobookshelf">
-  <img src="__docs/assets/integrations/libby.png" width="105" height="99" alt="Libby">
   <img src="__docs/assets/integrations/freshrss.png" width="105" height="99" alt="FreshRSS">
   <img src="__docs/assets/integrations/open-library.png" width="105" height="99" alt="Open Library">
 </p>
 
-Open a comic from Komga, resume an audiobook, play an active Libby loan, or read your feeds. Open Library and Google Books look up titles when a reader scans an ISBN. [Reading shelf](__docs/reference/school/reading-log.md)
+Open a comic from Komga, resume an audiobook, or read your feeds. Open Library and Google Books look up titles when a reader scans an ISBN. [Reading shelf](__docs/reference/school/reading-log.md)
 
 ### Food, fitness, and practice
 

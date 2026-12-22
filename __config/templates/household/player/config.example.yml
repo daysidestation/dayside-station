@@ -1,0 +1,27 @@
+# Automatic quality and the station's standard playback context defaults.
+adaptive_quality:
+  enabled: {{PLAYER_ENABLED}}
+{{#if PLAYER_ENABLED}}
+  displays: []
+  floor: {{PLAYER_QUALITY_FLOOR}}
+  risk_memory:
+    scope: display
+{{/if}}
+
+playback_context:
+  intents:
+    study: {}
+    listen: { quality: audio }
+    drive: { quality: audio, auto_adjust: down }
+    workout: {}
+    watch-together: { playback_rate: 1, quality: auto }
+    wind-down: {}
+  classes:
+    libraries: {}
+    collections: {}
+  defaults:
+    libraries: {}
+    collections: {}
+  ceilings:
+    metered: "720"
+    devices: {}

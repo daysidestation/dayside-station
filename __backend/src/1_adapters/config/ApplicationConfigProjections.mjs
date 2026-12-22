@@ -5,7 +5,8 @@
 export class EntropyConfigProjection {
   constructor({ configService }) { this.configService = configService; }
   sources() {
-    const sources = this.configService.getAppConfig?.('entropy')?.sources || {};
+    const config = this.configService.getAppConfig?.('entropy') ?? this.configService.getHouseholdAppConfig?.(null, 'entropy');
+    const sources = config?.sources || {};
     return Object.fromEntries(Object.entries(sources).map(([sourceId, config]) => [sourceId, {
       ...config,
       datasetId: config.dataPath || sourceId,

@@ -153,13 +153,14 @@ async function actionReload(args, deps) {
 }
 
 const ACTIONS = {
-  health: actionHealth,
-  config: actionConfig,
-  reload: actionReload,
+  health: { kind: 'data', run: actionHealth },
+  config: { kind: 'data', run: actionConfig },
+  reload: { kind: 'command', run: actionReload },
 };
 
 export default {
   actions: Object.freeze(Object.keys(ACTIONS)),
+  actionKinds: Object.freeze(Object.fromEntries(Object.entries(ACTIONS).map(([name, action]) => [name, action.kind]))),
   name: 'system',
   description: 'System operations: health, config',
   requiresBackend: false,  // per-action; actionHealth checks its own backend
@@ -170,12 +171,12 @@ export default {
     }
 
     const action = args.positional[0];
-    if (!action || !ACTIONS[action]) {
+    if (!action || !Object.hasOwn(ACTIONS, action)) {
       deps.stderr.write(`dscli system: unknown action: ${action ?? '(none)'}\n`);
       deps.stderr.write(HELP);
       return { exitCode: EXIT_USAGE };
     }
 
-    return ACTIONS[action](args, deps);
+    return ACTIONS[action].run(args, deps);
   },
 };

@@ -3,6 +3,13 @@ import { expect, it, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { DatabaseSync } from 'node:sqlite';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
+import { YamlServiceCredentialStore, NodeServiceCredentialSecrets } from '#adapters/auth/YamlServiceCredentialStore.mjs';
+import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { ActivitySeats, HouseholdDelegation, PeopleDirectory } from '../../../../__capabilities/household-identity/server/public.mjs';
 import { ActivityReceipts } from '../../../../__capabilities/household-identity/server/adapters/index.mjs';
 import { ScreensQueryService } from '../../../../__capabilities/screen-host/server/application/ScreensQueryService.mjs';
@@ -95,7 +102,7 @@ it('Keep shared activities and personal credit separate', async () => {
   db.close();
 });
 
-it('issues guest and signed reader seats through installed room composition', async () => {
+it('issues guest and signed reader seats through installed room composition', async ({ onTestFinished }) => {
   const { createRoomActivities } = await import('#composition/access/roomActivities.mjs');
   const { generateKeyPairSync, sign } = await import('node:crypto');
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
@@ -116,20 +123,61 @@ it('issues guest and signed reader seats through installed room composition', as
       readerKey: id === 'home' ? publicKey.export({ format: 'pem', type: 'spki' }) : null,
     } }) } },
   });
-  const app = express();
-  app.set('trust proxy', 'loopback');
-  app.use(express.json(), (req, res, next) => { req.householdId = 'host'; next(); });
+  const root = mkdtempSync(join(tmpdir(), 'room-seat-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  let now = 100;
+  const householdId = 'host';
+  const registry = new ServiceCredentialRegistry({
+    repository: new YamlServiceCredentialStore({ householdIds: () => [householdId],
+      dataService: { household: { resolvePath: key => join(root, key) } } }),
+    secrets: new NodeServiceCredentialSecrets(),
+    runManagementAuthorized: (_, effect) => effect(), now: () => now,
+  });
+  const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const stationCookie = async (stationId, apps) => {
+    const { credential: claim } = await registry.issue({
+      ctx: { householdId }, householdId, credentialId: stationId, id: stationId, kind: 'device', usages: ['station'],
+      grants: apps.map(([action, id]) => ({ id: action + '.' + id, action, scope: 'resource',
+        grantee: { kind: 'device', id: stationId }, resource: { type: 'app', id } })),
+    });
+    await registry.redeemStation({ householdId, claim,
+      publicKey: keys.publicKey.export({ type: 'spki', format: 'der' }).toString('base64') });
+    const { challenge } = await registry.stationChallenge({ householdId, credentialId: stationId });
+    const { credential } = await registry.stationSession({ householdId, challenge,
+      signature: sign('sha256', Buffer.from(challenge), keys.privateKey).toString('base64') });
+    return '__Host-dayside_station=' + credential;
+  };
+  const good = await stationCookie('den', ['fitness', 'school', 'piano'].flatMap(id =>
+    ['room.view', 'activity.record'].map(action => [action, id])));
+  const partial = await stationCookie('partial', [['room.view', 'fitness'], ['activity.record', 'piano']]);
   const origin = 'https://station.example';
-  const station = { kind: 'device', id: 'den', householdId: 'host',
-    grants: ['fitness','school','piano'].flatMap(id => ['room.view','activity.record'].map(action =>
-      ({ action, scope: 'resource', resource: { type: 'app', id } }))) };
-  app.use(roomAccess({ registry: { verifyStation: () => station }, stationOrigin: origin,
-    installationHousehold: 'host', scopedAuth: { routes: { enabledFor: () => true } }, activitySeats }));
-  app.use('/fitness', createFitnessRouter({}));
-  app.use('/school', createSchoolRouter({}));
-  app.use('/piano', createPianoRouter({ pianoContainer: {}, producerRecords: {}, idFactory: vi.fn() }));
-  const post = (path, body) => request(app).post('/' + path)
-    .set({ Host: 'station.example', Origin: origin, 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=test' }).send(body);
+  const catalog = new ActionCatalog();
+  const issue = vi.spyOn(activitySeats, 'issueRoomSeat');
+  const { result: app, mounted } = await captureExpressAssembly({ Router: express.Router, catalog, assemble() {
+    const app = express().set('trust proxy', 'loopback');
+    app.use(express.json(), (req, res, next) => {
+      req.householdId = req.get('test-household') ?? householdId;
+      if (req.get('test-account')) req.authIdentity = { actor: { kind: 'account', id: 'adult' } };
+      next();
+    });
+    app.use('/api/v1', roomAccess({ registry, stationOrigin: origin,
+      installationHousehold: householdId, scopedAuth: { catalog, routes: { enabledFor: req => !req.get('test-disabled') } },
+      activitySeats }));
+    app.use('/api/v1/fitness', createFitnessRouter({}));
+    app.use('/api/v1/school', createSchoolRouter({}));
+    app.use('/api/v1/piano', createPianoRouter({ pianoContainer: {}, producerRecords: {}, idFactory: vi.fn() }));
+    return app;
+  } });
+  expect(mounted.filter(row => row.operation.endsWith('/activity/seat'))).toEqual(['piano', 'fitness', 'school'].map(id =>
+    expect.objectContaining({ surfaceId: 'http.household-identity', operation: 'POST /api/v1/' + id + '/activity/seat' })));
+  const post = (path, body) => request(app).post('/api/v1/' + path)
+    .set({ Host: 'station.example', Origin: origin, 'X-Forwarded-Proto': 'https', Cookie: good }).send(body);
+  for (const id of ['fitness', 'piano']) await post(id + '/activity/seat', {}).set('Cookie', partial).expect(403);
+  await post('fitness/activity/seat', {}).unset('Cookie').expect(401);
+  await post('fitness/activity/seat', {}).set('test-household', 'home').expect(401);
+  await post('fitness/activity/seat', {}).set('test-account', 'yes').expect(403);
+  await post('fitness/activity/seat', {}).set('test-disabled', 'yes').expect(403);
+  expect(issue).not.toHaveBeenCalled();
   for (const id of ['school', 'piano']) {
     const { body } = await post(id + '/activity/seat', {}).expect(200);
     await post(id + '/activity', { seatId: body.seatId, eventId: 'guest' }).expect(200);
@@ -146,5 +194,11 @@ it('issues guest and signed reader seats through installed room composition', as
   }
   expect(gates.mock.calls[0][0].ctx.gateContext.requirements.map(row => row.gateHouseholdId)).toEqual(['host','home']);
   expect(db.prepare('SELECT reward, bpm FROM activity_personal').all()).toEqual([{ reward: 1, bpm: 120 }, { reward: 0, bpm: 120 }]);
+  const calls = issue.mock.calls.length;
+  await registry.revoke({ ctx: { householdId }, householdId, credentialId: 'den', expectedVersion: 2 });
+  await post('fitness/activity/seat', {}).expect(401);
+  now += 300_000;
+  await post('fitness/activity/seat', {}).set('Cookie', partial).expect(401);
+  expect(issue).toHaveBeenCalledTimes(calls);
   db.close();
 });

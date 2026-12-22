@@ -6,7 +6,9 @@ import { UnsavedGuardProvider } from '../shared/UnsavedGuardContext.jsx';
 import { useUnsavedGuardRegistry } from '../shared/useUnsavedGuardRegistry.js';
 
 vi.mock('../../../lib/api.mjs', () => ({
-  DaysideAPI: vi.fn().mockResolvedValue({
+  DaysideAPI: vi.fn().mockImplementation(async path => path === 'api/v1/admin/access' ? {
+    catalogAvailable: true, householdId: 'home', subjects: [{ kind: 'person', id: 'stable-person-id', profileKey: 'test-user' }],
+  } : {
     member: {
       username: 'test-user',
       display_name: 'Test User',
@@ -77,4 +79,10 @@ describe('MemberEditor — shared save chrome + unsaved guard', () => {
     expect(screen.queryByText('Unsaved')).toBeNull();
     expect(registry.isAnyDirty()).toBe(false);
   });
+});
+
+it('links to role assignments by resolved household and stable person identifier', async () => {
+  renderEditor();
+  const link = await screen.findByRole('link', { name: 'Review role assignments and membership sources' });
+  expect(link.getAttribute('href')).toBe('/admin/household/access/assignments?household=home&person=stable-person-id');
 });

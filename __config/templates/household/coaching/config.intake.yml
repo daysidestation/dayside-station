@@ -1,0 +1,14 @@
+app: coaching
+title: Meal coaching
+reload: boot
+opt_in: COACHING_ENABLED
+asks:
+  - id: COACHING_ENABLED
+    kind: yes-no
+    prompt: Do you want to configure meal coaching?
+    default: false
+  - id: COACHING_POST_MEAL
+    kind: yes-no
+    prompt: Allow a post-meal coaching message after a food capture when a delivery service is configured?
+    when: COACHING_ENABLED
+    default: false

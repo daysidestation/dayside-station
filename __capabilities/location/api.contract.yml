@@ -1,0 +1,125 @@
+# Household places and each member’s own location history.
+# A phone proves itself with its own device token, which the location router checks against the member the phone is assigned to.
+# Those phone requests are decided there and need no grant. Signed-in people always need the grant declared here.
+version: 1
+owner: __capabilities/location
+components:
+  schemas:
+    LocationPlace: {"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"kind":{"type":"string"},"lat":{"type":"number"},"lng":{"type":"number"},"radiusM":{"type":"number"},"geofence":{"type":"boolean"},"users":{"anyOf":[{"type":"array","items":{"type":"string"}},{"type":"null"}]},"updatedAt":{"anyOf":[{"type":"string"},{"type":"null"}]},"version":{"type":"integer"}},"required":["id","name","kind","lat","lng","radiusM","geofence"]}
+    LocationError: {"type":"object","properties":{"ok":{"const":false},"error":{"type":"string"},"message":{"type":"string"},"field":{"type":"string"},"reason":{"type":"string"},"retryAfterSeconds":{"type":"integer"},"batchId":{"type":"string"},"stored":{"type":"boolean"},"store":{"$ref":"#/components/schemas/LocationStored"},"rejected":{"type":"array","items":{"type":"object","properties":{"id":{"anyOf":[{"type":"string"},{"type":"null"}]},"reason":{"type":"string"}},"required":["id","reason"]}}},"required":["ok","error","message"]}
+    LocationStored: {"type":"object","properties":{"saved":{"type":"integer"},"duplicate":{"type":"integer"},"filtered":{"type":"integer"}},"required":["saved","duplicate","filtered"]}
+    LocationStay: {"type":"object","properties":{"id":{"type":"string"},"placeName":{"anyOf":[{"type":"string"},{"type":"null"}]},"arrivalAt":{"type":"string"},"departureAt":{"anyOf":[{"type":"string"},{"type":"null"}]},"lat":{"anyOf":[{"type":"number"},{"type":"null"}]},"lng":{"anyOf":[{"type":"number"},{"type":"null"}]},"placeId":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["id","arrivalAt"]}
+    LocationPoint: {"type":"object","properties":{"id":{"type":"string","maxLength":96},"at":{"type":"string"},"lat":{"type":"number"},"lng":{"type":"number"},"accuracyM":{"anyOf":[{"type":"number"},{"type":"null"}]},"altitudeM":{"anyOf":[{"type":"number"},{"type":"null"}]},"speedMps":{"anyOf":[{"type":"number"},{"type":"null"}]},"bearing":{"anyOf":[{"type":"number"},{"type":"null"}]},"battery":{"anyOf":[{"type":"number"},{"type":"null"}]},"kind":{"enum":["fix","heartbeat"]}},"required":["id","at","lat","lng"]}
+    LocationCrossing: {"type":"object","properties":{"id":{"type":"string","maxLength":96},"kind":{"const":"geofence"},"placeId":{"type":"string"},"transition":{"enum":["enter","exit","dwell"]},"at":{"type":"string"},"lat":{"anyOf":[{"type":"number"},{"type":"null"}]},"lng":{"anyOf":[{"type":"number"},{"type":"null"}]},"accuracyM":{"anyOf":[{"type":"number"},{"type":"null"}]}},"required":["id","kind","placeId","transition","at"]}
+permissions:
+- {"id":"location.places.read","serviceId":"location","resourceType":"places","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"location.places.write","serviceId":"location","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"location.history","serviceId":"location","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"location.write","serviceId":"location","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.location
+  channel: http
+  operation: "GET /api/v1/location/places"
+  variant: ""
+  operationId: location.places.get
+  action: location.places.read
+  access: protected
+  registeredDispatch: {"owner":"location","kind":"data","projectionId":"location.places.read.response"}
+  http:
+    description: "List the household’s named places. A phone gets only the places it should watch for its own member."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:example-phone","description":"Sent only by a phone: its own device name"},{"name":"user","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"Sent only by a phone: the member it is assigned to"}]
+    responses: {"200":{"description":"The places","content":{"application/json":{"schema":{"type":"object","properties":{"places":{"type":"array","items":{"$ref":"#/components/schemas/LocationPlace"}},"etag":{"type":"string"}},"required":["places","etag"]},"examples":{"sample":{"value":{"places":[{"id":"library","name":"Library","kind":"other","lat":10.5,"lng":20.5,"radiusM":150,"geofence":true,"users":null,"updatedAt":"2026-01-02T09:00:00.000Z","version":1}],"etag":"\"places-1\""}}}}}},"304":{"description":"Unchanged since the version the caller holds"},"401":{"description":"Sign in, or send the phone’s own current device token"},"403":{"description":"Current household grant refused, or this phone is not assigned to that member"}}
+- surfaceId: http.location
+  channel: http
+  operation: "HEAD /api/v1/location/places"
+  variant: ""
+  operationId: location.places.head
+  action: location.places.read
+  access: protected
+  registeredDispatch: {"owner":"location","kind":"data","projectionId":"location.places.read.response"}
+  http:
+    description: "List the household’s named places. A phone gets only the places it should watch for its own member."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:example-phone","description":"Sent only by a phone: its own device name"},{"name":"user","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"Sent only by a phone: the member it is assigned to"}]
+    responses: {"200":{"description":"The places"},"304":{"description":"Unchanged since the version the caller holds"},"401":{"description":"Sign in, or send the phone’s own current device token"},"403":{"description":"Current household grant refused, or this phone is not assigned to that member"}}
+- surfaceId: http.location
+  channel: http
+  operation: "POST /api/v1/location/places"
+  variant: ""
+  operationId: location.places.create
+  action: location.places.write
+  access: protected
+  registeredDispatch: {"owner":"location","kind":"command","effectTarget":"location.places.write"}
+  http:
+    description: "Add a named place."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"name":{"type":"string","maxLength":100},"kind":{"enum":["home","school","work","gym","shop","other"]},"lat":{"type":"number"},"lng":{"type":"number"},"radiusM":{"type":"number"},"geofence":{"type":"boolean"},"users":{"anyOf":[{"type":"array","items":{"type":"string"}},{"type":"null"}]},"id":{"type":"string"}},"required":["name","kind","lat","lng"]},"examples":{"sample":{"value":{"name":"Library","kind":"other","lat":10.5,"lng":20.5,"radiusM":150,"geofence":true}}}}}}
+    responses: {"201":{"description":"The new place","content":{"application/json":{"schema":{"type":"object","properties":{"place":{"$ref":"#/components/schemas/LocationPlace"}},"required":["place"]},"examples":{"sample":{"value":{"place":{"id":"library","name":"Library","kind":"other","lat":10.5,"lng":20.5,"radiusM":150,"geofence":true,"users":null,"updatedAt":"2026-01-02T09:00:00.000Z","version":1}}}}}}},"400":{"description":"A field is not usable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LocationError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_place","message":"radiusM must be 50-2000","field":"radiusM"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a parent or administrator"},"409":{"description":"There is a home already","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LocationError"},"examples":{"sample":{"value":{"ok":false,"error":"place_exists","message":"There is already a home place"}}}}}}}
+- surfaceId: http.location
+  channel: http
+  operation: "PUT /api/v1/location/places/:id"
+  variant: ""
+  operationId: location.places.update
+  action: location.places.write
+  access: protected
+  registeredDispatch: {"owner":"location","kind":"command","effectTarget":"location.places.write"}
+  http:
+    description: "Change a named place."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"library"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"name":{"type":"string","maxLength":100},"kind":{"enum":["home","school","work","gym","shop","other"]},"lat":{"type":"number"},"lng":{"type":"number"},"radiusM":{"type":"number"},"geofence":{"type":"boolean"},"users":{"anyOf":[{"type":"array","items":{"type":"string"}},{"type":"null"}]}},"required":[]},"examples":{"sample":{"value":{"radiusM":300}}}}}}
+    responses: {"200":{"description":"The place","content":{"application/json":{"schema":{"type":"object","properties":{"place":{"$ref":"#/components/schemas/LocationPlace"}},"required":["place"]},"examples":{"sample":{"value":{"place":{"id":"library","name":"Library","kind":"other","lat":10.5,"lng":20.5,"radiusM":150,"geofence":true,"users":null,"updatedAt":"2026-01-02T09:00:00.000Z","version":1}}}}}}},"400":{"description":"A field is not usable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LocationError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_place","message":"radiusM must be 50-2000","field":"radiusM"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a parent or administrator"},"404":{"description":"No such place","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LocationError"},"examples":{"sample":{"value":{"ok":false,"error":"place_not_found","message":"No such place"}}}}}}}
+- surfaceId: http.location
+  channel: http
+  operation: "DELETE /api/v1/location/places/:id"
+  variant: ""
+  operationId: location.places.delete
+  action: location.places.write
+  access: protected
+  registeredDispatch: {"owner":"location","kind":"command","effectTarget":"location.places.write"}
+  http:
+    description: "Delete a named place."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"library"}]
+    responses: {"204":{"description":"Deleted"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a parent or administrator"},"404":{"description":"No such place","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LocationError"},"examples":{"sample":{"value":{"ok":false,"error":"place_not_found","message":"No such place"}}}}}},"409":{"description":"The home place stays","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LocationError"},"examples":{"sample":{"value":{"ok":false,"error":"home_protected","message":"The home place cannot be deleted"}}}}}}}
+- surfaceId: http.location
+  channel: http
+  operation: "GET /api/v1/location/:user/timeline"
+  variant: ""
+  operationId: location.timeline.get
+  action: location.history
+  access: protected
+  registeredDispatch: {"owner":"location","kind":"data","projectionId":"location.history.response"}
+  http:
+    description: "Read a member’s own location history for up to seven days."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"user","in":"path","required":true,"schema":{"type":"string"},"example":"reader","description":"The signed-in member, or the member the phone is assigned to"},{"name":"from","in":"query","required":true,"schema":{"type":"string"},"example":"2026-01-02T00:00:00.000Z","description":"Start of the window"},{"name":"to","in":"query","required":true,"schema":{"type":"string"},"example":"2026-01-03T00:00:00.000Z","description":"End of the window"},{"name":"routes","in":"query","required":false,"schema":{"type":"string"},"example":"1","description":"1 or true adds the path between the places"},{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:example-phone","description":"Sent only by a phone: its own device name"}]
+    responses: {"200":{"description":"Where the member was","content":{"application/json":{"schema":{"type":"object","properties":{"user":{"type":"string"},"from":{"type":"string"},"to":{"type":"string"},"stays":{"type":"array","items":{"$ref":"#/components/schemas/LocationStay"}},"trail":{"type":"array","items":{"type":"array","items":{"type":"object","properties":{"at":{"type":"string"},"lat":{"type":"number"},"lng":{"type":"number"}},"required":["at","lat","lng"]}}},"checkins":{"type":"array","items":{"type":"object","properties":{},"required":[]}}},"required":["user","from","to","stays","trail","checkins"]},"examples":{"sample":{"value":{"user":"reader","from":"2026-01-02T00:00:00.000Z","to":"2026-01-03T00:00:00.000Z","stays":[],"trail":[[{"at":"2026-01-02T09:00:00.000Z","lat":10.5,"lng":20.5}]],"checkins":[]}}}}}},"400":{"description":"The window is not usable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LocationError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_window","message":"The window is at most 7 days"}}}}}},"401":{"description":"Sign in, or send the phone’s own current device token"},"403":{"description":"Current grant refused, or the history belongs to another person"},"503":{"description":"The location store is not ready","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LocationError"},"examples":{"sample":{"value":{"ok":false,"error":"store_unavailable","message":"The location store is not answering","retryAfterSeconds":60}}}}}}}
+- surfaceId: http.location
+  channel: http
+  operation: "HEAD /api/v1/location/:user/timeline"
+  variant: ""
+  operationId: location.timeline.head
+  action: location.history
+  access: protected
+  registeredDispatch: {"owner":"location","kind":"data","projectionId":"location.history.response"}
+  http:
+    description: "Read a member’s own location history for up to seven days."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"user","in":"path","required":true,"schema":{"type":"string"},"example":"reader","description":"The signed-in member, or the member the phone is assigned to"},{"name":"from","in":"query","required":true,"schema":{"type":"string"},"example":"2026-01-02T00:00:00.000Z","description":"Start of the window"},{"name":"to","in":"query","required":true,"schema":{"type":"string"},"example":"2026-01-03T00:00:00.000Z","description":"End of the window"},{"name":"routes","in":"query","required":false,"schema":{"type":"string"},"example":"1","description":"1 or true adds the path between the places"},{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:example-phone","description":"Sent only by a phone: its own device name"}]
+    responses: {"200":{"description":"Where the member was"},"400":{"description":"The window is not usable"},"401":{"description":"Sign in, or send the phone’s own current device token"},"403":{"description":"Current grant refused, or the history belongs to another person"},"503":{"description":"The location store is not ready"}}
+- surfaceId: http.location
+  channel: http
+  operation: "POST /api/v1/location/points"
+  variant: ""
+  operationId: location.points.post
+  action: location.write
+  access: protected
+  registeredDispatch: {"owner":"location","kind":"command","effectTarget":"location.write"}
+  http:
+    description: "Store a batch of positions sent by a member’s own phone. Only the phone’s device token is accepted; a signed-in person is refused."
+    security: [{"device":[]}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":true,"schema":{"type":"string"},"example":"fleet:example-phone","description":"The phone’s own device name"},{"name":"user","in":"query","required":true,"schema":{"type":"string"},"example":"reader","description":"Sent only by a phone: the member it is assigned to"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"batchId":{"type":"string","minLength":8,"maxLength":64},"deviceId":{"type":"string","maxLength":64},"points":{"type":"array","items":{"$ref":"#/components/schemas/LocationPoint"},"maxItems":500},"events":{"type":"array","items":{"$ref":"#/components/schemas/LocationCrossing"},"maxItems":50},"client":{"type":"object","properties":{},"required":[]}},"required":["batchId","deviceId"]},"examples":{"sample":{"value":{"batchId":"batch-0001","deviceId":"example-phone","points":[{"id":"point-1","at":"2026-01-02T09:00:00.000Z","lat":10.5,"lng":20.5,"accuracyM":12,"kind":"fix"}],"events":[]}}}}}}
+    responses: {"200":{"description":"Stored, or stored earlier","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":true},"batchId":{"type":"string"},"stored":{"type":"boolean"},"duplicate":{"type":"boolean"},"store":{"$ref":"#/components/schemas/LocationStored"}},"required":["ok","batchId","duplicate"]},"examples":{"stored":{"value":{"ok":true,"batchId":"batch-0001","stored":true,"duplicate":false,"store":{"saved":1,"duplicate":0,"filtered":0}}},"again":{"value":{"ok":true,"batchId":"batch-0001","duplicate":true}}}}}},"400":{"description":"The batch is not usable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LocationError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_batch","message":"The body must be a JSON object","rejected":[]}}}}}},"401":{"description":"Current device token required","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LocationError"},"examples":{"sample":{"value":{"ok":false,"error":"device_token_invalid","message":"This phone must send its own device token","reason":"wrong_token"}}}}}},"403":{"description":"This phone may not send for that member, or the caller is a signed-in person","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LocationError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed","message":"This device may not send location for this user","reason":"user_not_bound"}}}}}},"413":{"description":"Too many positions","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LocationError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","message":"At most 500 points and 50 events per batch","rejected":[]}}}}}},"422":{"description":"Some positions were refused and the rest stored","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LocationError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_batch","message":"Some points were refused; the rest were stored","batchId":"batch-0001","stored":true,"store":{"saved":1,"duplicate":0,"filtered":0},"rejected":[{"id":"point-2","reason":"invalid_coordinates"}]}}}}}},"503":{"description":"The location store is not ready","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LocationError"},"examples":{"sample":{"value":{"ok":false,"error":"store_unconfigured","message":"The location store is not set up for this user yet","retryAfterSeconds":3600}}}}}}}

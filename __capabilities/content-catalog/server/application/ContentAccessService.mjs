@@ -117,15 +117,22 @@ export class ContentAccessService {
   async audioLibraries() {
     const kinds = libraryKindsMap(this.audioListConfig()?.library_kinds);
     const resolution = this.resolver.resolve('plex:audio');
-    if (!resolution) return [];
-    const result = await this.catalog.getList(resolution, 'audio');
+    const result = resolution ? await this.catalog.getList(resolution, 'audio') : [];
     const libraries = Array.isArray(result) ? result : result?.items ?? result?.children ?? [];
-    return libraries.flatMap((library) => {
+    const plexLibraries = libraries.flatMap((library) => {
       if (!library?.id || !library?.title) return [];
       const sectionId = library.metadata?.sectionId != null ? String(library.metadata.sectionId) : null;
       const mediaKind = (sectionId && kinds.get(sectionId.toLowerCase())) || kinds.get(String(library.title).trim().toLowerCase()) || 'music';
       return [{ id: library.id, title: library.title, sectionId, kind: audioFamilyOf(mediaKind), mediaKind }];
     });
+    // Installed Starter Library albums are listed one by one after the libraries.
+    const starter = this.resolver.resolve('starter:');
+    if (starter?.source !== 'starter') return plexLibraries;
+    const installed = await this.catalog.getList(starter, 'starter:');
+    const items = Array.isArray(installed) ? installed : installed?.items ?? installed?.children ?? [];
+    return [...plexLibraries, ...items.filter(item => item.metadata?.type === 'album').map(item => ({
+      id: item.id, title: item.title, sectionId: null, kind: 'music', mediaKind: 'music',
+    }))];
   }
 
   /**

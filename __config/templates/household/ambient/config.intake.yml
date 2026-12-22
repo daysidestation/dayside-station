@@ -1,0 +1,14 @@
+app: ambient
+title: Ambient light
+opt_in: AMBIENT_ENABLED
+reload: boot
+asks:
+  - id: AMBIENT_ENABLED
+    kind: yes-no
+    prompt: Use an existing Home Assistant light sensor for screen dimming?
+    default: false
+  - id: AMBIENT_SENSOR
+    kind: text
+    when: AMBIENT_ENABLED
+    prompt: What is the illuminance sensor entity ID in Home Assistant?
+    pattern: '^sensor\.[a-z0-9_]{1,80}$'

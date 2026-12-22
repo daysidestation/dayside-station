@@ -112,7 +112,7 @@ not list becomes a tile in a last group titled `Other`. The libraries are:
 - each source in the `gallery` category (every Immich server), as one library.
 
 Lists, programs, queries, apps, games, files and single-item sources (`youtube:`,
-`freshvideo:`, `libby:`) are not libraries. An Other tile uses the library's own
+`freshvideo:`) are not libraries. An Other tile uses the library's own
 title, `word: null` and `art: null`; its `key` is its content id (`plex:12`,
 `komga:lib:0ABC`), and its kind is what `library_kinds` or the source says.
 

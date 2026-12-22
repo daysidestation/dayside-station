@@ -512,7 +512,7 @@ export function MediaLessonScreen({ location = 'livingroom', checkpointCelebrate
   if (view === 'celebrating' && celebration === 'checkpoint') return null;
 
   return <MediaLessonInterlude view={view} lessonCelebration={lessonCelebration} learner={learner}
-    title={lesson?.title} notice={notice} onDismissNotice={dismissNotice} />;
+    title={lesson?.title} notice={notice} onDismissNotice={dismissNotice} onRetryCompletion={session.retryCompletion} />;
 }
 
 MediaLessonScreen.propTypes = {
