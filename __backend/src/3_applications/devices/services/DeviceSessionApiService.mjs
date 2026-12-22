@@ -17,6 +17,20 @@ export class DeviceSessionApiService {
     this.#sessions = sessionControl; this.#wakeable = wakeable; this.#logger = logger;
   }
   configured() { return !!this.#sessions; }
+  /**
+   * What an online screen has open (playing, buffering or paused on an item), for "Replace it?".
+   * Null when it is idle, asleep, never heard from or the cache cannot say: a load then goes ahead.
+   * @returns {{ title: string|null, contentId: string|null, state: string }|null}
+   */
+  busyWith(deviceId) {
+    let last = null;
+    try { last = this.#sessions?.getSnapshot?.(deviceId) ?? null; } catch { return null; }
+    const snap = last?.snapshot;
+    if (!last || last.online !== true || !snap?.currentItem) return null;
+    if (!['playing', 'buffering', 'paused'].includes(snap.state)) return null;
+    const item = snap.currentItem;
+    return { title: nonEmpty(item.title) ? item.title : null, contentId: nonEmpty(item.contentId) ? item.contentId : null, state: snap.state };
+  }
   snapshot(deviceId) { return this.#sessions.getSnapshot(deviceId); }
   /**
    * The devices playing now, from the last snapshot each sent: online, and playing or
@@ -35,13 +49,13 @@ export class DeviceSessionApiService {
   canWake(deviceId) {
     try { return this.#wakeable(deviceId) === true; } catch { return false; }
   }
-  transport(deviceId, { action, value, commandId, origin, keepMusic, move }) {
+  transport(deviceId, { action, value, commandId, origin, keepMusic, move, override }) {
     this.#logger.info?.('device.router.session.transport', { deviceId, action, commandId, originKind: origin?.kind ?? null, ...(move?.moveId ? { moveId: move.moveId } : {}) });
     if (typeof this.#sessions.transport === 'function') {
-      return this.#sessions.transport(deviceId, { action, value, commandId, origin, ...(keepMusic !== undefined ? { keepMusic } : {}), ...(move ? { move } : {}) });
+      return this.#sessions.transport(deviceId, { action, value, commandId, origin, ...(keepMusic !== undefined ? { keepMusic } : {}), ...(move ? { move } : {}), ...(override !== undefined ? { override } : {}) });
     }
     return this.#sessions.sendCommand({ targetDevice: deviceId, command: 'transport', commandId,
-      params: { action, ...(value !== undefined ? { value } : {}), ...(keepMusic !== undefined ? { keepMusic } : {}), ...(move ?? {}) }, ...(origin ? { origin } : {}) });
+      params: { action, ...(value !== undefined ? { value } : {}), ...(keepMusic !== undefined ? { keepMusic } : {}), ...(move ?? {}), ...(override !== undefined ? { override } : {}) }, ...(origin ? { origin } : {}) });
   }
   /** A remote-control press (the phone's D-pad). Logged at debug: a held direction repeats. */
   input(deviceId, { action, direction, commandId, origin }) {

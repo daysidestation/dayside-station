@@ -1314,8 +1314,23 @@ says it). A start that cannot succeed says why at once, from home's own answer (
 `NowPlayingActivity.startLine` and `ScreenPlayer.commandLine`): 409 `NO_RECEIVER` (the screen publishes state but no
 command handler is mounted; home refuses without waiting for the ack) reads "<screen> can't hear commands right now.
 Open the app there.", `DEVICE_OFFLINE` "<screen> is off", `DEVICE_REFUSED` "<screen> refused it"; a sentence home
-wrote for a person still wins. Not built: the parent's "Play anyway" override and its fingerprint and "Replace it?"
-prompts (they wait on owner decisions).
+wrote for a person still wins.
+
+**Play anyway and "Replace it?" (CU-14ymvzxfja2; owner decisions: a fingerprint is required, the override lasts until
+that video ends or is replaced, ask "Replace it?" before interrupting).** The phone only asks; home and the screen
+decide (`fitness/fingerprint-unlock.md`, "Play anyway").
+- *Replace it?* `NowPlayingActivity.startOnScreen` (any start that is not a Move, and not a hub speaker, whose own start
+  already asks) sends the load with `askIfBusy` (`ScreenCommands.askingIfBusy`; the payload adds `ifBusy=ask`). A screen
+  with an open item answers 409 `SCREEN_BUSY` with `showing {title, state}` and loads nothing; the phone says "<screen> is
+  showing <title>" with a "Replace it?" action (`offerReplace`, the Snack the speaker offer uses, 30 s). Tapping it sends
+  the same start again with `replaceOk` (`ScreenCommands.replaceConfirmed`). An idle screen starts at once.
+- *Play anyway.* When the workout's lock refuses a play (ack `GOVERNED`, home 502), the status line says "The workout
+  has the video locked. Press play again to play anyway" (`ScreenPlayer.commandLine`, `isGoverned`). A play pressed
+  again within 20 s (`playAnywayArmed`, `PLAY_ANYWAY_MS`) is sent as `ScreenCommands.playAnyway` (transport play,
+  `override: "governance"`) and the line reads "Touch the fingerprint reader at <screen> to play anyway". The phone
+  lifts nothing; the screen asks for a fingerprint at its own reader.
+- Not built: a visible "Play anyway" button (it is the second press of play), and gating the offer on a parent's
+  profile on the phone: the fingerprint is the check, so a child's phone can ask but cannot lift the lock.
 
 **An episode on a screen plays in its show.** Every start of one item on a screen goes
 through `startOnScreen` with `Starting.screenLoad`'s {how, content id, start item}: `c:<list>`

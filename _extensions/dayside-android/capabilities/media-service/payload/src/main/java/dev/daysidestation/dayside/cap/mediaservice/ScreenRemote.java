@@ -464,6 +464,12 @@ final class ScreenRemote {
                     if (rate < 0.5 || rate > 3.0 || Math.abs(rate * 20 - Math.round(rate * 20)) > 1e-6) throw new IllegalArgumentException("rate");
                     body.put("value", rate);
                 }
+                // Play anyway: a play may ask home to lift the workout's lock. The screen lifts it only for a fingerprint at its own reader.
+                String override = request.optString("override", "");
+                if (!override.isEmpty()) {
+                    if (!action.equals("play") || !override.equals("governance")) throw new IllegalArgumentException("override");
+                    body.put("override", override);
+                }
                 path = "/transport";
                 body.put("origin", origin());
                 // A Move's pause of its source: its id and where it goes (shared/contracts/media/move.mjs).
@@ -697,6 +703,11 @@ final class ScreenRemote {
                 .append("&dispatchId=").append(java.net.URLEncoder.encode(commandId, "UTF-8"))
                 .append("&deferredRetry=0");
         if (request.optBoolean("shuffle", false)) q.append("&shuffle=1");
+        // "Replace it?": ask home to say what the screen is showing, once, instead of replacing it unasked; replaceOk is the yes.
+        if (request.optBoolean("askIfBusy", false)) {
+            q.append("&ifBusy=ask");
+            if (request.optBoolean("replaceOk", false)) q.append("&replaceOk=1");
+        }
         // A list handed off mid-way: the item to start it at (the screen asks /queue with start=).
         String startItem = request.optString("startItem", "");
         if (!queue.isEmpty() && !startItem.isEmpty()) {
@@ -738,6 +749,12 @@ final class ScreenRemote {
             reply.put("code", answer.optString("code", answer.optString("failedStep", "")));
             reply.put("error", capped(answer.optString("error", "")));
             words(answer, reply);
+            // What a busy screen is showing (SCREEN_BUSY): its title and state, capped; never its content id.
+            JSONObject showing = answer.optJSONObject("showing");
+            if (showing != null) {
+                reply.put("showing", new JSONObject().put("title", capped(showing.optString("title", "")))
+                        .put("state", capped(showing.optString("state", ""))));
+            }
         }
         return reply;
     }

@@ -223,9 +223,17 @@ export class SessionControlService extends ISessionControl {
     return this.#livenessService.getLastSnapshot(deviceId);
   }
 
-  transport(deviceId, { action, value, commandId, origin, keepMusic, move }) {
+  transport(deviceId, { action, value, commandId, origin, keepMusic, move, override }) {
+    // Play anyway: the request is logged (who, of what screen, when) whatever the screen answers.
+    // The screen lifts the lock only on a fingerprint of a person the household authorised.
+    if (override !== undefined) {
+      this.#logger.info?.('session-control.governance-override-requested', {
+        deviceId, commandId, override, originKind: origin?.kind ?? null, originId: origin?.id ?? null, at: new Date(this.#clock.now()).toISOString(),
+      });
+    }
     return this.sendCommand(this.#transport.buildCommand({ targetDevice: deviceId, command: 'transport', commandId,
-      params: { action, ...(value !== undefined ? { value } : {}), ...(typeof keepMusic === 'boolean' ? { keepMusic } : {}), ...(move ?? {}) }, ...originField(origin) }));
+      params: { action, ...(value !== undefined ? { value } : {}), ...(typeof keepMusic === 'boolean' ? { keepMusic } : {}), ...(move ?? {}),
+        ...(override !== undefined ? { override } : {}) }, ...originField(origin) }));
   }
 
   /**

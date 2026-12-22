@@ -31,6 +31,24 @@ final class ScreenCommands {
         return transport(device, play ? "play" : "pause");
     }
 
+    /**
+     * Play anyway: a play that asks home to lift the workout's lock. Home passes it to the screen, which asks for a
+     * fingerprint at its own reader from a person the household authorised; nothing here lifts anything.
+     */
+    static JSONObject playAnyway(String device) {
+        return with(transport(device, "play"), "override", "governance");
+    }
+
+    /** A start that asks home to say what the screen is showing, once, instead of replacing it unasked ("Replace it?"). */
+    static JSONObject askingIfBusy(JSONObject load) {
+        return with(load, "askIfBusy", true);
+    }
+
+    /** The same start after the person said yes to "Replace it?". */
+    static JSONObject replaceConfirmed(JSONObject load) {
+        return with(askingIfBusy(load), "replaceOk", true);
+    }
+
     /** A Move's pause of its source (or play, for Back): the Move's one id rides it (MoveState). */
     static JSONObject playWhenReady(String device, boolean play, String moveId) {
         return withMove(playWhenReady(device, play), moveId);

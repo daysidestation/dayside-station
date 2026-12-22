@@ -12,6 +12,7 @@ import {
   isRepeatMode,
   isFitMode,
   TRANSPORT_INTENTS,
+  TRANSPORT_OVERRIDES,
   isPlaybackRate,
 } from './commands.mjs';
 import { validateSessionActionParams, isEndOfQueueMode, END_OF_QUEUE_MODES, ORIGIN_NAME_MAX_LENGTH } from './sessionControls.mjs';
@@ -115,6 +116,9 @@ function validateCommandParams(command, params, errors) {
     }
     if (p.keepMusic !== undefined && !isKeepMusicParam(p.keepMusic)) {
       errors.push('params.keepMusic: must be a boolean when present');
+    }
+    if (p.override !== undefined && (!TRANSPORT_OVERRIDES.includes(p.override) || p.action !== 'play')) {
+      errors.push(`params.override: must be one of ${TRANSPORT_OVERRIDES.join('|')} and only on a play`);
     }
     return;
   }

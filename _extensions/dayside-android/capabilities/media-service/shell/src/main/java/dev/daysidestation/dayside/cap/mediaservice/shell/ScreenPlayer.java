@@ -129,6 +129,8 @@ final class ScreenPlayer extends SimpleBasePlayer {
     private boolean reading;
     private String commandLine = "";
     private long commandLineAt;
+    /** When the workout's lock last refused a play (elapsed ms), 0 for never: the next play inside PLAY_ANYWAY_MS asks to override. */
+    private long governedAt;
     private String shownLine;
     /** Failed reads in a row; while 1..MISS_LIMIT-1 the last good answer stays, without commands. */
     private int misses;
@@ -595,6 +597,14 @@ final class ScreenPlayer extends SimpleBasePlayer {
     @Override protected ListenableFuture<?> handleSetPlayWhenReady(boolean playWhenReady) {
         playIntent.ask(playWhenReady);
         tickIntents();
+        // Play anyway: a play pressed again right after the workout's lock refused one asks home to lift it. The
+        // screen decides: it asks for a fingerprint at its own reader and plays only on a match.
+        if (playWhenReady && playAnywayArmed(governedAt, SystemClock.elapsedRealtime())) {
+            governedAt = 0;
+            commandLine = "Touch the fingerprint reader at " + name + " to play anyway";
+            commandLineAt = SystemClock.elapsedRealtime();
+            return send(ScreenCommands.playAnyway(device), "play-anyway");
+        }
         return send(ScreenCommands.playWhenReady(device, playWhenReady), "play-pause");
     }
 
@@ -792,6 +802,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
 
     private void noteCommand(String what, JSONObject reply) {
         String line = commandLine(reply, name);
+        if (isGoverned(reply)) governedAt = SystemClock.elapsedRealtime();
         Log.i(TAG, "remote command " + what.trim() + " -> "
                 + (reply == null ? "unreachable" : reply.optInt("status", 0) + " " + reply.optString("code", "")).trim());
         if (line.isEmpty()) return;
@@ -799,10 +810,24 @@ final class ScreenPlayer extends SimpleBasePlayer {
         commandLineAt = SystemClock.elapsedRealtime();
     }
 
+    /** How long after the workout's lock refused a play a second play asks to play anyway. */
+    static final long PLAY_ANYWAY_MS = 20_000;
+
+    /** The screen refused a play because the workout has the video locked (its ack code GOVERNED, home's 502). */
+    static boolean isGoverned(JSONObject reply) {
+        return reply != null && "GOVERNED".equals(reply.optString("code", ""));
+    }
+
+    /** A play now is a Play anyway: the lock refused one {@code governedAt} ago (0: never) and not too long ago. */
+    static boolean playAnywayArmed(long governedAt, long now) {
+        return governedAt > 0 && now - governedAt <= PLAY_ANYWAY_MS;
+    }
+
     /** What the status line says about one command's answer; empty when it was done. */
     static String commandLine(JSONObject reply, String screen) {
         if (reply == null || "unreachable".equals(reply.optString("error"))) return "Can't reach home";
         String code = reply.optString("code", "");
+        if (isGoverned(reply)) return "The workout has the video locked. Press play again to play anyway";
         // Speed: a live stream or an embedded page cannot change; a screen with nothing playing says so.
         if ("RATE_UNSUPPORTED".equals(code)) {
             String why = reply.optString("message", "");

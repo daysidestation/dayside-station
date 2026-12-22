@@ -6149,6 +6149,11 @@ public class NowPlayingActivity extends Activity {
         // A Play from the start / chosen place from Browse (Starting.EXTRA_AT), read once; a Move or resume sets none.
         final long startAt = screenStartAtMs;
         screenStartAtMs = -1;
+        // "Replace it?": a start that is not a Move asks home what the screen is showing before it interrupts it
+        // (never a hub speaker: its own start already asks). The person's yes sends it again with replaceOk.
+        final boolean replaceYes = replaceConfirmedNext;
+        replaceConfirmedNext = false;
+        final boolean asks = moveId.isEmpty() && !speakerTarget(prefs().getString("type:" + device, ""), device);
         final Starting mine = new Starting(device, "", title, "", art, SystemClock.elapsedRealtime());
         mine.longForm = longForm;
         // One budget: the command's wait and the Starting give-up are the same number, so
@@ -6177,6 +6182,7 @@ public class NowPlayingActivity extends Activity {
                 if (atMs >= 0) request = ScreenCommands.handedOff(request, atMs, rate, paused);
                 else if (startAt >= 0) request = ScreenCommands.startingAt(request, startAt);
                 request = ScreenCommands.moveLoad(request, moveId, moveFrom, moveFromName, title, art);
+                if (asks) request = replaceYes ? ScreenCommands.replaceConfirmed(request) : ScreenCommands.askingIfBusy(request);
                 // A Move from another screen takes its volume and picture fit along (not from this phone: its
                 // volume is its own, and it has no fit).
                 if (!moveId.isEmpty() && !moveFrom.isEmpty()) {
@@ -6194,6 +6200,15 @@ public class NowPlayingActivity extends Activity {
                 }
                 boolean ok = reply.optBoolean("accepted", false);
                 line = startLine(reply, name);
+                if (isBusy(reply)) {
+                    // Home did not replace it: say what is showing and let the person decide.
+                    final String busyLine = line;
+                    main.post(() -> offerReplace(busyLine, device, mine, () -> {
+                        replaceConfirmedNext = true;
+                        screenStartAtMs = startAt;
+                        startOnScreen(load, shuffle, title, art, longForm, atMs, rate, paused, moveId, moveFrom, moveFromName);
+                    }));
+                }
                 if (!ok) Log.w(TAG, "start on screen refused " + reply.optInt("status") + " " + reply.optString("code")
                         + (reply.optString("refusal", "").isEmpty() ? "" : " " + reply.optString("refusal")));
             } catch (Exception failed) {
@@ -6215,6 +6230,21 @@ public class NowPlayingActivity extends Activity {
                 if (!said.isEmpty()) main.postDelayed(() -> { if (said.equals(volumeLine)) { volumeLine = ""; render(); } }, 6000);
             });
         });
+    }
+
+    /** The next start on a screen is the answer yes to "Replace it?" (consumed by startOnScreen). */
+    private boolean replaceConfirmedNext;
+
+    /** "Garage is showing X" with a "Replace it?" action; a tap sends the same start again with the yes. */
+    private void offerReplace(String line, String device, Starting mine, Runnable replace) {
+        View host = findViewById(android.R.id.content);
+        if (!(host instanceof FrameLayout) || isFinishing() || isDestroyed() || !device.equals(target)) return;
+        note("player.replace-offered");
+        dev.daysidestation.dayside.shellkit.Snack.show((FrameLayout) host, theme, line, "Replace it?", () -> {
+            if (isFinishing() || isDestroyed() || !device.equals(target)) return;
+            note("player.replace-taken");
+            replace.run();
+        }, SpeakerBusy.OFFER_MS);
     }
 
     /** The source screen's volume (0 to 100) a relayed Move takes along; -1 when it did not report one. */
@@ -6579,11 +6609,21 @@ public class NowPlayingActivity extends Activity {
      */
     static String startLine(JSONObject reply, String name) {
         if (reply.optBoolean("accepted", false)) return "";
+        if (isBusy(reply)) {
+            JSONObject showing = reply.optJSONObject("showing");
+            String title = showing == null ? "" : showing.optString("title", "").trim();
+            return name + " is showing " + (title.isEmpty() || "null".equals(title) ? "something" : title);
+        }
         if ("no_answer".equals(reply.optString("code"))) return name + " has not answered yet";
         String said = ScreenPlayer.sentence(reply);
         if (!said.isEmpty()) return said;
         String why = ScreenPlayer.refusedWhy(reply.optString("code", ""), name);
         return why.isEmpty() ? name + " could not start it" : why;
+    }
+
+    /** Home asked back instead of replacing: the screen is showing something (409 SCREEN_BUSY). */
+    static boolean isBusy(JSONObject reply) {
+        return reply != null && !reply.optBoolean("accepted", false) && "SCREEN_BUSY".equals(reply.optString("code", ""));
     }
 
     // ── targets, menus ───────────────────────────────────────────────────────

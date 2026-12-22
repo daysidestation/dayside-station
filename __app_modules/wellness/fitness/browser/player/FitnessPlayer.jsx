@@ -399,30 +399,35 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   // release the current lock by flipping the runtime bypass. Denied/cancel/
   // timeout leaves governance locked. Guarded so a tap is ignored while a prompt
   // is already open.
-  const openGovernanceUnlock = useCallback(() => {
-    if (unlockPromptOpen) return;
+  // One governance_bypass scan, for the in-player button and for a remote's Play anyway. Resolves
+  // { granted, userId?, reason? }; a match lifts the lock for the CURRENT item only (the bypass
+  // clears on the next item), anything else leaves it locked.
+  const askGovernanceBypass = useCallback(() => {
+    if (unlockPromptOpen) return Promise.resolve({ granted: false, reason: 'busy' });
     const reqItemId = currentItemIdRef.current; // guard against a post-item-change resolve
     logger.info('governance.unlock_tap', { lock: 'governance_bypass', contentId: currentItem?.id || null });
     setUnlockPromptOpen(true);
-    registerUnlock('governance_bypass').then((result) => {
+    return Promise.resolve(registerUnlock('governance_bypass')).then((result) => {
       // The item changed while scanning — don't grant a bypass to the new item.
       if (currentItemIdRef.current !== reqItemId) {
         setUnlockPromptOpen(false);
         clearUnlock();
-        return;
+        return { granted: false, reason: 'item-changed' };
       }
       if (result?.matched) {
         logger.info('governance.bypass_granted', { userId: result.userId, contentId: currentItem?.id || null });
         setBypassActive(true);
         setUnlockPromptOpen(false);
         clearUnlock();
-      } else {
-        logger.info('governance.bypass_denied', { reason: result?.reason || null });
+        return { granted: true, userId: result.userId ?? null };
       }
+      logger.info('governance.bypass_denied', { reason: result?.reason || null });
       // matched:false — leave the prompt showing the denied state; the user
       // dismisses via cancel/close (closeGovernanceUnlock).
+      return { granted: false, reason: result?.reason || 'denied' };
     });
   }, [unlockPromptOpen, registerUnlock, clearUnlock, currentItem, logger]);
+  const openGovernanceUnlock = useCallback(() => { void askGovernanceBypass(); }, [askGovernanceBypass]);
 
   // Playback-budget admin unlock: the cover over a budget hold ("checking",
   // "unavailable", "exhausted") always offers it, so a child is never left on a
@@ -2020,6 +2025,13 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   remoteControlsRef.current = {
     playIsGoverned: Boolean(effectiveGovernanceState?.videoLocked), hasNext, hasPrev, handleNext, handlePrev, masterChannel,
     close: handleClose,
+    // Play anyway (a remote's word): the same fingerprint as the in-player Unlock, and only when this
+    // video is locked and the household has a governance_bypass lock. Nothing else lifts it.
+    requestGovernanceOverride: () => {
+      if (!effectiveGovernanceState?.videoLocked) return Promise.resolve({ granted: false, reason: 'not-governed' });
+      if (!isLockActive('governance_bypass')) return Promise.resolve({ granted: false, reason: 'no-lock' });
+      return askGovernanceBypass();
+    },
   };
   useEffect(() => registerPlaybackTarget({
     id: 'fitness-player',
@@ -2059,6 +2071,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     },
     // The player's own Back (the close the footer's Back runs).
     close: () => remoteControlsRef.current.close?.(),
+    requestGovernanceOverride: (...args) => remoteControlsRef.current.requestGovernanceOverride?.(...args),
   }), [logger]);
 
   // Prepare additional metadata that might be useful for the Player

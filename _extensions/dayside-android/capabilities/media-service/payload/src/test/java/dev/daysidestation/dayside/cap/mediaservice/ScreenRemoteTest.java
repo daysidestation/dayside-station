@@ -782,4 +782,47 @@ public class ScreenRemoteTest {
         assertEquals("plex:1", current.getString("contentId"));
         assertFalse(current.has("media"));
     }
+
+    // ── Play anyway and "Replace it?" ────────────────────────────────────────
+
+    /** A play may ask home to lift the workout's lock: the one word, and only on a play. */
+    @Test public void aPlayAnywayCarriesOverrideGovernanceOnAPlay() throws Exception {
+        remote.command(new JSONObject().put("device", "office-tv").put("command", "transport").put("action", "play").put("override", "governance"));
+        JSONObject sent = new JSONObject(calls.get(0).substring(calls.get(0).indexOf('{')));
+        assertEquals("play", sent.getString("action"));
+        assertEquals("governance", sent.getString("override"));
+        remote.command(new JSONObject().put("device", "office-tv").put("command", "transport").put("action", "play"));
+        assertFalse(new JSONObject(calls.get(1).substring(calls.get(1).indexOf('{'))).has("override"));
+    }
+
+    @Test public void anOverrideOnAnythingButAPlayOrWithAnotherWordIsRefusedBeforeSending() throws Exception {
+        String[][] bad = { {"pause", "governance"}, {"play", "everything"}, {"seekAbs", "governance"} };
+        for (String[] b : bad) {
+            JSONObject r = new JSONObject().put("device", "office-tv").put("command", "transport").put("action", b[0]).put("override", b[1]);
+            if (b[0].startsWith("seek")) r.put("value", 3);
+            try { remote.command(r); fail(r.toString()); } catch (IllegalArgumentException expected) { }
+        }
+        assertTrue(calls.isEmpty());
+    }
+
+    /** A start that asks first: home answers 409 SCREEN_BUSY with what the screen is showing, and nothing loads. */
+    @Test public void aLoadThatAsksIfBusyCarriesTheQuestionAndHandsBackWhatIsShowing() throws Exception {
+        status = 409;
+        body = "{\"ok\":false,\"error\":\"The screen is showing Forza. Replace it?\",\"code\":\"SCREEN_BUSY\","
+                + "\"showing\":{\"title\":\"Forza\",\"state\":\"paused\",\"contentId\":\"plex:7\"}}";
+        JSONObject reply = remote.command(new JSONObject().put("device", "office-tv").put("command", "load")
+                .put("play", "plex:1").put("askIfBusy", true));
+        assertEquals("GET https://home.example/api/v1/device/office-tv/load?play=plex%3A1&dispatchId=cmd-1&deferredRetry=0&ifBusy=ask", calls.get(0));
+        assertFalse(reply.getBoolean("accepted"));
+        assertEquals("SCREEN_BUSY", reply.getString("code"));
+        assertEquals("Forza", reply.getJSONObject("showing").getString("title"));
+        assertEquals("paused", reply.getJSONObject("showing").getString("state"));
+        assertFalse("no content id of the screen's item goes back", reply.getJSONObject("showing").has("contentId"));
+    }
+
+    @Test public void theAnswerReplaceItSendsReplaceOkAndAsksNoMore() throws Exception {
+        remote.command(new JSONObject().put("device", "office-tv").put("command", "load")
+                .put("play", "plex:1").put("askIfBusy", true).put("replaceOk", true));
+        assertEquals("GET https://home.example/api/v1/device/office-tv/load?play=plex%3A1&dispatchId=cmd-1&deferredRetry=0&ifBusy=ask&replaceOk=1", calls.get(0));
+    }
 }

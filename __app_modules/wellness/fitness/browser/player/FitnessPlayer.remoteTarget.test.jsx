@@ -165,6 +165,63 @@ describe('FitnessPlayer as a remote playback target', () => {
     expect(getPlaybackTarget().playPause()).toBe('governed');
   });
 
+  describe("Play anyway: the player asks for the governance_bypass fingerprint on a remote's word", () => {
+    const LOCKED = { ...UNGOVERNED, isGoverned: true, videoLocked: true };
+    const withLock = () => { fixture.context.fitnessConfiguration = { locks: { governance_bypass: ['parent'] } }; fixture.context.governanceState = LOCKED; };
+
+    it('a matched finger lifts the lock for this video and answers granted', async () => {
+      withLock();
+      fixture.identity.registerUnlock = vi.fn(() => Promise.resolve({ matched: true, userId: 'parent' }));
+      render(node());
+      expect(getPlaybackTarget().playIsGoverned()).toBe(true);
+      let verdict;
+      await act(async () => { verdict = await getPlaybackTarget().requestGovernanceOverride(); });
+      expect(fixture.identity.registerUnlock).toHaveBeenCalledWith('governance_bypass');
+      expect(verdict).toMatchObject({ granted: true, userId: 'parent' });
+      expect(getPlaybackTarget().playIsGoverned()).toBe(false);
+    });
+
+    it('a finger that does not match leaves it locked and answers denied', async () => {
+      withLock();
+      fixture.identity.registerUnlock = vi.fn(() => Promise.resolve({ matched: false, reason: 'denied' }));
+      render(node());
+      let verdict;
+      await act(async () => { verdict = await getPlaybackTarget().requestGovernanceOverride(); });
+      expect(verdict).toMatchObject({ granted: false, reason: 'denied' });
+      expect(getPlaybackTarget().playIsGoverned()).toBe(true);
+    });
+
+    it('with no governance_bypass lock configured, nothing is asked and nothing is lifted', async () => {
+      fixture.context.governanceState = LOCKED;
+      render(node());
+      let verdict;
+      await act(async () => { verdict = await getPlaybackTarget().requestGovernanceOverride(); });
+      expect(verdict).toMatchObject({ granted: false, reason: 'no-lock' });
+      expect(fixture.identity.registerUnlock).not.toHaveBeenCalled();
+    });
+
+    it('a video that is not locked is not asked about', async () => {
+      fixture.context.fitnessConfiguration = { locks: { governance_bypass: ['parent'] } };
+      render(node());
+      let verdict;
+      await act(async () => { verdict = await getPlaybackTarget().requestGovernanceOverride(); });
+      expect(verdict).toMatchObject({ granted: false, reason: 'not-governed' });
+      expect(fixture.identity.registerUnlock).not.toHaveBeenCalled();
+    });
+
+    it('the override covers that one video: a different item is locked again', async () => {
+      withLock();
+      fixture.identity.registerUnlock = vi.fn(() => Promise.resolve({ matched: true, userId: 'parent' }));
+      const next = { ...ITEM, id: 'episode-2', plex: '1002', contentId: 'plex:1002' };
+      render(<MemoryRouter><FitnessPlayer playQueue={[ITEM, next]} setPlayQueue={vi.fn()} /></MemoryRouter>);
+      await act(async () => { await getPlaybackTarget().requestGovernanceOverride(); });
+      expect(getPlaybackTarget().playIsGoverned()).toBe(false);
+      fireEvent.click(screen.getByText('Advance playback'));
+      expect(fixture.play.contentId).toBe('plex:1002');
+      expect(getPlaybackTarget().playIsGoverned()).toBe(true);
+    });
+  });
+
   it('play/pause runs the player when one is up', () => {
     fixture.playerHandle = { toggle: vi.fn(), getMediaElement: () => null };
     render(node());

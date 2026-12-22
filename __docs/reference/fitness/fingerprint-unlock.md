@@ -154,6 +154,29 @@ identities:
 > a newly enrolled finger is usable without a restart. A hand-edited `profile.yml` is still
 > only picked up on the next config reload/restart.
 
+## Play anyway (a phone asks, the garage reader decides)
+
+CU-14ymvzxfja2. When the workout has the garage video locked (governance `videoLocked`), the garage refuses the
+phone's Play with `GOVERNED`. The phone may then ask again with `override: "governance"` (transport play;
+`media/media-app-technical.md`, "Play anyway"). Owner decisions: a fingerprint is required, the override lasts until
+that video ends or is replaced, and a cast asks "Replace it?" before interrupting (`SCREEN_BUSY`).
+
+- **A phone cannot present a fingerprint**: the only reader is the garage's, and templates never leave it. So the
+  override is a request, not a credential. `useFitnessCastReceiver` hands it to the playing `FitnessPlayer`
+  (`requestGovernanceOverride` on the playback target), which runs the same `governance_bypass` scan as its in-player
+  Unlock: the identity relay decides, from `fitness.yml locks`, whether the finger belongs to an authorised person.
+  Only a matched, authorised scan lifts the lock; denied, cancelled or timed out leaves it locked and the video unplayed.
+- It needs the `governance_bypass` lock configured (an active lock, on the kiosk) and a locked video; with no lock it
+  answers `no-lock` and lifts nothing, and an unlocked video is just played.
+- **Scope**: the grant is the player's runtime `bypassActive`, cleared when the playing item changes, so it covers that
+  one video and ends when it ends or is replaced. It is never carried to the next item or the next session.
+- **Log**: home logs the request (`session-control.governance-override-requested`: who asked from which device, of
+  which screen, when); the garage logs `fitness.cast.override`, `fitness.cast.override_result`
+  {granted, reason, userId} and `governance.bypass_granted` / `governance.bypass_denied` {userId, contentId}.
+- **Not built**: a garage-side indicator that an override is on (the lock overlay simply lifts), and limiting who may
+  *ask* from the phone to a parent's profile (the fingerprint is the check, so a child's phone can ask but cannot lift).
+  The person must be at the garage reader: the phone shows "Touch the fingerprint reader at <screen> to play anyway".
+
 ## Enrollment & management
 
 Enrollment captures a finger into an on-box libfprint template and registers its uuid

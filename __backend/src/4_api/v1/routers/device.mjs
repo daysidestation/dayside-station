@@ -10,7 +10,7 @@ import { buildErrorBody, ERROR_CODES } from '#shared-contracts/media/errors.mjs'
 import { validateHandoffCommandAck, validateHandoffParams } from '#shared-contracts/media/handoff.mjs';
 import { validateSessionSnapshot } from '#shared-contracts/media/shapes.mjs';
 import { buildCommandEnvelope, validateCommandEnvelope } from '#shared-contracts/media/envelopes.mjs';
-import { TRANSPORT_ACTIONS, QUEUE_OPS, REPEAT_MODES, INPUT_ACTIONS, INPUT_DIRECTIONS, isTransportAction, isPlaybackRate, isKeepMusicParam, isQueueOp, isRepeatMode, isInputAction, isInputDirection, FIT_MODES, isFitMode } from '#shared-contracts/media/commands.mjs';
+import { TRANSPORT_ACTIONS, QUEUE_OPS, REPEAT_MODES, INPUT_ACTIONS, INPUT_DIRECTIONS, isTransportAction, isPlaybackRate, isKeepMusicParam, isQueueOp, isRepeatMode, isInputAction, isInputDirection, FIT_MODES, isFitMode, TRANSPORT_OVERRIDES } from '#shared-contracts/media/commands.mjs';
 import { END_OF_QUEUE_MODES, isEndOfQueueMode, validateSessionActionParams } from '#shared-contracts/media/sessionControls.mjs';
 import { normalizePlaybackQuality, normalizePlaybackQualityChange } from '#shared-contracts/media/playbackQuality.mjs';
 import { pickMoveParams } from '#shared-contracts/media/move.mjs';
@@ -766,7 +766,7 @@ export function createDeviceRouter({ meetings, fleetService, presenceService, se
 
   router.post('/:deviceId/session/transport', asyncHandler(async (req, res) => {
     if (!requireSessions(sessionService, res)) return;
-    const { action, value, commandId, keepMusic } = req.body || {};
+    const { action, value, commandId, keepMusic, override } = req.body || {};
     if (!nonEmpty(commandId)) return res.status(400).json(buildErrorBody({ error: 'commandId required (non-empty string)' }));
     if (keepMusic !== undefined && !isKeepMusicParam(keepMusic)) return res.status(400).json(buildErrorBody({ error: 'keepMusic must be a boolean when present' }));
     if (!isTransportAction(action)) return res.status(400).json(buildErrorBody({ error: `action must be one of: ${TRANSPORT_ACTIONS.join(', ')}` }));
@@ -776,12 +776,16 @@ export function createDeviceRouter({ meetings, fleetService, presenceService, se
     if (action === 'rate' && !isPlaybackRate(value)) {
       return res.status(400).json(buildErrorBody({ error: 'value must be a playback rate from 0.25 to 4 in steps of 0.05 for action "rate"' }));
     }
+    // Play anyway: only a play may ask to lift the workout's lock, and only by that one word.
+    if (override !== undefined && !(action === 'play' && TRANSPORT_OVERRIDES.includes(override))) {
+      return res.status(400).json(buildErrorBody({ error: `override must be one of ${TRANSPORT_OVERRIDES.join(', ')}, and only on a play` }));
+    }
     const { origin, error: originError } = commandOrigin(req);
     if (originError) return badRequest(res, originError);
     // A move's pause (the phone's Move): moveId and the target ride to the screen,
     // which shows "Playing on <target>" and goes home once the target starts.
     const move = pickMoveParams(req.body);
-    return mapCommand(await sessionService.transport(req.params.deviceId, { action, value, commandId, origin, ...(keepMusic !== undefined && action === 'stop' ? { keepMusic } : {}), ...(Object.keys(move).length ? { move } : {}) }), res);
+    return mapCommand(await sessionService.transport(req.params.deviceId, { action, value, commandId, origin, ...(keepMusic !== undefined && action === 'stop' ? { keepMusic } : {}), ...(Object.keys(move).length ? { move } : {}), ...(override !== undefined ? { override } : {}) }), res);
   }));
 
   // A remote-control press from another device (the phone's D-pad). The screen gets it
@@ -1106,8 +1110,19 @@ export function createDeviceRouter({ meetings, fleetService, presenceService, se
 
   router.get('/:deviceId/load', asyncHandler(async (req, res) => {
     const { deviceId } = req.params; const query = parseLoadQuery(req.query);
+    // "Replace it?": a caller that sends ifBusy=ask is told what the screen is showing, once, instead of
+    // interrupting it; replaceOk=1 is its yes. Neither word reaches the player. Callers that send neither
+    // (Home Assistant, scripts, older phones) replace without a word, as before.
+    const askIfBusy = query.ifBusy === 'ask'; const replace = query.replaceOk === '1' || query.replaceOk === 'true' || query.replaceOk === true;
+    delete query.ifBusy; delete query.replaceOk;
     dispatchService.logLoadStart(deviceId, query);
     if (!dispatchService.configured()) return sendInternalError(res, buildErrorBody({ error: 'WakeAndLoadService not configured' }));
+    if (askIfBusy && !replace) {
+      const open = sessionService?.busyWith?.(deviceId) ?? null;
+      if (open) {
+        return res.status(409).json({ ...buildErrorBody({ error: `The screen is showing ${open.title || 'something'}. Replace it?`, code: ERROR_CODES.SCREEN_BUSY }), deviceId, showing: open });
+      }
+    }
     const input = dispatchService.checkInput(deviceId);
     if (!input.ok) {
       dispatchService.logInputFailure(deviceId, input);

@@ -216,3 +216,30 @@ describe('origin precedence and the load route (B5)', () => {
     expect(dispatchService.load).toHaveBeenCalledWith('tv-a', { play: 'plex:1' }, {});
   });
 });
+
+describe('Play anyway: a transport play that asks to lift the workout lock', () => {
+  it('passes override "governance" to transport() on a play, with the caller as origin', async () => {
+    const sessionService = service();
+    const app = appWith({ sessionService, deviceHeader: 'fleet:phone' });
+    const res = await request(app).post('/api/v1/device/tv-a/session/transport').send({ action: 'play', override: 'governance', commandId: 'c1' });
+    expect(res.status).toBe(200);
+    expect(sessionService.transport).toHaveBeenCalledWith('tv-a', expect.objectContaining({
+      action: 'play', override: 'governance', commandId: 'c1', origin: { kind: 'device', id: 'fleet:phone' } }));
+  });
+
+  it('refuses an unknown override word, and an override on another action, before anything is sent', async () => {
+    const sessionService = service();
+    const app = appWith({ sessionService });
+    for (const body of [{ action: 'play', override: 'all' }, { action: 'pause', override: 'governance' }, { action: 'play', override: 1 }]) {
+      const res = await request(app).post('/api/v1/device/tv-a/session/transport').send({ ...body, commandId: 'c9' });
+      expect(res.status).toBe(400);
+    }
+    expect(sessionService.transport).not.toHaveBeenCalled();
+  });
+
+  it('a play with no override carries none', async () => {
+    const sessionService = service();
+    await request(appWith({ sessionService })).post('/api/v1/device/tv-a/session/transport').send({ action: 'play', commandId: 'c1' });
+    expect(sessionService.transport.mock.calls[0][1]).not.toHaveProperty('override');
+  });
+});
