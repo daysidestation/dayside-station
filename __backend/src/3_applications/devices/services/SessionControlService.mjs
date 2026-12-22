@@ -24,6 +24,7 @@
  */
 
 import { ERROR_CODES } from '#shared-contracts/media/errors.mjs';
+import { commandAllowed } from '#shared-contracts/media/capabilities.mjs';
 import { ISessionControl } from '../ports/ISessionControl.mjs';
 import { isDeviceTransportGateway } from '../ports/IDeviceTransportGateway.mjs';
 import { RoutineTriggerDedupeService } from './RoutineTriggerDedupeService.mjs';
@@ -175,6 +176,19 @@ export class SessionControlService extends ISessionControl {
         code: ERROR_CODES.NO_RECEIVER,
         error: 'No command handler is mounted on this device',
         lastKnown: cached.snapshot,
+      };
+    }
+
+    // 4c. Capability gate. A present receiver said what it takes; a command outside that is refused here, with no
+    // round trip. A receiver that said nothing (older build) is unknown, and nothing is refused on its account.
+    const advertised = handlers?.capabilitiesOf?.(targetDevice) ?? null;
+    const verdict = commandAllowed(advertised, envelope);
+    if (!verdict.allowed) {
+      this.#logger.warn?.('session-control.unsupported_by_capabilities', { targetDevice, commandId, group: verdict.group, word: verdict.word });
+      return {
+        ok: false,
+        code: 'UNSUPPORTED',
+        error: `This device does not take ${verdict.group} "${verdict.word}"`,
       };
     }
 

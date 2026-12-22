@@ -2,6 +2,8 @@
 import express from 'express';
 import { signToken } from '#system/auth/jwt.mjs';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
+import { expandRolesToApps } from '../../middleware/permissionGate.mjs';
+import { liveActionAllowed } from '../../middleware/liveBrowserAccess.mjs';
 import { createScopedSessionRouter } from './scopedSessions.mjs';
 
 const CLAIM_ERRORS = Object.freeze({
@@ -9,11 +11,11 @@ const CLAIM_ERRORS = Object.freeze({
   administrator_required: 403, store_unreadable: 503,
 });
 
-export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, scopedAuth = null, sessionStore = null, logger = console }) {
+export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles = {}, scopedAuth = null, sessionStore = null, logger = console }) {
   if (scopedAuth) {
     const scoped = createScopedSessionRouter({ authService: scopedAuth.authService ?? authService, sessionStore, scopedAuth, logger });
     if (!scopedAuth.enabledFor) return scoped;
-    const legacy = createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, sessionStore, logger });
+    const legacy = createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles, sessionStore, logger });
     return express.Router().use((req, res, next) => (scopedAuth.enabledFor(req) ? scoped : legacy)(req, res, next));
   }
   const router = express.Router();
@@ -178,10 +180,23 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
     });
   });
 
-  // POST /auth/invite — generate invite link (requires admin access, enforced by permissionGate on /admin/*)
+  // An invite lets whoever holds the link set that account's password, so only
+  // an administrator may create one. This reads the signed-in account's own
+  // roles: `req.roles` also holds the sysadmin role every home-network request gets.
+  const mayInvite = req => {
+    if (liveActionAllowed(req, 'access.invite.manage')) return true;
+    const apps = expandRolesToApps(req.user.roles || [], roles);
+    return apps.includes('*') || apps.includes('admin');
+  };
+
+  // POST /auth/invite — generate invite link
   router.post('/invite', asyncHandler(async (req, res) => {
     if (!req.user) {
       return res.status(401).json({ error: 'Authentication required' });
+    }
+    if (!mayInvite(req)) {
+      logger.warn?.('auth.invite.refused', { user: req.user.sub });
+      return res.status(403).json({ code: 'forbidden', error: 'Only an administrator can create an invite' });
     }
 
     const { username } = req.body;

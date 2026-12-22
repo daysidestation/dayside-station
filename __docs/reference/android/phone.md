@@ -1814,6 +1814,18 @@ with a screen's D-pad up, **Vol −** and **Vol +**; the status line; and the **
   with nothing loaded, the zone turns to the D-pad by itself (`DeviceSurface.autoFace`), and
   when something loads a pad it opened by itself goes back to the player (a pad the person chose
   stays).
+- **Advertised capabilities (protocol step 4).** A screen's command handler says what it takes
+  (`capabilities: {transport, queue, config, input, load}` on its presence frame; contract
+  `shared/contracts/media/capabilities.mjs`), and home returns it on each screen of
+  `GET /api/v1/media/screens`, `null` when the receiver sent none. The payload's `screens` op carries it
+  as `capabilities` (lists of words, unknown groups dropped, never an empty set), and Now playing keeps it
+  in prefs (`caps:<id>`). `DeviceSurface.controls(..., Capabilities)` and `DeviceSurface.padKeys` draw from it: a
+  screen that advertises no input has no D-pad face, and the pad shows only its advertised keys (arrows for
+  `navigate`, OK for `select`, Back for `escape`, Home for `home`), so a receiver that takes Home and Back
+  only shows those two. With no capabilities (an older home or receiver) the phone falls back to its guess
+  from the device type, as before. The transport row and the queue still follow the guess; their words are
+  already carried (`transport`, `queue`) for the next step. Home refuses a command outside the list at once
+  (`422 UNSUPPORTED`), so the two agree.
 - **Volume and power.** **Vol −** and **Vol +** sit at the two ends of a row under the context
   block, only while a screen's D-pad is up (`DeviceSurface.controls`, `NowPlayingFrame.volumeButtons`);
   in Player, and on a speaker, the phone's volume keys set the target's volume and there are no

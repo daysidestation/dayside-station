@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { interpretCastCommand } from './useFitnessCastReceiver.js';
+import { interpretCastCommand, FITNESS_CAST_CAPABILITIES } from './useFitnessCastReceiver.js';
+import { normalizeCapabilities } from '@shared-contracts/media/capabilities.mjs';
+import { TRANSPORT_ACTIONS, QUEUE_OPS, CONFIG_SETTINGS, INPUT_ACTIONS } from '@shared-contracts/media/commands.mjs';
 
 const cmd = (params, extra = {}) => ({ type: 'command', targetDevice: 'garage-tv', command: 'queue', commandId: 'c1', params, ...extra });
 
@@ -92,5 +94,47 @@ describe('interpretCastCommand: Play anyway', () => {
   it('a plain play carries none, and an unknown word is no command for this screen', () => {
     expect(interpretCastCommand(play({}), 'garage-tv')).toEqual({ transport: { op: 'play' } });
     expect(interpretCastCommand(play({ override: 'all' }), 'garage-tv')).toBeNull();
+  });
+});
+
+// What the kiosk advertises is what interpretCastCommand takes: every advertised word is accepted, and every other
+// word of the contract's vocabulary is refused. The advertised table cannot drift from the handler table.
+describe('FITNESS_CAST_CAPABILITIES', () => {
+  const asCommand = (group, word) => {
+    if (group === 'transport') return cmd({ action: word, value: word === 'rate' ? 1.5 : 5 }, { command: 'transport' });
+    if (group === 'input') return cmd({ action: word, ...(word === 'navigate' ? { direction: 'up' } : {}) }, { command: 'input' });
+    if (group === 'config') {
+      const value = { fit: 'fit', fullscreen: true, volume: 50, mix: { channel: 'master', level: 50 } }[word] ?? true;
+      return cmd({ setting: word, value }, { command: 'config' });
+    }
+    return cmd({ op: word, contentId: 'plex:1' });
+  };
+  const accepted = (group, word) => {
+    const d = interpretCastCommand(asCommand(group, word), 'garage-tv');
+    return d != null && !d.reject;
+  };
+
+  it('is a well-formed capabilities object', () => {
+    expect(normalizeCapabilities(FITNESS_CAST_CAPABILITIES)).toEqual(FITNESS_CAST_CAPABILITIES);
+  });
+
+  it('lists exactly the words the handler accepts', () => {
+    const vocabulary = {
+      transport: TRANSPORT_ACTIONS,
+      input: INPUT_ACTIONS,
+      config: CONFIG_SETTINGS,
+      // The kiosk's queue handling is one thing: playing an item. Edits are all refused.
+      queue: QUEUE_OPS.filter((op) => !['play-now', 'play-next', 'add-up-next', 'add'].includes(op)),
+      load: ['play-now', 'play-next', 'add-up-next', 'add'],
+    };
+    for (const [group, words] of Object.entries(vocabulary)) {
+      const takes = words.filter((w) => accepted(group, w));
+      expect([...FITNESS_CAST_CAPABILITIES[group]].sort(), group).toEqual([...takes].sort());
+    }
+  });
+
+  it('advertises no queue edits and plays one item at a time', () => {
+    expect(FITNESS_CAST_CAPABILITIES.queue).toEqual([]);
+    expect(FITNESS_CAST_CAPABILITIES.load).toEqual(['play-now']);
   });
 });

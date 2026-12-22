@@ -351,4 +351,54 @@ public class DeviceSurfaceTest {
         assertEquals(DeviceSurface.VolumePath.SESSION, DeviceSurface.keyVolumePath(DeviceSurface.Kind.SCREEN, true, null));
         assertEquals(DeviceSurface.VolumePath.SESSION, DeviceSurface.keyVolumePath(DeviceSurface.Kind.SPEAKER, false, null));
     }
+
+    private static final String GARAGE_CAPS = "{\"transport\":[\"play\",\"pause\"],\"queue\":[],\"config\":[\"volume\"],\"input\":[\"home\",\"escape\"],\"load\":[\"play-now\"]}";
+    private static final String FULL_PAD_CAPS = "{\"transport\":[\"play\"],\"queue\":[],\"config\":[],\"input\":[\"navigate\",\"select\",\"escape\",\"home\"],\"load\":[]}";
+
+    @Test public void advertisedCapabilitiesAreReadFromTheScreenListsJson() {
+        DeviceSurface.Capabilities caps = DeviceSurface.Capabilities.parse(GARAGE_CAPS);
+        assertNotNull(caps);
+        assertTrue(caps.has("input", "home"));
+        assertFalse(caps.has("input", "navigate"));
+        assertFalse(caps.has("queue", "clear"));
+        assertNull("nothing said: unknown", DeviceSurface.Capabilities.parse(null));
+        assertNull(DeviceSurface.Capabilities.parse(""));
+        assertNull("junk is unknown, not an empty set", DeviceSurface.Capabilities.parse("not json"));
+        assertNull("all lists empty is unknown too", DeviceSurface.Capabilities.parse("{\"transport\":[],\"input\":[]}"));
+    }
+
+    @Test public void theDpadDrawsOnlyTheKeysTheScreenAdvertises() {
+        DeviceSurface.PadKeys garage = DeviceSurface.padKeys(DeviceSurface.Kind.SCREEN, DeviceSurface.Capabilities.parse(GARAGE_CAPS));
+        assertTrue(garage.back);
+        assertTrue(garage.home);
+        assertFalse("no arrows unless navigate is advertised", garage.arrows);
+        assertFalse("no OK unless select is advertised", garage.ok);
+        DeviceSurface.PadKeys full = DeviceSurface.padKeys(DeviceSurface.Kind.SCREEN, DeviceSurface.Capabilities.parse(FULL_PAD_CAPS));
+        assertTrue(full.arrows && full.ok && full.back && full.home);
+    }
+
+    @Test public void withNoCapabilitiesTheDpadIsTodaysTypeGuess() {
+        DeviceSurface.PadKeys guess = DeviceSurface.padKeys(DeviceSurface.Kind.SCREEN, null);
+        assertTrue(guess.arrows && guess.ok && guess.back && guess.home);
+        assertTrue(DeviceSurface.controls(DeviceSurface.Kind.SCREEN, "", false, null, null).pad);
+        DeviceSurface.Controls old = DeviceSurface.controls(DeviceSurface.Kind.SCREEN, "device", true);
+        DeviceSurface.Controls same = DeviceSurface.controls(DeviceSurface.Kind.SCREEN, "device", true, null, null);
+        assertEquals(old.pad, same.pad);
+        assertEquals(old.power, same.power);
+        assertEquals(old.volumePath, same.volumePath);
+    }
+
+    @Test public void aScreenThatAdvertisesNoInputHasNoPad() {
+        DeviceSurface.Capabilities noInput = DeviceSurface.Capabilities.parse("{\"transport\":[\"play\"],\"input\":[]}");
+        assertFalse(DeviceSurface.controls(DeviceSurface.Kind.SCREEN, "", false, null, noInput).pad);
+        DeviceSurface.PadKeys none = DeviceSurface.padKeys(DeviceSurface.Kind.SCREEN, noInput);
+        assertFalse(none.arrows || none.ok || none.back || none.home);
+        assertTrue("Home and Back only is still a pad", DeviceSurface.controls(DeviceSurface.Kind.SCREEN, "", false, null,
+                DeviceSurface.Capabilities.parse(GARAGE_CAPS)).pad);
+    }
+
+    @Test public void capabilitiesNeverGiveASpeakerOrThisPhoneAPad() {
+        assertFalse(DeviceSurface.controls(DeviceSurface.Kind.SPEAKER, "", false, null, DeviceSurface.Capabilities.parse(FULL_PAD_CAPS)).pad);
+        assertFalse(DeviceSurface.controls(DeviceSurface.Kind.PHONE, "", false, null, DeviceSurface.Capabilities.parse(FULL_PAD_CAPS)).pad);
+    }
 }

@@ -99,6 +99,22 @@ final class DeviceSurface {
      * {@code output} (hardware is its real volume), or has no mix: as today, home's hardware step where home said so.
      */
     static Controls controls(Kind kind, String power, boolean homeVolume, MixAdvert mix) {
+        return controls(kind, power, homeVolume, mix, null);
+    }
+
+    /**
+     * What a screen's command handler said it takes ({@code caps}, from home's screen list; null when it said none:
+     * an older receiver, or none mounted). A screen that advertises no input at all has no D-pad face. Everything
+     * else is as the guess above: the capabilities narrow what is drawn, they never add a control the type did not.
+     */
+    static Controls controls(Kind kind, String power, boolean homeVolume, MixAdvert mix, Capabilities caps) {
+        Controls guess = guessedControls(kind, power, homeVolume, mix);
+        if (kind != Kind.SCREEN || caps == null || caps.has(INPUT, "navigate") || caps.has(INPUT, "select")
+                || caps.has(INPUT, "escape") || caps.has(INPUT, "home")) return guess;
+        return new Controls(false, guess.power, guess.volumePath, guess.volumeKeys);
+    }
+
+    private static Controls guessedControls(Kind kind, String power, boolean homeVolume, MixAdvert mix) {
         if (kind == Kind.SCREEN && mix != null && MixAdvert.MASTER.equals(mix.phoneVolume)) {
             return new Controls(true, powerKnown(power), VolumePath.MIX_MASTER, true);
         }
@@ -107,6 +123,58 @@ final class DeviceSurface {
             case SPEAKER: return new Controls(false, false, VolumePath.SESSION, true);
             default: return new Controls(false, false, VolumePath.NONE, false);
         }
+    }
+
+    static final String INPUT = "input";
+
+    /**
+     * What a screen's command handler says it takes (home's screen list {@code capabilities}: five lists of words,
+     * transport, queue, config, input, load; shared/contracts/media/capabilities.mjs). Null from {@link #parse} means
+     * unknown (nothing said): the phone then draws what the device type suggests.
+     */
+    static final class Capabilities {
+        private final org.json.JSONObject lists;
+        private Capabilities(org.json.JSONObject lists) { this.lists = lists; }
+
+        /** The screen list's JSON for one screen; null for none, junk, or lists that are all empty (never an empty set). */
+        static Capabilities parse(String json) {
+            if (json == null || json.isEmpty()) return null;
+            try {
+                org.json.JSONObject o = new org.json.JSONObject(json);
+                for (String group : new String[] { "transport", "queue", "config", "input", "load" }) {
+                    org.json.JSONArray list = o.optJSONArray(group);
+                    if (list != null && list.length() > 0) return new Capabilities(o);
+                }
+                return null;
+            } catch (Exception unreadable) {
+                return null;
+            }
+        }
+
+        boolean has(String group, String word) {
+            org.json.JSONArray list = lists.optJSONArray(group);
+            for (int i = 0; list != null && i < list.length(); i++) if (word.equals(list.optString(i, ""))) return true;
+            return false;
+        }
+    }
+
+    /** Which keys of the D-pad face are drawn: the four arrows, OK, Back, Home. */
+    static final class PadKeys {
+        final boolean arrows, ok, back, home;
+        PadKeys(boolean arrows, boolean ok, boolean back, boolean home) {
+            this.arrows = arrows; this.ok = ok; this.back = back; this.home = home;
+        }
+    }
+
+    /**
+     * The D-pad's keys for a target. A screen that advertised its input draws only those: arrows for
+     * {@code navigate}, OK for {@code select}, Back for {@code escape}, Home for {@code home} (a garage-style
+     * receiver that takes Home and Back only shows those two). No capabilities: every key, as before.
+     */
+    static PadKeys padKeys(Kind kind, Capabilities caps) {
+        if (kind != Kind.SCREEN) return new PadKeys(false, false, false, false);
+        if (caps == null) return new PadKeys(true, true, true, true);
+        return new PadKeys(caps.has(INPUT, "navigate"), caps.has(INPUT, "select"), caps.has(INPUT, "escape"), caps.has(INPUT, "home"));
     }
 
     /**

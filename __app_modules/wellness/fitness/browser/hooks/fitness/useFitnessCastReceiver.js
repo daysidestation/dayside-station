@@ -33,6 +33,20 @@ const DPAD_KEYS = Object.freeze({
   down: { op: 'volume-down' },
 });
 
+/**
+ * What this receiver takes, announced on its presence frame (the phone draws only these, the server refuses the
+ * rest at once). It must match interpretCastCommand: useFitnessCastReceiver.test.js checks every word of the
+ * contract against it. The kiosk plays one Plex item (`play-now`) and edits no queue; its D-pad is OK
+ * (play/pause), the arrows (seek and the screen's Master), Back and Home.
+ */
+export const FITNESS_CAST_CAPABILITIES = Object.freeze({
+  transport: Object.freeze(['play', 'pause', 'stop', 'seekAbs', 'seekRel', 'rate']),
+  queue: Object.freeze([]),
+  config: Object.freeze(['volume', 'fit', 'fullscreen', 'mix']),
+  input: Object.freeze(['navigate', 'select', 'escape', 'home']),
+  load: Object.freeze(['play-now']),
+});
+
 const PLAY_PAUSE_DONE = new Set(['play', 'pause', 'toggle']);
 
 const NOTHING_PLAYING = Object.freeze({ ok: false, code: 'PLAYBACK_OWNER_UNAVAILABLE', error: 'Nothing is playing on the garage screen' });
@@ -340,7 +354,7 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
     const presenceTopic = COMMAND_HANDLER_PRESENCE_TOPIC(deviceId);
     const sendPresence = (online) => {
       try {
-        wsService.send({ topic: presenceTopic, deviceId, online, ts: new Date().toISOString() });
+        wsService.send({ topic: presenceTopic, deviceId, online, ts: new Date().toISOString(), ...(online ? { capabilities: FITNESS_CAST_CAPABILITIES } : {}) });
       } catch (err) {
         logger().warn('fitness.cast.presence_failed', { error: String(err?.message ?? err) });
       }
