@@ -17,8 +17,7 @@
     "keyword": "ds"
   },
   "background": {
-    "service_worker": "shell-worker.js",
-    "type": "module"
+    "service_worker": "shell-worker.js"
   },
   "options_page": "options.html",
   "content_scripts": [

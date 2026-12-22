@@ -42,6 +42,7 @@ it('removes optional files and registration on rebuild and detects a changed wor
   const reduced = await build(select('share'), adapter, out)
   expect(reduced.modules).toEqual(['app/household/share/share'])
   expect(execFileSync('unzip', ['-p', reduced.path]).toString()).not.toMatch(/youtube/i)
+  expect(execFileSync('unzip', ['-p', reduced.path, 'shell-worker.js']).toString()).not.toMatch(/^\s*(import|export)\b/m)
   writeFileSync(join(dirname(reduced.path), 'features.js'), '')
   execFileSync('zip', ['-q', reduced.path, 'features.js'], { cwd: dirname(reduced.path) })
   expect(() => adapter.inspectArtifact(reduced.path)).toThrow(/Invalid extension file/)
@@ -56,7 +57,7 @@ it.each(every)('gives %s alone the same extension, plus only the access it names
   expect(shell).toEqual({ manifest_version: 3, name: 'Dayside Dispatch', version: '2.0.0',
     description: expect.any(String), permissions: ['activeTab', 'contextMenus', 'storage'], incognito: 'not_allowed',
     action: { default_title: 'Dayside Dispatch', default_popup: 'popup.html' }, omnibox: { keyword: 'ds' },
-    background: { service_worker: 'shell-worker.js', type: 'module' }, options_page: 'options.html' })
+    background: { service_worker: 'shell-worker.js' }, options_page: 'options.html' })
   expect(Boolean(content_scripts)).toBe(profile === 'share/youtube')
   expect(optional_permissions).toEqual(profile === 'computer-activity/browser' ? ['history', 'idle', 'tabs'] : undefined)
 })

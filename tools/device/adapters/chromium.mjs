@@ -2,6 +2,7 @@ import { checkArtifact, runToolSync } from '../publicOutput.mjs'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { buildSync } from 'esbuild'
 import { fileURLToPath } from 'node:url'
 import { chromiumPackage } from '../../../__platforms/chromium/shell/package.mjs'
 import { checkedEntry } from '../discover.mjs'
@@ -102,6 +103,13 @@ function chromiumAdapter(root) {
         if (name.includes('/')) mkdirSync(join(out,'resources/app'),{recursive:true})
         writeFileSync(join(out, name), bytes, {mode:name.endsWith('.sh') ? 0o755 : 0o644})
         files[name] = hash(bytes)
+      }
+      const worker = join(out, 'shell-worker.js')
+      if (existsSync(worker)) {
+        // One file: on a busy machine Chromium sometimes never started a
+        // background worker that had to load imports.
+        buildSync({ entryPoints: [worker], outfile: worker, bundle: true, format: 'iife', allowOverwrite: true, logLevel: 'silent' })
+        files['shell-worker.js'] = hash(readFileSync(worker))
       }
       writeFileSync(join(out, 'selection.json'), JSON.stringify({
         target: manifest.target, modules: manifest.modules.map(m => m.id), files

@@ -16,7 +16,8 @@ const shell = () => ({
   incognito: 'not_allowed',
   action: { default_title: 'Dayside Dispatch', default_popup: 'popup.html' },
   omnibox: { keyword: 'ds' },
-  background: { service_worker: 'shell-worker.js', type: 'module' },
+  // The build bundles this file, so it needs no module loading.
+  background: { service_worker: 'shell-worker.js' },
   options_page: 'options.html',
 })
 const additions = new Set(['permissions', 'optional_permissions', 'content_scripts'])
