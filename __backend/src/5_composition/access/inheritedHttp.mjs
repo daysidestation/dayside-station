@@ -20,6 +20,7 @@ const shared = /^\/api\/v1\/(?:home|home-dashboard|home-automation|screens|camer
 // determine the authority of a second mount with a different policy.
 export function inheritHttp({ runtime, primary, enforce }, opaque) {
   const layers = new Map();
+  const nativeLayers = new Set();
   const paths = [];
   const unresolved = [];
   const admission = Router();
@@ -40,6 +41,20 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     };
     if (!policy) return hold();
     const { id: action, kind, owner } = policy;
+    const surfaceId = 'http.' + owner;
+    const selector = { surfaceId, channel: 'http', operation };
+    const householdNfc = operation === 'POST /api/v1/admin/household/nfc';
+    // A selected NFC rollout dispatches the observed commands through its own
+    // adapter. Reserve this mount for compilation without registering the
+    // unrelated household CRUD permission as a parent operation.
+    if (householdNfc && layer?.route && runtime.contractHttpAdapters?.[contractParentKey(selector)]) {
+      // Previously persisted grants must still decode. Keep the old action
+      // descriptor available without any executable surface or default grant.
+      if (!catalog.action(action)) catalog.registerAction(policy);
+      nativeLayers.add(layer);
+      addRule(layer, method, path, selector, policy, { nativeContract: true });
+      return selector;
+    }
     row.inheritedPolicy = {
       action, kind, owner, scope: policy.scope, authority: policy.authority,
       callerKinds: policy.callerKinds, proof: policy.proof,
@@ -66,7 +81,6 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     const catalogDiscovery = owner === 'access' && (
       (action === 'admin.enter' && ['/api/v1/admin/access/catalog', '/api/v1/admin/access/targets', '/api/v1/admin/access/effective'].includes(path))
       || (['explorer.view', 'explorer.simulate', 'explorer.assume'].includes(action) && runtime.contractHttpAdapters?.[contractParentKey({ surfaceId: 'http.access', channel: 'http', operation })]));
-    const householdNfc = operation === 'POST /api/v1/admin/household/nfc';
     const nfcContract = householdNfc || boundDevice === 'phone' && method === 'POST'
       && /^\/api\/v1\/device\/:deviceId\/(?:nfc\/(?:admin|taps)|otp\/enroll|tablet-escape)$/.test(path)
       && runtime.contractHttpAdapters?.[contractParentKey({ surfaceId: 'http.device', channel: 'http', operation })];
@@ -79,8 +93,6 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     const hasDelegate = isPersonal || boundPerson || boundDevice || boundIntake || satellite
       || assetBinding || householdNfc || administration || stationActivity || stationEffect || mixed || staff;
     if (!isPublic && ((!enforce && !catalogDiscovery && !nfcContract) || !layer || (policy.delegated && !hasDelegate))) return hold();
-    const surfaceId = 'http.' + owner;
-    const selector = { surfaceId, channel: 'http', operation };
     if (!catalog.action(action)) catalog.registerAction(boundPerson ? { ...policy, relationship: 'subject' } : policy);
     const current = catalog.action(action);
     if (boundPerson && current.relationship !== 'subject') return hold();
@@ -104,26 +116,32 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
       } else catalog.registerSurface({ ...binding, effectTarget: action });
     }
     if (!isPublic) {
-      if (!layers.has(layer)) layers.set(layer, new Map());
-      const rules = layers.get(layer);
-      const prior = rules.get(method);
-      const binding = { action, isPersonal, isRoom, boundIntake, satellite, stationEffect, stationActivity,
-        personalBinding: boundPerson, deviceBinding: boundDevice, assetBinding };
-      if (rules.has(method) && (!prior || prior.policy.kind !== kind || prior.policy.owner !== owner
-          || Object.keys(binding).some(key => prior[key] !== binding[key]))) {
-        opaque.push({ channel: 'http', operation, reason: 'conflicting_router_mount' });
-        rules.set(method, null);
-      } else {
-        const rule = prior ?? { ...binding, policy, keys: [] };
-        rule.keys.push(selector);
-        rules.set(method, rule);
-        paths.push({ rules, method, path, rule, selector });
-      }
+      addRule(layer, method, path, selector, policy, { action, isPersonal, isRoom, boundIntake, satellite, stationEffect, stationActivity,
+        personalBinding: boundPerson, deviceBinding: boundDevice, assetBinding });
     }
     return { ...row, surfaceId };
   }
 
+  function addRule(layer, method, path, selector, policy, binding) {
+    if (!layers.has(layer)) layers.set(layer, new Map());
+    const rules = layers.get(layer);
+    const prior = rules.get(method);
+    if (rules.has(method) && (!prior || prior.policy.kind !== policy.kind || prior.policy.owner !== policy.owner
+        || Object.keys(binding).some(key => prior[key] !== binding[key]))) {
+      opaque.push({ channel: 'http', operation: selector.operation, reason: 'conflicting_router_mount' });
+      rules.set(method, null);
+    } else {
+      const rule = prior ?? { ...binding, policy, keys: [] };
+      rule.keys.push(selector);
+      rules.set(method, rule);
+      paths.push({ rules, method, path, rule, selector });
+    }
+  }
+
   async function authorize(rule, req, res, next, invoke, preview = false) {
+    // Native routes can execute only through contractHttp's original-handler
+    // invocation after successful compilation. Any legacy fallback is refused.
+    if (rule?.nativeContract) return res.sendStatus(403);
     if (rule && !rule.keys.some(key => contractBinding(catalog, key))) return res.sendStatus(403);
     if (rule?.satellite) return authorizeSatellite({ req, res, invoke, primary });
     if (!rule || !runtime.routes.enabledFor(req)) return res.sendStatus(403);
@@ -186,6 +204,15 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
   }
 
   function install() {
+    for (const [layer, rules] of layers) {
+      if (!enforce && !nativeLayers.has(layer)) continue;
+      const dispatch = layer.handle;
+      layer.handle = function scopedDispatch(req, res, next) {
+        const rule = rules.get(req.method);
+        const invoke = () => dispatch.call(this, req, res, next);
+        return !enforce && rule && !rule.nativeContract ? invoke() : authorize(rule, req, res, next, invoke);
+      };
+    }
     if (!enforce) return;
     // Mapped apps reach permissionGate before Express selects the handler.
     // Check the exact registered pattern there, then again at dispatch in
@@ -221,12 +248,6 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
       if (admitted.delete(req)) return next();
       return res.status(503).json({ code: 'access_surface_unavailable' });
     });
-    for (const [layer, rules] of layers) {
-      const dispatch = layer.handle;
-      layer.handle = function scopedDispatch(req, res, next) {
-        return authorize(rules.get(req.method), req, res, next, () => dispatch.call(this, req, res, next));
-      };
-    }
   }
   // Only an installed, non-conflicting rule for this exact mounted selector
   // can attest that the inherited dispatcher wraps the layer.
@@ -234,7 +255,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     if (!enforce) return null;
     const method = selector.operation.split(' ', 1)[0];
     const rule = layers.get(layer)?.get(method);
-    if (!rule?.keys.some(key => key.surfaceId === selector.surfaceId && key.operation === selector.operation)) return null;
+    if (rule?.nativeContract || !rule?.keys.some(key => key.surfaceId === selector.surfaceId && key.operation === selector.operation)) return null;
     const entry = catalog.surface(selector);
     return entry?.action === rule.action && entry.kind === rule.policy.kind && entry.owner === rule.policy.owner
       && (entry.conditionalPolicy ?? null) === (rule.assetBinding ? learningAssetPolicy : null) ? entry : null;

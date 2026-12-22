@@ -24,6 +24,7 @@ import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.m
 import { createAccessFoundation, installedContracts, selectInstalledContracts } from '#composition/access/foundation.mjs';
 import { validateApiDocument } from '#composition/access/openApiValidation.mjs';
 import { inventory } from '../../../scripts/access/api-inventory.mjs';
+import { checkSurfaceCoverage } from '#composition/access/surfaceCatalog.mjs';
 import { createPhoneNfcTagAdmin, createPhoneNfcTapIngress } from '../../../__capabilities/device-dispatch/server/composition/phoneNfcTaps.mjs';
 import { createDeviceTrustModule } from '../../../__capabilities/device-trust/server/public.mjs';
 import { MemoryKeyStore } from '../../../__capabilities/device-trust/server/application/usecases/fixtures/testPorts.mjs';
@@ -36,7 +37,7 @@ function observedWithSpa(capture) {
       { surfaceId: 'admin', channel: 'spa', operation: '/admin/developer/api-explorer' }] }).rows;
 }
 
-it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', async enforce => {
+it.each([false, true])('preserves NFC rollout modes and rechecks exact permissions after revocation (enforce=%s)', async enforce => {
   const h = build();
   const device = { owner: 'user_1', nfc_admin: true, nfc_admin_require: 'unlock' };
   const member = { householdId: 'home', accountId: 'owner-account', personId: 'person-1',
@@ -153,10 +154,43 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   };
   const path = '/api/v1/device/';
   const body = { requestId: 'req-example1', op: 'map', uid: '04cc', contentId: 'plex:111', lockState: 'unlocked' };
+  const householdParent = { surfaceId: 'http.household', channel: 'http', operation: 'POST /api/v1/admin/household/nfc' };
+  const householdRows = rows => rows.filter(row => row.operation === householdParent.operation);
+  const browserPost = server => payload => request(server).post('/api/v1/admin/household/nfc').set('Cookie', 'sid=x').send(payload);
   const legacyCapture = await captureRuntime(legacyRuntime);
   const legacyCompiled = legacyRuntime.installContracts(observedWithSpa(legacyCapture));
   expect(legacyCompiled.permissions.some(p => p.id.startsWith('nfc.'))).toBe(false);
   const legacy = express().use(legacyCapture.result);
+  const disabledRuntime = createAccessFoundation({ configService, dataService, contractRegistry: choose(false) });
+  disabledRuntime.routes = legacyRuntime.routes;
+  disabledRuntime.eligibilityConflicts = legacyRuntime.eligibilityConflicts;
+  const disabledCapture = await captureRuntime(disabledRuntime);
+  disabledRuntime.installContracts(observedWithSpa(disabledCapture));
+  for (const [server, legacyMode] of [[legacy, legacyRuntime], [express().use(disabledCapture.result), disabledRuntime]]) {
+    const post = browserPost(server);
+    expect(legacyMode.catalog.surface(householdParent)?.action).toBe('admin.household.write');
+    const uid = '04ab5678';
+    const initial = structuredClone(h.disk);
+    await request(server).post('/api/v1/admin/household/nfc').send({op:'read',uid}).expect(401);
+    if (enforce) await post({op:'read',uid}).expect(403);
+    // In legacy enforced mode this exact existing router grant is required.
+    // The reviewed household commands below receive no such grant.
+    const policy = legacyMode.policies.read('home');
+    legacyMode.policies.activate('home', policy.revision, { ...policy, grants: [{ id:'legacy-web',
+      action:'admin.household.write', effect:'allow', scope:'resource', resource:{type:'router',id:'household'},
+      grantee:{kind:'person',id:browser.personId} }] });
+    const view = (await post({op:'read',uid}).expect(200)).body.admin;
+    expect(h.disk).toEqual(initial);
+    const mapped = (await post({op:'map',uid,revision:view.revision,contentId:'plex:111'}).expect(200)).body.admin;
+    expect(mapped.mapping.contentId).toBe('plex:111');
+    const changed = structuredClone(h.disk);
+    await post({op:'unknown',uid,revision:mapped.revision}).expect(400);
+    await post({op:'map',uid,revision:mapped.revision,householdId:'foreign',contentId:'plex:222'}).expect(403);
+    expect(h.disk).toEqual(changed);
+    expect((await post({op:'remove',uid,revision:mapped.revision}).expect(200)).body.admin.state).toBe('unmapped');
+    const current = legacyMode.policies.read('home');
+    legacyMode.policies.activate('home', current.revision, { ...current, grants: [] });
+  }
   const legacyPost = (payload, token = 'legacy-token') => request(legacy).post(path + 'phone/nfc/admin')
     .set('Authorization', 'Bearer ' + token).send(payload);
   const enrollment = (server, body, token = issue.credential, protocol = 'https') =>
@@ -170,6 +204,10 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   device.nfc_admin = false;
   const disabledBefore = await legacyPost(body);
   device.nfc_admin = true;
+  // A previously persisted policy can still name the broad legacy action.
+  // Its explicit deny must not prevent the independently authorized commands.
+  grants.push({ id:'legacy-web-deny', action:'admin.household.write', effect:'deny', scope:'resource',
+    resource:{type:'router',id:'household'}, grantee:{kind:'person',id:browser.personId} });
   const decisions = { submit: true, map: true, remove: true, read: true };
   const review = { schema: 'nfc-contract-rollout/v1', householdId: 'home', approved: true, reviewId: 'synthetic-review',
     phones: [{ id: 'phone', credentialId: 'phone-key', owner: device.owner, require: 'unlock', before: decisions, after: { ...decisions, map: false } }] };
@@ -183,6 +221,19 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   runtime.routes = { enabledFor: () => true, isCurrent: () => true };
   runtime.eligibilityConflicts = () => false;
   const capture = await captureRuntime(runtime);
+  expect(runtime.catalog.legacySurface(householdParent)).toBeNull();
+  expect(catalog.action('admin.household.write')).toEqual(legacyRuntime.catalog.action('admin.household.write'));
+  expect(householdRows(capture.registrations.surfaces)).toEqual([]);
+  const observedCommands = householdRows(observedWithSpa(capture));
+  expect(observedCommands.map(row => row.variant).sort()).toEqual(['map','read','remove']);
+  const beforeCompile = runtime.policies.read('home');
+  runtime.policies.activate('home',beforeCompile.revision,{ ...beforeCompile,
+    grants:[{ ...grants.find(g => g.id === 'legacy-web-deny'), effect:'allow' }] });
+  const preinstall = structuredClone(h.disk);
+  const pendingWeb = browserPost(express().use(capture.result));
+  await pendingWeb({op:'read'}).expect(403);
+  await pendingWeb({op:'remove',uid:'04aa',revision:h.repo.revisionFor('04aa')}).expect(403);
+  expect(h.disk).toEqual(preinstall);
   // Migration stages explicit grants in the policy store before contract
   // compilation. The real compiled catalog validates those rows on activation.
   dataService.household.writeAtomic('auth/access', { schema: 'household-access/v1', householdId: 'home', revision: 1,
@@ -199,6 +250,26 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   expect(installedContracts.owners).toContain('__capabilities/device-dispatch');
   const compiled = runtime.installContracts(observedWithSpa(capture));
   expect(compiled.issues).toEqual([]);
+  const finalCapture = { ...capture, registrations: catalog.inventory() };
+  expect(householdRows(inventory(finalCapture).rows).map(row => [row.variant,row.action])).toEqual([
+    ['map','nfc.household.map'], ['read','nfc.household.read'], ['remove','nfc.household.remove'],
+  ]);
+  // Drift stays visible if a legacy parent registration or a new selector
+  // appears independently in observed assembly data.
+  const extraParent = { ...finalCapture, registrations: { ...finalCapture.registrations,
+    surfaces: [...finalCapture.registrations.surfaces, legacyRuntime.catalog.surface(householdParent)] } };
+  expect(householdRows(inventory(extraParent).rows)).toEqual(expect.arrayContaining([
+    expect.objectContaining({ variant:'', action:'admin.household.write', observed:true }),
+  ]));
+  const extraSelector = { ...finalCapture, mounted: finalCapture.mounted.map(row => row.operation === householdParent.operation
+    ? { ...row, variants:[...row.variants,'unknown'] } : row) };
+  expect(inventory(extraSelector).issues).toEqual(expect.arrayContaining([
+    expect.objectContaining({ code:'unmapped', operation:householdParent.operation, variant:'unknown' }),
+  ]));
+  expect(() => runtime.installContracts(observedWithSpa(extraSelector))).toThrow('variant_coverage');
+  expect(checkSurfaceCoverage({catalog,mounted:extraSelector.mounted}).unclassified).toEqual(expect.arrayContaining([
+    expect.objectContaining({ operation:householdParent.operation, variant:'unknown' }),
+  ]));
   expect(validateApiDocument(compiled.openApi)).toEqual([]);
   expect(compiled.permissions.find(p => p.id === 'otp.cards.enroll')).toMatchObject({
     sensitive: true, defaultRoles: [], effects: ['provision'],
@@ -207,6 +278,24 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   expect(dataService.system.readStrict('auth/nfc-contract-active')).toMatchObject({ reviewId: 'synthetic-review' });
   dataService.system.writeAtomic('auth/nfc-contract-review', { approved: false });
   expect(choose(false).owners).toContain('__capabilities/device-dispatch');
+  const activeRuntime = createAccessFoundation({ configService, dataService, contractRegistry: choose(false) });
+  activeRuntime.routes = runtime.routes;
+  activeRuntime.eligibilityConflicts = runtime.eligibilityConflicts;
+  const activeCapture = await captureRuntime(activeRuntime);
+  expect(activeRuntime.catalog.legacySurface(householdParent)).toBeNull();
+  expect(activeRuntime.installContracts(observedWithSpa(activeCapture)).issues).toEqual([]);
+  const activeWeb = browserPost(express().use(activeCapture.result));
+  const activeUid = '04ab5679';
+  const activeView = (await activeWeb({op:'read',uid:activeUid}).expect(200)).body.admin;
+  const activeMapped = (await activeWeb({op:'map',uid:activeUid,revision:activeView.revision,contentId:'plex:111'}).expect(200)).body.admin;
+  expect(activeMapped.mapping.contentId).toBe('plex:111');
+  const activeDisk = structuredClone(h.disk);
+  await activeWeb({op:'unknown',uid:activeUid}).expect(400);
+  sessionActive = false;
+  await activeWeb({op:'remove',uid:activeUid,revision:activeMapped.revision}).expect(401);
+  sessionActive = true;
+  expect(h.disk).toEqual(activeDisk);
+  expect((await activeWeb({op:'remove',uid:activeUid,revision:activeMapped.revision}).expect(200)).body.admin.state).toBe('unmapped');
   const read = compiled.permissions.find(p => p.id === 'nfc.tags.read');
   expect(read).toMatchObject({ serviceId:'nfc', resourceType:'device', scope:'household',
     defaultRoles:['admin','owner'], effects:['read'], authority:null, sensitive:false });
@@ -297,7 +386,7 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   const readRequest = {op:'read',requestId:'read-list'};
   const phone = await post('admin',readRequest).expect(200);
   expect(phone.body).toMatchObject({status:'listed',canMap:true,canRemove:true});
-  const web = payload=>request(app).post('/api/v1/admin/household/nfc').set('Cookie','sid=x').send(payload);
+  const web = browserPost(app);
   // Both built-in defaults work through the mounted adapter without explicit grants.
   const reviseMembership = (accountId, roles, ageClass = 'adult') => {
     const snapshot = runtime.memberships.read('home');
@@ -308,6 +397,9 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
   const setBrowser = (roles, ageClass) => reviseMembership(browser.accountId, roles, ageClass);
   const adminApi = suffix => request(app).get('/api/v1/admin/access' + suffix).set('Cookie', 'sid=x');
   const baselineDisk = structuredClone(h.disk);
+  await web({op:'unknown'}).expect(400);
+  await web({op:'read', householdId:'foreign'}).expect(403);
+  expect(h.disk).toEqual(baselineDisk);
   expect((await web({op:'read'}).expect(200)).body.tags).toEqual(phone.body.tags);
   expect(h.disk).toEqual(baselineDisk);
   const uid = '04ab1234';
@@ -382,7 +474,8 @@ it.each([false, true])('rechecks a cached map after revocation (enforce=%s)', as
     const previous = grants;
     const beforeDenial = structuredClone(h.disk);
     const removeCommand = {op:'remove',uid:'04aa',revision:h.repo.revisionFor('04aa')};
-    grants = grants.map(g => g.id === 'web.' + op ? {...g,effect:'deny'} : g);
+    grants = grants.map(g => g.id === 'web.' + op ? {...g,effect:'deny'}
+      : g.id === 'legacy-web-deny' ? {...g,effect:'allow'} : g);
     installPolicy(runtime);
     if (op === 'read') {
       await web({op:'read'}).expect(403);
