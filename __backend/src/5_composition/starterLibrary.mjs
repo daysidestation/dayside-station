@@ -1,8 +1,7 @@
-import path from 'node:path';
-import { dirExists } from '#system/utils/FileIO.mjs';
 import {
   createPackReview, createStarterLibraryInvalidation, createStarterLibraryReviewRouter, createStarterLibraryRuntime,
-  createStarterLibraryServing, createStarterPackAdminRouter, readStarterLibraryRelease, snapshotStarterRelease,
+  createStarterLibraryServing, createStarterPackAdminRouter, hasInstalledStarterLibrary,
+  readStarterLibraryRelease, snapshotStarterRelease,
 } from '../../../__capabilities/starter-library/server/public.mjs';
 
 /**
@@ -17,7 +16,7 @@ export function createStarterLibraryStation({
   territory, reviewUrl, reviewFetch, readReviewUpdate, artifactOrigin, artifactFetch, freeBytes, readerVersions,
   authorize, logger = console,
 }) {
-  const installed = dirExists(path.join(dataRoot, 'system', 'starter-library'));
+  const installed = hasInstalledStarterLibrary(dataRoot);
   if (!suppliedRelease && !releaseDirectory && !policyRoot && !installed) return null;
 
   const invalidation = createStarterLibraryInvalidation();

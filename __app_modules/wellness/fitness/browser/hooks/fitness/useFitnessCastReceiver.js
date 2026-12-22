@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { validateCommandEnvelope } from '@shared-contracts/media/envelopes.mjs';
 import getLogger from '../../../../../../frontend/src/lib/logging/Logger.js';
-import { getPlayerQueueOpRegistry } from '../../../../../../__capabilities/playback/browser/contracts.mjs';
-import { OUTCOME_WAIT_MS } from '../../../../../../__capabilities/playback/browser/player/lib/queueOpRegistry.js';
+import { getPlayerQueueOpRegistry, OUTCOME_WAIT_MS } from '../../../../../../__capabilities/playback/browser/contracts.mjs';
 import { setPlaybackFit, isFitMode, requestPlaybackFullscreen } from '../../../../../../__capabilities/playback/browser/playback-fit.mjs';
 import { getActionBus } from '../../../../../../__capabilities/screen-host/browser/input.mjs';
 import { getPlaybackTarget } from '../../lib/remoteButtons/remotePlaybackTarget.js';

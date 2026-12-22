@@ -1,4 +1,4 @@
-export { readStarterLibraryRelease } from './adapters/ReleaseFiles.mjs';
+export { hasInstalledStarterLibrary, readStarterLibraryRelease } from './adapters/ReleaseFiles.mjs';
 export { isId, packKey, resolvePackClosure } from './domain/StarterCatalog.mjs';
 export { serveStarterAsset } from './api/assets.mjs';
 export {
