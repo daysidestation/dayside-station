@@ -230,117 +230,6 @@
     {"key":["missing-declaration","donow","http.donow","http","POST /api/v1/donow/approvals/:id/deny","","donow.write","__app_modules/household/donow/server/api/donow.mjs",null],"count":1},
     {"key":["missing-declaration","donow","http.donow","http","POST /api/v1/donow/dispatch","","donow.write","__app_modules/household/donow/server/api/donow.mjs",null],"count":1},
     {"key":["missing-declaration","donow","http.donow","http","POST /api/v1/donow/portal/launch-ack","","donow.write","__app_modules/household/donow/server/api/donow.mjs",null],"count":1},
-    {"key":["missing-declaration","earnings","http.earnings","http","GET /api/v1/earnings/gems","","earnings.roster.gems.read","__app_modules/money/economy/server/api/earnings.mjs",null],"count":1},
-    {"key":["missing-declaration","earnings","http.earnings","http","GET /api/v1/earnings/preview","","earnings.roster.preview.read","__app_modules/money/economy/server/api/earnings.mjs",null],"count":1},
-    {"key":["missing-declaration","earnings","http.earnings","http","GET /api/v1/earnings/preview/:learnerId","","earnings.history","__app_modules/money/economy/server/api/earnings.mjs",null],"count":1},
-    {"key":["missing-declaration","earnings","http.earnings","http","GET /api/v1/earnings/rules","","earnings.rules.read","__app_modules/money/economy/server/api/earnings.mjs",null],"count":1},
-    {"key":["missing-declaration","earnings","http.earnings","http","GET /api/v1/earnings/standings","","earnings.roster.standings.read","__app_modules/money/economy/server/api/earnings.mjs",null],"count":1},
-    {"key":["missing-declaration","earnings","http.earnings","http","GET /api/v1/earnings/workout/:sessionId","","earnings.workout.read","__app_modules/money/economy/server/api/earnings.mjs",null],"count":1},
-    {"key":["missing-declaration","earnings","http.earnings","http","GET /api/v1/earnings/workout/:sessionId/paid","","earnings.paid.read","__app_modules/money/economy/server/api/earnings.mjs",null],"count":1},
-    {"key":["missing-declaration","earnings","http.earnings","http","HEAD /api/v1/earnings/gems","","earnings.roster.gems.read","__app_modules/money/economy/server/api/earnings.mjs",null],"count":1},
-    {"key":["missing-declaration","earnings","http.earnings","http","HEAD /api/v1/earnings/preview","","earnings.roster.preview.read","__app_modules/money/economy/server/api/earnings.mjs",null],"count":1},
-    {"key":["missing-declaration","earnings","http.earnings","http","HEAD /api/v1/earnings/preview/:learnerId","","earnings.history","__app_modules/money/economy/server/api/earnings.mjs",null],"count":1},
-    {"key":["missing-declaration","earnings","http.earnings","http","HEAD /api/v1/earnings/rules","","earnings.rules.read","__app_modules/money/economy/server/api/earnings.mjs",null],"count":1},
-    {"key":["missing-declaration","earnings","http.earnings","http","HEAD /api/v1/earnings/standings","","earnings.roster.standings.read","__app_modules/money/economy/server/api/earnings.mjs",null],"count":1},
-    {"key":["missing-declaration","earnings","http.earnings","http","HEAD /api/v1/earnings/workout/:sessionId","","earnings.workout.read","__app_modules/money/economy/server/api/earnings.mjs",null],"count":1},
-    {"key":["missing-declaration","earnings","http.earnings","http","HEAD /api/v1/earnings/workout/:sessionId/paid","","earnings.paid.read","__app_modules/money/economy/server/api/earnings.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","DELETE /api/v1/admin/economy/settings/draft","","admin.economy.write","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","DELETE /api/v1/economy/market/intents/:id","","economy.write","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/admin/economy/corrections","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/admin/economy/corrections/:id","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/admin/economy/earn-rules","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/admin/economy/earn-rules/history","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/admin/economy/earn-rules/what-if","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/admin/economy/kids/:id","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/admin/economy/ledger","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/admin/economy/ledger/:txnId","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/admin/economy/overview","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/admin/economy/rollout","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/admin/economy/rollout/migration","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/admin/economy/settings","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/admin/economy/settings/history","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/admin/economy/why","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/economy/market/cash-out/quote","","economy.history","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/economy/market/deposits/preview","","economy.history","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/economy/market/grants","","economy.history","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/economy/market/grants/:id","","economy.history","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/economy/market/integrity","","economy.market.integrity.read","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/economy/market/intents/:id","","economy.history","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/economy/market/parent/migration","","economy.market.parent.migration.read","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/economy/market/parent/overview","","economy.market.parent.overview.read","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/economy/market/people","","economy.market.roster.read","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/economy/market/people/:id/bank","","economy.history","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/economy/market/status","","economy.market.status.read","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/economy/market/transfers/preview","","economy.history","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/economy/users/:userId/bank","","economy.history","__app_modules/money/economy/server/api/economy.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","GET /api/v1/economy/users/:userId/wallet","","economy.history","__app_modules/money/economy/server/api/economy.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/admin/economy/corrections","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/admin/economy/corrections/:id","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/admin/economy/earn-rules","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/admin/economy/earn-rules/history","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/admin/economy/earn-rules/what-if","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/admin/economy/kids/:id","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/admin/economy/ledger","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/admin/economy/ledger/:txnId","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/admin/economy/overview","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/admin/economy/rollout","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/admin/economy/rollout/migration","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/admin/economy/settings","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/admin/economy/settings/history","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/admin/economy/why","","admin.economy.read","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/economy/market/cash-out/quote","","economy.history","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/economy/market/deposits/preview","","economy.history","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/economy/market/grants","","economy.history","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/economy/market/grants/:id","","economy.history","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/economy/market/integrity","","economy.market.integrity.read","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/economy/market/intents/:id","","economy.history","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/economy/market/parent/migration","","economy.market.parent.migration.read","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/economy/market/parent/overview","","economy.market.parent.overview.read","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/economy/market/people","","economy.market.roster.read","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/economy/market/people/:id/bank","","economy.history","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/economy/market/status","","economy.market.status.read","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/economy/market/transfers/preview","","economy.history","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/economy/users/:userId/bank","","economy.history","__app_modules/money/economy/server/api/economy.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","HEAD /api/v1/economy/users/:userId/wallet","","economy.history","__app_modules/money/economy/server/api/economy.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/admin/economy/corrections/:id/apply","","admin.economy.write","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/admin/economy/corrections/:id/undo","","admin.economy.write","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/admin/economy/corrections/plan","","admin.economy.write","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/admin/economy/integrity","","admin.economy.write","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/admin/economy/rollout/migration/apply","","admin.economy.write","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/admin/economy/settings/draft","","admin.economy.write","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/admin/economy/settings/rollback/:n","","admin.economy.write","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/admin/economy/settings/save","","admin.economy.write","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/admin/economy/waiting/approvals/:id","","admin.economy.write","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/admin/economy/waiting/cash-in","","admin.economy.write","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/admin/economy/waiting/family-time","","admin.economy.write","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/admin/economy/waiting/free-grant","","admin.economy.write","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/admin/economy/waiting/redeem","","admin.economy.write","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/admin/economy/waiting/switches","","admin.economy.write","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/market/grants","","economy.write","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/market/grants/:id/close","","economy.write","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/market/grants/:id/usage","","economy.write","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/market/intents","","economy.write","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/market/parent/approvals/:id","","economy.market.parent.approvals.write","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/market/parent/cash-in","","economy.market.parent.cash-in.write","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/market/parent/free-grant","","economy.market.parent.free-grant.write","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/market/parent/grants","","economy.market.parent.grants.write","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/market/parent/migration","","economy.market.parent.migration.write","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/market/parent/redeem","","economy.market.parent.redeem.write","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/market/parent/reprint/:id","","economy.market.parent.reprint.write","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/market/parent/reverse/:txnId","","economy.market.parent.reverse.write","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/market/parent/switches","","economy.market.parent.switches.write","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/market/people/:id/statement/print","","economy.write","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/market/quotes","","economy.write","__app_modules/money/economy/server/api/market.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/users/:userId/adjust","","economy.issuer.adjust.write","__app_modules/money/economy/server/api/economy.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/users/:userId/deposit","","economy.issuer.deposit.write","__app_modules/money/economy/server/api/economy.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/users/:userId/earn","","economy.issuer.earn.write","__app_modules/money/economy/server/api/economy.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/users/:userId/passes","","economy.write","__app_modules/money/economy/server/api/economy.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/users/:userId/passes/:passId/consume","","economy.write","__app_modules/money/economy/server/api/economy.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/users/:userId/passes/:passId/refund","","economy.write","__app_modules/money/economy/server/api/economy.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/users/:userId/sessions","","economy.write","__app_modules/money/economy/server/api/economy.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/users/:userId/sessions/:sessionId/close","","economy.write","__app_modules/money/economy/server/api/economy.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","POST /api/v1/economy/users/:userId/sessions/:sessionId/settle","","economy.write","__app_modules/money/economy/server/api/economy.mjs",null],"count":1},
-    {"key":["missing-declaration","economy","http.economy","http","PUT /api/v1/admin/economy/earn-rules","","admin.economy.write","__app_modules/money/economy/server/api/economyAdmin.mjs",null],"count":1},
     {"key":["missing-declaration","eink","http.eink","http","GET /api/v1/eink/:id/action/:action","","eink.read","__app_modules/household/screens/server/api/eink.mjs",null],"count":1},
     {"key":["missing-declaration","eink","http.eink","http","GET /api/v1/eink/:id/config","","eink.read","__app_modules/household/screens/server/api/eink.mjs",null],"count":1},
     {"key":["missing-declaration","eink","http.eink","http","GET /api/v1/eink/:id/panel","","eink.read","__app_modules/household/screens/server/api/eink.mjs",null],"count":1},
@@ -15319,6 +15208,1209 @@
         "execute"
       ],
       "serviceId": "piano",
+      "authority": null
+    },
+    {
+      "id": "admin.economy.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/economy/corrections",
+          "variant": "",
+          "operationId": "admin.economy.corrections.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/economy/corrections/:id",
+          "variant": "",
+          "operationId": "admin.economy.corrections.by-id.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/economy/earn-rules",
+          "variant": "",
+          "operationId": "admin.economy.earn-rules.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/economy/earn-rules/history",
+          "variant": "",
+          "operationId": "admin.economy.earn-rules.history.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/economy/earn-rules/what-if",
+          "variant": "",
+          "operationId": "admin.economy.earn-rules.what-if.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/economy/kids/:id",
+          "variant": "",
+          "operationId": "admin.economy.kids.by-id.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/economy/ledger",
+          "variant": "",
+          "operationId": "admin.economy.ledger.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/economy/ledger/:txnId",
+          "variant": "",
+          "operationId": "admin.economy.ledger.by-txnid.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/economy/overview",
+          "variant": "",
+          "operationId": "admin.economy.overview.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/economy/rollout",
+          "variant": "",
+          "operationId": "admin.economy.rollout.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/economy/rollout/migration",
+          "variant": "",
+          "operationId": "admin.economy.rollout.migration.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/economy/settings",
+          "variant": "",
+          "operationId": "admin.economy.settings.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/economy/settings/history",
+          "variant": "",
+          "operationId": "admin.economy.settings.history.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/economy/why",
+          "variant": "",
+          "operationId": "admin.economy.why.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/economy/corrections",
+          "variant": "",
+          "operationId": "admin.economy.corrections.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/economy/corrections/:id",
+          "variant": "",
+          "operationId": "admin.economy.corrections.by-id.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/economy/earn-rules",
+          "variant": "",
+          "operationId": "admin.economy.earn-rules.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/economy/earn-rules/history",
+          "variant": "",
+          "operationId": "admin.economy.earn-rules.history.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/economy/earn-rules/what-if",
+          "variant": "",
+          "operationId": "admin.economy.earn-rules.what-if.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/economy/kids/:id",
+          "variant": "",
+          "operationId": "admin.economy.kids.by-id.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/economy/ledger",
+          "variant": "",
+          "operationId": "admin.economy.ledger.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/economy/ledger/:txnId",
+          "variant": "",
+          "operationId": "admin.economy.ledger.by-txnid.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/economy/overview",
+          "variant": "",
+          "operationId": "admin.economy.overview.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/economy/rollout",
+          "variant": "",
+          "operationId": "admin.economy.rollout.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/economy/rollout/migration",
+          "variant": "",
+          "operationId": "admin.economy.rollout.migration.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/economy/settings",
+          "variant": "",
+          "operationId": "admin.economy.settings.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/economy/settings/history",
+          "variant": "",
+          "operationId": "admin.economy.settings.history.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/economy/why",
+          "variant": "",
+          "operationId": "admin.economy.why.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "economy",
+      "authority": "admin"
+    },
+    {
+      "id": "admin.economy.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "DELETE /api/v1/admin/economy/settings/draft",
+          "variant": "",
+          "operationId": "admin.economy.settings.draft.delete"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/economy/corrections/:id/apply",
+          "variant": "",
+          "operationId": "admin.economy.corrections.by-id.apply.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/economy/corrections/:id/undo",
+          "variant": "",
+          "operationId": "admin.economy.corrections.by-id.undo.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/economy/corrections/plan",
+          "variant": "",
+          "operationId": "admin.economy.corrections.plan.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/economy/integrity",
+          "variant": "",
+          "operationId": "admin.economy.integrity.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/economy/rollout/migration/apply",
+          "variant": "",
+          "operationId": "admin.economy.rollout.migration.apply.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/economy/settings/draft",
+          "variant": "",
+          "operationId": "admin.economy.settings.draft.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/economy/settings/rollback/:n",
+          "variant": "",
+          "operationId": "admin.economy.settings.rollback.by-n.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/economy/settings/save",
+          "variant": "",
+          "operationId": "admin.economy.settings.save.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/economy/waiting/approvals/:id",
+          "variant": "",
+          "operationId": "admin.economy.waiting.approvals.by-id.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/economy/waiting/cash-in",
+          "variant": "",
+          "operationId": "admin.economy.waiting.cash-in.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/economy/waiting/family-time",
+          "variant": "",
+          "operationId": "admin.economy.waiting.family-time.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/economy/waiting/free-grant",
+          "variant": "",
+          "operationId": "admin.economy.waiting.free-grant.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/economy/waiting/redeem",
+          "variant": "",
+          "operationId": "admin.economy.waiting.redeem.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/economy/waiting/switches",
+          "variant": "",
+          "operationId": "admin.economy.waiting.switches.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "PUT /api/v1/admin/economy/earn-rules",
+          "variant": "",
+          "operationId": "admin.economy.earn-rules.put"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "economy",
+      "authority": "admin"
+    },
+    {
+      "id": "earnings.history",
+      "resourceType": "person",
+      "scope": "person",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.earnings",
+          "channel": "http",
+          "operation": "GET /api/v1/earnings/preview/:learnerId",
+          "variant": "",
+          "operationId": "earnings.preview.by-learnerid.get"
+        },
+        {
+          "surfaceId": "http.earnings",
+          "channel": "http",
+          "operation": "HEAD /api/v1/earnings/preview/:learnerId",
+          "variant": "",
+          "operationId": "earnings.preview.by-learnerid.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "earnings",
+      "authority": null
+    },
+    {
+      "id": "earnings.paid.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.earnings",
+          "channel": "http",
+          "operation": "GET /api/v1/earnings/workout/:sessionId/paid",
+          "variant": "",
+          "operationId": "earnings.workout.by-sessionid.paid.get"
+        },
+        {
+          "surfaceId": "http.earnings",
+          "channel": "http",
+          "operation": "HEAD /api/v1/earnings/workout/:sessionId/paid",
+          "variant": "",
+          "operationId": "earnings.workout.by-sessionid.paid.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "earnings",
+      "authority": "admin"
+    },
+    {
+      "id": "earnings.roster.gems.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.earnings",
+          "channel": "http",
+          "operation": "GET /api/v1/earnings/gems",
+          "variant": "",
+          "operationId": "earnings.gems.get"
+        },
+        {
+          "surfaceId": "http.earnings",
+          "channel": "http",
+          "operation": "HEAD /api/v1/earnings/gems",
+          "variant": "",
+          "operationId": "earnings.gems.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "earnings",
+      "authority": "admin"
+    },
+    {
+      "id": "earnings.roster.preview.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.earnings",
+          "channel": "http",
+          "operation": "GET /api/v1/earnings/preview",
+          "variant": "",
+          "operationId": "earnings.preview.get"
+        },
+        {
+          "surfaceId": "http.earnings",
+          "channel": "http",
+          "operation": "HEAD /api/v1/earnings/preview",
+          "variant": "",
+          "operationId": "earnings.preview.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "earnings",
+      "authority": "admin"
+    },
+    {
+      "id": "earnings.roster.standings.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.earnings",
+          "channel": "http",
+          "operation": "GET /api/v1/earnings/standings",
+          "variant": "",
+          "operationId": "earnings.standings.get"
+        },
+        {
+          "surfaceId": "http.earnings",
+          "channel": "http",
+          "operation": "HEAD /api/v1/earnings/standings",
+          "variant": "",
+          "operationId": "earnings.standings.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "earnings",
+      "authority": "admin"
+    },
+    {
+      "id": "earnings.rules.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.earnings",
+          "channel": "http",
+          "operation": "GET /api/v1/earnings/rules",
+          "variant": "",
+          "operationId": "earnings.rules.get"
+        },
+        {
+          "surfaceId": "http.earnings",
+          "channel": "http",
+          "operation": "HEAD /api/v1/earnings/rules",
+          "variant": "",
+          "operationId": "earnings.rules.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "earnings",
+      "authority": null
+    },
+    {
+      "id": "earnings.workout.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.earnings",
+          "channel": "http",
+          "operation": "GET /api/v1/earnings/workout/:sessionId",
+          "variant": "",
+          "operationId": "earnings.workout.by-sessionid.get"
+        },
+        {
+          "surfaceId": "http.earnings",
+          "channel": "http",
+          "operation": "HEAD /api/v1/earnings/workout/:sessionId",
+          "variant": "",
+          "operationId": "earnings.workout.by-sessionid.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "earnings",
+      "authority": "admin"
+    },
+    {
+      "id": "economy.history",
+      "resourceType": "person",
+      "scope": "person",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/economy/market/cash-out/quote",
+          "variant": "",
+          "operationId": "economy.market.cash-out.quote.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/economy/market/deposits/preview",
+          "variant": "",
+          "operationId": "economy.market.deposits.preview.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/economy/market/grants",
+          "variant": "",
+          "operationId": "economy.market.grants.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/economy/market/grants/:id",
+          "variant": "",
+          "operationId": "economy.market.grants.by-id.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/economy/market/intents/:id",
+          "variant": "",
+          "operationId": "economy.market.intents.by-id.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/economy/market/people/:id/bank",
+          "variant": "",
+          "operationId": "economy.market.people.by-id.bank.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/economy/market/transfers/preview",
+          "variant": "",
+          "operationId": "economy.market.transfers.preview.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/economy/users/:userId/bank",
+          "variant": "",
+          "operationId": "economy.users.by-userid.bank.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/economy/users/:userId/wallet",
+          "variant": "",
+          "operationId": "economy.users.by-userid.wallet.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/economy/market/cash-out/quote",
+          "variant": "",
+          "operationId": "economy.market.cash-out.quote.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/economy/market/deposits/preview",
+          "variant": "",
+          "operationId": "economy.market.deposits.preview.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/economy/market/grants",
+          "variant": "",
+          "operationId": "economy.market.grants.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/economy/market/grants/:id",
+          "variant": "",
+          "operationId": "economy.market.grants.by-id.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/economy/market/intents/:id",
+          "variant": "",
+          "operationId": "economy.market.intents.by-id.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/economy/market/people/:id/bank",
+          "variant": "",
+          "operationId": "economy.market.people.by-id.bank.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/economy/market/transfers/preview",
+          "variant": "",
+          "operationId": "economy.market.transfers.preview.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/economy/users/:userId/bank",
+          "variant": "",
+          "operationId": "economy.users.by-userid.bank.head"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/economy/users/:userId/wallet",
+          "variant": "",
+          "operationId": "economy.users.by-userid.wallet.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "economy",
+      "authority": null
+    },
+    {
+      "id": "economy.issuer.adjust.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/users/:userId/adjust",
+          "variant": "",
+          "operationId": "economy.users.by-userid.adjust.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "economy",
+      "authority": "admin"
+    },
+    {
+      "id": "economy.issuer.deposit.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/users/:userId/deposit",
+          "variant": "",
+          "operationId": "economy.users.by-userid.deposit.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "economy",
+      "authority": "admin"
+    },
+    {
+      "id": "economy.issuer.earn.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/users/:userId/earn",
+          "variant": "",
+          "operationId": "economy.users.by-userid.earn.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "economy",
+      "authority": "admin"
+    },
+    {
+      "id": "economy.market.integrity.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/economy/market/integrity",
+          "variant": "",
+          "operationId": "economy.market.integrity.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/economy/market/integrity",
+          "variant": "",
+          "operationId": "economy.market.integrity.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "economy",
+      "authority": "admin"
+    },
+    {
+      "id": "economy.market.parent.approvals.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/market/parent/approvals/:id",
+          "variant": "",
+          "operationId": "economy.market.parent.approvals.by-id.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "economy",
+      "authority": "admin"
+    },
+    {
+      "id": "economy.market.parent.cash-in.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/market/parent/cash-in",
+          "variant": "",
+          "operationId": "economy.market.parent.cash-in.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "economy",
+      "authority": "admin"
+    },
+    {
+      "id": "economy.market.parent.free-grant.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/market/parent/free-grant",
+          "variant": "",
+          "operationId": "economy.market.parent.free-grant.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "economy",
+      "authority": "admin"
+    },
+    {
+      "id": "economy.market.parent.grants.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/market/parent/grants",
+          "variant": "",
+          "operationId": "economy.market.parent.grants.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "economy",
+      "authority": "admin"
+    },
+    {
+      "id": "economy.market.parent.migration.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/economy/market/parent/migration",
+          "variant": "",
+          "operationId": "economy.market.parent.migration.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/economy/market/parent/migration",
+          "variant": "",
+          "operationId": "economy.market.parent.migration.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "economy",
+      "authority": "admin"
+    },
+    {
+      "id": "economy.market.parent.migration.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/market/parent/migration",
+          "variant": "",
+          "operationId": "economy.market.parent.migration.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "economy",
+      "authority": "admin"
+    },
+    {
+      "id": "economy.market.parent.overview.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/economy/market/parent/overview",
+          "variant": "",
+          "operationId": "economy.market.parent.overview.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/economy/market/parent/overview",
+          "variant": "",
+          "operationId": "economy.market.parent.overview.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "economy",
+      "authority": "admin"
+    },
+    {
+      "id": "economy.market.parent.redeem.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/market/parent/redeem",
+          "variant": "",
+          "operationId": "economy.market.parent.redeem.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "economy",
+      "authority": "admin"
+    },
+    {
+      "id": "economy.market.parent.reprint.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/market/parent/reprint/:id",
+          "variant": "",
+          "operationId": "economy.market.parent.reprint.by-id.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "economy",
+      "authority": "admin"
+    },
+    {
+      "id": "economy.market.parent.reverse.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/market/parent/reverse/:txnId",
+          "variant": "",
+          "operationId": "economy.market.parent.reverse.by-txnid.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "economy",
+      "authority": "admin"
+    },
+    {
+      "id": "economy.market.parent.switches.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/market/parent/switches",
+          "variant": "",
+          "operationId": "economy.market.parent.switches.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "economy",
+      "authority": "admin"
+    },
+    {
+      "id": "economy.market.roster.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/economy/market/people",
+          "variant": "",
+          "operationId": "economy.market.people.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/economy/market/people",
+          "variant": "",
+          "operationId": "economy.market.people.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "economy",
+      "authority": null
+    },
+    {
+      "id": "economy.market.status.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "GET /api/v1/economy/market/status",
+          "variant": "",
+          "operationId": "economy.market.status.get"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "HEAD /api/v1/economy/market/status",
+          "variant": "",
+          "operationId": "economy.market.status.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "economy",
+      "authority": null
+    },
+    {
+      "id": "economy.write",
+      "resourceType": "person",
+      "scope": "person",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "DELETE /api/v1/economy/market/intents/:id",
+          "variant": "",
+          "operationId": "economy.market.intents.by-id.delete"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/market/grants",
+          "variant": "",
+          "operationId": "economy.market.grants.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/market/grants/:id/close",
+          "variant": "",
+          "operationId": "economy.market.grants.by-id.close.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/market/grants/:id/usage",
+          "variant": "",
+          "operationId": "economy.market.grants.by-id.usage.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/market/intents",
+          "variant": "",
+          "operationId": "economy.market.intents.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/market/people/:id/statement/print",
+          "variant": "",
+          "operationId": "economy.market.people.by-id.statement.print.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/market/quotes",
+          "variant": "",
+          "operationId": "economy.market.quotes.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/users/:userId/passes",
+          "variant": "",
+          "operationId": "economy.users.by-userid.passes.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/users/:userId/passes/:passId/consume",
+          "variant": "",
+          "operationId": "economy.users.by-userid.passes.by-passid.consume.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/users/:userId/passes/:passId/refund",
+          "variant": "",
+          "operationId": "economy.users.by-userid.passes.by-passid.refund.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/users/:userId/sessions",
+          "variant": "",
+          "operationId": "economy.users.by-userid.sessions.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/users/:userId/sessions/:sessionId/close",
+          "variant": "",
+          "operationId": "economy.users.by-userid.sessions.by-sessionid.close.post"
+        },
+        {
+          "surfaceId": "http.economy",
+          "channel": "http",
+          "operation": "POST /api/v1/economy/users/:userId/sessions/:sessionId/settle",
+          "variant": "",
+          "operationId": "economy.users.by-userid.sessions.by-sessionid.settle.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "economy",
       "authority": null
     }
   ]

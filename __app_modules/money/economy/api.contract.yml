@@ -1,0 +1,2389 @@
+# Reviewed mounted economy, market, earnings and admin handlers.
+version: 1
+owner: __app_modules/money/economy
+permissions:
+- {"id": "admin.economy.read", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "admin.economy.write", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "earnings.history", "serviceId": "earnings", "resourceType": "person", "scope": "person", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": "subject"}
+- {"id": "earnings.paid.read", "serviceId": "earnings", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "earnings.roster.gems.read", "serviceId": "earnings", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "earnings.roster.preview.read", "serviceId": "earnings", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "earnings.roster.standings.read", "serviceId": "earnings", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "earnings.rules.read", "serviceId": "earnings", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "earnings.workout.read", "serviceId": "earnings", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "economy.history", "serviceId": "economy", "resourceType": "person", "scope": "person", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": "subject"}
+- {"id": "economy.issuer.adjust.write", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "economy.issuer.deposit.write", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "economy.issuer.earn.write", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "economy.market.integrity.read", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "economy.market.parent.approvals.write", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "economy.market.parent.cash-in.write", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "economy.market.parent.free-grant.write", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "economy.market.parent.grants.write", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "economy.market.parent.migration.read", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "economy.market.parent.migration.write", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "economy.market.parent.overview.read", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "economy.market.parent.redeem.write", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "economy.market.parent.reprint.write", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "economy.market.parent.reverse.write", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "economy.market.parent.switches.write", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "economy.market.roster.read", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "economy.market.status.read", "serviceId": "economy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "economy.write", "serviceId": "economy", "resourceType": "person", "scope": "person", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": "subject"}
+components:
+  schemas:
+    Balances: {"type": "object", "properties": {"silver": {"type": "number"}, "gold": {"type": "number"}, "gems": {"type": "number"}}, "required": ["silver", "gold", "gems"]}
+    EarnedAmounts: {"type": "object", "properties": {"silver": {"type": "number"}, "gems": {"type": "number"}}, "required": ["silver", "gems"]}
+    MeteredSession: {"type": "object", "properties": {"id": {"type": "string"}, "action": {"type": "string"}, "source": {"type": "string"}, "opened_at": {"type": "string"}, "last_settled_at": {"type": "string"}, "settled_coins": {"type": "number"}}, "required": ["id", "action", "opened_at", "last_settled_at", "settled_coins"]}
+    PassState: {"type": "object", "properties": {"passId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "learnerId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "studyDay": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "state": {"type": "string"}, "pass": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "privilege": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "coin": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "price": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "paid": {"type": "number"}, "refunded": {"type": "number"}, "boughtAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "endedAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "playedMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "refundWithinMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "maxActiveMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "capUsed": {"anyOf": [{"type": "boolean"}, {"type": "null"}]}}, "required": ["passId", "learnerId", "studyDay", "state", "pass", "privilege", "coin", "price", "paid", "refunded", "boughtAt", "endedAt", "playedMs", "refundWithinMs", "maxActiveMs"]}
+    MarketQuote: {"type": "object", "properties": {"offer": {"type": "string"}, "product": {"type": "string"}, "kind": {"type": "string"}, "currency": {"type": "string"}, "amount": {"type": "number"}, "units": {"type": "object", "properties": {"minutes": {"type": "number"}, "uses": {"type": "number"}}, "required": []}, "reading": {"anyOf": [{"type": "object", "properties": {"source": {"type": "string"}, "value": {"type": "number"}, "unit": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "at": {"type": "string"}, "inputs": {"type": "object"}}, "required": ["value"]}, {"type": "null"}]}, "quotedAt": {"type": "string"}, "expiresAt": {"type": "string"}, "outcome": {"type": "string"}, "message": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "trace": {"type": "array", "items": {"type": "object", "properties": {"policy": {"type": "string"}, "result": {"type": "string"}, "why": {"type": "string"}, "limit": {"type": "object"}, "used": {"type": "number"}, "add": {"type": "number"}, "remaining": {"type": "number"}}, "required": ["policy", "result"]}}}, "required": ["offer", "product", "kind", "currency", "amount", "units", "reading", "quotedAt", "expiresAt"]}
+    MarketIntent: {"type": "object", "properties": {"id": {"type": "string"}, "owner": {"type": "string"}, "action": {"type": "string"}, "details": {"type": "object"}, "quote": {"anyOf": [{"$ref": "#/components/schemas/MarketQuote"}, {"type": "null"}]}, "parties": {"type": "array", "items": {"type": "string"}}, "confirmed": {"type": "array", "items": {"type": "string"}}, "state": {"type": "string"}, "createdAt": {"type": "string"}, "expiresAt": {"type": "string"}, "code": {"type": "string"}, "createdByParent": {"type": "string"}, "confirmations": {"type": "array", "items": {"type": "object", "properties": {"party": {"type": "string"}, "by": {"type": "string"}, "at": {"type": "string"}}, "required": ["party", "by", "at"]}}, "result": {"anyOf": [{"anyOf": [{"type": "object"}, {"type": "string"}, {"type": "number"}, {"type": "boolean"}]}, {"type": "null"}]}, "error": {"anyOf": [{"anyOf": [{"type": "string"}, {"type": "object"}]}, {"type": "null"}]}}, "required": ["id", "owner", "action", "details", "quote", "parties", "confirmed", "state", "createdAt", "expiresAt"]}
+    GrantStatus: {"type": "object", "properties": {"id": {"type": "string"}, "state": {"type": "string"}, "product": {"type": "string"}, "device": {"type": "string"}, "unlimited": {"type": "boolean"}, "remainingMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "participants": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "remainingMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "payer": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["person", "remainingMs"]}}, "meter": {"type": "string"}, "warnings": {"type": "array", "items": {"type": "object", "properties": {"remaining_ms": {"type": "number"}, "say": {"type": "string"}}, "required": ["remaining_ms", "say"]}}}, "required": ["id", "state", "product", "device", "unlimited", "remainingMs", "participants"]}
+    JournalTransaction: {"type": "object", "properties": {"id": {"type": "string"}, "at": {"type": "string"}, "type": {"type": "string"}, "ref": {"type": "string"}, "lines": {"type": "array", "items": {"type": "object", "properties": {"account": {"type": "string"}, "delta": {"type": "number"}, "tranche": {"type": "string"}}, "required": ["account", "delta"]}}, "authorized_by": {"type": "object"}, "links": {"type": "object"}, "note": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["id", "at", "type", "ref", "lines", "authorized_by"]}
+    MarketHistory: {"type": "object", "properties": {"id": {"type": "string"}, "at": {"type": "string"}, "text": {"type": "string"}, "what": {"type": "string"}, "type": {"type": "string"}, "amounts": {"type": "object", "additionalProperties": {"type": "number"}}}, "required": ["id", "at", "text", "what", "type", "amounts"]}
+    Statement: {"type": "object", "properties": {"since": {"type": "string"}, "rows": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": "number"}}}, "lines": {"type": "array", "items": {"type": "string"}}}, "required": ["since", "rows", "lines"]}
+    CatalogueOffer: {"type": "object", "properties": {"offer": {"type": "string"}, "product": {"type": "string"}, "kind": {"type": "string"}, "label": {"type": "string"}, "blurb": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "units": {"type": "object"}, "quotes": {"type": "array", "items": {"type": "object", "properties": {"currency": {"type": "string"}, "amount": {"type": "number"}}, "required": ["currency", "amount"]}}, "unavailable": {"type": "array", "items": {"type": "object", "properties": {"currency": {"type": "string"}, "code": {"type": "string"}, "message": {"type": "string"}}, "required": ["currency", "code", "message"]}}, "outcome": {"type": "string"}, "message": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "affordable": {"type": "object", "additionalProperties": {"type": "boolean"}}}, "required": ["offer", "product", "kind", "label", "blurb", "units", "quotes", "unavailable", "outcome", "message", "affordable"]}
+    MarketBank: {"type": "object", "properties": {"person": {"type": "string"}, "name": {"type": "string"}, "mode": {"type": "string"}, "configValid": {"type": "boolean"}, "paused": {"type": "boolean"}, "currencies": {"type": "object", "additionalProperties": {"type": "object", "properties": {"name": {"type": "string"}, "icon": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["name", "icon"]}}, "balances": {"type": "object", "additionalProperties": {"type": "number"}}, "exact": {"type": "object", "additionalProperties": {"type": "number"}}, "tranches": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": "number"}}}, "products": {"type": "object", "additionalProperties": {"type": "object", "properties": {"kind": {"type": "string"}, "label": {"type": "string"}, "available": {"type": "number"}}, "required": ["kind", "label", "available"]}}, "catalogue": {"type": "array", "items": {"$ref": "#/components/schemas/CatalogueOffer"}}, "grants": {"type": "array", "items": {"$ref": "#/components/schemas/GrantStatus"}}, "openGames": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "device": {"type": "string"}, "host": {"type": "string"}, "hostName": {"type": "string"}, "participants": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "name": {"type": "string"}, "remainingMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["person", "name", "remainingMs"]}}, "coverAsked": {"anyOf": [{"anyOf": [{"type": "object"}, {"type": "string"}, {"type": "boolean"}]}, {"type": "null"}]}}, "required": ["id", "device", "host", "hostName", "participants", "coverAsked"]}}, "pools": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "currency": {"type": "string"}, "balance": {"type": "number"}, "state": {"type": "string"}}, "required": ["id", "currency", "balance", "state"]}}, "deposits": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "currency": {"type": "string"}, "balance": {"type": "number"}, "state": {"type": "string"}}, "required": ["id", "currency", "balance", "state"]}}, "depositOffers": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "currency": {"type": "string"}, "term": {"anyOf": [{"type": "string"}, {"type": "object"}, {"type": "number"}]}, "min": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "max": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["id", "label", "currency", "term", "min", "max"]}}, "positions": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "owner": {"type": "string"}, "asset": {"type": "string"}, "units": {"type": "number"}, "price": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["id", "owner", "asset", "units"]}}, "assets": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "blurb": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "group": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "currency": {"type": "string"}, "price": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "stale": {"type": "boolean"}}, "required": ["id", "name", "blurb", "group", "currency", "price", "stale"]}}, "instruments": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"type": "string"}, "owner": {"type": "string"}, "state": {"type": "string"}}, "required": ["id", "kind", "owner", "state"]}}, "features": {"type": "object", "properties": {"transfers": {"type": "boolean"}, "transferCurrencies": {"type": "array", "items": {"type": "string"}}, "pools": {"type": "boolean"}, "cashOut": {"type": "boolean"}, "cashIn": {"type": "boolean"}, "investing": {"type": "boolean"}, "savings": {"type": "boolean"}}, "required": ["transfers", "transferCurrencies", "pools", "cashOut", "cashIn", "investing", "savings"]}, "approvalsWaiting": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "state": {"type": "string"}}, "required": ["id", "state"]}}, "openIntents": {"type": "array", "items": {"$ref": "#/components/schemas/MarketIntent"}}, "history": {"type": "array", "items": {"$ref": "#/components/schemas/MarketHistory"}}, "statement": {"$ref": "#/components/schemas/Statement"}}, "required": ["person", "name", "mode", "configValid", "paused", "currencies", "balances", "exact", "tranches", "products", "catalogue", "grants", "openGames", "pools", "deposits", "depositOffers", "positions", "assets", "instruments", "features", "approvalsWaiting", "openIntents", "history", "statement"]}
+    ParentOverview: {"type": "object", "properties": {"mode": {"type": "string"}, "valid": {"type": "boolean"}, "errors": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}}, "defaultsUsed": {"type": "array", "items": {"type": "string"}}, "kids": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "name": {"type": "string"}, "exact": {"type": "object", "additionalProperties": {"type": "number"}}}, "required": ["person", "name", "exact"]}}, "roster": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "name": {"type": "string"}}, "required": ["person", "name"]}}, "approvals": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "state": {"type": "string"}}, "required": ["id", "state"]}}, "reserveUsd": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "openCertificates": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "owner": {"type": "string"}, "state": {"type": "string"}}, "required": ["id", "owner", "state"]}}, "promisedInterest": {"type": "object", "additionalProperties": {"type": "number"}}, "openGrants": {"type": "array", "items": {"$ref": "#/components/schemas/GrantStatus"}}, "switches": {"type": "object"}, "recent": {"type": "array", "items": {"$ref": "#/components/schemas/JournalTransaction"}}}, "required": ["mode", "valid", "errors", "defaultsUsed", "kids", "roster", "approvals", "reserveUsd", "openCertificates", "promisedInterest", "openGrants", "switches", "recent"]}
+    EarningsWindows: {"type": "object", "properties": {"school": {"type": "object", "properties": {"from": {"type": "string"}, "to": {"type": "string"}}, "required": ["from", "to"]}, "rings": {"type": "object", "properties": {"from": {"type": "string"}, "to": {"type": "string"}}, "required": ["from", "to"]}}, "required": ["school", "rings"]}
+    EarningsLine: {"type": "object", "properties": {"ruleId": {"type": "string"}, "kind": {"type": "string"}, "label": {"type": "string"}, "ref": {"type": "string"}, "status": {"type": "string"}, "count": {"type": "number"}, "amount": {"$ref": "#/components/schemas/EarnedAmounts"}, "note": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "evidence": {"anyOf": [{"type": "array", "items": {"type": "object"}}, {"type": "object"}]}, "progress": {"type": "object"}, "sessions": {"type": "array", "items": {"type": "object"}}}, "required": ["ruleId", "kind", "label", "ref", "status", "count", "amount"]}
+    LearnerEarnings: {"type": "object", "properties": {"learnerId": {"type": "string"}, "learnerName": {"type": "string"}, "currency": {"type": "string"}, "rulesRevision": {"type": "integer"}, "multiplier": {"type": "number"}, "windows": {"$ref": "#/components/schemas/EarningsWindows"}, "totals": {"$ref": "#/components/schemas/EarnedAmounts"}, "pending": {"$ref": "#/components/schemas/EarnedAmounts"}, "lines": {"type": "array", "items": {"$ref": "#/components/schemas/EarningsLine"}}, "contestClosed": {"type": "boolean"}, "today": {"type": "string"}, "evidence": {"type": "object", "properties": {"school": {"type": "string"}, "rings": {"type": "string"}}, "required": ["school", "rings"]}, "work": {"type": "object", "properties": {"days": {"type": "array", "items": {"type": "object"}}, "sectionDays": {"type": "array", "items": {"type": "object"}}, "week": {"anyOf": [{"type": "object"}, {"type": "null"}]}, "units": {"type": "array", "items": {"type": "object"}}, "debriefs": {"type": "array", "items": {"type": "object"}}, "rings": {"type": "number"}}, "required": ["days", "sectionDays", "week", "units", "rings"]}}, "required": ["learnerId", "learnerName", "currency", "rulesRevision", "multiplier", "windows", "totals", "pending", "lines", "contestClosed", "today", "evidence", "work"]}
+    EarnRuleset: {"type": "object", "properties": {"revision": {"type": "integer"}, "currency": {"type": "string"}, "rules": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"type": "string"}, "label": {"type": "string"}, "reward": {"anyOf": [{"type": "number"}, {"type": "object"}]}, "rate": {"type": "object"}, "match": {"type": "object"}}, "required": ["id", "kind"]}}, "users": {"type": "object", "additionalProperties": {"type": "object"}}, "revisedAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "revisedBy": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["revision", "currency", "rules"]}
+    EarnRulesDescription: {"type": "object", "properties": {"ruleset": {"$ref": "#/components/schemas/EarnRuleset"}, "kinds": {"type": "array", "items": {"type": "string"}}}, "required": ["ruleset", "kinds"]}
+    MigrationReport: {"type": "array", "items": {"type": "object", "properties": {"userId": {"type": "string"}, "posted": {"type": "integer"}, "markers": {"type": "integer"}}, "required": ["userId", "posted", "markers"]}}
+    MigrationPlan: {"type": "object", "properties": {"status": {"type": "object", "properties": {"appliedAt": {"type": "string"}, "report": {"$ref": "#/components/schemas/MigrationReport"}}, "required": []}, "plan": {"type": "object", "properties": {"users": {"type": "array", "items": {"type": "object", "properties": {"userId": {"type": "string"}, "entries": {"type": "integer"}, "transactions": {"type": "integer"}, "markers": {"type": "integer"}, "alreadyMigrated": {"type": "integer"}, "legacy": {"type": "object", "additionalProperties": {"type": "number"}}, "journal": {"type": "object", "additionalProperties": {"type": "number"}}, "differences": {"type": "array", "items": {"type": "object", "properties": {"currency": {"type": "string"}, "legacy": {"type": "number"}, "journal": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "reason": {"type": "string"}}, "required": ["currency", "legacy", "journal"]}}}, "required": ["userId", "entries", "transactions", "markers", "alreadyMigrated", "legacy", "journal", "differences"]}}}, "required": ["users"]}}, "required": ["status", "plan"]}
+    MarketConfiguration: {"type": "object", "properties": {"mode": {"type": "string"}, "currencies": {"type": "object", "additionalProperties": {"type": "object"}}, "products": {"type": "object", "additionalProperties": {"type": "object"}}, "price_sources": {"type": "object", "additionalProperties": {"type": "object"}}, "offers": {"type": "object", "additionalProperties": {"type": "object"}}, "policies": {"type": "array", "items": {"type": "object"}}, "transfers": {"type": "object"}, "parents": {"type": "array", "items": {"type": "string"}}, "metered": {"type": "object"}}, "required": []}
+    CorrectionBatch: {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"enum": ["adjust", "reverse", "backfill", "reprice"]}, "actor": {"type": "string"}, "reason": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "createdAt": {"type": "string"}, "journalCount": {"type": "integer"}, "status": {"type": "string"}, "people": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "lines": {"type": "array", "items": {"type": "object", "properties": {"currency": {"type": "string"}, "delta": {"type": "number"}, "person": {"type": "string"}, "reason": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["currency", "delta"]}}, "writtenOff": {"type": "number"}}, "required": ["person", "lines"]}}, "txnId": {"type": "string"}, "weeks": {"type": "array", "items": {"type": "string"}}, "txns": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"$ref": "#/components/schemas/JournalTransaction"}]}}, "dryRun": {"type": "boolean"}}, "required": ["id", "kind", "actor", "reason", "createdAt", "journalCount", "status", "people"]}
+    MarketInstrument: {"type": "object", "properties": {"id": {"type": "string"}, "state": {"type": "string"}, "owner": {"type": "string"}, "kind": {"type": "string"}, "token": {"type": "string"}}, "required": ["id", "state", "owner", "kind"]}
+    FreeEntitlement: {"type": "object", "properties": {"id": {"type": "string"}, "owner": {"type": "string"}, "product": {"type": "string"}, "state": {"type": "string"}, "units": {"type": "number"}, "remaining": {"type": "number"}}, "required": ["id", "product", "state"]}
+operations:
+- surfaceId: "http.economy"
+  channel: http
+  operation: "DELETE /api/v1/admin/economy/settings/draft"
+  variant: ""
+  operationId: "admin.economy.settings.draft.delete"
+  action: "admin.economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  http:
+    description: "Discard settings draft. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"discarded": {"type": "boolean"}}, "required": ["discarded"]}, "examples": {"sample": {"value": {"discarded": true}}}}}}
+      "401": &response1 {"description": "Current signed account session required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Sign in as an admin to use the economy Admin.", "code": "NO_ADMIN"}}}}}}
+      "403": &response2 {"description": "Actor, grant, target or confirmation refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "500": &response3 {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Internal server error", "code": "INTERNAL"}}}}}}
+      "400": &response4 {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "area and patch are required", "code": "BAD_REQUEST"}}}}}}
+      "409": &response5 {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "corrections need the ledger on the journal; until the ledger switch the children's coins are in the per-user ledgers", "code": "PRECONDITION"}}}}}}
+      "503": &response6 {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "The economy Admin is unavailable; see the server log.", "code": "ADMIN_UNAVAILABLE"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "DELETE /api/v1/economy/market/intents/:id"
+  variant: ""
+  operationId: "economy.market.intents.by-id.delete"
+  action: "economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.write"}
+  http:
+    description: "Cancel own intent."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MarketIntent"}, "examples": {"sample": {"value": {"id": "intent_fixture", "owner": "kid", "action": "identify", "details": {}, "quote": null, "parties": ["kid"], "confirmed": [], "state": "cancelled", "createdAt": "2026-11-25T20:00:00.000Z", "expiresAt": "2026-11-25T20:01:00.000Z"}}}}}}
+      "401": &response7 {"description": "Current signed account session required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": *response2
+      "500": *response3
+      "400": &response8 {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "owner and action are required", "code": "BAD_REQUEST"}}}}}}
+      "409": &response9 {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Not right now.", "code": "POLICY_REFUSED"}}}}}}
+      "503": &response10 {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "the market config is invalid; the economy is read-only", "code": "CONFIG_INVALID"}}}}}}
+      "404": &response11 {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "nothing waiting", "code": "NO_INTENT"}}}}}}
+    parameters:
+    - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "intent_fixture"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/admin/economy/corrections"
+  variant: ""
+  operationId: "admin.economy.corrections.get"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "List saved correction batches. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/CorrectionBatch"}}, "examples": {"sample": {"value": [{"id": "batch_fixture", "kind": "adjust", "actor": "parent", "reason": "Correction", "createdAt": "2026-11-25T20:00:00.000Z", "journalCount": 1, "status": "planned", "people": [{"person": "kid", "lines": [{"currency": "silver", "delta": 2, "person": "kid", "reason": "Correction"}], "writtenOff": 0}]}]}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/admin/economy/corrections/:id"
+  variant: ""
+  operationId: "admin.economy.corrections.by-id.get"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read one correction batch. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &response12 {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CorrectionBatch"}, "examples": {"sample": {"value": {"id": "batch_fixture", "kind": "adjust", "actor": "parent", "reason": "Correction", "createdAt": "2026-11-25T20:00:00.000Z", "journalCount": 1, "status": "planned", "people": [{"person": "kid", "lines": [{"currency": "silver", "delta": 2, "person": "kid", "reason": "Correction"}], "writtenOff": 0}]}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+      "404": {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "no correction batch fixture", "code": "UNKNOWN_BATCH"}}}}}}
+    parameters:
+    - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "batch_fixture"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/admin/economy/earn-rules"
+  variant: ""
+  operationId: "admin.economy.earn-rules.get"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read current earning rules. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &response13 {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/EarnRulesDescription"}, "examples": {"sample": {"value": {"ruleset": {"revision": 0, "currency": "silver", "rules": [{"id": "section-week", "kind": "section-week", "label": "Week", "reward": {"silver": 1}, "match": {"subject": "language"}}]}, "kinds": ["section-week"]}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/admin/economy/earn-rules/history"
+  variant: ""
+  operationId: "admin.economy.earn-rules.history.get"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read prior earnings rule revisions. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/EarnRuleset"}}, "examples": {"sample": {"value": [{"revision": 1, "currency": "silver", "rules": [{"id": "section-week", "kind": "section-week", "label": "Week", "reward": {"silver": 1}, "match": {"subject": "language"}}], "revisedAt": "2026-11-25T20:00:00.000Z", "revisedBy": "parent"}]}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/admin/economy/earn-rules/what-if"
+  variant: ""
+  operationId: "admin.economy.earn-rules.what-if.get"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Compare paid versus owed per learner and week. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"rows": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "week": {"type": "string"}, "paid": {"type": "object", "additionalProperties": {"type": "number"}}, "owed": {"anyOf": [{"type": "object", "additionalProperties": {"type": "number"}}, {"type": "null"}]}}, "required": ["person", "week", "paid", "owed"]}}, "ledgerStore": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["rows", "ledgerStore"]}, "examples": {"sample": {"value": {"rows": [{"person": "kid", "week": "2026-11-23", "paid": {"silver": 0}, "owed": {"silver": 1}}], "ledgerStore": "per-user"}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+    parameters:
+    - {"name": "week", "in": "query", "schema": {"type": "string"}, "example": "2026-11-23", "required": false}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/admin/economy/kids/:id"
+  variant: ""
+  operationId: "admin.economy.kids.by-id.get"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read child market bank with ledger store. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"person": {"type": "string"}, "name": {"type": "string"}, "mode": {"type": "string"}, "configValid": {"type": "boolean"}, "paused": {"type": "boolean"}, "currencies": {"type": "object", "additionalProperties": {"type": "object", "properties": {"name": {"type": "string"}, "icon": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["name", "icon"]}}, "balances": {"type": "object", "additionalProperties": {"type": "number"}}, "exact": {"type": "object", "additionalProperties": {"type": "number"}}, "tranches": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": "number"}}}, "products": {"type": "object", "additionalProperties": {"type": "object", "properties": {"kind": {"type": "string"}, "label": {"type": "string"}, "available": {"type": "number"}}, "required": ["kind", "label", "available"]}}, "catalogue": {"type": "array", "items": {"$ref": "#/components/schemas/CatalogueOffer"}}, "grants": {"type": "array", "items": {"$ref": "#/components/schemas/GrantStatus"}}, "openGames": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "device": {"type": "string"}, "host": {"type": "string"}, "hostName": {"type": "string"}, "participants": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "name": {"type": "string"}, "remainingMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["person", "name", "remainingMs"]}}, "coverAsked": {"anyOf": [{"anyOf": [{"type": "object"}, {"type": "string"}, {"type": "boolean"}]}, {"type": "null"}]}}, "required": ["id", "device", "host", "hostName", "participants", "coverAsked"]}}, "pools": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "currency": {"type": "string"}, "balance": {"type": "number"}, "state": {"type": "string"}}, "required": ["id", "currency", "balance", "state"]}}, "deposits": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "currency": {"type": "string"}, "balance": {"type": "number"}, "state": {"type": "string"}}, "required": ["id", "currency", "balance", "state"]}}, "depositOffers": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "currency": {"type": "string"}, "term": {"anyOf": [{"type": "string"}, {"type": "object"}, {"type": "number"}]}, "min": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "max": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["id", "label", "currency", "term", "min", "max"]}}, "positions": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "owner": {"type": "string"}, "asset": {"type": "string"}, "units": {"type": "number"}, "price": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["id", "owner", "asset", "units"]}}, "assets": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "blurb": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "group": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "currency": {"type": "string"}, "price": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "stale": {"type": "boolean"}}, "required": ["id", "name", "blurb", "group", "currency", "price", "stale"]}}, "instruments": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"type": "string"}, "owner": {"type": "string"}, "state": {"type": "string"}}, "required": ["id", "kind", "owner", "state"]}}, "features": {"type": "object", "properties": {"transfers": {"type": "boolean"}, "transferCurrencies": {"type": "array", "items": {"type": "string"}}, "pools": {"type": "boolean"}, "cashOut": {"type": "boolean"}, "cashIn": {"type": "boolean"}, "investing": {"type": "boolean"}, "savings": {"type": "boolean"}}, "required": ["transfers", "transferCurrencies", "pools", "cashOut", "cashIn", "investing", "savings"]}, "approvalsWaiting": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "state": {"type": "string"}}, "required": ["id", "state"]}}, "openIntents": {"type": "array", "items": {"$ref": "#/components/schemas/MarketIntent"}}, "history": {"type": "array", "items": {"$ref": "#/components/schemas/MarketHistory"}}, "statement": {"$ref": "#/components/schemas/Statement"}, "ledgerStore": {"type": "string"}}, "required": ["person", "name", "mode", "configValid", "paused", "currencies", "balances", "exact", "tranches", "products", "catalogue", "grants", "openGames", "pools", "deposits", "depositOffers", "positions", "assets", "instruments", "features", "approvalsWaiting", "openIntents", "history", "statement", "ledgerStore"]}, "examples": {"sample": {"value": {"person": "kid", "name": "Kid", "mode": "live", "configValid": true, "paused": false, "currencies": {"silver": {"name": "silver", "icon": null}}, "balances": {"silver": 20}, "exact": {"silver": 20}, "tranches": {"silver": {"earned": 20}}, "products": {"game-time": {"kind": "metered", "label": "game-time", "available": 0}}, "catalogue": [{"offer": "block", "product": "game-time", "kind": "metered", "label": "game-time", "blurb": null, "units": {"minutes": 10}, "quotes": [{"currency": "silver", "amount": 10}], "unavailable": [], "outcome": "allow", "message": null, "affordable": {"silver": true}}], "grants": [], "openGames": [], "pools": [], "deposits": [], "depositOffers": [], "positions": [], "assets": [], "instruments": [], "approvalsWaiting": [], "openIntents": [], "history": [], "features": {"transfers": true, "transferCurrencies": ["silver"], "pools": false, "cashOut": false, "cashIn": false, "investing": false, "savings": false}, "statement": {"since": "2026-11-25T20:00:00.000Z", "rows": {}, "lines": []}, "ledgerStore": "per-user"}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+    parameters:
+    - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/admin/economy/ledger"
+  variant: ""
+  operationId: "admin.economy.ledger.get"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Search journal with cursor and bounded limit. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/JournalTransaction"}}, "nextCursor": {"anyOf": [{"type": "integer"}, {"type": "null"}]}, "total": {"type": "integer"}}, "required": ["items", "nextCursor", "total"]}, "examples": {"sample": {"value": {"items": [{"id": "txn_fixture", "at": "2026-11-25T20:00:00.000Z", "type": "payout", "ref": "fixture-payout", "lines": [{"account": "house:mint:silver", "delta": -20}, {"account": "acct:kid:wallet:silver", "delta": 20, "tranche": "earned"}], "authorized_by": {"kind": "system", "job": "fixture"}}], "nextCursor": null, "total": 1}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+    parameters:
+    - {"name": "person", "in": "query", "schema": {"type": "string"}, "example": "kid", "required": false}
+    - {"name": "type", "in": "query", "schema": {"type": "string"}, "example": "payout", "required": false}
+    - {"name": "from", "in": "query", "schema": {"type": "string"}, "example": "2026-11-25T20:00:00.000Z", "required": false}
+    - {"name": "to", "in": "query", "schema": {"type": "string"}, "example": "2026-11-25T20:00:00.000Z", "required": false}
+    - {"name": "ref", "in": "query", "schema": {"type": "string"}, "example": "fixture", "required": false}
+    - {"name": "cursor", "in": "query", "schema": {"type": "integer"}, "example": 0, "required": false}
+    - {"name": "limit", "in": "query", "schema": {"type": "integer"}, "example": 50, "required": false}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/admin/economy/ledger/:txnId"
+  variant: ""
+  operationId: "admin.economy.ledger.by-txnid.get"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read one journal transaction. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/JournalTransaction"}, "examples": {"sample": {"value": {"id": "txn_fixture", "at": "2026-11-25T20:00:00.000Z", "type": "payout", "ref": "fixture-payout", "lines": [{"account": "house:mint:silver", "delta": -20}, {"account": "acct:kid:wallet:silver", "delta": 20, "tranche": "earned"}], "authorized_by": {"kind": "system", "job": "fixture"}}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+      "404": {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "no transaction fixture", "code": "UNKNOWN_TXN"}}}}}}
+    parameters:
+    - {"name": "txnId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "txn_fixture"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/admin/economy/overview"
+  variant: ""
+  operationId: "admin.economy.overview.get"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read admin overview and last integrity result. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"mode": {"type": "string"}, "valid": {"type": "boolean"}, "errors": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}}, "defaultsUsed": {"type": "array", "items": {"type": "string"}}, "kids": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "name": {"type": "string"}, "exact": {"type": "object", "additionalProperties": {"type": "number"}}}, "required": ["person", "name", "exact"]}}, "roster": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "name": {"type": "string"}}, "required": ["person", "name"]}}, "approvals": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "state": {"type": "string"}}, "required": ["id", "state"]}}, "reserveUsd": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "openCertificates": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "owner": {"type": "string"}, "state": {"type": "string"}}, "required": ["id", "owner", "state"]}}, "promisedInterest": {"type": "object", "additionalProperties": {"type": "number"}}, "openGrants": {"type": "array", "items": {"$ref": "#/components/schemas/GrantStatus"}}, "switches": {"type": "object"}, "recent": {"type": "array", "items": {"$ref": "#/components/schemas/JournalTransaction"}}, "integrity": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}}, "integrityCheckedAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "ledgerStore": {"type": "string"}, "pendingRestart": {"type": "boolean"}}, "required": ["mode", "valid", "errors", "defaultsUsed", "kids", "roster", "approvals", "reserveUsd", "openCertificates", "promisedInterest", "openGrants", "switches", "recent", "integrity", "integrityCheckedAt", "ledgerStore", "pendingRestart"]}, "examples": {"sample": {"value": {"mode": "live", "valid": true, "errors": [], "defaultsUsed": [], "kids": [], "roster": [{"person": "kid", "name": "Kid"}], "approvals": [], "reserveUsd": 0, "openCertificates": [], "promisedInterest": {"silver": 0}, "openGrants": [], "switches": {}, "recent": [], "integrity": [], "integrityCheckedAt": null, "ledgerStore": "per-user", "pendingRestart": false}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/admin/economy/rollout"
+  variant: ""
+  operationId: "admin.economy.rollout.get"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read seven rollout checklist steps and restart state. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"steps": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "done": {"type": "boolean"}, "how": {"type": "string"}}, "required": ["id", "done", "how"]}}, "pendingRestart": {"type": "boolean"}}, "required": ["steps", "pendingRestart"]}, "examples": {"sample": {"value": {"steps": [{"id": "ledger_journal", "done": false, "how": "Switch the ledger to journal and restart."}], "pendingRestart": false}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/admin/economy/rollout/migration"
+  variant: ""
+  operationId: "admin.economy.rollout.migration.get"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Review migration state and plan. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &response14 {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MigrationPlan"}, "examples": {"sample": {"value": {"status": {}, "plan": {"users": [{"userId": "kid", "entries": 1, "transactions": 1, "markers": 0, "alreadyMigrated": 0, "legacy": {"silver": 20}, "journal": {"silver": 20}, "differences": []}]}}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/admin/economy/settings"
+  variant: ""
+  operationId: "admin.economy.settings.get"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read live market configuration and optional draft. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": "string"}, "market": {"$ref": "#/components/schemas/MarketConfiguration"}, "resolved": {"type": "object", "properties": {"valid": {"type": "boolean"}, "errors": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}}, "defaultsUsed": {"type": "array", "items": {"type": "string"}}, "config": {"$ref": "#/components/schemas/MarketConfiguration"}}, "required": ["valid", "errors", "defaultsUsed", "config"]}, "draft": {"anyOf": [{"type": "object", "properties": {"baseRevision": {"type": "string"}, "market": {"$ref": "#/components/schemas/MarketConfiguration"}, "areas": {"type": "array", "items": {"type": "string"}}, "actor": {"type": "string"}, "at": {"type": "string"}, "stale": {"type": "boolean"}}, "required": ["baseRevision", "market", "areas", "actor", "at", "stale"]}, {"type": "null"}]}}, "required": ["revision", "market", "resolved", "draft"]}, "examples": {"sample": {"value": {"revision": "fixture-revision", "market": {"mode": "live", "currencies": {"silver": {"precision": 0}}, "products": {"game-time": {"kind": "metered"}}, "price_sources": {"gt": {"kind": "fixed", "value": 1}}, "offers": {"block": {"product": "game-time", "package": {"minutes": 10}}}}, "resolved": {"valid": true, "errors": [], "defaultsUsed": [], "config": {"mode": "live", "currencies": {"silver": {"precision": 0}}, "products": {"game-time": {"kind": "metered"}}, "price_sources": {"gt": {"kind": "fixed", "value": 1}}, "offers": {"block": {"product": "game-time", "package": {"minutes": 10}}}}}, "draft": null}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/admin/economy/settings/history"
+  variant: ""
+  operationId: "admin.economy.settings.history.get"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "List numbered settings history copies. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"n": {"type": "integer"}, "savedAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "actor": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "summary": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["n", "savedAt", "actor", "summary"]}}, "examples": {"sample": {"value": [{"n": 1, "savedAt": "2026-11-25T20:00:00.000Z", "actor": "parent", "summary": "transfers.enabled"}]}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/admin/economy/why"
+  variant: ""
+  operationId: "admin.economy.why.get"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Explain price and policy for person at a time. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"person": {"type": "string"}, "at": {"type": "string"}, "calendar": {"type": "object"}, "offers": {"type": "array", "items": {"type": "object", "properties": {"offer": {"type": "string"}, "label": {"type": "string"}, "prices": {"type": "array", "items": {"type": "object", "properties": {"currency": {"type": "string"}, "amount": {"type": "number"}, "error": {"type": "string"}}, "required": ["currency"]}}, "outcome": {"type": "string"}, "message": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "trace": {"type": "array", "items": {"type": "object", "properties": {"policy": {"type": "string"}, "result": {"type": "string"}, "why": {"type": "string"}, "limit": {"type": "object"}, "used": {"type": "number"}, "add": {"type": "number"}, "remaining": {"type": "number"}}, "required": ["policy", "result"]}}}, "required": ["offer", "label", "prices", "outcome", "message", "trace"]}}}, "required": ["person", "at", "calendar", "offers"]}, "examples": {"sample": {"value": {"person": "kid", "at": "2026-11-25T20:00:00.000Z", "calendar": {"weekday": 3, "minutes": 1200, "dayType": "school-day"}, "offers": [{"offer": "block", "label": "game-time", "prices": [{"currency": "silver", "amount": 10}], "outcome": "allow", "message": null, "trace": []}]}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+    parameters:
+    - {"name": "person", "in": "query", "schema": {"type": "string"}, "example": "kid", "required": true}
+    - {"name": "at", "in": "query", "schema": {"type": "string"}, "example": "2026-11-25T20:00:00.000Z", "required": false}
+- surfaceId: "http.earnings"
+  channel: http
+  operation: "GET /api/v1/earnings/gems"
+  variant: ""
+  operationId: "earnings.gems.get"
+  action: "earnings.roster.gems.read"
+  access: protected
+  registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.roster.gems.read.response"}
+  http:
+    description: "Read gem board, optionally refreshing evidence cache."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"mode": {"type": "string"}, "week": {"anyOf": [{"anyOf": [{"type": "string"}, {"type": "object"}]}, {"type": "null"}]}, "learners": {"type": "array", "items": {"type": "object", "properties": {"learnerId": {"type": "string"}, "name": {"type": "string"}}, "required": ["learnerId", "name"]}}, "categories": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "group": {"type": "string"}, "area": {"type": "string"}, "parts": {"type": "array", "items": {"type": "object"}}}, "required": ["id", "label", "group"]}}, "cells": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": "object", "properties": {"state": {"type": "string"}, "week": {"type": "number"}, "held": {"type": "number"}, "lifetime": {"type": "number"}, "note": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "progress": {"anyOf": [{"type": "object"}, {"type": "null"}]}, "streak": {"anyOf": [{"type": "object"}, {"type": "null"}]}, "parts": {"type": "array", "items": {"type": "object"}}}, "required": ["state", "week", "held", "lifetime", "note", "progress", "streak", "parts"]}}}, "totals": {"type": "object", "additionalProperties": {"type": "object", "properties": {"week": {"type": "number"}, "earned": {"type": "number"}, "lifetime": {"type": "number"}}, "required": ["week", "earned", "lifetime"]}}, "windows": {"anyOf": [{"$ref": "#/components/schemas/EarningsWindows"}, {"type": "null"}]}, "today": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "contestClosed": {"type": "boolean"}, "rulesRevision": {"anyOf": [{"type": "integer"}, {"type": "null"}]}, "groups": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}}, "required": ["id", "label"]}}}, "required": ["mode", "week", "learners", "categories", "cells", "totals"]}, "examples": {"sample": {"value": {"mode": "off", "week": null, "learners": [], "categories": [], "cells": {}, "totals": {}}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "503": {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "gem board unavailable"}}}}}}
+    parameters:
+    - {"name": "week", "in": "query", "schema": {"type": "string"}, "example": "2026-11-25", "required": false}
+    - {"name": "fresh", "in": "query", "schema": {"enum": ["1"]}, "example": "1", "required": false}
+- surfaceId: "http.earnings"
+  channel: http
+  operation: "GET /api/v1/earnings/preview"
+  variant: ""
+  operationId: "earnings.preview.get"
+  action: "earnings.roster.preview.read"
+  access: protected
+  registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.roster.preview.read.response"}
+  http:
+    description: "Price roster week using shared priced-week cache."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"windows": {"$ref": "#/components/schemas/EarningsWindows"}, "contestClosed": {"type": "boolean"}, "rulesRevision": {"type": "integer"}, "today": {"type": "string"}, "learners": {"type": "array", "items": {"$ref": "#/components/schemas/LearnerEarnings"}}}, "required": ["windows", "contestClosed", "rulesRevision", "today", "learners"]}, "examples": {"sample": {"value": {"windows": {"school": {"from": "2026-11-23", "to": "2026-11-29"}, "rings": {"from": "2026-11-23T04:00:00.000Z", "to": "2026-11-28T12:00:00.000Z"}}, "contestClosed": false, "rulesRevision": 0, "today": "2026-11-25", "learners": [{"learnerId": "kid", "learnerName": "Kid", "currency": "silver", "rulesRevision": 0, "multiplier": 1, "windows": {"school": {"from": "2026-11-23", "to": "2026-11-29"}, "rings": {"from": "2026-11-23T04:00:00.000Z", "to": "2026-11-28T12:00:00.000Z"}}, "totals": {"silver": 1, "gems": 0}, "pending": {"silver": 0, "gems": 0}, "lines": [{"ruleId": "section-week", "kind": "section-week", "label": "Week", "ref": "earn:kid:section-week:2026-11-23", "status": "earned", "count": 1, "amount": {"silver": 1, "gems": 0}}], "contestClosed": false, "today": "2026-11-25", "evidence": {"school": "ok", "rings": "ok"}, "work": {"days": [], "sectionDays": [], "week": {"weekId": "2026-11-23", "state": "met"}, "units": [], "rings": 0}}]}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": &response15 {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "week must be a study day (YYYY-MM-DD)", "code": "INVALID_WEEK"}}}}}}
+    parameters:
+    - {"name": "week", "in": "query", "schema": {"type": "string"}, "example": "2026-11-25", "required": false}
+- surfaceId: "http.earnings"
+  channel: http
+  operation: "GET /api/v1/earnings/preview/:learnerId"
+  variant: ""
+  operationId: "earnings.preview.by-learnerid.get"
+  action: "earnings.history"
+  access: protected
+  registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.history.response"}
+  http:
+    description: "Price own learner week."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LearnerEarnings"}, "examples": {"sample": {"value": {"learnerId": "kid", "learnerName": "Kid", "currency": "silver", "rulesRevision": 0, "multiplier": 1, "windows": {"school": {"from": "2026-11-23", "to": "2026-11-29"}, "rings": {"from": "2026-11-23T04:00:00.000Z", "to": "2026-11-28T12:00:00.000Z"}}, "totals": {"silver": 1, "gems": 0}, "pending": {"silver": 0, "gems": 0}, "lines": [{"ruleId": "section-week", "kind": "section-week", "label": "Week", "ref": "earn:kid:section-week:2026-11-23", "status": "earned", "count": 1, "amount": {"silver": 1, "gems": 0}}], "contestClosed": false, "today": "2026-11-25", "evidence": {"school": "ok", "rings": "ok"}, "work": {"days": [], "sectionDays": [], "week": {"weekId": "2026-11-23", "state": "met"}, "units": [], "rings": 0}}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response15
+      "404": {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Unknown learner fixture"}}}}}}
+    parameters:
+    - {"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+    - {"name": "week", "in": "query", "schema": {"type": "string"}, "example": "2026-11-25", "required": false}
+- surfaceId: "http.earnings"
+  channel: http
+  operation: "GET /api/v1/earnings/rules"
+  variant: ""
+  operationId: "earnings.rules.get"
+  action: "earnings.rules.read"
+  access: protected
+  registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.rules.read.response"}
+  http:
+    description: "Read current earnings rules and kinds."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response13
+      "401": *response7
+      "403": *response2
+      "500": *response3
+- surfaceId: "http.earnings"
+  channel: http
+  operation: "GET /api/v1/earnings/standings"
+  variant: ""
+  operationId: "earnings.standings.get"
+  action: "earnings.roster.standings.read"
+  access: protected
+  registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.roster.standings.read.response"}
+  http:
+    description: "Read roster silver, week rings and held gems."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"mode": {"type": "string"}, "contestClosed": {"type": "boolean"}, "learners": {"type": "array", "items": {"type": "object", "properties": {"learnerId": {"type": "string"}, "learnerName": {"type": "string"}, "silver": {"type": "number"}, "weekRings": {"type": "number"}, "gem": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "gems": {"type": "array", "items": {"type": "object", "properties": {"area": {"type": "string"}, "held": {"type": "number"}, "color": {"type": "string"}}, "required": ["area", "held", "color"]}}}, "required": ["learnerId", "learnerName", "silver", "weekRings", "gem", "gems"]}}}, "required": ["mode", "contestClosed", "learners"]}, "examples": {"sample": {"value": {"mode": "live", "contestClosed": false, "learners": [{"learnerId": "kid", "learnerName": "Kid", "silver": 0, "weekRings": 0, "gem": null, "gems": []}]}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "503": &response16 {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "workout earnings unavailable"}}}}}}
+- surfaceId: "http.earnings"
+  channel: http
+  operation: "GET /api/v1/earnings/workout/:sessionId"
+  variant: ""
+  operationId: "earnings.workout.by-sessionid.get"
+  action: "earnings.workout.read"
+  access: protected
+  registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.workout.read.response"}
+  http:
+    description: "Read workout earnings projection."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"sessionId": {"type": "string"}, "mode": {"type": "string"}, "learners": {"type": "array", "items": {"type": "object", "properties": {"learnerId": {"type": "string"}, "learnerName": {"type": "string"}, "rings": {"type": "number"}, "gained": {"$ref": "#/components/schemas/EarnedAmounts"}, "total": {"type": "object", "properties": {"silver": {"type": "number"}}, "required": ["silver"]}, "nextCoinIn": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["learnerId", "learnerName", "rings", "gained", "total", "nextCoinIn"]}}}, "required": ["sessionId", "mode", "learners"]}, "examples": {"sample": {"value": {"sessionId": "session", "mode": "live", "learners": [{"learnerId": "kid", "learnerName": "Kid", "rings": 10, "gained": {"silver": 1, "gems": 0}, "total": {"silver": 10}, "nextCoinIn": null}]}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "503": *response16
+    parameters:
+    - {"name": "sessionId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "session"}
+- surfaceId: "http.earnings"
+  channel: http
+  operation: "GET /api/v1/earnings/workout/:sessionId/paid"
+  variant: ""
+  operationId: "earnings.workout.by-sessionid.paid.get"
+  action: "earnings.paid.read"
+  access: protected
+  registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.paid.read.response"}
+  http:
+    description: "Read actual workout payout entries."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"sessionId": {"type": "string"}, "mode": {"type": "string"}, "learners": {"type": "array", "items": {"type": "object", "properties": {"learnerId": {"type": "string"}, "learnerName": {"type": "string"}, "entries": {"type": "array", "items": {"type": "object", "properties": {"txnId": {"type": "string"}, "silver": {"type": "number"}, "gems": {"type": "number"}, "at": {"type": "string"}, "rings": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["txnId", "silver", "gems", "at", "rings"]}}, "wallet": {"type": "object", "properties": {"silver": {"type": "number"}}, "required": ["silver"]}}, "required": ["learnerId", "learnerName", "entries", "wallet"]}}}, "required": ["sessionId", "mode", "learners"]}, "examples": {"sample": {"value": {"sessionId": "session", "mode": "live", "learners": [{"learnerId": "kid", "learnerName": "Kid", "entries": [], "wallet": {"silver": 0}}]}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "503": *response16
+    parameters:
+    - {"name": "sessionId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "session"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/economy/market/cash-out/quote"
+  variant: ""
+  operationId: "economy.market.cash-out.quote.get"
+  action: "economy.history"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  http:
+    description: "Quote cash-out for own coin balance."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"currency": {"type": "string"}, "coins": {"type": "number"}, "usd": {"type": "number"}, "eligible": {"type": "number"}, "minCoins": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["currency", "coins", "usd", "eligible", "minCoins"]}, "examples": {"sample": {"value": {"currency": "gold", "coins": 5, "usd": 5, "eligible": 10, "minCoins": 1}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": &response17 {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unknown person fixture", "code": "UNKNOWN_PERSON"}}}}}}
+    parameters:
+    - {"name": "person", "in": "query", "schema": {"type": "string"}, "example": "kid", "required": true}
+    - {"name": "coins", "in": "query", "schema": {"type": "number"}, "example": 5, "required": true}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/economy/market/deposits/preview"
+  variant: ""
+  operationId: "economy.market.deposits.preview.get"
+  action: "economy.history"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  http:
+    description: "Preview savings deposit for own wallet."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"currency": {"type": "string"}, "amount": {"type": "number"}, "rate": {"type": "number"}, "ratePeriod": {"type": "string"}, "termMs": {"type": "number"}, "maturesAt": {"type": "string"}, "interestAtMaturity": {"type": "number"}}, "required": ["currency", "amount", "rate", "ratePeriod", "termMs", "maturesAt", "interestAtMaturity"]}, "examples": {"sample": {"value": {"currency": "gold", "amount": 10, "rate": 0.05, "ratePeriod": "year", "termMs": 86400000, "maturesAt": "2026-11-26T20:00:00Z", "interestAtMaturity": 0.001}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    parameters:
+    - {"name": "person", "in": "query", "schema": {"type": "string"}, "example": "kid", "required": true}
+    - {"name": "offer", "in": "query", "schema": {"type": "string"}, "example": "savings", "required": true}
+    - {"name": "amount", "in": "query", "schema": {"type": "number"}, "example": 10, "required": true}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/economy/market/grants"
+  variant: ""
+  operationId: "economy.market.grants.get"
+  action: "economy.history"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  http:
+    description: "List visible own single-person grants."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/GrantStatus"}}, "examples": {"sample": {"value": [{"id": "grant_fixture", "state": "open", "product": "game-time", "device": "fixture-tv", "unlimited": false, "remainingMs": 600000, "participants": [{"person": "kid", "payer": "kid", "remainingMs": 600000}], "meter": "observed", "warnings": [{"remaining_ms": 60000, "say": "one"}]}]}}}}}
+      "401": *response7
+      "403": &response18 {"description": "Actor, grant, target or confirmation refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "That has not been confirmed at the reader.", "code": "NOT_CONFIRMED"}}}}}}
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    parameters:
+    - {"name": "device", "in": "query", "schema": {"type": "string"}, "example": "fixture-tv", "required": false}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/economy/market/grants/:id"
+  variant: ""
+  operationId: "economy.market.grants.by-id.get"
+  action: "economy.history"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  http:
+    description: "Read own single-person grant."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GrantStatus"}, "examples": {"sample": {"value": {"id": "grant_fixture", "state": "open", "product": "game-time", "device": "fixture-tv", "unlimited": false, "remainingMs": 600000, "participants": [{"person": "kid", "payer": "kid", "remainingMs": 600000}], "meter": "observed", "warnings": [{"remaining_ms": 60000, "say": "one"}]}}}}}}
+      "401": *response7
+      "403": *response18
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "no such game", "code": "NO_GRANT"}}}}}}
+    parameters:
+    - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "grant_fixture"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/economy/market/integrity"
+  variant: ""
+  operationId: "economy.market.integrity.get"
+  action: "economy.market.integrity.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.market.integrity.read.response"}
+  http:
+    description: "Run journal integrity check and record its result."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"problems": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}}}, "required": ["problems"]}, "examples": {"sample": {"value": {"problems": []}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/economy/market/intents/:id"
+  variant: ""
+  operationId: "economy.market.intents.by-id.get"
+  action: "economy.history"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  http:
+    description: "Poll own intent."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &response19 {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MarketIntent"}, "examples": {"sample": {"value": {"id": "intent_fixture", "owner": "kid", "action": "identify", "details": {}, "quote": null, "parties": ["kid"], "confirmed": [], "state": "open", "createdAt": "2026-11-25T20:00:00.000Z", "expiresAt": "2026-11-25T20:01:00.000Z"}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response11
+    parameters:
+    - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "intent_fixture"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/economy/market/parent/migration"
+  variant: ""
+  operationId: "economy.market.parent.migration.get"
+  action: "economy.market.parent.migration.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.market.parent.migration.read.response"}
+  http:
+    description: "Review migration plan with parent confirmation."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response14
+      "401": *response7
+      "403": &response20 {"description": "Actor, grant, target or confirmation refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "A grown-up needs to confirm with a fingerprint.", "code": "NOT_PARENT"}}}}}}
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    parameters:
+    - {"name": "parentIntentId", "in": "query", "schema": {"type": "string"}, "example": "intent_parent", "required": true}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/economy/market/parent/overview"
+  variant: ""
+  operationId: "economy.market.parent.overview.get"
+  action: "economy.market.parent.overview.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.market.parent.overview.read.response"}
+  http:
+    description: "Read household bank overview with current named parent confirmation."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ParentOverview"}, "examples": {"sample": {"value": {"mode": "live", "valid": true, "errors": [], "defaultsUsed": [], "kids": [], "roster": [{"person": "kid", "name": "Kid"}], "approvals": [], "reserveUsd": 0, "openCertificates": [], "promisedInterest": {"silver": 0}, "openGrants": [], "switches": {}, "recent": []}}}}}}
+      "401": *response7
+      "403": *response20
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    parameters:
+    - {"name": "parentIntentId", "in": "query", "schema": {"type": "string"}, "example": "intent_parent", "required": true}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/economy/market/people"
+  variant: ""
+  operationId: "economy.market.people.get"
+  action: "economy.market.roster.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.market.roster.read.response"}
+  http:
+    description: "List household child roster."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"]}}, "examples": {"sample": {"value": [{"id": "kid", "name": "Kid"}]}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/economy/market/people/:id/bank"
+  variant: ""
+  operationId: "economy.market.people.by-id.bank.get"
+  action: "economy.history"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  http:
+    description: "Read own market bank and statement."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MarketBank"}, "examples": {"sample": {"value": {"person": "kid", "name": "Kid", "mode": "live", "configValid": true, "paused": false, "currencies": {"silver": {"name": "silver", "icon": null}}, "balances": {"silver": 20}, "exact": {"silver": 20}, "tranches": {"silver": {"earned": 20}}, "products": {"game-time": {"kind": "metered", "label": "game-time", "available": 0}}, "catalogue": [{"offer": "block", "product": "game-time", "kind": "metered", "label": "game-time", "blurb": null, "units": {"minutes": 10}, "quotes": [{"currency": "silver", "amount": 10}], "unavailable": [], "outcome": "allow", "message": null, "affordable": {"silver": true}}], "grants": [], "openGames": [], "pools": [], "deposits": [], "depositOffers": [], "positions": [], "assets": [], "instruments": [], "approvalsWaiting": [], "openIntents": [], "history": [], "features": {"transfers": true, "transferCurrencies": ["silver"], "pools": false, "cashOut": false, "cashIn": false, "investing": false, "savings": false}, "statement": {"since": "2026-11-25T20:00:00.000Z", "rows": {}, "lines": []}}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    parameters:
+    - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/economy/market/status"
+  variant: ""
+  operationId: "economy.market.status.get"
+  action: "economy.market.status.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.market.status.read.response"}
+  http:
+    description: "Read market configuration validity."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"mode": {"type": "string"}, "valid": {"type": "boolean"}, "errors": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}}, "defaultsUsed": {"type": "array", "items": {"type": "string"}}}, "required": ["mode", "valid", "errors", "defaultsUsed"]}, "examples": {"sample": {"value": {"mode": "live", "valid": true, "errors": [], "defaultsUsed": []}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/economy/market/transfers/preview"
+  variant: ""
+  operationId: "economy.market.transfers.preview.get"
+  action: "economy.history"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  http:
+    description: "Preview a transfer from own wallet."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"outcome": {"type": "string"}, "message": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "limits": {"type": "array", "items": {"type": "string"}}}, "required": ["outcome", "message"]}, "examples": {"sample": {"value": {"outcome": "allow", "message": null}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    parameters:
+    - {"name": "from", "in": "query", "schema": {"type": "string"}, "example": "kid", "required": true}
+    - {"name": "to", "in": "query", "schema": {"type": "string"}, "example": "other", "required": true}
+    - {"name": "currency", "in": "query", "schema": {"type": "string"}, "example": "silver", "required": true}
+    - {"name": "amount", "in": "query", "schema": {"type": "number"}, "example": 2, "required": true}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/economy/users/:userId/bank"
+  variant: ""
+  operationId: "economy.users.by-userid.bank.get"
+  action: "economy.history"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  http:
+    description: "Read folded balance, history and pass offers."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "mode": {"type": "string"}, "studyDay": {"type": "string"}, "balances": {"$ref": "#/components/schemas/Balances"}, "history": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}, "at": {"type": "string"}, "kind": {"type": "string"}, "ids": {"type": "array", "items": {"type": "string"}}, "source": {"type": "string"}, "label": {"type": "string"}, "detail": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "legs": {"type": "array", "items": {"type": "object", "properties": {"currency": {"type": "string"}, "delta": {"type": "number"}}, "required": ["currency", "delta"]}}, "balanceAfter": {"$ref": "#/components/schemas/Balances"}}, "required": ["text", "at", "kind", "ids", "source", "label", "detail", "legs", "balanceAfter"]}}, "pass": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/PassState"}}, "offers": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "object", "properties": {"coin": {"type": "string"}, "price": {"type": "number"}, "affordable": {"type": "boolean"}}, "required": ["coin", "price", "affordable"]}}}, "weekEndsAt": {"anyOf": [{"anyOf": [{"type": "string"}, {"type": "number"}]}, {"type": "null"}]}, "weekEndsOn": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["userId", "mode", "studyDay", "balances", "history", "pass", "offers", "weekEndsAt", "weekEndsOn"]}, "examples": {"sample": {"value": {"userId": "kid", "mode": "live", "studyDay": "2026-11-25", "balances": {"silver": 20, "gold": 0, "gems": 0}, "history": [], "pass": {"piano.games": {"passId": "pass:kid:2026-11-25", "learnerId": "kid", "studyDay": "2026-11-25", "state": "active", "pass": "early-pass", "privilege": "piano.games", "coin": "silver", "price": 3, "paid": 3, "refunded": 0, "boughtAt": "2026-11-25T20:00:00.000Z", "endedAt": null, "playedMs": null, "refundWithinMs": 60000, "maxActiveMs": null}}, "offers": {"piano.games": [{"coin": "silver", "price": 3, "affordable": true}]}, "weekEndsAt": null, "weekEndsOn": null}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": &response21 {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "deposit amount must be a positive integer"}}}}}}
+      "404": &response22 {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Unknown user fixture"}}}}}}
+    parameters:
+    - {"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "GET /api/v1/economy/users/:userId/wallet"
+  variant: ""
+  operationId: "economy.users.by-userid.wallet.get"
+  action: "economy.history"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  http:
+    description: "Read wallet and reap a stale metered session, writing the wallet snapshot when necessary."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "balance": {"type": "number"}, "balances": {"$ref": "#/components/schemas/Balances"}, "session": {"anyOf": [{"$ref": "#/components/schemas/MeteredSession"}, {"type": "null"}]}}, "required": ["userId", "balance", "balances", "session"]}, "examples": {"sample": {"value": {"userId": "kid", "balance": 20, "balances": {"silver": 20, "gold": 0, "gems": 0}, "session": null}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response21
+      "404": *response22
+    parameters:
+    - {"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/admin/economy/corrections"
+  variant: ""
+  operationId: "admin.economy.corrections.head"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "List saved correction batches. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &response23 {"description": "Successful response"}
+      "401": &response24 {"description": "Current signed account session required"}
+      "403": &response25 {"description": "Actor, grant, target or confirmation refused"}
+      "500": &response26 {"description": "Economy service refusal"}
+      "400": *response26
+      "409": *response26
+      "503": *response26
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/admin/economy/corrections/:id"
+  variant: ""
+  operationId: "admin.economy.corrections.by-id.head"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read one correction batch. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+      "404": *response26
+    parameters:
+    - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "batch_fixture"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/admin/economy/earn-rules"
+  variant: ""
+  operationId: "admin.economy.earn-rules.head"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read current earning rules. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/admin/economy/earn-rules/history"
+  variant: ""
+  operationId: "admin.economy.earn-rules.history.head"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read prior earnings rule revisions. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/admin/economy/earn-rules/what-if"
+  variant: ""
+  operationId: "admin.economy.earn-rules.what-if.head"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Compare paid versus owed per learner and week. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+    parameters:
+    - {"name": "week", "in": "query", "schema": {"type": "string"}, "example": "2026-11-23", "required": false}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/admin/economy/kids/:id"
+  variant: ""
+  operationId: "admin.economy.kids.by-id.head"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read child market bank with ledger store. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+    parameters:
+    - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/admin/economy/ledger"
+  variant: ""
+  operationId: "admin.economy.ledger.head"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Search journal with cursor and bounded limit. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+    parameters:
+    - {"name": "person", "in": "query", "schema": {"type": "string"}, "example": "kid", "required": false}
+    - {"name": "type", "in": "query", "schema": {"type": "string"}, "example": "payout", "required": false}
+    - {"name": "from", "in": "query", "schema": {"type": "string"}, "example": "2026-11-25T20:00:00.000Z", "required": false}
+    - {"name": "to", "in": "query", "schema": {"type": "string"}, "example": "2026-11-25T20:00:00.000Z", "required": false}
+    - {"name": "ref", "in": "query", "schema": {"type": "string"}, "example": "fixture", "required": false}
+    - {"name": "cursor", "in": "query", "schema": {"type": "integer"}, "example": 0, "required": false}
+    - {"name": "limit", "in": "query", "schema": {"type": "integer"}, "example": 50, "required": false}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/admin/economy/ledger/:txnId"
+  variant: ""
+  operationId: "admin.economy.ledger.by-txnid.head"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read one journal transaction. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+      "404": *response26
+    parameters:
+    - {"name": "txnId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "txn_fixture"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/admin/economy/overview"
+  variant: ""
+  operationId: "admin.economy.overview.head"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read admin overview and last integrity result. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/admin/economy/rollout"
+  variant: ""
+  operationId: "admin.economy.rollout.head"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read seven rollout checklist steps and restart state. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/admin/economy/rollout/migration"
+  variant: ""
+  operationId: "admin.economy.rollout.migration.head"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Review migration state and plan. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/admin/economy/settings"
+  variant: ""
+  operationId: "admin.economy.settings.head"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Read live market configuration and optional draft. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/admin/economy/settings/history"
+  variant: ""
+  operationId: "admin.economy.settings.history.head"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "List numbered settings history copies. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/admin/economy/why"
+  variant: ""
+  operationId: "admin.economy.why.head"
+  action: "admin.economy.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  http:
+    description: "Explain price and policy for person at a time. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+    parameters:
+    - {"name": "person", "in": "query", "schema": {"type": "string"}, "example": "kid", "required": true}
+    - {"name": "at", "in": "query", "schema": {"type": "string"}, "example": "2026-11-25T20:00:00.000Z", "required": false}
+- surfaceId: "http.earnings"
+  channel: http
+  operation: "HEAD /api/v1/earnings/gems"
+  variant: ""
+  operationId: "earnings.gems.head"
+  action: "earnings.roster.gems.read"
+  access: protected
+  registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.roster.gems.read.response"}
+  http:
+    description: "Read gem board, optionally refreshing evidence cache."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "503": *response26
+    parameters:
+    - {"name": "week", "in": "query", "schema": {"type": "string"}, "example": "2026-11-25", "required": false}
+    - {"name": "fresh", "in": "query", "schema": {"enum": ["1"]}, "example": "1", "required": false}
+- surfaceId: "http.earnings"
+  channel: http
+  operation: "HEAD /api/v1/earnings/preview"
+  variant: ""
+  operationId: "earnings.preview.head"
+  action: "earnings.roster.preview.read"
+  access: protected
+  registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.roster.preview.read.response"}
+  http:
+    description: "Price roster week using shared priced-week cache."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+    parameters:
+    - {"name": "week", "in": "query", "schema": {"type": "string"}, "example": "2026-11-25", "required": false}
+- surfaceId: "http.earnings"
+  channel: http
+  operation: "HEAD /api/v1/earnings/preview/:learnerId"
+  variant: ""
+  operationId: "earnings.preview.by-learnerid.head"
+  action: "earnings.history"
+  access: protected
+  registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.history.response"}
+  http:
+    description: "Price own learner week."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "404": *response26
+    parameters:
+    - {"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+    - {"name": "week", "in": "query", "schema": {"type": "string"}, "example": "2026-11-25", "required": false}
+- surfaceId: "http.earnings"
+  channel: http
+  operation: "HEAD /api/v1/earnings/rules"
+  variant: ""
+  operationId: "earnings.rules.head"
+  action: "earnings.rules.read"
+  access: protected
+  registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.rules.read.response"}
+  http:
+    description: "Read current earnings rules and kinds."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+- surfaceId: "http.earnings"
+  channel: http
+  operation: "HEAD /api/v1/earnings/standings"
+  variant: ""
+  operationId: "earnings.standings.head"
+  action: "earnings.roster.standings.read"
+  access: protected
+  registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.roster.standings.read.response"}
+  http:
+    description: "Read roster silver, week rings and held gems."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "503": *response26
+- surfaceId: "http.earnings"
+  channel: http
+  operation: "HEAD /api/v1/earnings/workout/:sessionId"
+  variant: ""
+  operationId: "earnings.workout.by-sessionid.head"
+  action: "earnings.workout.read"
+  access: protected
+  registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.workout.read.response"}
+  http:
+    description: "Read workout earnings projection."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "503": *response26
+    parameters:
+    - {"name": "sessionId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "session"}
+- surfaceId: "http.earnings"
+  channel: http
+  operation: "HEAD /api/v1/earnings/workout/:sessionId/paid"
+  variant: ""
+  operationId: "earnings.workout.by-sessionid.paid.head"
+  action: "earnings.paid.read"
+  access: protected
+  registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.paid.read.response"}
+  http:
+    description: "Read actual workout payout entries."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "503": *response26
+    parameters:
+    - {"name": "sessionId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "session"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/economy/market/cash-out/quote"
+  variant: ""
+  operationId: "economy.market.cash-out.quote.head"
+  action: "economy.history"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  http:
+    description: "Quote cash-out for own coin balance."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+      "404": *response26
+    parameters:
+    - {"name": "person", "in": "query", "schema": {"type": "string"}, "example": "kid", "required": true}
+    - {"name": "coins", "in": "query", "schema": {"type": "number"}, "example": 5, "required": true}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/economy/market/deposits/preview"
+  variant: ""
+  operationId: "economy.market.deposits.preview.head"
+  action: "economy.history"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  http:
+    description: "Preview savings deposit for own wallet."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+      "404": *response26
+    parameters:
+    - {"name": "person", "in": "query", "schema": {"type": "string"}, "example": "kid", "required": true}
+    - {"name": "offer", "in": "query", "schema": {"type": "string"}, "example": "savings", "required": true}
+    - {"name": "amount", "in": "query", "schema": {"type": "number"}, "example": 10, "required": true}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/economy/market/grants"
+  variant: ""
+  operationId: "economy.market.grants.head"
+  action: "economy.history"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  http:
+    description: "List visible own single-person grants."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+      "404": *response26
+    parameters:
+    - {"name": "device", "in": "query", "schema": {"type": "string"}, "example": "fixture-tv", "required": false}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/economy/market/grants/:id"
+  variant: ""
+  operationId: "economy.market.grants.by-id.head"
+  action: "economy.history"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  http:
+    description: "Read own single-person grant."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+      "404": *response26
+    parameters:
+    - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "grant_fixture"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/economy/market/integrity"
+  variant: ""
+  operationId: "economy.market.integrity.head"
+  action: "economy.market.integrity.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.market.integrity.read.response"}
+  http:
+    description: "Run journal integrity check and record its result."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+      "404": *response26
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/economy/market/intents/:id"
+  variant: ""
+  operationId: "economy.market.intents.by-id.head"
+  action: "economy.history"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  http:
+    description: "Poll own intent."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+      "404": *response26
+    parameters:
+    - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "intent_fixture"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/economy/market/parent/migration"
+  variant: ""
+  operationId: "economy.market.parent.migration.head"
+  action: "economy.market.parent.migration.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.market.parent.migration.read.response"}
+  http:
+    description: "Review migration plan with parent confirmation."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+      "404": *response26
+    parameters:
+    - {"name": "parentIntentId", "in": "query", "schema": {"type": "string"}, "example": "intent_parent", "required": true}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/economy/market/parent/overview"
+  variant: ""
+  operationId: "economy.market.parent.overview.head"
+  action: "economy.market.parent.overview.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.market.parent.overview.read.response"}
+  http:
+    description: "Read household bank overview with current named parent confirmation."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+      "404": *response26
+    parameters:
+    - {"name": "parentIntentId", "in": "query", "schema": {"type": "string"}, "example": "intent_parent", "required": true}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/economy/market/people"
+  variant: ""
+  operationId: "economy.market.people.head"
+  action: "economy.market.roster.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.market.roster.read.response"}
+  http:
+    description: "List household child roster."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+      "404": *response26
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/economy/market/people/:id/bank"
+  variant: ""
+  operationId: "economy.market.people.by-id.bank.head"
+  action: "economy.history"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  http:
+    description: "Read own market bank and statement."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+      "404": *response26
+    parameters:
+    - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/economy/market/status"
+  variant: ""
+  operationId: "economy.market.status.head"
+  action: "economy.market.status.read"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.market.status.read.response"}
+  http:
+    description: "Read market configuration validity."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+      "404": *response26
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/economy/market/transfers/preview"
+  variant: ""
+  operationId: "economy.market.transfers.preview.head"
+  action: "economy.history"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  http:
+    description: "Preview a transfer from own wallet."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "409": *response26
+      "503": *response26
+      "404": *response26
+    parameters:
+    - {"name": "from", "in": "query", "schema": {"type": "string"}, "example": "kid", "required": true}
+    - {"name": "to", "in": "query", "schema": {"type": "string"}, "example": "other", "required": true}
+    - {"name": "currency", "in": "query", "schema": {"type": "string"}, "example": "silver", "required": true}
+    - {"name": "amount", "in": "query", "schema": {"type": "number"}, "example": 2, "required": true}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/economy/users/:userId/bank"
+  variant: ""
+  operationId: "economy.users.by-userid.bank.head"
+  action: "economy.history"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  http:
+    description: "Read folded balance, history and pass offers."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "404": *response26
+    parameters:
+    - {"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "HEAD /api/v1/economy/users/:userId/wallet"
+  variant: ""
+  operationId: "economy.users.by-userid.wallet.head"
+  action: "economy.history"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  http:
+    description: "Read wallet and reap a stale metered session, writing the wallet snapshot when necessary."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response23
+      "401": *response24
+      "403": *response25
+      "500": *response26
+      "400": *response26
+      "404": *response26
+    parameters:
+    - {"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/admin/economy/corrections/:id/apply"
+  variant: ""
+  operationId: "admin.economy.corrections.by-id.apply.post"
+  action: "admin.economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  http:
+    description: "Apply planned batch; explicit confirmation is required above the configured threshold. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CorrectionBatch"}, "examples": {"sample": {"value": {"id": "batch_fixture", "kind": "adjust", "actor": "parent", "reason": "Correction", "createdAt": "2026-11-25T20:00:00.000Z", "journalCount": 1, "status": "applied", "people": [{"person": "kid", "lines": [{"currency": "silver", "delta": 2, "person": "kid", "reason": "Correction"}], "writtenOff": 0}]}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+      "428": {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Confirm batch", "code": "NEEDS_CONFIRM"}}}}}}
+    parameters:
+    - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "batch_fixture"}
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"confirm": {"type": "boolean"}}, "required": []}, "examples": {"sample": {"value": {"confirm": true}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/admin/economy/corrections/:id/undo"
+  variant: ""
+  operationId: "admin.economy.corrections.by-id.undo.post"
+  action: "admin.economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  http:
+    description: "Undo an applied correction batch. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CorrectionBatch"}, "examples": {"sample": {"value": {"id": "batch_fixture", "kind": "adjust", "actor": "parent", "reason": "Correction", "createdAt": "2026-11-25T20:00:00.000Z", "journalCount": 1, "status": "undone", "people": [{"person": "kid", "lines": [{"currency": "silver", "delta": 2, "person": "kid", "reason": "Correction"}], "writtenOff": 0}]}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+    parameters:
+    - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "batch_fixture"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/admin/economy/corrections/plan"
+  variant: ""
+  operationId: "admin.economy.corrections.plan.post"
+  action: "admin.economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  http:
+    description: "Plan adjustment, reversal, backfill or repricing batch on journal ledger. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response12
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"kind": {"const": "adjust"}, "person": {"type": "string"}, "currency": {"type": "string"}, "delta": {"type": "number"}, "tranche": {"type": "string"}, "reason": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["kind", "person", "currency", "delta"]}, {"type": "object", "properties": {"kind": {"const": "reverse"}, "txnId": {"type": "string"}, "reason": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["kind", "txnId"]}, {"type": "object", "properties": {"kind": {"enum": ["backfill", "reprice"]}, "people": {"type": "array", "items": {"type": "string"}}, "weeks": {"type": "array", "items": {"type": "string"}}, "reason": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["kind", "weeks"]}]}, "examples": {"sample": {"value": {"kind": "adjust", "person": "kid", "currency": "silver", "delta": 2}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/admin/economy/integrity"
+  variant: ""
+  operationId: "admin.economy.integrity.post"
+  action: "admin.economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  http:
+    description: "Run and record integrity check. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"problems": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}}, "checkedAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["problems", "checkedAt"]}, "examples": {"sample": {"value": {"problems": [], "checkedAt": "2026-11-25T20:00:00.000Z"}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/admin/economy/rollout/migration/apply"
+  variant: ""
+  operationId: "admin.economy.rollout.migration.apply.post"
+  action: "admin.economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  http:
+    description: "Apply legacy ledger migration as signed admin. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &response27 {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MigrationReport"}, "examples": {"sample": {"value": [{"userId": "kid", "posted": 1, "markers": 0}]}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/admin/economy/settings/draft"
+  variant: ""
+  operationId: "admin.economy.settings.draft.post"
+  action: "admin.economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  http:
+    description: "Write validated area patch to draft with revision check. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"valid": {"type": "boolean"}, "errors": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}}, "preview": {"anyOf": [{"type": "object", "properties": {"rates": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "value": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "error": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["id", "kind", "value", "error"]}}, "prices": {"type": "array", "items": {"type": "object", "properties": {"offer": {"type": "string"}, "label": {"type": "string"}, "currency": {"type": "string"}, "today": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "saturday": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "error": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["offer", "label", "currency", "today", "saturday", "error"]}}}, "required": ["rates", "prices"]}, {"type": "null"}]}, "changed": {"type": "array", "items": {"type": "string"}}, "live": {"anyOf": [{"type": "object", "properties": {"prices": {"type": "array", "items": {"type": "object", "properties": {"offer": {"type": "string"}, "label": {"type": "string"}, "currency": {"type": "string"}, "today": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "saturday": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "error": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["offer", "label", "currency", "today", "saturday", "error"]}}}, "required": ["prices"]}, {"type": "null"}]}}, "required": ["valid", "errors", "preview", "changed", "live"]}, "examples": {"sample": {"value": {"valid": true, "errors": [], "preview": {"rates": [{"id": "gt", "kind": "fixed", "value": 1, "error": null}], "prices": [{"offer": "block", "label": "game-time", "currency": "silver", "today": 10, "saturday": 10, "error": null}]}, "changed": ["transfers.enabled"], "live": {"prices": [{"offer": "block", "label": "game-time", "currency": "silver", "today": 10, "saturday": 10, "error": null}]}}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"area": {"enum": ["money", "rates", "store", "rules", "game-time", "money-movement", "savings", "plumbing"]}, "patch": {"$ref": "#/components/schemas/MarketConfiguration"}, "baseRevision": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["area", "patch"]}, "examples": {"sample": {"value": {"area": "money-movement", "patch": {"transfers": {"enabled": false}}}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/admin/economy/settings/rollback/:n"
+  variant: ""
+  operationId: "admin.economy.settings.rollback.by-n.post"
+  action: "admin.economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  http:
+    description: "Restore a prior settings history revision. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": "string"}, "historyNumber": {"type": "integer"}, "changed": {"type": "array", "items": {"type": "string"}}, "reloaded": {"type": "boolean"}, "restartNeeded": {"type": "boolean"}, "restartKeys": {"type": "array", "items": {"type": "string"}}}, "required": ["revision", "historyNumber", "reloaded", "restartNeeded", "restartKeys"]}, "examples": {"sample": {"value": {"revision": "fixture-revision", "historyNumber": 1, "reloaded": true, "restartNeeded": false, "restartKeys": []}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+    parameters:
+    - {"name": "n", "in": "path", "required": true, "schema": {"type": "integer"}, "example": 1}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/admin/economy/settings/save"
+  variant: ""
+  operationId: "admin.economy.settings.save.post"
+  action: "admin.economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  http:
+    description: "Save draft with history copy and reload. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": "string"}, "historyNumber": {"type": "integer"}, "changed": {"type": "array", "items": {"type": "string"}}, "reloaded": {"type": "boolean"}, "restartNeeded": {"type": "boolean"}, "restartKeys": {"type": "array", "items": {"type": "string"}}}, "required": ["revision", "historyNumber", "reloaded", "restartNeeded", "restartKeys"]}, "examples": {"sample": {"value": {"revision": "fixture-revision", "historyNumber": 1, "changed": ["transfers.enabled"], "reloaded": true, "restartNeeded": false, "restartKeys": []}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/admin/economy/waiting/approvals/:id"
+  variant: ""
+  operationId: "admin.economy.waiting.approvals.by-id.post"
+  action: "admin.economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  http:
+    description: "Decide pending approval as signed admin. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &response28 {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"state": {"enum": ["approved", "declined", "issued", "voided"]}, "certificate": {"anyOf": [{"type": "object"}, {"type": "null"}]}}, "required": ["state"]}, "examples": {"sample": {"value": {"state": "approved"}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+    parameters:
+    - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture-id"}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"approve": {"type": "boolean"}, "note": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": []}, "examples": {"sample": {"value": {"approve": true}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/admin/economy/waiting/cash-in"
+  variant: ""
+  operationId: "admin.economy.waiting.cash-in.post"
+  action: "admin.economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  http:
+    description: "Create child confirmation intent for parent cash-in. as signed admin. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MarketIntent"}, "examples": {"sample": {"value": {"id": "intent_fixture", "owner": "kid", "action": "cash-in", "details": {"usd": 5}, "quote": null, "parties": ["kid"], "confirmed": [], "state": "open", "createdAt": "2026-11-25T20:00:00.000Z", "expiresAt": "2026-11-25T20:01:00.000Z", "createdByParent": "admin:parent"}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"person": {"type": "string"}, "usd": {"anyOf": [{"type": "number"}, {"type": "string"}]}}, "required": ["person", "usd"]}, "examples": {"sample": {"value": {"person": "kid", "usd": 5}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/admin/economy/waiting/family-time"
+  variant: ""
+  operationId: "admin.economy.waiting.family-time.post"
+  action: "admin.economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  http:
+    description: "Open unlimited arcade grant as signed admin. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &response29 {"description": "Successful response", "content": {"application/json": {"schema": {"allOf": [{"$ref": "#/components/schemas/GrantStatus"}, {"type": "object", "properties": {"grant": {"type": "object", "properties": {"id": {"type": "string"}, "state": {"type": "string"}, "product": {"type": "string"}, "device": {"type": "string"}, "host": {"type": "string"}, "participants": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "playedMs": {"type": "number"}, "settledMinutes": {"type": "number"}}, "required": ["person"]}}}, "required": ["id", "state", "product", "device", "participants"]}}, "required": ["grant"]}]}, "examples": {"sample": {"value": {"id": "grant_fixture", "state": "open", "product": "game-time", "device": "fixture-tv", "unlimited": true, "remainingMs": null, "participants": [{"person": "parent", "remainingMs": null}], "meter": "observed", "warnings": [{"remaining_ms": 60000, "say": "one"}], "grant": {"id": "grant_fixture", "state": "open", "product": "game-time", "device": "fixture-tv", "host": "parent", "participants": [{"person": "parent", "playedMs": 0, "settledMinutes": 0}]}}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"device": {"type": "string"}}, "required": ["device"]}, "examples": {"sample": {"value": {"device": "fixture-tv"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/admin/economy/waiting/free-grant"
+  variant: ""
+  operationId: "admin.economy.waiting.free-grant.post"
+  action: "admin.economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  http:
+    description: "Grant free entitlement to active roster member. as signed admin. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &response30 {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FreeEntitlement"}, "examples": {"sample": {"value": {"id": "ent_fixture", "owner": "kid", "product": "game-time", "state": "active", "units": 10, "remaining": 10}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"person": {"type": "string"}, "product": {"type": "string"}, "units": {"anyOf": [{"type": "number"}, {"type": "string"}]}, "note": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["person", "product", "units"]}, "examples": {"sample": {"value": {"person": "kid", "product": "game-time", "units": 10}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/admin/economy/waiting/redeem"
+  variant: ""
+  operationId: "admin.economy.waiting.redeem.post"
+  action: "admin.economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  http:
+    description: "Redeem instrument as signed admin. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &response31 {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"state": {"type": "string"}, "instrument": {"$ref": "#/components/schemas/MarketInstrument"}}, "required": ["state", "instrument"]}, "examples": {"sample": {"value": {"state": "redeemed", "instrument": {"id": "cert_fixture", "state": "redeemed", "owner": "kid", "kind": "certificate"}}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"token": {"type": "string"}}, "required": ["token"]}, "examples": {"sample": {"value": {"token": "fixture-token"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/admin/economy/waiting/switches"
+  variant: ""
+  operationId: "admin.economy.waiting.switches.post"
+  action: "admin.economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  http:
+    description: "Update market switches as signed admin. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"spending_paused": {"type": "boolean"}, "_by": {"type": "string"}, "_at": {"type": "string"}}, "required": ["_by", "_at"]}, "examples": {"sample": {"value": {"spending_paused": true, "_by": "admin:parent", "_at": "2026-11-25T20:00:00.000Z"}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"spending_paused": {"type": "boolean"}}, "required": ["spending_paused"]}, "examples": {"sample": {"value": {"spending_paused": true}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/market/grants"
+  variant: ""
+  operationId: "economy.market.grants.post"
+  action: "economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.write"}
+  http:
+    description: "Open an own single-person metered grant from confirmed intent or remote code."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"allOf": [{"$ref": "#/components/schemas/GrantStatus"}, {"type": "object", "properties": {"grant": {"type": "object", "properties": {"id": {"type": "string"}, "state": {"type": "string"}, "product": {"type": "string"}, "device": {"type": "string"}, "host": {"type": "string"}, "participants": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "playedMs": {"type": "number"}, "settledMinutes": {"type": "number"}}, "required": ["person"]}}}, "required": ["id", "state", "product", "device", "participants"]}}, "required": ["grant"]}]}, "examples": {"sample": {"value": {"id": "grant_fixture", "state": "open", "product": "game-time", "device": "fixture-tv", "unlimited": false, "remainingMs": 600000, "participants": [{"person": "kid", "payer": "kid", "remainingMs": 600000}], "meter": "observed", "warnings": [{"remaining_ms": 60000, "say": "one"}], "grant": {"id": "grant_fixture", "state": "open", "product": "game-time", "device": "fixture-tv", "host": "kid", "participants": [{"person": "kid", "playedMs": 0, "settledMinutes": 0}]}}}}}}}
+      "401": *response7
+      "403": *response18
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"intentId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "code": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "product": {"type": "string"}, "device": {"type": "string"}, "consumer": {"type": "string"}, "meter": {"type": "string"}}, "required": ["product", "device", "consumer"], "anyOf": [{"required": ["intentId"]}, {"required": ["code"]}]}, "examples": {"sample": {"value": {"intentId": "intent_fixture", "product": "game-time", "device": "fixture-tv", "consumer": "arcade"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/market/grants/:id/close"
+  variant: ""
+  operationId: "economy.market.grants.by-id.close.post"
+  action: "economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.write"}
+  http:
+    description: "Close own visible grant and settle usage."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GrantStatus"}, "examples": {"sample": {"value": {"id": "grant_fixture", "state": "closed", "product": "game-time", "device": "fixture-tv", "unlimited": false, "remainingMs": 600000, "participants": [{"person": "kid", "payer": "kid", "remainingMs": 600000}], "meter": "observed", "warnings": [{"remaining_ms": 60000, "say": "one"}]}}}}}}
+      "401": *response7
+      "403": *response18
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    parameters:
+    - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "grant_fixture"}
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"reason": {"type": "string"}, "observedPlayingMs": {"type": "number"}, "stopFailed": {"type": "boolean"}}, "required": []}, "examples": {"sample": {"value": {"reason": "finished", "observedPlayingMs": 60000}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/market/grants/:id/usage"
+  variant: ""
+  operationId: "economy.market.grants.by-id.usage.post"
+  action: "economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.write"}
+  http:
+    description: "Settle meter usage on own visible grant."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"allOf": [{"$ref": "#/components/schemas/GrantStatus"}, {"type": "object", "properties": {"action": {"type": "string"}, "say": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["action"]}]}, "examples": {"sample": {"value": {"id": "grant_fixture", "state": "open", "product": "game-time", "device": "fixture-tv", "unlimited": false, "remainingMs": 600000, "participants": [{"person": "kid", "payer": "kid", "remainingMs": 600000}], "meter": "observed", "warnings": [{"remaining_ms": 60000, "say": "one"}], "action": "continue"}}}}}}
+      "401": *response7
+      "403": *response18
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    parameters:
+    - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "grant_fixture"}
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"observedPlayingMs": {"type": "number"}, "deltaMs": {"type": "number"}, "status": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"observedPlayingMs": 60000}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/market/intents"
+  variant: ""
+  operationId: "economy.market.intents.post"
+  action: "economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.write"}
+  http:
+    description: "Open a named child intent subject to fingerprint confirmation."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response19
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"owner": {"type": "string"}, "action": {"enum": ["identify", "purchase", "top-up", "join", "cover", "transfer", "pool-create", "pool-join", "contribute", "pool-approve", "deposit", "deposit-break", "deposit-rollover", "buy", "sell", "cash-out", "remote-start"]}, "details": {"type": "object"}, "offer": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "currency": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["owner", "action"]}, "examples": {"sample": {"value": {"owner": "kid", "action": "identify"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/market/parent/approvals/:id"
+  variant: ""
+  operationId: "economy.market.parent.approvals.by-id.post"
+  action: "economy.market.parent.approvals.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.market.parent.approvals.write"}
+  http:
+    description: "Decide pending approval with parent confirmation. The parent intent must identify the same signed account within ten minutes."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response28
+      "401": *response7
+      "403": *response20
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    parameters:
+    - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture-id"}
+    - {"name": "parentIntentId", "in": "query", "schema": {"type": "string"}, "example": "intent_parent", "required": false}
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"approve": {"type": "boolean"}, "note": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "parentIntentId": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"approve": true, "parentIntentId": "intent_parent"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/market/parent/cash-in"
+  variant: ""
+  operationId: "economy.market.parent.cash-in.post"
+  action: "economy.market.parent.cash-in.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.market.parent.cash-in.write"}
+  http:
+    description: "Create child confirmation intent for parent cash-in. The parent intent must identify the same signed account within ten minutes."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MarketIntent"}, "examples": {"sample": {"value": {"id": "intent_fixture", "owner": "kid", "action": "cash-in", "details": {"usd": 5}, "quote": null, "parties": ["kid"], "confirmed": [], "state": "open", "createdAt": "2026-11-25T20:00:00.000Z", "expiresAt": "2026-11-25T20:01:00.000Z", "createdByParent": "parent"}}}}}}
+      "401": *response7
+      "403": *response20
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    parameters:
+    - {"name": "parentIntentId", "in": "query", "schema": {"type": "string"}, "example": "intent_parent", "required": false}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"person": {"type": "string"}, "usd": {"anyOf": [{"type": "number"}, {"type": "string"}]}, "parentIntentId": {"type": "string"}}, "required": ["person", "usd"]}, "examples": {"sample": {"value": {"person": "kid", "usd": 5, "parentIntentId": "intent_parent"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/market/parent/free-grant"
+  variant: ""
+  operationId: "economy.market.parent.free-grant.post"
+  action: "economy.market.parent.free-grant.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.market.parent.free-grant.write"}
+  http:
+    description: "Grant free entitlement to active roster member. The parent intent must identify the same signed account within ten minutes."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response30
+      "401": *response7
+      "403": *response20
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    parameters:
+    - {"name": "parentIntentId", "in": "query", "schema": {"type": "string"}, "example": "intent_parent", "required": false}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"person": {"type": "string"}, "product": {"type": "string"}, "units": {"anyOf": [{"type": "number"}, {"type": "string"}]}, "note": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "parentIntentId": {"type": "string"}}, "required": ["person", "product", "units"]}, "examples": {"sample": {"value": {"person": "kid", "product": "game-time", "units": 10, "parentIntentId": "intent_parent"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/market/parent/grants"
+  variant: ""
+  operationId: "economy.market.parent.grants.post"
+  action: "economy.market.parent.grants.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.market.parent.grants.write"}
+  http:
+    description: "Open unlimited family time after parent confirmation. The parent intent must identify the same signed account within ten minutes."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response29
+      "401": *response7
+      "403": *response20
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    parameters:
+    - {"name": "parentIntentId", "in": "query", "schema": {"type": "string"}, "example": "intent_parent", "required": false}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"product": {"type": "string"}, "device": {"type": "string"}, "consumer": {"type": "string"}, "parentIntentId": {"type": "string"}}, "required": ["product", "device", "consumer"]}, "examples": {"sample": {"value": {"product": "game-time", "device": "fixture-tv", "consumer": "arcade", "parentIntentId": "intent_parent"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/market/parent/migration"
+  variant: ""
+  operationId: "economy.market.parent.migration.post"
+  action: "economy.market.parent.migration.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.market.parent.migration.write"}
+  http:
+    description: "Apply per-user ledger migration after parent confirmation. The parent intent must identify the same signed account within ten minutes."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response27
+      "401": *response7
+      "403": *response20
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    parameters:
+    - {"name": "parentIntentId", "in": "query", "schema": {"type": "string"}, "example": "intent_parent", "required": false}
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"parentIntentId": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"parentIntentId": "intent_parent"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/market/parent/redeem"
+  variant: ""
+  operationId: "economy.market.parent.redeem.post"
+  action: "economy.market.parent.redeem.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.market.parent.redeem.write"}
+  http:
+    description: "Redeem instrument with parent confirmation. The parent intent must identify the same signed account within ten minutes."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response31
+      "401": *response7
+      "403": *response20
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    parameters:
+    - {"name": "parentIntentId", "in": "query", "schema": {"type": "string"}, "example": "intent_parent", "required": false}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"token": {"type": "string"}, "parentIntentId": {"type": "string"}}, "required": ["token"]}, "examples": {"sample": {"value": {"token": "fixture-token", "parentIntentId": "intent_parent"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/market/parent/reprint/:id"
+  variant: ""
+  operationId: "economy.market.parent.reprint.by-id.post"
+  action: "economy.market.parent.reprint.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.market.parent.reprint.write"}
+  http:
+    description: "Reprint an issued instrument after parent confirmation. The parent intent must identify the same signed account within ten minutes."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"state": {"type": "string"}, "certificate": {"$ref": "#/components/schemas/MarketInstrument"}}, "required": ["state", "certificate"]}, "examples": {"sample": {"value": {"state": "issued", "certificate": {"id": "cert_fixture", "state": "issued", "owner": "kid", "kind": "certificate"}}}}}}}
+      "401": *response7
+      "403": *response20
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    parameters:
+    - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture-id"}
+    - {"name": "parentIntentId", "in": "query", "schema": {"type": "string"}, "example": "intent_parent", "required": false}
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"parentIntentId": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"parentIntentId": "intent_parent"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/market/parent/reverse/:txnId"
+  variant: ""
+  operationId: "economy.market.parent.reverse.by-txnid.post"
+  action: "economy.market.parent.reverse.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.market.parent.reverse.write"}
+  http:
+    description: "Reverse a journal transaction after parent confirmation. The parent intent must identify the same signed account within ten minutes."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"txns": {"type": "array", "items": {"$ref": "#/components/schemas/JournalTransaction"}}, "duplicate": {"type": "boolean"}}, "required": ["txns"]}, "examples": {"sample": {"value": {"txns": [{"id": "txn_fixture", "at": "2026-11-25T20:00:00.000Z", "type": "payout", "ref": "fixture-payout", "lines": [{"account": "house:mint:silver", "delta": -20}, {"account": "acct:kid:wallet:silver", "delta": 20, "tranche": "earned"}], "authorized_by": {"kind": "system", "job": "fixture"}}]}}}}}}
+      "401": *response7
+      "403": *response20
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    parameters:
+    - {"name": "txnId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "txn_fixture"}
+    - {"name": "parentIntentId", "in": "query", "schema": {"type": "string"}, "example": "intent_parent", "required": false}
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"note": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "parentIntentId": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"note": "Correction", "parentIntentId": "intent_parent"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/market/parent/switches"
+  variant: ""
+  operationId: "economy.market.parent.switches.post"
+  action: "economy.market.parent.switches.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.market.parent.switches.write"}
+  http:
+    description: "Update market switches after parent confirmation. The parent intent must identify the same signed account within ten minutes."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"spending_paused": {"type": "boolean"}, "_by": {"type": "string"}, "_at": {"type": "string"}}, "required": ["_by", "_at"]}, "examples": {"sample": {"value": {"spending_paused": true, "_by": "parent", "_at": "2026-11-25T20:00:00.000Z"}}}}}}
+      "401": *response7
+      "403": *response20
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    parameters:
+    - {"name": "parentIntentId", "in": "query", "schema": {"type": "string"}, "example": "intent_parent", "required": false}
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"spending_paused": {"type": "boolean"}, "parentIntentId": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"spending_paused": true, "parentIntentId": "intent_parent"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/market/people/:id/statement/print"
+  variant: ""
+  operationId: "economy.market.people.by-id.statement.print.post"
+  action: "economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.write"}
+  http:
+    description: "Print own weekly statement."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"printed": {"type": "boolean"}}, "required": ["printed"]}, "examples": {"sample": {"value": {"printed": true}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+      "502": {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Printer unavailable", "code": "PRINT_FAILED"}}}}}}
+    parameters:
+    - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/market/quotes"
+  variant: ""
+  operationId: "economy.market.quotes.post"
+  action: "economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.write"}
+  http:
+    description: "Price offer for own person and evaluate policy."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MarketQuote"}, "examples": {"sample": {"value": {"offer": "block", "product": "game-time", "kind": "metered", "currency": "silver", "amount": 10, "units": {"minutes": 10}, "reading": {"source": "gt", "value": 1, "unit": "silver/min", "at": "2026-11-25T20:00:00.000Z", "inputs": {}}, "quotedAt": "2026-11-25T20:00:00.000Z", "expiresAt": "2026-11-25T20:01:00.000Z", "outcome": "allow", "message": null, "trace": []}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response8
+      "409": *response9
+      "503": *response10
+      "404": *response17
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"person": {"type": "string"}, "offer": {"type": "string"}, "currency": {"type": "string"}}, "required": ["person", "offer", "currency"]}, "examples": {"sample": {"value": {"person": "kid", "offer": "block", "currency": "silver"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/users/:userId/adjust"
+  variant: ""
+  operationId: "economy.users.by-userid.adjust.post"
+  action: "economy.issuer.adjust.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.issuer.adjust.write"}
+  http:
+    description: "Apply signed reconciliation, idempotent by ref."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "currency": {"type": "string"}, "adjusted": {"type": "number"}, "duplicate": {"type": "boolean"}, "txnId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "balance": {"type": "number"}, "balances": {"$ref": "#/components/schemas/Balances"}}, "required": ["userId", "adjusted", "duplicate", "txnId", "balance"]}, "examples": {"sample": {"value": {"userId": "kid", "balance": 20, "currency": "silver", "adjusted": 2, "duplicate": false, "txnId": "tx_fixture", "balances": {"silver": 20, "gold": 0, "gems": 0}}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response21
+      "404": *response22
+    parameters:
+    - {"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"delta": {"type": "number"}, "ref": {"type": "string"}, "note": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "currency": {"enum": ["silver", "gold", "gems"]}}, "required": ["delta", "ref"]}, "examples": {"sample": {"value": {"delta": 2, "ref": "fixture-adjust"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/users/:userId/deposit"
+  variant: ""
+  operationId: "economy.users.by-userid.deposit.post"
+  action: "economy.issuer.deposit.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.issuer.deposit.write"}
+  http:
+    description: "Issue silver as an authorized adult; server stamps source admin."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &response32 {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "balance": {"type": "number"}}, "required": ["userId", "balance"]}, "examples": {"sample": {"value": {"userId": "kid", "balance": 20}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response21
+      "404": *response22
+    parameters:
+    - {"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"amount": {"type": "integer", "minimum": 1}, "note": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["amount"]}, "examples": {"sample": {"value": {"amount": 20}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/users/:userId/earn"
+  variant: ""
+  operationId: "economy.users.by-userid.earn.post"
+  action: "economy.issuer.earn.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.issuer.earn.write"}
+  http:
+    description: "Issue catalog-priced reward as an authorized adult."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "earned": {"type": "number"}, "capped": {"type": "boolean"}, "duplicate": {"type": "boolean"}, "txnId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "balance": {"type": "number"}, "skipped": {"type": "boolean"}, "reason": {"type": "string"}}, "required": ["userId", "earned", "capped", "duplicate", "txnId", "balance"]}, "examples": {"sample": {"value": {"userId": "kid", "balance": 20, "earned": 5, "capped": false, "duplicate": false, "txnId": "tx_fixture"}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response21
+      "404": *response22
+    parameters:
+    - {"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"action": {"type": "string"}, "ref": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "amount": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["action"]}, "examples": {"sample": {"value": {"action": "piano-lesson-complete"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/users/:userId/passes"
+  variant: ""
+  operationId: "economy.users.by-userid.passes.post"
+  action: "economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.write"}
+  http:
+    description: "Buy a catalog pass for own wallet."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "pass": {"$ref": "#/components/schemas/PassState"}, "balances": {"$ref": "#/components/schemas/Balances"}}, "required": ["userId", "pass", "balances"]}, "examples": {"sample": {"value": {"userId": "kid", "pass": {"passId": "pass:kid:2026-11-25", "learnerId": "kid", "studyDay": "2026-11-25", "state": "active", "pass": "early-pass", "privilege": "piano.games", "coin": "silver", "price": 3, "paid": 3, "refunded": 0, "boughtAt": "2026-11-25T20:00:00.000Z", "endedAt": null, "playedMs": null, "refundWithinMs": 60000, "maxActiveMs": null}, "balances": {"silver": 20, "gold": 0, "gems": 0}}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response21
+      "404": &response33 {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "pass not found: pass:kid:2026-11-25"}}}}}}
+      "402": &response34 {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Insufficient coins", "code": "PASS_UNAFFORDABLE"}}}}}}
+      "409": &response35 {"description": "Economy service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "coin": {"type": "string"}, "price": {"type": "number"}, "balance": {"type": "number"}, "shortfall": {"type": "number"}, "over": {"type": "array", "items": {"type": "object", "properties": {"person": {"type": "string"}, "currency": {"type": "string"}, "total": {"type": "number"}, "limit": {"type": "number"}}, "required": ["person", "currency", "total", "limit"]}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Daily pass cap reached", "code": "PASS_CAP"}}}}}}
+    parameters:
+    - {"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"privilege": {"type": "string"}, "coin": {"type": "string"}}, "required": ["privilege", "coin"]}, "examples": {"sample": {"value": {"privilege": "piano.games", "coin": "silver"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/users/:userId/passes/:passId/consume"
+  variant: ""
+  operationId: "economy.users.by-userid.passes.by-passid.consume.post"
+  action: "economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.write"}
+  http:
+    description: "Consume own pass; idempotent repeat."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "pass": {"$ref": "#/components/schemas/PassState"}, "duplicate": {"type": "boolean"}}, "required": ["userId", "pass", "duplicate"]}, "examples": {"sample": {"value": {"userId": "kid", "pass": {"passId": "pass:kid:2026-11-25", "learnerId": "kid", "studyDay": "2026-11-25", "state": "consumed", "pass": "early-pass", "privilege": "piano.games", "coin": "silver", "price": 3, "paid": 3, "refunded": 0, "boughtAt": "2026-11-25T20:00:00.000Z", "endedAt": null, "playedMs": null, "refundWithinMs": 60000, "maxActiveMs": null}, "duplicate": false}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response21
+      "404": *response33
+      "402": *response34
+      "409": *response35
+    parameters:
+    - {"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+    - {"name": "passId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "pass:kid:2026-11-25"}
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"playedMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": []}, "examples": {"sample": {"value": {"playedMs": 3000}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/users/:userId/passes/:passId/refund"
+  variant: ""
+  operationId: "economy.users.by-userid.passes.by-passid.refund.post"
+  action: "economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.write"}
+  http:
+    description: "Refund an eligible own pass."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "pass": {"$ref": "#/components/schemas/PassState"}, "refunded": {"type": "number"}, "duplicate": {"type": "boolean"}, "balances": {"$ref": "#/components/schemas/Balances"}}, "required": ["userId", "pass", "refunded", "duplicate", "balances"]}, "examples": {"sample": {"value": {"userId": "kid", "pass": {"passId": "pass:kid:2026-11-25", "learnerId": "kid", "studyDay": "2026-11-25", "state": "refunded", "pass": "early-pass", "privilege": "piano.games", "coin": "silver", "price": 3, "paid": 3, "refunded": 0, "boughtAt": "2026-11-25T20:00:00.000Z", "endedAt": null, "playedMs": null, "refundWithinMs": 60000, "maxActiveMs": null}, "refunded": 3, "duplicate": false, "balances": {"silver": 20, "gold": 0, "gems": 0}}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response21
+      "404": *response33
+      "402": *response34
+      "409": *response35
+    parameters:
+    - {"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+    - {"name": "passId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "pass:kid:2026-11-25"}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"playedMs": {"type": "number"}, "reason": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["playedMs"]}, "examples": {"sample": {"value": {"playedMs": 100, "reason": "Stopped"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/users/:userId/sessions"
+  variant: ""
+  operationId: "economy.users.by-userid.sessions.post"
+  action: "economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.write"}
+  http:
+    description: "Open a metered spend session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "sessionId": {"type": "string"}, "balance": {"type": "number"}, "drainPerSecond": {"type": "number"}}, "required": ["userId", "sessionId", "balance", "drainPerSecond"]}, "examples": {"sample": {"value": {"userId": "kid", "balance": 20, "sessionId": "ses_fixture", "drainPerSecond": 0.0033333333}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response21
+      "404": *response22
+    parameters:
+    - {"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"action": {"type": "string"}, "source": {"type": "string"}}, "required": ["action"]}, "examples": {"sample": {"value": {"action": "arcade-play", "source": "fixture"}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/users/:userId/sessions/:sessionId/close"
+  variant: ""
+  operationId: "economy.users.by-userid.sessions.by-sessionid.close.post"
+  action: "economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.write"}
+  http:
+    description: "Close own session after settling cumulative coins."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *response32
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response21
+      "404": *response22
+    parameters:
+    - {"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+    - {"name": "sessionId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "session"}
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"coins": {"type": "number"}}, "required": []}, "examples": {"sample": {"value": {"coins": 4}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "POST /api/v1/economy/users/:userId/sessions/:sessionId/settle"
+  variant: ""
+  operationId: "economy.users.by-userid.sessions.by-sessionid.settle.post"
+  action: "economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.write"}
+  http:
+    description: "Settle cumulative consumed coins for own session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "balance": {"type": "number"}, "depleted": {"type": "boolean"}}, "required": ["userId", "balance", "depleted"]}, "examples": {"sample": {"value": {"userId": "kid", "balance": 20, "depleted": false}}}}}}
+      "401": *response7
+      "403": *response2
+      "500": *response3
+      "400": *response21
+      "404": *response22
+    parameters:
+    - {"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "kid"}
+    - {"name": "sessionId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "session"}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"coins": {"type": "number"}}, "required": []}, "examples": {"sample": {"value": {"coins": 3}}}}}}
+- surfaceId: "http.economy"
+  channel: http
+  operation: "PUT /api/v1/admin/economy/earn-rules"
+  variant: ""
+  operationId: "admin.economy.earn-rules.put"
+  action: "admin.economy.write"
+  access: protected
+  registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  http:
+    description: "Replace earning rules recording signed admin. Requires signed administrator identity; actor is taken from the session."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/EarnRuleset"}, "examples": {"sample": {"value": {"revision": 1, "currency": "silver", "rules": [{"id": "section-week", "kind": "section-week", "label": "Week", "reward": {"silver": 1}, "match": {"subject": "language"}}]}}}}}}
+      "401": *response1
+      "403": *response2
+      "500": *response3
+      "400": *response4
+      "409": *response5
+      "503": *response6
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"doc": {"type": "object", "properties": {"currency": {"type": "string"}, "rules": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"enum": ["unit", "section-day", "section-week", "day-met", "week-met", "ring-threshold", "ring-contest", "debrief-day", "debrief-week", "ring-days", "activity-days", "activity-contest", "milestone"]}, "label": {"type": "string"}, "match": {"type": "object"}, "reward": {"anyOf": [{"type": "number"}, {"type": "object", "properties": {"silver": {"type": "integer"}, "gems": {"type": "integer"}}, "required": []}]}, "rate": {"type": "object"}, "thresholds": {"type": "array", "items": {"type": "object"}}}, "required": ["id", "kind"]}}}, "required": ["rules"]}}, "required": ["doc"]}, "examples": {"sample": {"value": {"doc": {"currency": "silver", "rules": [{"id": "section-week", "kind": "section-week", "label": "Week", "reward": {"silver": 1}, "match": {"subject": "language"}}]}}}}}}}
