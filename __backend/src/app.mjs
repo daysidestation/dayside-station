@@ -4269,8 +4269,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     notifier: { publishState: (payload) => eventBus.broadcast('shutdown.state', payload) },
     getPolicy: getShutdownPolicy,
     cue: shutdownCue,
-    // A household without this device has no input to lock.
-    portal: configService.getDeviceConfig?.('portal', householdId) ? portal : null,
+    portal,
     cooldowns: kioskCooldownService,
     timezone: householdTimezone,
     scheduleEvery: (intervalMs, task) => {

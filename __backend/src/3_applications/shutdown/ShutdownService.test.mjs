@@ -495,3 +495,14 @@ test('activate saves, broadcasts and sounds the cue at once while reconciles han
   assert.equal(r.f.haCalls.length, 1, 'cue sounded');
   assert.deepEqual(r.calls.at(-1), { locked: true, lockedUntil: new Date(1000 + 1800 * 1000).toISOString() }, 'the lock push was sent, not queued');
 });
+
+test('a household that never set shutdown up gets no warning, but a failed release always warns',async()=>{
+ const levels=[],logger={info:e=>levels.push(['info',e]),warn:e=>levels.push(['warn',e])},failed=()=>levels.filter(([,e])=>e==='shutdown.portal_sync_failed').map(([level])=>level);
+ const none=()=>({targets:[]}),f=fakes();
+ await new ShutdownService({repo:f.repo,notifier:f.notifier,getPolicy:none,logger}).reconcile(1000);
+ assert.deepEqual(failed(),['info']);
+ levels.length=0;let ok=true;const g=fakes();
+ const service=new ShutdownService({repo:g.repo,notifier:g.notifier,getPolicy:none,logger,portal:{setLockdown:async({locked})=>ok?{ok:true,blocked:locked}:{ok:false,code:'CAPABILITY_UNAVAILABLE'}}});
+ await service.reconcile(1000);ok=false;await service.reconcile(2000);
+ assert.deepEqual(failed(),['warn']);
+});
