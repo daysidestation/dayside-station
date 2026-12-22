@@ -15,6 +15,18 @@ The [browser middleware](../../../__backend/src/4_api/middleware/liveBrowserAcce
 
 The [live policy](../../../__backend/src/5_composition/access/liveBrowserPolicy.mjs) checks the signed session against the current session store, household roster and adult profile. A network role alone cannot satisfy it. Finance rejects a conflicting household in the query or request body. The context response lists app entry permissions only.
 
+## What a screen may read without a sign-in
+
+Screens never sign in, so the policy refuses their Finance and Admin requests. One exception exists: `GET /finance/data/daytoday`, the current month's budget totals per day (no transactions, no accounts), which draws the finance chart on a screen. A screen gets it only when its entry in the household's `devices.yml` grants it:
+
+```yaml
+devices:
+  office-tv:
+    screen_reads: [finance.daytoday]
+```
+
+The screen must also be a declared screen on the house network (`screenIdentityResolver`). Its name is a header, not a credential: any device on that network can claim it. Add a route to `SCREEN_READS` in `liveBrowserAccess.mjs` only if that is acceptable for its data. Without the grant, the widget says "Sign in to see finances".
+
 ## Check without changing access
 
 Run on the Docker host. The second command prints only the browser access summary.

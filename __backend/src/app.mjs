@@ -909,6 +909,21 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     jwtSecret, jwtConfig, sessionStore: authSessionStore, scopedSessions: scopedAuthRuntime?.tokenOptions,
   }));
 
+  // Screens never sign in. A declared screen (devices.yml, the Fleet rule
+  // `content_control || fleet === true`) sending its fleet device id over the house
+  // network gets req.screen, never req.user. Only routes that opt in accept it:
+  // screenOrUserViewerFor (__docs/reference/content/participant-launch.md) and
+  // liveBrowserAccess's screen_reads (__docs/reference/iam/browser-policy.md).
+  const identifyScreen = screenIdentityResolver({
+    scoped: req => scopedAuthRuntime?.routes.enabledFor(req),
+    isDeclaredScreen: (id, hid) => {
+      const device = configService.getHouseholdDevices(hid ?? null)?.devices?.[id];
+      return Boolean(device && (device.content_control || device.fleet === true));
+    },
+    logger: rootLogger.child({ module: 'auth' }),
+    observe: accessObservation?.recordStation,
+  });
+
   if (scopedAuthRuntime) {
     const { catalog, accessService, delegation, routes } = scopedAuthRuntime;
     for (const id of ['media.play', 'media.queue', 'media.history', 'media.progress']) {
@@ -965,27 +980,20 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         householdId, accountId: actor.id, sid: session.id,
       })),
     }));
+    app.use('/api/v1', identifyScreen);
   } else {
+    // Before the policy: it may grant a named screen one read (devices.yml screen_reads).
+    app.use('/api/v1', identifyScreen);
     const logger = rootLogger.child({ module: 'live-browser-access' });
     app.use('/api/v1', liveBrowserAccess({
       policy: createLiveBrowserPolicy({ dataService, configService, sessionStore: authSessionStore, logger }),
       appRoutes: authConfig?.app_routes, logger,
+      screenMayRead: (id, householdId, grant) => {
+        const reads = configService.getDeviceConfig(id, householdId)?.screen_reads;
+        return Array.isArray(reads) && reads.includes(grant);
+      },
     }));
   }
-
-  // 3b. screenIdentityResolver: screens never sign in. A declared screen (devices.yml,
-  //     the Fleet rule `content_control || fleet === true`) sending its fleet device id
-  //     over the house network gets req.screen — never req.user. Only routes that opt in
-  //     via screenOrUserViewerFor accept it. __docs/reference/content/participant-launch.md
-  app.use('/api/v1', screenIdentityResolver({
-    scoped: req => scopedAuthRuntime?.routes.enabledFor(req),
-    isDeclaredScreen: (id, hid) => {
-      const device = configService.getHouseholdDevices(hid ?? null)?.devices?.[id];
-      return Boolean(device && (device.content_control || device.fleet === true));
-    },
-    logger: rootLogger.child({ module: 'auth' }),
-    observe: accessObservation?.recordStation,
-  }));
 
   // 4. permissionGate enforces role-based access (auth endpoints are exempt — they're unrestricted in app_routes)
   app.use('/api/v1', permissionGate({

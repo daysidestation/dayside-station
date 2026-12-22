@@ -10,6 +10,9 @@ import upArrow from "../../../../../frontend/src/assets/icons/upGreen.svg";
 import downArrow from "../../../../../frontend/src/assets/icons/downRed.svg";
 import { formatAsCurrency } from "../lib/format.mjs"
 
+const REFRESH_MS = 6 * 60 * 60 * 1000
+const RETRY_MS = 5 * 60 * 1000
+
 function buildBaselineOptions(monthData) {
   const budget = monthData.budget || 0;
   const daysInMonth = moment().daysInMonth();
@@ -70,21 +73,35 @@ function buildBaselineOptions(monthData) {
 export function FinanceChart()
 {
   const [monthData, setMonthData] = useState({})
+  const [problem, setProblem] = useState(null)
   useEffect(() => {
-    const fetchData = () => {
-      DaysideAPI('/api/v1/finance/data/daytoday')
-        .then((data) => {
-          setMonthData(data)
-        })
+    let timer
+    let live = true
+    const fetchData = async () => {
+      let wait = REFRESH_MS
+      try {
+        const data = await DaysideAPI('/api/v1/finance/data/daytoday')
+        if (!live) return
+        setMonthData(data)
+        setProblem(null)
+      } catch (error) {
+        if (!live) return
+        // DaysideAPI has already logged the failure.
+        const refused = error?.status === 401 || error?.status === 403
+        // Refused means this screen may no longer show the numbers it has.
+        if (refused) setMonthData({})
+        setProblem(refused ? 'Sign in to see finances' : 'Finances unavailable')
+        wait = RETRY_MS
+      }
+      timer = setTimeout(fetchData, wait)
     }
 
     fetchData()
-    const interval = setInterval(fetchData, 6 * 60 * 60 * 1000)
-
-    return () => clearInterval(interval)
+    return () => { live = false; clearTimeout(timer) }
   }, [])
 
   if(!monthData || Object.keys(monthData).length === 0) {
+      if (problem) return <div className="finance"><p className="finance-problem" role="status">{problem}</p></div>
       return (
           <div className="finance">
               <table style={{width: "100%", borderCollapse: "collapse"}}>
