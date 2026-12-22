@@ -5,6 +5,7 @@
  * Routes all requests to the DDD backend (in src/).
  */
 
+import path from 'node:path';
 import { createServer } from 'http';
 import dotenv from 'dotenv';
 import { isEmptyInstall, serveSetup } from './setupBoot.mjs';
@@ -102,7 +103,7 @@ export async function main() {
   // Logging
   // ==========================================================================
 
-  const loggingConfig = loadLoggingConfig();
+  const loggingConfig = loadLoggingConfig(path.dirname(configDir));
   const dispatcher = initializeLogging({
     defaultLevel: resolveLoggerLevel('backend', loggingConfig),
     componentLevels: loggingConfig.loggers || {},
