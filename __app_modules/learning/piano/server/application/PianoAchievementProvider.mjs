@@ -44,13 +44,15 @@
  * sub-source fails on its own — a broken attempt folder makes piano-practice
  * unavailable, never the board games. Each game's files are read once per call.
  *
- * A contest's `settled` is false while a file of its game and week cannot be
- * read, is cut short, or was there before and has gone, or a folder of the
- * game was first read less than an hour ago (a restart forgets what was there
- * before), for at most `SETTLE_LIMIT_MS` after the week. The economy does not decide it until then.
+ * A contest's `settled` is false, for at most `SETTLE_LIMIT_MS` after the week,
+ * while a file of its game and week cannot be read, is cut short, or was there
+ * before and has gone. It is also false for the hour after a folder of the game
+ * is first read, however late that is (a restart forgets what was there
+ * before). The economy does not decide it until then.
  *
  * A coin contest is held the same way while a player's coin log cannot be read
  * or has gone missing; after that limit the players whose log reads are judged.
+ * A player with no log holds it for that first hour.
  *
  * Levels and rungs are in the units the game stores and shows: chess's
  * opponent levels are zero-based (Level 0 … Level 9), the others one-based.
@@ -147,6 +149,7 @@ export function createPianoAchievementProvider({
       if (!coinLog) throw new Error('coin log unavailable');
       const coins = new Map(); // learnerId -> the week's coins; a player whose log cannot be read has no row
       let complete = true;
+      let fresh = false;
       for (const id of learnerIds) {
         let log;
         try { log = coinLog.readForWeek(id, week); } catch (error) {
@@ -154,7 +157,7 @@ export function createPianoAchievementProvider({
           logger?.warn?.('piano.achievements.coin-log-unreadable', { userId: id, week: week.from, error: error?.message ?? String(error) });
           continue;
         }
-        if (log.fresh) complete = false;
+        if (log.fresh) fresh = true;
         const first = new Map(); // a coin is earned once, on its earliest date
         for (const entry of log.entries) {
           if (!usable(entry)) {
@@ -170,7 +173,7 @@ export function createPianoAchievementProvider({
         }
         coins.set(id, [...first.values()].filter((coin) => inWeek(coin.day, week)));
       }
-      return { coins, settled: complete || now() >= schoolMs.toMs + SETTLE_LIMIT_MS };
+      return { coins, settled: !fresh && (complete || now() >= schoolMs.toMs + SETTLE_LIMIT_MS) };
     };
     return () => { read ??= readAll(); return read; };
   }
@@ -190,7 +193,7 @@ export function createPianoAchievementProvider({
     const reads = new Map();
     const read = async (game) => {
       const { games: list, unread, fresh } = await gameHistory.readGames(game, learnerIds, schoolMs);
-      return { settled: (unread.length === 0 && !fresh) || now() >= schoolMs.toMs + SETTLE_LIMIT_MS, list };
+      return { settled: !fresh && (unread.length === 0 || now() >= schoolMs.toMs + SETTLE_LIMIT_MS), list };
     };
     return (game) => {
       if (!reads.has(game)) reads.set(game, read(game));

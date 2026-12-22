@@ -56,6 +56,12 @@ function piano({ now = () => Date.now() } = {}) {
   return { games, provider: createPianoAchievementEvidence({ configService, dataService, gameHistory: games }) };
 }
 
+/** Reads the week as a server up for an hour has: an hour ago, by the real clock, and now. */
+async function warm({ provider }) {
+  const at = Date.now();
+  const spy = vi.spyOn(Date, 'now').mockReturnValue(at - H);
+  try { await provider.week(READ); } finally { spy.mockRestore(); }
+}
 /** Every read of this file fails, as for one the server may not open. */
 function failToRead(locked) {
   const real = fs.readFileSync;
@@ -119,6 +125,7 @@ describe('game contests from records to gems', () => {
     }
     games.saveRecord('tiles-2048', 'kid-a', over('2026-11-05T18:00:00.000Z', { result: 'loss', score: 3400 }));
     games.saveArchive('tiles-2048', 'kid-b', { user_id: 'kid-b', completed: false, ended_by: 'resigned', score: 9000, ended_at: '2026-11-05T18:00:00.000Z', played_on: '2026-11-05' });
+    await warm({ provider });
     const lines = await price([provider], [...['chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score'].map(contest), variety(3)]);
     expect(lines['kid-a']['chess-level']).toMatchObject({ status: 'earned', winners: ['kid-a'], evidence: [{ value: 0, unit: 'level' }] });
     expect(lines['kid-b']['checkers-level']).toMatchObject({ status: 'earned', winners: ['kid-b'], evidence: [{ value: 3, unit: 'level' }] });
@@ -210,17 +217,20 @@ describe('game contests from records to gems', () => {
       expect(await statusOf(provider, activity)).not.toContain('earned');
     });
 
-    it.each(LOGS)('$activity: a server started while the log or a day is missing waits an hour, and never longer than six after the close', async ({ activity, dir, save }) => {
+    it.each(LOGS)('$activity: a server started while the log or a day is missing waits an hour, on the Wednesday too, and then decides', async ({ activity, dir, save }) => {
       await save((await fitness()).services);
       for (const gone of [path.join(logDir(dir), '2026-11-04'), logDir(dir)]) {
         fs.renameSync(gone, `${gone}-x`);
         const statusAfter = async (afterMs, upMs) => statusOf((await fitness({ afterMs, upMs })).provider, activity);
         expect(await statusAfter(2 * H, 0), gone).not.toContain('earned');
         expect(await statusAfter(2 * H, H - 1), gone).not.toContain('earned');
-        expect(await statusAfter(6 * H - 1, 0), gone).not.toContain('earned');
+        expect(await statusAfter(6 * H, 0), gone).not.toContain('earned');
+        expect(await statusAfter(60 * H, 0), gone).not.toContain('earned');
         fs.renameSync(`${gone}-x`, gone);
         expect(await statusAfter(2 * H, H)).toEqual(['none', 'earned']);
-        expect(await statusAfter(6 * H, 0)).toEqual(['none', 'earned']);
+        expect(await statusAfter(60 * H, H - 1)).not.toContain('earned');
+        expect(await statusAfter(60 * H, H)).toEqual(['none', 'earned']);
+        expect(await statusAfter(60 * 24 * H, H)).toEqual(['none', 'earned']); // a week put right long after
       }
     });
 
@@ -249,7 +259,7 @@ describe('game contests from records to gems', () => {
           const lines = await price([provider], rules);
           expect(lines['kid-a'][activity].status, `${afterMs}`).toBe(contestStatus);
           expect(lines['kid-a'].explorer.status, `${afterMs}`).toBe(varietyStatus);
-          expect((await provider.week(READ)).unavailable).toEqual(afterMs === H ? (activity === 'race' ? ['race-pb', 'game-variety'] : ['game-variety']) : []);
+          expect((await provider.week(READ)).unavailable).toEqual(afterMs === H ? (activity === 'race' ? ['race-pb', 'game-variety'] : ['game-variety']) : activity === 'race' ? ['race-pb'] : []);
         }
       } finally { locked.mockRestore(); }
     });
@@ -279,16 +289,17 @@ describe('game contests from records to gems', () => {
         games.saveRecord(game, kid, record);
         games.saveArchive(game, kid, { ...record, user_id: kid });
       }
+      await warm({ provider });
       expect(await statuses(provider, `${game}-level`)).toEqual(['none', 'earned']);
     });
 
-    it('a server started while a player\'s folder is missing waits an hour, in every game', async () => {
+    it('a server started while a player\'s folder is missing waits an hour, in every game, on the Wednesday too', async () => {
       const games = { 'chess-level': 'chess', 'checkers-level': 'checkers', 'connect-four-level': 'connect-four', 'tiles-2048-score': 'tiles-2048' };
       let at = FROM + 7 * 24 * H + 2 * H;
       const spy = vi.spyOn(Date, 'now').mockImplementation(() => at);
       try {
-        for (const [activity, game] of Object.entries(games)) {
-          at = FROM + 7 * 24 * H + 2 * H;
+        for (const [activity, game, after] of Object.entries(games).flatMap(([a, g]) => [[a, g, 2 * H], [a, g, 60 * H]])) {
+          at = FROM + 7 * 24 * H + after;
           for (const kid of KIDS) {
             fs.mkdirSync(path.join(root, `users/${kid}/apps/${game}/games`), { recursive: true });
             saveYaml(path.join(root, `users/${kid}/apps/${game}/games/${Date.parse('2026-11-04T18:00:00Z')}`), beat(kid === 'kid-a' ? 5 : 4, { score: kid === 'kid-a' ? 50 : 40, opponent: { level: kid === 'kid-a' ? 5 : 4 }, ended_by: 'game_over', created_at: '2026-11-04T18:00:00.000Z' }));

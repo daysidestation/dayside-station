@@ -114,6 +114,7 @@ describe('coins from takes to gems', () => {
     await s.gold('kid-a', TWO, 'a');
     expect(await scores(s)).toEqual({ bronze: [2, 0], silver: [1, 0], gold: [1, 0] });
     expect(s.coins.list('kid-a')[0]).toEqual({ at: TUESDAY, scoreId: SCORE, unitId: 'a', metal: 'bronze', start: 0, end: 3, fingerprint: 'content-a' });
+    s.clock.ms += H; // kid-b has no log: the first hour is waited out
     const lines = await price(s);
     expect(lines['kid-a']['coins-bronze']).toMatchObject({ status: 'earned', amount: { gems: 1 }, winners: ['kid-a'], evidence: [{ value: 2, unit: 'coins' }] });
     expect(lines['kid-b']['coins-bronze']).toMatchObject({ status: 'none' });
@@ -188,6 +189,8 @@ describe('coins from takes to gems', () => {
     await s.play('kid-a', TWO, 'a', 'silver');
     const good = fs.readFileSync(coinFile('kid-a'), 'utf8');
     fs.writeFileSync(coinFile('kid-a'), `${good}  - { at: someday, scoreId: x, unitId: b, metal: bronze }\n  - { at: "${TUESDAY}", scoreId: x, unitId: b, metal: tin }\n  - null\n`);
+    await s.provider.week(READ);
+    s.clock.ms += H;
     expect(await statuses(s)).toEqual(['earned', 'none']);
     expect((await scores(s)).bronze).toEqual([1, 0]);
     expect(logger.warn.mock.calls.filter(([name]) => name === 'piano.achievements.coin-ignored')).toHaveLength(3);
@@ -280,7 +283,12 @@ describe('a coin log that cannot be seen never decides a gem', () => {
     expect(await statuses(s)).toEqual(['pending', 'pending']); // a restart cannot yet tell none from missing
     s.clock.ms += H;
     expect(await statuses(s)).toEqual(['earned', 'none']);
-    const restarted = server({ ms: END + 6 * H });
+    // A server first started on the Wednesday waits its hour too, and then decides.
+    const restarted = server({ ms: END + 60 * H });
+    expect(await statuses(restarted)).toEqual(['pending', 'pending']);
+    restarted.clock.ms += H - 1;
+    expect(await statuses(restarted)).toEqual(['pending', 'pending']);
+    restarted.clock.ms += 1;
     expect(await statuses(restarted)).toEqual(['earned', 'none']);
   });
 

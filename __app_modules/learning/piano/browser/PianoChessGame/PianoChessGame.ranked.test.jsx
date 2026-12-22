@@ -140,10 +140,15 @@ async function contestAfter(records) {
   app.use(express.json());
   app.use('/chess', createChessRouter({ engine: {}, configService: { read: async () => ({}) }, archiveStore: createChessArchiveStore({ dataService }) }));
   for (const record of records) expect((await request(app).post('/chess/history').send(record)).status).toBe(201);
-  const evidence = await createPianoAchievementEvidence({ configService, dataService }).week({
+  const provider = createPianoAchievementEvidence({ configService, dataService });
+  const read = () => provider.week({
     learnerIds: ['kid-a', 'kid-b'], week: { from: '2026-11-02', to: '2026-11-08' }, today: '2026-11-09',
     schoolMs: { fromMs: FROM, toMs: FROM + 168 * H }, studyDay: (ms) => new Date(ms - 4 * H).toISOString().slice(0, 10),
   });
+  // The server has been reading the week for an hour.
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() - H);
+  try { await read(); } finally { clock.mockRestore(); }
+  const evidence = await read();
   return { standings: evidence.contests['chess-level'].standings.map((s) => [s.learnerId, s.value]), settled: evidence.contests['chess-level'].settled };
 }
 

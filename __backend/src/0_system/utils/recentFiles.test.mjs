@@ -19,12 +19,16 @@ describe('createRecentFiles', () => {
     expect(recent.gone('runs', WEEK, all).gone).toEqual([]);
   });
 
-  it('still knows the week before the newest one, and forgets anything older', () => {
+  it('still knows the week before the newest one, and forgets anything older once nobody has asked for a day', () => {
+    const { at, now } = clock('2026-11-30T12:00:00Z');
     const recent = createRecentFiles({ now });
     recent.gone('runs', WEEK, [file('old', '2026-10-01'), file('a', '2026-11-03')]);
     expect(recent.gone('runs', { from: '2026-09-30', to: '2026-10-05' }, []).gone).toEqual([]);
     expect(recent.gone('runs', NEXT, []).gone).toEqual([]);
     expect(recent.gone('runs', WEEK, []).gone).toEqual(['a']);
+    recent.gone('runs', { from: '2026-11-15', to: '2026-11-23' }, []);
+    expect(recent.gone('runs', WEEK, []).gone).toEqual(['a']);
+    at.ms += 24 * HOUR;
     recent.gone('runs', { from: '2026-11-15', to: '2026-11-23' }, []);
     expect(recent.gone('runs', WEEK, []).gone).toEqual([]);
   });
@@ -48,6 +52,20 @@ describe('createRecentFiles', () => {
     // Reading the new week says nothing about the one before it.
     expect(recent.gone('runs', NEXT, []).fresh).toBe(true);
     expect(recent.gone('runs', { from: '2026-10-25', to: '2026-11-02' }, []).fresh).toBe(true);
+  });
+
+  it('a week from long ago is fresh for an hour too, and its files are known from then on', () => {
+    const { at, now: later } = clock('2026-12-20T12:00:00Z');
+    const recent = createRecentFiles({ now: later });
+    recent.gone('runs', { from: '2026-12-13', to: '2026-12-21' }, []);
+    expect(recent.gone('runs', WEEK, [file('a', '2026-11-03')])).toEqual({ gone: [], fresh: true });
+    at.ms += HOUR;
+    recent.gone('runs', { from: '2026-12-13', to: '2026-12-21' }, []);
+    expect(recent.gone('runs', WEEK, [])).toEqual({ gone: ['a'], fresh: false });
+    // Forgotten after a day without a read, so the next look is a first one again.
+    at.ms += 24 * HOUR;
+    recent.gone('runs', { from: '2026-12-13', to: '2026-12-21' }, []);
+    expect(recent.gone('runs', WEEK, [])).toEqual({ gone: [], fresh: true });
   });
 
   it('a week still to come does not push the present one out', () => {

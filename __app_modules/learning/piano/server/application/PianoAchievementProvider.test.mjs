@@ -207,6 +207,19 @@ describe('piano game contests', () => {
     expect(await settled(schoolMs.toMs + 6 * HOUR)).toEqual([true, true, true]);
   });
 
+  it('is not settled while its games, or a player without a coin log, were first looked for under an hour ago, however long ago the week ended', async () => {
+    const settled = async (now) => {
+      const { contests } = await createPianoAchievementProvider({
+        gameHistory: { readGames: async (game) => ({ games: [], unread: [], fresh: game === 'chess' }) },
+        attemptStore: { listCreatedBetween: () => [] }, rungLog: { list: () => [] }, pieceLog: { list: () => [] },
+        coinLog: { readForWeek: (id) => ({ entries: [], fresh: id === 'kidB' }) }, now: () => now,
+      }).week({ ...args, today: '2026-11-09' });
+      return ['chess-level', 'checkers-level', 'coins-bronze'].map((activity) => contests[activity].settled);
+    };
+    expect(await settled(schoolMs.toMs + HOUR)).toEqual([false, true, false]);
+    expect(await settled(schoolMs.toMs + 60 * HOUR)).toEqual([false, true, false]);
+  });
+
   it('names each finished game played, win or lose, once a day', async () => {
     const out = await provider({ games: {
       chess: [win('kidB', 2, '2026-11-03T18:00:00Z', { result: 'loss' }), win('kidB', 2, '2026-11-03T18:00:01Z', { result: 'loss' }), win('kidB', 2, '2026-11-05T02:00:00Z', { result: 'draw' })],

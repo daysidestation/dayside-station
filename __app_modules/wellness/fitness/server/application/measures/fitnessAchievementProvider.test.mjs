@@ -188,7 +188,7 @@ describe('createFitnessAchievementProvider', () => {
     expect(await settled(END + 6 * H, ['x'], ['x'])).toEqual([true, true]);
   });
 
-  it('nothing is settled while its log has only just started to be read, for six hours after the week', async () => {
+  it('nothing is settled while its log has only just started to be read, however long ago the week ended', async () => {
     const END = MON4 + 7 * 24 * H;
     const settled = async (at) => {
       const none = { unread: [], unreadable: [], fresh: true };
@@ -199,10 +199,11 @@ describe('createFitnessAchievementProvider', () => {
       return ['race', 'reflex-streak', 'glider-score', 'invaders-score'].map((activity) => contests[activity].settled);
     };
     expect(await settled(END + H)).toEqual([false, false, false, false]);
-    expect(await settled(END + 6 * H)).toEqual([true, true, true, true]);
+    expect(await settled(END + 6 * H)).toEqual([false, false, false, false]);
+    expect(await settled(END + 60 * H)).toEqual([false, false, false, false]);
   });
 
-  it('a race of any week that will not open hides personal bests, one of this week the games played, for six hours', async () => {
+  it('a race of any week that will not open hides personal bests for as long as it lasts, one of this week the games played for six hours', async () => {
     const END = MON4 + 7 * 24 * H;
     const read = async (at, unread) => {
       const d = deps({ now: () => at });
@@ -211,10 +212,11 @@ describe('createFitnessAchievementProvider', () => {
     };
     expect(await read(END, ['locked'])).toEqual(['game-variety', 'race-pb']);
     expect(await read(END, [])).toEqual(['race-pb']);
-    expect(await read(END + 6 * H, ['locked'])).toEqual([]);
+    expect(await read(END + 6 * H, ['locked'])).toEqual(['race-pb']);
+    expect(await read(END + 600 * H, [])).toEqual(['race-pb']);
   });
 
-  it('a listed race whose own file will not open is dated by its folder once the six hours are over', async () => {
+  it('a listed race whose own file will not open dates no personal best; the games played go by its folder once the six hours are over', async () => {
     const read = async (at) => {
       const d = deps({ now: () => at });
       d.races.listIndexEntries = async () => [entry('20261020100000', 'sprint', { kidA: 100 }), entry('20261103010000', 'sprint', { kidA: 90 })];
@@ -223,8 +225,7 @@ describe('createFitnessAchievementProvider', () => {
     };
     expect((await read(MON4 + 7 * 24 * H)).unavailable.sort()).toEqual(['game-variety', 'race-pb']);
     const late = await read(MON4 + (7 * 24 + 6) * H);
-    expect(late.unavailable).toEqual([]);
-    expect(late.learners.kidA.milestones['race-pb']).toMatchObject([{ day: '2026-11-03' }]);
+    expect(late.unavailable).toEqual(['race-pb']);
     expect(late.learners.kidA.played).toEqual([{ game: 'cycle-race', day: '2026-11-03' }]);
   });
 
