@@ -1,0 +1,4 @@
+quiet_hours:
+  enabled: {{NOTIFICATIONS_QUIET_ENABLED}}
+  start: {{NOTIFICATIONS_QUIET_START}}
+  end: {{NOTIFICATIONS_QUIET_END}}

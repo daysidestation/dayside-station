@@ -1,0 +1,2 @@
+allowed_packages: {{DEVICE_TRUST_PACKAGES}}
+allowed_signers: {{DEVICE_TRUST_SIGNERS}}

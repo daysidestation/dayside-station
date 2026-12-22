@@ -1,0 +1,2 @@
+post_meal:
+  enabled: {{COACHING_POST_MEAL}}

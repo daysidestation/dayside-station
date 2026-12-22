@@ -1,0 +1,9 @@
+enabled: {{INTAKE_ENABLED}}
+{{#if INTAKE_ENABLED}}
+sources:
+  {{INTAKE_SOURCE_ID}}:
+    default_screen: {{INTAKE_SCREEN_ID}}
+    auto_route: true
+{{else}}
+sources: {}
+{{/if}}

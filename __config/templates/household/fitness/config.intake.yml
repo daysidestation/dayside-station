@@ -1,0 +1,21 @@
+app: fitness
+title: Fitness
+reload: boot
+opt_in: FITNESS_ENABLED
+asks:
+  - id: FITNESS_ENABLED
+    kind: yes-no
+    prompt: Do you want to configure Fitness media selection?
+    default: false
+  - id: FITNESS_PARTICIPANTS
+    kind: people
+    purpose: participation
+    prompt: Which household members will use Fitness?
+    when: FITNESS_ENABLED
+    default: []
+  - id: FITNESS_WARMUP_LABELS
+    kind: content
+    prompt: Which media labels identify warmups?
+    when: FITNESS_ENABLED
+    default: []
+    allow_empty: true

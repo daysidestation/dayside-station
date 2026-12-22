@@ -315,6 +315,7 @@ import { readPrintOutcome } from '#domains/core/utils/printOutcome.mjs';
 import { createFoodScaleRelay } from "../../__app_modules/wellness/health/server/scale-relay.mjs";
 import { createOmrRelay } from '#apps/hardware/omrRelay.mjs';
 import { createOmrReaderLiveness } from '#adapters/hardware/omrReaderLiveness.mjs';
+import { createRelayInputPolicy } from '#composition/modules/relayInputs.mjs';
 import { createPressureMatRelay } from '#apps/hardware/pressureMatRelay.mjs';
 import { PressureMatOperations } from '#apps/hardware/PressureMatOperations.mjs';
 import { PressureMatAdapter } from '#adapters/hardware/pressure-mat/index.mjs';
@@ -1255,10 +1256,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: eventPrefix }),
   });
 
+  const acceptsRelay = createRelayInputPolicy(configService);
   const scalesConfig = configService.getHouseholdAppConfig(householdId, 'scales')
     || configService.reloadHouseholdAppConfig?.(householdId, 'scales')
     || {};
-  createFoodScaleRelay({
+  if (acceptsRelay(scalesConfig)) createFoodScaleRelay({
     relayGateway: new FoodScaleFirmwareGateway({
       eventBus,
       config: scalesConfig,
@@ -1277,11 +1279,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     || {};
   const pressureMatAdapter = new PressureMatAdapter({
     eventBus,
-    config: pressureMatConfig,
+    config: acceptsRelay(pressureMatConfig) ? pressureMatConfig : {},
     logger: rootLogger.child({ module: 'pressure-mat-relay' }),
-  }).start();
-  createPressureMatRelay({
-    pressureMatGateway: pressureMatAdapter,
+  });
+  if (acceptsRelay(pressureMatConfig)) createPressureMatRelay({
+    pressureMatGateway: pressureMatAdapter.start(),
     dayLog: relayDayLog(pressureMatConfig, 'hardware/pressure-mats/log', 'pressure_mat'),
     timezone: configService.getHouseholdTimezone?.(householdId),
     logger: rootLogger.child({ module: 'pressure-mat-relay' }),
@@ -1296,7 +1298,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const omrReadersConfig = configService.getHouseholdAppConfig(householdId, 'omr-readers')
     || configService.reloadHouseholdAppConfig?.(householdId, 'omr-readers')
     || {};
-  createOmrRelay({
+  if (acceptsRelay(omrReadersConfig)) createOmrRelay({
     relayGateway: new OmrFirmwareGateway({
       eventBus,
       config: omrReadersConfig,
@@ -1334,7 +1336,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const vehiclesRelayConfig = configService.getHouseholdAppConfig(householdId, 'vehicles')
     || configService.reloadHouseholdAppConfig?.(householdId, 'vehicles')
     || {};
-  installAutomotiveRelay({ eventBus, vehiclesRelayConfig, configService, householdId, relayHistoryRoot, relayDayLog, rootLogger });
+  if (acceptsRelay(vehiclesRelayConfig)) installAutomotiveRelay({ eventBus, vehiclesRelayConfig, configService, householdId, relayHistoryRoot, relayDayLog, rootLogger });
 
   // Content barcode input (now produced by the shared food-scale/content-barcode
   // ESP32, source: 'barcode-relay') is wired
@@ -4428,7 +4430,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // Persistence (per-device day-log under the barcode domain) and the relay's
   // own device/gatekeeper config are untouched by everything above — only
   // where a scan goes has ever changed here.
-  createBarcodeRelay({
+  if (acceptsRelay(barcodeRelayConfig)) createBarcodeRelay({
     relayGateway: new BarcodeFirmwareGateway({
       eventBus,
       defaultDevice: 'barcode-relay',
@@ -5032,7 +5034,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // `relay_watchdog.boot` whenever the NVS boot counter moves — that is where a
   // TASK_WDT (loop wedged, watchdog recovered it) or BROWNOUT (bad supply)
   // reset shows up.
-  if (agentsServices.scheduler && notificationStack?.notificationService) {
+  if ((acceptsRelay(scalesConfig) || acceptsRelay(barcodeRelayConfig))
+    && agentsServices.scheduler && notificationStack?.notificationService) {
     const relayWatchdog = createRelayWatchdog({
       relayGateway: new RelayWatchdogFirmwareGateway({ eventBus }),
       sources: {

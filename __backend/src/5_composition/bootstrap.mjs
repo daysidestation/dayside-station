@@ -1,5 +1,6 @@
 import { CredentialScope } from '../../../__capabilities/iam/server/public.mjs';
 import {registerPianoJamCorderHarvester} from '../../../__app_modules/learning/piano/server/composition/jamcorder-harvester.mjs';
+import { shouldScheduleShopping } from './modules/shoppingSchedule.mjs';
 import { DEFAULT_TIMEZONE } from "#domains/core/utils/timezone.mjs";
 import { registerPianoAudioHarvesters } from "../../../__app_modules/learning/piano/server/composition/audio-harvesters.mjs";
 import { createHarvestedLifelogAggregator } from '../../../__capabilities/lifelog/server/composition.mjs';
@@ -2144,6 +2145,7 @@ export function createHarvesterServices(config) {
   // Create job executor for scheduler integration
   const jobExecutor = new HarvesterJobExecutor({
     harvesterService,
+    shouldSchedule: (serviceId, options) => shouldScheduleShopping(configService, serviceId, options),
     logger,
   });
 

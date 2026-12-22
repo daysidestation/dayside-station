@@ -1,0 +1,7 @@
+presets:
+  setup-gallery:
+    enabled: {{ARTMODE_ENABLED}}
+{{#if ARTMODE_ENABLED}}
+    collection: all
+    transition: {{ARTMODE_TRANSITION}}
+{{/if}}

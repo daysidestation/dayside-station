@@ -1,0 +1,15 @@
+app: player
+title: Automatic playback quality
+opt_in: PLAYER_ENABLED
+reload: boot
+asks:
+  - id: PLAYER_ENABLED
+    kind: yes-no
+    prompt: Allow the player to lower video quality when needed?
+    default: false
+  - id: PLAYER_QUALITY_FLOOR
+    kind: choice
+    when: PLAYER_ENABLED
+    prompt: What is the lowest resolution the player can choose automatically?
+    values: ["480", "720", "1080"]
+    default: "480"

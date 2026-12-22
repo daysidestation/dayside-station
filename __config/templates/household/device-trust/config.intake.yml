@@ -1,0 +1,24 @@
+app: device-trust
+title: Device Trust
+reload: live
+opt_in: DEVICE_TRUST_ENABLED
+required_when_enabled:
+  - DEVICE_TRUST_PACKAGES
+  - DEVICE_TRUST_SIGNERS
+asks:
+  - id: DEVICE_TRUST_ENABLED
+    kind: yes-no
+    prompt: Do you want to configure trusted Android app enrollment?
+    default: false
+  - id: DEVICE_TRUST_PACKAGES
+    kind: content
+    prompt: Which Android package names may enroll trusted device keys?
+    when: DEVICE_TRUST_ENABLED
+    default: []
+    item_pattern: '^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$'
+  - id: DEVICE_TRUST_SIGNERS
+    kind: content
+    prompt: Which SHA-256 signing certificate digests may enroll?
+    when: DEVICE_TRUST_ENABLED
+    default: []
+    item_pattern: '^[A-Fa-f0-9]{64}$'

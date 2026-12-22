@@ -1,0 +1,2 @@
+# No hardware is enrolled by default. Add devices explicitly in Admin.
+devices: {}

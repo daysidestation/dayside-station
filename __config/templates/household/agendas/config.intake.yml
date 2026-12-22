@@ -1,0 +1,9 @@
+app: agenda
+title: Agendas
+reload: boot
+opt_in: AGENDA_ENABLED
+asks:
+  - id: AGENDA_ENABLED
+    kind: yes-no
+    prompt: Do you want to configure Agendas?
+    default: false

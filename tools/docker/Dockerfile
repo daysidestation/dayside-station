@@ -84,6 +84,7 @@ RUN set -eu; \
         test ! -e "$owner/$folder" || { echo "Unexpected device input $owner/$folder"; exit 1; }; \
       done; \
     done
+COPY --chown=node:node __config/templates/ ./__config/templates/
 COPY --chown=node:node package*.json ./
 COPY tools/scripts/install-git-hooks.mjs ./tools/scripts/install-git-hooks.mjs
 COPY tools/scripts/setup-owner-dependencies.mjs ./tools/scripts/setup-owner-dependencies.mjs

@@ -48,6 +48,8 @@ AGENTS.md
 !__app_modules/wellness/fitness/server/adapters/skylineGlider/**/*.yml
 # School's seed installer reads these examples from its owning module.
 !__app_modules/learning/school/seeds/**/*.yml
+# Setup reads these templates to write a new household's app settings.
+!__config/templates/**/*.yml
 secrets.dev.yaml
 values.dev.yaml
 **/charts

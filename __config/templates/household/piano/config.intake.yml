@@ -1,0 +1,29 @@
+app: piano
+title: Piano
+opt_in: PIANO_ENABLED
+reload: boot
+asks:
+  - id: PIANO_ENABLED
+    kind: yes-no
+    prompt: Set up piano flashcards and game exclusions?
+    default: false
+  - id: PIANO_LEARNERS
+    kind: people
+    purpose: participation
+    prompt: Who should have a starting level for piano flashcards?
+    when: PIANO_ENABLED
+    default: []
+  - id: PIANO_START_LEVELS
+    kind: people-values
+    people: PIANO_LEARNERS
+    of: {kind: choice, values: [Single notes, Two notes, Three notes]}
+    prompt: Which flashcards should each person start with?
+    when: PIANO_ENABLED
+    default: Single notes
+  - id: PIANO_GAMES_DISABLED
+    kind: people
+    purpose: exclusion
+    prompt: Who should be excluded from piano games? Leave empty to exclude nobody.
+    when: PIANO_ENABLED
+    default: []
+    allow_empty: true

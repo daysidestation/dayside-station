@@ -1,0 +1,14 @@
+app: pressure-mats
+title: Pressure mats
+opt_in: PRESSURE_MATS_ENABLED
+reload: boot
+asks:
+  - id: PRESSURE_MATS_ENABLED
+    kind: yes-no
+    prompt: Configure Pressure mats?
+    default: false
+  - id: PRESSURE_MATS_ACCEPT_INPUT
+    kind: yes-no
+    when: PRESSURE_MATS_ENABLED
+    prompt: Accept occupancy readings from connected pressure mats?
+    default: false
