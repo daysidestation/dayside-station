@@ -129,6 +129,14 @@ final class QueueModel<T> {
 
     void listParts(Predicate<T> listed) { listedOf = listed == null ? t -> false : listed; }
 
+    /**
+     * What an item knows beside what plays it (home's facts): the item in its own form with the facts of the list's
+     * copy, or the item itself when the copy says nothing new.
+     */
+    private java.util.function.BinaryOperator<T> factsOf = (own, listed) -> own;
+
+    void listFacts(java.util.function.BinaryOperator<T> f) { factsOf = f == null ? (own, listed) -> own : f; }
+
     // ── reading ─────────────────────────────────────────────────────────────
 
     int size() { return list.size(); }
@@ -528,13 +536,21 @@ final class QueueModel<T> {
         sourceAll.clear();
         sourceAll.addAll(listItems);
         current.order = at;
+        // The track alone did not know the list it was started from. The entry learns it; the player is not told: Media3
+        // replaces an item by dropping the one playing, which would start it again.
+        T told = factsOf.apply(current.item, listItems.get(at));
+        boolean learned = told != current.item;
+        if (learned) list.set(now, inForm(current, told));
         List<Entry<T>> made = new ArrayList<>();
         for (int i = at + 1; i < listItems.size(); i++) {
             Entry<T> e = entry(listItems.get(i), Region.SOURCE);
             e.order = i;
             made.add(e);
         }
-        if (made.isEmpty()) return true;
+        if (made.isEmpty()) {
+            if (learned) changed();
+            return true;
+        }
         int index = start(Region.SOURCE);
         list.addAll(index, made);
         sink.add(index, items(made));
@@ -571,6 +587,13 @@ final class QueueModel<T> {
     private boolean setForm(int index, T item) {
         Entry<T> cur = list.get(index);
         if (item == null || !cur.id.equals(idOf.apply(item))) return false;
+        list.set(index, inForm(cur, item));
+        if (cur.order >= 0 && cur.order < sourceAll.size() && cur.id.equals(idOf.apply(sourceAll.get(cur.order)))) sourceAll.set(cur.order, item);
+        return true;
+    }
+
+    /** {@code cur} holding {@code item}: the same entry in every other way. */
+    private static <T> Entry<T> inForm(Entry<T> cur, T item) {
         Entry<T> e = new Entry<>(cur.uid, item, cur.id, cur.longForm, cur.region);
         e.was = cur.was;
         e.next = cur.next;
@@ -578,9 +601,7 @@ final class QueueModel<T> {
         e.generation = cur.generation;
         e.group = cur.group;
         e.groupLabel = cur.groupLabel;
-        list.set(index, e);
-        if (cur.order >= 0 && cur.order < sourceAll.size() && cur.id.equals(idOf.apply(sourceAll.get(cur.order)))) sourceAll.set(cur.order, item);
-        return true;
+        return e;
     }
 
     /** Shuffle only Next from &lt;source&gt; (§5). Off restores the source's order from the item now playing. */

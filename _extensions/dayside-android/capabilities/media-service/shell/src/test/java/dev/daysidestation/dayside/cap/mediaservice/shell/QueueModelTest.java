@@ -272,6 +272,42 @@ public class QueueModelTest {
         assertFalse(q.spliceSource(album("a", 5), 2));   // only once
     }
 
+    /** The track that played alone learns what the list's copy of it says; the player is told nothing about it. */
+    @Test public void theFirstTapsTrackLearnsWhatItsListSaysOfIt() {
+        for (int at : new int[] { 0, 2, 4 }) {
+            Player p = new Player();
+            QueueModel<String> m = new QueueModel<>(s -> s.split("#")[0], s -> false, s -> false, new Random(7));
+            m.listFacts((own, listed) -> own + "+" + listed.split("#")[1]);
+            m.attach(p);
+            List<String> list = Arrays.asList("a#f", "b#f", "c#f", "d#f", "e#f");
+            String alone = list.get(at).split("#")[0] + "#alone";
+            m.replace(Arrays.asList(alone), 0, 30_000, 0, "A", "c:a", null, false);
+            QueueModel.Entry<String> before = m.nowEntry();
+            int rev = m.rev();
+            assertTrue(m.spliceSource(list, at));
+            QueueModel.Entry<String> now = m.nowEntry();
+            assertEquals("its own form, with the list's facts", alone + "+f", now.item);
+            assertEquals("the same entry of the queue", before.uid, now.uid);
+            assertEquals(Region.NOW, now.region);
+            assertEquals(at, now.order);
+            assertNotEquals("the last track of a list too: the queue says it changed", rev, m.rev());
+            assertEquals("the player keeps the item it plays", alone, p.items.get(p.current));
+            assertEquals("the place is not touched", 30_000, p.position);
+            assertEquals(1, p.replaces);
+            assertEquals(0, p.swaps + p.refreshes + p.removes + p.moves);
+            assertEquals("only what follows it is added", at == 4 ? 0 : 1, p.adds);
+        }
+    }
+
+    @Test public void aListThatSaysNothingNewLeavesTheTrackAsItIs() {
+        q.replace(Arrays.asList("a5"), 0, -1, 0, "A", "c:a", null, false);
+        QueueModel.Entry<String> before = q.nowEntry();
+        int rev = q.rev();
+        assertTrue(q.spliceSource(album("a", 5), 4));
+        assertEquals(before, q.nowEntry());
+        assertEquals(rev, q.rev());
+    }
+
     // ── §4 the queue screen ────────────────────────────────────────────────
 
     @Test public void removeAndUndoPutsTheRowBackInItsPlace() {

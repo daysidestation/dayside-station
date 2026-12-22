@@ -218,9 +218,25 @@ public class NowPlayingActivity extends Activity {
     private MediaFacts mediaNow() {
         MediaController c = controller;
         MediaItem item = c == null || c.getMediaItemCount() == 0 ? null : c.getCurrentMediaItem();
+        if (!remote()) item = QueueController.known(item);
         if (item != mediaOf) { mediaRead = NodeItems.media(item); mediaOf = item; }
         return mediaRead;
     }
+    /** The queue learned more of the item playing (a list that came after its track): no player event says so. */
+    private void drawLearned() {
+        if (!remote() && controller != null && starting == null && namesMeta != null && namesMedia != mediaNow()) render();
+    }
+    private final Runnable queueLearned = this::drawLearned;
+    /** The queue {@link #queueLearned} listens to; null for none. */
+    private QueueController heardQueue;
+
+    private void hearQueue(QueueController q) {
+        if (heardQueue == q) return;
+        if (heardQueue != null) heardQueue.unlisten(queueLearned);
+        heardQueue = q;
+        if (q != null) q.listen(queueLearned);
+    }
+
     private MediaItem mediaOf;
     private MediaFacts mediaRead = MediaFacts.NONE;
 
@@ -1746,6 +1762,7 @@ public class NowPlayingActivity extends Activity {
                     });
                     // Every connect: a fresh controller has no surface (a rotation or onStart builds a new one).
                     syncVideoSurface();
+                    hearQueue(remote() ? null : QueueController.live());
                     if (remote()) {
                         Bundle args = new Bundle();
                         args.putString(RemoteControlService.EXTRA_DEVICE, target);
@@ -1776,6 +1793,7 @@ public class NowPlayingActivity extends Activity {
     }
 
     private void disconnect() {
+        hearQueue(null);
         if (pending != null) { MediaController.releaseFuture(pending); pending = null; }
         MediaController c = controller;
         controller = null;
