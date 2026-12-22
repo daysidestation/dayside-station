@@ -5527,6 +5527,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     authService,
     jwtSecret,
     jwtConfig,
+    roles: authConfig?.roles ?? {},
     sessionStore: authSessionStore,
     scopedAuth: scopedAuthRuntime?.routes,
     authPublicContext: new AuthPublicContextService({
