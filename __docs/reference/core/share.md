@@ -174,7 +174,7 @@ quick_input:                      # optional, the shared allowance (defaults 60 
   daily_inputs: 60
 ```
 
-With no file, the living-room TV is the only target. Each target gets its own
+With no file there is no screen target, and a share plays on the phone that sent it. Each target gets its own
 intake path. A target added to `share/config.yml` needs a restart, and a matching
 destination line on the phone. A target must be a screen that loads the Media
 app's intro (the screen framework does). Elsewhere nothing would hold the play
