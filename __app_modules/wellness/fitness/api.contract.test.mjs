@@ -25,6 +25,7 @@ import { SkylineInvadersProgressService } from './server/application/services/Sk
 import { RewardEpisodeService } from './server/application/RewardEpisodeService.mjs';
 import { SkylineGliderRunService } from './server/application/services/SkylineGliderRunService.mjs';
 import { SessionLockService } from './server/application/services/SessionLockService.mjs';
+import { BrowseExerciseLibrary } from './server/application/usecases/BrowseExerciseLibrary.mjs';
 import { PrintFitnessReceipt } from './server/application/usecases/PrintFitnessReceipt.mjs';
 import { FitnessSchoolCourseService } from './server/application/FitnessSchoolCourseService.mjs';
 import { expandContractManifest } from '#composition/access/contractManifest.mjs';
@@ -138,6 +139,8 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   let remoteState = null;
   const remoteButtons = new RemoteButtonService({ repository: { load: () => structuredClone(remoteState),
     save: (_home, value) => { remoteState = structuredClone(value); } }, clock: { now: () => 1 }, logger });
+  const exerciseLibrary = { meta: { available: false, builtAt: null, counts: { exercises: 0, muscles: 0, muscleGroups: 0, equipment: 0 } }, getExercise: () => null };
+  const browseExerciseLibrary = new BrowseExerciseLibrary({ exerciseLibrary, logger });
   const hardwareCalls = [];
   const garageHumanActivity = new GarageHumanActivityService({ logger, now: () => 1,
     gateway: { callService: (...args) => { hardwareCalls.push(args); return { ok: true }; } },
@@ -175,7 +178,7 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
       app.use('/api/v1', roomAccess({ registry: { verifyStation: token => token === 'station-fixture' ? station : null },
         stationOrigin: origin, scopedAuth: runtime, installationHousehold: 'home', activitySeats: seats }));
       const router = createFitnessRouter({ defaultHouseholdId: 'home', logger, skylineGliderRuns, printFitnessReceipt, skylineGliderProgress,
-        skylineGliderCourses, skylineInvadersProgress, skylineInvadersLevels,
+        skylineGliderCourses, skylineInvadersProgress, skylineInvadersLevels, browseExerciseLibrary,
         sessionLockService, fitnessWebhookService, garageHumanActivity, fitnessSchoolCourseService: school, sessionService: { getSession: id => ({ participants: { [id]: {} } }) } });
       router.use('/playback-budgets', createFitnessPlaybackBudgetsRouter({ service: playbackBudgets, householdId: 'home' }));
       router.use('/remote-buttons', createFitnessRemoteButtonsRouter({ service: remoteButtons, householdId: 'home' }));
@@ -195,6 +198,26 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   expect(compiled.permissions.every(p => p.defaultRoles.length === 0)).toBe(true);
   const app = request(capture.result);
   const account = req => req.set('Authorization', 'Bearer account-fixture');
+  const exercisePath = prefix + '/exercises/back-squat';
+  const missingIndex = await account(app.get(exercisePath)).expect(404, {
+    error: 'not found', slug: 'back-squat',
+    library: { available: false, builtAt: null, counts: { exercises: 0, muscles: 0, muscleGroups: 0, equipment: 0 }, hint: 'Exercise index not built. Run `npm run exercise:index`.' },
+  });
+  const exercise404 = compiled.openApi.paths[prefix + '/exercises/{slug}'].get.responses['404'].content?.['application/json'];
+  expect(exercise404).toBeDefined();
+  expect(exercise404.examples.unbuilt.value).toEqual(missingIndex.body);
+  expect(validateApiPayload(exercise404.schema, missingIndex.body, compiled.openApi)).toEqual([]);
+  exerciseLibrary.meta = { available: true, builtAt: '2026-01-01T12:00:00.000Z',
+    counts: { exercises: 1, muscles: 1, muscleGroups: 1, equipment: 1 } };
+  const missingExercise = await account(app.get(exercisePath)).expect(404, {
+    error: 'not found', slug: 'back-squat', library: exerciseLibrary.meta,
+  });
+  expect(exercise404.examples.built.value).toEqual(missingExercise.body);
+  expect(validateApiPayload(exercise404.schema, missingExercise.body, compiled.openApi)).toEqual([]);
+  expect(validateApiPayload(exercise404.schema, { error: 'not found', slug: 'back-squat' }, compiled.openApi)).not.toEqual([]);
+  expect(validateApiPayload(exercise404.schema, { ...missingIndex.body, library: { available: false, builtAt: null, counts: { exercises: 0, muscles: 0, muscleGroups: 0, equipment: 0 } } }, compiled.openApi)).not.toEqual([]);
+  await account(app.head(exercisePath)).expect(404);
+  expect(compiled.openApi.paths[prefix + '/exercises/{slug}'].head.responses['404'].content).toBeUndefined();
   const schoolPath = prefix + '/school-attempts/{workSessionId}';
   const schoolUrl = prefix + '/school-attempts/work-1';
   const schoolResponse = (operation, method = 'post') => compiled.openApi.paths[schoolPath + '/' + operation][method].responses['200'].content['application/json'];
