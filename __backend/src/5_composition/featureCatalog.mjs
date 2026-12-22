@@ -67,7 +67,7 @@ export const FEATURES = Object.freeze([
     usedBy: ['School', 'Piano', 'Fitness'],
   }),
   feature('finance', 'Finance', 'Money', 'Budgets, accounts and purchases', {
-    api: ['finance'], pages: ['/budget', '/finances'], admin: ['/admin/apps/finance', '/admin/apps/shopping'],
+    api: ['finance'], pages: ['/finance', '/budget', '/finances'], admin: ['/admin/apps/finance', '/admin/apps/shopping'],
     jobs: ['budget', 'buxfer', 'shopping'], services: ['finance'],
   }),
   feature('party-games', 'Party games', 'Games', 'Charades and other group games on the TV', {
