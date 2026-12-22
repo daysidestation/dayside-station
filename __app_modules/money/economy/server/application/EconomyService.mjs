@@ -394,7 +394,9 @@ export class EconomyService {
    *                         under one micro-unit for gold or gems: nothing is
    *                         spent for nothing), or `converted`
    * `dryRun` gives the same answer (`would-convert`, `would-repair`) and
-   * writes nothing, not even the wallet snapshot. Once the first half has
+   * writes nothing, not even the wallet snapshot. A half the datastore cannot
+   * hold (`assertPostable`, when it has one) throws, dry run or not, before
+   * anything is written. Once the first half has
    * landed the wallet snapshot is written even if the second half throws; a
    * snapshot failure then is logged and never hides the append's error.
    * @param {((txn: object) => boolean)|null} [args.requireEntry] - convert only
@@ -427,7 +429,10 @@ export class EconomyService {
         const toHalf = txns.find((t) => isHalf(t, toRef, original.to));
         const opts = { rate: original.rate, to: original.to };
         if (toHalf) return result('already-converted', original.spent, toHalf.delta, opts);
-        if (dryRun) return result('would-repair', original.spent, original.got, opts);
+        if (dryRun) {
+          this.#ds.assertPostable?.(half(original.to, original.got, toRef, original));
+          return result('would-repair', original.spent, original.got, opts);
+        }
         if (original.to !== to) {
           this.#logger.warn('economy.convert.repair-original-target', { userId, ref, from, to: original.to, ruleTo: to });
         }
@@ -446,10 +451,13 @@ export class EconomyService {
       if (requireEntry != null && !txns.some((t) => requireEntry(t))) return result('not-an-earner', 0, 0);
       const got = convertedAmount(spent, rate, to);
       if (got <= 0) return { ...result('below-rate', 0, 0), balance: spent };
-      if (dryRun) return result('would-convert', spent, got);
       const figures = { to, rate, spent, got };
       const out = half(from, -spent, ref, figures);
       const back = half(to, got, toRef, figures);
+      // Both halves or neither: a store that would refuse one (the journal,
+      // for a currency its config cannot hold) says so before either lands.
+      for (const t of [out, back]) this.#ds.assertPostable?.(t);
+      if (dryRun) return result('would-convert', spent, got);
       // `from` first: a crash between leaves coins owed (repaired next run),
       // never coins minted from nothing. The snapshot follows the ledger
       // either way.

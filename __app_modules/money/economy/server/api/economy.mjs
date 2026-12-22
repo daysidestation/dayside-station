@@ -11,9 +11,9 @@ import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/in
  * errorHandlerMiddleware({ shape: 'string' }).
  *
  * Routes (mounted at /api/v1/economy):
- *   GET  /users/:userId/wallet                          → { userId, balance, balances: {silver, gold, gems}, session }   (`balance` is the silver figure)
+ *   GET  /users/:userId/wallet                          → { userId, balance, balances: {silver, gold, gems, pearls}, session }   (`balance` is the silver figure)
  *   POST /users/:userId/deposit                         → { userId, balance }
- *   POST /users/:userId/adjust  {delta, ref, note, currency='silver'} → { userId, currency, adjusted, duplicate, balance, balances } (signed, idempotent on ref; gold may be fractional)
+ *   POST /users/:userId/adjust  {delta, ref, note, currency='silver'} → { userId, currency, adjusted, duplicate, balance, balances } (signed, idempotent on ref; gold and gems may be fractional; silver and pearls are whole)
  *   POST /users/:userId/earn                            → { userId, earned, capped, duplicate, balance }
  *   POST /users/:userId/sessions                        → { userId, sessionId, balance, drainPerSecond }
  *   POST /users/:userId/sessions/:sessionId/settle      → { userId, balance, depleted }   (coins = CUMULATIVE consumed)
@@ -28,22 +28,29 @@ import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/in
  * PASS_NOT_ACTIVE, PASS_REFUND_CLOSED → 409 (a well-formed ask the current
  * state or catalog refuses); PASS_UNAFFORDABLE → 402 with `{coin, price,
  * balance, shortfall}`; an unknown pass → 404; bad input → 400.
+ *
+ * An adjust the market config cannot hold is a 400 with its code: OFF_GRID (a
+ * fraction finer than the currency's configured precision) or
+ * UNKNOWN_CURRENCY (a currency the config does not list).
  */
 const PASS_STATUS = Object.freeze({
   PASS_CAP: 409, PASS_NOT_SOLD: 409, PASS_NOT_ACTIVE: 409, PASS_REFUND_CLOSED: 409, PASS_UNAFFORDABLE: 402,
 });
+const ADJUST_STATUS = Object.freeze({ OFF_GRID: 400, UNKNOWN_CURRENCY: 400 });
 
-/** A pass refusal answers with its own status (and the shortfall); anything else goes to the error middleware. */
-const passRoute = (fn) => asyncHandler(async (req, res, next) => {
+/** A refusal in `statuses` answers with its own status (and a pass's shortfall); anything else goes to the error middleware. */
+const refusingRoute = (statuses) => (fn) => asyncHandler(async (req, res, next) => {
   try {
     res.json(await fn(req));
   } catch (err) {
-    const status = PASS_STATUS[err?.code];
+    const status = statuses[err?.code];
     if (!status) throw err;
     const details = err.code === 'PASS_UNAFFORDABLE' && err.details ? err.details : {};
     res.status(status).json({ error: err.message, code: err.code, ...details });
   }
 });
+const passRoute = refusingRoute(PASS_STATUS);
+const adjustRoute = refusingRoute(ADJUST_STATUS);
 
 export function createEconomyRouter({ economyService, bankService = null, logger = console }) {
   if (!economyService) throw new Error('createEconomyRouter requires economyService');
@@ -63,9 +70,9 @@ export function createEconomyRouter({ economyService, bankService = null, logger
   // A grown-up's signed reconciliation (e.g. reversing an over-payment under
   // `reverse:<payout ref>`, which the payout then counts as un-paid).
   // Idempotent on `ref`; stamped `admin` whatever the body says.
-  router.post('/users/:userId/adjust', asyncHandler(async (req, res) => {
+  router.post('/users/:userId/adjust', adjustRoute((req) => {
     const { delta, ref, note = null, currency = 'silver' } = req.body || {};
-    res.json(await economyService.adjust(req.params.userId, { delta, ref, note, currency, source: 'admin' }));
+    return economyService.adjust(req.params.userId, { delta, ref, note, currency, source: 'admin' });
   }));
   router.post('/users/:userId/earn', asyncHandler(async (req, res) => {
     const { action, ref, amount } = req.body || {};

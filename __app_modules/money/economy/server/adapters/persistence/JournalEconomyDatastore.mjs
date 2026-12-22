@@ -29,6 +29,23 @@ export class JournalEconomyDatastore {
     this.#legacy = legacy; this.#ledger = ledger; this.#hasUser = hasUser;
   }
 
+  /**
+   * Throw if the market config cannot hold `txn`: its currency is not listed
+   * (UNKNOWN_CURRENCY) or its delta is finer than the configured precision
+   * (OFF_GRID). The journal snaps each line to that precision while the entry
+   * reads back from meta.legacy, so with gems at precision 0, 2/3 of a gem
+   * would post as a whole one. EconomyService.convert asks this of both halves
+   * before it writes either.
+   */
+  assertPostable(txn) {
+    const currency = txn.currency || 'silver';
+    const precision = this.#ledger.config().config.currencies[currency]?.precision;
+    if (precision == null) throw new JournalError('UNKNOWN_CURRENCY', `${currency} is not in the market config (market.currencies.${currency})`, { currency });
+    if (snap(txn.delta, precision) !== txn.delta) {
+      throw new JournalError('OFF_GRID', `${txn.delta} ${currency} does not fit the configured precision ${precision} (market.currencies.${currency}.precision)`, { currency, precision, delta: txn.delta });
+    }
+  }
+
   /** @returns {Promise<object|null>} the appended txn, or null for an unknown user (as the legacy store) */
   async appendTransaction(userId, txn) {
     if (!this.#hasUser(userId)) return null;
@@ -38,15 +55,8 @@ export class JournalEconomyDatastore {
       return txn;
     }
     const cfg = this.#ledger.config().config;
-    const currency = txn.currency || 'silver';
-    // The journal snaps each line to the configured precision, while the entry
-    // reads back from meta.legacy: with gems still at precision 0, 2/3 of a gem
-    // would post as a whole one. Refuse. An unlisted currency is refused by post().
-    const precision = cfg.currencies[currency]?.precision;
-    if (precision != null && snap(txn.delta, precision) !== txn.delta) {
-      throw new JournalError('OFF_GRID', `${txn.delta} ${currency} does not fit the configured precision ${precision} (market.currencies.${currency}.precision)`, { currency, precision, delta: txn.delta });
-    }
-    const wallet = walletId(userId, currency);
+    this.assertPostable(txn);
+    const wallet = walletId(userId, txn.currency || 'silver');
     await this.#ledger.post(legacyToJournalSpec(userId, txn, { trancheBalances: this.#ledger.tranches(wallet), spendOrder: cfg.tranches.spend_order }), { bypassMode: true });
     return txn;
   }

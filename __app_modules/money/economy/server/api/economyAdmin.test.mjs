@@ -150,6 +150,13 @@ describe('economy Admin API', () => {
     await http.get('/a/ledger?from=yesterday').expect(400);
   });
 
+  it('a payout the configured precision cannot hold is a 400 OFF_GRID with its reason', async () => {
+    bootStore = 'journal';
+    rt.bindAdmin({ payout: { settle: async () => { throw Object.assign(new Error('0.5 gems does not fit the configured precision 0'), { code: 'OFF_GRID' }); } } });
+    const r = await http.post('/a/corrections/plan').send({ kind: 'backfill', weeks: ['2026-11-23'], people: ['kid-one'] }).expect(400);
+    expect(r.body).toMatchObject({ code: 'OFF_GRID', error: expect.stringContaining('precision 0') });
+  });
+
   it('settings: draft → save → a new revision and a history copy; the config reloads', async () => {
     const before = (await http.get('/a/settings').expect(200)).body;
     expect(before).toMatchObject({ market: { mode: 'live' }, draft: null });
