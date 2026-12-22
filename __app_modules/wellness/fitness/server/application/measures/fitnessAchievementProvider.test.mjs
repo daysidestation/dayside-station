@@ -29,13 +29,14 @@ function deps(over = {}) {
     gliderRuns: { listAll: async () => [] },
     gliderActs: { list: () => [] },
     fitnessRings: { standings: async ({ learnerIds }) => learnerIds.map((learnerId) => ({ learnerId, rings: 0 })) },
+    reflexBallRuns: { periodBests: async () => [] },
     sessions: { listSessionsInRange: async () => [] },
     now: () => Date.parse('2026-11-10T00:00:00Z'),
     ...over,
   };
 }
 
-const args = (over = {}) => ({ learnerIds: ['kidA', 'kidB'], week, ringMs, contestClosed: false, today: '2026-11-04', studyDay, ...over });
+const args = (over = {}) => ({ learnerIds: ['kidA', 'kidB'], week, ringMs, schoolMs: { fromMs: MON4, toMs: MON4 + 7 * 24 * H }, contestClosed: false, today: '2026-11-04', studyDay, ...over });
 
 describe('helpers', () => {
   it('turns a Monday into its ISO week and scores ladder values higher-better', () => {
@@ -87,7 +88,7 @@ describe('createFitnessAchievementProvider', () => {
   it('declares its activities and requires its deps', () => {
     const p = createFitnessAchievementProvider(deps());
     expect(p.name).toBe('fitness');
-    expect(p.activities).toEqual(['race', 'race-pb', 'glider-act', 'glider-bells', 'ring-improved', 'rings-lifetime']);
+    expect(p.activities).toEqual(['race', 'race-pb', 'glider-act', 'glider-bells', 'ring-improved', 'reflex-streak', 'rings-lifetime']);
     expect(() => createFitnessAchievementProvider({ ...deps(), sessions: {} })).toThrow(/sessions/);
   });
 
@@ -150,6 +151,23 @@ describe('createFitnessAchievementProvider', () => {
     } } });
     const out = await createFitnessAchievementProvider(d).week(args({ contestClosed: true }));
     expect(out.contests['ring-improved']).toEqual({ standings: [{ learnerId: 'kidA', score: 27.5 }], closed: true });
+  });
+
+  it('reflex-streak: the week\'s longest streak among the roster; of equal streaks only the first leads; open until the week is over', async () => {
+    let asked;
+    const d = deps({ reflexBallRuns: { periodBests: async (window) => {
+      asked = window;
+      return [{ user_id: 'dad', streak: 80 }, { user_id: 'kidB', streak: 17 }, { user_id: 'kidA', streak: 17 }, { user_id: 'kidC', streak: 9 }];
+    } } });
+    const p = createFitnessAchievementProvider(d);
+    const out = await p.week(args({ learnerIds: ['kidA', 'kidB', 'kidC'] }));
+    expect(asked).toEqual({ fromMs: MON4, toMs: MON4 + 7 * 24 * H });
+    expect(out.contests['reflex-streak']).toEqual({ closed: false, standings: [
+      { learnerId: 'kidB', score: 17, value: 17, unit: 'in-a-row' },
+      { learnerId: 'kidA', score: 16.5, value: 17, unit: 'in-a-row' },
+      { learnerId: 'kidC', score: 9, value: 9, unit: 'in-a-row' },
+    ] });
+    expect((await p.week(args({ today: '2026-11-09' }))).contests['reflex-streak'].closed).toBe(true);
   });
 
   it('ringMarksCrossed: early marks, then every 10,000', async () => {

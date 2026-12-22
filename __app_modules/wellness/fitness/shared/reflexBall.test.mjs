@@ -566,3 +566,18 @@ describe('a dropped link does not break a rally', () => {
     expect(rehearse({ linkFrames: false, stampDrop: false })).toMatchObject({ hits: 22, bestStreak: 19, rounds: 1 });
   });
 });
+
+describe('the round\'s marks (the punch timeline)', () => {
+  it('keeps every heard hit with its streak and the hits lost before it, adding up to the round', () => {
+    const config = resolveReflexBallConfig({});
+    let state = idleState();
+    for (const frame of roundFrames({ startAt: Date.parse('2026-12-18T16:00:00Z') })) {
+      const punch = punchFromPayload(frame, Date.parse(frame.data?.punch?.receivedAt));
+      if (punch) state = applyPunch(state, punch, config).state;
+    }
+    const { round } = state;
+    expect(round.marks.reduce((n, m) => n + 1 + m.unseen, 0)).toBe(round.hits);
+    expect(new Set(round.marks.map((m) => m.streak)).size).toBe(round.streaks);
+    expect(Math.max(...round.marks.map((m) => m.force))).toBe(round.peakForce);
+  });
+});

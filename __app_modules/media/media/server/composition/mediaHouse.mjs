@@ -62,6 +62,7 @@ export function plexLibraryIdsFromScopes(scopes) {
  * @param {Object} deps.configService
  * @param {Object} [deps.eventBus] - browsers' playback_state frames refresh the registry
  * @param {Object} [deps.livenessService] - DeviceLivenessService
+ * @param {Function} [deps.capabilitiesOf] - (deviceId) => the capabilities its command handler advertised, or null
  * @param {Object} [deps.playLedger] - PlayLedgerRecorder
  * @param {Object} [deps.progressMemory] - media progress (spot folds on merge/unmerge; needs updateSpots)
  * @param {LoadOriginHints} [deps.originHints] - shared with the PlayLedgerRecorder
@@ -76,6 +77,7 @@ export function createMediaHouseModule({
   configService,
   eventBus = null,
   livenessService = null,
+  capabilitiesOf = null,
   playLedger = null,
   progressMemory = null,
   originHints = new LoadOriginHints(),
@@ -89,7 +91,7 @@ export function createMediaHouseModule({
   const screenRegistry = new ScreenRegistryService({
     store: new YamlScreenRegistryDatastore({ configService }),
     configuredScreens: new ConfigMediaScreenCatalog({ configService }),
-    signals: new ScreenSignalsReader({ livenessService, playLedger, logger: log('media-screens') }),
+    signals: new ScreenSignalsReader({ livenessService, playLedger, capabilitiesOf, logger: log('media-screens') }),
     progress: progressMemory,
     logger: log('media-screens'),
   });

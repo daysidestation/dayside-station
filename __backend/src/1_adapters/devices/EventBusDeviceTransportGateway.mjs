@@ -1,5 +1,6 @@
 import { buildCommandEnvelope, buildDeviceStateBroadcast, validateCommandEnvelope } from '#shared-contracts/media/envelopes.mjs';
 import { validateHandoffCommandAck } from '#shared-contracts/media/handoff.mjs';
+import { normalizeCapabilities } from '#shared-contracts/media/capabilities.mjs';
 import { COMMAND_HANDLER_PRESENCE_TOPIC_PREFIX, DEVICE_ACK_TOPIC, DEVICE_START_TOPIC, DEVICE_STATE_TOPIC, SCREEN_COMMAND_TOPIC, parseDeviceTopic } from '#shared-contracts/media/topics.mjs';
 import { ERROR_CODES } from '#shared-contracts/media/errors.mjs';
 
@@ -96,7 +97,7 @@ export class EventBusDeviceTransportGateway {
       const topic = message?.topic; if (typeof topic !== 'string') return;
       if (topic.startsWith(COMMAND_HANDLER_PRESENCE_TOPIC_PREFIX)) {
         const deviceId = message.deviceId || topic.slice(COMMAND_HANDLER_PRESENCE_TOPIC_PREFIX.length);
-        if (deviceId) listener({ kind: 'presence', deviceId, online: message.online !== false });
+        if (deviceId) listener({ kind: 'presence', deviceId, online: message.online !== false, capabilities: normalizeCapabilities(message.capabilities) });
       } else if (topic === 'device-ack' && message.deviceId) listener({ kind: 'ack', deviceId: message.deviceId, commandId: message.commandId });
     });
   }

@@ -338,6 +338,33 @@ public class ScreenRemoteTest {
         assertFalse(byId.get("den-tv").has("preposition"));
     }
 
+    /** Home's screen list says what a screen's command handler takes; the phone carries it as said, or not at all. */
+    @Test public void aScreensAdvertisedCapabilitiesRideAlongAsHomeSaidThem() throws Exception {
+        Http byUrl = new Http() {
+            @Override public Reply get(String url) {
+                if (url.endsWith("/api/v1/device/config")) return new Reply(200, "{\"devices\":{\"garage-tv\":{\"fleet\":true},\"office-tv\":{\"fleet\":true},\"den-tv\":{\"fleet\":true}}}");
+                if (url.endsWith("/api/v1/media/screens")) return new Reply(200, "{\"screens\":["
+                        + "{\"id\":\"fleet:garage-tv\",\"screenId\":\"garage-tv\",\"wakeable\":false,\"capabilities\":{\"transport\":[\"play\",7],\"queue\":[],\"config\":[\"volume\"],\"input\":[\"home\",\"escape\"],\"load\":[\"play-now\"],\"bogus\":[\"x\"]}},"
+                        + "{\"id\":\"fleet:office-tv\",\"screenId\":\"office-tv\",\"wakeable\":false,\"capabilities\":null},"
+                        + "{\"id\":\"fleet:den-tv\",\"screenId\":\"den-tv\",\"wakeable\":false}]}");
+                return new Reply(404, "");
+            }
+            @Override public Reply postJson(String url, String json) { throw new AssertionError(); }
+            @Override public Reply postFile(String url, String contentType, File file, Map<String, String> headers) { throw new AssertionError(); }
+        };
+        org.json.JSONArray items = new ScreenRemote(byUrl, path -> "https://home.example" + path, () -> "Phone").screens().getJSONArray("items");
+        Map<String, JSONObject> byId = new java.util.HashMap<>();
+        for (int i = 0; i < items.length(); i++) byId.put(items.getJSONObject(i).getString("id"), items.getJSONObject(i));
+        JSONObject caps = byId.get("garage-tv").getJSONObject("capabilities");
+        assertEquals("[\"play\"]", caps.getJSONArray("transport").toString());
+        assertEquals(0, caps.getJSONArray("queue").length());
+        assertEquals("[\"home\",\"escape\"]", caps.getJSONArray("input").toString());
+        assertEquals("[\"play-now\"]", caps.getJSONArray("load").toString());
+        assertFalse("an unknown group is dropped", caps.has("bogus"));
+        assertFalse("a receiver that said none: no key, the phone keeps its guess", byId.get("office-tv").has("capabilities"));
+        assertFalse(byId.get("den-tv").has("capabilities"));
+    }
+
     @Test public void theScreenListStillAnswersWhenTheBrowserListCannot() throws Exception {
         Http half = new Http() {
             @Override public Reply get(String url) {

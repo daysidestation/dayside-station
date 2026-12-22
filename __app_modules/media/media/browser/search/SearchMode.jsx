@@ -64,6 +64,7 @@ import { SEARCH_RESULTS_SHOWN } from "./searchLimits.js";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
 import { useSearchRecents } from "./useSearchRecents.js";
 import { useLinkResult } from "./link/useLinkResult.js";
+import { headingBefore, orderByIntent, withSections } from "./intentOrder.js";
 import { crossScopeGroups, crossScopeHeading } from "./crossScope.js";
 import "./Search.scss";
 import "../shell/SessionControls.scss";
@@ -378,10 +379,15 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
   // A remembered pick holds row 1 from the first keystroke, in the
   // catalog-wide scope only (see MediaContentSearch).
   const wholeCatalog = currentScopeKey == null || currentScopeKey === scopes[0]?.key;
-  const results = useMemo(
-    () => rankByHabits(collapseResultEditions(state.results), scoresFor(searchText), wholeCatalog && isSearching ? rememberedFor(searchText) : null),
-    [state.results, scoresFor, rememberedFor, searchText, wholeCatalog, isSearching],
-  );
+  const top = searchState?.top ?? null;
+  const awaitingTop = Boolean(searchState?.awaitingTop);
+  const results = useMemo(() => {
+    const scores = scoresFor(searchText);
+    // The leading rows are on their way: nothing is drawn that they would move.
+    const found = awaitingTop ? [] : collapseResultEditions(orderByIntent(state.results, top));
+    const ranked = rankByHabits(found, scores, wholeCatalog && isSearching ? rememberedFor(searchText) : null);
+    return withSections(ranked, top, (id) => scores?.has?.(id));
+  }, [state.results, top, awaitingTop, scoresFor, rememberedFor, searchText, wholeCatalog, isSearching]);
   resultsRef.current = results;
   // Keep on Phone states stay fresh only while keepable rows are shown.
   useWatchPhoneKeeps(null, { always: results.some(isKeepable) });
@@ -697,12 +703,16 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
           moreClassName="search-mode-show-all"
           moreLabel={() => `Show all ${results.length}`}
           onExpand={(counts) => mediaLog.listMoreExpanded({ surface: 'search-mode', ...counts })}
-          renderItem={(item) => (
-          <li key={item.id} className="result-row">
+          renderItem={(item, index) => (
+          <React.Fragment key={item.id}>
+          {headingBefore(results, index) && (
+            <li className="search-mode-recents-head" role="heading" aria-level={2} data-testid="search-mode-section-heading">{headingBefore(results, index)}</li>
+          )}
+          <li className="result-row">
             <SearchResultRow
               item={item}
               title={displayTitle(item)}
-              subtitle={rowLabelsFor(item)?.subtitle ?? resultSubtitle(item)}
+              subtitle={rowLabelsFor(item)?.subtitle ?? item.line ?? resultSubtitle(item)}
               thumbnail={item.thumbnail}
               // The shared combobox select() helper commits and closes its
               // editing machine after onChange. SearchMode is a retained work
@@ -716,6 +726,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
               testId={`search-mode-result-${item.id}`}
             />
           </li>
+          </React.Fragment>
           )}
         />
         {crossItems.length > 0 && (

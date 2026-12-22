@@ -97,12 +97,11 @@ test('a hung first setup check releases the requested app at its deadline', asyn
   }
 });
 
-test('a fresh install opens the setup wizard from the requested app', async ({ page }) => {
+test('an install without an administrator opens setup help from the requested app', async ({ page }) => {
   await page.route(authContext, route => route.fulfill({ json: unconfigured }));
   await page.goto(adminMenus);
   await expect(page).toHaveURL('/setup');
-  await page.getByRole('button', { name: 'Get Started', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Create Admin Account', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'This station has no administrator', exact: true })).toBeVisible();
 });
 
 test('a claimable Admin profile leaves the requested app in place', async ({ page }) => {
@@ -128,13 +127,13 @@ test('direct setup and invite URLs open without a public auth context request', 
   await page.route('**/api/v1/auth/invite/fixture', route => route.fulfill({ json: { username: 'Fixture' } }));
 
   await page.goto('/setup');
-  await expect(page.getByRole('button', { name: 'Get Started', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Check Again', exact: true })).toBeVisible();
   await page.goto('/invite/fixture');
   await expect(page.getByRole('heading', { name: 'Welcome, Fixture', exact: true })).toBeVisible();
   expect(calls).toBe(0);
 });
 
-test('an invite reached from the setup wizard bypasses the previous setup redirect', async ({ page }) => {
+test('an invite reached from setup help bypasses the previous setup redirect', async ({ page }) => {
   let calls = 0;
   await page.route(authContext, route => {
     calls++;
@@ -319,6 +318,7 @@ for (const firstTime of [true, false]) {
     await page.goto(deployed + adminMenus);
     if (!firstTime) await page.getByLabel('Username', { exact: true }).fill(username);
     await page.getByLabel(firstTime ? 'Choose a Password' : 'Password', { exact: true }).fill('fixture-password');
+    if (firstTime) await page.getByLabel('Setup Code', { exact: true }).fill('fixture-code');
     await page.getByRole('button', { name: firstTime ? 'Set Password & Sign In' : 'Sign In', exact: true }).click();
     const firstCommand = ['POST', firstTime ? '/api/v1/auth/claim' : '/api/v1/auth/token'];
     const alert = page.getByRole('alert');
@@ -344,3 +344,56 @@ for (const firstTime of [true, false]) {
     expect(await page.evaluate(() => localStorage.getItem('ds_token'))).toBe(token);
   });
 }
+
+test('a refused setup code explains why and keeps the typed password', async ({ page, baseURL }) => {
+  await serveDeployedApp(page, baseURL);
+  await page.route(authContext, route => route.fulfill({ json: { ...unconfigured, setupAdmin: 'fixture-admin' } }));
+  let body;
+  await page.route('**/api/v1/auth/claim', route => {
+    body = route.request().postDataJSON();
+    return route.fulfill({ status: 403, json: { code: 'expired_code', error: 'That setup code has expired. Create a new one.' } });
+  });
+  await page.goto(deployed + adminMenus);
+  await page.getByLabel('Choose a Password', { exact: true }).fill('fixture-password');
+  const submit = page.getByRole('button', { name: 'Set Password & Sign In', exact: true });
+  await expect(submit).toBeDisabled();
+  await page.getByLabel('Setup Code', { exact: true }).fill(' fixture-code ');
+  await submit.click();
+  await expect(page.getByRole('alert')).toHaveText('That setup code has expired. Create a new one.');
+  expect(body).toEqual({ username: 'fixture-admin', password: 'fixture-password', code: 'fixture-code' });
+  await expect(page.getByLabel('Choose a Password', { exact: true })).toHaveValue('fixture-password');
+});
+
+test('an empty station creates its household and waits for the restart', async ({ page }) => {
+  let started = false;
+  const bodies = [];
+  await page.route(authContext, route => route.fulfill({ json: started ? configured : { ...unconfigured, newHousehold: true, setupAdmin: null } }));
+  await page.route('**/api/v1/auth/setup-status', route => (started
+    ? route.fulfill({ json: configured }) : route.abort('connectionrefused')));
+  await page.route('**/api/v1/auth/setup', route => {
+    bodies.push(route.request().postDataJSON());
+    return bodies.length === 1
+      ? route.fulfill({ status: 400, json: { code: 'invalid_input', field: 'timezone', error: 'Enter a time zone such as America/Chicago' } })
+      : route.fulfill({ status: 201, json: { username: 'owner' } });
+  });
+  await page.goto(adminMenus);
+  await expect(page).toHaveURL('/setup');
+  for (const [label, value] of Object.entries({
+    'Setup Code': ' fixture-code ', Username: 'Owner', 'Your Name': 'A Person', 'Birth Year': '1988',
+    'Household Name': 'Fixture House', 'Time Zone': 'Nowhere', Password: 'fixture-password', 'Confirm Password': 'different',
+  })) await page.getByRole('textbox', { name: label, exact: true }).or(page.getByLabel(label, { exact: true })).first().fill(value);
+  const submit = page.getByRole('button', { name: 'Create Household', exact: true });
+  await expect(submit).toBeDisabled();
+  await page.locator('input[autocomplete="new-password"]').nth(1).fill('fixture-password');
+  await submit.click();
+  await expect(page.getByText('Enter a time zone such as America/Chicago')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Time Zone' }).fill('America/Chicago');
+  await submit.click();
+  await expect(page.getByRole('heading', { name: 'Fixture House is saved', exact: true })).toBeVisible();
+  expect(bodies[1]).toEqual({
+    code: 'fixture-code', username: 'owner', displayName: 'A Person', birthyear: 1988,
+    householdName: 'Fixture House', timezone: 'America/Chicago', password: 'fixture-password',
+  });
+  started = true;
+  await page.waitForURL('**/admin**');
+});

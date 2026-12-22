@@ -101,6 +101,9 @@ final class PayloadMedia implements dev.daysidestation.dayside.shellkit.TargetPi
         return port.call(new JSONObject().put("op", "lookup").put("surface", "phone").put("query", query == null ? "" : query).toString(), waitMs);
     }
 
+    /** Rows of a group asked for: three are shown, the rest behind See all. */
+    private static final int SEARCH_PER_GROUP = 30;
+
     /**
      * The phone's search drawn as home's sources answer: the first state as soon as anything has
      * arrived, with {searchId, seq, done}. A payload that does not stream answers once, without
@@ -108,7 +111,7 @@ final class PayloadMedia implements dev.daysidestation.dayside.shellkit.TargetPi
      */
     String lookupStream(String query, long waitMs) throws Exception {
         return port.call(new JSONObject().put("op", "lookup").put("surface", "phone").put("query", query == null ? "" : query)
-                .put("stream", true).toString(), waitMs);
+                .put("perGroup", SEARCH_PER_GROUP).put("stream", true).toString(), waitMs);
     }
 
     /** The next state of search {@code searchId} after {@code seq}: waits up to {@code pollMs} for a change. */

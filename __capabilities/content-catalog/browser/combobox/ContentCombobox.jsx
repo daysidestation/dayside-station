@@ -16,7 +16,7 @@
 //   - result grouping by `group` field (index-owned highlight requires DOM
 //     order === items order; no current search transport emits `group`)
 import { kindLabel } from "../lib/kindLabel.js";
-import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Component, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
 import { getReducedMotionQuery } from '@/lib/ui/browserMotion.js';
 import { splitTopMore } from '@/lib/ui/splitTopMore.js';
@@ -225,10 +225,12 @@ export function ContentCombobox({
   onSearchTextChangeRef.current = onSearchTextChange;
   useEffect(() => { onSearchTextChangeRef.current?.(state.search ?? ''); }, [state.search]);
   const isEditing = mode !== Modes.DISPLAY;
-  // `transformResults(results, { query, searching })`: callers may reorder or collapse
+  // `transformResults(results, { query, searching, top, awaitingTop })`: callers may reorder or collapse
   // what is shown (Media: collapse editions, then put what this person picked
   // for these words before last time first). The query is the box's text.
-  const allItems = isBrowse ? state.browse.items : (transformResults ? transformResults(state.results, { query: state.search ?? '', searching: isSearching }) : state.results);
+  const allItems = isBrowse ? state.browse.items : (transformResults ? transformResults(state.results, {
+    query: state.search ?? '', searching: isSearching, top: searchState?.top ?? null, awaitingTop: Boolean(searchState?.awaitingTop),
+  }) : state.results);
   // Collapsed search results: the first few (the current value always among
   // them), then "Show all N", which is itself a row of the keyboard model —
   // Arrow onto it and Enter expands in place with the highlight on the first
@@ -762,7 +764,7 @@ export function ContentCombobox({
               </Group>
               <Group gap={4} wrap="nowrap">
                 <TypeIcon size={12} style={{ flexShrink: 0, opacity: 0.5 }} />
-                <Text size="xs" c="dimmed" truncate data-testid={`combobox-subtitle-${item.id}`}>{resultRowLabels?.(item)?.subtitle ?? subtitleText}</Text>
+                <Text size="xs" c="dimmed" truncate data-testid={`combobox-subtitle-${item.id}`}>{resultRowLabels?.(item)?.subtitle ?? item.line ?? subtitleText}</Text>
               </Group>
             </Stack>
           </Group>
@@ -1203,7 +1205,16 @@ export function ContentCombobox({
                             : 'No results')}
                 </Combobox.Empty>
               ) : items.length > 0 ? (
-                items.map(renderOption)
+                items.map((item, idx) => {
+                  // A caller may group its rows (`section`): a heading where a run starts.
+                  const heading = item.section && item.section !== items[idx - 1]?.section ? item.section : null;
+                  return heading ? (
+                    <Fragment key={item.id}>
+                      <Text size="xs" fw={600} c="dimmed" className="content-combobox-idle-head" data-testid="combobox-section-heading">{heading}</Text>
+                      {renderOption(item, idx)}
+                    </Fragment>
+                  ) : renderOption(item, idx);
+                })
               ) : null}
               {showAllIdx >= 0 && (
                 <Combobox.Option

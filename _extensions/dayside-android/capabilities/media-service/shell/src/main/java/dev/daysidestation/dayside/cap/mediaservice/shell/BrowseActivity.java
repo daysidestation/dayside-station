@@ -1518,6 +1518,9 @@ public final class BrowseActivity extends Activity {
     private final List<String> drawnKeys = new ArrayList<>();
     private final java.util.Map<String, TextView> drawnHeadings = new java.util.HashMap<>();
     private int drawnGeneration = -1;
+    /** The groups See all opened, and the search they belong to. */
+    private final java.util.Set<String> openedGroups = new java.util.HashSet<>();
+    private int openedGeneration = -1;
     /** This search's first row and Plex's answer, ms after it was asked (-1: not yet). */
     private long firstRowMs = -1, plexMs = -1;
     private int timedGeneration = -1;
@@ -1542,6 +1545,7 @@ public final class BrowseActivity extends Activity {
             return;
         }
         final boolean partial = streaming(answer);
+        if (openedGeneration != generation) { openedGeneration = generation; openedGroups.clear(); }
         JSONArray groups = answer.optJSONArray("groups");
         boolean offline = answer.optBoolean("offline");
         // A scripture reference home matched: one row above every group, under no heading (spec 10.1).
@@ -1619,7 +1623,7 @@ public final class BrowseActivity extends Activity {
             }
             for (JSONObject grp : ordered) {
                 final String gk = grp.optString("key");
-                final String words = grp.optString("title") + (grp.optInt("more") > 0 ? " · " + grp.optInt("more") + " more" : "");
+                final String words = grp.optString("title");
                 headings.put(gk, words);
                 keys.add("h|" + gk);
                 make.add(() -> {
@@ -1634,10 +1638,23 @@ public final class BrowseActivity extends Activity {
                 List<JSONObject> list = new ArrayList<>();
                 for (int i = 0; items != null && i < items.length(); i++) list.add(items.optJSONObject(i));
                 searchGroups.put(gk, list);
-                for (JSONObject n : list) {
+                final int shown = SearchRows.shown(gk, list.size(), openedGroups.contains(gk));
+                for (JSONObject n : list.subList(0, shown)) {
                     keys.add("r|" + gk + "|" + n.optString("id"));
                     make.add(() -> row(n, gk));
                     wide.add(false);
+                }
+                if (shown < list.size()) {
+                    // The count grows as sources answer: the link is found again by its key and its words changed.
+                    final String all = "See all " + (list.size() + grp.optInt("more"));
+                    headings.put("all|" + gk, all);
+                    keys.add("all|" + gk);
+                    make.add(() -> {
+                        TextView more = link(all, "search.see_all", () -> openGroup(gk));
+                        drawnHeadings.put("all|" + gk, more);
+                        return inset(more);
+                    });
+                    wide.add(true);
                 }
             }
         }
@@ -1660,6 +1677,20 @@ public final class BrowseActivity extends Activity {
         drawnKeys.clear();
         drawnKeys.addAll(keys);
         drawnGeneration = generation;
+    }
+
+    /** See all: the rest of a group's rows in the link's place, the rows above staying where they are. */
+    private void openGroup(String gk) {
+        int at = drawnKeys.indexOf("all|" + gk);
+        List<JSONObject> list = searchGroups.get(gk);
+        if (at < 0 || list == null || !openedGroups.add(gk)) return;
+        results.removeViewAt(at);
+        drawnKeys.remove(at);
+        drawnHeadings.remove("all|" + gk);
+        for (JSONObject n : list.subList(Math.min(SearchRows.GROUP_ROWS, list.size()), list.size())) {
+            results.addView(row(n, gk), at, new AdaptiveGrid.LayoutParams(false));
+            drawnKeys.add(at++, "r|" + gk + "|" + n.optString("id"));
+        }
     }
 
     private JSONArray recent() {
@@ -2226,10 +2257,10 @@ public final class BrowseActivity extends Activity {
     }
 
     /** One film, show, season or episode: its cover (a poster, or an episode's still), words, a watched check; a tap opens its page, a long-press its sheet. */
-    private View videoRow(JSONObject n) {
+    private View videoRow(JSONObject n, String searchGroup) {
         final String id = n.optString("id");
         final String name = n.optString("title", "Untitled");
-        final String line = n.optString("subtitle", "");
+        final String line = SearchRows.TOP.equals(searchGroup) ? n.optString("topLine", n.optString("subtitle", "")) : n.optString("subtitle", "");
         final String vk = n.optString("kind", "movie");
         final boolean still = "episode".equals(vk), watched = n.optBoolean("watched");
         boolean playing = isPlayingRow(n);
@@ -3066,6 +3097,8 @@ public final class BrowseActivity extends Activity {
         boolean chip = spec.does != ItemPage.Primary.OPEN_PLAYER && leafSet.has(MediaKind.Action.PLAY_ON);
         headerBox.addView(actionRow(glyph, spec, chip, false, (to, shuffle) -> primaryAction(spec.does, target, to)));
 
+        if (spec.does != ItemPage.Primary.OPEN_PLAYER && leafSet.has(MediaKind.Action.PLAY_FROM_START)) headerBox.addView(startOver());
+
         // Beside a poster the description is in the poster's column (hero); else under the button.
         summaryBelow = !beside;
         View summary = beside ? null : itemSummary();
@@ -3078,6 +3111,29 @@ public final class BrowseActivity extends Activity {
             if (list != null) headerBox.addView(list);
         }
         askRate(contentIdOf(parent));
+    }
+
+    /** Under Resume: the film or episode from its beginning, on the device the button names. */
+    private View startOver() {
+        TextView b = t.text(this, "Start over", Type.BODY, t.ink, true);
+        sp(b, ItemPage.SECONDARY_SP);
+        b.setGravity(Gravity.CENTER);
+        b.setMinHeight(dp(48));
+        android.graphics.drawable.Drawable glyph = getDrawable(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_replay).mutate();
+        glyph.setTint(t.ink);
+        glyph.setBounds(0, 0, dp(20), dp(20));
+        b.setCompoundDrawablesRelative(glyph, null, null, null);
+        b.setCompoundDrawablePadding(dp(Space.S));
+        b.setPaddingRelative(dp(16), 0, dp(16), 0);
+        b.setBackground(t.pressable(null));
+        b.setContentDescription("Start " + title + " over from the beginning");
+        b.setOnClickListener(v -> playFromStart());
+        UiTelemetry.tag(b, "item.start_over");
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_HORIZONTAL);
+        row.setPadding(0, dp(Space.XS), 0, 0);
+        row.addView(b, new LinearLayout.LayoutParams(-2, -2));
+        return row;
     }
 
     /** Today as the household's history writes a date ("2026-12-11"): a watched date this year leaves its year out. */
@@ -5194,7 +5250,7 @@ public final class BrowseActivity extends Activity {
             r.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
             return r;
         }
-        if (n.optBoolean("video") && !n.optString("id").startsWith("m:")) return videoRow(n);
+        if (n.optBoolean("video") && !n.optString("id").startsWith("m:")) return videoRow(n, searchGroup);
         if ("section".equals(n.optString("kind"))) return sectionHeading(n);
         if (searchGroup == null && textBook() && (n.optString("id").startsWith("p:") || n.optBoolean("unavailable"))) return chapterCell(n);
         if (searchGroup == null && songbook() && n.optInt("number", 0) > 0) {
@@ -5220,7 +5276,8 @@ public final class BrowseActivity extends Activity {
         int part = playable && !browsable && ((!textRow && isPartPage(pageKind)) || (searchGroup == null && oneCoverPage())) ? RowLine.partNumber(rows, id) : 0;
         if (part > 0) return compactRow(n, part, pageKind, menu);
         String pageArtist = pageArtist();
-        final String line = id.startsWith("m:") ? "" : searchText ? TextRows.line(n) : textRow ? sub
+        final String line = id.startsWith("m:") ? "" : SearchRows.TOP.equals(searchGroup) && n.has("topLine") ? n.optString("topLine")
+                : searchText ? TextRows.line(n) : textRow ? sub
                 : searchGroup != null ? RowLine.of(pageKind, n, pageArtist, bookOf(n)) : RowLine.shown(RowLine.of(pageKind, n, pageArtist, bookOf(n)), title, subtitle, sameLine);
         boolean playing = isPlayingRow(n);
         if (searchGroup == null && LevelShape.grid(shape)) {
@@ -5386,7 +5443,11 @@ public final class BrowseActivity extends Activity {
             dev.daysidestation.dayside.shellkit.CoverGlyph.behind(img, t, glyph, dp(LevelShape.ART_MIN_DP), corner);
             frame.addView(img, new android.widget.FrameLayout.LayoutParams(-1, -1));
             loadCover(img, cover, 360);
-            if (watched) {
+            // A film or a show: its length (or what is left) on the poster, its year in grey after the title, no line under.
+            String badge = !n.optBoolean("video") ? "" : ItemPage.posterBadge(n.optString("kind"), n.optLong("durationSec", 0),
+                    n.optLong("resumeSec", 0), n.optBoolean("watched"), n.optInt("trackCount", 0));
+            if (!badge.isEmpty()) frame.addView(EpisodeRow.badge(this, t, badge), EpisodeRow.badgeAt(this, Gravity.BOTTOM | Gravity.END));
+            if (watched && badge.isEmpty()) {
                 ImageView check = new ImageView(this);
                 check.setImageResource(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_check);
                 check.setImageTintList(ColorStateList.valueOf(t.onPrimary));
@@ -5398,11 +5459,18 @@ public final class BrowseActivity extends Activity {
             }
             cell.addView(frame, new LinearLayout.LayoutParams(-1, -2));
             TextView title = t.text(this, name, Type.LABEL, t.ink, playing);
+            String year = badge.isEmpty() ? "" : n.optString("year", "");
+            if (!year.isEmpty() && !"0".equals(year)) {
+                android.text.SpannableStringBuilder named = new android.text.SpannableStringBuilder(name).append("  ").append(year);
+                named.setSpan(new android.text.style.ForegroundColorSpan(t.inkMuted), name.length(), named.length(), 0);
+                named.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), name.length(), named.length(), 0);
+                title.setText(named);
+            }
             title.setMaxLines(2);
             title.setEllipsize(TextUtils.TruncateAt.END);
             title.setPadding(0, dp(LibraryTiles.TEXT_GAP_DP), 0, 0);
             cell.addView(title);
-            if (!line.isEmpty()) {
+            if (!line.isEmpty() && badge.isEmpty()) {
                 TextView under = t.text(this, line, Type.CAPTION, t.inkMuted, false);
                 under.setSingleLine(true);
                 under.setEllipsize(TextUtils.TruncateAt.END);

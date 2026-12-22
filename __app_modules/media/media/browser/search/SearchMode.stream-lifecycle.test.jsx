@@ -107,6 +107,30 @@ describe('SearchMode streaming lifecycle', () => {
     expect(screen.getByText('Arrival')).toBeInTheDocument();
   });
 
+  it('waits for the leading rows, then draws them first with the rest under headings, and does not move them', async () => {
+    const film = { id: 'plex:f', title: 'Arrival', source: 'plex', type: 'movie', group: 'Movies', score: 2000 };
+    const song = { id: 'plex:s', title: 'Arrival Song', source: 'plex', type: 'track', group: 'Songs', score: 1600 };
+    const set = { id: 'plex:c', title: 'Arrivals', source: 'plex', type: 'collection', group: 'Collections and genres', score: 900, line: 'Movie collection · 9 films' };
+    render(<Harness />);
+    await issueSearch();
+    const stream = MockEventSource.instances[0];
+    act(() => {
+      stream.simulateMessage({ event: 'pending', sources: ['plex', 'abs'], top: true });
+      stream.simulateMessage({ event: 'results', source: 'plex', items: [film, song, set], pending: ['abs'] });
+    });
+    expect(screen.getByTestId('search-mode-loading')).toBeInTheDocument();
+    expect(screen.queryByText('Arrival')).toBeNull();
+
+    act(() => stream.simulateMessage({ event: 'top', items: [set], groups: ['Songs', 'Movies'] }));
+    const order = () => [...screen.getByTestId('search-mode-results').children].map((row) => row.textContent);
+    await waitFor(() => expect(screen.getAllByTestId('search-mode-section-heading').map((h) => h.textContent)).toEqual(['Top results', 'Songs', 'Movies']));
+    expect(order()[1]).toContain('Movie collection · 9 films');
+
+    act(() => stream.simulateMessage({ event: 'results', source: 'abs', items: [{ ...film, id: 'abs:b', title: 'Arrival the Novel', source: 'abs', type: 'book', group: 'Books', score: 9000 }], pending: [] }));
+    await waitFor(() => expect(screen.getAllByTestId('search-mode-section-heading').at(-1)).toHaveTextContent('Books'));
+    expect(order()[1]).toContain('Arrivals');
+  });
+
   it('keeps phone search visibly pending throughout text and scope debounce after revoking the old stream', async () => {
     // RED: unlike a dispatched SSE request, an intent waiting in the shared
     // debounce had no phone-visible pending state and fell through to empty.

@@ -174,8 +174,12 @@ function startRound(punch, run) {
   return {
     startedAt: punch.at, lastAt: punch.at, lastLocalAt: punch.localAt ?? punch.at,
     hits: 1, streaks: 1, bestStreak: 1, best: run, peakForce: punch.force,
+    marks: [{ at: punch.at, force: punch.force, streak: 1, unseen: 0 }],
   };
 }
+
+/** One more hit on the round's timeline: when, how hard, in which streak (from 1), and the hits lost just before it. */
+const marked = (round, punch, streak) => [...round.marks, { at: punch.at, force: punch.force, streak, unseen: punch.unseen || 0 }];
 
 /** The round with `run` (in progress or just ended) weighed for its best streak. */
 function weigh(round, run) {
@@ -217,7 +221,7 @@ export function applyPunch(state, punch, config) {
       peakForce: Math.max(run.peakForce, punch.force),
       punches: [...run.punches, { at: punch.at, mono: punch.mono, gapMs: gap, force: punch.force, counter: punch.counter, missed: unseen, seq: punch.seq, linkGraceMs: graceMs, linkDownMs: downMs }],
     };
-    const nextRound = weigh(counted, next);
+    const nextRound = weigh({ ...counted, marks: marked(round, punch, round.streaks) }, next);
     return { state: { round: nextRound, run: next }, events: [{ type: 'extended', run: next, round: nextRound, gapMs: gap, missed: unseen }] };
   }
   // The streak broke. Lost frames across the break count as hits, but not
@@ -226,7 +230,7 @@ export function applyPunch(state, punch, config) {
   const fresh = startRun(punch);
   // The round's best may be this streak as it stood unended: keep the ended
   // copy (with its end reason), or its save is refused.
-  const settled = { ...counted, streaks: round.streaks + 1, best: round.best === run ? ended : round.best };
+  const settled = { ...counted, streaks: round.streaks + 1, marks: marked(round, punch, round.streaks + 1), best: round.best === run ? ended : round.best };
   const nextRound = weigh(weigh(settled, ended), fresh);
   return {
     state: { round: nextRound, run: fresh },

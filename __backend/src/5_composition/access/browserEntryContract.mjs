@@ -48,7 +48,7 @@ export function browserRenderPolicy(render, { nestedAdmin = false, screenApp = f
     case 'PartyGamesHost':
     case 'PartyGamesVerifier': return 'shared';
     case 'Navigate': return 'redirect';
-    case 'SetupWizard': return 'setup-only';
+    case 'SetupPage': return 'setup-only';
     case 'InviteAccept':
     case 'CallApp': return 'public';
     case 'Blank': return 'unavailable';

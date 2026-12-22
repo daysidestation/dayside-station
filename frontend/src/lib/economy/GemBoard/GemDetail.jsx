@@ -62,7 +62,7 @@ export function clockTime(seconds) {
 /**
  * A contest value in words, by its unit (gemBoard.mjs `contestEntry`):
  * seconds → "5:14", metres → "2,340 m", rings → "1,260 rings",
- * rings-vs-usual → "36 more rings than usual" / "120 fewer than usual",
+ * in-a-row → "17 in a row", rings-vs-usual → "36 more rings than usual" / "120 fewer than usual",
  * anything else → a whole number with separators.
  */
 export function formatMeasure(value, unit) {
@@ -71,6 +71,7 @@ export function formatMeasure(value, unit) {
   switch (unit) {
     case 'seconds': return clockTime(n);
     case 'metres': return `${Math.round(n).toLocaleString('en-US')} m`;
+    case 'in-a-row': return `${Math.round(n).toLocaleString('en-US')} in a row`;
     case 'rings': return plural(Math.round(n), 'ring');
     case 'rings-vs-usual': {
       const r = Math.round(n);

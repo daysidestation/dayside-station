@@ -314,6 +314,15 @@ final class ItemPage {
         return length(durationSec);
     }
 
+    /**
+     * A poster's corner in a grid: a film's length, or what is left of it once begun ("1 h 7 min left",
+     * "✓ 1 h 42 min"); a show's episodes ("75 ep"). "" when home gave neither.
+     */
+    static String posterBadge(String kind, long durationSec, long resumeSec, boolean watched, int episodes) {
+        if ("movie".equals(kind)) return badge(durationSec, resumeSec, watched);
+        return "show".equals(kind) ? seasonBadge(episodes, false) : "";
+    }
+
     /** What TalkBack reads for an episode row: "12. Title, 5 minutes left", "…, watched, 32 minutes". */
     static String rowSpoken(String rowTitle, long durationSec, long resumeSec, boolean watched) {
         String name = rowTitle == null ? "" : rowTitle;

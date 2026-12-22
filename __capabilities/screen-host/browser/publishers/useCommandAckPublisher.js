@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { wsService } from '../../../../frontend/src/services/WebSocketService.js';
 import { buildCommandAck } from '@shared-contracts/media/envelopes.mjs';
 import { COMMAND_HANDLER_PRESENCE_TOPIC } from '@shared-contracts/media/topics.mjs';
+import { SCREEN_COMMAND_CAPABILITIES } from '../commands/screenCapabilities.js';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 
 let _logger;
@@ -67,7 +68,7 @@ const PRESENCE_INTERVAL_MS = 10_000;
 // Config settings acked by their outcome rather than on receipt (see successHandler).
 const OUTCOME_ACKED_SETTINGS = new Set(['shuffle', 'repeat', 'volume', 'mix', 'fit', 'fullscreen', 'shader']);
 
-export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = null } = {}) {
+export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = null, capabilities = SCREEN_COMMAND_CAPABILITIES } = {}) {
   const deviceIdRef = useRef(deviceId);
   deviceIdRef.current = deviceId;
   const busRef = useRef(actionBus);
@@ -216,6 +217,9 @@ export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = 
           deviceId,
           online,
           ts: new Date().toISOString(),
+          // What this handler takes (the server refuses the rest at once, a phone draws only these). Said while
+          // online; the offline frame names nothing.
+          ...(online && capabilities ? { capabilities } : {}),
         });
       } catch (err) {
         logger().warn('presence-send-failed', { error: String(err?.message ?? err) });
@@ -238,7 +242,7 @@ export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = 
       recent.clear();
       logger().info('unmounted', { deviceId });
     };
-  }, [deviceId, handoffExecutor]);
+  }, [deviceId, handoffExecutor, capabilities]);
 }
 
 export default useCommandAckPublisher;

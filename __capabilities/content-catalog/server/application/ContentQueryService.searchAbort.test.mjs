@@ -125,6 +125,7 @@ describe('searchStream streams an adapter partial answer', () => {
     const final = (await iterator.next()).value;
     expect(final).toMatchObject({ event: 'results', source: 'plex', pending: [] });
     expect(final.items.map(i => i.id)).toEqual(['plex:1']);
+    expect((await iterator.next()).value.event).toBe('top');
     expect((await iterator.next()).value.event).toBe('complete');
   });
 });

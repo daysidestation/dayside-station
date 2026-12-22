@@ -6,6 +6,8 @@ const coded = (message, code) => Object.assign(new Error(message), { code });
 const byStreak = (a, b) => (b.streak - a.streak) || (Date.parse(a.started_at) - Date.parse(b.started_at));
 const recordsByStreak = (a, b) => byStreak(row(a), row(b));
 const DAY_MS = 86_400_000;
+// A week that starts at 4 am local touches at most 9 UTC dates.
+const MAX_DATES = 9;
 // Each player's top runs, kept in the index. Visibility is decided when the
 // board is read, so a few hidden runs at the top still leave a visible best.
 const INDEX_DEPTH = 20;
@@ -22,20 +24,26 @@ const publicRow = ({ status, suspect, ...rest }) => { void status; void suspect;
 
 /**
  * Reflex Ball runs: save (stats and verdict recomputed here from the run's own
- * punches, with the household's config), the board (each player's best from a
- * small index, today's top runs from today's folder only), and the parent
+ * punches, with the household's config), the board (the player's best ever from
+ * a small index, each player's best this week from the week's folders), and the parent
  * review: verify a held-back run, or void any run. What shows is decided when
  * it is read, under the current anti-cheat mode (see isRunVisible).
  */
 export class ReflexBallRunService {
   #queue = Promise.resolve();
 
-  constructor({ datastore, loadConfig = () => null, logger = console, clock = { now: () => Date.now() } } = {}) {
+  constructor({ datastore, loadConfig = () => null, logger = console, clock = { now: () => Date.now() }, onEvidenceChanged = null } = {}) {
     if (!datastore) throw new Error('ReflexBallRunService requires datastore');
     this.datastore = datastore;
     this.loadConfig = loadConfig;
     this.logger = logger;
     this.clock = clock;
+    this.onEvidenceChanged = onEvidenceChanged;
+  }
+
+  /** Tell the economy's Gem Board the week's streaks may have changed. */
+  #evidenceChanged() {
+    try { this.onEvidenceChanged?.('fitness.reflex-ball-run'); } catch { /* never fails the save */ }
   }
 
   config(householdId) { return resolveReflexBallConfig(this.loadConfig(householdId)?.reflex_ball); }
@@ -91,6 +99,7 @@ export class ReflexBallRunService {
     const stored = { ...record, run: { ...record.run, stats: snakeStats(stats) }, verification };
     const file = await this.datastore.create(stored, householdId);
     await this.#reindex(stored, householdId);
+    this.#evidenceChanged();
     const claimed = record.verification?.status ?? null;
     const log = { runId: record.run.id, userId: record.rider.user_id, streak: record.run.streak, endReason: record.run.end_reason,
       status: verification.status, suspect: verification.suspect, flags: verification.flags, mode: verification.mode,
@@ -107,38 +116,49 @@ export class ReflexBallRunService {
     return (await this.datastore.findByDate(date, householdId) || []).filter((r) => r?.run && isRunVisible(r, mode));
   }
 
-  /** The UTC date folders from `since` to now (runs are filed by their UTC start date). */
-  #datesSince(since) {
-    const from = Date.parse(since);
-    const now = this.clock.now();
-    if (!Number.isFinite(from) || from > now) return [];
+  /** The UTC date folders from `fromMs` to `toMs` (runs are filed by their UTC start date). */
+  #datesBetween(fromMs, toMs) {
+    if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || fromMs > toMs) return [];
     const dates = [];
-    for (let at = Date.parse(new Date(from).toISOString().slice(0, 10)); at <= now && dates.length < 3; at += DAY_MS) {
+    for (let at = Date.parse(new Date(fromMs).toISOString().slice(0, 10)); at <= toMs && dates.length < MAX_DATES; at += DAY_MS) {
       dates.push(new Date(at).toISOString().slice(0, 10));
     }
     return dates;
   }
 
-  /** The player's best ever (from the index), and the top runs since `since` (everyone), visible runs only. */
+  /**
+   * Each player's best visible run started in [fromMs, toMs), best first. Of
+   * equal streaks the earlier comes first: a tie does not take the lead.
+   */
+  async periodBests({ fromMs, toMs = Infinity }, householdId) {
+    const mode = this.mode(householdId);
+    const bests = new Map();
+    for (const date of this.#datesBetween(fromMs, Math.min(toMs, this.clock.now()))) {
+      for (const record of await this.datastore.findByDate(date, householdId) || []) {
+        if (!record?.run || !record.rider?.user_id || !isRunVisible(record, mode)) continue;
+        const at = Date.parse(record.run.started_at);
+        if (!(at >= fromMs && at < toMs)) continue;
+        const held = bests.get(record.rider.user_id);
+        if (!held || recordsByStreak(record, held) < 0) bests.set(record.rider.user_id, record);
+      }
+    }
+    return [...bests.values()].sort(recordsByStreak).map(row);
+  }
+
+  /** The player's best ever (from the index), and everyone's best since `since` (the start of the week), visible runs only. */
   async board({ userId = null, since = null, size = null } = {}, householdId) {
     const config = this.config(householdId);
     const mode = config.anti_cheat.mode;
-    const from = Date.parse(since);
-    const todays = [];
-    for (const date of this.#datesSince(since)) todays.push(...(await this.datastore.findByDate(date, householdId) || []));
-    const today = todays
-      .filter((r) => r?.run && isRunVisible(r, mode) && Date.parse(r.run.started_at) >= from)
-      .sort(recordsByStreak);
+    const week = await this.periodBests({ fromMs: Date.parse(since) }, householdId);
     let best = null;
     if (userId) {
       const index = await this.#serial(() => this.#index(householdId));
       best = (index.players[userId] || []).find((r) => isRunVisible(asRecord(r), mode)) || null;
     }
-    const todayMine = today.filter((r) => r.rider?.user_id === userId);
     return {
       best: best ? publicRow(best) : null,
-      todayBest: todayMine[0] ? row(todayMine[0]) : null,
-      today: today.slice(0, size || config.board_size).map(row),
+      weekBest: week.find((r) => r.user_id === userId) ?? null,
+      week: week.slice(0, size || config.board_size),
     };
   }
 
@@ -168,6 +188,7 @@ export class ReflexBallRunService {
     const next = { ...record, verification: { ...record.verification, status, ...fields, previous_status: record.verification?.status ?? null } };
     await this.datastore.update(next, householdId);
     await this.#reindex(next, householdId);
+    this.#evidenceChanged();
     return { record, next };
   }
 

@@ -145,4 +145,32 @@ describe('CommandHandlerLivenessService', () => {
     svc.stop();
     expect(svc.isWarm()).toBe(false);
   });
+
+  describe('capabilities', () => {
+    const caps = { transport: ['play'], queue: [], config: ['volume'], input: ['home'], load: ['play-now'] };
+    it('stores the capabilities a presence frame carries and returns them while the handler is fresh', () => {
+      bus._ingest({ topic: 'command-handler-presence:tv', deviceId: 'tv', online: true, capabilities: caps });
+      expect(svc.capabilitiesOf('tv')).toEqual(caps);
+      now += 30_001;
+      expect(svc.capabilitiesOf('tv')).toBeNull();
+    });
+    it('is null for an old frame without capabilities, and a later bare frame forgets earlier ones', () => {
+      bus._ingest({ topic: 'command-handler-presence:tv', deviceId: 'tv', online: true });
+      expect(svc.capabilitiesOf('tv')).toBeNull();
+      bus._ingest({ topic: 'command-handler-presence:tv', deviceId: 'tv', online: true, capabilities: caps });
+      bus._ingest({ topic: 'command-handler-presence:tv', deviceId: 'tv', online: true });
+      expect(svc.capabilitiesOf('tv')).toBeNull();
+    });
+    it('never returns an empty set: junk or empty lists are unknown', () => {
+      bus._ingest({ topic: 'command-handler-presence:tv', deviceId: 'tv', online: true, capabilities: { transport: [] } });
+      expect(svc.capabilitiesOf('tv')).toBeNull();
+    });
+    it('an ack keeps the capabilities; going offline drops them', () => {
+      bus._ingest({ topic: 'command-handler-presence:tv', deviceId: 'tv', online: true, capabilities: caps });
+      bus._ingest({ topic: 'device-ack', deviceId: 'tv', commandId: 'c1', ok: true });
+      expect(svc.capabilitiesOf('tv')).toEqual(caps);
+      bus._ingest({ topic: 'command-handler-presence:tv', deviceId: 'tv', online: false });
+      expect(svc.capabilitiesOf('tv')).toBeNull();
+    });
+  });
 });

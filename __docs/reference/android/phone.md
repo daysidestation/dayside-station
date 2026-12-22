@@ -1169,9 +1169,9 @@ does not send `stream` gets one answer that waits for every source (up to 15 s);
 without the stream route (a refused status) is asked the old way, Plex and the text sources
 at once (`searchHalves`, which the car's voice search still uses). Unreachable home is the
 offline answer, as before.
-A Plex **collection** (a container of type `collection`, such as a seasonal list of films) is kept in search and opens like a playlist (`Lookup.kindOf`); it used to be dropped, because only albums, artists and playlists were kept among containers. Shows and seasons are still not offered.
+**Top results** come first: the rows home chose by what the words mean, each with its line ("Movie collection · 147 films"), then the groups in home's order, three rows each with **See all N** ([How search results are ordered](../media/search-ranking.md)). Nothing is drawn until home sends them, three seconds at most, so no drawn row moves (`StreamedSearch.awaitingTop`, `Lookup.groups`, `SearchRows.shown`). A Plex **collection** opens like a playlist, a **genre** like its library's page, a poem collection like a shelf of poems; seasons are not offered.
 
-The **Lists** group is first: a row per watchlist, program, menu or saved query (ids
+The **Lists** group (first when home sends no leading rows): a row per watchlist, program, menu or saved query (ids
 `watchlist:`, `program:`, `menu:`, `query:`) with a line such as "Watchlist · 12 items" (the
 kind alone when home sends no count). A tap opens it as a playlist is opened: `c:<id>` read
 through the list catalog (`a:0|<id>`, `BrowseActivity.browseId`), as the library's list
@@ -1814,6 +1814,26 @@ with a screen's D-pad up, **Vol −** and **Vol +**; the status line; and the **
   with nothing loaded, the zone turns to the D-pad by itself (`DeviceSurface.autoFace`), and
   when something loads a pad it opened by itself goes back to the player (a pad the person chose
   stays).
+- **Advertised capabilities (protocol step 4).** A screen's command handler says what it takes
+  (`capabilities: {transport, queue, config, input, load}` on its presence frame; contract
+  `shared/contracts/media/capabilities.mjs`), and home returns it on each screen of
+  `GET /api/v1/media/screens`, `null` when the receiver sent none. The payload's `screens` op carries it
+  as `capabilities` (lists of words, unknown groups dropped, never an empty set), and Now playing keeps it
+  in prefs (`caps:<id>`). `DeviceSurface.controls(..., Capabilities)` and `DeviceSurface.padKeys` draw from it: a
+  screen that advertises no input has no D-pad face, and the pad shows only its advertised keys (arrows for
+  `navigate`, OK for `select`, Back for `escape`, Home for `home`), so a receiver that takes Home and Back
+  only shows those two. With no capabilities (an older home or receiver) the phone falls back to its guess
+  from the device type, as before. The transport row, the queue and the other Media3 controls follow the list too:
+  `ScreenPlayer.commandsFor(snapshot, sendable, Capabilities)` takes the guess (what the snapshot and its
+  `config.locked` allow) and keeps only the commands whose word the receiver advertised, never adding one.
+  Play/pause needs the word its tap would send now (`pause` while playing, else `play`), Stop `stop`, Next
+  `skipNext`, Previous-item `skipPrev`, Previous (restart or skip back, Media3 chooses) `seekAbs` plus `skipPrev`
+  unless nothing is before the item, ±10 s `seekRel`, the seek bar and Play from start `seekAbs`, speed
+  `rate`, a queue tap `jump`, queue editing (swipe remove, Clear, drag) any of `remove`/`clear`/`reorder`,
+  shuffle and repeat their `config` words, the session volume `config volume`. The service reads the list from
+  the same prefs Now playing keeps (`caps:<id>`, `ScreenPlayer.Link.capabilities`). A garage-style receiver
+  (play, pause, stop, seek, rate, volume, no queue edits) therefore shows no Next, Previous, queue tap, edit,
+  shuffle or repeat. Home refuses a command outside the list at once (`422 UNSUPPORTED`), so the two agree.
 - **Volume and power.** **Vol −** and **Vol +** sit at the two ends of a row under the context
   block, only while a screen's D-pad is up (`DeviceSurface.controls`, `NowPlayingFrame.volumeButtons`);
   in Player, and on a speaker, the phone's volume keys set the target's volume and there are no
@@ -3749,7 +3769,9 @@ One screen, `BrowseActivity` (not exported), in three modes:
      the chip is its icon and ▾ alone. **Where it plays** (`PlayButton.resolve`): a Browse
      scoped to a screen plays there as before; else the pick on this page's chip; else the
      screen the phone controls now (the remote session the mini player shows,
-     `NowPlayingNote.current()` when its target is not this phone); else the last pick on a
+     `NowPlayingNote.current()` when its target is not this phone), unless the last pick was made
+     while the phone controlled that same screen, within four hours: then that pick stands on the
+     next page too (`PlayButton.pickHolds`); else the last pick on a
      chip (Browse's prefs, `play.target.id`, with `play.target.name` and `play.target.short`), if that screen is not known to be off; else this
      phone. Off is what the screen last answered (`ScreenMemory`, fresh 30 min); the page asks
      the target again as it opens, and asks once more at the tap. A screen off at render
@@ -3761,8 +3783,10 @@ One screen, `BrowseActivity` (not exported), in three modes:
      "Playing on Office Screen. Change device". **Open player** (the mini player's item is
      this one) is the whole pill with no chip: it opens that player instead of starting it
      again. The mini player already says where it plays ("On Office Screen",
-     `MiniPlayerState.line`). ⋮ in the bar holds **Play from the start** and
-     **Mark watched** / **Mark unwatched** (`POST /api/v1/media/household/watched`).
+     `MiniPlayerState.line`). The settings glyph in the pill (never ⋮) opens
+     how it plays. Once the item is begun, **Start over** is a button under the pill: from 0, on
+     the device the chip names. ⋮ in the bar holds **Mark watched** / **Mark unwatched**
+     (`POST /api/v1/media/household/watched`).
   7. **The description**: 15 sp in the secondary colour (not ink), two lines; when cut, the
      second line ends in an inline "… More" (13 sp, ink), and **Less** follows the open text.
      The whole text block is the target: its 4 dp padding above and below makes it 48 dp; no
@@ -3879,6 +3903,9 @@ One screen, `BrowseActivity` (not exported), in three modes:
   is the screens list, and a speaker start needs SpeakerStart's busy check before its
   `screen-command load`, which Browse does not run. A screen's `load` carries no
   speed or quality: the screen plays what home resolves for the collection.
+- **A poster in a grid** (a film or a show): its length on the picture's bottom-right corner,
+  "1 h 7 min left" once begun, "✓ 1 h 42 min" once watched, "75 ep" for a show
+  (`ItemPage.posterBadge`); under it the title and the year in grey, two lines at most.
 - **A video row's sheet** (long-press, or TalkBack's "More options"): **Play**, **Play next**,
   **Add to queue** (a video queue is ordered, never shuffled), **Play on…** (the screen
   picker; a screen plays it through the existing remote path), and for a film or an episode

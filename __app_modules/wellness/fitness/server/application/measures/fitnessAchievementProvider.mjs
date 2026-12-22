@@ -7,6 +7,7 @@
  *   glider-act      milestone — first completion of a Skyline Glider act
  *   glider-bells    milestone — first run that collected every bell in an act
  *   ring-improved   contest   — award-week rings above the rider's 4-week average
+ *   reflex-streak   contest   — the week's longest Reflex Ball streak
  *   rings-lifetime  milestone — cumulative rings crossing 1k/5k/10k/25k/50k
  *
  * Read-only. Each sub-source is read once per call; one that throws makes only
@@ -20,7 +21,7 @@ import { isoWeekOf } from '../../domain/services/cycleLadder.mjs';
 import { raceEpochMs } from '../activities/CycleGameProvider.mjs';
 import { evaluateRecapReadiness } from '../sessionConsolidationPolicy.mjs';
 
-export const FITNESS_ACHIEVEMENT_ACTIVITIES = Object.freeze(['race', 'race-pb', 'glider-act', 'glider-bells', 'ring-improved', 'rings-lifetime']);
+export const FITNESS_ACHIEVEMENT_ACTIVITIES = Object.freeze(['race', 'race-pb', 'glider-act', 'glider-bells', 'ring-improved', 'reflex-streak', 'rings-lifetime']);
 // Early marks for a new rider, then one every 10,000 rings: the household's
 // kids are already past 50,000, so a fixed ladder would never fire again.
 export const LIFETIME_RING_MARKS = Object.freeze([1000, 5000]);
@@ -112,17 +113,18 @@ export function findPersonalBests(entries, learnerIds) {
  * @param {{listAll: Function}} deps.gliderRuns  SkylineGliderRunService
  * @param {{list: Function}} deps.gliderActs  SkylineGliderCourseCatalog (resolved acts)
  * @param {{standings: Function}} deps.fitnessRings  fitnessRingsProvider
+ * @param {{periodBests: Function}} deps.reflexBallRuns  ReflexBallRunService
  * @param {{listSessionsInRange: Function}} deps.sessions  SessionService (index-backed summaries)
  * @param {string} [deps.householdId]
  * @param {object} [deps.logger]
  * @param {() => number} [deps.now]
  */
 export function createFitnessAchievementProvider({
-  races, cycleGameConfig = () => ({}), gliderRuns, gliderActs, fitnessRings, sessions,
+  races, cycleGameConfig = () => ({}), gliderRuns, gliderActs, fitnessRings, reflexBallRuns, sessions,
   householdId = null, logger = null, now = () => Date.now(),
 } = {}) {
   for (const [name, dep, fn] of [['races', races, 'getLadder'], ['races', races, 'listIndexEntries'], ['gliderRuns', gliderRuns, 'listAll'],
-    ['gliderActs', gliderActs, 'list'], ['fitnessRings', fitnessRings, 'standings'], ['sessions', sessions, 'listSessionsInRange']]) {
+    ['gliderActs', gliderActs, 'list'], ['fitnessRings', fitnessRings, 'standings'], ['reflexBallRuns', reflexBallRuns, 'periodBests'], ['sessions', sessions, 'listSessionsInRange']]) {
     if (typeof dep?.[fn] !== 'function') throw new Error(`fitnessAchievementProvider requires ${name}.${fn}()`);
   }
 
@@ -223,6 +225,21 @@ export function createFitnessAchievementProvider({
   }
 
   /**
+   * reflex-streak (contest): each learner's longest Reflex Ball streak of the
+   * school week, open until the week is over. One holder: whoever reached the
+   * top streak first keeps it until someone beats it, so a later equal streak
+   * scores half a punch less.
+   */
+  async function reflexStreak({ learnerIds, week, schoolMs, today }) {
+    const wanted = new Set(learnerIds);
+    const rows = (await reflexBallRuns.periodBests(schoolMs, householdId)).filter((r) => wanted.has(r.user_id));
+    const standings = rows.map((r, i) => ({
+      learnerId: r.user_id, score: i > 0 && r.streak === rows[0].streak ? r.streak - 0.5 : r.streak, value: r.streak, unit: 'in-a-row',
+    }));
+    return { 'reflex-streak': { standings, closed: today != null && today > week.to } };
+  }
+
+  /**
    * rings-lifetime (milestone). Walks every session summary (the month index,
    * not session YAML) oldest first. A crossing counts only once its session is
    * settled, the same "final" rule ring-days pays on, so a workout that could
@@ -257,6 +274,7 @@ export function createFitnessAchievementProvider({
     { activities: ['race-pb'], kind: 'milestone', read: async (a) => ({ 'race-pb': await racePbs(a) }) },
     { activities: ['glider-act', 'glider-bells'], kind: 'milestone', read: glider },
     { activities: ['ring-improved'], kind: 'contest', read: ringImproved },
+    { activities: ['reflex-streak'], kind: 'contest', read: reflexStreak },
     { activities: ['rings-lifetime'], kind: 'milestone', read: async (a) => ({ 'rings-lifetime': await ringsLifetime(a) }) },
   ];
 

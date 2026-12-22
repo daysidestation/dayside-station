@@ -3,47 +3,28 @@ import { isAuthAccountRepository } from './ports/IAuthAccountRepository.mjs';
 import { isAuthenticationPrimitives } from './ports/IAuthenticationPrimitives.mjs';
 import { createDefaultAuthenticationConfiguration } from './defaultAuthenticationConfiguration.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
+import { assertUsablePassword } from './passwordRule.mjs';
 
 export class AuthService {
   #accounts;
   #authentication;
   #logger;
   #memberships;
+  #setupClaims;
 
-  constructor({ accounts, authentication, logger = console, memberships = null }) {
+  constructor({ accounts, authentication, logger = console, memberships = null, setupClaims = null }) {
     if (!isAuthAccountRepository(accounts)) throw new Error('AuthService requires accounts');
     if (!isAuthenticationPrimitives(authentication)) throw new Error('AuthService requires authentication primitives');
     this.#accounts = accounts;
     this.#authentication = authentication;
     this.#logger = logger;
     this.#memberships = memberships;
+    this.#setupClaims = setupClaims;
   }
 
   needsSetup() {
     const accounts = this.#accounts.listAccounts();
     return accounts.length === 0 || !accounts.some(account => account.passwordDigest);
-  }
-
-  async setup({ username, password, householdName }) {
-    const householdId = 'default';
-
-    const passwordDigest = await this.#authentication.hashSecret(password);
-    this.#accounts.createOwner({
-      username, householdId, householdName, passwordDigest,
-      authenticatedAt: new Date().toISOString(),
-      // Keep the configuration the server booted with: its JWT secret signs
-      // the session this setup issues, so replacing it would invalidate that
-      // session at the next restart.
-      // A partial configuration is completed first, so the router can always
-      // sign with jwt.secret.
-      authenticationConfiguration: this.#completeAuthenticationConfiguration(
-        this.#accounts.getAuthenticationConfiguration(),
-      ).configuration,
-    });
-
-    this.#logger.info('auth.setup.complete', { username, householdId });
-
-    return { username, roles: ['sysadmin'], householdId };
   }
 
   async login(username, password) {
@@ -91,18 +72,35 @@ export class AuthService {
     };
   }
 
-  async claim(username, password) {
-    if (!this.needsSetup()) {
-      throw new Error('Setup already complete');
-    }
+  /** Runs from the local setup command, never from HTTP. */
+  prepareClaim(username, profile) {
+    return this.#setupClaims.prepare({ username, profile, needsSetup: this.needsSetup() });
+  }
 
-    const account = this.#accounts.getAccount(username);
-    if (!account) return null;
+  /** Set the first administrator's password. Needs the one-time code from the local setup command. */
+  async claim({ username, password, code }) {
+    const complete = () => new ApplicationError('Setup already complete', { code: 'setup_complete' });
+    if (!this.needsSetup()) throw complete();
+    assertUsablePassword(password);
+    if (!this.#setupClaims) throw new ApplicationError('Setup is unavailable', { code: 'no_live_code' });
 
-    // Ensure auth config exists (generates JWT secret if missing)
-    this.#accounts.ensureAuthenticationConfiguration(this.#createAuthenticationConfiguration());
-    const passwordDigest = await this.#authentication.hashSecret(password);
-    this.#accounts.setCredentials(username, { passwordDigest, authenticatedAt: new Date().toISOString() });
+    const account = await this.#setupClaims.redeem({ username, code }, async confirm => {
+      const passwordDigest = await this.#authentication.hashSecret(password);
+      // Hashing yields. Files may have been restored or another code issued meanwhile.
+      confirm();
+      if (!this.needsSetup()) throw complete();
+      const current = this.#accounts.getAccount(username);
+      if (!current?.roles.includes('sysadmin')) {
+        throw new ApplicationError('That administrator profile is no longer available', { code: 'administrator_required' });
+      }
+      // Ensure auth config exists (generates JWT secret if missing)
+      this.#accounts.ensureAuthenticationConfiguration(this.#createAuthenticationConfiguration());
+      this.#accounts.setCredentials(username, { passwordDigest, authenticatedAt: new Date().toISOString() });
+      if (this.#accounts.getAccount(username)?.passwordDigest !== passwordDigest) {
+        throw new ApplicationError('The password could not be saved', { code: 'store_unreadable' });
+      }
+      return current;
+    });
 
     this.#logger.info('auth.claim.complete', { username });
 
@@ -144,8 +142,8 @@ export class AuthService {
   }
 
   /**
-   * Boot step: a fresh install has no authentication configuration until setup
-   * or claim runs. Without one, no route is mapped to an app (so the permission
+   * Boot step: a fresh install has no authentication configuration until the
+   * claim runs. Without one, no route is mapped to an app (so the permission
    * gate treats the admin API as public) and the JWT secret is empty. Write the
    * default role map with a new signing secret. An existing configuration that
    * lacks a piece (roles, household_roles, app_routes, or a non-empty

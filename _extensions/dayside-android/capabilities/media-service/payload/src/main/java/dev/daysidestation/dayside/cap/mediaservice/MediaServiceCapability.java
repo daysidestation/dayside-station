@@ -2520,14 +2520,16 @@ public final class MediaServiceCapability implements Capability {
             s.found.awaitChange(request.optInt("after", 0), Math.max(0, Math.min(LOOKUP_POLL_MAX_MS, request.optLong("wait", LOOKUP_POLL_MAX_MS))));
             return answerOf(s, true, branch);
         }
-        JSONObject remembered = lookups.get(surface + "|" + text, clock.getAsLong());
+        // A shell that shows three of a group behind "See all" asks for more of each.
+        final int perGroup = Math.max(1, Math.min(LOOKUP_PER_GROUP_MAX, request.optInt("perGroup", LOOKUP_PER_GROUP)));
+        JSONObject remembered = lookups.get(lookupKey(surface, perGroup, text), clock.getAsLong());
         if (remembered != null) {
             // The same search a moment ago (typing back over a word, Back to the results): no new round trip.
             JSONObject out = Replies.ok();
             for (java.util.Iterator<String> k = remembered.keys(); k.hasNext(); ) { String key = k.next(); out.put(key, remembered.get(key)); }
             return new Outcome(200, out.put("done", true));
         }
-        LiveLookup s = startLive(text, surface, stream);
+        LiveLookup s = startLive(text, surface, perGroup, stream);
         if (stream) s.found.awaitChange(0, LOOKUP_FIRST_WAIT_MS);
         else {
             s.found.awaitDone(LOOKUP_BLOCKING_WAIT_MS);
@@ -2545,7 +2547,7 @@ public final class MediaServiceCapability implements Capability {
             Exception failed = s.found.failure();
             if (failed != null && !s.found.heard()) {
                 // A home without the stream route (or one refusing it): the two searches, as before.
-                if (failed instanceof MediaApi.Refused) body = halvesBody(s.text, s.surface, branch);
+                if (failed instanceof MediaApi.Refused) body = halvesBody(s.text, s.surface, s.perGroup, branch);
                 else throw failed;
                 body.put("done", true).put("plexDone", true);
             } else {
@@ -2584,7 +2586,12 @@ public final class MediaServiceCapability implements Capability {
         branch[0] = "kinds";
         LibraryKinds kinds = kinds();
         branch[0] = "groups";
-        JSONObject body = Lookup.groups(found, backend, 5, kinds, s.surface, LibraryKinds.visibleIn(s.surface, LibraryKinds.MOVIES) ? videoSections() : null);
+        // Home is still choosing the leading rows: nothing is drawn until they come (three seconds at most).
+        if (stream && f.awaitingTop()) {
+            return new JSONObject().put("groups", new JSONArray()).put("offline", false).put("done", false)
+                    .put("plexDone", f.plexDone()).put("searchId", s.id).put("seq", f.seq());
+        }
+        JSONObject body = Lookup.groups(found, f.top(), f.headings(), backend, s.perGroup, kinds, s.surface, LibraryKinds.visibleIn(s.surface, LibraryKinds.MOVIES) ? videoSections() : null);
         for (JSONArray books : f.books()) {
             if (stream) Lookup.appendBooks(body, books); else Lookup.prependBooks(body, books);
         }
@@ -2596,7 +2603,7 @@ public final class MediaServiceCapability implements Capability {
         // An answer missing a source is not remembered: the next ask tries every source again.
         if (textLate) body.put("textLate", true);
         if (plexLate) body.put("plexLate", true);
-        if (done && f.complete() && !f.cancelled() && !plexLate && !textLate) lookups.put(s.surface + "|" + s.text, body, clock.getAsLong());
+        if (done && f.complete() && !f.cancelled() && !plexLate && !textLate) lookups.put(lookupKey(s.surface, s.perGroup, s.text), body, clock.getAsLong());
         JSONArray listed = body.optJSONArray("groups");
         for (int g = 0; listed != null && g < listed.length(); g++) {
             JSONArray its = listed.getJSONObject(g).optJSONArray("items");
@@ -2611,7 +2618,7 @@ public final class MediaServiceCapability implements Capability {
     }
 
     /** The old way, for a home without the stream route: Plex and the text sources (searchHalves), one answer. */
-    private JSONObject halvesBody(String text, String surface, String[] branch) throws Exception {
+    private JSONObject halvesBody(String text, String surface, int perGroup, String[] branch) throws Exception {
         boolean textLate, plexLate = false;
         Halves halves = searchHalves(text, 60, 60);
         textLate = halves.textLate;
@@ -2625,13 +2632,13 @@ public final class MediaServiceCapability implements Capability {
         branch[0] = "kinds";
         LibraryKinds kinds = kinds();
         branch[0] = "groups";
-        JSONObject body = Lookup.groups(found, backend, 5, kinds, surface, LibraryKinds.visibleIn(surface, LibraryKinds.MOVIES) ? videoSections() : null);
+        JSONObject body = Lookup.groups(found, backend, perGroup, kinds, surface, LibraryKinds.visibleIn(surface, LibraryKinds.MOVIES) ? videoSections() : null);
         health.answered();
         JSONArray books = authorsBooks(found, kinds);
         if (books.length() > 0) Lookup.prependBooks(body, books);
         if (textLate) body.put("textLate", true);
         if (plexLate) body.put("plexLate", true);
-        if (!textLate && !plexLate) lookups.put(surface + "|" + text, body, clock.getAsLong());
+        if (!textLate && !plexLate) lookups.put(lookupKey(surface, perGroup, text), body, clock.getAsLong());
         return body;
     }
 
@@ -2667,12 +2674,18 @@ public final class MediaServiceCapability implements Capability {
     static final long LOOKUP_POLL_MAX_MS = 5_000;
     /** An older shell's search waits this long for every source (Plex and an author's books). */
     static final long LOOKUP_BLOCKING_WAIT_MS = 15_000;
+    /** Rows of each group: for a shell that shows them all, and the most one may ask for. */
+    static final int LOOKUP_PER_GROUP = 5, LOOKUP_PER_GROUP_MAX = 30;
     static final String SEARCH_STREAM_THREAD = "dayside-search-stream";
+
+    /** What a remembered answer is kept under. */
+    private static String lookupKey(String surface, int perGroup, String text) { return surface + "|" + perGroup + "|" + text; }
 
     /** One search being read from home. */
     static final class LiveLookup {
         final int id;
         final String text, surface;
+        final int perGroup;
         final StreamedSearch found;
         /** The groups in the order the shell was shown them (Lookup.stableOrder). */
         final List<String> shownGroups = new ArrayList<>();
@@ -2680,10 +2693,11 @@ public final class MediaServiceCapability implements Capability {
         final java.util.concurrent.atomic.AtomicBoolean notedTextLate = new java.util.concurrent.atomic.AtomicBoolean();
         volatile dev.daysidestation.dayside.core.backend.Http.Lines lines;
 
-        LiveLookup(int id, String text, String surface, StreamedSearch found) {
+        LiveLookup(int id, String text, String surface, int perGroup, StreamedSearch found) {
             this.id = id;
             this.text = text;
             this.surface = surface;
+            this.perGroup = perGroup;
             this.found = found;
         }
 
@@ -2704,8 +2718,8 @@ public final class MediaServiceCapability implements Capability {
      * Starts reading one search. A streamed one replaces the shell's last (its connection is
      * dropped); an older shell's blocking one is its caller's alone.
      */
-    private LiveLookup startLive(String text, String surface, boolean stream) {
-        LiveLookup s = new LiveLookup(liveIds.incrementAndGet(), text, surface, new StreamedSearch(() -> System.nanoTime() / 1_000_000));
+    private LiveLookup startLive(String text, String surface, int perGroup, boolean stream) {
+        LiveLookup s = new LiveLookup(liveIds.incrementAndGet(), text, surface, perGroup, new StreamedSearch(() -> System.nanoTime() / 1_000_000));
         if (stream) {
             LiveLookup old;
             synchronized (liveLock) { old = live; live = s; }

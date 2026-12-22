@@ -194,6 +194,9 @@ final class ScreenRemote {
                 }
                 controls.put("controls", known);
             }
+            // What the screen's command handler said it takes (home's `capabilities`): carried as said, never made up.
+            JSONObject advertised = capabilitiesOf(s.optJSONObject("capabilities"));
+            if (advertised != null) controls.put("capabilities", advertised);
             // A configured screen by its fleet id, a browser screen by its own ("browser:<token>").
             String id = s.optString("screenId", "");
             if (s.isNull("screenId")) id = "";
@@ -208,6 +211,30 @@ final class ScreenRemote {
                 item.put(key, controls.get(key));
             }
         }
+    }
+
+    /** The capability groups home's screen list names (shared/contracts/media/capabilities.mjs); others are dropped. */
+    static final String[] CAPABILITY_GROUPS = { "transport", "queue", "config", "input", "load" };
+
+    /**
+     * A screen's advertised capabilities as lists of short words, or null when it said none (home's {@code null}) or
+     * nothing usable: the phone then keeps its guess from the device type, never an empty set.
+     */
+    static JSONObject capabilitiesOf(JSONObject raw) throws org.json.JSONException {
+        if (raw == null) return null;
+        JSONObject out = new JSONObject();
+        boolean any = false;
+        for (String group : CAPABILITY_GROUPS) {
+            JSONArray words = new JSONArray();
+            JSONArray said = raw.optJSONArray(group);
+            for (int i = 0; said != null && i < said.length(); i++) {
+                Object word = said.opt(i);
+                if (word instanceof String && !((String) word).isEmpty() && ((String) word).length() <= 64) words.put(word);
+            }
+            out.put(group, words);
+            if (words.length() > 0) any = true;
+        }
+        return any ? out : null;
     }
 
     /**

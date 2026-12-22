@@ -86,11 +86,24 @@ public final class PlayButton {
         }
     }
 
+    public static final long PICK_HOLDS_MS = 4 * 60 * 60_000L;
+
+    /**
+     * Whether the last pick stands over the screen the phone controls: it was made while the phone
+     * controlled that same screen ({@code pickedOver}), so the person chose to play elsewhere, and
+     * the next page must not go back to it. A screen controlled since then is the newer choice.
+     */
+    public static boolean pickHolds(String pickedOver, long pickedAt, String controlling, long now) {
+        return pickedOver != null && !pickedOver.isEmpty() && pickedOver.equals(controlling)
+                && now >= pickedAt && now - pickedAt < PICK_HOLDS_MS;
+    }
+
     /**
      * @param scoped     a Browse opened for one screen (its target, kept as it was: never passed over)
      * @param picked     picked on this page's chip
      * @param controlling the screen the phone controls now (the mini player's remote session)
-     * @param remembered the last pick on any chip (the app's prefs)
+     * @param remembered the last pick on any chip (the app's prefs); the caller puts it before
+     *                   {@code controlling} when {@link #pickHolds}
      */
     public static Target resolve(Candidate scoped, Candidate picked, Candidate controlling, Candidate remembered) {
         if (scoped != null && !scoped.id.isEmpty()) return new Target(scoped.id, scoped.name, scoped.shortName, scoped.preposition, "");
