@@ -27,7 +27,7 @@ function deps(over = {}) {
       getLadder: async () => ({ course: { id: 'sprint', win_condition: 'distance' }, standings: [
         { userId: 'kidA', bestValue: 100 }, { userId: 'ghost:kidA', bestValue: 50 }, { userId: 'kidB', bestValue: 125 }, { userId: 'dad', bestValue: 90 }] }),
       listIndexEntries: async () => [],
-      listUnread: async () => [],
+      listUnread: async () => ({ unread: [], unreadable: [], fresh: false }),
       get: async () => null,
     },
     cycleGameConfig: () => ({ featured_courses: [{ id: 'sprint', label: 'Sprint 1500' }] }),
@@ -177,7 +177,7 @@ describe('createFitnessAchievementProvider', () => {
       d.races.listIndexEntries = async () => rows;
       d.races.getLadder = async (q) => { expect(q.rows).toBe(rows); return getLadder(q); };
       // Asked about the same rows the ladder was made from.
-      d.races.listUnread = async (q) => { expect(q).toMatchObject({ from: week.from, to: week.to }); expect(q.entries).toBe(rows); return races; };
+      d.races.listUnread = async (q) => { expect(q).toMatchObject({ from: week.from, to: week.to }); expect(q.entries).toBe(rows); return { unread: races, unreadable: [], fresh: false }; };
       d.reflexBallRuns = { readPeriod: async (q) => { expect(q).toEqual({ fromMs: MON4, toMs: END }); return { runs: [], unread: runs }; } };
       const { contests } = await createFitnessAchievementProvider(d).week(args());
       return [contests.race.settled, contests['reflex-streak'].settled];
@@ -186,6 +186,46 @@ describe('createFitnessAchievementProvider', () => {
     expect(await settled(END, ['x'], [])).toEqual([false, true]);
     expect(await settled(END, [], ['x'])).toEqual([true, false]);
     expect(await settled(END + 6 * H, ['x'], ['x'])).toEqual([true, true]);
+  });
+
+  it('nothing is settled while its log has only just started to be read, for six hours after the week', async () => {
+    const END = MON4 + 7 * 24 * H;
+    const settled = async (at) => {
+      const none = { unread: [], unreadable: [], fresh: true };
+      const log = { readAll: async () => ({ runs: [], ...none }) };
+      const d = deps({ now: () => at, gliderRuns: log, invadersRuns: log, reflexBallRuns: { readPeriod: async () => ({ runs: [], ...none }) } });
+      d.races.listUnread = async () => none;
+      const { contests } = await createFitnessAchievementProvider(d).week(args());
+      return ['race', 'reflex-streak', 'glider-score', 'invaders-score'].map((activity) => contests[activity].settled);
+    };
+    expect(await settled(END + H)).toEqual([false, false, false, false]);
+    expect(await settled(END + 6 * H)).toEqual([true, true, true, true]);
+  });
+
+  it('a race of any week that will not open hides personal bests, one of this week the games played, for six hours', async () => {
+    const END = MON4 + 7 * 24 * H;
+    const read = async (at, unread) => {
+      const d = deps({ now: () => at });
+      d.races.listUnread = async () => ({ unread, unreadable: ['locked'], fresh: false });
+      return (await createFitnessAchievementProvider(d).week(args())).unavailable.sort();
+    };
+    expect(await read(END, ['locked'])).toEqual(['game-variety', 'race-pb']);
+    expect(await read(END, [])).toEqual(['race-pb']);
+    expect(await read(END + 6 * H, ['locked'])).toEqual([]);
+  });
+
+  it('a listed race whose own file will not open is dated by its folder once the six hours are over', async () => {
+    const read = async (at) => {
+      const d = deps({ now: () => at });
+      d.races.listIndexEntries = async () => [entry('20261020100000', 'sprint', { kidA: 100 }), entry('20261103010000', 'sprint', { kidA: 90 })];
+      d.races.get = async () => { throw new Error('EACCES'); };
+      return createFitnessAchievementProvider(d).week(args());
+    };
+    expect((await read(MON4 + 7 * 24 * H)).unavailable.sort()).toEqual(['game-variety', 'race-pb']);
+    const late = await read(MON4 + (7 * 24 + 6) * H);
+    expect(late.unavailable).toEqual([]);
+    expect(late.learners.kidA.milestones['race-pb']).toMatchObject([{ day: '2026-11-03' }]);
+    expect(late.learners.kidA.played).toEqual([{ game: 'cycle-race', day: '2026-11-03' }]);
   });
 
   it('reflex-streak: the week\'s longest streak among the roster; of equal streaks only the first leads; open until the week is over', async () => {
@@ -293,8 +333,8 @@ describe('glider-score and invaders-score', () => {
   });
 
   it('a run that will not open: an old one leaves the scores alone but dates no first completion; one of this week also hides the games played', async () => {
-    const read = (unread) => createFitnessAchievementProvider(deps({
-      now: () => MON4 + 7 * 24 * H,
+    const read = (unread, afterMs = 0) => createFitnessAchievementProvider(deps({
+      now: () => MON4 + 7 * 24 * H + afterMs,
       gliderRuns: { readAll: async () => ({ runs: [glide('g1', 'kidA', '2026-11-03T18:00:00Z', 5)], unread, unreadable: ['locked'] }) },
     })).week(args());
     const old = await read([]);
@@ -303,6 +343,8 @@ describe('glider-score and invaders-score', () => {
     const now = await read(['locked']);
     expect(now.unavailable.sort()).toEqual(['game-variety', 'glider-act', 'glider-bells']);
     expect(now.contests['glider-score'].settled).toBe(false);
+    // Its week does not wait for it for ever; a first completion does.
+    expect((await read(['locked'], 6 * H)).unavailable.sort()).toEqual(['glider-act', 'glider-bells']);
   });
 });
 

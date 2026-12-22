@@ -99,7 +99,7 @@ export class CycleRaceService {
     return pool;
   }
 
-  /** The ids of the race files dated `from` to `to` that `entries` (from `listIndexEntries`, just read) lacks or that have gone. */
+  /** `{unread, unreadable, fresh}`: what `entries` (from `listIndexEntries`, just read) could not show of the races dated `from` to `to` (see the store's `findUnread`). */
   listUnread({ from, to, householdId, entries } = {}) { return this.datastore.findUnread({ from, to }, householdId, entries); }
 
   /** Weekly ladder for the featured course. null = no featured courses configured. `rows`: the index rows, when the caller has read them. */

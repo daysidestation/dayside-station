@@ -257,7 +257,8 @@ describe('index rebuild: yielding, concurrency, logging', () => {
 });
 
 describe('findUnread', () => {
-  const unread = async (range) => store.findUnread(range, 'household', await store.listIndexEntries('household'));
+  const read = async (range) => store.findUnread(range, 'household', await store.listIndexEntries('household'));
+  const unread = async (range) => (await read(range)).unread;
 
   it('names the race files of the days that the index lacks, and a repaired one is indexed on the next read', async () => {
     await store.save(rec('20260630080000'), 'household');
@@ -276,10 +277,38 @@ describe('findUnread', () => {
   it('names a race that was out of sight while the rows were listed, and one that has gone since', async () => {
     await store.save(rec('20260630080000'), 'household');
     const range = { from: '2026-06-29', to: '2026-07-05' };
-    expect(await store.findUnread(range, 'household', [])).toEqual(['20260630080000']);
+    expect((await store.findUnread(range, 'household', [])).unread).toEqual(['20260630080000']);
     expect(await unread(range)).toEqual([]);
     fs.renameSync(path.join(tmpBase, 'fitness/log/cycle-races/2026-06-30'), path.join(tmpBase, 'away'));
     expect(await unread(range)).toEqual(['20260630080000']);
+  });
+
+  it('a race that will not open is named; its day is listed without it and not kept in the index', async () => {
+    await store.save(rec('20260630080000'), 'household');
+    await store.save(rec('20260630090000'), 'household');
+    const range = { from: '2026-06-29', to: '2026-07-05' };
+    const real = fs.readFileSync;
+    const spy = vi.spyOn(fs, 'readFileSync').mockImplementation((file, ...rest) => {
+      if (String(file).endsWith('20260630090000.yml')) throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+      return real(file, ...rest);
+    });
+    try {
+      expect((await store.listIndexEntries('household')).map((e) => e.id)).toEqual(['20260630080000']);
+      expect(await read(range)).toMatchObject({ unread: ['20260630090000'], unreadable: ['20260630090000'] });
+      // Named as unreadable whatever its week, as unread only in its own.
+      expect(await read({ from: '2026-07-06', to: '2026-07-12' })).toMatchObject({ unread: [], unreadable: ['20260630090000'] });
+    } finally { spy.mockRestore(); }
+    expect((await makeStore().listIndexEntries('household')).map((e) => e.id)).toEqual(['20260630080000', '20260630090000']);
+    expect(await read(range)).toMatchObject({ unread: [], unreadable: [] });
+  });
+
+  it('says for an hour that it has only just started to read a week', async () => {
+    let at = Date.parse('2026-07-06T12:00:00Z');
+    store = makeStore({ now: () => at });
+    const range = { from: '2026-06-29', to: '2026-07-05' };
+    expect((await read(range)).fresh).toBe(true);
+    at += 3_600_000;
+    expect((await read(range)).fresh).toBe(false);
   });
 
   it('a race folder that is there but cannot be listed throws, never reads as no races', async () => {

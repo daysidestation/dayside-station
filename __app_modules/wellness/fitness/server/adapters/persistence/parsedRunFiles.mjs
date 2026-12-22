@@ -40,14 +40,16 @@ const dayOf = (value) => {
  *   unread      the ids of the range's files that are not whole records, and
  *               of those this process saw there before that are gone now
  *   unreadable  the ids of all files, of any date, that failed to open
+ *   fresh       this process first read the range less than an hour ago, so a
+ *               run already missing then would not be named (recentFiles.mjs)
  *
  * A file belongs to its folder's day and to the day its run ended, which for a
  * flight resumed from a save can be weeks later; one that cannot be read
  * belongs to its modification day instead.
- * @param {{load: (base: string) => object|null, scoreOf: (record: object) => number}} deps
+ * @param {{load: (base: string) => object|null, scoreOf: (record: object) => number, now?: () => number}} deps
  */
-export function createRunLogReader({ load, scoreOf }) {
-  const recent = createRecentFiles();
+export function createRunLogReader({ load, scoreOf, now }) {
+  const recent = createRecentFiles({ now });
   const isWhole = (record) => Boolean(record?.run?.status && dayOf(record.run.ended_at))
     && (record.run.status !== 'completed' || Number.isFinite(scoreOf(record)));
   return (base, dates, { from, to }) => {
@@ -66,6 +68,7 @@ export function createRunLogReader({ load, scoreOf }) {
         if (!isWhole(record) && days.some((day) => day >= from && day <= to)) unread.push(id);
       }
     }
-    return { runs, unread: [...unread, ...recent.gone(base, { from, to }, present).map((name) => path.basename(name))], unreadable };
+    const { gone, fresh } = recent.gone(base, { from, to }, present);
+    return { runs, unread: [...unread, ...gone.map((name) => path.basename(name))], unreadable, fresh };
   };
 }

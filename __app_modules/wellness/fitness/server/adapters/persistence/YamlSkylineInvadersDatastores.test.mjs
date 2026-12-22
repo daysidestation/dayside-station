@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { YamlSkylineInvadersRunDatastore } from './YamlSkylineInvadersRunDatastore.mjs';
 import { YamlSkylineGliderRunDatastore } from './YamlSkylineGliderRunDatastore.mjs';
 import { YamlSkylineInvadersProgressDatastore } from './YamlSkylineInvadersProgressDatastore.mjs';
@@ -18,6 +18,15 @@ const STORES = [['skyline-invaders', YamlSkylineInvadersRunDatastore], ['skyline
 /** A completed run as each game saves it: a flight keeps its score in the outcome. */
 const completed = (name, over = {}) => (name === 'skyline-glider' ? { ...record(over), result: { outcome: { score: 25 } } } : record(over));
 const age = (file, iso) => fs.utimesSync(file, new Date(iso), new Date(iso));
+
+/** Every read of this file fails, as for one the server may not open. */
+function failToRead(locked) {
+  const real = fs.readFileSync;
+  return vi.spyOn(fs, 'readFileSync').mockImplementation((file, ...rest) => {
+    if (file === locked) throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+    return real(file, ...rest);
+  });
+}
 
 describe('Skyline Invaders datastores', () => {
   it('round-trips a run under its start date in the fitness log', async () => {
@@ -43,7 +52,7 @@ describe('Skyline Invaders datastores', () => {
       const torn = path.join(path.dirname(file), 'run-2.yml');
       fs.writeFileSync(torn, 'run: [unclosed');
       age(torn, '2026-11-11T17:03:00Z');
-      expect(await store.readAll(WEEK, 'home')).toEqual({ runs: [whole], unread: ['run-2'], unreadable: [] });
+      expect(await store.readAll(WEEK, 'home')).toEqual({ runs: [whole], unread: ['run-2'], unreadable: [], fresh: true });
       expect((await store.readAll({ from: '2026-11-16', to: '2026-11-22' }, 'home')).unread).toEqual([]);
       expect(await store.findAll('home')).toEqual([whole]);
       fs.writeFileSync(torn, fs.readFileSync(file)); // mended in place
@@ -57,11 +66,11 @@ describe('Skyline Invaders datastores', () => {
       await store.create(completed(name), 'home');
       const old = await store.create(completed(name, { id: 'old', started_at: '2026-01-04T17:00:00.000Z', ended_at: '2026-01-04T17:03:00.000Z' }), 'home');
       age(old, '2026-01-04T17:03:00Z');
-      fs.chmodSync(old, 0);
+      const locked = failToRead(old);
       try {
-        expect(await store.readAll(WEEK, 'home')).toEqual({ runs: [completed(name)], unread: [], unreadable: ['old'] });
+        expect(await store.readAll(WEEK, 'home')).toEqual({ runs: [completed(name)], unread: [], unreadable: ['old'], fresh: true });
         await expect(store.findAll('home')).rejects.toThrow();
-      } finally { fs.chmodSync(old, 0o644); }
+      } finally { locked.mockRestore(); }
       expect((await store.readAll(WEEK, 'home')).runs).toHaveLength(2); // nothing kept of the failure
     }
   });

@@ -4,11 +4,12 @@ import { createParsedRunLoader, createRunLogReader } from './parsedRunFiles.mjs'
 
 export class YamlSkylineInvadersRunDatastore {
   #load = createParsedRunLoader();
-  #readLog = createRunLogReader({ load: this.#load, scoreOf: (record) => record.run.score });
+  #readLog;
 
-  constructor({ configService } = {}) {
+  constructor({ configService, now } = {}) {
     if (!configService) throw new Error('YamlSkylineInvadersRunDatastore requires configService');
     this.configService = configService;
+    this.#readLog = createRunLogReader({ load: this.#load, scoreOf: (record) => record.run.score, now });
   }
   _base(householdId) { return this.configService.getHouseholdPath('fitness/log/skyline-invaders', householdId); }
   _date(record) { return String(record?.run?.started_at || '').slice(0, 10); }
@@ -32,10 +33,11 @@ export class YamlSkylineInvadersRunDatastore {
   }
   /**
    * Every run, and in the same pass what it could not see: `unread`, the run
-   * files of the days `from` to `to` that are not whole or have gone, and
-   * `unreadable`, those of any date that failed to open. A run missing here
+   * files of the days `from` to `to` that are not whole or have gone,
+   * `unreadable`, those of any date that failed to open, and `fresh`, whether
+   * it only started to read those days in the last hour. A run missing here
    * does not make the read fail, as it does in `findAll`.
-   * @returns {Promise<{runs: object[], unread: string[], unreadable: string[]}>}
+   * @returns {Promise<{runs: object[], unread: string[], unreadable: string[], fresh: boolean}>}
    */
   async readAll(range, householdId) {
     return this.#readLog(this._base(householdId), this._dates(householdId), range);

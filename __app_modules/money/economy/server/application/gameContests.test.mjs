@@ -24,28 +24,45 @@ let root;
 beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'game-contests-')); });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
-function fitness({ afterMs = H } = {}) {
+// One read of the week, as the board makes all day long: nothing is settled in
+// the hour after the server first read a week's folders.
+const READ = { learnerIds: KIDS, week: WEEK, schoolMs: { fromMs: FROM, toMs: FROM + 7 * 24 * H }, ringMs: { fromMs: FROM, toMs: FROM + 5.5 * 24 * H }, contestClosed: true, today: '2026-11-09', studyDay };
+
+/** The fitness module `afterMs` after the week closed, on a server up since an hour before that (`upMs`). */
+async function fitness({ afterMs = H, upMs = H } = {}) {
+  const clock = { ms: FROM + 7 * 24 * H + afterMs - upMs };
   const configService = { getHouseholdPath: (rel) => path.join(root, 'household', rel) };
-  const services = createFitnessServices({ configService, mediaRoot: root, defaultHouseholdId: 'home', loadFitnessConfig: () => ({}), logger: silent });
+  const services = createFitnessServices({ configService, mediaRoot: root, defaultHouseholdId: 'home', loadFitnessConfig: () => ({}), logger: silent, now: () => clock.ms });
   const provider = createFitnessAchievementProvider({
     races: services.cycleRaceService, gliderRuns: services.skylineGliderRunService, gliderActs: { list: () => [] },
     cycleGameConfig: () => ({ featured_courses: [{ id: 'sprint', win_condition: 'distance', goal_m: 500 }] }),
     invadersRuns: services.skylineInvadersRunService, reflexBallRuns: services.reflexBallRunService,
     fitnessRings: { standings: async ({ learnerIds }) => learnerIds.map((learnerId) => ({ learnerId, rings: 0 })) },
-    sessions: { listSessionsInRange: async () => [] }, now: () => FROM + 7 * 24 * H + afterMs, logger: silent,
+    sessions: { listSessionsInRange: async () => [] }, now: () => clock.ms, logger: silent,
   });
+  await provider.week(READ);
+  clock.ms += upMs;
   return { services, provider };
 }
 
-function piano() {
+function piano({ now = () => Date.now() } = {}) {
   const facet = (at) => ({
     resolveDir: at, read: () => null,
     write: (rel, data, id) => { const file = at(rel, id).replace(/\.yml$/, ''); fs.mkdirSync(path.dirname(file), { recursive: true }); saveYaml(file, data); return true; },
   });
   const dataService = { user: facet((rel, id) => path.join(root, 'users', id, rel)), household: facet((rel) => path.join(root, 'household', rel)) };
   const configService = { getDataDir: () => root, getHouseholdAppConfig: () => ({}) };
-  const games = new DataServicePianoGameRepository({ dataService, configService });
+  const games = new DataServicePianoGameRepository({ dataService, configService, now });
   return { games, provider: createPianoAchievementEvidence({ configService, dataService, gameHistory: games }) };
+}
+
+/** Every read of this file fails, as for one the server may not open. */
+function failToRead(locked) {
+  const real = fs.readFileSync;
+  return vi.spyOn(fs, 'readFileSync').mockImplementation((file, ...rest) => {
+    if (file === locked) throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+    return real(file, ...rest);
+  });
 }
 
 const times = (iso) => ({ started_at: new Date(Date.parse(iso) - 60_000).toISOString(), ended_at: iso, duration_s: 60 });
@@ -62,10 +79,7 @@ const variety = (count) => ({ id: 'explorer', kind: 'activity-variety', match: {
 
 /** Each learner's lines by rule id, once the week and its grace are over. */
 async function price(providers, rules) {
-  const evidence = await new CompositeAchievementEvidence({ providers, logger: silent }).week({
-    learnerIds: KIDS, week: WEEK, schoolMs: { fromMs: FROM, toMs: FROM + 7 * 24 * H }, ringMs: { fromMs: FROM, toMs: FROM + 5.5 * 24 * H },
-    contestClosed: true, today: '2026-11-09', studyDay,
-  });
+  const evidence = await new CompositeAchievementEvidence({ providers, logger: silent }).week(READ);
   const ruleset = validateRuleset({ revision: 1, rules, awardsFrom: WEEK.from });
   return Object.fromEntries(KIDS.map((learnerId) => [learnerId, Object.fromEntries(evaluateEarnings({
     ruleset, learnerId, contests: evidence.contests, contestClosed: true, graceOver: { school: true, rings: true }, today: '2026-11-09',
@@ -76,7 +90,7 @@ async function price(providers, rules) {
 
 describe('game contests from records to gems', () => {
   it('Skyline: the week\'s best run takes the gem, equal bests share it, and different games make the pearl', async () => {
-    const { services, provider } = fitness();
+    const { services, provider } = await fitness();
     await services.skylineGliderRunService.save(flight('g1', 'kid-a', '2026-11-03T18:00:00.000Z', 11));
     await services.skylineGliderRunService.save(flight('g2', 'kid-a', '2026-11-04T18:00:00.000Z', 25));
     await services.skylineGliderRunService.save(flight('g3', 'kid-b', '2026-11-04T18:00:00.000Z', 24));
@@ -115,7 +129,7 @@ describe('game contests from records to gems', () => {
   });
 
   it('games from Fitness and the piano count together toward the pearl', async () => {
-    const f = fitness();
+    const f = await fitness();
     const p = piano();
     await f.services.skylineGliderRunService.save(flight('g1', 'kid-a', '2026-11-03T18:00:00.000Z', 11));
     await f.services.skylineInvadersRunService.save(round('i1', 'kid-a', '2026-11-04T18:00:00.000Z', 30, 'failed'));
@@ -127,7 +141,7 @@ describe('game contests from records to gems', () => {
   });
 
   it('a torn run file holds its contest open instead of giving the gem to whoever is readable', async () => {
-    const { services, provider } = fitness();
+    const { services, provider } = await fitness();
     await services.skylineGliderRunService.save(flight('g1', 'kid-a', '2026-11-04T18:00:00.000Z', 11));
     fs.writeFileSync(path.join(root, 'household/fitness/log/skyline-glider/2026-11-04/g2.yml'), 'run: [unclosed');
     const lines = await price([provider], [contest('glider-score')]);
@@ -164,7 +178,7 @@ describe('game contests from records to gems', () => {
     };
 
     it.each(LOGS)('$activity: a day folder, or the whole log, that is missing or empty again holds the contest', async ({ activity, dir, save }) => {
-      const { services, provider } = fitness();
+      const { services, provider } = await fitness();
       await save(services);
       expect(await statusOf(provider, activity)).toEqual(['none', 'earned']);
       const day = path.join(logDir(dir), '2026-11-04');
@@ -178,7 +192,7 @@ describe('game contests from records to gems', () => {
     });
 
     it.each(LOGS)('$activity: a day folder missing only while the runs are listed holds the contest', async ({ activity, dir, save, store }) => {
-      const { services, provider } = fitness();
+      const { services, provider } = await fitness();
       await save(services);
       const day = path.join(logDir(dir), '2026-11-04');
       const data = services[store].datastore;
@@ -196,14 +210,58 @@ describe('game contests from records to gems', () => {
       expect(await statusOf(provider, activity)).not.toContain('earned');
     });
 
+    it.each(LOGS)('$activity: a server started while the log or a day is missing waits an hour, and never longer than six after the close', async ({ activity, dir, save }) => {
+      await save((await fitness()).services);
+      for (const gone of [path.join(logDir(dir), '2026-11-04'), logDir(dir)]) {
+        fs.renameSync(gone, `${gone}-x`);
+        const statusAfter = async (afterMs, upMs) => statusOf((await fitness({ afterMs, upMs })).provider, activity);
+        expect(await statusAfter(2 * H, 0), gone).not.toContain('earned');
+        expect(await statusAfter(2 * H, H - 1), gone).not.toContain('earned');
+        expect(await statusAfter(6 * H - 1, 0), gone).not.toContain('earned');
+        fs.renameSync(`${gone}-x`, gone);
+        expect(await statusAfter(2 * H, H)).toEqual(['none', 'earned']);
+        expect(await statusAfter(6 * H, 0)).toEqual(['none', 'earned']);
+      }
+    });
+
+    it.each(LOGS)('$activity: asking for a week still to come does not forget the runs of this one', async ({ activity, dir, save }) => {
+      const { services, provider } = await fitness();
+      await save(services);
+      expect(await statusOf(provider, activity)).toEqual(['none', 'earned']);
+      const ahead = (ms) => ms + 40 * 7 * 24 * H;
+      await provider.week({ ...READ, week: { from: '2027-08-09', to: '2027-08-15' }, schoolMs: { fromMs: ahead(READ.schoolMs.fromMs), toMs: ahead(READ.schoolMs.toMs) } });
+      fs.renameSync(path.join(logDir(dir), '2026-11-04'), path.join(root, 'away'));
+      expect(await statusOf(provider, activity)).not.toContain('earned');
+    });
+
+    it.each([LOGS[2], LOGS[3]])('$activity: one file nobody can open, and no index, holds the week for six hours and no longer', async ({ activity, dir, save }) => {
+      const { services } = await fitness();
+      await save(services);
+      const day = path.join(logDir(dir), '2026-11-04');
+      const locked = failToRead(path.join(day, fs.readdirSync(day)[0]));
+      const index = path.join(logDir(dir), '_index');
+      await services.skylineGliderRunService.save(flight('g9', 'kid-a', '2026-11-05T18:00:00.000Z', 5));
+      const rules = [contest(activity), variety(2)];
+      try {
+        for (const [afterMs, contestStatus, varietyStatus] of [[H, 'pending', 'indeterminate'], [100 * H, 'earned', 'earned']]) {
+          if (fs.existsSync(index)) fs.renameSync(index, path.join(root, `index-${afterMs}`));
+          const { provider } = await fitness({ afterMs });
+          const lines = await price([provider], rules);
+          expect(lines['kid-a'][activity].status, `${afterMs}`).toBe(contestStatus);
+          expect(lines['kid-a'].explorer.status, `${afterMs}`).toBe(varietyStatus);
+          expect((await provider.week(READ)).unavailable).toEqual(afterMs === H ? (activity === 'race' ? ['race-pb', 'game-variety'] : ['game-variety']) : []);
+        }
+      } finally { locked.mockRestore(); }
+    });
+
     it('one old Skyline run nobody can read does not close the contest for ever', async () => {
       for (const [log, activity, name] of [[LOGS[0], 'glider-score', 'skylineGliderRunService'], [LOGS[1], 'invaders-score', 'skylineInvadersRunService']]) {
-        const { services, provider } = fitness({ afterMs: 100 * H });
+        const { services, provider } = await fitness({ afterMs: 100 * H });
         await log.save(services);
         const old = log.dir === 'skyline-glider' ? flight('old', 'kid-a', '2026-01-04T18:00:00.000Z', 1) : round('old', 'kid-a', '2026-01-04T18:00:00.000Z', 1);
         const { file } = await services[name].save(old);
-        fs.chmodSync(file, 0);
-        try { expect(await statusOf(provider, activity)).toEqual(['none', 'earned']); } finally { fs.chmodSync(file, 0o644); }
+        const locked = failToRead(file);
+        try { expect(await statusOf(provider, activity)).toEqual(['none', 'earned']); } finally { locked.mockRestore(); }
       }
     });
   });
@@ -224,18 +282,44 @@ describe('game contests from records to gems', () => {
       expect(await statuses(provider, `${game}-level`)).toEqual(['none', 'earned']);
     });
 
+    it('a server started while a player\'s folder is missing waits an hour, in every game', async () => {
+      const games = { 'chess-level': 'chess', 'checkers-level': 'checkers', 'connect-four-level': 'connect-four', 'tiles-2048-score': 'tiles-2048' };
+      let at = FROM + 7 * 24 * H + 2 * H;
+      const spy = vi.spyOn(Date, 'now').mockImplementation(() => at);
+      try {
+        for (const [activity, game] of Object.entries(games)) {
+          at = FROM + 7 * 24 * H + 2 * H;
+          for (const kid of KIDS) {
+            fs.mkdirSync(path.join(root, `users/${kid}/apps/${game}/games`), { recursive: true });
+            saveYaml(path.join(root, `users/${kid}/apps/${game}/games/${Date.parse('2026-11-04T18:00:00Z')}`), beat(kid === 'kid-a' ? 5 : 4, { score: kid === 'kid-a' ? 50 : 40, opponent: { level: kid === 'kid-a' ? 5 : 4 }, ended_by: 'game_over', created_at: '2026-11-04T18:00:00.000Z' }));
+          }
+          const dir = path.join(root, `users/kid-a/apps/${game}/games`);
+          fs.renameSync(dir, `${dir}-x`);
+          const { provider } = piano({ now: () => at });
+          expect(await statuses(provider, activity), activity).not.toContain('earned');
+          at += H - 1;
+          expect(await statuses(provider, activity), activity).not.toContain('earned');
+          fs.renameSync(`${dir}-x`, dir);
+          at += 1;
+          expect(await statuses(provider, activity), activity).toEqual(['earned', 'none']);
+        }
+      } finally { spy.mockRestore(); }
+    });
+
     it('a player\'s folder that goes missing holds the contest, also when it is away only while the games are listed', async () => {
       const { games, provider } = piano();
       games.saveRecord('checkers', 'kid-a', beat(5));
       games.saveRecord('checkers', 'kid-b', beat(4));
       // The provider's own clock is the real one here: hold the week open.
-      const now = vi.spyOn(Date, 'now').mockReturnValue(FROM + 7 * 24 * H + H);
+      const now = vi.spyOn(Date, 'now').mockReturnValue(FROM + 7 * 24 * H);
       try {
         const dir = path.join(root, 'users/kid-a/apps/checkers/games');
         for (const kid of KIDS) { // as if saved in the week, like the record says
           const own = path.join(root, `users/${kid}/apps/checkers/games`);
           fs.renameSync(path.join(own, fs.readdirSync(own)[0]), path.join(own, `${Date.parse('2026-11-04T18:00:00Z')}.yml`));
         }
+        await provider.week(READ);
+        now.mockReturnValue(FROM + 7 * 24 * H + H);
         expect(await statuses(provider, 'checkers-level')).toEqual(['earned', 'none']);
         fs.renameSync(dir, `${dir}-x`);
         expect(await statuses(provider, 'checkers-level')).not.toContain('earned');

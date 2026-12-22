@@ -135,15 +135,21 @@ export class ReflexBallRunService {
 
   /**
    * `periodRuns`, and from the same pass `unread`: the ids of the run files that
-   * could hold a run of the period but are not whole records, or have gone.
+   * could hold a run of the period but are not whole records, or have gone,
+   * `unreadable`: those that would not open, and `fresh`: whether the store
+   * only started to read the period in the last hour.
    */
   async readPeriod({ fromMs, toMs = Infinity }, householdId) {
     const mode = this.mode(householdId);
     const rows = [];
     const unread = [];
+    const unreadable = [];
+    let fresh = null; // as the period's first day says: a later day is new to the store each morning
     for (const date of this.#datesBetween(fromMs, Math.min(toMs, this.clock.now()))) {
       const day = await this.datastore.readDate(date, householdId);
       unread.push(...day.unread);
+      unreadable.push(...(day.unreadable ?? []));
+      fresh ??= day.fresh === true;
       for (const record of day.runs) {
         if (!Number.isFinite(record.run?.streak) || !record.rider?.user_id) { unread.push(record.run?.id ?? date); continue; }
         if (!isRunVisible(record, mode)) continue;
@@ -151,7 +157,7 @@ export class ReflexBallRunService {
         if (at >= fromMs && at < toMs) rows.push(row(record));
       }
     }
-    return { runs: rows.sort(byStreak), unread };
+    return { runs: rows.sort(byStreak), unread, unreadable, fresh: fresh === true };
   }
 
   /** Each player's best visible run started in [fromMs, toMs), best first. */

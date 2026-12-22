@@ -7,7 +7,7 @@ import { DataServicePianoGameRepository } from './DataServicePianoGameRepository
 const scratch = [];
 afterEach(() => { for (const dir of scratch.splice(0)) fs.rmSync(dir, { recursive: true, force: true }); });
 
-function setup() {
+function setup(extra = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'piano-games-'));
   scratch.push(root);
   const dataService = {
@@ -19,7 +19,7 @@ function setup() {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text);
   };
-  return { repository: new DataServicePianoGameRepository({ dataService, configService: {} }), put, root };
+  return { repository: new DataServicePianoGameRepository({ dataService, configService: {}, ...extra }), put, root };
 }
 
 const WEEK = { fromMs: Date.parse('2026-11-02T12:00:00Z'), toMs: Date.parse('2026-11-09T12:00:00Z') };
@@ -60,6 +60,16 @@ describe('DataServicePianoGameRepository.readGames: games', () => {
 });
 
 describe('DataServicePianoGameRepository.readGames: unread', () => {
+  it('says for an hour that it has only just started to read one of the folders', async () => {
+    let at = Date.parse('2026-11-09T13:00:00Z');
+    const { repository } = setup({ now: () => at });
+    const fresh = async (...ids) => (await repository.readGames('checkers', ids, WEEK)).fresh;
+    expect(await fresh('kid-a')).toBe(true);
+    at += 3_600_000;
+    expect(await fresh('kid-a')).toBe(false);
+    expect(await fresh('kid-a', 'kid-b')).toBe(true);
+  });
+
   const TORN = 'result: [unclosed\n';
 
   it('names the game files that may belong to the window and are not a readable game', async () => {

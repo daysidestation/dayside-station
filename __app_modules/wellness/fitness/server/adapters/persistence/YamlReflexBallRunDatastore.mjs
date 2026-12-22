@@ -10,11 +10,12 @@ import { createParsedRunLoader } from './parsedRunFiles.mjs';
 
 export class YamlReflexBallRunDatastore {
   #load = createParsedRunLoader();
-  #recent = createRecentFiles();
+  #recent;
 
-  constructor({ configService } = {}) {
+  constructor({ configService, now } = {}) {
     if (!configService) throw new Error('YamlReflexBallRunDatastore requires configService');
     this.configService = configService;
+    this.#recent = createRecentFiles({ now });
   }
   _base(householdId) { return this.configService.getHouseholdPath('fitness/log/reflex-ball', householdId); }
   _date(record) { return String(record?.run?.started_at || '').slice(0, 10); }
@@ -53,22 +54,34 @@ export class YamlReflexBallRunDatastore {
   /**
    * The day's runs, and from the same listing `unread`: the ids of its run
    * files that are not readable YAML, or that this process saw there before
-   * and are gone. Throws when a file or the day's folder cannot be opened.
+   * and are gone; `unreadable`: those of them that would not open; `fresh`:
+   * whether it only started to read this day in the last hour. Throws when the
+   * day's folder cannot be listed.
    */
   async readDate(date, householdId) {
-    const files = this.#files(date, householdId);
-    const gone = this.#recent.gone(this._base(householdId), { from: date, to: date }, files.map(({ id }) => ({ name: `${date}/${id}`, days: [date] })));
+    const unreadable = [];
+    const files = this.#files(date, householdId, (id) => { unreadable.push(id); return null; });
+    const { gone, fresh } = this.#recent.gone(this._base(householdId), { from: date, to: date }, files.map(({ id }) => ({ name: `${date}/${id}`, days: [date] })));
     return {
       runs: files.map((f) => f.record).filter(Boolean),
       unread: [...files.filter((f) => !f.record).map((f) => f.id), ...gone.map((name) => path.basename(name))],
+      unreadable,
+      fresh,
     };
   }
   async findAll(householdId) {
     return (await Promise.all(this._dates(householdId).map((date) => this.findByDate(date, householdId)))).flat();
   }
-  #files(date, householdId) {
+  /** `onError(id)` stands in for a run that will not open; without it the read fails. */
+  #files(date, householdId, onError = null) {
     const dir = path.join(this._base(householdId), date);
-    return listYamlFiles(dir).map((id) => ({ id, record: this.#load(path.join(dir, id)) }));
+    const read = (id) => {
+      try { return this.#load(path.join(dir, id)); } catch (err) {
+        if (!onError) throw err;
+        return onError(id);
+      }
+    };
+    return listYamlFiles(dir).map((id) => ({ id, record: read(id) }));
   }
   _dates(householdId) {
     // Throws when the folder is there but cannot be listed; a missing one is no runs.

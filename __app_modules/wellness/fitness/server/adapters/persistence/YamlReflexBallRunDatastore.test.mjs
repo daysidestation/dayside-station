@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { YamlReflexBallRunDatastore } from './YamlReflexBallRunDatastore.mjs';
 
 let root;
@@ -36,9 +36,9 @@ describe('YamlReflexBallRunDatastore', () => {
   it('names the run files of a day it cannot read; reading the day still skips them', async () => {
     await store.create(record(), 'home');
     fs.writeFileSync(path.join(root, 'fitness/log/reflex-ball/2026-12-17/rb-2.yml'), 'run: [unclosed');
-    expect(await store.readDate('2026-12-17', 'home')).toEqual({ runs: [record()], unread: ['rb-2'] });
+    expect(await store.readDate('2026-12-17', 'home')).toEqual({ runs: [record()], unread: ['rb-2'], unreadable: [], fresh: true });
     expect(await store.findByDate('2026-12-17', 'home')).toHaveLength(1);
-    expect(await store.readDate('2026-12-18', 'home')).toEqual({ runs: [], unread: [] });
+    expect(await store.readDate('2026-12-18', 'home')).toEqual({ runs: [], unread: [], unreadable: [], fresh: true });
   });
 
   it('names a run that was there and has gone; a void run stays on file, so it never counts as gone', async () => {
@@ -47,7 +47,22 @@ describe('YamlReflexBallRunDatastore', () => {
     await store.update({ ...record(), verification: { status: 'void' } }, 'home');
     expect((await store.readDate('2026-12-17', 'home')).unread).toEqual([]);
     fs.renameSync(path.dirname(file), path.join(root, 'away'));
-    expect(await store.readDate('2026-12-17', 'home')).toEqual({ runs: [], unread: ['rb-1'] });
+    expect(await store.readDate('2026-12-17', 'home')).toEqual({ runs: [], unread: ['rb-1'], unreadable: [], fresh: true });
+  });
+
+  it('names a run that will not open and still reads the rest of the day; findByDate fails', async () => {
+    await store.create(record(), 'home');
+    const locked = `${path.join(root, 'fitness/log/reflex-ball/2026-12-17/rb-2')}.yml`;
+    fs.writeFileSync(locked, 'run: {}');
+    const real = fs.readFileSync;
+    const spy = vi.spyOn(fs, 'readFileSync').mockImplementation((file, ...rest) => {
+      if (file === locked) throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+      return real(file, ...rest);
+    });
+    try {
+      expect(await store.readDate('2026-12-17', 'home')).toMatchObject({ runs: [record()], unread: ['rb-2'], unreadable: ['rb-2'] });
+      await expect(store.findByDate('2026-12-17', 'home')).rejects.toThrow('EACCES');
+    } finally { spy.mockRestore(); }
   });
 
   it('a run log that is there but cannot be listed throws, never reads as empty', async () => {

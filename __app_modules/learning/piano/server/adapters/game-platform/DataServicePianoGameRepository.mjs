@@ -78,13 +78,14 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
   // first full read a listing costs one stat per file.
   #summaries = new Map();
 
-  #recent = createRecentFiles();
+  #recent;
 
   #onEvidenceChanged;
 
   /** `onEvidenceChanged(source)` is told after a game is saved (a win can be a gem: the economy's Gem Board). */
-  constructor({ dataService, configService, onEvidenceChanged = null }) {
+  constructor({ dataService, configService, onEvidenceChanged = null, now }) {
     super();
+    this.#recent = createRecentFiles({ now });
     this.dataService = dataService;
     this.configService = configService;
     this.#onEvidenceChanged = onEvidenceChanged;
@@ -244,12 +245,16 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
    * archived one is under its day (a day either side is included). One with no
    * time in its name counts when it cannot be read; an archived file may be
    * anyone's.
+   *
+   * `fresh`: this process only started to read one of the folders for this
+   * window in the last hour, so a file already missing then is not named.
    */
   async readGames(gameId, userIds, { fromMs, toMs }) {
     const wanted = new Set(userIds.map(String));
     const range = { from: utcDay(fromMs - DAY_MS), to: utcDay(toMs) };
     const games = [];
     const unread = [];
+    let fresh = false;
     for (const { folder, userId, files } of this.#gameFolders(gameId, userIds)) {
       const present = [];
       for (const { name, day, file } of files) {
@@ -262,9 +267,11 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
         present.push({ name: day ? `${day}/${name}` : name, days });
         if (!whole && days.some((d) => d >= range.from && d <= range.to)) unread.push(name);
       }
-      unread.push(...this.#recent.gone(folder, range, present).map((name) => path.basename(name)));
+      const seen = this.#recent.gone(folder, range, present);
+      unread.push(...seen.gone.map((name) => path.basename(name)));
+      fresh ||= seen.fresh;
     }
-    return { games, unread };
+    return { games, unread, fresh };
   }
 
   readRivalry(gameId, userId) {

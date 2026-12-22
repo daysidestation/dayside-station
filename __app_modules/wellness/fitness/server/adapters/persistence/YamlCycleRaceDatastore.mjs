@@ -47,13 +47,15 @@ export function indexEntryFromRecord(record, date) {
 }
 
 export class YamlCycleRaceDatastore {
-  constructor({ configService, logger = null } = {}) {
+  constructor({ configService, logger = null, now } = {}) {
     if (!configService) throw new Error('YamlCycleRaceDatastore requires configService');
     this.configService = configService;
     this.logger = logger;
     // One index pass at a time per race folder: base dir -> { promise, dirtyDates }.
     this._indexJobs = new Map();
-    this._recent = createRecentFiles();
+    this._recent = createRecentFiles({ now });
+    // Race folder -> the ids of the races its last index pass could not open.
+    this._unreadable = new Map();
   }
 
   _baseDir(householdId) {
@@ -90,24 +92,36 @@ export class YamlCycleRaceDatastore {
     return loadYamlSafe(p.file);
   }
 
-  async findByDate(date, householdId) {
+  /** A race that will not open makes the read fail, unless `onError(id)` is there to take note of it. */
+  async findByDate(date, householdId, { onError = null } = {}) {
     const dir = path.join(this._baseDir(householdId), date);
     return listYamlFiles(dir)
-      .map((id) => loadYamlSafe(path.join(dir, id)))
+      .map((id) => {
+        try { return loadYamlSafe(path.join(dir, id)); } catch (err) {
+          if (!onError) throw err;
+          onError(id);
+          return null;
+        }
+      })
       .filter(Boolean);
   }
 
   /**
-   * The race files dated `from` to `to` that `entries`, a listing the caller
-   * just made, has no row for: not readable YAML, no race id, out of sight
+   * `unread`: the race files dated `from` to `to` that `entries`, a listing the caller
+   * just made, has no row for: will not open, not readable YAML, no race id, out of sight
    * while that listing ran, or seen by this process before and gone now. Of the
    * files that are there, only those without a row are parsed. One that reads now was
    * mended in place, which leaves its day's shard stale: it is still named this
    * once, and its day is dropped so the next listing has it.
+   *
+   * `unreadable`: the races of any date that would not open, here or in the last
+   * index pass. `fresh`: whether this process only started to read the range in
+   * the last hour (recentFiles.mjs).
    */
   async findUnread({ from, to }, householdId, entries) {
     const indexed = new Set(entries.map((e) => String(e.id)));
     const unread = [];
+    const unreadable = new Set(this._unreadable.get(this._baseDir(householdId)));
     const present = [];
     for (const date of await this.listDates(householdId)) {
       if (date < from || date > to) continue;
@@ -115,13 +129,15 @@ export class YamlCycleRaceDatastore {
       for (const name of listYamlFiles(dir)) {
         present.push({ name, days: [date] });
         if (indexed.has(name)) continue;
-        const id = loadYamlSafe(path.join(dir, name))?.race?.id;
+        let id = null;
+        try { id = loadYamlSafe(path.join(dir, name))?.race?.id; } catch { unreadable.add(name); }
         if (id && indexed.has(String(id))) continue;
         unread.push(name);
         if (id) this._invalidateIndexDay(date, householdId);
       }
     }
-    return [...unread, ...this._recent.gone(this._baseDir(householdId), { from, to }, present)];
+    const { gone, fresh } = this._recent.gone(this._baseDir(householdId), { from, to }, present);
+    return { unread: [...unread, ...gone], unreadable: [...unreadable], fresh };
   }
 
   async listDates(householdId) {
@@ -133,7 +149,8 @@ export class YamlCycleRaceDatastore {
    * All index entries across history. Month shards (_index/{YYYY-MM}.json) are
    * lazily (re)built per day: a day is trusted only if its folder mtime matches
    * what the shard recorded. save() invalidates its day, so in-place edits that
-   * don't bump the folder mtime are still reflected.
+   * don't bump the folder mtime are still reflected. A day with a race that will
+   * not open is listed without it and never kept, so each pass tries it again.
    *
    * A rebuild parses race files synchronously, so it yields to the event loop
    * after each rebuilt day. Passes are therefore serialised per race folder:
@@ -164,6 +181,7 @@ export class YamlCycleRaceDatastore {
       return shardCache.get(yyyymm);
     };
     const entries = [];
+    const unreadable = [];
     const rebuilt = { days: 0, races: 0, reasons: new Set() };
     for (const date of dates) {
       const yyyymm = date.slice(0, 7);
@@ -174,10 +192,13 @@ export class YamlCycleRaceDatastore {
       if (cached && cached.mtimeMs === mtimeMs && Array.isArray(cached.races)) {
         dayEntries = cached.races;
       } else {
-        const records = await this.findByDate(date, householdId);
+        const failed = [];
+        const records = await this.findByDate(date, householdId, { onError: (id) => failed.push(id) });
+        unreadable.push(...failed);
         dayEntries = records.map((r) => indexEntryFromRecord(r, date)).filter((e) => e.id);
         shard.days = shard.days || {};
-        shard.days[date] = { mtimeMs, races: dayEntries };
+        if (failed.length) delete shard.days[date];
+        else shard.days[date] = { mtimeMs, races: dayEntries };
         dirtyMonths.add(yyyymm);
         rebuilt.days += 1;
         rebuilt.races += dayEntries.length;
@@ -208,6 +229,7 @@ export class YamlCycleRaceDatastore {
         days: rebuilt.days, races: rebuilt.races, ms: Date.now() - t0, reason
       });
     }
+    this._unreadable.set(this._baseDir(householdId), unreadable);
     return entries;
   }
 

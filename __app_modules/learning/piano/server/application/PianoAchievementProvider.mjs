@@ -35,8 +35,9 @@
  * unavailable, never the board games. Each game's files are read once per call.
  *
  * A contest's `settled` is false while a file of its game and week cannot be
- * read, is cut short, or was there before and has gone, for at most
- * `SETTLE_LIMIT_MS` after the week. The economy does not decide it until then.
+ * read, is cut short, or was there before and has gone, or a folder of the
+ * game was first read less than an hour ago (a restart forgets what was there
+ * before), for at most `SETTLE_LIMIT_MS` after the week. The economy does not decide it until then.
  *
  * Levels and rungs are in the units the game stores and shows: chess's
  * opponent levels are zero-based (Level 0 … Level 9), the others one-based.
@@ -98,7 +99,7 @@ function attemptPurpose(attempt) {
 
 /**
  * @param {object} deps
- * @param {{readGames(gameId, userIds, window): Promise<{games: Array, unread: Array}>}} deps.gameHistory  DataServicePianoGameRepository
+ * @param {{readGames(gameId, userIds, window): Promise<{games: Array, unread: Array, fresh: boolean}>}} deps.gameHistory  DataServicePianoGameRepository
  * @param {Record<string, (game: {userId, level, help}) => boolean>} [deps.practiceRules]  by game: whether a win was a practice match, which leads no level contest
  * @param {{listCreatedBetween(userId, {fromMs, toMs}): Array}} deps.attemptStore  YamlPianoAttemptStore
  * @param {{list(userId): Array<{at, game, ladder, from, to}>}} deps.rungLog  PianoRungLog
@@ -115,8 +116,8 @@ export function createPianoAchievementProvider({
   function gameReader({ learnerIds, schoolMs }) {
     const reads = new Map();
     const read = async (game) => {
-      const { games: list, unread } = await gameHistory.readGames(game, learnerIds, schoolMs);
-      return { settled: unread.length === 0 || now() >= schoolMs.toMs + SETTLE_LIMIT_MS, list };
+      const { games: list, unread, fresh } = await gameHistory.readGames(game, learnerIds, schoolMs);
+      return { settled: (unread.length === 0 && !fresh) || now() >= schoolMs.toMs + SETTLE_LIMIT_MS, list };
     };
     return (game) => {
       if (!reads.has(game)) reads.set(game, read(game));

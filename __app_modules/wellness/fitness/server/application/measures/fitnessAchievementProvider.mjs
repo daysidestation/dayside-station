@@ -21,8 +21,11 @@
  *
  * A contest's `settled` is false while evidence for it can still change, or a
  * record file of its week cannot be read, is not a whole record, or was there
- * before and has gone, for at most `SETTLE_LIMIT_MS` after it closes. The
- * economy does not decide it until then.
+ * before and has gone, or its log was first read less than an hour ago (a
+ * restart forgets what was there before), for at most `SETTLE_LIMIT_MS` after
+ * it closes. The economy does not decide it until then. `race-pb` and
+ * `game-variety` are unavailable for as long while a run file they need will
+ * not open; after that they go by the runs that do.
  *
  * Learner ids are fitness participant ids; `ghost:` riders never count.
  */
@@ -156,39 +159,56 @@ export function createFitnessAchievementProvider({
     return list.find((c) => c?.id === courseId)?.label || courseId;
   };
 
-  /** Whether a school-week contest is settled: no record file of its week is unread, or the wait for one is over. */
+  /** Whether a school-week contest is settled: its log has been read for an hour and no record file of its week is unread, or the wait is over. */
   const waitIsOver = (endMs) => now() >= endMs + SETTLE_LIMIT_MS;
-  const isSettled = (endMs, unread) => waitIsOver(endMs) || unread.length === 0;
+  const isSettled = (endMs, { unread, fresh }) => waitIsOver(endMs) || (unread.length === 0 && !fresh);
+  /** For what a contest week is made from: a file that will not open makes it unavailable, until the wait is over. */
+  const mustOpen = (endMs, ids) => {
+    if (ids.length && !waitIsOver(endMs)) throw new Error(`unreadable run files: ${ids.join(', ')}`);
+  };
 
   /**
    * The run logs more than one source reads, each read once per call. What a
    * log could not see comes from the same pass as its runs, so no file can go
    * or be mended between the two.
    */
-  function sharedReads({ schoolMs }) {
+  function sharedReads({ schoolMs, week }) {
+    const raceRows = once(async () => await races.listIndexEntries(householdId) ?? []);
     // Skyline runs are filed by the UTC date they started and count by their end.
     const skylineLog = (service) => once(async () => {
-      const { runs, unread, unreadable } = await service.readAll({ from: utcDay(schoolMs.fromMs - DAY_MS), to: utcDay(schoolMs.toMs) }, householdId);
-      return { settled: isSettled(schoolMs.toMs, unread), runs, unread, unreadable };
+      const got = await service.readAll({ from: utcDay(schoolMs.fromMs - DAY_MS), to: utcDay(schoolMs.toMs) }, householdId);
+      return { ...got, settled: isSettled(schoolMs.toMs, got) };
     });
     return {
       glider: skylineLog(gliderRuns),
       invaders: skylineLog(invadersRuns),
       reflex: once(async () => {
-        const { runs, unread } = await reflexBallRuns.readPeriod(schoolMs, householdId);
-        return { settled: isSettled(schoolMs.toMs, unread), runs };
+        const got = await reflexBallRuns.readPeriod(schoolMs, householdId);
+        return { unreadable: [], ...got, settled: isSettled(schoolMs.toMs, got) };
       }),
-      raceRows: once(async () => await races.listIndexEntries(householdId) ?? []),
+      raceRows,
+      // Held against the very rows the ladder is made from.
+      raceFiles: once(async () => {
+        if (waitIsOver(schoolMs.toMs)) return { settled: true, unread: [], unreadable: [] };
+        const got = await races.listUnread({ from: week.from, to: week.to, householdId, entries: await raceRows() });
+        return { ...got, settled: isSettled(schoolMs.toMs, got) };
+      }),
     };
   }
 
+  /** A race's own start time; null when its file will not open and the wait for it is over. */
+  async function raceStart(raceId, schoolMs) {
+    try { return raceEpochMs(await races.get(raceId, householdId)); } catch (err) {
+      if (!waitIsOver(schoolMs.toMs)) throw err;
+      return null;
+    }
+  }
+
   /** race (contest) */
-  async function raceContest({ learnerIds, week, schoolMs, today, reads }) {
+  async function raceContest({ learnerIds, week, today, reads }) {
     const rows = await reads.raceRows();
     const ladder = await races.getLadder({ cycleGameConfig: cycleGameConfig() || {}, week: isoWeekParam(week.from), householdId, rows });
-    // Held against the very rows the ladder is made from.
-    const settled = waitIsOver(schoolMs.toMs)
-      || (await races.listUnread({ from: week.from, to: week.to, householdId, entries: rows })).length === 0;
+    const { settled } = await reads.raceFiles();
     const wanted = new Set(learnerIds);
     const standings = (ladder?.standings ?? [])
       .filter((s) => wanted.has(s.userId) && !isGhost(s.userId))
@@ -202,15 +222,15 @@ export function createFitnessAchievementProvider({
     return { race: { standings, course, closed: isOver({ today, week }), settled } };
   }
 
-  /** race-pb (milestone) */
-  async function racePbs({ learnerIds, week, studyDay, reads }) {
+  /** race-pb (milestone). A race of any date that will not open may have set the bar. */
+  async function racePbs({ learnerIds, week, schoolMs, studyDay, reads }) {
+    mustOpen(schoolMs.toMs, (await reads.raceFiles()).unreadable);
     const pbs = findPersonalBests(await reads.raceRows(), learnerIds)
       // Folder dates are local calendar days; the study day can be one earlier.
       .filter((pb) => pb.date && pb.date >= addDays(week.from, -1) && pb.date <= addDays(week.to, 1));
     const out = {};
     for (const pb of pbs) {
-      const record = typeof races.get === 'function' ? await races.get(pb.raceId, householdId) : null;
-      const ms = raceEpochMs(record);
+      const ms = typeof races.get === 'function' ? await raceStart(pb.raceId, schoolMs) : null;
       const day = Number.isFinite(ms) ? studyDay(ms) : pb.date;
       if (!inWeek(day, week)) continue;
       (out[pb.learnerId] ??= []).push({ key: `${pb.courseId}:${pb.raceId}`, day, label: `New best on ${courseLabel(pb.courseId)}` });
@@ -310,22 +330,23 @@ export function createFitnessAchievementProvider({
   };
 
   /** Skyline runs played to their end: a failed Invaders round counts, an abandoned run does not. */
-  const skylinePlays = (log) => async ({ studyDay, reads }) => {
+  const skylinePlays = (log) => async ({ schoolMs, studyDay, reads }) => {
     const { runs, unread, unreadable } = await reads[log]();
-    const lost = unreadable.filter((id) => unread.includes(id)); // of this week
-    if (lost.length) throw new Error(`unreadable run files: ${lost.join(', ')}`);
+    mustOpen(schoolMs.toMs, unreadable.filter((id) => unread.includes(id))); // of this week
     return runs.filter((r) => r?.run?.status && r.run.status !== 'abandoned').map((r) => [r.rider?.user_id, endDay(r, studyDay)]);
   };
 
   /** Races run to their finish. A race ended early does not count, nor does a rider parked before finishing. */
-  async function racePlays({ learnerIds, week, studyDay, reads }) {
+  async function racePlays({ learnerIds, week, schoolMs, studyDay, reads }) {
+    const { unread, unreadable } = await reads.raceFiles();
+    mustOpen(schoolMs.toMs, unreadable.filter((id) => unread.includes(id)));
     const wanted = new Set(learnerIds);
     const out = [];
     for (const e of await reads.raceRows()) {
       if (e.incomplete || !(e.date >= week.from && e.date <= addDays(week.to, 1))) continue;
       const riders = (e.participants ?? []).filter((p) => wanted.has(p?.userId) && p.final_distance_m > 0 && !(p.stopped && p.final_time_s == null));
       if (!riders.length) continue;
-      const ms = Number(String(e.id).slice(8, 10)) >= MORNING_HOUR ? null : raceEpochMs(await races.get(e.id, householdId));
+      const ms = Number(String(e.id).slice(8, 10)) >= MORNING_HOUR ? null : await raceStart(e.id, schoolMs);
       const day = Number.isFinite(ms) ? studyDay(ms) : e.date;
       for (const p of riders) out.push([p.userId, day]);
     }
@@ -336,7 +357,11 @@ export function createFitnessAchievementProvider({
     'cycle-race': racePlays,
     'skyline-glider': skylinePlays('glider'),
     'skyline-invaders': skylinePlays('invaders'),
-    'reflex-ball': async ({ studyDay, reads }) => (await reads.reflex()).runs.map((r) => [r.user_id, studyDay(toMs(r.started_at))]),
+    'reflex-ball': async ({ schoolMs, studyDay, reads }) => {
+      const { runs, unreadable } = await reads.reflex();
+      mustOpen(schoolMs.toMs, unreadable);
+      return runs.map((r) => [r.user_id, studyDay(toMs(r.started_at))]);
+    },
   };
 
   /** Every game each learner played, once per study day. A game that cannot be read is named in `failed`; the others still count. */

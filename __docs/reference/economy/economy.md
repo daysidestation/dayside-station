@@ -932,8 +932,11 @@ is the preview's current study day, `currentStudyDay()`).
   it starts. It then stays `pending` while its evidence says `settled: false`:
   a roster workout of the award week is not final, or a session, race, Reflex
   Ball, Skyline or piano game file of the week cannot be read, is cut short, or
-  (sessions apart) was there earlier in this server's life and has gone. That
-  wait is bounded: 6 hours after the start for a session that never says it
+  (sessions apart) was there earlier in this server's life and has gone. A
+  restart forgets what was there, so for an hour after the server first reads
+  the week's folders of a race, Reflex Ball, Skyline or piano game its contest
+  stays `settled: false` too: a folder missing in that hour is not yet known to
+  be missing. That wait is bounded: 6 hours after the start for a session that never says it
   ended, 6 hours after the close for a file. Older weeks do none of this.
 - **One gem per contest, whatever the rule is called.** `contest` in the record
   is the contest whose gem the rule pays (`gemContestOf`: `ring-contest`,
