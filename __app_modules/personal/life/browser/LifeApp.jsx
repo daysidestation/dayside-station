@@ -23,6 +23,7 @@ import { QualitiesView } from "./views/plan/QualitiesView.jsx";
 import { CeremonyConfig } from "./views/plan/CeremonyConfig.jsx";
 import { CeremonyFlow } from "./views/ceremony/CeremonyFlow.jsx";
 import CoachChat from "./views/coach/CoachChat.jsx";
+import { ReviewHome } from "./views/review/ReviewHome.jsx";
 import { LifeUserContext, useLifeUser } from "./hooks/useLifeUser.js";
 import { useAppNotifications } from "./hooks/useAppNotifications.js";
 import { LifePlanSubmissionProvider } from "./hooks/LifePlanSubmissionContext.jsx";
@@ -32,13 +33,15 @@ const TriageSessionView = lazy(() => import('./views/now/triage/TriageSessionVie
 
 // Top-level tabs. Every child that used to live under the navbar's "Plan"
 // disclosure group now lives one level down, inside the Plan tab's own body —
-// see PLAN_LINKS below — so this list matches the four things that used to be
+// see PLAN_LINKS below — so the first four entries match the four things that used to be
 // directly clickable from the root of the old navbar (Now / Log / Plan / Coach).
 const TABS = [
   { id: 'now', href: '/life/now', label: 'Now', icon: <UiIcon name="dashboard" size={20} /> },
   { id: 'log', href: '/life/log', label: 'Log', icon: <UiIcon name="timeline" size={20} /> },
   { id: 'plan', href: '/life/plan', label: 'Plan', icon: <UiIcon name="target" size={20} /> },
   { id: 'coach', href: '/life/coach', label: 'Coach', icon: <UiIcon name="coach" size={20} /> },
+  // Review shows the signed-in account's own reviews, whoever the selector shows.
+  { id: 'review', href: '/life/review', label: 'Review', icon: <UiIcon name="search" size={20} /> },
 ];
 
 // The old navbar's nested "Plan" NavLink group, ported to an in-view secondary
@@ -102,6 +105,7 @@ function tabForPath(pathname) {
   if (pathname.startsWith('/life/log')) return 'log';
   if (pathname.startsWith('/life/plan')) return 'plan';
   if (pathname.startsWith('/life/coach')) return 'coach';
+  if (pathname.startsWith('/life/review')) return 'review';
   return null;
 }
 
@@ -216,6 +220,7 @@ function LifeAppShell() {
                 <Route path="plan/ceremonies" element={<CeremonyConfig />} />
                 <Route path="ceremony/:type" element={<CeremonyRoute />} />
                 <Route path="coach" element={<CoachChat userId={lifeUser.username} />} />
+                <Route path="review" element={<ReviewHome />} />
               </Routes>}
           </div>
         </LifePageScrollRef.Provider>

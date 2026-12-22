@@ -1,0 +1,63 @@
+import { useCallback, useEffect, useState } from 'react';
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
+
+const BASE = 'api/v1/life/reviews';
+
+/** What a failed review call means to the screen: a kind, the API code and the status. */
+export function reviewFailure(err) {
+  const status = err?.status ?? null;
+  const code = err?.body?.error ?? null;
+  let kind = 'failed';
+  if (status === 401) kind = 'signin';
+  else if (status === 404) kind = 'missing';
+  else if (status === 409 && code === 'stale_revision') kind = 'stale';
+  else if (status === 409 || status === 400) kind = 'refused';
+  return { kind, code, status };
+}
+
+async function call(path, body) {
+  try {
+    return await (body ? DaysideAPI(path, body, 'POST') : DaysideAPI(path));
+  } catch (err) {
+    // The thrown error carries a kind, a code and a status, and none of the server's text.
+    throw Object.assign(new Error('review_request_failed'), reviewFailure(err));
+  }
+}
+
+/**
+ * Every review call. A call that names a review sends the id in the JSON body,
+ * so a review id is never part of a URL. No call names a person: the server
+ * answers for the signed-in account.
+ */
+export const reviewApi = Object.freeze({
+  list: () => call(BASE),
+  create: (question, period) => call(BASE, { question, period }),
+  load: (id) => call(`${BASE}/load`, { id }),
+  save: (id, revision, patch) => call(`${BASE}/save`, { ...patch, id, revision }),
+  moments: (id, revision) => call(`${BASE}/moments`, { id, revision }),
+  seal: (id, revision) => call(`${BASE}/seal`, { id, revision }),
+  followUp: (id, revision, answers) => call(`${BASE}/followup`, { ...answers, id, revision }),
+});
+
+/**
+ * The signed-in account's review list.
+ * status: loading | ready | signin (no session) | unavailable (Review is not
+ * running on this install, or the account has no profile) | error.
+ */
+export function useReviews() {
+  const [state, setState] = useState({ status: 'loading', reviews: [] });
+
+  const refresh = useCallback(async () => {
+    try {
+      const body = await reviewApi.list();
+      setState({ status: 'ready', reviews: Array.isArray(body?.reviews) ? body.reviews : [] });
+    } catch (error) {
+      const status = error.kind === 'signin' ? 'signin' : error.kind === 'missing' ? 'unavailable' : 'error';
+      setState({ status, reviews: [] });
+    }
+  }, []);
+
+  useEffect(() => { refresh(); }, [refresh]);
+
+  return { ...state, refresh, api: reviewApi };
+}
