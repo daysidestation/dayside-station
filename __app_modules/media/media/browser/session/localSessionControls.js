@@ -28,6 +28,7 @@
 // The facade mirrors `controller.sessionControls` on a remote screen
 // (peek/RemoteSessionController.js): every method returns a Promise of
 // `{ ok, code? }`, and `getState()` returns the §9.14 block.
+import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
 import { createScreenSessionControls } from "../../../../../__capabilities/screen-host/browser/session.mjs";
 import { createContinuationResolver } from "../../../../../__capabilities/screen-host/browser/session.mjs";
 import mediaLog from "../logging/mediaLog.js";
@@ -73,6 +74,7 @@ export function continuationToQueueInput(item) {
     ...(item.grandparentTitle || item.parentTitle
       ? { containerTitle: item.grandparentTitle ?? item.parentTitle }
       : {}),
+    ...presentedMedia(item),
     addedBy: 'auto-continue',
   };
 }

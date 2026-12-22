@@ -29,4 +29,15 @@ describe('SessionStatePublisher (standalone)', () => {
     );
     expect(stateCalls.length).toBe(0);
   });
+
+  it('reports each queue row with its words and picture shape, and only the current item with its relations', () => {
+    const terms = { unit: 'track' }, relations = { tree: [], credits: [] }, art = { url: '/a', shape: 'square' };
+    const item = { contentId: 'plex:1', format: 'audio', terms, relations, art };
+    const source = { subscribe: () => () => {}, getSnapshot: () => ({ sessionId: 's', state: 'playing', position: 0, currentItem: item,
+      queue: { items: [{ queueItemId: 'q1', ...item }], currentIndex: 0, upNextCount: 0 }, config: {}, meta: {} }) };
+    render(<SessionStatePublisher deviceId="tv-1" source={source} />);
+    const { snapshot } = wsService.send.mock.calls.find(([m]) => m?.topic === 'device-state')[0];
+    expect(snapshot.currentItem).toEqual(item);
+    expect(snapshot.queue.items[0]).toEqual({ queueItemId: 'q1', contentId: 'plex:1', format: 'audio', terms, art: { shape: 'square' } });
+  });
 });

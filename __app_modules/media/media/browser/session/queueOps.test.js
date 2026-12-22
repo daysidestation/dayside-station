@@ -370,3 +370,14 @@ describe('start position (PLAY.4a)', () => {
     expect(next.queue.items[0]).not.toHaveProperty('resume');
   });
 });
+
+describe('what home says an item is', () => {
+  it('rides the item into the queue and on to the current item; absent, nothing is added', () => {
+    const block = { terms: { unit: 'track' }, relations: { credits: [] }, art: { shape: 'square' } };
+    const next = q.playNow(seed('a*'), { contentId: 'c:n', title: 'N', ...block });
+    expect(next.queue.items[next.queue.currentIndex]).toMatchObject(block);
+    expect(next.currentItem).toMatchObject(block);
+    const plain = q.playNow(seed('a*'), { contentId: 'c:n', title: 'N', terms: 'x' });
+    for (const field of ['terms', 'relations', 'art']) expect(plain.currentItem).not.toHaveProperty(field);
+  });
+});

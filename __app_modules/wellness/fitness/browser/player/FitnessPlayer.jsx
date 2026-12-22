@@ -54,6 +54,7 @@ import { originTileImage, browseContainerIdOf } from "./episodeQueueItem.js";
 import { fitnessPlayContext, riderIdsOf } from "./fitnessPlayContext.js";
 import { useRewardEpisodeCompletion } from "./useRewardEpisodeCompletion.js";
 import StudyControls from "./footer/StudyControls.jsx";
+import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
 
 // Helper function to generate Plex thumbnail URLs for specific timestamps
 const generateThumbnailUrl = (plexObj, timeInSeconds) => {
@@ -1659,6 +1660,8 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
       mediaType: 'video',
       assetId: enhancedCurrentItem.assetId,
       title: enhancedCurrentItem.title,
+      // Its words reach the session report with it (itemMedia.mjs).
+      ...presentedMedia(enhancedCurrentItem),
       seconds: enhancedCurrentItem.seconds,
       shader: 'minimal',
       // The audio mix owns loudness (useMediaAmplifier): the element plays at 1.

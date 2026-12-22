@@ -60,6 +60,7 @@ import {
   LOCKABLE_CONTROLS,
 } from '../../../../../../../shared/contracts/media/shapes.mjs';
 import { HUB_SPEAKER_ID_PREFIX } from '../../../../../../../shared/contracts/media/hubSpeaker.mjs';
+import { presentedMedia } from '../../../../../../../shared/contracts/media/itemMedia.mjs';
 
 export const SPEAKER_DEVICE_ID_PREFIX = HUB_SPEAKER_ID_PREFIX;
 
@@ -421,6 +422,8 @@ export class HubFleetBridge {
     for (const field of ['artist', 'album']) {
       if (nonEmpty(entry.credits?.[field])) item[field] = entry.credits[field];
     }
+    // What home says the track is, so a remote names it as the phone's own player does.
+    Object.assign(item, presentedMedia(entry.credits));
   }
 
   /** Where the last published position should have reached by now. @private */

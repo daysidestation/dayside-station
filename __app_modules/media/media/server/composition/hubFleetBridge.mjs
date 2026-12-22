@@ -20,17 +20,26 @@
 
 import { HubFleetBridge } from "../application/playback-hub/runtime/HubFleetBridge.mjs";
 import { EventBusHubFleetRealtimeAdapter } from "../adapters/playback-hub/EventBusHubFleetRealtimeAdapter.mjs";
+import { presentedMedia } from "../../../../../shared/contracts/media/itemMedia.mjs";
 
 /** @type {HubFleetBridge | null} */
 let instance = null;
 
-/** Transcoded hub files can have no artist or album tags. Use the original track. */
-export function hubTrackCredits(plex) {
+/**
+ * Transcoded hub files can have no artist or album tags. Use the original track.
+ * With the household's describer, the track also comes with what home says it is
+ * (terms, relations, art: shared/contracts/media/itemMedia.mjs).
+ */
+export function hubTrackCredits(plex, describer = null) {
   return async id => {
     const response = await plex.getMetadata(id);
     const track = response?.MediaContainer?.Metadata?.[0];
     if (track?.type !== 'track') return null;
-    return { artist: track.originalTitle || track.grandparentTitle, album: track.parentTitle };
+    const credits = { artist: track.originalTitle || track.grandparentTitle, album: track.parentTitle };
+    if (!describer) return credits;
+    // The credits stand without the words: a failed read must not take them away.
+    const item = await Promise.resolve(plex.getItem(`plex:${id}`)).catch(() => null);
+    return item ? { ...credits, ...presentedMedia(describer.describe(item)) } : credits;
   };
 }
 

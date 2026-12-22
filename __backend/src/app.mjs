@@ -3271,7 +3271,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       // queue so a speaker's session lists its tracks.
       getHubFleetBridge()?.attachQueueSource(playbackHubContainer.gateway);
       const plex = contentRegistry.get('plex');
-      if (plex) getHubFleetBridge()?.attachTrackCredits(hubTrackCredits(plex));
+      if (plex) getHubFleetBridge()?.attachTrackCredits(hubTrackCredits(plex, contentServices.mediaDescriber));
     }
   } catch (err) {
     rootLogger.error('playback-hub.bootstrap_failed', {

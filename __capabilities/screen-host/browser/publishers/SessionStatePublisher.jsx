@@ -5,6 +5,7 @@ import { useSessionSourceContext } from "../../../playback/browser/sessions.mjs"
 import {
   getPlaybackFit, subscribePlaybackFit, getPlaybackFullscreen, subscribePlaybackFullscreen,
 } from "../../../playback/browser/playback-fit.mjs";
+import { withRowMedia } from '@shared-contracts/media/itemMedia.mjs';
 
 /**
  * The snapshot with how the picture meets this screen (config.fit) and, when the
@@ -42,7 +43,7 @@ export function SessionStatePublisher({ deviceId, source: explicitSource }) {
   const source = explicitSource ?? ctxSource ?? fallbackSource;
 
   const getSnapshot = useMemo(
-    () => (source ? () => withDisplay(source.getSnapshot()) : null),
+    () => (source ? () => withRowMedia(withDisplay(source.getSnapshot())) : null),
     [source],
   );
   // A change of fit or fullscreen publishes too, as a player change does.

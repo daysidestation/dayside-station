@@ -2,6 +2,7 @@
 // mounts this hook once; Fleet consumes only the relayed playback_state projection.
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { buildPlaybackStateBroadcast } from '@shared-contracts/media/envelopes.mjs';
+import { withRowMedia } from '@shared-contracts/media/itemMedia.mjs';
 import { TIMING } from "../constants.js";
 
 function legacyIdentity({ clientId, displayName }) {
@@ -22,7 +23,8 @@ function revisionOf(snapshot) {
   return 0;
 }
 
-function buildMessage({ identity, snapshot, reason, connected = true }) {
+function buildMessage({ identity, snapshot: session, reason, connected = true }) {
+  const snapshot = withRowMedia(session);
   const visibleItem = snapshot?.currentItem?.hidden ? null : (snapshot?.currentItem ?? null);
   const lastHeardAt = new Date().toISOString();
   return buildPlaybackStateBroadcast({

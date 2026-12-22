@@ -63,6 +63,7 @@ import GemCeremony from '@/lib/economy/GemBoard/GemCeremony.jsx';
 import { useGemCeremony } from '@/lib/economy/GemBoard/useGemCeremony.js';
 import { GAME_ACHIEVEMENT_RECORDED_EVENT } from "../../../../__capabilities/gaming/browser/platform/realtime/index.js";
 import { useWorkoutCoinCeremony, isRunOnScreen, WORKOUT_FINISHED_EVENT } from "./player/overlays/useWorkoutCoinCeremony.js";
+import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
 import { getPlayerQueueOpRegistry } from "../../../../__capabilities/playback/browser/contracts.mjs";
 import { ScreenMoveProgress } from "../../../../frontend/src/composition/screens/move/ScreenMoveProgress.jsx";
 
@@ -987,6 +988,8 @@ const FitnessApp = () => {
         labels: response.labels || response.metadata?.labels || [],
         summary: response.metadata?.summary || null,
         duration: Number(response.duration ?? response.metadata?.duration ?? 0) || null,
+        // What home says it is, for whoever controls this screen (itemMedia.mjs).
+        ...presentedMedia(response),
         ...(schoolSegment ? { schoolSegment } : {}),
         ...handoffFields(handoff),
       };

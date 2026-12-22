@@ -22,6 +22,7 @@ import { withInitiation, withCurrentInitiation } from "../../../../../__capabili
 import { createItemActionOwner } from "../actions/itemActionOwner.js";
 import { createLocalSessionControls } from "./localSessionControls.js";
 import { normalizePlaybackQuality, playbackQualityChange } from '@shared-contracts/media/playbackQuality.mjs';
+import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
 
 function defaultUuid() {
   try {
@@ -47,6 +48,7 @@ function itemFromQueueEntry(entry) {
     ...(entry.containerContentId != null ? { containerContentId: entry.containerContentId } : {}),
     ...(entry.artist != null ? { artist: entry.artist } : {}),
     ...(entry.album != null ? { album: entry.album } : {}),
+    ...presentedMedia(entry),
     ...(entry.mediaType != null ? { mediaType: entry.mediaType } : {}),
     ...(entry.contentTimeline ? { contentTimeline: { ...entry.contentTimeline } } : {}),
     ...(entry.segment ? { segment: { ...entry.segment } } : {}),

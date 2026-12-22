@@ -95,6 +95,23 @@ describe('HubFleetBridge queue reads', () => {
     expect(r.published.at(-1).snapshot.currentItem).toMatchObject({ artist: 'Artist', album: 'Album' });
   });
 
+  it("a speaker's track says what home says it is; without that answer its credits stand", async () => {
+    const block = { terms: { unit: 'track' }, relations: { credits: [] }, art: { url: '/a', shape: 'square' } };
+    const plex = {
+      async getMetadata() { return { MediaContainer: { Metadata: [{ type: 'track', grandparentTitle: 'Artist', parentTitle: 'Album' }] } }; },
+      async getItem(id) { if (id === 'plex:111') throw new Error('away'); return { id }; },
+    };
+    const read = hubTrackCredits(plex, { describe: () => block });
+    expect(await read('111')).toEqual({ artist: 'Artist', album: 'Album' });
+    const r = rig();
+    r.bridge.attachTrackCredits(read);
+    r.emit([lane()]);
+    await settle();
+    const { snapshot } = r.published.at(-1);
+    expect(snapshot.currentItem).toMatchObject({ artist: 'Artist', ...block });
+    expect(validateSessionSnapshot(snapshot).valid).toBe(true);
+  });
+
   it('reports paused speed without unlocking speed commands', () => {
     const { snapshot } = mapLaneToSnapshot(lane({ paused: true, playbackRate: 1.25 }), NOW);
     expect(snapshot.config.playbackRate).toBe(1.25);

@@ -22,6 +22,7 @@ vi.mock('@/lib/logging/Logger.js', () => {
 vi.mock('../../../../media/media/browser/playback.mjs', () => ({
   Player: React.forwardRef(({ play, advance, onProgress, onMediaRef }, ref) => {
     fixture.onMediaRef = onMediaRef;
+    fixture.play = play;
     React.useImperativeHandle(ref, () => fixture.playerHandle, [fixture.playerHandle]);
     return (
     <div data-testid="playback" data-autoplay={String(play.autoplay)} data-content-id={play.contentId}>
@@ -74,7 +75,7 @@ import { requestPlaybackFullscreen, getPlaybackFullscreen } from '../../../../..
 // cast receiver. A phone press must say when it did nothing.
 const ITEM = { id: 'episode-1', plex: '1001', contentId: 'plex:1001', title: 'Episode', duration: 600, mediaUrl: '/test/e1.mp4' };
 const UNGOVERNED = { isGoverned: false, status: null, videoLocked: false, challenge: null, deadline: null, requirements: [] };
-const node = (viewportRef) => <MemoryRouter><FitnessPlayer playQueue={[ITEM]} setPlayQueue={vi.fn()} viewportRef={viewportRef} /></MemoryRouter>;
+const node = (viewportRef, item = ITEM) => <MemoryRouter><FitnessPlayer playQueue={[item]} setPlayQueue={vi.fn()} viewportRef={viewportRef} /></MemoryRouter>;
 const viewport = (width, height) => ({ current: { getBoundingClientRect: () => ({ width, height, top: 0, left: 0, right: width, bottom: height }), clientWidth: width } });
 const root = (container) => container.querySelector('.fitness-player');
 
@@ -102,6 +103,12 @@ beforeEach(() => {
 afterEach(() => { cleanup(); __resetPresenceGateStore(); });
 
 describe('FitnessPlayer as a remote playback target', () => {
+  it('hands its Player what home says the item is, for the session report', () => {
+    const block = { terms: { unit: 'lesson' }, relations: { credits: [] }, art: { shape: 'landscape' } };
+    render(node(undefined, { ...ITEM, ...block }));
+    expect(fixture.play).toMatchObject({ contentId: 'plex:1001', ...block });
+  });
+
   // The phone's Fullscreen reaches the player through playbackFullscreen (offer/request).
   it('offers its fullscreen and turns it on and off (sidebar and footer go, then come back)', () => {
     const { container } = render(node());
