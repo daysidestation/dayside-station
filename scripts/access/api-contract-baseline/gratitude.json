@@ -1,0 +1,115 @@
+[
+  {
+    "id": "gratitude.board.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.gratitude","channel":"http","operation":"GET /api/v1/gratitude/bootstrap","variant":"","operationId":"gratitude.bootstrap.get"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"HEAD /api/v1/gratitude/bootstrap","variant":"","operationId":"gratitude.bootstrap.head"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"GET /api/v1/gratitude/users","variant":"","operationId":"gratitude.users.get"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"HEAD /api/v1/gratitude/users","variant":"","operationId":"gratitude.users.head"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"GET /api/v1/gratitude/options","variant":"","operationId":"gratitude.options.all.get"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"HEAD /api/v1/gratitude/options","variant":"","operationId":"gratitude.options.all.head"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"GET /api/v1/gratitude/options/:category","variant":"","operationId":"gratitude.options.get"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"HEAD /api/v1/gratitude/options/:category","variant":"","operationId":"gratitude.options.head"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"GET /api/v1/gratitude/selections/:category","variant":"","operationId":"gratitude.selections.get"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"HEAD /api/v1/gratitude/selections/:category","variant":"","operationId":"gratitude.selections.head"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"GET /api/v1/gratitude/discarded/:category","variant":"","operationId":"gratitude.discarded.get"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"HEAD /api/v1/gratitude/discarded/:category","variant":"","operationId":"gratitude.discarded.head"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"GET /api/v1/gratitude/card","variant":"","operationId":"gratitude.card.get"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"HEAD /api/v1/gratitude/card","variant":"","operationId":"gratitude.card.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "gratitude",
+    "authority": null
+  },
+  {
+    "id": "gratitude.board.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.gratitude","channel":"http","operation":"POST /api/v1/gratitude/options/:category","variant":"","operationId":"gratitude.options.post"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"POST /api/v1/gratitude/discarded/:category","variant":"","operationId":"gratitude.discarded.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "gratitude",
+    "authority": null
+  },
+  {
+    "id": "gratitude.manage.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.gratitude","channel":"http","operation":"GET /api/v1/gratitude/snapshot/list","variant":"","operationId":"gratitude.snapshot.list.get"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"HEAD /api/v1/gratitude/snapshot/list","variant":"","operationId":"gratitude.snapshot.list.head"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"GET /api/v1/gratitude/print","variant":"","operationId":"gratitude.print.list.get"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"HEAD /api/v1/gratitude/print","variant":"","operationId":"gratitude.print.list.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "gratitude",
+    "authority": "admin"
+  },
+  {
+    "id": "gratitude.manage.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.gratitude","channel":"http","operation":"DELETE /api/v1/gratitude/selections/:category/:selectionId","variant":"","operationId":"gratitude.selection.delete"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"POST /api/v1/gratitude/snapshot/save","variant":"","operationId":"gratitude.snapshot.save"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"POST /api/v1/gratitude/snapshot/restore","variant":"","operationId":"gratitude.snapshot.restore"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"POST /api/v1/gratitude/print/mark","variant":"","operationId":"gratitude.print.mark"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "gratitude",
+    "authority": "admin"
+  },
+  {
+    "id": "gratitude.print.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.gratitude","channel":"http","operation":"GET /api/v1/gratitude/card/print{/:location}","variant":"","operationId":"gratitude.card.print.at.get"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"HEAD /api/v1/gratitude/card/print{/:location}","variant":"","operationId":"gratitude.card.print.at.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "gratitude",
+    "authority": null
+  },
+  {
+    "id": "gratitude.publish.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.gratitude","channel":"http","operation":"GET /api/v1/gratitude/new","variant":"","operationId":"gratitude.publish.get"},
+      {"surfaceId":"http.gratitude","channel":"http","operation":"HEAD /api/v1/gratitude/new","variant":"","operationId":"gratitude.publish.head"}
+    ],
+    "sensitive": true,
+    "effects": ["execute"],
+    "serviceId": "gratitude",
+    "authority": null
+  },
+  {
+    "id": "gratitude.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.gratitude","channel":"http","operation":"POST /api/v1/gratitude/selections/:category","variant":"","operationId":"gratitude.selections.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "gratitude",
+    "authority": null
+  }
+]

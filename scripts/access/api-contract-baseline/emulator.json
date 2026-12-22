@@ -1,0 +1,123 @@
+[
+  {
+    "id": "emulator.catalog.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/art/:system/:gameId/:kind","variant":"","operationId":"emulator.art.system.gameId.kind.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/art/:system/:gameId/:kind","variant":"","operationId":"emulator.art.system.gameId.kind.head"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/engine/*splat","variant":"","operationId":"emulator.engine.splat.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/engine/*splat","variant":"","operationId":"emulator.engine.splat.head"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/handheld","variant":"","operationId":"emulator.handheld.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/handheld","variant":"","operationId":"emulator.handheld.head"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/handheld/files/:runner/:file","variant":"","operationId":"emulator.handheld.files.runner.file.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/handheld/files/:runner/:file","variant":"","operationId":"emulator.handheld.files.runner.file.head"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/handheld/presentation/:runner","variant":"","operationId":"emulator.handheld.presentation.runner.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/handheld/presentation/:runner","variant":"","operationId":"emulator.handheld.presentation.runner.head"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/handheld/presentation/:runner/file","variant":"","operationId":"emulator.handheld.presentation.runner.file.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/handheld/presentation/:runner/file","variant":"","operationId":"emulator.handheld.presentation.runner.file.head"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/input/report-decoders","variant":"","operationId":"emulator.input.report-decoders.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/input/report-decoders","variant":"","operationId":"emulator.input.report-decoders.head"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/logo/:system","variant":"","operationId":"emulator.logo.system.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/logo/:system","variant":"","operationId":"emulator.logo.system.head"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/rom/:system/:gameId","variant":"","operationId":"emulator.rom.system.gameId.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/rom/:system/:gameId","variant":"","operationId":"emulator.rom.system.gameId.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "emulator",
+    "authority": null
+  },
+  {
+    "id": "emulator.effect.write",
+    "resourceType": "effect",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.emulator","channel":"http","operation":"POST /api/v1/emulator/effects/:effectId","variant":"","operationId":"emulator.effects.effectId.post"}
+    ],
+    "sensitive": true,
+    "effects": ["write","execute"],
+    "serviceId": "emulator",
+    "authority": null
+  },
+  {
+    "id": "emulator.history",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/checkpoint/:system/:gameId","variant":"","operationId":"emulator.checkpoint.system.gameId.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/checkpoint/:system/:gameId","variant":"","operationId":"emulator.checkpoint.system.gameId.head"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/checkpoint/:system/:gameId/history","variant":"","operationId":"emulator.checkpoint.system.gameId.history.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/checkpoint/:system/:gameId/history","variant":"","operationId":"emulator.checkpoint.system.gameId.history.head"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/checkpoint/:system/:gameId/recovery","variant":"","operationId":"emulator.checkpoint.system.gameId.recovery.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/checkpoint/:system/:gameId/recovery","variant":"","operationId":"emulator.checkpoint.system.gameId.recovery.head"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/checkpoint/:system/:gameId/recovery/revision/:revision","variant":"","operationId":"emulator.checkpoint.system.gameId.recovery.revision.revision.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/checkpoint/:system/:gameId/recovery/revision/:revision","variant":"","operationId":"emulator.checkpoint.system.gameId.recovery.revision.revision.head"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/checkpoint/:system/:gameId/revision/:revision","variant":"","operationId":"emulator.checkpoint.system.gameId.revision.revision.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/checkpoint/:system/:gameId/revision/:revision","variant":"","operationId":"emulator.checkpoint.system.gameId.revision.revision.head"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/library","variant":"","operationId":"emulator.library.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/library","variant":"","operationId":"emulator.library.head"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/save/:system/:gameId","variant":"","operationId":"emulator.save.system.gameId.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/save/:system/:gameId","variant":"","operationId":"emulator.save.system.gameId.head"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/state/:system/:gameId/:slot","variant":"","operationId":"emulator.state.system.gameId.slot.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/state/:system/:gameId/:slot","variant":"","operationId":"emulator.state.system.gameId.slot.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "emulator",
+    "authority": null
+  },
+  {
+    "id": "emulator.manage.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/effects","variant":"","operationId":"emulator.effects.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/effects","variant":"","operationId":"emulator.effects.head"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/saves/:system/:gameId","variant":"","operationId":"emulator.saves.system.gameId.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/saves/:system/:gameId","variant":"","operationId":"emulator.saves.system.gameId.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "emulator",
+    "authority": "admin"
+  },
+  {
+    "id": "emulator.manage.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.emulator","channel":"http","operation":"POST /api/v1/emulator/bt/pair","variant":"","operationId":"emulator.bt.pair.post"}
+    ],
+    "sensitive": true,
+    "effects": ["execute"],
+    "serviceId": "emulator",
+    "authority": "admin"
+  },
+  {
+    "id": "emulator.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.emulator","channel":"http","operation":"PUT /api/v1/emulator/checkpoint/:system/:gameId","variant":"","operationId":"emulator.checkpoint.system.gameId.put"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"POST /api/v1/emulator/checkpoint/:system/:gameId/import","variant":"","operationId":"emulator.checkpoint.system.gameId.import.post"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"POST /api/v1/emulator/checkpoint/:system/:gameId/recover","variant":"","operationId":"emulator.checkpoint.system.gameId.recover.post"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"POST /api/v1/emulator/checkpoint/:system/:gameId/repair","variant":"","operationId":"emulator.checkpoint.system.gameId.repair.post"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"POST /api/v1/emulator/checkpoint/:system/:gameId/reset","variant":"","operationId":"emulator.checkpoint.system.gameId.reset.post"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"DELETE /api/v1/emulator/save/:system/:gameId","variant":"","operationId":"emulator.save.system.gameId.delete"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"PUT /api/v1/emulator/save/:system/:gameId","variant":"","operationId":"emulator.save.system.gameId.put"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"DELETE /api/v1/emulator/state/:system/:gameId/:slot","variant":"","operationId":"emulator.state.system.gameId.slot.delete"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"PUT /api/v1/emulator/state/:system/:gameId/:slot","variant":"","operationId":"emulator.state.system.gameId.slot.put"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "emulator",
+    "authority": null
+  }
+]

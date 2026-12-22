@@ -1,0 +1,16 @@
+[
+  {
+    "id": "sheets.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.sheets","channel":"http","operation":"GET /api/v1/sheets/:id.pdf","variant":"","operationId":"sheets.pdf.get"},
+      {"surfaceId":"http.sheets","channel":"http","operation":"HEAD /api/v1/sheets/:id.pdf","variant":"","operationId":"sheets.pdf.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "sheets",
+    "authority": null
+  }
+]

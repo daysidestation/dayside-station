@@ -1,0 +1,135 @@
+[
+  {
+    "id": "ai.chat.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.ai","channel":"http","operation":"POST /api/v1/ai/chat","variant":"","operationId":"ai.chat.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","execute"],
+    "serviceId": "ai",
+    "authority": null
+  },
+  {
+    "id": "ai.compatibility.read",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.ai","channel":"http","operation":"GET /v1/models","variant":"","operationId":"ai.models.list.get"},
+      {"surfaceId":"http.ai","channel":"http","operation":"HEAD /v1/models","variant":"","operationId":"ai.models.list.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "ai",
+    "authority": null
+  },
+  {
+    "id": "ai.compatibility.write",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.ai","channel":"http","operation":"POST /v1/chat/completions","variant":"","operationId":"ai.chat.completions.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "ai",
+    "authority": null
+  },
+  {
+    "id": "ai.embed.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.ai","channel":"http","operation":"POST /api/v1/ai/embed","variant":"","operationId":"ai.embed.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","execute"],
+    "serviceId": "ai",
+    "authority": null
+  },
+  {
+    "id": "ai.json.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.ai","channel":"http","operation":"POST /api/v1/ai/chat/json","variant":"","operationId":"ai.chat.json.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","execute"],
+    "serviceId": "ai",
+    "authority": null
+  },
+  {
+    "id": "ai.metrics.read",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.ai","channel":"http","operation":"GET /api/v1/ai/metrics","variant":"","operationId":"ai.metrics.get"},
+      {"surfaceId":"http.ai","channel":"http","operation":"HEAD /api/v1/ai/metrics","variant":"","operationId":"ai.metrics.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "ai",
+    "authority": null
+  },
+  {
+    "id": "ai.metrics.write",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.ai","channel":"http","operation":"POST /api/v1/ai/metrics/reset","variant":"","operationId":"ai.metrics.reset.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "ai",
+    "authority": null
+  },
+  {
+    "id": "ai.status.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.ai","channel":"http","operation":"GET /api/v1/ai","variant":"","operationId":"ai.status.get"},
+      {"surfaceId":"http.ai","channel":"http","operation":"HEAD /api/v1/ai","variant":"","operationId":"ai.status.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "ai",
+    "authority": null
+  },
+  {
+    "id": "ai.transcribe.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.ai","channel":"http","operation":"POST /api/v1/ai/transcribe","variant":"","operationId":"ai.transcribe.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","execute"],
+    "serviceId": "ai",
+    "authority": null
+  },
+  {
+    "id": "ai.vision.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.ai","channel":"http","operation":"POST /api/v1/ai/chat/vision","variant":"","operationId":"ai.chat.vision.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","execute"],
+    "serviceId": "ai",
+    "authority": null
+  }
+]

@@ -1,0 +1,32 @@
+[
+  {
+    "id": "trigger.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.trigger","channel":"http","operation":"GET /api/v1/trigger/:location/:type/:value","variant":"","operationId":"trigger.fire.get"},
+      {"surfaceId":"http.trigger","channel":"http","operation":"HEAD /api/v1/trigger/:location/:type/:value","variant":"","operationId":"trigger.fire.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "trigger",
+    "authority": null
+  },
+  {
+    "id": "trigger.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.trigger","channel":"http","operation":"PUT /api/v1/trigger/:location/:type/:value/note","variant":"","operationId":"trigger.note.put"},
+      {"surfaceId":"http.trigger","channel":"http","operation":"POST /api/v1/trigger/:location/voice","variant":"","operationId":"trigger.voice.post"},
+      {"surfaceId":"http.trigger","channel":"http","operation":"POST /api/v1/trigger/:location/voice/confirm","variant":"","operationId":"trigger.voice.confirm.post"},
+      {"surfaceId":"http.trigger","channel":"http","operation":"POST /api/v1/trigger/side-effect","variant":"","operationId":"trigger.side-effect.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "trigger",
+    "authority": null
+  }
+]

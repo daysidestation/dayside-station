@@ -1,0 +1,33 @@
+[
+  {
+    "id": "installation.devices.read",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.household","channel":"http","operation":"GET /api/v1/admin/household/devices","variant":"","operationId":"admin.household.devices.get"},
+      {"surfaceId":"http.household","channel":"http","operation":"GET /api/v1/admin/household/devices/:deviceId","variant":"","operationId":"admin.household.devices.by-deviceId.get"},
+      {"surfaceId":"http.household","channel":"http","operation":"HEAD /api/v1/admin/household/devices","variant":"","operationId":"admin.household.devices.head"},
+      {"surfaceId":"http.household","channel":"http","operation":"HEAD /api/v1/admin/household/devices/:deviceId","variant":"","operationId":"admin.household.devices.by-deviceId.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "device-registry",
+    "authority": null
+  },
+  {
+    "id": "installation.devices.write",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.household","channel":"http","operation":"DELETE /api/v1/admin/household/devices/:deviceId","variant":"","operationId":"admin.household.devices.by-deviceId.delete"},
+      {"surfaceId":"http.household","channel":"http","operation":"POST /api/v1/admin/household/devices","variant":"","operationId":"admin.household.devices.post"},
+      {"surfaceId":"http.household","channel":"http","operation":"PUT /api/v1/admin/household/devices/:deviceId","variant":"","operationId":"admin.household.devices.by-deviceId.put"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "device-registry",
+    "authority": null
+  }
+]

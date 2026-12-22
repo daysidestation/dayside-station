@@ -1,0 +1,57 @@
+[
+  {
+    "id": "camera.control",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.camera","channel":"http","operation":"POST /api/v1/camera/:id/controls/:controlId","variant":"","operationId":"camera.id.controls.controlId.post"},
+      {"surfaceId":"http.camera","channel":"http","operation":"DELETE /api/v1/camera/:id/live","variant":"","operationId":"camera.id.live.delete"}
+    ],
+    "sensitive": true,
+    "effects": ["execute"],
+    "serviceId": "camera",
+    "authority": null
+  },
+  {
+    "id": "camera.event.write",
+    "resourceType": "camera",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.camera","channel":"http","operation":"POST /api/v1/camera/:id/event","variant":"","operationId":"camera.id.event.post"}
+    ],
+    "sensitive": true,
+    "effects": ["execute"],
+    "serviceId": "camera",
+    "authority": null
+  },
+  {
+    "id": "camera.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.camera","channel":"http","operation":"GET /api/v1/camera","variant":"","operationId":"camera.get"},
+      {"surfaceId":"http.camera","channel":"http","operation":"HEAD /api/v1/camera","variant":"","operationId":"camera.head"},
+      {"surfaceId":"http.camera","channel":"http","operation":"GET /api/v1/camera/:id/clips","variant":"","operationId":"camera.id.clips.get"},
+      {"surfaceId":"http.camera","channel":"http","operation":"HEAD /api/v1/camera/:id/clips","variant":"","operationId":"camera.id.clips.head"},
+      {"surfaceId":"http.camera","channel":"http","operation":"GET /api/v1/camera/:id/clips/file","variant":"","operationId":"camera.id.clips.file.get"},
+      {"surfaceId":"http.camera","channel":"http","operation":"HEAD /api/v1/camera/:id/clips/file","variant":"","operationId":"camera.id.clips.file.head"},
+      {"surfaceId":"http.camera","channel":"http","operation":"GET /api/v1/camera/:id/controls","variant":"","operationId":"camera.id.controls.get"},
+      {"surfaceId":"http.camera","channel":"http","operation":"HEAD /api/v1/camera/:id/controls","variant":"","operationId":"camera.id.controls.head"},
+      {"surfaceId":"http.camera","channel":"http","operation":"GET /api/v1/camera/:id/live/:segment","variant":"","operationId":"camera.id.live.segment.get"},
+      {"surfaceId":"http.camera","channel":"http","operation":"HEAD /api/v1/camera/:id/live/:segment","variant":"","operationId":"camera.id.live.segment.head"},
+      {"surfaceId":"http.camera","channel":"http","operation":"GET /api/v1/camera/:id/live/stream.m3u8","variant":"","operationId":"camera.id.live.stream.m3u8.get"},
+      {"surfaceId":"http.camera","channel":"http","operation":"HEAD /api/v1/camera/:id/live/stream.m3u8","variant":"","operationId":"camera.id.live.stream.m3u8.head"},
+      {"surfaceId":"http.camera","channel":"http","operation":"GET /api/v1/camera/:id/snap","variant":"","operationId":"camera.id.snap.get"},
+      {"surfaceId":"http.camera","channel":"http","operation":"HEAD /api/v1/camera/:id/snap","variant":"","operationId":"camera.id.snap.head"},
+      {"surfaceId":"http.camera","channel":"http","operation":"GET /api/v1/camera/:id/state","variant":"","operationId":"camera.id.state.get"},
+      {"surfaceId":"http.camera","channel":"http","operation":"HEAD /api/v1/camera/:id/state","variant":"","operationId":"camera.id.state.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "camera",
+    "authority": null
+  }
+]

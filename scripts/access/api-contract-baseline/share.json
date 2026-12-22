@@ -1,0 +1,50 @@
+[
+  {
+    "id": "share.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.share","channel":"http","operation":"GET /api/v1/share/preview","variant":"","operationId":"share.preview.get"},
+      {"surfaceId":"http.share","channel":"http","operation":"HEAD /api/v1/share/preview","variant":"","operationId":"share.preview.head"},
+      {"surfaceId":"http.share","channel":"http","operation":"GET /api/v1/share/targets","variant":"","operationId":"share.targets.get"},
+      {"surfaceId":"http.share","channel":"http","operation":"HEAD /api/v1/share/targets","variant":"","operationId":"share.targets.head"},
+      {"surfaceId":"http.share","channel":"http","operation":"GET /api/v1/share/jobs/:id","variant":"","operationId":"share.job.get"},
+      {"surfaceId":"http.share","channel":"http","operation":"HEAD /api/v1/share/jobs/:id","variant":"","operationId":"share.job.head"},
+      {"surfaceId":"http.share","channel":"http","operation":"GET /api/v1/share/jobs/:id/thumbnail","variant":"","operationId":"share.job-thumbnail.get"},
+      {"surfaceId":"http.share","channel":"http","operation":"HEAD /api/v1/share/jobs/:id/thumbnail","variant":"","operationId":"share.job-thumbnail.head"},
+      {"surfaceId":"http.share","channel":"http","operation":"GET /api/v1/share/jobs/:id/media","variant":"","operationId":"share.job-media.get"},
+      {"surfaceId":"http.share","channel":"http","operation":"HEAD /api/v1/share/jobs/:id/media","variant":"","operationId":"share.job-media.head"},
+      {"surfaceId":"http.share","channel":"http","operation":"GET /api/v1/share/playlists/:pl","variant":"","operationId":"share.playlist.get"},
+      {"surfaceId":"http.share","channel":"http","operation":"HEAD /api/v1/share/playlists/:pl","variant":"","operationId":"share.playlist.head"},
+      {"surfaceId":"http.share","channel":"http","operation":"GET /api/v1/share/playlists/:pl/items/:i/media","variant":"","operationId":"share.playlist-item-media.get"},
+      {"surfaceId":"http.share","channel":"http","operation":"HEAD /api/v1/share/playlists/:pl/items/:i/media","variant":"","operationId":"share.playlist-item-media.head"},
+      {"surfaceId":"http.share","channel":"http","operation":"GET /api/v1/share/playlists/:pl/items/:i/thumbnail","variant":"","operationId":"share.playlist-item-thumbnail.get"},
+      {"surfaceId":"http.share","channel":"http","operation":"HEAD /api/v1/share/playlists/:pl/items/:i/thumbnail","variant":"","operationId":"share.playlist-item-thumbnail.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "share",
+    "authority": null
+  },
+  {
+    "id": "share.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.share","channel":"http","operation":"POST /api/v1/share/preview","variant":"","operationId":"share.preview.post"},
+      {"surfaceId":"http.share","channel":"http","operation":"POST /api/v1/share/link","variant":"","operationId":"share.link.post"},
+      {"surfaceId":"http.share","channel":"http","operation":"POST /api/v1/share/text","variant":"","operationId":"share.text.post"},
+      {"surfaceId":"http.share","channel":"http","operation":"OPTIONS /api/v1/share/text","variant":"","operationId":"share.text.options"},
+      {"surfaceId":"http.share","channel":"http","operation":"POST /api/v1/share/to/:target/text","variant":"","operationId":"share.to-text.post"},
+      {"surfaceId":"http.share","channel":"http","operation":"OPTIONS /api/v1/share/to/:target/text","variant":"","operationId":"share.to-text.options"},
+      {"surfaceId":"http.share","channel":"http","operation":"POST /api/v1/share/jobs/:id/retry","variant":"","operationId":"share.job-retry.post"},
+      {"surfaceId":"http.share","channel":"http","operation":"POST /api/v1/share/playlists/:pl/items/:i/job","variant":"","operationId":"share.playlist-item-job.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "share",
+    "authority": null
+  }
+]

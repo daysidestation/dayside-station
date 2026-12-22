@@ -1,0 +1,88 @@
+[
+  {
+    "id": "cli.connections.connect",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli connections connect","variant":"","operationId":"cli.connections.connect"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "integrations",
+    "authority": null
+  },
+  {
+    "id": "cli.connections.disconnect",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli connections disconnect","variant":"","operationId":"cli.connections.disconnect"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "integrations",
+    "authority": null
+  },
+  {
+    "id": "cli.connections.status",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli connections status","variant":"","operationId":"cli.connections.status"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "integrations",
+    "authority": null
+  },
+  {
+    "id": "cli.connections.test",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli connections test","variant":"","operationId":"cli.connections.test"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "integrations",
+    "authority": null
+  },
+  {
+    "id": "installation.integrations.read",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.integrations","channel":"http","operation":"GET /api/v1/admin/integrations","variant":"","operationId":"integrations.list.get"},
+      {"surfaceId":"http.integrations","channel":"http","operation":"HEAD /api/v1/admin/integrations","variant":"","operationId":"integrations.list.head"},
+      {"surfaceId":"http.integrations","channel":"http","operation":"GET /api/v1/admin/integrations/:provider","variant":"","operationId":"integrations.read.get"},
+      {"surfaceId":"http.integrations","channel":"http","operation":"HEAD /api/v1/admin/integrations/:provider","variant":"","operationId":"integrations.read.head"},
+      {"surfaceId":"http.integrations","channel":"http","operation":"GET /api/v1/admin/integrations/:provider/connection","variant":"","operationId":"integrations.connection.get"},
+      {"surfaceId":"http.integrations","channel":"http","operation":"HEAD /api/v1/admin/integrations/:provider/connection","variant":"","operationId":"integrations.connection.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "integrations",
+    "authority": null
+  },
+  {
+    "id": "installation.integrations.write",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.integrations","channel":"http","operation":"POST /api/v1/admin/integrations/:provider/test","variant":"","operationId":"integrations.test.post"},
+      {"surfaceId":"http.integrations","channel":"http","operation":"PUT /api/v1/admin/integrations/:provider/connection","variant":"","operationId":"integrations.connection.put"},
+      {"surfaceId":"http.integrations","channel":"http","operation":"DELETE /api/v1/admin/integrations/:provider/connection","variant":"","operationId":"integrations.connection.delete"},
+      {"surfaceId":"http.integrations","channel":"http","operation":"POST /api/v1/admin/integrations/:provider/connection/test","variant":"","operationId":"integrations.connection.test.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","execute"],
+    "serviceId": "integrations",
+    "authority": null
+  }
+]

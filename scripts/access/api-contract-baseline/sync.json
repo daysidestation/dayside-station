@@ -1,0 +1,29 @@
+[
+  {
+    "id": "installation.sync.read",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.sync","channel":"http","operation":"GET /api/v1/sync/:source/status","variant":"","operationId":"sync.status.get"},
+      {"surfaceId":"http.sync","channel":"http","operation":"HEAD /api/v1/sync/:source/status","variant":"","operationId":"sync.status.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "sync",
+    "authority": null
+  },
+  {
+    "id": "installation.sync.write",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.sync","channel":"http","operation":"POST /api/v1/sync/:source","variant":"","operationId":"sync.run.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "sync",
+    "authority": null
+  }
+]

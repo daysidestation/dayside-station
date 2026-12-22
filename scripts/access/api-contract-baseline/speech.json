@@ -1,0 +1,16 @@
+[
+  {
+    "id": "speech.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.speech","channel":"http","operation":"GET /api/v1/speech/clip","variant":"","operationId":"speech.clip.get"},
+      {"surfaceId":"http.speech","channel":"http","operation":"HEAD /api/v1/speech/clip","variant":"","operationId":"speech.clip.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "speech",
+    "authority": null
+  }
+]

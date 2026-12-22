@@ -14,6 +14,7 @@ import { matchesBrowserRegistration, browserPermissionReference } from '#composi
 import { installedContracts } from '#composition/access/foundation.mjs';
 import { validateApiDocument } from '#composition/access/openApiValidation.mjs';
 import { resolveApiReference } from '#system/http/apiDocumentTraversal.mjs';
+import { BASELINE_DIR, readBaseline, readBaselineAt } from './contract-baseline.mjs';
 
 const sort = values => [...values].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b), 'en'));
 const operationKey = row => JSON.stringify([row.surfaceId, row.channel, row.operation, row.variant ?? '']);
@@ -194,12 +195,12 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
   }
   const previousGaps = new Map((previousBaseline.gaps ?? []).map(entry => [JSON.stringify(entry.key), entry.count]));
   for (const [key, count] of legacy) {
-    if (count > (previousGaps.get(key) ?? 0)) report('baseline-expanded', { source: 'scripts/access/api-contract-baseline.json' }, false, { key, count });
+    if (count > (previousGaps.get(key) ?? 0)) report('baseline-expanded', { source: BASELINE_DIR }, false, { key, count });
   }
   const retiredGaps = [...legacy].filter(([key, count]) => (counts.get(key) ?? 0) < count)
     .map(([key, count]) => ({ key: JSON.parse(key), before: count, after: counts.get(key) ?? 0 }));
   for (const gap of retiredGaps) {
-    report('baseline-retired', { source: 'scripts/access/api-contract-baseline.json' }, false, gap);
+    report('baseline-retired', { source: BASELINE_DIR }, false, gap);
   }
   let roleDeltas = [];
   try {
@@ -264,7 +265,7 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
     const previous = reviewed.get(permission.id);
     if (!previous || JSON.stringify(identity(previous)) !== JSON.stringify(identity(permission))
         || (permission.defaultRoles ?? []).some(role => !previous.defaultRoles?.includes(role))) {
-      report('unreviewed-permission-change', { source: 'scripts/access/api-contract-baseline.json', action: permission.id }, false,
+      report('unreviewed-permission-change', { source: BASELINE_DIR, action: permission.id }, false,
         { before: previous ?? null, after: permission, reviewRequired: true });
     }
   }
@@ -313,14 +314,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     outputPath = values.out;
     const inventory = JSON.parse(readFileSync(values.inventory, 'utf8'));
     if (!inventory.rows?.length || !Array.isArray(inventory.bindings) || !Array.isArray(inventory.actions)) throw new Error('Missing or empty installed API inventory');
-    const baseline = JSON.parse(readFileSync(new URL('./api-contract-baseline.json', import.meta.url), 'utf8'));
+    const baseline = readBaseline();
     const ref = process.env.API_CONTRACT_BASELINE_REF;
     let previousBaseline = baseline;
     if (ref && !/^0+$/.test(ref)) {
       if (!/^[a-f0-9]{40}$/.test(ref)) throw new Error('Invalid API contract baseline commit');
-      const path = 'scripts/access/api-contract-baseline.json';
-      const exists = execFileSync('git', ['ls-tree', ref, '--', path], { encoding: 'utf8' }).trim();
-      if (exists) previousBaseline = JSON.parse(execFileSync('git', ['show', `${ref}:${path}`], { encoding: 'utf8' }));
+      previousBaseline = readBaselineAt(ref) ?? baseline;
     }
     const compiled = compileInventory(inventory);
     const result = checkApiContracts({ inventory, compiled, baseline, previousBaseline, mode: values.mode, tests: runIntegrationTests(compiled.operations ?? []) });

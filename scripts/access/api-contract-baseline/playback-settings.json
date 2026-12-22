@@ -1,0 +1,30 @@
+[
+  {
+    "id": "playback-settings.history",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.playback-settings","channel":"http","operation":"GET /api/v1/playback-settings","variant":"","operationId":"playback-settings.get"},
+      {"surfaceId":"http.playback-settings","channel":"http","operation":"HEAD /api/v1/playback-settings","variant":"","operationId":"playback-settings.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "playback-settings",
+    "authority": null
+  },
+  {
+    "id": "playback-settings.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.playback-settings","channel":"http","operation":"POST /api/v1/playback-settings/choice","variant":"","operationId":"playback-settings.choice.post"},
+      {"surfaceId":"http.playback-settings","channel":"http","operation":"POST /api/v1/playback-settings/step","variant":"","operationId":"playback-settings.step.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "playback-settings",
+    "authority": null
+  }
+]

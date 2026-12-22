@@ -1,0 +1,58 @@
+[
+  {
+    "id": "location.history",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.location","channel":"http","operation":"GET /api/v1/location/:user/timeline","variant":"","operationId":"location.timeline.get"},
+      {"surfaceId":"http.location","channel":"http","operation":"HEAD /api/v1/location/:user/timeline","variant":"","operationId":"location.timeline.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "location",
+    "authority": null
+  },
+  {
+    "id": "location.places.read",
+    "resourceType": "places",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.location","channel":"http","operation":"GET /api/v1/location/places","variant":"","operationId":"location.places.get"},
+      {"surfaceId":"http.location","channel":"http","operation":"HEAD /api/v1/location/places","variant":"","operationId":"location.places.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "location",
+    "authority": null
+  },
+  {
+    "id": "location.places.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.location","channel":"http","operation":"POST /api/v1/location/places","variant":"","operationId":"location.places.create"},
+      {"surfaceId":"http.location","channel":"http","operation":"PUT /api/v1/location/places/:id","variant":"","operationId":"location.places.update"},
+      {"surfaceId":"http.location","channel":"http","operation":"DELETE /api/v1/location/places/:id","variant":"","operationId":"location.places.delete"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "location",
+    "authority": null
+  },
+  {
+    "id": "location.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.location","channel":"http","operation":"POST /api/v1/location/points","variant":"","operationId":"location.points.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "location",
+    "authority": null
+  }
+]

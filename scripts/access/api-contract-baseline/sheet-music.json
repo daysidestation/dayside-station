@@ -1,0 +1,38 @@
+[
+  {
+    "id": "admin.sheet-music.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.sheet-music","channel":"http","operation":"GET /api/v1/admin/sheet-music","variant":"","operationId":"piano.admin.sheet.music.get"},
+      {"surfaceId":"http.sheet-music","channel":"http","operation":"HEAD /api/v1/admin/sheet-music","variant":"","operationId":"piano.admin.sheet.music.head"},
+      {"surfaceId":"http.sheet-music","channel":"http","operation":"GET /api/v1/admin/sheet-music/learn","variant":"","operationId":"piano.admin.sheet.music.learn.get"},
+      {"surfaceId":"http.sheet-music","channel":"http","operation":"HEAD /api/v1/admin/sheet-music/learn","variant":"","operationId":"piano.admin.sheet.music.learn.head"},
+      {"surfaceId":"http.sheet-music","channel":"http","operation":"GET /api/v1/admin/sheet-music/learn/draft-impact","variant":"","operationId":"piano.admin.sheet.music.learn.draft.impact.get"},
+      {"surfaceId":"http.sheet-music","channel":"http","operation":"HEAD /api/v1/admin/sheet-music/learn/draft-impact","variant":"","operationId":"piano.admin.sheet.music.learn.draft.impact.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "sheet-music",
+    "authority": "admin"
+  },
+  {
+    "id": "admin.sheet-music.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.sheet-music","channel":"http","operation":"POST /api/v1/admin/sheet-music/impact","variant":"","operationId":"piano.admin.sheet.music.impact.post"},
+      {"surfaceId":"http.sheet-music","channel":"http","operation":"POST /api/v1/admin/sheet-music/poster","variant":"","operationId":"piano.admin.sheet.music.poster.post"},
+      {"surfaceId":"http.sheet-music","channel":"http","operation":"POST /api/v1/admin/sheet-music/propose","variant":"","operationId":"piano.admin.sheet.music.propose.post"},
+      {"surfaceId":"http.sheet-music","channel":"http","operation":"POST /api/v1/admin/sheet-music/upload","variant":"","operationId":"piano.admin.sheet.music.upload.post"},
+      {"surfaceId":"http.sheet-music","channel":"http","operation":"PUT /api/v1/admin/sheet-music/learn","variant":"","operationId":"piano.admin.sheet.music.learn.put"},
+      {"surfaceId":"http.sheet-music","channel":"http","operation":"PUT /api/v1/admin/sheet-music/learn/fingerings","variant":"","operationId":"piano.admin.sheet.music.learn.fingerings.put"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "sheet-music",
+    "authority": "admin"
+  }
+]

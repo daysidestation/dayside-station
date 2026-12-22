@@ -1,0 +1,45 @@
+[
+  {
+    "id": "admin.shutdown.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.household","channel":"http","operation":"GET /api/v1/admin/household/shutdown/cooldowns","variant":"","operationId":"admin.household.shutdown.cooldowns.get"},
+      {"surfaceId":"http.household","channel":"http","operation":"GET /api/v1/admin/household/shutdown/status","variant":"","operationId":"admin.household.shutdown.status.get"},
+      {"surfaceId":"http.household","channel":"http","operation":"HEAD /api/v1/admin/household/shutdown/cooldowns","variant":"","operationId":"admin.household.shutdown.cooldowns.head"},
+      {"surfaceId":"http.household","channel":"http","operation":"HEAD /api/v1/admin/household/shutdown/status","variant":"","operationId":"admin.household.shutdown.status.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "shutdown",
+    "authority": "admin"
+  },
+  {
+    "id": "admin.shutdown.write",
+    "resourceType": "device",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.household","channel":"http","operation":"POST /api/v1/admin/household/shutdown/cooldowns/:deviceId/release","variant":"","operationId":"admin.household.shutdown.cooldowns.deviceId.release.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "shutdown",
+    "authority": "admin"
+  },
+  {
+    "id": "installation.shutdown.read",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.shutdown","channel":"http","operation":"GET /api/v1/shutdown/status","variant":"","operationId":"shutdown.status.get"},
+      {"surfaceId":"http.shutdown","channel":"http","operation":"HEAD /api/v1/shutdown/status","variant":"","operationId":"shutdown.status.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "shutdown",
+    "authority": null
+  }
+]

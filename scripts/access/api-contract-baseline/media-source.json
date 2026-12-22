@@ -1,0 +1,15 @@
+[
+  {
+    "id": "media-source.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.media-source","channel":"http","operation":"POST /api/v1/media-source/check","variant":"","operationId":"media.media.source.check.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "media-source",
+    "authority": null
+  }
+]

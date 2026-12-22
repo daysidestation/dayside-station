@@ -1,0 +1,72 @@
+[
+  {
+    "id": "admin.profile.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.household","channel":"http","operation":"GET /api/v1/admin/household/members/:username","variant":"","operationId":"admin.household.members.by-username.get"},
+      {"surfaceId":"http.household","channel":"http","operation":"HEAD /api/v1/admin/household/members/:username","variant":"","operationId":"admin.household.members.by-username.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "household",
+    "authority": "admin"
+  },
+  {
+    "id": "admin.profile.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.household","channel":"http","operation":"DELETE /api/v1/admin/household/members/:username","variant":"","operationId":"admin.household.members.by-username.delete"},
+      {"surfaceId":"http.household","channel":"http","operation":"POST /api/v1/admin/household/members","variant":"","operationId":"admin.household.members.post"},
+      {"surfaceId":"http.household","channel":"http","operation":"PUT /api/v1/admin/household/members/:username","variant":"","operationId":"admin.household.members.by-username.put"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "household",
+    "authority": "owner"
+  },
+  {
+    "id": "admin.roster.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.household","channel":"http","operation":"GET /api/v1/admin/household","variant":"","operationId":"admin.household.get"},
+      {"surfaceId":"http.household","channel":"http","operation":"HEAD /api/v1/admin/household","variant":"","operationId":"admin.household.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "household",
+    "authority": "admin"
+  },
+  {
+    "id": "admin.roster.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.household","channel":"http","operation":"PUT /api/v1/admin/household","variant":"","operationId":"admin.household.put"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "household",
+    "authority": "owner"
+  },
+  {
+    "id": "household.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.household","channel":"http","operation":"GET /api/v1/household/roster","variant":"","operationId":"household.roster.get"},
+      {"surfaceId":"http.household","channel":"http","operation":"HEAD /api/v1/household/roster","variant":"","operationId":"household.roster.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "household",
+    "authority": null
+  }
+]

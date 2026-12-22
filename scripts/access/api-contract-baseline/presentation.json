@@ -1,0 +1,22 @@
+[
+  {
+    "id": "presentation.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.presentation","channel":"http","operation":"GET /api/v1/presentation/catalogs/:packId","variant":"","operationId":"presentation.catalog.get"},
+      {"surfaceId":"http.presentation","channel":"http","operation":"HEAD /api/v1/presentation/catalogs/:packId","variant":"","operationId":"presentation.catalog.head"},
+      {"surfaceId":"http.presentation","channel":"http","operation":"GET /api/v1/presentation/catalogs/:packId/scenes","variant":"","operationId":"presentation.scenes.get"},
+      {"surfaceId":"http.presentation","channel":"http","operation":"HEAD /api/v1/presentation/catalogs/:packId/scenes","variant":"","operationId":"presentation.scenes.head"},
+      {"surfaceId":"http.presentation","channel":"http","operation":"GET /api/v1/presentation/catalogs/:packId/scenes/:sceneId","variant":"","operationId":"presentation.scene.get"},
+      {"surfaceId":"http.presentation","channel":"http","operation":"HEAD /api/v1/presentation/catalogs/:packId/scenes/:sceneId","variant":"","operationId":"presentation.scene.head"},
+      {"surfaceId":"http.presentation","channel":"http","operation":"GET /api/v1/presentation/catalogs/:packId/assets/:assetId/image","variant":"","operationId":"presentation.asset.get"},
+      {"surfaceId":"http.presentation","channel":"http","operation":"HEAD /api/v1/presentation/catalogs/:packId/assets/:assetId/image","variant":"","operationId":"presentation.asset.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "presentation",
+    "authority": null
+  }
+]

@@ -1,0 +1,32 @@
+[
+  {
+    "id": "admin.people.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.people","channel":"http","operation":"GET /api/v1/admin/people","variant":"","operationId":"admin.people.list.get"},
+      {"surfaceId":"http.people","channel":"http","operation":"HEAD /api/v1/admin/people","variant":"","operationId":"admin.people.list.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "people",
+    "authority": "admin"
+  },
+  {
+    "id": "admin.people.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.people","channel":"http","operation":"POST /api/v1/admin/people/guests","variant":"","operationId":"admin.people.guests.create.post"},
+      {"surfaceId":"http.people","channel":"http","operation":"PUT /api/v1/admin/people/guests/:id","variant":"","operationId":"admin.people.guests.update.put"},
+      {"surfaceId":"http.people","channel":"http","operation":"POST /api/v1/admin/people/guests/:id/archive","variant":"","operationId":"admin.people.guests.archive.post"},
+      {"surfaceId":"http.people","channel":"http","operation":"DELETE /api/v1/admin/people/guests/:id","variant":"","operationId":"admin.people.guests.purge.delete"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "people",
+    "authority": "admin"
+  }
+]

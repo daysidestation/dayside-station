@@ -1,0 +1,35 @@
+[
+  {
+    "id": "pressure-mats.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.pressure-mats","channel":"http","operation":"GET /api/v1/pressure-mats","variant":"","operationId":"pressure_mats.list.get"},
+      {"surfaceId":"http.pressure-mats","channel":"http","operation":"HEAD /api/v1/pressure-mats","variant":"","operationId":"pressure_mats.list.head"},
+      {"surfaceId":"http.pressure-mats","channel":"http","operation":"GET /api/v1/pressure-mats/:id","variant":"","operationId":"pressure_mats.read.get"},
+      {"surfaceId":"http.pressure-mats","channel":"http","operation":"HEAD /api/v1/pressure-mats/:id","variant":"","operationId":"pressure_mats.read.head"},
+      {"surfaceId":"http.pressure-mats","channel":"http","operation":"GET /api/v1/pressure-mats/:id/device","variant":"","operationId":"pressure_mats.device.get"},
+      {"surfaceId":"http.pressure-mats","channel":"http","operation":"HEAD /api/v1/pressure-mats/:id/device","variant":"","operationId":"pressure_mats.device.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "pressure-mats",
+    "authority": null
+  },
+  {
+    "id": "pressure-mats.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.pressure-mats","channel":"http","operation":"POST /api/v1/pressure-mats/:id/recalibrate","variant":"","operationId":"pressure_mats.recalibrate.post"},
+      {"surfaceId":"http.pressure-mats","channel":"http","operation":"POST /api/v1/pressure-mats/:id/reboot","variant":"","operationId":"pressure_mats.reboot.post"},
+      {"surfaceId":"http.pressure-mats","channel":"http","operation":"POST /api/v1/pressure-mats/:id/threshold","variant":"","operationId":"pressure_mats.threshold.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "pressure-mats",
+    "authority": null
+  }
+]

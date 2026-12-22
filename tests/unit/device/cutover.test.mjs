@@ -30,7 +30,7 @@ it('rejects live references to retired roots and source aliases', () => {
     '*.json', '*.yml', '*.yaml', '*.md', '.gitignore', '*Dockerfile*',
     ':(exclude)__docs/superpowers/**', ':(exclude)__docs/reference/core/device-targets.yml',
     ':(exclude)__docs/reference/integrations/barcode-scanner.md', ':(exclude)tests/unit/device/inventory.test.mjs',
-    ':(exclude)tests/unit/tooling/auditPublicTree.test.mjs', ':(exclude)scripts/access/api-contract-baseline.json',
+    ':(exclude)tests/unit/tooling/auditPublicTree.test.mjs', ':(exclude)scripts/access/api-contract-baseline',
   ], { encoding: 'utf8' })
   // Two historical references describe the retired USB scanner.
   expect([0, 1]).toContain(result.status)

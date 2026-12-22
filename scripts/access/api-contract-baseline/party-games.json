@@ -1,0 +1,15 @@
+[
+  {
+    "id": "games.party.buzzer.read",
+    "resourceType": "games.party.buzzer",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"browser-socket","channel":"ws","operation":"deliver gaming","variant":"","operationId":"socket.deliver.gaming"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "party-games",
+    "authority": null
+  }
+]
