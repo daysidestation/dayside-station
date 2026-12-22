@@ -19,6 +19,13 @@ function material(id, extra = {}) {
 }
 
 describe('GetMaterialCatalog.execute', () => {
+  it.each([[undefined, 0], [{}, 0], [{ sources: 'plex' }, 1]])('has no materials without a source list (%j)', async (config, warnings) => {
+    const warn = vi.fn();
+    const catalog = new GetMaterialCatalog({ sources: {}, config, logger: { ...console, warn } });
+    expect(JSON.stringify(await catalog.execute({}))).not.toContain('"id"');
+    expect(warn).toHaveBeenCalledTimes(warnings);
+  });
+
   it('aggregates materials across configured sources, stamping category via resolveCategory', async () => {
     const sources = {
       'media-album': { listMaterials: async (root) => [material(`plex:${root}-a1`)] },

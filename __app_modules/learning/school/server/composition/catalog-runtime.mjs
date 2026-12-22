@@ -184,12 +184,14 @@ const schoolCatalog = createSchoolCatalog({
   // detail.
   const continuationSlots = schoolFullConfig.schoolcalc?.continuation?.learner_slots;
   let issueContinuationCode = null;
-  try {
-    issueContinuationCode = new IssueSchoolContinuationCode({
-      learners: schoolLearnerDirectory, learnerSlots: continuationSlots,
-    });
-  } catch (error) {
-    rootLogger.child({ module: 'school-continuation' }).warn?.('school.continuation.unwired', { error: error.message });
+  if (schoolFullConfig.schoolcalc?.continuation != null) {
+    try {
+      issueContinuationCode = new IssueSchoolContinuationCode({
+        learners: schoolLearnerDirectory, learnerSlots: continuationSlots,
+      });
+    } catch (error) {
+      rootLogger.child({ module: 'school-continuation' }).warn?.('school.continuation.unwired', { error: error.message });
+    }
   }
 
   // Surface certification (spec §4.2/§7.1/§9): the registry of static

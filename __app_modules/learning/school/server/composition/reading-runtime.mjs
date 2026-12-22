@@ -1,4 +1,6 @@
 /** School reading lifecycle and installed learner action assembly. */
+import { isSchoolLifecycleEnabled } from "./schoolConfigured.mjs";
+
 export async function createSchoolReadingRuntime({ schoolLifecycle, rootLogger, configService, eventBus, NodeAsyncScheduler, nfcLocationsForReachability, homeAutomationAdapters, server, wakeScreenForBroadcast, resolveLearnerProfile, v1Routers }) {
   let readingSessions = null;
   let readingSessionInterceptor = null;
@@ -93,7 +95,7 @@ export async function createSchoolReadingRuntime({ schoolLifecycle, rootLogger, 
       observationStore: readingTimeline,
     });
     v1Routers.school.use('/reading', createReadingRouter({ readingService }));
-  } else {
+  } else if (isSchoolLifecycleEnabled(configService.getHouseholdAppConfig?.(null, 'school'))) {
     rootLogger.warn('school.reading.unwired', {
       reason: schoolLifecycle.wired ? 'no story-time launcher' : 'school lifecycle not wired',
     });

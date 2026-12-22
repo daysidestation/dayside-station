@@ -15,7 +15,7 @@ export class RetroArchAdapter {
   #logger;
 
   constructor({ config, catalog, catalogReader, logger }) {
-    this.#config = config;
+    this.#config = config || {};
     this.#catalogReader = catalogReader || (() => catalog || { games: {}, overrides: {}, sync: {} });
     this.#logger = logger || console;
   }
@@ -49,6 +49,12 @@ export class RetroArchAdapter {
 
     const overrides = this.#catalog.overrides?.[`${consoleId}/${gameId}`] || {};
     if (overrides.hidden) return null;
+    const missing = ['launch.package', 'launch.activity'].find(field => !this.#config.launch?.[field.slice(7)])
+      ?? (consoleConfig.core ? null : `consoles.${consoleId}.core`);
+    if (missing) {
+      this.#logger.warn?.('retroarch.config.invalid', { field: missing, reason: 'required to start a game' });
+      return null;
+    }
 
     const title = overrides.title || this.#sanitizeTitle(game.title);
     const launchTarget = `${this.#config.launch.package}/${this.#config.launch.activity}`;
