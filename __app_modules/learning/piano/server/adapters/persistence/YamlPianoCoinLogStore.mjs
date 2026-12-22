@@ -62,7 +62,9 @@ export class YamlPianoCoinLogStore {
     const stored = YAML.parse(readTextFromPath(file), { uniqueKeys: true });
     // An empty or cut-short file must not read as "no coins".
     if (!Array.isArray(stored?.entries)) throw new Error('Coin log has no entries list');
-    if (stored.entries.length < most) throw new Error(`Coin log lost entries: ${stored.entries.length} of ${most}`);
+    // `count` is what the file held when it was written, for a file cut short before this process ever saw it.
+    const written = Math.max(most, Number.isInteger(stored.count) ? stored.count : 0);
+    if (stored.entries.length < written) throw new Error(`Coin log lost entries: ${stored.entries.length} of ${written}`);
     this.#counts.set(file, stored.entries.length);
     const log = { created: stored.created ?? null, seeded: stored.seeded ?? null, entries: stored.entries };
     if (signature) this.#parsed.set(file, { signature, log });
@@ -96,7 +98,8 @@ export class YamlPianoCoinLogStore {
     const at = new Date(this.#now()).toISOString();
     const entries = [...(log?.entries ?? []), ...copyOf(added)];
     const next = { created: log ? log.created : at, seeded: log?.seeded ?? (seeded ? at : null), entries };
-    saveYamlToPathAtomic(file, { schema: COIN_LOG_SCHEMA, ...next }, { durable: true });
+    const { created, seeded: seededAt } = next;
+    saveYamlToPathAtomic(file, { schema: COIN_LOG_SCHEMA, created, seeded: seededAt, count: entries.length, entries }, { durable: true });
     this.#counts.set(file, entries.length);
     this.#parsed.set(file, { signature: fileSignature(file), log: next });
     return true;

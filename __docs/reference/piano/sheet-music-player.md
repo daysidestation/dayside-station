@@ -1371,6 +1371,7 @@ saved take earns to a dated log. The weekly contests `coins-bronze`,
 schema: piano.coin-log/v1
 created: "2026-11-16T20:00:00.000Z"
 seeded: "2026-11-16T20:00:00.000Z"
+count: 2
 entries:
   - { at: null, scoreId: "files:…", unitId: "b", metal: gold, start: 8, end: 15, fingerprint: "…" }
   - { at: "2026-11-18T20:00:00.000Z", scoreId: "files:…", unitId: "a", metal: bronze, start: 0, end: 7, fingerprint: "…" }
@@ -1387,7 +1388,8 @@ certificate earns both coins. `at` is when the server recorded the take.
   child's first coaching event and before it is saved (the save replaces the
   summaries they are read from): every saved state's summary, archived ones too
   (`coinsBeforeLog.mjs`). Passages come straight from the summary; joins are rebuilt from
-  its passages and matched to the state by bars. Piece levels the summary proves go to
+  its passages and matched to the state by bars (passages with an
+  authored ladder are in no join, and stand last in the summary). Piece levels the summary proves go to
   the piece log the same way, and a piece already in that log gets an undated `bronze`.
   Undated entries block a second coin for the same music and count in no week. `seeded`
   marks it done. A practice file that is not YAML is left out with a warning
@@ -1396,6 +1398,11 @@ certificate earns both coins. `at` is when the server recorded the take.
   event tries again, and until then the contests treat the log as unreadable (an empty log
   without `seeded` says so after a restart). Credit from the older `learn` record (before the coach)
   is not in a summary and is not written.
+- **Credit in the older `learn` record** is looked at with each take instead: a passage it marks
+  `complete` or `testedOut` under an id with bars (`m0-3`) counts as Bronze and Gold already earned
+  for those bars, whatever the plan calls them now. The piece's `bronze` counts those passages as
+  Bronze, so it is dated with the last passage that is new, or never when none is. A one-passage
+  piece covered that way is new at no level.
 - **One entry per score, unit, bars and metal, for ever.**
 - **An edited plan.** Passage ids and bars come from the plan, so a passage that is
   split, merged or renamed loses its certificate and is drawn as new. Its coin is

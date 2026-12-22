@@ -23,12 +23,19 @@ function scoreTempoRanges(state) {
     .map(([, , start, end, parts]) => JSON.stringify([start, end, partsKey(parts)])));
 }
 
+/**
+ * The piece's joins. A passage with a ladder of its own is in none of them, and the plan lists those after all the
+ * others, so the joins are built over the first passages: always one more than there are joins.
+ */
+const joinsOf = (summary, passages) => buildJoinTree(passages.slice(0, summary.joins.total + 1)
+  .map((passage) => ({ id: passage.id, inMeasure: passage.start, outMeasure: passage.end, playableParts: passage.parts ?? ['rh', 'lh'] })));
+
 function joinsHeld(state, passages) {
   const { summary } = state;
   if (!(summary.joins?.total > 0)) return [];
   const certified = new Set((summary.fresh?.units ?? []).map((unit) => unit.id));
   const atTempo = scoreTempoRanges(state);
-  return buildJoinTree(passages.map((passage) => ({ id: passage.id, inMeasure: passage.start, outMeasure: passage.end, playableParts: passage.parts ?? ['rh', 'lh'] })))
+  return joinsOf(summary, passages)
     .map((join) => {
       const range = { start: join.inMeasure, end: join.outMeasure };
       const check = coachTaskKey({ assist: 'none', scoreId: state.scoreId, fingerprint: state.fingerprint, range, parts: join.playableParts });
@@ -46,6 +53,18 @@ function levelsHeld({ total, silver, gold, pieceSilver, joins }) {
     ...(pieceSilver === true ? ['silver'] : []),
     ...(gold === total && joins && joins.gold >= goldJoins ? ['gold'] : []),
   ];
+}
+
+/**
+ * What the practice record from before the coach (`record.learn`) says was finished: Bronze and Gold for the bars its
+ * passage ids name (`m0-3`), as the coach itself reads it when a passage still has that id.
+ */
+export function coinsInOlderRecord(record) {
+  return Object.entries(record?.learn?.passages ?? {}).flatMap(([id, passage]) => {
+    const bars = /^m(\d+)-(\d+)$/.exec(id);
+    if (!bars || !(passage?.complete === true || passage?.testedOut === true)) return [];
+    return ['bronze', 'gold'].map((metal) => ({ unitId: id, metal, start: Number(bars[1]), end: Number(bars[2]) }));
+  });
 }
 
 /**

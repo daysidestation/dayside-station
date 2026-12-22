@@ -47,7 +47,7 @@ const proofOf = (metal) => (metal === 'gold' ? 'gold' : 'own');
  * dealt again to other bars is another unit). A unit
  * still in the plan never blocks another, so a join and its halves each pay.
  */
-function alreadyEarned({ unit, metal }, entries, units) {
+export function alreadyEarned({ unit, metal }, entries, units) {
   if (entries.some((entry) => entry.unitId === unit.id && entry.metal === metal && entry.start === unit.start && entry.end === unit.end)) return true;
   const retired = entries.filter((entry) => proofOf(entry.metal) === proofOf(metal)
     && !units.some((now) => now.id === entry.unitId && now.start === entry.start && now.end === entry.end));
