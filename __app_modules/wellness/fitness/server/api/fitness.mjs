@@ -54,6 +54,7 @@ import express from 'express';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 import { toListItem } from "../../../../../__capabilities/content-catalog/server/api/list.mjs";
 import { presentPublicResources } from "#api/v1/presenters/publicResourceRefs.mjs";
+import { filterMenuItems } from "../application/contentScope.mjs";
 
 const EXERCISE_FACETS = Object.freeze(['group', 'muscle', 'equipment', 'q']);
 function parseExerciseFacets(query = {}) {
@@ -581,6 +582,29 @@ export function createFitnessRouter(config) {
     res.status(403).json({ error: 'Show is not in the fitness library', code: 'out_of_scope' });
     return true;
   };
+
+  /**
+   * GET /api/fitness/menu/:id - the items of a browsable menu (collection),
+   * limited to the libraries allowed by `content_scope.menus`. The fitness menu
+   * reads this instead of the generic list route, which the Media app still uses.
+   */
+  router.get('/menu/:id', asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const household = req.query.household || defaultHouseholdId;
+    const allowed = fitnessConfigService?.getMenuLibraries?.(household);
+    if (!allowed || allowed.size === 0) {
+      logger.warn?.('fitness.content_scope.denied', { kind: 'menu', menuId: String(id), reason: 'menus_disabled' });
+      return res.status(403).json({ error: 'Menus are not available here', code: 'menus_disabled' });
+    }
+    const result = await fitnessContentService.listMenu(id);
+    if (result.kind === 'registry_unconfigured') return res.status(503).json({ error: 'Content registry not configured' });
+    if (result.kind === 'adapter_unconfigured') return res.status(503).json({ error: 'Fitness content adapter not configured' });
+    const { kept, dropped } = filterMenuItems(result.items, allowed);
+    if (dropped > 0) {
+      logger.warn?.('fitness.content_scope.menu_filtered', { menuId: String(id), dropped, kept: kept.length, allowed: [...allowed] });
+    }
+    res.json({ id: String(id), items: kept.map(item => toListItem(item)) });
+  }));
 
   router.get('/show/:id/playable', asyncHandler(async (req, res) => {
     if (!fitnessPlayableService) {

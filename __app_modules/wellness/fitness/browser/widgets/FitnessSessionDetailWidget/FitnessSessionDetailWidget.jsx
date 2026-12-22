@@ -501,7 +501,7 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
           <div
             ref={posterRef}
             className={`session-detail__poster${header.grandparentId && onNavigate ? ' session-detail__poster--clickable' : ''}`}
-            onClick={header.grandparentId && onNavigate ? () => onNavigate('show', { contentId: header.grandparentId }) : undefined}
+            onClick={header.grandparentId && onNavigate ? () => onNavigate('show', { contentId: header.grandparentId, source: 'session-poster' }) : undefined}
           >
             <img
               src={header.posterUrl}

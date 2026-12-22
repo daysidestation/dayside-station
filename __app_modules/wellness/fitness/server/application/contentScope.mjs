@@ -23,3 +23,29 @@ export function isShowInScope(item, allowed) {
   const lib = itemLibraryId(item);
   return lib != null && allowed.has(lib);
 }
+
+/**
+ * Menu scope: which libraries a browsable menu (collection / library listing)
+ * may show items from. Config `content_scope.menus`:
+ *   - absent            -> the fitness library only (`plex.library_id`)
+ *   - a list of ids     -> those libraries
+ *   - `off`, false or [] -> menus are disabled (an empty set)
+ * Separate from `show_libraries`, which governs opening and launching a show.
+ */
+export function resolveMenuLibraries(rawConfig) {
+  const listed = rawConfig?.content_scope?.menus;
+  if (listed === undefined || listed === null) return new Set([asKey(rawConfig?.plex?.library_id ?? 14)]);
+  if (listed === false || listed === 'off') return new Set();
+  const ids = Array.isArray(listed) ? listed : [listed];
+  return new Set(ids.map(asKey).filter(Boolean));
+}
+
+/** Keep the items whose library is allowed; an item with an unknown library is dropped. */
+export function filterMenuItems(items, allowed) {
+  const kept = [];
+  let dropped = 0;
+  for (const item of items || []) {
+    if (isShowInScope(item, allowed)) kept.push(item); else dropped += 1;
+  }
+  return { kept, dropped };
+}
