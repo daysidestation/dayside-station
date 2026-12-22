@@ -41,7 +41,8 @@ function stoppedOwner({ state = 'ready', currentItem = null } = {}) {
     getSnapshot: withIdentity,
     capture: () => ({ snapshot: withIdentity(), identity: identity() }),
     applyQueue: vi.fn((queue) => { queueRevision += 1; snapshot = { ...snapshot, queue: structuredClone(queue) }; return { ok: true }; }),
-    adopt: vi.fn(() => ({ ok: true })),
+    // The real owner commits what it adopts, so the queue is readable afterwards.
+    adopt: vi.fn((adopted) => { queueRevision += 1; snapshot = { ...snapshot, ...structuredClone(adopted) }; return { ok: true }; }),
     get queueRevision() { return queueRevision; },
   };
 }
@@ -145,10 +146,41 @@ describe('ScreenActionHandler — remote queue clear / remove', () => {
     expect(view.queryByTestId('player')).toBeNull();
   });
 
-  it.each(['jump', 'add-up-next'])('answers a %s it cannot apply as a failure, never as applied', async (op) => {
+  it('a Jump starts the chosen row, even on a stopped screen', async () => {
+    const source = stoppedOwner();
+    const { applied, failed } = setup(source);
+    act(() => getActionBus().emit('media:queue-op', { op: 'jump', queueItemId: 'q5', commandId: 'jump-1' }));
+    await waitFor(() => expect(applied).toHaveBeenCalledWith(expect.objectContaining({ op: 'jump', commandId: 'jump-1', ok: true })));
+    expect(failed).not.toHaveBeenCalled();
+    expect(source.adopt).toHaveBeenCalledTimes(1);
+    const [adopted, options] = source.adopt.mock.calls[0];
+    expect(adopted.queue.items).toHaveLength(317);
+    expect(adopted.queue.items[adopted.queue.currentIndex].queueItemId).toBe('q5');
+    expect(options.autoplay).toBe(true);
+  });
+
+  it('a Jump to a row that is gone is refused, never acked', async () => {
     const { applied, failed } = setup(stoppedOwner());
-    act(() => getActionBus().emit('media:queue-op', { op, queueItemId: 'q2', contentId: 'plex:9', commandId: `${op}-1` }));
-    await waitFor(() => expect(failed).toHaveBeenCalledWith(expect.objectContaining({ commandId: `${op}-1`, code: 'QUEUE_OP_UNSUPPORTED' })));
+    act(() => getActionBus().emit('media:queue-op', { op: 'jump', queueItemId: 'nope', commandId: 'jump-2' }));
+    await waitFor(() => expect(failed).toHaveBeenCalledWith(expect.objectContaining({ commandId: 'jump-2', code: 'QUEUE_ITEM_NOT_FOUND' })));
+    expect(applied).not.toHaveBeenCalled();
+  });
+
+  it('an Add up next puts the item right after the current one', async () => {
+    const source = stoppedOwner({ state: 'paused', currentItem: { ...ITEMS[0] } });
+    const { applied, failed } = setup(source);
+    act(() => getActionBus().emit('media:queue-op', { op: 'add-up-next', contentId: 'plex:9000', commandId: 'upnext-1' }));
+    await waitFor(() => expect(applied).toHaveBeenCalledWith(expect.objectContaining({ op: 'add-up-next', commandId: 'upnext-1', ok: true })));
+    expect(failed).not.toHaveBeenCalled();
+    const queue = source.getBareSnapshot().queue;
+    expect(queue.items).toHaveLength(318);
+    expect(queue.items[queue.currentIndex + 1].contentId).toBe('plex:9000');
+  });
+
+  it('a queue op the screen has no handler for is still answered as a failure, never as applied', async () => {
+    const { applied, failed } = setup(stoppedOwner());
+    act(() => getActionBus().emit('media:queue-op', { op: 'teleport', commandId: 'x-1' }));
+    await waitFor(() => expect(failed).toHaveBeenCalledWith(expect.objectContaining({ commandId: 'x-1', code: 'QUEUE_OP_UNSUPPORTED' })));
     expect(applied).not.toHaveBeenCalled();
   });
 });
