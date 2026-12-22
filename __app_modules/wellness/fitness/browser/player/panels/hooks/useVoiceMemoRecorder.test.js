@@ -229,4 +229,64 @@ describe('useVoiceMemoRecorder cancel flow (race with overlay unmount)', () => {
     expect(DaysideAPI).toHaveBeenCalledTimes(1);
   });
 
+  it('measures synthetic signal and resets counters between takes', async () => {
+    const { DaysideAPI } = await import('@/lib/api.mjs');
+    DaysideAPI.mockReset().mockResolvedValue({ ok: true, memo: { memoId: 'synthetic' } });
+    const callbacks = new Map();
+    let nextFrame = 0;
+    let value = 128;
+    const connect = vi.fn();
+    const stop = vi.fn();
+    const close = vi.fn();
+    const analyser = { frequencyBinCount: 256, getByteTimeDomainData: buffer => buffer.fill(value) };
+    const originalRequest = global.requestAnimationFrame;
+    const originalCancel = global.cancelAnimationFrame;
+    global.requestAnimationFrame = callback => {
+      callbacks.set(++nextFrame, callback);
+      return nextFrame;
+    };
+    global.cancelAnimationFrame = frame => callbacks.delete(frame);
+    global.AudioContext = class {
+      state = 'running';
+      createAnalyser() { return analyser; }
+      createMediaStreamSource() { return { connect }; }
+      close() { close(); }
+    };
+    navigator.mediaDevices.getUserMedia.mockResolvedValue({ getTracks: () => [{ stop }] });
+    const sample = (count, byte) => {
+      value = byte;
+      for (let i = 0; i < count; i += 1) {
+        const [id, callback] = callbacks.entries().next().value;
+        callbacks.delete(id);
+        callback();
+      }
+    };
+    const apiRef = { current: null };
+    const { unmount } = render(React.createElement(Host, { apiRef }));
+    try {
+      await act(async () => apiRef.current.startRecording());
+      act(() => { sample(17, 128); sample(3, 132); });
+      act(() => apiRef.current.stopRecording());
+      await act(async () => MockMediaRecorder.instances[0].fireStop());
+      expect(DaysideAPI.mock.calls[0][1].signalQuality).toBe('present');
+      await act(async () => apiRef.current.startRecording());
+      act(() => sample(10, 128));
+      act(() => apiRef.current.stopRecording());
+      await act(async () => MockMediaRecorder.instances[1].fireStop());
+      expect(DaysideAPI.mock.calls[1][1].signalQuality).toBe('quiet');
+      await act(async () => apiRef.current.startRecording());
+      act(() => apiRef.current.cancelUpload());
+      await act(async () => MockMediaRecorder.instances[2].fireStop());
+      expect(DaysideAPI).toHaveBeenCalledTimes(2);
+      expect(stop).toHaveBeenCalledTimes(3);
+      expect(close).toHaveBeenCalledTimes(3);
+      expect(connect.mock.calls).toEqual([[analyser], [analyser], [analyser]]);
+      expect(callbacks.size).toBe(0);
+    } finally {
+      unmount();
+      global.requestAnimationFrame = originalRequest;
+      global.cancelAnimationFrame = originalCancel;
+    }
+  });
+
 });
