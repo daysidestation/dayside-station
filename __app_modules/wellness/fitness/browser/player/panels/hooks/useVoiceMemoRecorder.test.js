@@ -40,8 +40,8 @@ class MockMediaRecorder {
 MockMediaRecorder.instances = [];
 
 // Capture the hook's API from a test host component so we can poke it from tests.
-function Host({ apiRef }) {
-  const api = useVoiceMemoRecorder({ sessionId: 'sess-1', onMemoCaptured: () => {} });
+function Host({ apiRef, preferredMicrophoneId }) {
+  const api = useVoiceMemoRecorder({ sessionId: 'sess-1', preferredMicrophoneId, onMemoCaptured: () => {} });
   apiRef.current = api;
   return null;
 }
@@ -231,6 +231,8 @@ describe('useVoiceMemoRecorder cancel flow (race with overlay unmount)', () => {
 
   it('measures synthetic signal and resets counters between takes', async () => {
     const { DaysideAPI } = await import('@/lib/api.mjs');
+    const { playbackLog } = await import("../../../../../../../__capabilities/playback/browser/player/lib/playbackLogger.js");
+    playbackLog.mockClear();
     DaysideAPI.mockReset().mockResolvedValue({ ok: true, memo: { memoId: 'synthetic' } });
     const callbacks = new Map();
     let nextFrame = 0;
@@ -252,7 +254,9 @@ describe('useVoiceMemoRecorder cancel flow (race with overlay unmount)', () => {
       createMediaStreamSource() { return { connect }; }
       close() { close(); }
     };
-    navigator.mediaDevices.getUserMedia.mockResolvedValue({ getTracks: () => [{ stop }] });
+    navigator.mediaDevices.getUserMedia
+      .mockRejectedValueOnce(new Error('Synthetic input unavailable'))
+      .mockResolvedValue({ getTracks: () => [{ stop, label: 'fixture-input-label' }] });
     const sample = (count, byte) => {
       value = byte;
       for (let i = 0; i < count; i += 1) {
@@ -262,7 +266,7 @@ describe('useVoiceMemoRecorder cancel flow (race with overlay unmount)', () => {
       }
     };
     const apiRef = { current: null };
-    const { unmount } = render(React.createElement(Host, { apiRef }));
+    const { unmount } = render(React.createElement(Host, { apiRef, preferredMicrophoneId: 'fixture-input-id' }));
     try {
       await act(async () => apiRef.current.startRecording());
       act(() => { sample(17, 128); sample(3, 132); });
@@ -282,6 +286,18 @@ describe('useVoiceMemoRecorder cancel flow (race with overlay unmount)', () => {
       expect(close).toHaveBeenCalledTimes(3);
       expect(connect.mock.calls).toEqual([[analyser], [analyser], [analyser]]);
       expect(callbacks.size).toBe(0);
+      const signals = playbackLog.mock.calls
+        .map(([, payload]) => payload)
+        .filter(payload => payload.event === 'recording-signal');
+      expect(signals).toEqual([
+        { event: 'recording-signal', frames: 20, peak: 0.03125, active: 3, running: true,
+          requestedInput: 'preferred', inputMode: 'fallback', quality: 'present', muted: false, ended: false },
+        { event: 'recording-signal', frames: 10, peak: 0, active: 0, running: true,
+          requestedInput: 'preferred', inputMode: 'preferred', quality: 'quiet', muted: false, ended: false },
+        { event: 'recording-signal', frames: 0, peak: 0, active: 0, running: true,
+          requestedInput: 'preferred', inputMode: 'preferred', quality: 'unknown', muted: false, ended: false }
+      ]);
+      expect(JSON.stringify(playbackLog.mock.calls)).not.toContain('fixture-input');
     } finally {
       unmount();
       global.requestAnimationFrame = originalRequest;
