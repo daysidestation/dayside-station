@@ -45,9 +45,11 @@ const pathsFor = value => Array.isArray(value) ? value.flat(Infinity) : [value];
 const literalPath = path => typeof path === 'string' && path.startsWith('/');
 
 export async function captureExpressAssembly({ Router, assemble, catalog, policyRuntime, edgeOperations = [] }) {
-  // App modules resolve Express from the workspace, which can have its own Router.
+  // Root-level tests and installed owner server modules may resolve separate
+  // Express installations. Capture both even when the caller passes only one.
   const appRouter = createRequire(new URL('../../../../package.json', import.meta.url))('express').Router;
-  const prototypes = new Set([Router.prototype, appRouter.prototype]);
+  const backendRouter = createRequire(import.meta.url)('express').Router;
+  const prototypes = new Set([Router.prototype, appRouter.prototype, backendRouter.prototype]);
   if ([...prototypes].some(proto => capturing.has(proto))) throw new Error('Express route capture is already active');
   const mounts = new WeakMap();
   const originals = new Map();

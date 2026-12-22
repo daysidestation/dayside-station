@@ -19,7 +19,10 @@ function containedDirectory(root, ownerDir) {
 function proposedId(owner, row) {
   const identity = JSON.stringify([owner, row.channel, row.operation, ...(row.channel === 'http' ? [] : [row.surfaceId])]);
   const digest = createHash('sha256').update(identity).digest('hex').slice(0, 24);
-  const label = owner.split('/').at(-1).slice(0, 45);
+  // Owner roots can start with underscores (for example __backend), but
+  // operation IDs must start with a letter or digit. The digest retains the
+  // full owner path, so equal normalized labels remain distinct.
+  const label = (owner.split('/').at(-1).replace(/^[^A-Za-z0-9]+/, '') || 'owner').slice(0, 45);
   return `${label}.${row.channel}.${digest}`;
 }
 
