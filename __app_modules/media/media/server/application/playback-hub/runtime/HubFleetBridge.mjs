@@ -34,8 +34,11 @@
  *                          playlist position changes. A non-empty queue is
  *                          what makes a remote offer next/previous/jump.
  *   - config.volume        the hub volume
- *   - config.playbackRate  mpv speed for remaining time, even while paused.
- *                          Changing speed stays locked.
+ *   - config.playbackRate  mpv speed for remaining time, even while paused;
+ *                          1 when the hub reports none (a speaker plays at 1x).
+ *                          Always present, so a remote can work out time left.
+ *                          The speed CONTROL is hidden by `config.locked`
+ *                          holding `rate`, not by the rate being absent.
  *   - config.locked        every lockable control (shuffle, repeat,
  *                          queueEdit, rate, subtitles, input): a speaker
  *                          answers each with 422.
@@ -187,8 +190,9 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null) {
       queue: queueSnapshot,
       config: {
         shuffle: false, repeat: 'off', shader: null, volume, locked: [...SPEAKER_LOCKED_CONTROLS],
-        ...(active && Number.isFinite(lane.playbackRate) && lane.playbackRate > 0
-          ? { playbackRate: lane.playbackRate } : {}),
+        // A speaker always plays at 1x unless the hub says otherwise; a remote that reads no rate shows
+        // "speed unconfirmed" and drops the time left. The locked `rate` is what stops it offering speed.
+        playbackRate: Number.isFinite(lane.playbackRate) && lane.playbackRate > 0 ? lane.playbackRate : 1,
       },
       meta: { ownerId: deviceId, updatedAt: nowIso },
     },

@@ -33,12 +33,19 @@ describe('mapLaneToSnapshot — what a remote needs', () => {
     expect(idle.currentItem).toBeNull();
   });
 
-  it('carries playback seconds, duration and volume; no playback rate', () => {
+  it('carries playback seconds, duration and volume, and a playback rate of 1 with speed still locked', () => {
     const { snapshot } = mapLaneToSnapshot(lane(), NOW);
     expect(snapshot.position).toBe(42.5);
     expect(snapshot.currentItem.duration).toBe(300);
     expect(snapshot.config.volume).toBe(30);
-    expect('playbackRate' in snapshot.config).toBe(false);
+    expect(snapshot.config.playbackRate).toBe(1);
+    expect(snapshot.config.locked).toContain('rate');
+  });
+
+  it('publishes a rate of 1 for an idle speaker too, and for a rate the hub reports as junk', () => {
+    for (const odd of [{ playing: false }, { playbackRate: 0 }, { playbackRate: NaN }, { playbackRate: null }]) {
+      expect(mapLaneToSnapshot(lane(odd), NOW).snapshot.config.playbackRate, JSON.stringify(odd)).toBe(1);
+    }
   });
 
   it('lists the hub queue with hub:<slot>:<index> ids and the current track', () => {
