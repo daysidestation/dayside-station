@@ -2,6 +2,7 @@ import { checkArtifact, runToolSync } from '../publicOutput.mjs'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { buildSync } from 'esbuild'
 import { fileURLToPath } from 'node:url'
 import { chromiumPackage } from '../../../__platforms/chromium/shell/package.mjs'
 import { checkedEntry } from '../discover.mjs'
@@ -72,10 +73,10 @@ function inspectArtifact(path) {
     return { path,target,modules,digest:hash(bytes) }
   }
   if (names.length !== Object.keys(files).length + 1 || new Set(names).size !== names.length
-      || !names.includes('manifest.json') || !names.includes('worker.js'))
+      || !names.includes('manifest.json') || !names.includes('features.js'))
     throw new Error('Unexpected extension contents')
   for (const [name, digest] of Object.entries(files)) {
-    if (!/^[a-z0-9-]+\.(js|html|json)$/.test(name) || !names.includes(name) || hash(extract(name)) !== digest)
+    if (!/^[a-z0-9-]+\.(js|html|css|json)$/.test(name) || !names.includes(name) || hash(extract(name)) !== digest)
       throw new Error('Invalid extension file')
   }
   return { path, target, modules, digest: hash(bytes) }
@@ -102,6 +103,13 @@ function chromiumAdapter(root) {
         if (name.includes('/')) mkdirSync(join(out,'resources/app'),{recursive:true})
         writeFileSync(join(out, name), bytes, {mode:name.endsWith('.sh') ? 0o755 : 0o644})
         files[name] = hash(bytes)
+      }
+      const worker = join(out, 'shell-worker.js')
+      if (existsSync(worker)) {
+        // One file: on a busy machine Chromium sometimes never started a
+        // background worker that had to load imports.
+        buildSync({ entryPoints: [worker], outfile: worker, bundle: true, format: 'iife', allowOverwrite: true, logLevel: 'silent' })
+        files['shell-worker.js'] = hash(readFileSync(worker))
       }
       writeFileSync(join(out, 'selection.json'), JSON.stringify({
         target: manifest.target, modules: manifest.modules.map(m => m.id), files

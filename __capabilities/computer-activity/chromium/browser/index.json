@@ -1,0 +1,5 @@
+{
+  "entry": "activity.js",
+  "files": ["activity-settings.js", "activity-sources.js"],
+  "manifest": { "optional_permissions": ["history", "idle", "tabs"] }
+}

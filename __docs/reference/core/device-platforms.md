@@ -10,7 +10,7 @@ Start with the software that runs on the device. A kitchen relay runs firmware w
 | Board recipes, drivers and firmware entry points | `__platforms/esp32/targets/<target>/` |
 | Chromium extension packaging | `__platforms/chromium/shell/` |
 | Application behavior, including device contributions | `__app_modules/<area>/<app>/`, such as `__app_modules/household/share/chromium/` |
-| Reusable features and their independent services | `__capabilities/<name>/` |
+| Reusable features and their independent services | `__capabilities/<name>/`, such as [computer activity](computer-activity.md) |
 | Selection, dependency resolution and build adapters | `tools/device/` |
 
 Keep application services and integrations with their owners. Use existing commands in `tools/cli/` to reach them. The [migration snapshot](device-targets.yml) records original paths for comparison. Edit the active destination and keep device selections and hardware bindings in the installation inventory.
