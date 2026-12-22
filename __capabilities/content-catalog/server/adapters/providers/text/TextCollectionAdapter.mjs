@@ -341,7 +341,8 @@ export class TextCollectionAdapter {
    */
   async search(query = {}) {
     const words = queryWords(query.text);
-    if (words.length < 2 || !this.#textIndex) return { items: [], total: 0 };
+    const collections = await this.#poemCollectionsNamed(query.text);
+    if (words.length < 2 || !this.#textIndex) return { items: collections, total: collections.length };
     const started = performance.now();
     const take = Number(query.take) > 0 ? Number(query.take) : TEXT_SEARCH_TAKE;
     const { hits, truncated } = await this.#textIndex.query(words, { limit: take, budgetMs: TEXT_SEARCH_BUDGET_MS });
@@ -369,7 +370,24 @@ export class TextCollectionAdapter {
     if (indexMs > TEXT_SEARCH_BUDGET_MS || truncated) {
       this.#logger?.warn?.('text.search.slow', { ms, indexMs, truncated, words: words.length });
     }
-    return { items, total: items.length };
+    return { items: [...collections, ...items], total: collections.length + items.length };
+  }
+
+  /** Poem collections whose name holds the typed words ("remedy"). */
+  async #poemCollectionsNamed(text) {
+    const typed = String(text ?? '').trim().toLowerCase();
+    if (typed.length < 3) return [];
+    const level = await this.#level('poem').catch(() => null);
+    return (level?.rows ?? []).filter((row) => row.title.toLowerCase().includes(typed)).map((row) => ({
+      id: row.id,
+      source: 'text',
+      localId: this.#localId(row.id),
+      title: row.title,
+      itemType: 'container',
+      childCount: parseInt(row.line2, 10) || 0,
+      thumbnail: row.thumbnail ?? null,
+      metadata: { ...(row.metadata ?? {}), type: 'collection', textKind: 'poem' },
+    }));
   }
 
   /** Search capabilities for the content query service. */

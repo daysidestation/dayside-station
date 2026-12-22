@@ -71,7 +71,7 @@ describe('search returns Plex collections (hub Directory tags)', () => {
     expect(collection.thumbnail).toContain('/library/metadata/81090/thumb/1792295224');
     expect(collection.metadata.librarySectionTitle).toBe('Movies');
     // One targeted lookup for the tag, never a walk of every section's collections.
-    expect(calls.filter(c => c.startsWith('/library/sections'))).toEqual([
+    expect(calls.filter(c => c.startsWith('/library/sections/'))).toEqual([
       '/library/sections/6/collections?title=Monsterverse',
     ]);
   });

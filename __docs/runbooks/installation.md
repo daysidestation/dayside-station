@@ -92,9 +92,21 @@ By default Dayside Station is reachable on the LAN at `http://<host>:3111`. Keep
 >
 > If the human wants access from outside the LAN, put an authentication layer in front that stops unauthenticated requests before they reach Dayside: a VPN such as Tailscale or WireGuard, Cloudflare Access, Authelia, or Authentik. Anyone who passes that layer is a full system administrator, so its allow-list must hold only the household's admins. Tell the human this before setting anything up, and let them choose.
 
-## 4. Add the starter configuration
+## 4. Create the household
 
-Follow [Starter configuration, step 1](../configuration/starter/README.md#1-copy-the-files): copy the starter `data/` files into the project folder's `data/`, rename `data/users/admin` if the admin username is not `admin`, and answer each `# ASK:` comment.
+**In the browser (usual way).** Leave `data/` empty and run `docker compose up -d`. While `data/` is empty, the server offers only its setup page, and `docker compose ps` shows the container as `starting` or `unhealthy`. That is expected until the household exists.
+
+Ask the human which username the administrator should have (lowercase), then create a one-time setup code:
+
+```bash
+docker compose exec -u node dayside-station node tools/cli/setup-code.cli.mjs --username <username>
+```
+
+Give the human the code and `http://<host>:3111/setup`. They enter the code, their name, birth year, household name, time zone and a password they choose. The code works once, for 15 minutes; five wrong tries cancel it. The server then starts normally. Continue at step 5 and skip step 6.
+
+If an existing station shows this page, its data folder is missing or not mounted. Stop and fix the mount; do not set it up again.
+
+**From files.** To write the configuration yourself, follow [Starter configuration, step 1](../configuration/starter/README.md#1-copy-the-files): copy the starter `data/` files into the project folder's `data/`, rename `data/users/admin` if the admin username is not `admin`, and answer each `# ASK:` comment.
 
 The values to ask for:
 
@@ -140,6 +152,8 @@ Use the host port from `.env` if it is not 3111. `GET /api/v1/status` gives more
 If it is not healthy after 6 minutes, read the logs (see [Troubleshooting](#troubleshooting)).
 
 ## 6. Claim the admin account
+
+Only for a household written from files in step 4.
 
 ```bash
 curl -s http://localhost:3111/api/v1/auth/setup-status

@@ -1518,6 +1518,9 @@ public final class BrowseActivity extends Activity {
     private final List<String> drawnKeys = new ArrayList<>();
     private final java.util.Map<String, TextView> drawnHeadings = new java.util.HashMap<>();
     private int drawnGeneration = -1;
+    /** The groups See all opened, and the search they belong to. */
+    private final java.util.Set<String> openedGroups = new java.util.HashSet<>();
+    private int openedGeneration = -1;
     /** This search's first row and Plex's answer, ms after it was asked (-1: not yet). */
     private long firstRowMs = -1, plexMs = -1;
     private int timedGeneration = -1;
@@ -1542,6 +1545,7 @@ public final class BrowseActivity extends Activity {
             return;
         }
         final boolean partial = streaming(answer);
+        if (openedGeneration != generation) { openedGeneration = generation; openedGroups.clear(); }
         JSONArray groups = answer.optJSONArray("groups");
         boolean offline = answer.optBoolean("offline");
         // A scripture reference home matched: one row above every group, under no heading (spec 10.1).
@@ -1619,7 +1623,7 @@ public final class BrowseActivity extends Activity {
             }
             for (JSONObject grp : ordered) {
                 final String gk = grp.optString("key");
-                final String words = grp.optString("title") + (grp.optInt("more") > 0 ? " · " + grp.optInt("more") + " more" : "");
+                final String words = grp.optString("title");
                 headings.put(gk, words);
                 keys.add("h|" + gk);
                 make.add(() -> {
@@ -1634,10 +1638,23 @@ public final class BrowseActivity extends Activity {
                 List<JSONObject> list = new ArrayList<>();
                 for (int i = 0; items != null && i < items.length(); i++) list.add(items.optJSONObject(i));
                 searchGroups.put(gk, list);
-                for (JSONObject n : list) {
+                final int shown = SearchRows.shown(gk, list.size(), openedGroups.contains(gk));
+                for (JSONObject n : list.subList(0, shown)) {
                     keys.add("r|" + gk + "|" + n.optString("id"));
                     make.add(() -> row(n, gk));
                     wide.add(false);
+                }
+                if (shown < list.size()) {
+                    // The count grows as sources answer: the link is found again by its key and its words changed.
+                    final String all = "See all " + (list.size() + grp.optInt("more"));
+                    headings.put("all|" + gk, all);
+                    keys.add("all|" + gk);
+                    make.add(() -> {
+                        TextView more = link(all, "search.see_all", () -> openGroup(gk));
+                        drawnHeadings.put("all|" + gk, more);
+                        return inset(more);
+                    });
+                    wide.add(true);
                 }
             }
         }
@@ -1660,6 +1677,20 @@ public final class BrowseActivity extends Activity {
         drawnKeys.clear();
         drawnKeys.addAll(keys);
         drawnGeneration = generation;
+    }
+
+    /** See all: the rest of a group's rows in the link's place, the rows above staying where they are. */
+    private void openGroup(String gk) {
+        int at = drawnKeys.indexOf("all|" + gk);
+        List<JSONObject> list = searchGroups.get(gk);
+        if (at < 0 || list == null || !openedGroups.add(gk)) return;
+        results.removeViewAt(at);
+        drawnKeys.remove(at);
+        drawnHeadings.remove("all|" + gk);
+        for (JSONObject n : list.subList(Math.min(SearchRows.GROUP_ROWS, list.size()), list.size())) {
+            results.addView(row(n, gk), at, new AdaptiveGrid.LayoutParams(false));
+            drawnKeys.add(at++, "r|" + gk + "|" + n.optString("id"));
+        }
     }
 
     private JSONArray recent() {
@@ -2226,10 +2257,10 @@ public final class BrowseActivity extends Activity {
     }
 
     /** One film, show, season or episode: its cover (a poster, or an episode's still), words, a watched check; a tap opens its page, a long-press its sheet. */
-    private View videoRow(JSONObject n) {
+    private View videoRow(JSONObject n, String searchGroup) {
         final String id = n.optString("id");
         final String name = n.optString("title", "Untitled");
-        final String line = n.optString("subtitle", "");
+        final String line = SearchRows.TOP.equals(searchGroup) ? n.optString("topLine", n.optString("subtitle", "")) : n.optString("subtitle", "");
         final String vk = n.optString("kind", "movie");
         final boolean still = "episode".equals(vk), watched = n.optBoolean("watched");
         boolean playing = isPlayingRow(n);
@@ -5194,7 +5225,7 @@ public final class BrowseActivity extends Activity {
             r.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
             return r;
         }
-        if (n.optBoolean("video") && !n.optString("id").startsWith("m:")) return videoRow(n);
+        if (n.optBoolean("video") && !n.optString("id").startsWith("m:")) return videoRow(n, searchGroup);
         if ("section".equals(n.optString("kind"))) return sectionHeading(n);
         if (searchGroup == null && textBook() && (n.optString("id").startsWith("p:") || n.optBoolean("unavailable"))) return chapterCell(n);
         if (searchGroup == null && songbook() && n.optInt("number", 0) > 0) {
@@ -5220,7 +5251,8 @@ public final class BrowseActivity extends Activity {
         int part = playable && !browsable && ((!textRow && isPartPage(pageKind)) || (searchGroup == null && oneCoverPage())) ? RowLine.partNumber(rows, id) : 0;
         if (part > 0) return compactRow(n, part, pageKind, menu);
         String pageArtist = pageArtist();
-        final String line = id.startsWith("m:") ? "" : searchText ? TextRows.line(n) : textRow ? sub
+        final String line = id.startsWith("m:") ? "" : SearchRows.TOP.equals(searchGroup) && n.has("topLine") ? n.optString("topLine")
+                : searchText ? TextRows.line(n) : textRow ? sub
                 : searchGroup != null ? RowLine.of(pageKind, n, pageArtist, bookOf(n)) : RowLine.shown(RowLine.of(pageKind, n, pageArtist, bookOf(n)), title, subtitle, sameLine);
         boolean playing = isPlayingRow(n);
         if (searchGroup == null && LevelShape.grid(shape)) {

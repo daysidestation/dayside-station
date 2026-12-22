@@ -13,6 +13,9 @@ import { ContentIdResolver } from "../application/ContentIdResolver.mjs";
 import { ContentQueryService } from "../application/ContentQueryService.mjs";
 import { LegacyLocalContentService } from "../application/LegacyLocalContentService.mjs";
 import { ContentQueryAliasResolver } from "../application/services/ContentQueryAliasResolver.mjs";
+import { GenreVocabulary } from "../application/services/GenreVocabulary.mjs";
+import { YamlGenreWordsStore } from "../adapters/persistence/YamlGenreWordsStore.mjs";
+import { SearchIntentJudge } from "../application/services/SearchIntentJudge.mjs";
 import { SiblingsService } from "../application/services/SiblingsService.mjs";
 import { isMediaSearchable } from "../application/services/isMediaSearchable.mjs";
 import path from "path";
@@ -27,7 +30,7 @@ import { NodePromiseDeadline } from "#adapters/scheduling/NodePromiseDeadline.mj
 import { LegacyLocalContentRepository } from "../adapters/LegacyLocalContentRepository.mjs";
 import { buildBareContentNameMap, CONTENT_SEARCH_BUDGET, LEGACY_CONTENT_ALIASES } from "../application/ContentRuntimePolicy.mjs";
 
-export function createContentQueryContext({ prefixAliases, registry, logger, configService, mediaProgressMemory }) {
+export function createContentQueryContext({ prefixAliases, registry, logger, configService, mediaProgressMemory, searchIntentGateway = null, genreWordsGateway = null }) {
   // Register prefix aliases (e.g., hymn → singalong:hymn) from config
   // This enables the content API to resolve aliased prefixes via registry.resolveFromPrefix()
   if (Object.keys(prefixAliases).length > 0) {
@@ -63,13 +66,34 @@ export function createContentQueryContext({ prefixAliases, registry, logger, con
   // samples — abs ~3.3-4.9s, singalong ~4.2-7.2s, readalong ~0.9-5.2s,
   // local-content ~0.7-4.0s, files ~1.6-3.9s) get explicit higher budgets so
   // their legitimate results aren't cut off.
+  // Optional: other words for the library's genres, learned in the background and kept.
+  // `search.genre_words: false` turns it off; `search.genre_words_model` picks the model.
+  const searchConfig = () => configService?.getAppConfig?.('content', 'search') ?? {};
+  if (genreWordsGateway && typeof configService?.getHouseholdPath === 'function') {
+    registry.get('plex')?.useGenreVocabulary?.(new GenreVocabulary({
+      aiGateway: genreWordsGateway,
+      store: new YamlGenreWordsStore({ file: `${configService.getHouseholdPath('state/search/genre-words')}.yml` }),
+      enabled: () => searchConfig().genre_words !== false,
+      model: searchConfig().genre_words_model,
+      logger,
+    }));
+  }
+
+  const deadline = new NodePromiseDeadline();
   const contentQueryService = new ContentQueryService({
     contentCatalog,
     mediaProgressMemory,
     prefixAliases,
     logger,
     aliasResolver,
-    deadline: new NodePromiseDeadline(),
+    deadline,
+    // Optional: with no provider, or `search.intent_gateway: false`, the rules alone decide.
+    intentJudge: searchIntentGateway ? new SearchIntentJudge({
+      decisionGateway: searchIntentGateway,
+      deadline,
+      enabled: () => searchConfig().intent_gateway !== false,
+      logger,
+    }) : null,
     ...CONTENT_SEARCH_BUDGET,
     // A text search result's book, conference or collection (metadata.listId, readalong B14).
     textContainerOf: (id) => registry.get('text')?.containerOf?.(id) ?? null,

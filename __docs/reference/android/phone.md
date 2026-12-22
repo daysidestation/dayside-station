@@ -1169,9 +1169,9 @@ does not send `stream` gets one answer that waits for every source (up to 15 s);
 without the stream route (a refused status) is asked the old way, Plex and the text sources
 at once (`searchHalves`, which the car's voice search still uses). Unreachable home is the
 offline answer, as before.
-A Plex **collection** (a container of type `collection`, such as a seasonal list of films) is kept in search and opens like a playlist (`Lookup.kindOf`); it used to be dropped, because only albums, artists and playlists were kept among containers. Shows and seasons are still not offered.
+**Top results** come first: the rows home chose by what the words mean, each with its line ("Movie collection · 147 films"), then the groups in home's order, three rows each with **See all N** ([How search results are ordered](../media/search-ranking.md)). Nothing is drawn until home sends them, three seconds at most, so no drawn row moves (`StreamedSearch.awaitingTop`, `Lookup.groups`, `SearchRows.shown`). A Plex **collection** opens like a playlist, a **genre** like its library's page, a poem collection like a shelf of poems; seasons are not offered.
 
-The **Lists** group is first: a row per watchlist, program, menu or saved query (ids
+The **Lists** group (first when home sends no leading rows): a row per watchlist, program, menu or saved query (ids
 `watchlist:`, `program:`, `menu:`, `query:`) with a line such as "Watchlist · 12 items" (the
 kind alone when home sends no count). A tap opens it as a playlist is opened: `c:<id>` read
 through the list catalog (`a:0|<id>`, `BrowseActivity.browseId`), as the library's list

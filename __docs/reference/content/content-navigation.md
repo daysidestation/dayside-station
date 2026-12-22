@@ -98,7 +98,7 @@ GET /api/v1/content/query/search?text=office&take=20
 }
 ```
 
-**Streaming variant**: `GET /api/v1/content/query/search/stream` — returns results via Server-Sent Events as each source adapter responds, allowing progressive display.
+**Streaming variant**: `GET /api/v1/content/query/search/stream` — returns results via Server-Sent Events as each source adapter responds, allowing progressive display. The order of the leading rows is described in [How search results are ordered](../media/search-ranking.md).
 
 ### Content ID Resolution
 

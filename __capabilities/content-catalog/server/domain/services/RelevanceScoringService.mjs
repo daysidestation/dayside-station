@@ -44,6 +44,9 @@ const MATCH_TOKENS_SUBSTRING = 600;   // every token appears somewhere
  */
 const CROSS_FIELD_FACTOR = 0.45;
 
+/** A title that matches only once plurals are folded: just below the same match as typed. */
+const PLURAL_FACTOR = 0.95;
+
 /**
  * Results that say how they matched (`metadata.match.kind`, set by the text
  * adapters: readalong, singalong, local-content talks, the words-in-the-text
@@ -66,6 +69,8 @@ const MATCH_RANK = Object.freeze({
   book: 1950,
   heading: 1900,
   name: 1900,
+  // Another word for a genre's name ("christmas" for "Holiday"): above any partial title.
+  synonym: 1800,
   phrase: 900,
   words: 700,
   // The household's own lists (watchlists, programs, menus, queries). The adapter
@@ -107,7 +112,7 @@ const MAX_CHILD_COUNT_BONUS = 5;
  * @param {string} text
  * @returns {string}
  */
-function normalizeText(text) {
+export function normalizeText(text) {
   if (!text || typeof text !== 'string') return '';
   return text
     .toLowerCase()
@@ -116,6 +121,16 @@ function normalizeText(text) {
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
     .replace(/\s+/g, ' ');
+}
+
+/** Fold each word's plural to its singular ("symphonies" -> "symphony"). */
+export function singularize(text) {
+  return text.split(' ').map((word) => {
+    if (word.length < 4 || word.endsWith('ss')) return word;
+    if (word.length > 4 && word.endsWith('ies')) return `${word.slice(0, -3)}y`;
+    if (/(?:ch|sh|x|z|ss)es$/.test(word)) return word.slice(0, -2);
+    return word.endsWith('s') ? word.slice(0, -1) : word;
+  }).join(' ');
 }
 
 /**
@@ -248,6 +263,12 @@ export class RelevanceScoringService {
           matchedField = combined;
         }
       }
+    }
+
+    // "silly symphonies" is the show "Silly Symphony": the same words but for number.
+    if (!base) {
+      const singular = matchTier(singularize(title), singularize(query), tokens.map(singularize));
+      if (singular) base = Math.round(singular * PLURAL_FACTOR);
     }
 
     // No token matched anywhere. Returning 0 (rather than a category score)

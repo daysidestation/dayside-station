@@ -37,6 +37,9 @@ final class StreamedSearch {
     private boolean complete, ended, cancelled, heard;
     private Exception failure;
     private long firstItemMs = -1, plexMs = -1;
+    private boolean topExpected;
+    private JSONArray top;
+    private final List<String> headings = new ArrayList<>();
 
     StreamedSearch(LongSupplier clock) {
         this.clock = clock;
@@ -58,6 +61,17 @@ final class StreamedSearch {
                     for (int i = 0; i < asked.length(); i++) out.add(asked.optString(i));
                     pending.retainAll(out);
                 }
+                topExpected = event.optBoolean("top", false);
+                break;
+            }
+            case "top": {
+                // The leading rows, chosen once by home, and the order of the groups below them.
+                top = event.optJSONArray("items");
+                if (top == null) top = new JSONArray();
+                JSONArray order = event.optJSONArray("groups");
+                headings.clear();
+                for (int i = 0; order != null && i < order.length(); i++) headings.add(order.optString(i));
+                changed = true;
                 break;
             }
             case "results": {
@@ -157,6 +171,15 @@ final class StreamedSearch {
             try { wait(left); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
         }
     }
+
+    /** Home will send the leading rows and has not yet: nothing is drawn, so nothing drawn moves. */
+    synchronized boolean awaitingTop() { return topExpected && top == null && !ended; }
+
+    /** The leading rows home chose, in order; empty when it sent none (an older home). */
+    synchronized JSONArray top() { return top == null ? new JSONArray() : top; }
+
+    /** Home's headings in the order the groups are drawn; empty when it sent none. */
+    synchronized List<String> headings() { return new ArrayList<>(headings); }
 
     /** Everything that will come has come: the stream ended and no author's books are still out. */
     synchronized boolean done() { return cancelled || (ended && held == 0); }

@@ -299,7 +299,8 @@ Incremental search via Server-Sent Events.
 
 | Event | Payload | When |
 |---|---|---|
-| `pending` | `{ sources: string[] }` | First, lists adapters about to run. |
+| `pending` | `{ sources: string[], top?: true }` | First, lists adapters about to run; `top` when a `top` event will come. |
+| `top` | `{ items: SearchResult[], groups: string[] }` | Once: the leading rows and the order of the headings ([How search results are ordered](./search-ranking.md)). |
 | `results` | `{ source, items: SearchResult[], remaining: string[] }` | Once per adapter as it completes. |
 | `complete` | `{ totalMs, warnings? }` | Final event. |
 | `error` | `{ message }` | Fatal stream error. |
