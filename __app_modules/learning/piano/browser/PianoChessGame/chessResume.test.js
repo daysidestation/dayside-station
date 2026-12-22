@@ -66,6 +66,20 @@ describe('chooseResumeSource', () => {
       .toEqual({ source: 'new', discardLocal: 'finished' });
     expect(chooseResumeSource({ local: local({ finished: true }), server: server() }).source).toBe('server');
   });
+  it('a finished local game that continues the server game is over: a new game, not the old copy', () => {
+    for (const pinned of [false, true]) {
+      expect(chooseResumeSource({ local: local({ finished: true, continuesServer: true, aheadOfServer: true }), server: server({ game: { game_id: 'g', pinned } }) }))
+        .toEqual({ source: 'new', discardLocal: 'finished' });
+    }
+    expect(chooseResumeSource({ local: local({ finished: true, continuesServer: false }), server: server() }).source).toBe('server');
+  });
+  it('the same game further along here is used, pinned or left overnight as it may be', () => {
+    const ahead = { continuesServer: true, aheadOfServer: true };
+    expect(chooseResumeSource({ local: local(ahead), server: server({ game: { game_id: 'g', pinned: true } }) }))
+      .toEqual({ source: 'local', discardLocal: null });
+    expect(chooseResumeSource({ local: local({ ...ahead, idleMs: 12.7 * HOUR }), server: server() }))
+      .toEqual({ source: 'local', discardLocal: null });
+  });
 });
 
 describe('a local checkpoint only beats an open server game if it continues it', () => {

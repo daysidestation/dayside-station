@@ -1,6 +1,11 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import MatchGateContext from '../../../PianoKiosk/modes/Games/MatchGateContext.js';
+import { createSessionStanding } from '../../runtime/sessionStanding.js';
+import { hintsKeepGem } from '../../../../portable/game-opponents/gemHints.mjs';
+
+/** Said once, when the hint that passes `MAX_GEM_HINTS` is shown. */
+export const GEM_LOST_TO_HINTS = 'This game no longer counts for the weekly gem.';
 
 // How long a result waits for the ladder before being filed against the
 // fallback rung. A slow network must not cost a child their record.
@@ -41,6 +46,11 @@ function createLocalSessionId(gameId) {
  * 'draw' while finished, null while playing. The hook watches it rather than a
  * game object, because "is this over, and how" is the one question every board
  * game answers differently and none of them should have to explain to a shell.
+ *
+ * `authorityUserId` and `authoritySessionId` name the checkpoint the board was
+ * read from. Whether the game is still ranked, and the hints it took, are kept
+ * beside it, so a reload after an offline reply resumes an unranked game as one
+ * and a reload after a hint does not take the hint back.
  */
 export function useAddressedBoardGame({
   gameId,
@@ -50,6 +60,8 @@ export function useAddressedBoardGame({
   ladderLevels = 7,
   moves = [],
   result = null,
+  authorityUserId = null,
+  authoritySessionId = null,
 }) {
   const userId = userIdOf(currentUser);
   const logger = useMemo(() => getLogger().child({ component: `piano-${gameId}` }), [gameId]);
@@ -74,6 +86,9 @@ export function useAddressedBoardGame({
   matchGateRef.current = matchGate;
 
   const rankedRef = useRef(true);
+  // The positions a hint was shown in, as the game names them. Their number is
+  // the hint count: asking again in one of them is the same hint.
+  const hintedRef = useRef([]);
   const savedRef = useRef(false);
   // The phantom we have already complained about, keyed `session:plies` — hence
   // "phantom" and not "session": a render storm collapses to one warning, while
@@ -91,6 +106,30 @@ export function useAddressedBoardGame({
   // The id is read through a ref at the moment the archive actually happens.
   const userRef = useRef(userId);
   userRef.current = userId;
+
+  const standing = useMemo(
+    () => createSessionStanding({ namespace: `gaming:piano-${gameId}`, userId: authorityUserId, logger }),
+    [authorityUserId, gameId, logger],
+  );
+  const authoritySessionRef = useRef(authoritySessionId);
+  authoritySessionRef.current = authoritySessionId;
+  const keepStanding = useCallback(() => {
+    standing.write(authoritySessionRef.current, {
+      ranked: rankedRef.current, hints: hintedRef.current.length, hinted: hintedRef.current,
+    });
+  }, [standing]);
+  // DECLARED BEFORE THE SAVE EFFECT, and that order matters: the board and its
+  // session id arrive in one commit, so nothing can be filed from a resumed
+  // transcript before this has said whether it is ranked and what help it had.
+  useEffect(() => {
+    if (!authoritySessionId) return;
+    const kept = standing.read(authoritySessionId);
+    const ranked = kept?.ranked !== false;
+    rankedRef.current = ranked;
+    hintedRef.current = Array.isArray(kept?.hinted) ? kept.hinted : [];
+    setLocalPractice(!ranked);
+    if (!ranked) logger.info('game.local-practice-resumed', { gameId, sessionId: authoritySessionId });
+  }, [authoritySessionId, gameId, logger, standing]);
 
   const level = ladder?.unlocked_through ?? config.default_level ?? 1;
 
@@ -227,6 +266,7 @@ export function useAddressedBoardGame({
     const snapshot = {
       watchedPlies: watchedPliesRef.current,
       ranked: rankedRef.current,
+      hints: hintedRef.current.length,
       context: archiveContextRef.current,
       userId,
       gameSessionId,
@@ -276,13 +316,14 @@ export function useAddressedBoardGame({
         result,
         level,
         ranked: snapshot.ranked,
+        hints: snapshot.hints,
         completed: true,
         played_on: new Date().toISOString().slice(0, 10),
         ...baseContext,
         ...preparedContext,
       };
       logger.info('game.over', {
-        gameId, result, level, ranked: snapshot.ranked, plies: moves.length,
+        gameId, result, level, ranked: snapshot.ranked, hints: snapshot.hints, plies: moves.length,
       });
       if (snapshot.userId) {
         const request = client.saveGame(snapshot.userId, record);
@@ -357,11 +398,28 @@ export function useAddressedBoardGame({
    */
   const noteLocalPractice = useCallback(() => {
     rankedRef.current = false;
+    keepStanding();
     setLocalPractice((already) => {
       if (!already) logger.warn('game.local-practice', { gameId, gameSessionId });
       return true;
     });
-  }, [gameId, gameSessionId, logger]);
+  }, [gameId, gameSessionId, keepStanding, logger]);
+
+  /**
+   * A suggestion was shown in this position. Counted once per position, and
+   * kept at once: a reload must not take it back.
+   * @returns {boolean} whether this is the hint that cost the game the weekly gem.
+   *   A guest's game and an unranked one had none to lose.
+   */
+  const noteHint = useCallback((position) => {
+    if (hintedRef.current.includes(position)) return false;
+    const before = hintedRef.current.length;
+    hintedRef.current = [...hintedRef.current, position];
+    keepStanding();
+    const lost = Boolean(userRef.current) && rankedRef.current !== false && hintsKeepGem(before) && !hintsKeepGem(before + 1);
+    if (lost) logger.info('game.gem-lost-to-hints', { gameId, gameSessionId, hints: before + 1 });
+    return lost;
+  }, [gameId, gameSessionId, keepStanding, logger]);
 
   // Who, if anyone, owns the boundary between one match and the next. Read
   // through a ref so `restart` keeps its stable identity — it is passed to
@@ -385,6 +443,7 @@ export function useAddressedBoardGame({
     }
     setLocalPractice(false);
     rankedRef.current = true;
+    hintedRef.current = [];
     // Deferred, not applied here: the finished board stays mounted until the
     // authority reset lands, and reopening `savedRef` now would expose those
     // stale terminal renders to the save effect. See the tracker effect.
@@ -409,6 +468,7 @@ export function useAddressedBoardGame({
     gameSessionId,
     localPractice,
     noteLocalPractice,
+    noteHint,
     restart,
     opponentName: ladder?.current?.name ?? null,
     archiveContextRef,

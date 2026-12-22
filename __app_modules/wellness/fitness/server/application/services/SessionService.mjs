@@ -218,6 +218,14 @@ export class SessionService {
   }
 
   /**
+   * The session files of a date range that could not be read, given the session
+   * ids a listing of that range returned (see ISessionDatastore.findUnread).
+   */
+  async listUnreadSessions(startDate, endDate, householdId, listed) {
+    return this.sessionStore.findUnread(startDate, endDate, this.resolveHouseholdId(householdId), listed);
+  }
+
+  /**
    * Save/update a session
    * @param {Object} sessionData - Raw session data (v2 or v3 format)
    * @param {string} householdId - Household ID

@@ -68,6 +68,48 @@ describe('recording a game', () => {
     expect(last.status.wins).toBe(0);
   });
 
+  it('a game it already has is not counted again, however often it is sent', async () => {
+    const { service, store } = makeService({ progress: { "test-user": { unlocked_through: 0, results: [] } } });
+    const sent = (id) => service.recordGame('test-user', { ...win(0), game_id: id });
+    for (const id of ['g1', 'g2', 'g3', 'g4']) await sent(id);
+    const before = structuredClone(store['test-user']);
+    for (const id of ['g4', 'g1', 'g4']) {
+      expect(await sent(id)).toMatchObject({ persisted: true, repeated: true, promoted: false, counted: true, not_counted: null, status: { wins: 4 } });
+    }
+    expect(store['test-user']).toEqual(before);
+    expect(await sent('g5')).toMatchObject({ promoted: true, to: 1 });
+    expect(await sent('g5')).toMatchObject({ repeated: true, promoted: false, from: 1, to: 1 });
+    expect(store['test-user'].results.map((entry) => entry.game_id)).toEqual(['g1', 'g2', 'g3', 'g4', 'g5']);
+  });
+
+  it('without an id every record is a game of its own, and stored as before', async () => {
+    const { service, store } = makeService({ progress: { "test-user": { unlocked_through: 0, results: [] } }, now: () => new Date('2026-11-04T18:00:00Z') });
+    for (const id of [undefined, null, '']) await service.recordGame('test-user', { ...win(0), game_id: id });
+    expect(store['test-user'].results).toEqual(Array(3).fill({ level: 0, result: 'win', counted: true, at: '2026-11-04T18:00:00.000Z' }));
+  });
+
+  it('results that arrive together are all kept', async () => {
+    let stored = null;
+    const slow = () => new Promise((resolve) => { setTimeout(resolve, 2); });
+    const service = createChessLadderService({
+      readConfig: async () => ({}), readProgress: async () => { const got = stored; await slow(); return got; },
+      writeProgress: async (_user, next) => { await slow(); stored = next; return true; },
+    });
+    await Promise.all(['g1', 'g2', 'g1'].map((id) => service.recordGame('test-user', { ...win(0), game_id: id })));
+    expect(stored.results.map((entry) => entry.game_id)).toEqual(['g1', 'g2']);
+  });
+
+  it('a failed write is not a recorded game: it counts when it is sent again', async () => {
+    let up = false;
+    let stored = null;
+    const service = createChessLadderService({
+      readConfig: async () => ({}), readProgress: async () => stored, writeProgress: async (_user, next) => { if (up) stored = next; return up; },
+    });
+    expect((await service.recordGame('test-user', { ...win(0), game_id: 'g1' })).persisted).toBe(false);
+    up = true;
+    expect(await service.recordGame('test-user', { ...win(0), game_id: 'g1' })).toMatchObject({ persisted: true, counted: true, status: { wins: 1 } });
+  });
+
   it('never writes for a guest, and never claims it did', async () => {
     const { service, store } = makeService();
     const result = await service.recordGame(null, win(0));

@@ -212,6 +212,9 @@ export function createLadderProgress() {
   return { unlocked_through: 0, results: [] };
 }
 
+/** The game a result is from, when it says: by it a result sent twice is known. */
+const idOf = (entry) => (typeof entry?.game_id === 'string' && entry.game_id ? { game_id: entry.game_id } : {});
+
 /**
  * Read stored progress defensively.
  *
@@ -234,6 +237,7 @@ export function normalizeProgress(stored) {
         result: entry.result === 'win' || entry.result === 'loss' || entry.result === 'draw' ? entry.result : 'draw',
         counted: !!entry.counted,
         at: typeof entry.at === 'string' ? entry.at : null,
+        ...idOf(entry),
       }))
     : [];
   return base;
@@ -384,6 +388,7 @@ export function applyGameToProgress(stored, record, policy) {
     result,
     counted,
     at: record?.ended_at || null,
+    ...idOf(record),
   }];
   // Bounded: enough history to answer "how are they doing lately" for every
   // rung they have climbed, without growing without limit for a child who plays

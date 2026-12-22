@@ -53,7 +53,7 @@ describe('EconomyService.buyPass', () => {
     await fundSilver(svc, 5);
     const res = await svc.buyPass(USER, { privilege: 'piano.games', coin: 'silver' });
     expect(res.pass).toMatchObject({ passId: PASS, state: 'active', privilege: 'piano.games', coin: 'silver', price: 3, paid: 3, studyDay: DAY });
-    expect(res.balances).toEqual({ silver: 2, gold: 0, gems: 0 });
+    expect(res.balances).toEqual({ silver: 2, gold: 0, gems: 0, pearls: 0 });
     const [marker, spend] = ledger().slice(1);
     expect(marker).toMatchObject({ kind: 'pass', delta: 0, ref: PASS, action: 'early-pass', meta: { state: 'active', privilege: 'piano.games', boughtAt: now.toISOString() } });
     expect(spend).toMatchObject({ kind: 'spend', currency: 'silver', delta: -3, action: 'early-pass', ref: PASS });
@@ -76,7 +76,7 @@ describe('EconomyService.buyPass', () => {
     await fundSilver(svc, 5);
     await fundGold(svc, 2);
     const res = await svc.buyPass(USER, { privilege: 'piano.games', coin: 'gold' });
-    expect(res.balances).toEqual({ silver: 5, gold: 1, gems: 0 });
+    expect(res.balances).toEqual({ silver: 5, gold: 1, gems: 0, pearls: 0 });
     expect(ledger().find((t) => t.kind === 'spend')).toMatchObject({ currency: 'gold', delta: -1 });
   });
   it('an unaffordable purchase writes nothing and says the shortfall', async () => {
@@ -102,7 +102,7 @@ describe('EconomyService.buyPass', () => {
       await fundFractionalGold(svc);
       const res = await svc.buyPass(USER, { privilege: 'piano.games', coin: 'gold' });
       expect(res.pass).toMatchObject({ coin: 'gold', price: 5, paid: 5, state: 'active' });
-      expect(res.balances).toEqual({ silver: 0, gold: 0.6, gems: 0 });
+      expect(res.balances).toEqual({ silver: 0, gold: 0.6, gems: 0, pearls: 0 });
     });
     it('5.6 gold cannot buy a 6-gold pass: short by exactly 0.4', async () => {
       passes = { 'early-pass': earlyPass({ price: { silver: 0, gold: 6 } }) };
@@ -125,7 +125,7 @@ describe('EconomyService.buyPass', () => {
   it('affordability reads the ledger, not a stale wallet snapshot', async () => {
     const svc = makeService();
     await fundSilver(svc, 5);
-    ds().writeWallet(USER, { balance: 0, balances: { silver: 0, gold: 0, gems: 0 }, session: null });
+    ds().writeWallet(USER, { balance: 0, balances: { silver: 0, gold: 0, gems: 0, pearls: 0 }, session: null });
     await expect(svc.buyPass(USER, { privilege: 'piano.games', coin: 'silver' })).resolves.toMatchObject({ balances: { silver: 2 } });
   });
   it.each([

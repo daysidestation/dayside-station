@@ -17,12 +17,46 @@
  *   piano-polish-diamond (milestone) whole-piece run at 50%+ / 90%+ tempo once
  *                                    the piece is all Gold), from the same
  *                                    dated piece log. key `${scoreId}`.
+ *   piano-whole-piece    (milestone) the first time a whole piece became all
+ *                                    Bronze, all Silver, all Gold or a Polish
+ *                                    diamond, with its `level`, from the same
+ *                                    piece log. key `${level}:${scoreId}`.
+ *   coins-bronze, coins-silver, coins-gold (contest)
+ *                                    the sheet music coins of that metal
+ *                                    earned in the school week, from the
+ *                                    dated coin log.
+ *   chess-level, checkers-level, connect-four-level (contest)
+ *                                    the highest opponent level beaten in the
+ *                                    school week, in a ranked game: every
+ *                                    reply came from the server, and (chess)
+ *                                    the help stayed within the ladder's
+ *                                    ceilings, so it was no practice match,
+ *                                    and (checkers, Connect Four) it took no
+ *                                    more than `MAX_GEM_HINTS` hints.
+ *   tiles-2048-score (contest)       the week's best score in a finished game
+ *                                    (2048 reached, or no move left).
+ *   game-variety     (played)        every game above finished, win or lose,
+ *                                    per study day.
  *
  * Milestones are reported only when their day falls inside the week, and a
  * key is the achievement's identity forever: the same win or rung never
  * reports twice, because only the first-ever occurrence is dated. Each
  * sub-source fails on its own — a broken attempt folder makes piano-practice
- * unavailable, never the board games.
+ * unavailable, never the board games. Each game's files are read once per call.
+ *
+ * A contest's `settled` is false, for at most `SETTLE_LIMIT_MS` after the week,
+ * while a file of its game and week cannot be read, is cut short, or was there
+ * before and has gone. It is also false for the hour after a folder of the game
+ * is first read, however late that is (a restart forgets what was there
+ * before). The economy does not decide it until then.
+ *
+ * A coin contest is held the same way while a player's coin log cannot be read
+ * or has gone missing; after that limit the players whose log reads are judged.
+ * A player with no log holds it for that first hour. A log started in the week
+ * or later counts as one that cannot be read, though its coins are shown: it may
+ * have been started while the real one was missing.
+ *
+ * Coins and piece levels with no date (`at: null`) are from before the logs.
  *
  * Levels and rungs are in the units the game stores and shows: chess's
  * opponent levels are zero-based (Level 0 … Level 9), the others one-based.
@@ -31,7 +65,10 @@
  * it is written only when one saved take finishes the piece, so legacy credit
  * and re-derived certification are never milestones.
  */
-export const PIANO_ACHIEVEMENT_ACTIVITIES = Object.freeze(['board-game-level', 'piano-practice', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond']);
+export const PIANO_ACHIEVEMENT_ACTIVITIES = Object.freeze(['board-game-level', 'piano-practice', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'coins-bronze', 'coins-silver', 'coins-gold', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'game-variety']);
+
+/** The coin contests, by the metal each counts. */
+const COIN_CONTESTS = Object.freeze({ bronze: 'coins-bronze', silver: 'coins-silver', gold: 'coins-gold' });
 
 export const BOARD_GAME_LABELS = Object.freeze({
   chess: 'Chess',
@@ -39,7 +76,32 @@ export const BOARD_GAME_LABELS = Object.freeze({
   'connect-four': 'Connect Four',
 });
 
+/** Contests for the highest level beaten. `lift` makes a zero-based first level score above 0, which a leader needs. */
+const LEVEL_CONTESTS = Object.freeze({
+  chess: Object.freeze({ activity: 'chess-level', lift: 1 }),
+  checkers: Object.freeze({ activity: 'checkers-level', lift: 0 }),
+  'connect-four': Object.freeze({ activity: 'connect-four-level', lift: 0 }),
+});
+
+/** Contests for the best score of a finished game: a game is one line (and its activity above). */
+const SCORE_CONTESTS = Object.freeze({
+  'tiles-2048': 'tiles-2048-score',
+});
+
+/** The canonical ids of the games this provider reports as `played`. */
+export const PIANO_GAMES = Object.freeze([...Object.keys(LEVEL_CONTESTS), ...Object.keys(SCORE_CONTESTS)]);
+
+/** A contest waits this long, at most, for a game file nobody can read. */
+export const SETTLE_LIMIT_MS = 6 * 3_600_000;
+
 const PIECE_LEVEL_LABELS = Object.freeze({ silver: 'Silver', gold: 'Gold' });
+/** Whole Piece: each piece-log level that counts, as the child knows it. */
+const WHOLE_PIECE_LEVELS = Object.freeze({
+  bronze: Object.freeze({ level: 'bronze', words: 'all Bronze' }),
+  silver: Object.freeze({ level: 'silver', words: 'all Silver' }),
+  gold: Object.freeze({ level: 'gold', words: 'all Gold' }),
+  'polish-diamond': Object.freeze({ level: 'diamond', words: 'Polish diamond' }),
+});
 
 /** "files:a/b/fur-elise.mxl" reads "Fur Elise". Display only. */
 function pieceTitle(scoreId) {
@@ -53,6 +115,10 @@ const LADDER_LABELS = Object.freeze({ match: 'rung', addressing: 'reading rung' 
 
 const inWeek = (day, week) => typeof day === 'string' && day >= week.from && day <= week.to;
 
+const isFinished = (g) => g.completed && g.endedBy !== 'left';
+const isLevelWin = (g) => g.result === 'win' && isFinished(g) && Number.isFinite(g.level);
+const playedDay = (g, studyDay) => (Number.isFinite(g.atMs) ? studyDay(g.atMs) : g.playedOn);
+
 /** The earlier of two dated occurrences: by study day, then by instant. */
 const earlier = (a, b) => (!b || a.day < b.day || (a.day === b.day && (a.atMs ?? Infinity) < (b.atMs ?? Infinity)));
 
@@ -62,25 +128,95 @@ function attemptPurpose(attempt) {
 
 /**
  * @param {object} deps
- * @param {{listGameSummaries(gameId, userIds): Promise<Array>|Array}} deps.gameHistory  DataServicePianoGameRepository
+ * @param {{readGames(gameId, userIds, window): Promise<{games: Array, unread: Array, fresh: boolean}>}} deps.gameHistory  DataServicePianoGameRepository
+ * @param {Record<string, (game: {userId, level, help, hints}) => boolean>} [deps.practiceRules]  by game: whether a win was a practice match, which leads no level contest
  * @param {{listCreatedBetween(userId, {fromMs, toMs}): Array}} deps.attemptStore  YamlPianoAttemptStore
  * @param {{list(userId): Array<{at, game, ladder, from, to}>}} deps.rungLog  PianoRungLog
  * @param {{list(userId): Array<{at, scoreId, level}>}} [deps.pieceLog]  PianoPieceLog
+ * @param {{readForWeek(userId, week): {entries: Array<{at, scoreId, unitId, metal, start, end}>, fresh: boolean, exists: boolean, created: string|null}}} [deps.coinLog]  PianoCoinLog
  * @param {object} [deps.logger]
  * @param {string[]} [deps.games]  board games to read
+ * @param {() => number} [deps.now]
  */
 export function createPianoAchievementProvider({
-  gameHistory, attemptStore, rungLog, pieceLog = null, logger = null, games = Object.keys(BOARD_GAME_LABELS),
+  gameHistory, practiceRules = {}, attemptStore, rungLog, pieceLog = null, coinLog = null, logger = null, games = Object.keys(BOARD_GAME_LABELS),
+  now = () => Date.now(),
 } = {}) {
-  async function boardGameLevels({ learnerIds, week, studyDay }) {
+  const badCoins = new Set(); // each unusable coin entry is reported once, not on every board read
+
+  /** Every player's coin log, read once per call however many metals ask. */
+  function coinReader({ learnerIds, week, schoolMs, studyDay }) {
+    let read = null;
+    const usable = (entry) => typeof entry?.at === 'string' && Number.isFinite(Date.parse(entry.at))
+      && Boolean(entry.scoreId) && Boolean(entry.unitId) && Object.hasOwn(COIN_CONTESTS, entry.metal);
+    const readAll = () => {
+      if (!coinLog) throw new Error('coin log unavailable');
+      const coins = new Map(); // learnerId -> the week's coins; a player whose log cannot be read has no row
+      let complete = true;
+      let fresh = false;
+      for (const id of learnerIds) {
+        let log;
+        try { log = coinLog.readForWeek(id, week); } catch (error) {
+          complete = false;
+          logger?.warn?.('piano.achievements.coin-log-unreadable', { userId: id, week: week.from, error: error?.message ?? String(error) });
+          continue;
+        }
+        if (log.fresh) fresh = true;
+        const createdMs = Date.parse(log.created ?? '');
+        const older = Number.isFinite(createdMs) && studyDay(createdMs) < week.from;
+        if (log.exists && !older) complete = false;
+        const first = new Map(); // a coin is earned once, on its earliest date
+        for (const entry of log.entries) {
+          if (entry?.at === null) continue; // from before coins were dated
+          if (!usable(entry)) {
+            const seen = `${id}\u0000${JSON.stringify(entry)}`;
+            if (!badCoins.has(seen)) logger?.warn?.('piano.achievements.coin-ignored', { userId: id, at: entry?.at ?? null, metal: entry?.metal ?? null, unitId: entry?.unitId ?? null });
+            badCoins.add(seen);
+            continue;
+          }
+          const atMs = Date.parse(entry.at);
+          const candidate = { day: studyDay(atMs), atMs, metal: entry.metal };
+          const key = JSON.stringify([entry.scoreId, entry.unitId, entry.metal, entry.start, entry.end]);
+          if (earlier(candidate, first.get(key))) first.set(key, candidate);
+        }
+        coins.set(id, [...first.values()].filter((coin) => inWeek(coin.day, week)));
+      }
+      return { coins, settled: !fresh && (complete || now() >= schoolMs.toMs + SETTLE_LIMIT_MS) };
+    };
+    return () => { read ??= readAll(); return read; };
+  }
+
+  /** How many coins of one metal each player earned in the week, as a contest. */
+  const coinsOf = (metal) => ({ week, today, readCoins }) => {
+    const { coins, settled } = readCoins();
+    const standings = [...coins].map(([learnerId, list]) => {
+      const count = list.filter((coin) => coin.metal === metal).length;
+      return { learnerId, score: count, value: count, unit: 'coins' };
+    });
+    return { standings, closed: today != null && today > week.to, settled };
+  };
+
+  /** One game's files, read once per call however many sources ask. */
+  function gameReader({ learnerIds, schoolMs }) {
+    const reads = new Map();
+    const read = async (game) => {
+      const { games: list, unread, fresh } = await gameHistory.readGames(game, learnerIds, schoolMs);
+      return { settled: !fresh && (unread.length === 0 || now() >= schoolMs.toMs + SETTLE_LIMIT_MS), list };
+    };
+    return (game) => {
+      if (!reads.has(game)) reads.set(game, read(game));
+      return reads.get(game);
+    };
+  }
+
+  async function boardGameLevels({ learnerIds, week, studyDay, readGame }) {
     const out = Object.fromEntries(learnerIds.map((id) => [id, []]));
     const wanted = new Set(learnerIds);
     for (const game of games) {
       const first = new Map(); // `${userId}\u0000${level}` -> {day, atMs}
-      for (const g of await gameHistory.listGameSummaries(game, learnerIds)) {
-        if (!wanted.has(g.userId) || g.result !== 'win' || !g.completed || g.endedBy === 'left') continue;
-        if (!Number.isFinite(g.level)) continue;
-        const day = Number.isFinite(g.atMs) ? studyDay(g.atMs) : g.playedOn;
+      for (const g of (await readGame(game)).list) {
+        if (!wanted.has(g.userId) || !isLevelWin(g)) continue;
+        const day = playedDay(g, studyDay);
         if (!day) continue;
         const key = `${g.userId}\u0000${g.level}`;
         const candidate = { day, atMs: g.atMs, userId: g.userId, level: g.level };
@@ -93,6 +229,36 @@ export function createPianoAchievementProvider({
     }
     for (const list of Object.values(out)) list.sort((a, b) => a.day.localeCompare(b.day) || a.key.localeCompare(b.key));
     return out;
+  }
+
+  /** A win that says the learner can beat that level: against the real opponent all game, and no practice match. */
+  const isRankedLevelWin = (game, g) => isLevelWin(g) && g.ranked !== false && !practiceRules[game]?.(g);
+
+  /** Each learner's best `valueOf` among the week's games that `counts` accepts, as a contest. */
+  const weeklyBest = ({ game, unit, counts, valueOf, lift = 0 }) => async ({ learnerIds, week, today, studyDay, readGame }) => {
+    const { settled, list } = await readGame(game);
+    const standings = [];
+    for (const learnerId of learnerIds) {
+      const values = list.filter((g) => g.userId === learnerId && inWeek(playedDay(g, studyDay), week) && counts(g)).map(valueOf);
+      if (values.length) standings.push({ learnerId, score: Math.max(...values) + lift, value: Math.max(...values), unit });
+    }
+    return { standings, closed: today != null && today > week.to, settled };
+  };
+
+  /** Every finished game, once per study day. A game that cannot be read is left out and makes the list `partial`. */
+  async function gamesPlayed({ learnerIds, week, studyDay, readGame }) {
+    const played = Object.fromEntries(learnerIds.map((id) => [id, []]));
+    let partial = false;
+    for (const game of PIANO_GAMES) {
+      let list;
+      try { ({ list } = await readGame(game)); } catch { partial = true; continue; } // its contest logs why
+      for (const g of list) {
+        const day = playedDay(g, studyDay);
+        if (!played[g.userId] || !isFinished(g) || !inWeek(day, week)) continue;
+        if (!played[g.userId].some((p) => p.game === game && p.day === day)) played[g.userId].push({ game, day });
+      }
+    }
+    return { played, partial };
   }
 
   function practiceDays({ learnerIds, week, schoolMs, studyDay }) {
@@ -175,6 +341,31 @@ export function createPianoAchievementProvider({
     return out;
   };
 
+  /** Each piece's first time at each level, with the level. How many of them pay is the rule's cap. */
+  function wholePieces({ learnerIds, week, studyDay }) {
+    if (!pieceLog) throw new Error('piece log unavailable');
+    const out = {};
+    for (const id of learnerIds) {
+      const first = new Map();
+      for (const entry of pieceLog.list(id)) {
+        const atMs = Date.parse(entry?.at ?? '');
+        if (!Number.isFinite(atMs) || !entry.scoreId || !Object.hasOwn(WHOLE_PIECE_LEVELS, entry.level)) continue;
+        const { level, words } = WHOLE_PIECE_LEVELS[entry.level];
+        const candidate = { day: studyDay(atMs), atMs, key: `${level}:${entry.scoreId}`, scoreId: entry.scoreId, level, words };
+        if (earlier(candidate, first.get(candidate.key))) first.set(candidate.key, candidate);
+      }
+      // A piece all Gold before is not newly all Bronze: its passages were cut again and replayed. Silver says nothing:
+      // the final join can be played before every passage has its coin.
+      const replayed = (piece) => piece.level === 'bronze'
+        && [...first.values()].some((other) => other.scoreId === piece.scoreId && (other.level === 'gold' || other.level === 'diamond') && other.atMs < piece.atMs);
+      out[id] = [...first.values()]
+        .filter((piece) => inWeek(piece.day, week) && !replayed(piece))
+        .sort((a, b) => a.day.localeCompare(b.day) || a.atMs - b.atMs || a.key.localeCompare(b.key))
+        .map((piece) => ({ key: piece.key, day: piece.day, label: `${pieceTitle(piece.scoreId)} ${piece.words}`, level: piece.level }));
+    }
+    return out;
+  }
+
   const sources = [
     { activity: 'board-game-level', part: 'milestones', read: boardGameLevels },
     { activity: 'piano-practice', part: 'days', read: practiceDays },
@@ -182,6 +373,15 @@ export function createPianoAchievementProvider({
     { activity: 'piano-piece', part: 'milestones', read: piecesFinished },
     { activity: 'piano-polish-gem', part: 'milestones', read: polishAwards('polish-gem', 'gem') },
     { activity: 'piano-polish-diamond', part: 'milestones', read: polishAwards('polish-diamond', 'diamond') },
+    { activity: 'piano-whole-piece', part: 'milestones', read: wholePieces },
+    ...Object.entries(COIN_CONTESTS).map(([metal, activity]) => ({ activity, part: 'contest', read: coinsOf(metal) })),
+    ...Object.entries(LEVEL_CONTESTS).map(([game, { activity, lift }]) => ({
+      activity, part: 'contest', read: weeklyBest({ game, unit: 'level', counts: (g) => isRankedLevelWin(game, g), valueOf: (g) => g.level, lift }),
+    })),
+    ...Object.entries(SCORE_CONTESTS).map(([game, activity]) => ({
+      activity, part: 'contest', read: weeklyBest({ game, unit: 'points', counts: (g) => isFinished(g) && g.score > 0, valueOf: (g) => g.score }),
+    })),
+    { activity: 'game-variety', part: 'played', read: gamesPlayed },
   ];
 
   return {
@@ -190,12 +390,21 @@ export function createPianoAchievementProvider({
     async week(args = {}) {
       const learnerIds = (args.learnerIds ?? []).map(String);
       const learners = Object.fromEntries(learnerIds.map((id) => [id, { days: {}, milestones: {} }]));
+      const contests = {};
       const unavailable = [];
+      const ctx = { ...args, learnerIds, readGame: gameReader({ ...args, learnerIds }), readCoins: coinReader({ ...args, learnerIds }) };
       const t0 = Date.now();
       for (const source of sources) {
         try {
-          const byLearner = await source.read({ ...args, learnerIds });
-          for (const id of learnerIds) learners[id][source.part][source.activity] = byLearner[id] ?? [];
+          const got = await source.read(ctx);
+          if (source.part === 'contest') {
+            contests[source.activity] = got;
+          } else if (source.part === 'played') {
+            for (const id of learnerIds) learners[id].played = got.played[id];
+            if (got.partial) unavailable.push(source.activity);
+          } else {
+            for (const id of learnerIds) learners[id][source.part][source.activity] = got[id] ?? [];
+          }
         } catch (error) {
           logger?.warn?.('piano.achievements.source-unavailable', {
             activity: source.activity, week: args.week?.from ?? null, error: error?.message ?? String(error),
@@ -206,7 +415,7 @@ export function createPianoAchievementProvider({
       logger?.debug?.('piano.achievements.week', {
         week: args.week?.from ?? null, learners: learnerIds.length, unavailable, ms: Date.now() - t0,
       });
-      return { learners, contests: {}, unavailable };
+      return { learners, contests, unavailable };
     },
   };
 }

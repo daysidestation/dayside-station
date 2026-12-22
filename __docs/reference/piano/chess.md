@@ -237,7 +237,7 @@ It is the only per-game record. A player's ladder (`apps/chess/ladder.yml`) and 
 (`apps/chess/rivalries.yml`) are derived from finished games, and the archive answers the question
 neither can: *how is this child actually doing, over months?*
 
-Three properties make it worth keeping.
+Four properties make it worth keeping.
 
 **It records unfinished games.** Walking away is data — a position a child gave up on says more
 about where they are than one they saw through. `completed: false` with `ended_by: left` is the
@@ -254,6 +254,18 @@ after the fact.
 vocabulary they are in, because `C/B` and `Cm` mean entirely different things. Which chords a child
 can spell under time pressure, or which notes they can read, is what the piano is actually
 teaching, and it is invisible in a PGN.
+
+**It says who the player really faced.** `ranked: false` means at least one opponent reply did not
+come from the server (it was out of reach or answered with an illegal move, so the browser's own
+weaker engine or its first legal move played instead). The mark is made before that reply is
+committed and lasts for the whole game: it is kept beside the local checkpoint
+(`gaming:piano-chess:standing:<user>`) and in the server's resume copy, so a reload cannot clear it,
+and taking the reply back does not either. The help counts are kept in the same two places, so the
+"Practice match" badge, the ladder and the archive all see help taken before a reload; when both copies
+hold the same game, the higher count wins. A new game starts ranked, with no help. A record without
+the field is older than it and counts as ranked. The weekly chess level gem counts ranked wins
+only, and leaves out practice matches by asking `helpWithinCeilings` about the archived `help`
+(`createChessPracticeRule`). The ladder does not read the mark.
 
 Guests are archived too, with a null player: the history is about what happened on the instrument.
 
@@ -446,12 +458,46 @@ The archive writer (`POST /history`) files into the same slot:
 | `game_over` (completed) | finished | never |
 | `restarted` (Play again / new game) | abandoned | never |
 | `resigned` (the mid-game New game sheet) | abandoned | never |
-| a continuation of it (same line, new id) | the earlier id becomes superseded | no |
+| a continuation of it (same line, or naming its id; new id) | the earlier id becomes superseded | no |
 
 Terminal states are sticky: a late progress save cannot resurrect a finished or
 abandoned game. A reload resumes under a new `game_id`, so a game whose played
 line is a prefix of a newer one is superseded by it; ending the newer game
-therefore cannot bring the older one back.
+therefore cannot bring the older one back. After a takeback the older line is no
+prefix, so a record also names the ids the game had before (`resumed_from`).
+
+**Which copy of one game is newer** (`stepsOf` in `resumeSlot.mjs`). A record
+carries `steps`: one for every move made and one for every move taken back. It
+only grows while a game is played, so the copy with more steps is the newer.
+Two devices' clocks are never compared. The tablet keeps the game's ids and its
+steps beside the checkpoint (`gaming:piano-chess:standing:<user>`), and marks and
+help merge to the stricter value whichever copy is used.
+
+**An ending the server did not hear** (`closedGames.js`). A finished game is two
+requests: the archive, which closes the game on the server, and the result
+(`saveGameRecord`), which the ladder counts. The tablet keeps each until the
+server answers that it has it, and sends it again at the next launch
+(`chess.archive.sent-again`, `chess.result.sent-again`). The launch waits at most
+1 s for the archives, then asks for a game to resume, which has its own 3 s; it
+does not wait for the results. Until the archive is received a server copy of that
+game is not offered (`chess.resume.server-copy-closed-here`).
+
+The server files a finished game once per `game_id`, and the ladder counts it
+once: each entry in `ladder.yml` `results` keeps its `game_id`, and a result whose
+id is already there changes nothing (answered `repeated: true`, logged
+`chess.ladder.already-recorded`), nor does it count toward the board-game day
+again. A result sent again keeps the time the game ended, but is judged by the
+level the player is on when it arrives. A result without a `game_id` is always
+counted as a new game.
+
+**Which copies are the same game.** By id, when both copies name any: ids in
+common are the same game, none in common are different games, even if they open
+alike. The moves are compared only when one copy has no ids (a checkpoint from
+before 2026-12).
+
+**A second screen offers the game in progress on the first.** Every move saves
+the game, and the server does not know that a board is still open somewhere. Once
+the second screen plays on, the first screen's later saves are refused.
 
 **Which game resumes.** `GET /api/v1/piano-games/chess/users/:userId/resumable`
 returns the pinned game if there is one, else the newest open game updated within
@@ -461,6 +507,8 @@ service, the pin CLI and the tests.
 
 **Launch order** (`useChessAuthority` + `chooseResumeSource`):
 
+0. A local checkpoint of the server's own game with more steps than the server
+   has. If it is finished, a new game.
 1. A **pinned** server game, even over a fresh local checkpoint.
 2. A fresh local checkpoint (idle under `RESUME_MAX_IDLE_MS`, 6h): unchanged.
 3. The server's resumable game. The board is rebuilt by replaying the played

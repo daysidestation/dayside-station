@@ -43,6 +43,6 @@ export class SkylineGliderRunService {
   }
   get(runId, householdId) { return this.datastore.findById(runId, householdId); }
   listByDate(date, householdId) { return this.datastore.findByDate(date, householdId); }
-  /** Every saved run, in no particular order. */
-  listAll(householdId) { return this.datastore.findAll(householdId); }
+  /** Every saved run, with the ids of the run files that could not be seen: `unread` for the UTC days `from` to `to`, `unreadable` for any date. */
+  readAll({ from, to }, householdId) { return this.datastore.readAll({ from, to }, householdId); }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  STATE, emptySlot, isPrefixLine, markAbandoned, pinGame, recordIntoSlot, selectResumable,
+  STATE, emptySlot, gameIdsOf, isPrefixLine, markAbandoned, pinGame, recordIntoSlot, selectResumable, stepsOf,
 } from './resumeSlot.mjs';
 import incident from './__fixtures__/incident-74ply.json' with { type: 'json' };
 
@@ -124,5 +124,37 @@ describe('a pin survives a resume with no move played', () => {
     slot = put(slot, rec('night-resumed', { moves: [...night.moves, mv(3, 'g1', 'f3')] }), hoursAgo(2));
     expect(slot.games.night.state).toBe(STATE.SUPERSEDED);
     expect(selectResumable(slot, { now: NOW })).toMatchObject({ gameId: 'night-resumed' });
+  });
+});
+
+describe('one game under several ids', () => {
+  const line = (...squares) => squares.map(([from, to], i) => mv(i + 1, from, to));
+  const LONG = [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6']];
+  const OTHER = [['e2', 'e4'], ['e7', 'e5'], ['f1', 'c4']];
+
+  it('counts every move and every move taken back; a record says so itself when it was resumed', () => {
+    expect(stepsOf(rec('a', { moves: line(...LONG) }))).toBe(4);
+    expect(stepsOf(rec('a', { moves: [...line(...OTHER), mv(3, 'g1', 'f3', true), mv(4, 'b8', 'c6', true)] }))).toBe(7);
+    expect(stepsOf(rec('a', { steps: 11 }))).toBe(11);
+    expect(stepsOf(rec('a', { steps: 'many' }))).toBe(2);
+    expect(gameIdsOf(rec('b', { resumed_from: ['a', 7, null] }))).toEqual(['b', 'a']);
+    expect(gameIdsOf(rec('b', { resumed_from: 'a' }))).toEqual(['b']);
+  });
+
+  it('a game resumed, taken back and finished closes the longer line it came from', () => {
+    const before = put(emptySlot(), rec('a', { moves: line(...LONG) }), hoursAgo(2));
+    const won = rec('b', { moves: line(...OTHER), steps: 7, resumed_from: ['a'], completed: true, ended_by: 'game_over' });
+    const slot = put(before, won, hoursAgo(1));
+    expect(slot.games.a).toMatchObject({ state: STATE.SUPERSEDED, superseded_by: 'b' });
+    expect(selectResumable(slot, { now: NOW })).toBeNull();
+    // An older save does not, nor does one that never says where it came from.
+    expect(put(before, rec('b', { moves: line(...OTHER), steps: 3, resumed_from: ['a'] }), hoursAgo(1)).games.a.state).toBe(STATE.OPEN);
+    expect(put(before, rec('b', { moves: line(...OTHER), steps: 7 }), hoursAgo(1)).games.a.state).toBe(STATE.OPEN);
+  });
+
+  it('a pinned game is retired by a move or a takeback in it, not by the resume alone', () => {
+    const pinned = pinGame(emptySlot(), rec('a', { moves: line(...LONG) }), hoursAgo(2)).slot;
+    expect(put(pinned, rec('b', { moves: line(...LONG), steps: 4, resumed_from: ['a'] }), hoursAgo(1)).games.a.state).toBe(STATE.OPEN);
+    expect(put(pinned, rec('b', { moves: line(...OTHER), steps: 7, resumed_from: ['a'] }), hoursAgo(1)).games.a.state).toBe(STATE.SUPERSEDED);
   });
 });

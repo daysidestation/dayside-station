@@ -330,8 +330,8 @@ defaults. Every write archives the replaced revision under
 | `ring-contest` | most rings in the roster at award-week close; `tie: all\|split\|none` |
 | `ring-days` | once per award week, as soon as at least `min` rings (default 1) land on at least `days` study days (default 5). Counts **final** workouts only, summed per study day by start (4 am boundary); `pending` with `progress: {have, need}` while the award week runs, `none` once it closes short |
 | `activity-days` | once per school week, as soon as `match.activity` was done on at least `days` study days (default 4). Activities: `piano-practice` (a passed piano challenge), `card-goal` (the flashcard day goal reached), `story-read` (story time credited). `pending` with progress until the week is over |
-| `activity-contest` | the best score in the roster for `match.activity` that week; `tie` as `ring-contest`. Activities: `race` (the week's featured cycle course, from the race ladder), `ring-improved` (this award week's rings minus the learner's average over the previous four) and `reflex-streak` (the week's longest [Reflex Ball](../fitness/reflex-ball.md) streak; a tie stays with whoever got there first, so it has one leader). Leading until the activity's own close, then won; a score of 0 never leads. Paid as `prize` |
-| `milestone` | one per NEW achievement of `match.activity` dated inside the week, oldest first, up to `cap: {count}` per week. Activities: `race-pb`, `glider-act`, `glider-bells`, `board-game-level` (first win at an opponent level), `piano-rung`, `piano-piece` (a whole piece first played through as its final join, "piece Silver", and first Polish-ready, every passage and join below the top Gold; see [the piece log](../piano/sheet-music-player.md#piece-log-and-the-piece-gems)), `piano-polish-gem` (retired 2026-11-23: pays only a gem a piece already held) and `piano-polish-diamond` (a piece's first all-green whole-piece Polish run at score tempo, once Polish is open; see [Polish rewards](../piano/sheet-music-player.md#polish-rewards-marks-and-the-diamond); key: the score id), `perfect-sheet` (rule retired 2026-11-10; provider kept, evidence still recorded), `cards-mastered` (every 10 words), `book-finished`, `rings-lifetime`. A milestone dated before the rule's `effective.from` never pays, so history is not back-paid |
+| `activity-contest` | the best score in the roster for `match.activity` that week; `tie` as `ring-contest`. Activities: `race` (the week's featured cycle course, from the race ladder), `ring-improved` (this award week's rings minus the learner's average over the previous four), `glider-score` and `invaders-score` (the week's best completed Skyline Glider flight, bells plus targets, and best passed Skyline Invaders round; the rider's, never a partner's), `chess-level`, `checkers-level` and `connect-four-level` (the highest opponent level beaten in a ranked game; one where any opponent reply did not come from the server is not ranked, and a chess [practice match](../piano/chess.md) past the help limits does not count either, nor does a Checkers or Connect Four win that took more than 3 hints (`MAX_GEM_HINTS`; a hint counts once per position); chess levels start at 0, and beating level 0 leads), `tiles-2048-score` (the best score in a finished 2048 game: 2048 reached or no move left, not a game ended early), `coins-bronze`, `coins-silver` and `coins-gold` (how many sheet music coins of that metal the child earned in the school week, by the 4 am study day, each coin once for ever, coins from before the log in no week; see [the coin log](../piano/sheet-music-player.md#coin-log)) and `reflex-streak` (the week's longest [Reflex Ball](../fitness/reflex-ball.md) streak; a tie stays with whoever got there first, so it has one leader). Leading until the activity's own close, then won; a score of 0 never leads. Paid as `prize` |
+| `milestone` | one per NEW achievement of `match.activity` dated inside the week, oldest day first and the highest `level` first within a day (`bronze`, `silver`, `gold`, `diamond`), up to `cap: {count}` per week. Activities: `race-pb`, `glider-act`, `glider-bells`, `board-game-level` (first win at an opponent level), `piano-rung`, `piano-piece` (a whole piece first played through as its final join, "piece Silver", and first Polish-ready, every passage and join below the top Gold; see [the piece log](../piano/sheet-music-player.md#piece-log-and-the-piece-gems)), `piano-polish-gem` (retired 2026-11-23: pays only a gem a piece already held) and `piano-polish-diamond` (a piece's first all-green whole-piece Polish run at score tempo, once Polish is open; see [Polish rewards](../piano/sheet-music-player.md#polish-rewards-marks-and-the-diamond); key: the score id), `piano-whole-piece` (a whole piece first taken to all Bronze, all Silver, all Gold or a Polish diamond; its `level` says which, key `<level>:<score id>`; with `cap: {count: 1}` it is one pearl a week, whichever level was reached), `perfect-sheet` (rule retired 2026-11-10; provider kept, evidence still recorded), `cards-mastered` (every 10 words), `book-finished`, `rings-lifetime`. A milestone dated before the rule's `effective.from` never pays, so history is not back-paid |
 | `debrief-day` | each day whose school debrief meets `match.criterion`: `completed`, `substantive` (on time, rubric level at or above `rich_level`, not a day the AI never scored (`questioner: fallback`); a legacy day uses its old 1-10 score), `teachable` (level at or above `teachable_level`, not a `questioner: fallback` day; late counts) or `quiz-passed` (not a day whose questions fell back, `questionSource: fallback`; an AI-scored day with fallback questions keeps `substantive` and `teachable`) |
 | `debrief-week` | the week, once every owed debrief day is completed (late counts) or excused **and at least one is completed**: excused only keeps a day from blocking, so an all-excused week pays nothing ("No debriefs done this week"). Pending until Friday's grace closes. See [School debrief](../school/school-debrief.md) |
 
@@ -473,7 +473,7 @@ the rule's own id. Rows keep the rules' order.
 | `racing` | Cycle Race | games | `race`, `race-pb` |
 | `skyline-glider` | Skyline Glider | games | `glider-act`, `glider-bells` |
 | `reflex-ball` | Reflex Ball | games | `reflex-streak` |
-| `piano` | Piano | school | `piano-practice`, `piano-rung`, `piano-piece`, `piano-polish-gem`, `piano-polish-diamond` |
+| `piano` | Piano | school | `piano-practice`, `piano-rung`, `piano-piece`, `piano-polish-gem`, `piano-polish-diamond`, `piano-whole-piece` |
 | `flashcards` | Flashcards | school | `card-goal`, `cards-mastered` |
 | `reading` | Reading | school | `story-read`, `book-finished` |
 
@@ -626,8 +626,9 @@ never read it.
   bound to the runtime's `onEvidenceChanged` once it exists (which also drops
   the shared achievement copy). Each writer gets the callback through its
   composition and calls it after a successful write, never failing the write:
-  a cycle race saved (`CycleRaceService`), a new Skyline Glider run
-  (`SkylineGliderRunService`), a workout saved or deleted
+  a cycle race saved (`CycleRaceService`), a new Skyline Glider
+  or Invaders run (`SkylineGliderRunService`, `SkylineInvadersRunService`), a
+  Reflex Ball run saved, verified or voided (`ReflexBallRunService`), a workout saved or deleted
   (`FitnessSessionOperations` → `createSessionsChangedFanout`), a board game
   saved per player or archived (`DataServicePianoGameRepository`, the chess
   archive `createChessArchiveStore`), a rung reached (`PianoRungLog`), a piece,
@@ -679,8 +680,8 @@ loaded host (load average 12–16), through the earnings router on a local port
 
 The first read after a start no longer parses a learner's whole piano attempt
 history a second time: the piano achievements share the piano module's attempt
-store and piece log (`createPianoModule` returns them), already warm from the
-kiosk. Skyline Glider runs are parsed once per file change
+store, piece log and coin log (`createPianoModule` returns them), already warm
+from the kiosk. Skyline Glider runs are parsed once per file change
 (`YamlSkylineGliderRunDatastore`, ~50 ms → ~12 ms per fresh read). What a
 fresh read still costs is mostly the School term grid's live days (~30 ms) and
 the fitness achievements' session listings (the lifetime ring walk lists every
@@ -898,8 +899,8 @@ is the preview's current study day, `currentStudyDay()`).
 - Only `earned` lines pay. `indeterminate` and `pending` lines are held (H9) and
   logged `economy.payout.held`; `none` and `disabled` pay nothing. Evidence
   missing is not evidence of work, and an open period is not over.
-- A line that pays both currencies writes one entry per currency: silver under the
-  line's `ref`, gems under `<ref>:gems`. Each entry carries `ruleId`,
+- A line that pays several currencies writes one entry per currency: silver under the
+  line's `ref`, gems under `<ref>:gems`, pearls under `<ref>:pearls`. Each entry carries `ruleId`,
   `timeliness` (the line's), `evidenceRef` (the line's `ref`), `source: payout`,
   `meta` (`payoutMeta`: what the line looked like when it paid, so the bank can
   say what the entry was for) and `action: payout:<ruleId>`, a namespace `earn()`'s per-action daily cap never
@@ -914,6 +915,49 @@ is the preview's current study day, `currentStudyDay()`).
   a clawback is an `adjust` under its own ref (e.g. `<ref>:clawback`), and even
   an adjust that reuses the line's ref does not count, so a correction never
   makes the payout mint again.
+- **A contest's winners are recorded before anyone is paid.** In a week on or
+  after the rules' `awardsFrom`, the first live settle to price a closed contest
+  (the loser's settle too) writes its winners to
+  `<household>/economy/contest-results/<week Monday>.yml`
+  (`{ <ruleId>: { winners, at, contest } }`, `IContestResults`), and every later preview
+  and payout uses that record. A score that arrives late changes nothing. A
+  dry run records nothing. When the winners cannot be recorded
+  (`economy.payout.contest-not-recorded`), or another settle recorded others
+  first (`economy.payout.contest-decided-otherwise`), the contest line is held
+  and the learner's other lines still pay. A file that cannot be read makes the
+  week's contests `indeterminate` (`economy.earnings.contest-results-unavailable`).
+  An undecided contest stays `pending` for 10 minutes after its close ("Waiting
+  for the last results": Saturday noon for `ring-contest` and `ring-improved`,
+  Monday 04:00 for the others), because a session is first saved a minute after
+  it starts. It then stays `pending` while its evidence says `settled: false`:
+  a roster workout of the award week is not final, or a session, race, Reflex
+  Ball, Skyline or piano game file of the week cannot be read, is cut short, or
+  (sessions apart) was there earlier in this server's life and has gone. A
+  restart forgets what was there, so for an hour after the server first reads
+  the week's folders of a race, Reflex Ball, Skyline or piano game its contest
+  stays `settled: false` too: a folder missing in that hour is not yet known to
+  be missing. That hour is always waited out, however late the first read is: a
+  server first started on the Wednesday decides the week an hour later. A coin contest waits in the same way for a child's coin log that
+  cannot be read, is cut short or has gone; the first hour holds it only while a
+  child has no log at all, a log started in the judged week or later counts as
+  unreadable, and after the wait the children whose logs read are
+  judged. The wait for a record is bounded: 6 hours after the start for a session that
+  never says it ended, 6 hours after the close for a file. Older weeks do none of this.
+  A personal best (`race-pb`) or a first act (`glider-act`, `glider-bells`) has no such
+  limit: while any race or flight, however old, will not open, it is `indeterminate`.
+- **One gem per contest, whatever the rule is called.** `contest` in the record
+  is the contest whose gem the rule pays (`gemContestOf`: `ring-contest`,
+  `activity-contest:race`, …; absent for a silver-only rule). A gem rule whose
+  contest is already on record that week under another rule id is
+  `indeterminate` ("Already decided this week under another rule",
+  `decidedUnder`), held, and logged
+  `economy.payout.contest-under-another-rule` (warn). It pays from the next
+  Monday on.
+- **A refused payment does not stop the others.** An entry the ledger refuses
+  (`UNKNOWN_CURRENCY`, `OFF_GRID`, …) is logged `economy.payout.mint-failed`
+  (warn), counted as `failed` in the settle's result and summary, and tried
+  again by the next settle; the learner's other entries still pay. Only
+  `CORRUPT_LEDGER` stops the settle.
 - **Rings pay per finished workout.** A `ring-threshold` line's `count` and
   `amount` stay live (the board and its pop count rings as they happen), but the
   payout mints only for its FINISHED workouts: the line's `sessions`
@@ -935,10 +979,10 @@ is the preview's current study day, `currentStudyDay()`).
     For each learner who rode, it returns the ring-payout entries the economy
     actually minted for that session (ledger entries with `source: 'payout'`,
     `meta.kind: 'ring-threshold'` and this `meta.session.id`) as
-    `entries: [{ txnId, silver, gems, at, rings }]`, oldest first, plus the
-    learner's `wallet.silver`. A step's silver and the gems the same step minted
-    (its `:gems` payout, same ring count) arrive as one entry; a step that paid
-    only gems is an entry with `silver: 0`. Who rode comes from the saved session
+    `entries: [{ txnId, silver, gems, pearls, at, rings }]`, oldest first, plus the
+    learner's `wallet.silver`. A step's silver and the gems and pearls the same step
+    minted (its `:gems` and `:pearls` payouts, same ring count) arrive as one entry; a
+    step that paid no silver is an entry with `silver: 0`. Who rode comes from the saved session
     record (`participants`), falling back to pricing the whole roster. A ride that
     minted nothing yet returns an empty `entries`: **ceremonies correspond to
     payouts, not promises**, so nothing shows until the payout lands and its
@@ -957,7 +1001,8 @@ is the preview's current study day, `currentStudyDay()`).
     area's cells' `held` (earned, plus a contest gem while leading: the gems
     the board draws whole), `color` the area's own (`GEM_AREAS`), in
     Move · School · Games order, only areas with `held > 0`; a running
-    day-count or a zero is never in it. Empty,
+    day-count or a zero is never in it. `pearls` is a list of the same shape for
+    the week's earned pearls. Both empty,
     with `economy.standings.gems-unavailable` logged, when the board cannot be
     read). The standings price the roster once and hand it to the board
     (`GemBoardService.board({roster})`), so one request reads each learner's
@@ -1583,8 +1628,8 @@ All economy code lives in `__app_modules/money/economy/server/`:
 | Layer | Files |
 |---|---|
 | Domain (pure, no I/O) | `domain/entities/Transaction.mjs` (`createTransaction`, `CURRENCIES`, `PAID_KINDS`, `isPayoutEntry`, `foldBalances`, `foldBalance`); `domain/services/policy.mjs` (`resolvePolicy`, `inBlackout`, `drainPerSecond`); `domain/passes.mjs`; `domain/historyText.mjs`; `domain/earnings/` (`validateRuleset`, `resolveRules`, `withUserOverride`, `evaluateEarnings`, `earningRef`, `sheetReward`); barrel `domain/index.mjs` |
-| Application | `application/EconomyService.mjs` (balance math, policy, `mint`, `convert`, passes, `peekBalance`, `getHistory`, `REFUND_SETUP_MS`); `EarningsPreviewService.mjs` (windows, contest close, per-source failures); `PayoutService.mjs`; `WeekCloseService.mjs`; `BankService.mjs`; `EarnRulesService.mjs` (revisions); ports `ports/IEarnRulesStore.mjs`, `ports/IEarningEvidenceSource.mjs`, `ports/IEconomyEvents.mjs` |
-| Adapters | `adapters/persistence/YamlEconomyDatastore.mjs` (ledger and wallet storage, `withUserLock`, strict reads); `adapters/persistence/YamlEarnRulesStore.mjs`; `adapters/config/EconomyConfigProjection.mjs`; `adapters/eventbus/EventBusEconomyEvents.mjs`; `adapters/school/SchoolEarningEvidence.mjs` (term verdicts read with `detail: true` for per-subject rows; graded sessions plus curriculum subject/course) |
+| Application | `application/EconomyService.mjs` (balance math, policy, `mint`, `convert`, passes, `peekBalance`, `getHistory`, `REFUND_SETUP_MS`); `EarningsPreviewService.mjs` (windows, contest close, per-source failures); `PayoutService.mjs`; `WeekCloseService.mjs`; `BankService.mjs`; `EarnRulesService.mjs` (revisions); ports `ports/IEarnRulesStore.mjs`, `ports/IContestResults.mjs`, `ports/IEarningEvidenceSource.mjs`, `ports/IEconomyEvents.mjs` |
+| Adapters | `adapters/persistence/YamlEconomyDatastore.mjs` (ledger and wallet storage, `withUserLock`, strict reads); `adapters/persistence/YamlEarnRulesStore.mjs`; `adapters/persistence/YamlContestResultsStore.mjs`; `adapters/config/EconomyConfigProjection.mjs`; `adapters/eventbus/EventBusEconomyEvents.mjs`; `adapters/school/SchoolEarningEvidence.mjs` (term verdicts read with `detail: true` for per-subject rows; graded sessions plus curriculum subject/course) |
 | API | `api/economy.mjs` (`/api/v1/economy`), `api/earnings.mjs` (`/api/v1/earnings`) |
 | Composition | `composition/economyApi.mjs` (`createEconomyApi`: services, `studyCalendar`, `rewardFor`, router); `composition/earnings.mjs` (`createEconomyEarningsRuntime`, `cachedWeekPreview`, `cachedEvidenceLabels`, `cachedSheetRewards`, `startEconomyPayouts`, `startWeekClose`) |
 

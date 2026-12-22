@@ -54,6 +54,25 @@ export function isPrefixLine(shorter, longer) {
   return a.every((move, i) => move.from === b[i].from && move.to === b[i].to);
 }
 
+/**
+ * How far a game has gone: one for every move made and one for every move taken
+ * back. It only ever grows while a game is played, so of two copies of one game
+ * the one with more steps is the newer, whatever the clocks of the devices that
+ * saved them say. A record says it itself (`steps`) since 2026-12: one resumed
+ * from the server no longer holds the moves taken back before that.
+ */
+export function stepsOf(record) {
+  if (Number.isInteger(record?.steps) && record.steps >= 0) return record.steps;
+  const moves = (Array.isArray(record?.moves) ? record.moves : []).filter(Boolean);
+  return moves.length + moves.filter((move) => move.undone).length;
+}
+
+/** Every id this game was saved under, its own first: each launch that resumes a game gives it a new one. */
+export function gameIdsOf(record) {
+  const earlier = Array.isArray(record?.resumed_from) ? record.resumed_from : [];
+  return [record?.game_id, ...earlier].filter((id) => typeof id === 'string' && id);
+}
+
 /** What state does this record put its game in? */
 export function stateForRecord(record) {
   if (record?.completed || record?.ended_by === 'game_over') return STATE.FINISHED;
@@ -110,13 +129,18 @@ export function recordIntoSlot(rawSlot, record, now = new Date()) {
   {
     // A game that is a prefix of this one is the same game earlier in its life
     // (a reload resumes under a new id). It must not resurface when this one
-    // ends — whether it ends finished, restarted or left.
+    // ends — whether it ends finished, restarted or left. After a takeback the
+    // earlier line is no prefix, so the record also names the ids it had.
+    const earlierIds = new Set(gameIdsOf(record));
     for (const [otherId, other] of Object.entries(games)) {
       if (otherId === gameId || other.state !== STATE.OPEN) continue;
       // A PIN SURVIVES UNTIL A MOVE IS PLAYED IN THE PINNED GAME. A resume files
       // the same line under a new id; with no new move it must not retire the pin.
-      if (otherId === slot.pinned && playedMoves(record).length <= playedMoves(other.record).length) continue;
-      if (other.record?.user_id === record.user_id && isPrefixLine(other.record, record)) {
+      if (otherId === slot.pinned && playedMoves(record).length <= playedMoves(other.record).length
+        && stepsOf(record) <= stepsOf(other.record)) continue;
+      const continued = isPrefixLine(other.record, record)
+        || (earlierIds.has(otherId) && stepsOf(record) >= stepsOf(other.record));
+      if (other.record?.user_id === record.user_id && continued) {
         games[otherId] = { ...other, state: STATE.SUPERSEDED, superseded_by: gameId };
       }
     }
@@ -203,6 +227,6 @@ export function pinGame(rawSlot, record, now = new Date(), newerUnfinished = [])
 }
 
 export default {
-  DEFAULT_RESUME_MAX_DAYS, STATE, emptySlot, normalizeSlot, playedMoves, isPrefixLine,
+  DEFAULT_RESUME_MAX_DAYS, STATE, emptySlot, normalizeSlot, playedMoves, isPrefixLine, stepsOf, gameIdsOf,
   stateForRecord, recordIntoSlot, markAbandoned, selectResumable, pinGame,
 };

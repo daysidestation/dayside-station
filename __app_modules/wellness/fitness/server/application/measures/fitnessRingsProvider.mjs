@@ -14,6 +14,9 @@
  */
 import { evaluateRecapReadiness } from "../sessionConsolidationPolicy.mjs";
 
+/** A contest waits this long, at most, for a session that never says it ended or a file nobody can read. */
+export const SETTLE_LIMIT_MS = 6 * 3_600_000;
+
 /** A summary's end: its `endTime`, else start + duration. Null when neither is known. */
 function endOf(session, start) {
   const end = typeof session.endTime === 'number' ? session.endTime : Date.parse(session.endTime ?? '');
@@ -25,6 +28,8 @@ function endOf(session, start) {
  * @param {object} deps
  * @param {{listSessions: (args: object) => Promise<object[]>}} deps.sessions
  *   anything exposing the session-summary list the fitness API already serves
+ *   `listUnread({from, to, listed})` (optional): the session files in that range
+ *   missing from `listed` because they could not be read, `[{sessionId, startMs|null}]`
  * @param {string} [deps.timezone]
  */
 export function createFitnessRingsProvider({ sessions, timezone = 'UTC', studyDayFor, isInWindow, now = () => Date.now() }) {
@@ -69,7 +74,13 @@ export function createFitnessRingsProvider({ sessions, timezone = 'UTC', studyDa
      * policy's "settled" (finalized, or ended longer ago than the resume
      * window): until then the workout can still grow or be merged, so the
      * economy pays its rings only once it is final.
-     * @returns {Promise<Array<{learnerId: string, rings: number, sessions: object[]}>>}
+     * `settled` is false while any of the learner's sessions in the window is
+     * not final, one with no rings yet included: the total can still grow. A
+     * session that never says it ended counts as settled `SETTLE_LIMIT_MS`
+     * after its start (its `final` stays false). It is false for EVERY learner
+     * while a session file of the window cannot be read, since it could be
+     * anyone's; that wait ends `SETTLE_LIMIT_MS` after the window closes.
+     * @returns {Promise<Array<{learnerId: string, rings: number, sessions: object[], settled: boolean}>>}
      */
     async standings({ learnerIds = [], fromMs, toMs }) {
       // List the study days the window touches, one day early for margin,
@@ -80,6 +91,7 @@ export function createFitnessRingsProvider({ sessions, timezone = 'UTC', studyDa
       const all = await sessions.listSessions({ from, to });
       const totals = new Map(learnerIds.map((id) => [id, 0]));
       const mine = new Map(learnerIds.map((id) => [id, []]));
+      const moving = new Set(); // learners with a session that is not final
       const at = now();
       for (const session of all ?? []) {
         const start = typeof session.startTime === 'number' ? session.startTime : Date.parse(session.startTime ?? '');
@@ -89,16 +101,24 @@ export function createFitnessRingsProvider({ sessions, timezone = 'UTC', studyDa
         const title = typeof session.media?.primary?.title === 'string' && session.media.primary.title.trim()
           ? session.media.primary.title.trim() : null;
         for (const id of learnerIds) {
+          if (!final && at - start < SETTLE_LIMIT_MS && session.participants?.[id]) moving.add(id);
           const rings = session.participants?.[id]?.rings;
           if (!Number.isFinite(rings)) continue;
           totals.set(id, totals.get(id) + rings);
           if (rings > 0) mine.get(id).push({ sessionId: String(session.sessionId ?? ''), startMs: start, endMs, rings, title, final });
         }
       }
+      let unread = false;
+      if (sessions.listUnread && at < toMs + SETTLE_LIMIT_MS) {
+        const files = await sessions.listUnread({ from, to, listed: (all ?? []).map((s) => String(s.sessionId ?? '')) });
+        // A file whose name gives no start time cannot be placed, so it counts.
+        unread = files.some((f) => !Number.isFinite(f.startMs) || (f.startMs >= fromMs && f.startMs < toMs));
+      }
       return learnerIds.map((learnerId) => ({
         learnerId,
         rings: totals.get(learnerId),
         sessions: mine.get(learnerId).sort((a, b) => a.startMs - b.startMs),
+        settled: !unread && !moving.has(learnerId),
       }));
     },
   };

@@ -13,7 +13,7 @@ vi.mock('../adapters/persistence/YamlEconomyDatastore.mjs', async () => {
   const { MarketLedger } = await import('./market/MarketLedger.mjs');
   const { JournalEconomyDatastore } = await import('../adapters/persistence/JournalEconomyDatastore.mjs');
   const { resolveMarketConfig } = await import('../domain/market/config.mjs');
-  const cfg = resolveMarketConfig({ mode: 'off', currencies: { silver: { precision: 0 }, gold: { precision: 6 }, gems: { precision: 0 } } });
+  const cfg = resolveMarketConfig({ mode: 'off', currencies: { silver: { precision: 0 }, gold: { precision: 6 }, gems: { precision: 6 }, pearls: { precision: 0 } } });
   const ledgers = new Map();
   class Wrapped extends JournalEconomyDatastore {
     constructor(opts) {

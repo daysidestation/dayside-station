@@ -35,8 +35,9 @@ export function createFitnessServices(config) {
     haGateway: preloadedHaGateway,
     loadFitnessConfig,
     openaiAdapter,
-    // Late-bound economy hook: a race or glider run saved drops the Gem Board's kept board.
+    // Late-bound economy hook: a race, Skyline or Reflex Ball run saved drops the Gem Board's kept board.
     onEvidenceChanged = null,
+    now = () => Date.now(),
     logger = console
   } = config;
 
@@ -53,9 +54,9 @@ export function createFitnessServices(config) {
     logger
   });
 
-  const cycleRaceStore = new YamlCycleRaceDatastore({ configService, logger });
+  const cycleRaceStore = new YamlCycleRaceDatastore({ configService, logger, now });
   const cycleRaceService = new CycleRaceService({ datastore: cycleRaceStore, logger, onEvidenceChanged });
-  const skylineGliderRunStore = new YamlSkylineGliderRunDatastore({ configService });
+  const skylineGliderRunStore = new YamlSkylineGliderRunDatastore({ configService, now });
   const skylineGliderProgressService = new SkylineGliderProgressService({
     progressStore: new YamlSkylineGliderProgressDatastore({ configService }),
     runStore: skylineGliderRunStore,
@@ -63,17 +64,17 @@ export function createFitnessServices(config) {
   });
   const skylineGliderRunService = new SkylineGliderRunService({ datastore: skylineGliderRunStore, progress: skylineGliderProgressService, logger, onEvidenceChanged });
   const skylineGliderCourseCatalog = new SkylineGliderCourseCatalog({ configService, logger });
-  const skylineInvadersRunStore = new YamlSkylineInvadersRunDatastore({ configService });
+  const skylineInvadersRunStore = new YamlSkylineInvadersRunDatastore({ configService, now });
   const skylineInvadersProgressService = new SkylineInvadersProgressService({
     progressStore: new YamlSkylineInvadersProgressDatastore({ configService }),
     runStore: skylineInvadersRunStore,
     logger,
   });
-  const skylineInvadersRunService = new SkylineInvadersRunService({ datastore: skylineInvadersRunStore, progress: skylineInvadersProgressService, logger });
+  const skylineInvadersRunService = new SkylineInvadersRunService({ datastore: skylineInvadersRunStore, progress: skylineInvadersProgressService, logger, onEvidenceChanged });
   const skylineInvadersLevelCatalog = new SkylineInvadersLevelCatalog({ configService, logger });
 
   const reflexBallRunService = new ReflexBallRunService({
-    datastore: new YamlReflexBallRunDatastore({ configService }),
+    datastore: new YamlReflexBallRunDatastore({ configService, now }),
     loadConfig: (householdId) => loadFitnessConfig?.(householdId) ?? null,
     logger,
     onEvidenceChanged,

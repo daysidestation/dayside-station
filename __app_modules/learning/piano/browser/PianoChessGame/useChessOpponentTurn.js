@@ -48,6 +48,9 @@ export function useChessOpponentTurn({
   requestQuip = null,
   commitAuthorityMove = null,
   recordMoveTiming = null,
+  // Told the source ('local' | 'deterministic') of a reply that is about to be
+  // played and did not come from the server.
+  onFallbackReply = null,
   stallWakeMs = OPPONENT_WAKE_MS,
   // A live game: the partner on the tablet moves, and the computer never does.
   disabled = false,
@@ -149,6 +152,8 @@ export function useChessOpponentTurn({
       return;
     }
     if (!plan.unrecoverable && plan.committed) {
+      // Before the commit: a reload right after it must already know.
+      if (plan.candidate.source !== 'server') onFallbackReply?.(plan.candidate.source);
       let committedState = plan.committed.state;
       if (commitAuthorityMove) committedState = await commitAuthorityMove(plan.candidate);
       setOpponentError(null);
@@ -172,7 +177,7 @@ export function useChessOpponentTurn({
     }
     setOpponentError('Opponent could not make a legal move.');
     logger.error?.('opponent-reply-unrecoverable', { gameId, fen });
-  }, [announce, commitAuthorityMove, commitReaction, gameId, gameRef, logger, recordMoveTiming, setGame]);
+  }, [announce, commitAuthorityMove, commitReaction, gameId, gameRef, logger, onFallbackReply, recordMoveTiming, setGame]);
 
   const { thinking } = useOpponentReply({
     enabled,

@@ -33,6 +33,7 @@ function hookProps(game, overrides = {}) {
     localFallbackDifficulty: 'learner',
     setGame: vi.fn(),
     announce: vi.fn(),
+    onFallbackReply: vi.fn(),
     logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     requestMove: requestOpponentMove,
     requestQuip: requestOpponentQuip,
@@ -114,6 +115,26 @@ describe('useChessOpponentTurn', () => {
       rejection: null,
     }));
     expect(props.announce).toHaveBeenCalledOnce();
+  });
+
+  it('says so before a reply that did not come from the server is committed, and never for one that did', async () => {
+    const game = opponentState();
+    const order = [];
+    const props = hookProps(game, {
+      onFallbackReply: vi.fn((source) => order.push(source)),
+      commitAuthorityMove: vi.fn(async () => { order.push('commit'); return game; }),
+    });
+    renderHook(() => useChessOpponentTurn(props));
+    const contract = pacing.useOpponentReply.mock.calls[0][0];
+    requestOpponentMove.mockResolvedValueOnce({ from: 'e7', to: 'e5', san: 'e5' });
+    let plan = await contract.request();
+    await act(async () => { await contract.onReply(plan); });
+    expect(order).toEqual(['commit']);
+    requestOpponentMove.mockResolvedValueOnce(null); // no answer: offline or timed out
+    plan = await contract.request();
+    expect(order).toEqual(['commit']); // planned, not played
+    await act(async () => { await contract.onReply(plan); });
+    expect(order).toEqual(['commit', 'local', 'commit']);
   });
 
   it('generates dialogue from the planned reply before that reply is committed', async () => {

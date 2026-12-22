@@ -1,5 +1,5 @@
 export {
-  RULE_KINDS, ACTIVITIES, CURRENCIES, DEFAULT_RULESET, normalizeReward, validateRuleset, resolveRules, withUserOverride,
+  RULE_KINDS, ACTIVITIES, CURRENCIES, DEFAULT_RULESET, normalizeReward, validateRuleset, resolveRules, withUserOverride, tieOf, isAwardRule, isAwardWeek, CONTEST_KINDS, contestOf, gemContestOf,
 } from "./ruleset.mjs";
 export { evaluateEarnings, earningRef, ringAmount } from "./evaluate.mjs";
 export { sheetReward } from "./sheetReward.mjs";

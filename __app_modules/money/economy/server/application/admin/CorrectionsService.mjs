@@ -381,6 +381,7 @@ export class CorrectionsService {
       if (this.#ledgerStore() !== 'journal') throw fail('PRECONDITION', "corrections need the ledger on the journal; until the ledger switch the children's coins are in the per-user ledgers");
       const already = this.#posted(id);
       if (already.length) {
+        let incomplete = {};
         if (pays.length) {
           const resumed = await this.#postPayBatch(batch, actor, pays, { resume: true });
           // A dry run now (catalog or market) posts nothing, not even the clawback alone.
@@ -388,10 +389,11 @@ export class CorrectionsService {
             this.#logger.info('economy.admin.corrections.dry-run', { id, kind: batch.kind, actor, resume: true });
             return { ...batch, dryRun: true, txns: resumed.txns };
           }
+          incomplete = this.#incomplete(batch, actor, resumed);
         }
         const all = this.#posted(id);
         const done = await this.#save({
-          ...batch, status: 'applied', appliedBy: all[0].authorized_by.person ?? actor,
+          ...batch, ...incomplete, status: 'applied', appliedBy: all[0].authorized_by.person ?? actor,
           appliedAt: all[0].at,
           postedRefs: all.map((t) => t.ref), postedTxnIds: all.map((t) => t.id),
         });
@@ -416,13 +418,25 @@ export class CorrectionsService {
         return { ...batch, dryRun: true, txns: res.txns };
       }
       const done = await this.#save({
-        ...batch, status: 'applied', appliedBy: actor,
+        ...batch, ...this.#incomplete(batch, actor, res), status: 'applied', appliedBy: actor,
         appliedAt: new Date(this.#ledger.now()).toISOString(),
         postedRefs: res.txns.map((t) => t.ref), postedTxnIds: res.txns.map((t) => t.id),
       });
       this.#logger.info('economy.admin.corrections.applied', { id, kind: batch.kind, actor, refs: done.postedRefs, confirmed: over.length > 0 });
       return done;
     });
+  }
+
+  /**
+   * What an applied payout batch did not pay, for the batch and the log:
+   * `{ incomplete: [{ person, week, failed, held }] }`, or nothing when it all
+   * went through. The batch still counts as applied (it can be undone); a new
+   * backfill plans what is left.
+   */
+  #incomplete(batch, actor, { incomplete = [] }) {
+    if (!incomplete.length) return {};
+    this.#logger.warn('economy.admin.corrections.incomplete', { id: batch.id, kind: batch.kind, actor, incomplete });
+    return { incomplete };
   }
 
   /** The journal transactions batch `id` posted (not its undo). */
@@ -447,7 +461,8 @@ export class CorrectionsService {
   /**
    * Post a backfill or reprice: each (person, week) settles through the
    * payout under the batch, then the clawback adjusts post. Unless resuming
-   * after a crash, the payout's dry run must still match the plan.
+   * after a crash, the payout's dry run must still match the plan. A settle
+   * that left lines held or payments failed is listed in `incomplete`.
    */
   async #postPayBatch(batch, actor, pays, { resume = false } = {}) {
     // A market dry run previews the whole batch, payouts included.
@@ -463,12 +478,14 @@ export class CorrectionsService {
       const have = (now?.lines || []).filter((l) => l.amount > 0).map(key).sort().join(',');
       if (want !== have) throw fail('STALE_PREVIEW', `what ${g.person} is owed for ${g.week} has changed since this preview; plan it again`);
     }
+    const incomplete = [];
     for (const g of pays) {
-      await this.#earnings.settleWeek({ person: g.person, week: g.week, correction: { batch: batch.id, week: g.week, actor } });
+      const r = await this.#earnings.settleWeek({ person: g.person, week: g.week, correction: { batch: batch.id, week: g.week, actor } });
+      if (r?.failed || r?.held) incomplete.push({ person: g.person, week: g.week, failed: r.failed || 0, held: r.held || 0 });
     }
     const specs = this.#specs(batch, actor);
     if (specs.length) await this.#ledger.post(specs);
-    return { txns: this.#posted(batch.id) };
+    return { txns: this.#posted(batch.id), incomplete };
   }
 
   /** Whether `t` is reversed now: a reversal of it that is not itself reversed. */

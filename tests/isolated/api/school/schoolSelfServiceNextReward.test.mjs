@@ -131,7 +131,7 @@ describe('GET /learners/:learnerId/next, economy wired', () => {
     const response = await getNext();
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject({ subject: 'math', unit: { unitId: WORKSHEET_UNIT, subject: 'math' }, printable: true });
-    expect(response.body.reward).toEqual({ silver: 2, gems: 0 });
+    expect(response.body.reward).toEqual({ silver: 2, gems: 0, pearls: 0 });
   });
 
   it('today\'s section already served: no amount', async () => {
@@ -145,7 +145,7 @@ describe('GET /learners/:learnerId/next, economy wired', () => {
     const rules = [GREEN_DAY, { id: 'fraction-sheets', label: 'Fraction sheets', kind: 'unit', match: { subject: 'math', unitId: prefix }, reward: { silver: 1, gems: 1 } }];
     const response = await getNext({ rules });
     expect(response.status).toBe(200);
-    expect(response.body.reward).toEqual({ silver: 1, gems: 1 });
+    expect(response.body.reward).toEqual({ silver: 1, gems: 1, pearls: 0 });
     // The same rule keyed by a course: the unit view names none, so no amount.
     const byCourse = [GREEN_DAY, { ...rules[1], match: { courseId: prefix } }];
     expect((await getNext({ rules: byCourse })).body.reward).toBeNull();

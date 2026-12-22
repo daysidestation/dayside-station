@@ -70,12 +70,12 @@ describe('makeup coin penalty (earn-rules makeup)', () => {
     expect(line(out, 'green-day').amount.silver).toBe(7);
     const twoMadeUp = madeUpWed.map((d) => (d.day === '2026-11-12' ? { ...d, timeliness: 'makeup' } : d));
     const week = evaluate(rs({ silver: 4 }, [greenWeekRule]), { days: twoMadeUp }, '2026-11-15');
-    expect(line(week, 'green-week').amount).toEqual({ silver: 0, gems: 1 });
+    expect(line(week, 'green-week').amount).toEqual({ silver: 0, gems: 1, pearls: 0 });
   });
 
   it("a rule's own makeup replaces the household one; percent 0 exempts it", () => {
     const out = evaluate(rs({ percent: 50 }, [{ ...greenWeekRule, makeup: { percent: 0 } }]), { days: madeUpWed }, '2026-11-15');
-    expect(line(out, 'green-week').amount).toEqual({ silver: 5, gems: 1 });
+    expect(line(out, 'green-week').amount).toEqual({ silver: 5, gems: 1, pearls: 0 });
   });
 
   it('a section rule counts only its own subject made up', () => {
@@ -86,7 +86,7 @@ describe('makeup coin penalty (earn-rules makeup)', () => {
 
   it('no makeup config, no penalty', () => {
     const out = evaluate(rs(undefined, [greenWeekRule]), { days: madeUpWed }, '2026-11-15');
-    expect(line(out, 'green-week').amount).toEqual({ silver: 5, gems: 1 });
+    expect(line(out, 'green-week').amount).toEqual({ silver: 5, gems: 1, pearls: 0 });
   });
 
   it('rejects a malformed block', () => {

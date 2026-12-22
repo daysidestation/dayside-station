@@ -292,7 +292,16 @@ long as it existed. `shared/gaming/rulesets/connect-four/opponent.test.mjs`
 pins both halves: every rung opens in the centre, and the deeper rung beats the
 shallower one from both seats.
 
-Both new games persist configuration, ranked records, ladder progress, and household archives through `IPianoGameRepository`. A client-side fallback is labeled local practice and recorded with `ranked: false`, so loss of Wi-Fi never turns offline engine help into ladder advancement.
+Both new games persist configuration, ranked records, ladder progress, and household archives through `IPianoGameRepository`. A client-side fallback is labeled local practice and recorded with `ranked: false`, so loss of Wi-Fi never turns offline engine help into ladder advancement. The mark is kept beside the local checkpoint (`gaming:piano-<game>:standing:<user>`, `sessionStanding.js`), so a reload resumes such a game as local practice; a new game starts ranked.
+
+The hints a Checkers or Connect Four game took are kept in the same entry and filed as `hints` (a
+whole number; `POST /:gameId/games` and `/history` refuse anything else, and a record without it had
+none). A hint counts when the suggestion is shown, once per position. A win with more than
+`MAX_GEM_HINTS` (3, `portable/game-opponents/gemHints.mjs`) does not count for the
+[weekly level gem](../economy/economy.md); hints cost nothing else: not the ladder, not the
+first-win milestone, not the game as played. The board says "This game no longer counts for the
+weekly gem." once, with the hint that passes the limit; never to a guest, nor in a
+game that is already unranked, which had no gem to lose.
 
 ## Rung log (dated promotions)
 

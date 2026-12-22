@@ -17,8 +17,9 @@ describe('piano piece log', () => {
     expect(log.note({ userId: 'learner4', scoreId: 'files:a.mxl', level: 'silver', passages: 3, fingerprint: 'g' })).toBeNull();
     expect(log.note({ userId: 'learner4', scoreId: 'files:a.mxl', level: 'gold' })).toMatchObject({ level: 'gold' });
     expect(log.note({ userId: 'guest', scoreId: 'files:a.mxl', level: 'gold' })).toBeNull();
-    expect(log.note({ userId: 'learner4', scoreId: 'files:a.mxl', level: 'bronze' })).toBeNull();
-    expect(store.entries).toHaveLength(2);
+    expect(log.note({ userId: 'learner4', scoreId: 'files:a.mxl', level: 'copper' })).toBeNull();
+    expect(log.note({ userId: 'learner4', scoreId: 'files:a.mxl', level: 'bronze' })).toMatchObject({ level: 'bronze' });
+    expect(store.entries).toHaveLength(3);
   });
 
   it('notes the Polish gem and diamond as their own levels, with the run detail', () => {

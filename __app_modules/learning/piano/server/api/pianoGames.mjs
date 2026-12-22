@@ -7,6 +7,9 @@ function safeSegment(value) {
   return text;
 }
 
+/** How many hints a finished game took (Checkers, Connect Four): a whole number, or not said. */
+const validHints = (record) => record?.hints === undefined || (Number.isInteger(record.hints) && record.hints >= 0);
+
 export function createPianoGamesRouter({ pianoGames, logger = null, nativeRouters = {} }) {
   const router = express.Router({ mergeParams: true });
   const userFrom = (req) => req.query.user ? safeSegment(req.query.user) : null;
@@ -73,6 +76,7 @@ export function createPianoGamesRouter({ pianoGames, logger = null, nativeRouter
     const gameId = safeSegment(req.params.gameId);
     const userId = userFrom(req);
     if (!userId) return res.status(400).json({ error: 'user_required' });
+    if (!validHints(req.body)) return res.status(400).json({ error: 'invalid_hints' });
     const result = await pianoGames.recordGame(gameId, userId, req.body || {});
     if (!result.saved) return res.status(503).json({ error: 'save_failed' });
     logger?.info?.('piano-game.recorded', { gameId, userId, result: req.body?.result });
@@ -134,6 +138,7 @@ export function createPianoGamesRouter({ pianoGames, logger = null, nativeRouter
     const gameId = safeSegment(req.params.gameId);
     const record = req.body || {};
     if (!Array.isArray(record.moves) || record.moves.length === 0) return res.status(400).json({ error: 'no_moves' });
+    if (!validHints(record)) return res.status(400).json({ error: 'invalid_hints' });
     const userSegment = record.user_id ? safeSegment(record.user_id) : 'guest';
     const archived = await pianoGames.archiveGame(gameId, userSegment, record);
     return res.status(archived ? 201 : 202).json({ archived: !!archived });
