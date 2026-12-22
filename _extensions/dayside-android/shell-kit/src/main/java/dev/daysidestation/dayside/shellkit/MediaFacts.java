@@ -14,6 +14,7 @@ public final class MediaFacts {
     public static final MediaFacts NONE = new MediaFacts(new JSONObject());
 
     private final JSONObject block;
+    private Relations relations;
     private MediaFacts(JSONObject block) { this.block = block; }
 
     /** NONE for a missing or empty block. */
@@ -40,6 +41,12 @@ public final class MediaFacts {
 
     /** Whether home said any words for it: without them {@link #words} is {@link Lexicon#DEFAULT}. */
     public boolean hasWords() { return terms() != null; }
+
+    /** What it is part of, who made it and where it was started from; {@link Relations#NONE} when home did not say. Read once. */
+    public Relations relations() {
+        if (relations == null) relations = Relations.of(this);
+        return relations;
+    }
 
     /** The id of the container the item is directly in (its season, album or songbook), or "" when home named none. */
     public String parentId() {
