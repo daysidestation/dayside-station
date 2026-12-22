@@ -148,6 +148,79 @@ describe('a game with a reply that did not come from the server', () => {
     old.unmount();
     expect((await open(serverReply({ record: { ...short, ranked: false } }))).result.current.rankedRef.current).toBe(false);
   });
+
+  const HELP = { hints: 1, bestMoves: 0, takebacks: 2 };
+  const serverHelp = (help, record = incident) => serverReply({ record: { ...record, help } });
+
+  it('keeps the help a game took through a reload, and the next game starts at none', async () => {
+    const first = await open();
+    await act(async () => { await first.result.current.move(E4); });
+    act(() => { for (const kind of ['hints', 'takebacks', 'takebacks']) first.result.current.addHelp(kind); });
+    expect(first.result.current.helpUsed).toEqual(HELP);
+    first.unmount();
+    const second = await open();
+    expect(second.result.current.helpUsed).toEqual(HELP);
+    await act(async () => { await second.result.current.reset(9); });
+    expect(second.result.current.helpUsed).toEqual({ hints: 0, bestMoves: 0, takebacks: 0 });
+    second.unmount();
+    expect((await open()).result.current.helpUsed).toEqual({ hints: 0, bestMoves: 0, takebacks: 0 });
+  });
+
+  it('takes the help from the server copy, and the higher count when both copies are the same game', async () => {
+    const first = await open(serverHelp({ hints: 3, best_moves: 1, takebacks: 0 }));
+    expect(first.result.current.helpUsed).toEqual({ hints: 3, bestMoves: 1, takebacks: 0 });
+    act(() => { first.result.current.addHelp('takebacks'); });
+    first.unmount();
+    // The server has not heard of the takeback; this screen has.
+    const second = await open(serverHelp({ hints: 3, best_moves: 1, takebacks: 0 }));
+    expect(second.result.current.helpUsed).toEqual({ hints: 3, bestMoves: 1, takebacks: 1 });
+  });
+
+  it('a takeback this screen kept is not lost when the longer server copy is the one resumed', async () => {
+    const first = await open();
+    await act(async () => { await first.result.current.move({ from: incident.moves[0].from, to: incident.moves[0].to }); });
+    act(() => { first.result.current.addHelp('takebacks'); });
+    first.unmount();
+    const second = await open(serverHelp({ hints: 0, best_moves: 0, takebacks: 0 }));
+    expect(second.result.current.session.state.history).toHaveLength(74);
+    expect(second.result.current.helpUsed.takebacks).toBe(1);
+  });
+
+  it('help on another game is not carried into the one resumed from the server', async () => {
+    const first = await open();
+    await act(async () => { await first.result.current.move({ from: 'a2', to: 'a3' }); });
+    act(() => { first.result.current.addHelp('hints'); first.result.current.markUnranked(); });
+    first.unmount();
+    const second = await open(serverHelp({ hints: 0, best_moves: 0, takebacks: 0 }));
+    expect(second.result.current.helpUsed.hints).toBe(0);
+    expect(second.result.current.rankedRef.current).toBe(true);
+  });
+
+  it('a hint asked for before the saved game is found belongs to that game', async () => {
+    let answer;
+    const view = renderHook(() => useChessAuthority({ userId: USER, seed: 1, fetchResumable: () => new Promise((resolve) => { answer = resolve; }) }));
+    await waitFor(() => expect(answer).toBeTypeOf('function'));
+    act(() => { view.result.current.addHelp('hints'); });
+    await act(async () => { answer(await serverHelp({ hints: 1, best_moves: 0, takebacks: 0 })()); });
+    await waitFor(() => expect(view.result.current.ready).toBe(true));
+    expect(view.result.current.helpUsed.hints).toBe(2);
+  });
+
+  it.each([
+    ['no entry', null], ['one that is not JSON', '{'], ['odd values', JSON.stringify({ help: { hints: 'x', takebacks: -3 } })],
+  ])('a checkpoint from before the counts, or with %s, is ranked with no help', async (_name, stored) => {
+    const first = await open();
+    await act(async () => { await first.result.current.move(E4); });
+    first.unmount();
+    const key = `gaming:piano-chess:standing:${USER}`;
+    const id = JSON.parse(localStorage.getItem(key)).session_id;
+    if (stored === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, stored.startsWith('{"') ? JSON.stringify({ session_id: id, ...JSON.parse(stored) }) : stored);
+    const second = await open();
+    expect(second.result.current.session.state.history).toHaveLength(1);
+    expect(second.result.current.helpUsed).toEqual({ hints: 0, bestMoves: 0, takebacks: 0 });
+    expect(second.result.current.rankedRef.current).toBe(true);
+  });
 });
 
 

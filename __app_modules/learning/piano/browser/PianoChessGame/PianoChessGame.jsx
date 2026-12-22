@@ -129,7 +129,7 @@ function logger() {
 }
 const CHESS_ADDRESSING_CLIENT = Object.freeze({ writeConfig: saveChessConfig });
 const CHESS_PERSISTENCE_GATEWAY = Object.freeze({
-  archiveGame, beaconArchive, saveGameRecord, saveGameProgress, beaconProgress,
+  archiveGame, beaconArchive, saveGameRecord, saveProgress: saveGameProgress, beaconProgress,
 });
 /**
  * A live game against a player on the tablet files nothing here: the server
@@ -140,7 +140,7 @@ const LIVE_PERSISTENCE_GATEWAY = Object.freeze({
   archiveGame: async () => null,
   beaconArchive: () => false,
   saveGameRecord: async () => null,
-  saveGameProgress: async () => null,
+  saveProgress: async () => null,
   beaconProgress: () => false,
 });
 const NO_BEST_MOVE = async () => null;
@@ -197,6 +197,8 @@ export function PianoChessGame({
   const localAuthority = useChessAuthority({
     userId: authorityUserId, initialFen: fen ?? INITIAL_FEN, seed: gameSeed, playerColor, enabled: !live,
   });
+  // Counted here in a live game as well; only a saved session keeps them.
+  const { helpUsed, helpUsedRef, addHelp } = localAuthority;
   const liveAuthority = useLiveChessBoard({ game: live?.game ?? null, sendMove: live?.sendMove });
   const {
     session: chessSession,
@@ -489,9 +491,6 @@ export function PianoChessGame({
     opening,
     replay,
     help,
-    helpUsed,
-    helpUsedRef,
-    addTakeback,
     resetHelp,
     matchCounts,
     demotionArmed,
@@ -503,6 +502,9 @@ export function PianoChessGame({
     gesture,
     // No best-move hint against a friend.
     requestBestMove: live ? NO_BEST_MOVE : requestBestMove,
+    helpUsed,
+    helpUsedRef,
+    addHelp,
     logger: logger(),
     openingMs: OPENING_MS,
     replayHoldMs: REPLAY_HOLD_MS,
@@ -887,7 +889,7 @@ export function PianoChessGame({
       logger().error('authority-takeback-failed', { error: error.message, plies: event.plies });
       return;
     }
-    addTakeback();
+    addHelp('takebacks');
     lastTakebackAtRef.current = playerMoveCount(state.history, state.playerColor);
     setToast({
       text: `Took back ${event.undone.map((entry) => entry.san).join(' and ')}.`,
@@ -899,7 +901,7 @@ export function PianoChessGame({
       remaining: check.remaining === null ? null : check.remaining - 1,
       will_count: willCount,
     });
-  }, [addTakeback, commitChessTakeback, helpUsedRef, projectAuthority]);
+  }, [addHelp, commitChessTakeback, helpUsedRef, projectAuthority]);
 
   const settledGesture = useSettledGesture(gesture);
   const resignControl = useChessResignControl({

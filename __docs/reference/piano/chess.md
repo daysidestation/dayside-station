@@ -258,8 +258,11 @@ teaching, and it is invisible in a PGN.
 **It says who the player really faced.** `ranked: false` means at least one opponent reply did not
 come from the server (it was out of reach or answered with an illegal move, so the browser's own
 weaker engine or its first legal move played instead). The mark is made before that reply is
-committed and lasts for the whole game: it is kept beside the local checkpoint and in the server's
-resume copy, so a reload cannot clear it, and taking the reply back does not either. A record without
+committed and lasts for the whole game: it is kept beside the local checkpoint
+(`gaming:piano-chess:standing:<user>`) and in the server's resume copy, so a reload cannot clear it,
+and taking the reply back does not either. The help counts are kept in the same two places, so the
+"Practice match" badge, the ladder and the archive all see help taken before a reload; when both copies
+hold the same game, the higher count wins. A new game starts ranked, with no help. A record without
 the field is older than it and counts as ranked. The weekly chess level gem counts ranked wins
 only, and leaves out practice matches by asking `helpWithinCeilings` about the archived `help`
 (`createChessPracticeRule`). The ladder does not read the mark.

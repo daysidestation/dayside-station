@@ -5,7 +5,7 @@ import { createCheckpointedLocalAuthority, isResumableSession } from "../../../.
 const ACTOR = 'piano-player';
 
 export function useCheckersAuthority({ userId = 'household' } = {}) {
-  const authorityRef = useRef(null); const sessionRef = useRef(null); const startPromiseRef = useRef(null); const [state, setState] = useState(null); const indexKey = `gaming:piano-checkers:active:${userId}`;
+  const authorityRef = useRef(null); const sessionRef = useRef(null); const startPromiseRef = useRef(null); const [state, setState] = useState(null); const [sessionId, setSessionId] = useState(null); const indexKey = `gaming:piano-checkers:active:${userId}`;
   const start = useCallback(async ({ fresh = false } = {}) => {
     const authority = createCheckpointedLocalAuthority({ ruleset: checkersRuleModule, definition: checkersDefinition, namespace: 'gaming:piano-checkers' }); authorityRef.current = authority;
     let session = null; const prior = fresh ? null : localStorage.getItem(indexKey);
@@ -16,7 +16,7 @@ export function useCheckersAuthority({ userId = 'household' } = {}) {
       if (!session) localStorage.removeItem(indexKey);
     }
     if (!session) { session = await authority.create({ ruleset: { id: 'checkers', version: 1 }, definitionId: 'checkers-standard', participants: [{ id: ACTOR }], viewer: { participant_id: ACTOR } }); localStorage.setItem(indexKey, session.header.session_id); }
-    sessionRef.current = session; setState(session.state); return session;
+    sessionRef.current = session; setSessionId(session.header.session_id); setState(session.state); return session;
   }, [indexKey]);
   useEffect(() => { startPromiseRef.current = start(); }, [start]);
   const play = useCallback(async (move) => { const session = sessionRef.current || await startPromiseRef.current; if (!session) return null; const result = await authorityRef.current.dispatch(session.header.session_id, { command_id: `piano:${crypto.randomUUID()}`, actor_id: ACTOR, expected_revision: session.header.revision, logical_time: performance.timeOrigin + performance.now(), command: { type: 'checkers.move', from: move.from, to: move.to } }, { participant_id: ACTOR }); sessionRef.current = result; setState(result.state); return result.state; }, []);
@@ -37,5 +37,5 @@ export function useCheckersAuthority({ userId = 'household' } = {}) {
     }
     return start({ fresh: true });
   }, [start]);
-  return { state, moves: state?.moves || [], play, reset };
+  return { state, sessionId, moves: state?.moves || [], play, reset };
 }

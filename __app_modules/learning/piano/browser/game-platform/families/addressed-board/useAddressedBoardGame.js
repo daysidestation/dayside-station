@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import MatchGateContext from '../../../PianoKiosk/modes/Games/MatchGateContext.js';
+import { createSessionStanding } from '../../runtime/sessionStanding.js';
 
 // How long a result waits for the ladder before being filed against the
 // fallback rung. A slow network must not cost a child their record.
@@ -41,6 +42,10 @@ function createLocalSessionId(gameId) {
  * 'draw' while finished, null while playing. The hook watches it rather than a
  * game object, because "is this over, and how" is the one question every board
  * game answers differently and none of them should have to explain to a shell.
+ *
+ * `authorityUserId` and `authoritySessionId` name the checkpoint the board was
+ * read from. Whether the game is still ranked is kept beside it, so a reload
+ * after an offline reply resumes an unranked game as one.
  */
 export function useAddressedBoardGame({
   gameId,
@@ -50,6 +55,8 @@ export function useAddressedBoardGame({
   ladderLevels = 7,
   moves = [],
   result = null,
+  authorityUserId = null,
+  authoritySessionId = null,
 }) {
   const userId = userIdOf(currentUser);
   const logger = useMemo(() => getLogger().child({ component: `piano-${gameId}` }), [gameId]);
@@ -91,6 +98,23 @@ export function useAddressedBoardGame({
   // The id is read through a ref at the moment the archive actually happens.
   const userRef = useRef(userId);
   userRef.current = userId;
+
+  const standing = useMemo(
+    () => createSessionStanding({ namespace: `gaming:piano-${gameId}`, userId: authorityUserId, logger }),
+    [authorityUserId, gameId, logger],
+  );
+  const authoritySessionRef = useRef(authoritySessionId);
+  authoritySessionRef.current = authoritySessionId;
+  // DECLARED BEFORE THE SAVE EFFECT, and that order matters: the board and its
+  // session id arrive in one commit, so nothing can be filed from a resumed
+  // transcript before this has said whether it is ranked.
+  useEffect(() => {
+    if (!authoritySessionId) return;
+    const ranked = standing.read(authoritySessionId)?.ranked !== false;
+    rankedRef.current = ranked;
+    setLocalPractice(!ranked);
+    if (!ranked) logger.info('game.local-practice-resumed', { gameId, sessionId: authoritySessionId });
+  }, [authoritySessionId, gameId, logger, standing]);
 
   const level = ladder?.unlocked_through ?? config.default_level ?? 1;
 
@@ -357,11 +381,12 @@ export function useAddressedBoardGame({
    */
   const noteLocalPractice = useCallback(() => {
     rankedRef.current = false;
+    standing.write(authoritySessionRef.current, { ranked: false });
     setLocalPractice((already) => {
       if (!already) logger.warn('game.local-practice', { gameId, gameSessionId });
       return true;
     });
-  }, [gameId, gameSessionId, logger]);
+  }, [gameId, gameSessionId, logger, standing]);
 
   // Who, if anyone, owns the boundary between one match and the next. Read
   // through a ref so `restart` keeps its stable identity — it is passed to

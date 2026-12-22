@@ -114,7 +114,7 @@ export default function PianoCheckers({ activeNotes = new Map(), currentUser = n
   const terminalSpokenRef = useRef(null);
 
   const authorityUserId = currentUser?.id || currentUser?.username || currentUser?.user_id || 'household';
-  const { state: authorityState, moves, play: commitMove, reset: resetAuthority } = useCheckersAuthority({ userId: authorityUserId });
+  const { state: authorityState, sessionId: authoritySessionId, moves, play: commitMove, reset: resetAuthority } = useCheckersAuthority({ userId: authorityUserId });
   const game = authorityState || replayGame({ moves: [] });
   const result = !game.status.gameOver
     ? null
@@ -131,6 +131,8 @@ export default function PianoCheckers({ activeNotes = new Map(), currentUser = n
     ladderLevels: LADDER_LEVELS,
     moves,
     result,
+    authorityUserId,
+    authoritySessionId,
   });
 
   // Which key means which square, resolved from the layers rather than from a

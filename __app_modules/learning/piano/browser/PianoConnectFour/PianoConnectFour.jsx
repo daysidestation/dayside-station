@@ -114,7 +114,8 @@ export default function PianoConnectFour({ activeNotes = new Map(), currentUser 
 
   // The checkpointed-local Gaming coordinator owns the transcript. Piano keeps
   // MIDI addressing, pedagogy, pacing, and presentation composition.
-  const { moves, play: commitColumn, reset: resetAuthority } = useConnectFourAuthority({ userId: currentUser?.id || currentUser?.username || 'household' });
+  const authorityUserId = currentUser?.id || currentUser?.username || 'household';
+  const { sessionId: authoritySessionId, moves, play: commitColumn, reset: resetAuthority } = useConnectFourAuthority({ userId: authorityUserId });
   const game = useMemo(() => replayGame({ moves }), [moves]);
   const result = !game.status.gameOver
     ? null
@@ -131,6 +132,8 @@ export default function PianoConnectFour({ activeNotes = new Map(), currentUser 
     ladderLevels: LADDER_LEVELS,
     moves,
     result,
+    authorityUserId,
+    authoritySessionId,
   });
 
   // Which key drops into which column, resolved from the layers rather than

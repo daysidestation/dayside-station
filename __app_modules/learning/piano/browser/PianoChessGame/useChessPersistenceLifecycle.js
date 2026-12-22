@@ -245,7 +245,9 @@ export function useChessPersistenceLifecycle({
     progressPendingRef.current = true;
     progressTimerRef.current = setTimeout(() => sendProgress(false), PROGRESS_DEBOUNCE_MS);
     return () => { clearTimeout(progressTimerRef.current); };
-  }, [gameId, plies, gameOver, userId, sendProgress]);
+    // Help is saved as it is taken, not only with the next move: a game picked
+    // up from the server's copy must know all of it.
+  }, [gameId, plies, helpUsed.hints, helpUsed.bestMoves, helpUsed.takebacks, gameOver, userId, sendProgress]);
 
   // A result parked waiting for its rung, carried out rather than dropped.
   const flushPendingResult = useCallback(() => {

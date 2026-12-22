@@ -292,7 +292,7 @@ long as it existed. `shared/gaming/rulesets/connect-four/opponent.test.mjs`
 pins both halves: every rung opens in the centre, and the deeper rung beats the
 shallower one from both seats.
 
-Both new games persist configuration, ranked records, ladder progress, and household archives through `IPianoGameRepository`. A client-side fallback is labeled local practice and recorded with `ranked: false`, so loss of Wi-Fi never turns offline engine help into ladder advancement.
+Both new games persist configuration, ranked records, ladder progress, and household archives through `IPianoGameRepository`. A client-side fallback is labeled local practice and recorded with `ranked: false`, so loss of Wi-Fi never turns offline engine help into ladder advancement. The mark is kept beside the local checkpoint (`gaming:piano-<game>:standing:<user>`, `sessionStanding.js`), so a reload resumes such a game as local practice; a new game starts ranked.
 
 ## Rung log (dated promotions)
 

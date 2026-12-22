@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 const { notes } = vi.hoisted(() => ({ notes: { held: new Map() } }));
 vi.mock('../PianoKiosk/PianoMidiContext.jsx', () => {
@@ -30,11 +30,13 @@ vi.mock('./chessApi.js', () => ({
 
 import request from '../../../../../tests/_lib/memory-http/request.mjs';
 import { saveYaml } from '../../../../../__backend/src/0_system/utils/FileIO.mjs';
+import { DEFAULT_LADDER_POLICY } from '../../../../games/chess/portable/ladder.mjs';
 import { createChessRouter } from '../../../../games/chess/server/api/chess.mjs';
+import { createChessResumeService } from '../../../../games/chess/server/application/ChessResumeService.mjs';
 import { createChessArchiveStore } from '../../../../games/chess/server/composition/runtime.mjs';
 import { createPianoAchievementEvidence } from '../../server/composition/achievements.mjs';
 import { PianoChessGame } from './PianoChessGame.jsx';
-import { archiveGame, fetchLadder, requestOpponentMove } from './chessApi.js';
+import { archiveGame, fetchLadder, fetchResumableGame, requestOpponentMove, saveGameProgress } from './chessApi.js';
 import { DEFAULT_CHORD_SCHEME, squareToChord } from './chordAddress.js';
 
 const H = 3_600_000;
@@ -48,14 +50,15 @@ beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'chess-ranked-'));
   localStorage.clear();
   archiveGame.mockClear();
+  saveGameProgress.mockClear();
   requestOpponentMove.mockReset();
   vi.useFakeTimers({ now: new Date('2026-11-04T18:00:00Z') });
 });
 afterEach(() => { vi.useRealTimers(); fs.rmSync(root, { recursive: true, force: true }); });
 
-/** Plays the mate at the keys and returns the record the board sends to the archive. */
-async function winAtTheKeys(user, level, { reply, reloadAfterReply = false }) {
-  fetchLadder.mockResolvedValue({ unlocked_through: level, roster: [], current: { level, name: 'Rival' } });
+/** One player at the board. `reply` is what the server answers; null is no answer. */
+function seat(user, level, reply) {
+  fetchLadder.mockResolvedValue({ unlocked_through: level, roster: [], current: { level, name: 'Rival' }, policy: DEFAULT_LADDER_POLICY });
   requestOpponentMove.mockImplementation(async () => (reply ? { ...reply, opponent: { source: 'ladder', level } } : null));
   const board = () => <PianoChessGame fen={MATE_IN_TWO_FEN} currentUser={user} gameConfig={{ addressing: { shuffle: 'never' } }} />;
   let view = render(board());
@@ -71,21 +74,55 @@ async function winAtTheKeys(user, level, { reply, reloadAfterReply = false }) {
   const play = async (from, to) => {
     for (const square of [from, from, to]) await press(squareToChord(square, DEFAULT_CHORD_SCHEME).pitch_classes.map((pc) => 60 + pc));
   };
-  await pass(50);
-  await play('d1', 'd2');
-  await pass(8_000); // the opponent's think time and its reply
-  if (reloadAfterReply) {
-    view.unmount();
-    archiveGame.mockClear();
-    view = render(board());
-    await pass(50);
-  }
-  await play('b1', 'b8');
-  view.unmount();
-  const records = archiveGame.mock.calls.map(([record]) => record);
-  archiveGame.mockClear();
-  expect(records).toHaveLength(1);
-  return records[0];
+  return {
+    pass,
+    hint: () => press([60, 61, 62]),
+    /** The first move, and the opponent's think time and reply. */
+    async open() { await pass(50); await play('d1', 'd2'); await pass(8_000); },
+    leave() { view.unmount(); },
+    async comeBack() { archiveGame.mockClear(); view = render(board()); await pass(50); },
+    /** The mate, and the record the board sends to the archive for it. */
+    async mate() {
+      await play('b1', 'b8');
+      const records = archiveGame.mock.calls.map(([record]) => record);
+      archiveGame.mockClear();
+      expect(records).toHaveLength(1);
+      expect(records[0].result).toBe('win');
+      return records[0];
+    },
+  };
+}
+
+/** Plays the mate at the keys and returns the record the board sends to the archive. */
+async function winAtTheKeys(user, level, { reply, reloadAfterReply = false }) {
+  const player = seat(user, level, reply);
+  await player.open();
+  if (reloadAfterReply) { player.leave(); await player.comeBack(); }
+  const record = await player.mate();
+  player.leave();
+  return record;
+}
+
+/**
+ * Puts what the board has sent so far on the real server, and hands its answer
+ * to the next launch: another screen, or this one with its storage cleared.
+ */
+async function moveToAnotherScreen(user) {
+  let slot = null;
+  const resumeService = createChessResumeService({
+    readSlot: () => slot, writeSlot: (_user, next) => { slot = JSON.parse(JSON.stringify(next)); }, now: () => new Date('2026-11-04T18:30:00Z'),
+  });
+  vi.useRealTimers();
+  const app = express();
+  app.use(express.json());
+  app.use('/chess', createChessRouter({ engine: {}, configService: { read: async () => ({}) }, archiveStore: { save: async () => true }, resumeService }));
+  for (const [record] of saveGameProgress.mock.calls) await request(app).post('/chess/progress').send(record);
+  for (const [record] of archiveGame.mock.calls) await request(app).post('/chess/history').send(record);
+  const { body } = await request(app).get(`/chess/users/${user}/resumable`);
+  expect(body.game).not.toBeNull();
+  fetchResumableGame.mockResolvedValueOnce(body);
+  localStorage.clear();
+  vi.useFakeTimers({ now: new Date('2026-11-04T18:31:00Z') });
 }
 
 /** Files each record through POST /history and returns the week's chess-level contest. */
@@ -130,5 +167,81 @@ describe('a chess win and the weekly level gem', () => {
     const { ranked, help, ...old } = { ...won, user_id: 'kid-b', opponent: { level: 2 } };
     expect([ranked, help.hints]).toEqual([true, 0]);
     expect((await contestAfter([practice, old])).standings).toEqual([['kid-b', 2]]);
+  });
+
+  /** Two hints, one past the ceiling: the second asks first, so it takes two presses. */
+  const overHelp = async (player) => {
+    await player.open();
+    await player.hint();
+    expect(screen.getByText('This match counts')).toBeTruthy();
+    // The marks are up, so a further hint waits for the next move. A reload clears them.
+    player.leave();
+    await player.comeBack();
+    expect(screen.getByText('This match counts')).toBeTruthy();
+    await player.hint();
+    await player.hint();
+    expect(screen.getByText('Practice match')).toBeTruthy();
+  };
+
+  it('help taken before a reload still counts: the board says practice match, and the win loses to a lower one', async () => {
+    const player = seat('kid-a', 5, SERVED);
+    await overHelp(player);
+    player.leave();
+    await player.comeBack();
+    expect(screen.getByText('Practice match')).toBeTruthy();
+    const practice = await player.mate();
+    player.leave();
+    const clean = await winAtTheKeys('kid-b', 3, { reply: SERVED, reloadAfterReply: true });
+    expect([practice, clean].map((r) => [r.ranked, r.help.hints])).toEqual([[true, 2], [true, 0]]);
+    expect((await contestAfter([practice, clean])).standings).toEqual([['kid-b', 3]]);
+  });
+
+  it('a game picked up from the server copy alone keeps its help', async () => {
+    const player = seat('kid-a', 5, SERVED);
+    await overHelp(player);
+    await player.pass(3_000); // no move follows the help; it is saved all the same
+    archiveGame.mockClear();
+    player.leave();
+    archiveGame.mockClear(); // and the save on the way out is lost
+    await moveToAnotherScreen('kid-a');
+    await player.comeBack();
+    expect(screen.getByText('Practice match')).toBeTruthy();
+    const practice = await player.mate();
+    player.leave();
+    const clean = await winAtTheKeys('kid-b', 3, { reply: SERVED });
+    expect(practice.help.hints).toBe(2);
+    expect((await contestAfter([practice, clean])).standings).toEqual([['kid-b', 3]]);
+  });
+
+  it('a game picked up from the server copy alone stays unranked', async () => {
+    const player = seat('kid-a', 5, null);
+    await player.open();
+    await player.pass(3_000);
+    player.leave();
+    await moveToAnotherScreen('kid-a');
+    await player.comeBack();
+    const offline = await player.mate();
+    player.leave();
+    const clean = await winAtTheKeys('kid-b', 3, { reply: SERVED });
+    expect(offline.ranked).toBe(false);
+    expect((await contestAfter([offline, clean])).standings).toEqual([['kid-b', 3]]);
+  });
+
+  it('the rematch after an offline, over-helped game counts, also when that one is reloaded', async () => {
+    const player = seat('kid-a', 5, null);
+    await overHelp(player);
+    const out = await player.mate();
+    requestOpponentMove.mockImplementation(async () => ({ ...SERVED, opponent: { source: 'ladder', level: 5 } }));
+    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    await player.pass(200);
+    expect(screen.getByText('This match counts')).toBeTruthy();
+    await player.open();
+    player.leave();
+    await player.comeBack();
+    const rematch = await player.mate();
+    player.leave();
+    expect([out, rematch].map((r) => [r.ranked, r.help.hints])).toEqual([[false, 2], [true, 0]]);
+    expect((await contestAfter([out])).standings).toEqual([]);
+    expect((await contestAfter([rematch])).standings).toEqual([['kid-a', 5]]);
   });
 });

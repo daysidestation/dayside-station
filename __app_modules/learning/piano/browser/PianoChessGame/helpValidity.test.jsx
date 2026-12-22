@@ -293,6 +293,7 @@ describe('arming: nothing may cost a child a round without telling them first', 
   const MATE_IN_ONE_FEN = '7k/8/6K1/8/8/8/8/5R2 w - - 0 1';
 
   beforeEach(() => {
+    localStorage.clear(); // help is kept with the saved game, so each test needs its own
     vi.useFakeTimers();
     mockUsePianoMidi.mockReturnValue({ connected: true, status: 'connected' });
     requestOpponentMove.mockReset();
