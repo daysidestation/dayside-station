@@ -649,7 +649,7 @@ export class ListAdapter {
       const adapter = this.registry.get('plex');
       if (!adapter?.getItem) return false;
 
-      const item = await adapter.getItem(`plex:${plexId}`);
+      const item = await adapter.getItem(`plex:${plexId}`, { inheritKind: false });
       const labels = item?.metadata?.labels || [];
 
       const normalizedLabels = labels
