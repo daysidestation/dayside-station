@@ -4401,23 +4401,37 @@ The handler's RESULT is the ack. What a screen-framework screen (`useCommandAckP
 | transport / seek / go-live with no owner | refused `PLAYBACK_OWNER_UNAVAILABLE` | before step 7 the arrival ack beat this refusal, which was then dropped as a second answer |
 | config (every setting), session controls, moves, queue edits (add, jump, clear, remove, reorder, item-action, undo) | by outcome | unchanged; an unknown config setting is now `UNSUPPORTED`, a Remove of a row that is not in the held queue `QUEUE_ITEM_NOT_FOUND` (was ok, nothing changed) |
 | input (D-pad, Back, Home) | by where the press went | `deliverPress`: delivered to a subscriber (`bus`) or as a key (`keydown`) is ok; `none` (nothing subscribed and no key to press) is refused `INPUT_NOT_HANDLED`. A key to a page nobody listens on still reads as delivered: a keydown has no result. |
-| play-now / play-next | on receipt (unchanged) | the item resolves for seconds and wake-and-load waits 4 s for this answer; see "Still receipt-acked" |
+| play-now / play-next | when the Player has the item | `dispatchForResult` again: the Player's `handleQueueOp` returns `{ ok: true }` once it holds the item (swapped in, queue replaced, on deck, or already the one playing) or `{ ok: false, code: 'CONTENT_RESOLVE_FAILED' }` / `PLAYBACK_CHANGED` / `CONTENT_REQUIRED`. With no Player mounted a fresh one is mounted holding the item and the load is ok; a media element with no registered owner is `PLAYBACK_OWNER_UNAVAILABLE`. Emitted as `media:queue-op-applied` or `command-handler-error`. |
+| system (sleep, wake, reset, reload) | by the receiver, ok once initiated | `useScreenCommands` returns the result (the receiver acks what a handler returns). Reset and reload are answered BEFORE they act (reload then waits 250 ms so the answer leaves before the page does). An action nothing on the screen listens for (`home`, `display:sleep`, `display:wake`) is `UNSUPPORTED`; `wake` is handled by `ScreenActionHandler` (puts a blacked-out screen back, a no-op when awake). |
 
 An owner that has not answered within `OUTCOME_WAIT_MS` (3 s, under wake-and-load's 4 s and the server's 5 s) has
 accepted the command and is still applying it: the sender is answered ok and the late result is dropped, because a
-refusal there would be a lie and a phone would retry a toggle. Entries for `escape`, `display:sleep` and
+refusal there would be a lie and a phone would retry a toggle. For play-now that means an item whose resolve takes
+longer than 3 s (a YouTube id is ~5 s) is answered "accepted" rather than "holds it"; a failure after that is on the
+screen and in the log, not on the phone. Entries for `escape`, `display:sleep` and
 `display:wake` are gone from the arrival list: nothing ever emitted them with a commandId.
 
-The garage receiver (`useFitnessCastReceiver`) answers transport and the D-pad's seek from the same owner result.
-**Still receipt-acked, and why** (follow-ups): play-now / play-next on the screen framework and the garage load (the
-fitness app navigates and the item resolves later; making that an outcome needs wake-and-load to wait longer than its
-4 s fallback), the garage's Home / Back (acked before they run), `system` commands (sleep, wake, reset, reload, which
-carry no commandId and are not answered at all), and the piano kiosk (step 5b).
+The fitness receiver (`useFitnessCastReceiver`) answers transport and the D-pad's seek from the same owner result, and
+since the second half of step 7 its load, Home and Back by outcome too (`answerByOutcome`): a load is acked after the
+app's `onPlay` has run (`FitnessApp.handleCastPlay` returns `{ ok: true }`, or, when it replaced a queue, the result of
+fetching the item: `LOAD_NOT_STARTED` when nothing started), refused `LOAD_FAILED` when it throws and `LOAD_UNAVAILABLE`
+when no app is mounted to take it; an `onPlay` still working after `OUTCOME_WAIT_MS` is "accepted" (ok). Home and Back
+are acked after they ran: Back through the open video's own close, Home through `onHome`; with nothing to handle the
+press the answer is `INPUT_NOT_HANDLED`, a callback that throws is `COMMAND_FAILED`, and an explicit `{ ok: false }` from
+the app passes through. A move's card is dropped (`abandonMove`) when its load is refused.
+
+**What is still receipt-like, and why.** (1) A synthetic KEY on the screen framework (`deliverPress` -> `keydown`): a
+`keydown` has no result channel and the page's listeners are not observable, so "nobody listens on this page" cannot be
+told from "a listener took it" without refusing presses that worked. Only `none` (no bus subscriber and no key) is
+refused. A fix needs the listeners to answer (a handled flag on the event), which is a change to every key consumer.
+(2) A play-now whose resolve outlives the 3 s wait (above). (3) A fresh Player mounted for a load is answered when it is
+mounted holding the item, not when its first frame plays. (4) The piano kiosk (step 5b).
 
 **What the phone sees.** A refusal is the same shape the phone already reads for `PLAYBACK_OWNER_UNAVAILABLE`: HTTP
 502 `DEVICE_REFUSED` with the ack's `code` and `error` (`ScreenRemote.command` hands `accepted: false`, `code`,
 `error` back untouched). The new codes are `PLAYBACK_OWNER_ERROR`, `ART_SCENE_ACTIVE`, `INPUT_NOT_HANDLED`,
-`QUEUE_ITEM_NOT_FOUND` and `UNSUPPORTED` for an unknown setting or transport; a phone that does not know a code shows
+`QUEUE_ITEM_NOT_FOUND`, `CONTENT_RESOLVE_FAILED`, `PLAYBACK_CHANGED`, `LOAD_FAILED`, `LOAD_UNAVAILABLE`, `LOAD_NOT_STARTED`
+and `UNSUPPORTED` for an unknown setting, transport or system action; a phone that does not know a code shows
 the backend's own `error` words. Nothing on the phone changed.
 
 ### 12.2 Known error codes

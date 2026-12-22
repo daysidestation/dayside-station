@@ -2254,7 +2254,9 @@ and the screen remote.
   anything") and `RATE_UNSUPPORTED`. A refused start on a screen shows the load's
   sentence when it has one, else "… could not start it". Since remote-control protocol steps 6 and 7 a screen answers
   by outcome and can refuse with more codes (`PLAYBACK_OWNER_ERROR`, `ART_SCENE_ACTIVE`, `INPUT_NOT_HANDLED`,
-  `QUEUE_ITEM_NOT_FOUND`, a load's `UNSUPPORTED` as HTTP 422): none is special to the phone, which hands the status,
+  `QUEUE_ITEM_NOT_FOUND`, a load's `UNSUPPORTED` as HTTP 422, and, once play-now / play-next, the fitness screen's load
+  and Home / Back and the `system` commands answer by outcome, `CONTENT_RESOLVE_FAILED`, `PLAYBACK_CHANGED`, `LOAD_FAILED`,
+  `LOAD_UNAVAILABLE`, `LOAD_NOT_STARTED` and `COMMAND_FAILED`): none is special to the phone, which hands the status,
   `code` and `error` back untouched (`ScreenRemote.command` / `load`), shows only `UNSUPPORTED`'s words, and
   otherwise falls to its fixed lines (see media-app-technical.md, "Ack by outcome").
 - **Now playing** reconnects on its own (1 s, doubling to 15 s) when it loses the
