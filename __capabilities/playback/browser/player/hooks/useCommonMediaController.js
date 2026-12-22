@@ -29,6 +29,7 @@ import { useScreenVolume } from '../../../../../frontend/src/lib/volume/ScreenVo
 import { useIsAuxiliaryPlayer } from '../lib/auxiliaryPlayerContext.js';
 import { getLogger } from '../../../../../frontend/src/lib/logging/Logger.js';
 import { evaluatePlayheadProgress } from '../lib/playheadProgress.js';
+import { nudgeTarget } from './nudgeTarget.js';
 import { getRecoveryLedger } from '../lib/recoveryLedger.js';
 import { shouldArmAutoplay } from './shouldArmAutoplay.js';
 import { playContextFields } from '../lib/playContextFields.js';
@@ -152,7 +153,7 @@ export function useCommonMediaController({
     return recoveryIdentity.subscribe(target => {
       const active = recoveryActionRef.current;
       if (active && !sameRecoveryTarget(active.target, target)) {
-        getRecoveryLedger().completeAction(active);
+        active.ledger.completeAction(active);
         recoveryActionRef.current = null;
       }
     });
@@ -660,42 +661,37 @@ export function useCommonMediaController({
   }, [assetId, getMediaEl]);
 
   // Recovery strategies
-  // Nudge: Tiny time adjustment to trigger buffer reload
-  const nudgeRecovery = useCallback((_options = {}) => {
-    const mediaEl = getMediaEl();
-    if (!mediaEl) return false;
+  useEffect(() => () => {
+    clearTimers();
+    const active = recoveryActionRef.current;
+    if (active?.strategy === 'nudge') {
+      active.ledger.completeAction(active);
+      recoveryActionRef.current = null;
+    }
+  }, [clearTimers, recoveryScopeKey, recoveryIdentity]);
 
+  const nudgeRecovery = useCallback((action, mediaEl) => {
+    const fail = outcome => {
+      // The promise can settle after progress, a new intent or a renderer swap.
+      if (recoveryActionRef.current !== action) return;
+      recoveryActionRef.current = null;
+      if (!action.ledger.completeAction(action)) return;
+      stallStateRef.current.status = 'stalled';
+      publishStallSnapshot();
+      mcLog().warn('playback.nudge-outcome', { ...action.details, outcome });
+    };
     try {
-      const t = mediaEl.currentTime;
-      const buffered = mediaEl.buffered;
-
-      // Check if current position is within any buffered range
-      let inBuffer = false;
-      for (let i = 0; i < buffered.length; i++) {
-        if (t >= buffered.start(i) && t <= buffered.end(i)) {
-          inBuffer = true;
-          break;
-        }
-      }
-
-      // If not in a buffered range, nudge won't help — return false and let
-      // the resilience jolt ladder handle escalation (the nudge is this
-      // controller's single ledger-gated action; anything heavier is not its job)
-      if (!inBuffer && buffered.length > 0) {
-        mcLog().debug('playback.recovery-strategy', { mediaKey: assetId, strategy: 'nudge', success: false, reason: 'outside-buffered-range', currentTime: t, bufferedRanges: buffered.length });
-        return false;
-      }
-
+      const target = nudgeTarget(mediaEl.currentTime, mediaEl.buffered);
+      if (target === null) return fail('buffer-changed');
       tagPauseSource(mediaEl, 'recovery-nudge');
       mediaEl.pause();
-      mediaEl.currentTime = Math.max(0, t - 0.001);
+      mediaEl.currentTime = target;
       tagPlaySource(mediaEl, 'recovery-nudge');
-      mediaEl.play().catch(() => {});
-      return true;
-    } catch (_) {
-      return false;
+      mediaEl.play()?.catch(() => fail('play-rejected'));
+    } catch {
+      fail('synchronous-failure');
     }
-  }, [assetId, getMediaEl]);
+  }, [publishStallSnapshot]);
 
   // Soft reinitialisation: rebuild dash element without tearing down React tree
   const softReinitRecovery = useCallback((options = {}) => {
@@ -981,6 +977,8 @@ export function useCommonMediaController({
         publishStallSnapshot();
         setIsStalled(true);
 
+        const stalledElement = mediaEl;
+        const stalledTarget = recoveryIdentity?.getTarget();
         const recoveryDelay = Math.max(0, HARD_STALL_MS - SOFT_STALL_MS);
         s.hardTimer = setTimeout(() => {
           const s = stallStateRef.current;
@@ -993,7 +991,8 @@ export function useCommonMediaController({
             return;
           }
 
-          if (!s.isStalled) {
+          if (!s.isStalled || mediaEl.paused || mediaEl !== stalledElement ||
+              (recoveryIdentity && !sameRecoveryTarget(stalledTarget, recoveryIdentity.getTarget()))) {
             return;
           }
 
@@ -1005,10 +1004,18 @@ export function useCommonMediaController({
               ledger.completeAction({ sessionKey: recoveryScopeKey, actionId: gate.actionId });
               return false;
             }
-            recoveryActionRef.current = { sessionKey: recoveryScopeKey, actionId: gate.actionId, target };
+            const action = { sessionKey: recoveryScopeKey, actionId: gate.actionId, target, strategy, ledger };
+            recoveryActionRef.current = action;
             s.lastStrategy = strategy;
             s.status = 'recovering';
             publishStallSnapshot();
+            if (strategy === 'nudge') {
+              const { bufferAheadSec, readyState, networkState } = readBufferWindow(mediaEl);
+              action.details = { mediaKey: assetId, strategy, attempt: gate.attempt, actionId: gate.actionId,
+                currentTime: mediaEl.currentTime, bufferAheadSec, readyState, networkState };
+              mcLog().warn('playback.recovery-strategy', { ...action.details, outcome: 'attempted' });
+              return method(action, mediaEl);
+            }
             const success = method();
             mcLog().warn('playback.recovery-strategy', {
               mediaKey: assetId,
@@ -1107,6 +1114,14 @@ export function useCommonMediaController({
             return;
           }
 
+          if (nudgeTarget(mediaEl.currentTime, mediaEl.buffered) === null) {
+            const { bufferAheadSec, readyState, networkState } = readBufferWindow(mediaEl);
+            mcLog().info('playback.nudge-skipped-range', {
+              mediaKey: assetId, currentTime: mediaEl.currentTime, bufferAheadSec, readyState, networkState
+            });
+            return;
+          }
+
           // One ledger-gated nudge per stall episode — and nothing else. The
           // resilience jolt ladder (armed by this same stall via
           // externalStalled/playbackHealth) owns all escalation past the nudge.
@@ -1172,7 +1187,11 @@ export function useCommonMediaController({
     s.lastObservedVideoFrames = readVideoFrames(mediaEl);
 
     if (wasStalled) {
+      const action = recoveryActionRef.current;
+      const completed = action?.ledger.completeAction(action);
+      recoveryActionRef.current = null;
       mcLog().info('playback.recovery-resolved', {
+        ...(completed && action.strategy === 'nudge' ? { ...action.details, outcome: 'progress' } : {}),
         mediaKey: assetId,
         currentTime: mediaEl?.currentTime,
         duration: mediaEl?.duration,
@@ -1184,9 +1203,6 @@ export function useCommonMediaController({
       s.sinceTs = null;
       s.status = 'monitoring';
       s.lastSuccessTs = Date.now();
-      // Native progress completes only this actor's reservation; the incident owner observes sustained health.
-      if (recoveryActionRef.current) getRecoveryLedger().completeAction(recoveryActionRef.current);
-      recoveryActionRef.current = null;
       publishStallSnapshot();
       clearTimers();
       setIsStalled(false);
