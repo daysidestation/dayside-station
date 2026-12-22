@@ -540,7 +540,7 @@ The server answers a repeat of a move that already loaded from the first load
 waiting and sent the same move again does not load it twice.
 
 **The garage display** (the fitness app, not a screen-framework screen) takes the same
-commands through `useFitnessCastReceiver`: `play-now` with its place, speed, volume and
+commands through `useFitnessCastReceiver` (its handler table on the shared `DeviceCommandReceiver`, mounted with the state publisher as `FitnessCastReceiver`): `play-now` with its place, speed, volume and
 fit; transport (play, pause, stop, seek, speed) on the foreground Player through the same
 queue-op registry; `input` `home` and `escape` (Home stops the player, empties the queue
 and goes to the menu, with no voice-memo prompt); the `volume`, `fit` and `fullscreen` settings. It

@@ -24,7 +24,7 @@ import { readHeap, heapFields, heapSnapshotFields, reportMemoryMonitoringAvailab
 import { sortNavItems, filterNavItemsByDay, isNavItemActive, shouldPlayMenuMusic } from "./lib/navigationUtils.js";
 import useDayOfWeek from "../../../../frontend/src/hooks/useDayOfWeek.js";
 import useLocalDate from "../../../../frontend/src/hooks/useLocalDate.js";
-import { useFitnessCastReceiver } from "./hooks/fitness/useFitnessCastReceiver.js";
+import { FitnessCastReceiver } from "./hooks/fitness/FitnessCastReceiver.jsx";
 import { MixProvider, getMixStore } from "../../../../__capabilities/audio-mix/browser/public.js";
 import { handoffItemFields } from "./audio/handoffLevel.js";
 import { fitnessMixDeclaration, FITNESS_MIX_DEFAULTS } from "./audio/fitnessMixDeclaration.js";
@@ -32,7 +32,6 @@ import { fitnessMixLegacyImport } from "./audio/fitnessLegacyImport.js";
 import { useHomePadNav } from "./lib/homePadNav/useHomePadNav.js";
 import VoiceMemoOverlay from "./player/overlays/VoiceMemoOverlay.jsx";
 import FitnessToast from "./player/overlays/FitnessToast.jsx";
-import { DeviceStatePublisher } from "../../../../__capabilities/screen-host/browser/publishers.mjs";
 import { useDeviceAudience } from "../../../../__capabilities/playback/browser/sessions.mjs";
 import { rosterAudience } from "./fitnessAudience.js";
 import EmergencyLockdownOverlay from "./player/overlays/EmergencyLockdownOverlay.jsx";
@@ -1057,7 +1056,6 @@ const FitnessApp = () => {
     setCurrentView('menu');
     navigate('/fitness', { replace: true });
   }, [logger, navigate]);
-  useFitnessCastReceiver({ deviceId: FLEET_DEVICE_ID, onPlay: handleCastPlay, onHome: handleCastHome });
   // The home view (nav rail + screen widgets) by pad and arrow keys. Off while the
   // player is up or another view shows; a modal (reward flow, Gem Board, unlock
   // prompt) suspends it from inside (lib/homePadNav/useHomePadNav.js).
@@ -1738,7 +1736,7 @@ const FitnessApp = () => {
           <RemoteButtonsHost>
           <GlobalOverlays moduleLive={currentView === 'module' && Boolean(activeModule)} />
           <PressureMatEventBridge logger={logger} />
-          <FitnessFleetPublisher />
+          <FitnessCastReceiver deviceId={FLEET_DEVICE_ID} onPlay={handleCastPlay} onHome={handleCastHome} />
           <FitnessAudienceDeclarer />
           {urlInitialized && <GarageHumanActivityPublisher
             deviceId={FLEET_DEVICE_ID}
@@ -2025,10 +2023,6 @@ const FitnessAudienceDeclarer = () => {
   const audience = useFitnessSelector((c) => rosterAudience(c?.participantRoster), sameAudience);
   useDeviceAudience(audience);
   return null;
-};
-
-const FitnessFleetPublisher = () => {
-  return <DeviceStatePublisher deviceId={FLEET_DEVICE_ID} />;
 };
 
 // Modules/challenges consume FitnessContext events; this bridge also exposes

@@ -136,14 +136,15 @@ const defaultRefusal = (envelope, { group, word }) => ({
  * @param {(envelope: object, what: {group: string|null, word: string}) => {code: string, error: string}} [opts.refusal]
  * @param {(error: string) => string} [opts.failureMessage] words for COMMAND_FAILED
  * @param {(envelope: object, refusal: object) => void} [opts.onRefused]
+ * @param {(envelope: object, error: string) => void} [opts.onFailed]
  * @returns {{ ack: (commandId: string, fields?: object) => boolean }}
  */
 export function useDeviceCommandReceiver({
   deviceId, handlers, enabled = true, topics = [], wildcard = false, announce = true, dedupe = true,
-  accept, refusal = defaultRefusal, failureMessage, onRefused,
+  accept, refusal = defaultRefusal, failureMessage, onRefused, onFailed,
 } = {}) {
   const live = useRef({});
-  live.current = { handlers, accept, refusal, failureMessage, onRefused, dedupe };
+  live.current = { handlers, accept, refusal, failureMessage, onRefused, onFailed, dedupe };
 
   const sender = useMemo(() => createAckSender({ deviceId }), [deviceId]);
   useEffect(() => () => sender.clear(), [sender]);
@@ -154,7 +155,7 @@ export function useDeviceCommandReceiver({
 
   const onMessage = useCallback((envelope) => {
     if (!ENVELOPES(envelope)) return;
-    const { handlers: table, accept: take, refusal: refuseWith, failureMessage: failWith, onRefused: told, dedupe: once } = live.current;
+    const { handlers: table, accept: take, refusal: refuseWith, failureMessage: failWith, onRefused: told, onFailed: failedTo, dedupe: once } = live.current;
     const deviceHere = deviceId;
     if (take) { if (!take(envelope)) return; } else if (envelope.targetDevice && envelope.targetDevice !== deviceHere) return;
     const { commandId } = envelope;
@@ -176,6 +177,7 @@ export function useDeviceCommandReceiver({
     const failed = (err) => {
       const error = String(err?.message ?? err);
       logger().error('command-failed', { commandId, command: envelope.command, error });
+      try { failedTo?.(envelope, error); } catch { /* telemetry never stops an answer */ }
       // A command that throws still answers, so the phone never waits out its timeout.
       if (!answered) answer({ ok: false, code: 'COMMAND_FAILED', error: failWith ? failWith(error) : `The screen could not run the command: ${error}` });
     };

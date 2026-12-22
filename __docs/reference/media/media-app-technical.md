@@ -380,9 +380,11 @@ fleet session bridge. Unmounting the Player removes its registration so the
 next device heartbeat reports idle rather than the previous title.
 
 The fitness kiosk is also a cast target ("Play on garage"). It is not a
-screen-framework screen, so it carries its own receiver,
-`useFitnessCastReceiver` (fitness `browser/hooks/fitness/`), mounted in
-`FitnessApp` with the kiosk's explicit `FLEET_DEVICE_ID`. The receiver:
+screen-framework screen, so it carries its own handler table,
+`createCastHandlers` / `useFitnessCastReceiver` (fitness `browser/hooks/fitness/`), run by the shared
+`DeviceCommandReceiver` (see "One receiver for every surface" below) and mounted in `FitnessApp` as
+`<FitnessCastReceiver>` with the kiosk's explicit `FLEET_DEVICE_ID`, which mounts the `DeviceStatePublisher` with it.
+The receiver:
 
 - sends `command-handler-presence` heartbeats, so WakeAndLoad takes the
   WS-first path;
@@ -393,7 +395,7 @@ screen-framework screen, so it carries its own receiver,
   one (`fitness.cast.player_remount`; `lib/castReplace.js`): the player seeds its
   current item only when it has none, so before this it stayed on the old item
   and the cast "played" nothing (2026-12-21);
-- announces `FITNESS_CAST_CAPABILITIES` on each presence frame: transport play/pause/stop/seekAbs/seekRel/rate; input navigate/select/escape/home; config volume/mix/fit/fullscreen; load `play-now`; no queue edits. The list is pinned to `interpretCastCommand` by `useFitnessCastReceiver.test.js`;
+- announces `FITNESS_CAST_CAPABILITIES` on each presence frame: transport play/pause/stop/seekAbs/seekRel/rate; input navigate/select/escape/home; config volume/mix/fit/fullscreen; load `play-now`; no queue edits. The list is derived from the handler table's keys and pinned to `interpretCastCommand` by `useFitnessCastReceiver.test.js`;
 - refuses adds, other commands and non-Plex sources with a coded ack.
 
 "Now playing" is confirmed by the `DeviceStatePublisher` above. On the
@@ -4453,7 +4455,29 @@ is fresh (30 s), else `null`; going offline drops them.
 `ScreenSignalsReader` and `screenRegistry`) returns each screen's `capabilities`, `null` when its receiver sent
 none. The screen framework's receiver (`useCommandAckPublisher`, mounted by `CommandAckPublisher`) advertises
 what `useScreenCommands` handles; the fitness kiosk's `useFitnessCastReceiver` advertises its own narrower table
-(`FITNESS_CAST_CAPABILITIES`, pinned to `interpretCastCommand` by test).
+(`FITNESS_CAST_CAPABILITIES`, derived from its handler table and pinned to `interpretCastCommand` by test).
+
+#### One receiver for every surface (protocol step 5)
+
+`DeviceCommandReceiver` (`__capabilities/screen-host/browser/commands/DeviceCommandReceiver.jsx`, exported from
+`commands.mjs`) is the receiver a surface mounts to be controlled from a phone. It takes a `deviceId` and a handler
+table (`{ transport, queue, config, input, load, other }`, each group a map of word to handler; `other` holds the
+commands the contract does not list: system, session, handoff, adopt-snapshot) and:
+
+- subscribes to the exact topic `screen:<deviceId>`, plus `topics` the surface still needs (wake-and-load's
+  `homeline:<id>` until step 6) and, only where a surface has not moved yet, a wildcard;
+- runs a command once per `commandId`, however many topics it arrives on;
+- refuses a command with no handler at once (`UNSUPPORTED`, in the surface's own words if it gives them), never a
+  timeout, and answers a handler that throws `COMMAND_FAILED`;
+- derives the capabilities it announces from the handler table on every presence beat (`deriveCapabilities`), so
+  the list a phone draws and the server enforces cannot drift from what is handled; a table with no words announces
+  none (unknown), never an empty set;
+- gives handlers `ctx.ack(fields)` to answer when they like (on receipt or by outcome: ack timing is each surface's
+  own until step 7), and acks what a handler returns or resolves to if it has not answered;
+- as `<DeviceCommandReceiver>`, mounts the state publisher with it, so `device-state` ("online") and the command
+  handler ("controllable") are one mount and cannot diverge.
+
+The fitness kiosk (`FitnessCastReceiver`) is on it. The piano kiosk is not (ticket 14ymvzxfruv, step 5b).
 
 The phone (Dayside Android Now playing) draws only what the list says: the D-pad keys, and every Media3 control
 of its remote player (Next, Previous, ±10 s, seek bar, speed, queue tap, queue edits, shuffle, repeat, volume)
