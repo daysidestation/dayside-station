@@ -89,7 +89,14 @@ export class FitnessVoiceMemoService {
       return { status: 409 };
     }
     const result = await this.sessions.reviewVoiceMemo(id, householdId, { action, ref, nextRef, memo });
-    if (result.ok) this.applyMemoDecision(householdId, record);
+    if (result.ok) {
+      this.applyMemoDecision(householdId, record);
+      // Only the historical append path was eligible for backfill. Live
+      // workouts flow through normal activity enrichment when they end.
+      if (action === 'keep' && record.reviewReason && record.persistedToSession && !record.kept) {
+        this.#enrich(id, { ...memo, reviewReason: null, reviewUntil: null });
+      }
+    }
     return result;
   }
 
@@ -425,13 +432,7 @@ export class FitnessVoiceMemoService {
       return this.#deferPersist(householdId, record, memo, 'append_failed');
     }
 
-    if (this.enrichment) {
-      this.enrichment.reEnrichDescription(record.sessionId, memo).catch((error) => {
-        this.logger.warn?.('strava.voice_memo_backfill.failed', {
-          sessionId: record.sessionId, error: error?.message,
-        });
-      });
-    }
+    this.#enrich(record.sessionId, memo);
     return this.#settleTranscribed(householdId, record, memo, { persisted: true, reason: 'appended' });
   }
 
@@ -558,13 +559,17 @@ export class FitnessVoiceMemoService {
       }
     }
 
-    if (meaningful && this.enrichment) {
-      this.enrichment.reEnrichDescription(sessionId, memo).catch((error) => {
-        this.logger.warn?.('strava.voice_memo_backfill.failed', { sessionId, error: error?.message });
-      });
-    }
+    if (meaningful) this.#enrich(sessionId, memo);
     return { kind: 'transcribed', memo };
   }
+
+  #enrich(sessionId, memo) {
+    if (!this.enrichment || memo.reviewReason) return;
+    this.enrichment.reEnrichDescription(sessionKey(sessionId) || sessionId, memo).catch(error => {
+      this.logger.warn?.('strava.voice_memo_backfill.failed', { sessionId, code: error?.code });
+    });
+  }
+
 }
 
 /**

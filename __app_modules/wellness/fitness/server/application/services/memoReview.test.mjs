@@ -172,3 +172,77 @@ it('keeps unmatched summaries and timeline entries without timestamps across rep
     expect(history.voiceMemos.map(m => m.transcript)).toEqual(['summary-fixture', 'event-fixture']);
   }
 });
+
+import { FitnessActivityEnrichmentService } from '../FitnessActivityEnrichmentService.mjs';
+import { YamlFitnessHistoryRepository } from '../../adapters/YamlFitnessHistoryRepository.mjs';
+import { buildActivityDescription } from '../../domain/services/buildActivityDescription.mjs';
+
+it.each(['delete', 'replace'])('preserves %s and current session fields across a delayed provider update', async action => {
+  await store.save({ ...base, strava: { activityId: 'fixture-id' } }, hid);
+  const a = await append(1);
+  const b = await append(2);
+  await review(a, 'keep');
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const historyRepository = new YamlFitnessHistoryRepository({ root: path.join(dir, hid, 'fitness/log') });
+  const activityGateway = {
+    getActivity: async () => ({}),
+    updateActivity: vi.fn(async () => { entered.resolve(); await release.promise; }),
+  };
+  const enrichment = new FitnessActivityEnrichmentService({ historyRepository, activityGateway, logger });
+  const task = enrichment.reEnrichDescription(sessionId, { memoId: a, transcriptClean: 'fixture' });
+  await entered.promise;
+  await review(a, action, action === 'replace' ? b : undefined);
+  await store.save({ ...await read(), endTime: 42 }, hid);
+  release.resolve();
+  await task;
+  const saved = await read();
+  expect(saved.endTime).toBe(42);
+  expect(saved.metadata.memoDecisions[a]).toEqual(action === 'delete' ? { deleted: true } : { replacedBy: b });
+  expect(saved.summary.voiceMemos.map(m => m.memoId)).toEqual([b]);
+  expect(saved.timeline.events.filter(e => e.type === 'voice_memo').map(e => e.data.memoId)).toEqual([b]);
+  expect(saved.strava.pushed.description.match(/fixture/g)).toHaveLength(1);
+  expect(buildActivityDescription(saved)).toBeNull();
+});
+
+it('defers flagged historical enrichment until confirmed Keep and deduplicates replay', async () => {
+  await store.save({ ...base, endTime: 2 }, hid);
+  const reEnrichDescription = vi.fn(async () => {});
+  memos.enrichment = { reEnrichDescription };
+  const { memo } = await upload(1);
+  expect(reEnrichDescription).not.toHaveBeenCalled();
+  expect(buildActivityDescription(await read())).toBeNull();
+  await review(memo.memoId, 'keep');
+  await review(memo.memoId, 'keep');
+  expect(reEnrichDescription).toHaveBeenCalledTimes(1);
+  expect(reEnrichDescription).toHaveBeenCalledWith(sessionId, expect.objectContaining({ memoId: memo.memoId, reviewReason: null }));
+});
+
+it('commits owned decisions at 20 seconds before autosave and blocks later retries', async () => {
+  const id = '20261221100001';
+  vi.setSystemTime(Date.now() + 20000);
+  const capture = async n => (await memos.transcribe({ sessionId: id, context: { signalQuality: 'quiet' },
+    mimeType: 'audio/webm', audioBuffer: Buffer.from([n]) }, hid)).memo.memoId;
+  const a = await capture(1);
+  const b = await capture(2);
+  const c = await capture(3);
+  for (const [ref, action, nextRef] of [[a, 'delete'], [b, 'replace', c], [c, 'keep']]) {
+    expect(await review(ref, action, nextRef, hid, id)).toEqual({ ok: true, activeRef: action === 'delete' ? null : nextRef ?? ref });
+  }
+  expect(await store.findById(id, hid)).toBeNull();
+  const restarted = new YamlSessionDatastore({ configService: store.configService, mediaRoot: dir });
+  memos.sessions = new SessionService({ sessionStore: restarted });
+  expect(memos.sessions.memoDecision(id, hid, a)).toEqual({ deleted: true });
+  vi.setSystemTime(Date.now() + 310000);
+  const stale = { ...base, sessionId: id, timeline: { events: [a, b].map(memoId =>
+    ({ type: 'voice_memo', data: { memoId, transcript: 'fixture' } })) } };
+  await restarted.save(stale, hid);
+  await restarted.save({ ...stale, endTime: 2 }, hid);
+  await new VoiceMemoRetryWorker({ artifacts, memos, logger }).tick();
+  const saved = await restarted.findById(id, hid);
+  expect(saved.summary.voiceMemos.map(m => m.memoId)).toEqual([c]);
+  expect(saved.summary.voiceMemos[0].reviewReason).toBeUndefined();
+  expect(artifacts.get(hid, a).discarded).toBe(true);
+  expect(artifacts.get(hid, b).discarded).toBe(true);
+  expect(provider).toHaveBeenCalledTimes(3);
+});

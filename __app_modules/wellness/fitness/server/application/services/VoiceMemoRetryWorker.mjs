@@ -7,15 +7,10 @@ import {
  * VoiceMemoRetryWorker — turns a stored capture back into a memo after the
  * provider recovers, and makes sure nobody's voice outlives its retention.
  *
- * One tick does four things, in this order:
- *   1. Reclaim leases from attempts that died mid-flight (a crash, a redeploy).
- *   2. Run every artifact whose next attempt is due.
- *   3. Apply retention: purge audio, expire what ran out of time, drop records
- *      that have aged out.
- *   4. Remove orphan audio — bytes written just before a crash, with no record.
- *
- * Ticks never overlap: a slow provider must not stack workers on top of each
- * other, all racing for the same leases. The lease in the store is the second
+ * Retention runs synchronously across households before provider work,
+ * including when a prior tick is still waiting for a provider.
+ * Retry batches never overlap: a slow provider must not stack workers on top
+ * of each other, all racing for the same leases. The lease in the store is the second
  * line of defence for the multi-process case.
  */
 export class VoiceMemoRetryWorker {
@@ -39,48 +34,72 @@ export class VoiceMemoRetryWorker {
     this.#batchSize = batchSize;
     this.#policy = { rawAudioRetentionMs, recordRetentionMs };
 
-    // Clear deadlines missed while offline, even without a provider to run retries.
+    this.#cleanup();
+  }
+
+  get enabled() { return Boolean(this.#artifacts); }
+
+  #guard(operation, ref = null) {
     try {
-      for (const householdId of artifacts?.householdIds?.() ?? []) {
-        for (const record of artifacts.list(householdId)) {
-          try {
-            if (memos?.applyMemoDecision?.(householdId, record)) continue;
-          } catch (error) {
-            logger.error?.('fitness.voice_memo.worker.review_cleanup_failed', { ref: record.ref, code: error?.code });
-          }
-          if (record.audioPurgedAt == null && record.reviewUntil != null && record.reviewUntil <= clock.now()) {
-            artifacts.purgeAudio(householdId, record.ref, clock.now());
-          }
-        }
-      }
+      return operation();
     } catch (error) {
-      logger.error?.('fitness.voice_memo.worker.startup_purge_failed', { code: error?.code });
+      this.#logger.error?.('fitness.voice_memo.worker.cleanup_failed', { ref, code: error?.code });
+      return null;
     }
   }
 
-  get enabled() { return Boolean(this.#artifacts && this.#memos?.available); }
+  #cleanup(stats = null) {
+    const households = this.#guard(() => this.#artifacts?.householdIds?.()) ?? [];
+    for (const householdId of households) {
+      const records = this.#guard(() => this.#artifacts.list(householdId));
+      if (!records) continue;
+      for (const record of records) {
+        const ref = record?.ref;
+        if (this.#guard(() => this.#memos?.applyMemoDecision?.(householdId, record), ref)) continue;
+        this.#guard(() => {
+          if (stats) this.#retain(householdId, record, stats);
+          else if (record.audioPurgedAt == null && record.reviewUntil != null && record.reviewUntil <= this.#clock.now()) {
+            this.#artifacts.purgeAudio(householdId, ref, this.#clock.now());
+          }
+        }, ref);
+      }
+      if (!stats) continue;
+      const orphans = this.#guard(() => this.#artifacts.listOrphanAudio(householdId)) ?? [];
+      for (const orphan of orphans) {
+        this.#guard(() => {
+          this.#artifacts.deleteRecord(householdId, orphan.ref);
+          this.#logger.warn?.('fitness.voice_memo.artifact.orphan_removed', { ref: orphan.ref });
+          stats.orphansRemoved += 1;
+        }, orphan.ref);
+      }
+    }
+    return households;
+  }
 
   /**
    * Run one sweep across every household.
    * @returns {Promise<Object>} per-tick counters, also emitted as telemetry
    */
   async tick() {
-    if (!this.enabled || this.#ticking) return null;
-    this.#ticking = true;
+    if (!this.enabled) return null;
     const stats = {
       reclaimed: 0, attempted: 0, transcribed: 0, failed: 0,
       expired: 0, purged: 0, deleted: 0, orphansRemoved: 0,
     };
+    const households = this.#cleanup(stats);
+    if (this.#ticking || !this.#memos?.available) return stats;
+    this.#ticking = true;
     try {
-      for (const householdId of this.#artifacts.householdIds()) {
-        await this.#sweepHousehold(householdId, stats);
+      for (const householdId of households) {
+        try {
+          await this.#sweepHousehold(householdId, stats);
+        } catch (error) {
+          this.#logger.error?.('fitness.voice_memo.worker.tick_failed', { code: error?.code });
+        }
       }
       if (Object.values(stats).some((n) => n > 0)) {
         this.#logger.info?.('fitness.voice_memo.worker.tick', stats);
       }
-      return stats;
-    } catch (error) {
-      this.#logger.error?.('fitness.voice_memo.worker.tick_failed', { error: error?.message });
       return stats;
     } finally {
       this.#ticking = false;
@@ -95,21 +114,17 @@ export class VoiceMemoRetryWorker {
     //    not being worked on by anyone — without this it would sit there
     //    forever and the recording would be as lost as before the store.
     for (const record of records) {
-      try {
-        if (this.#memos.applyMemoDecision?.(householdId, record)) continue;
-      } catch (error) {
-        this.#logger.error?.('fitness.voice_memo.worker.review_cleanup_failed', { ref: record.ref, code: error?.code });
-        continue;
-      }
-      if (!isLeaseStale(record, now, this.#leaseMs)) continue;
-      this.#artifacts.update(householdId, record.ref, {
-        state: ARTIFACT_STATES.RETRYABLE, attemptStartedAt: null, nextAttemptAt: now, updatedAt: now,
-      });
-      this.#logger.warn?.('fitness.voice_memo.artifact.lease_reclaimed', {
-        ref: record.ref, attempts: record.attempts ?? 0,
-        heldForMs: now - (record.attemptStartedAt ?? now),
-      });
-      stats.reclaimed += 1;
+      this.#guard(() => {
+        if (!isLeaseStale(record, now, this.#leaseMs)) return;
+        this.#artifacts.update(householdId, record.ref, {
+          state: ARTIFACT_STATES.RETRYABLE, attemptStartedAt: null, nextAttemptAt: now, updatedAt: now,
+        });
+        this.#logger.warn?.('fitness.voice_memo.artifact.lease_reclaimed', {
+          ref: record.ref, attempts: record.attempts ?? 0,
+          heldForMs: now - (record.attemptStartedAt ?? now),
+        });
+        stats.reclaimed += 1;
+      }, record?.ref);
     }
 
     // 2. Due work. Bounded per tick so a backlog drains steadily instead of
@@ -121,61 +136,56 @@ export class VoiceMemoRetryWorker {
 
     for (const record of due) {
       stats.attempted += 1;
-      const result = await this.#memos.runAttempt(householdId, record.ref, { trigger: 'retry' });
-      if (result?.kind === 'transcribed') stats.transcribed += 1;
-      else if (result?.kind === 'transcription_failed') stats.failed += 1;
-    }
-
-    // 3. Retention. Runs on a fresh listing so an artifact transcribed a moment
-    //    ago is already settled when its retention is judged.
-    for (const record of this.#artifacts.list(householdId)) {
-      switch (retentionDecision(record, this.#clock.now(), this.#policy)) {
-        case 'purge_audio': {
-          const removed = this.#artifacts.purgeAudio(householdId, record.ref, this.#clock.now());
-          if (removed) {
-            this.#logger.info?.('fitness.voice_memo.artifact.audio_purged', {
-              ref: record.ref, reason: `retention:${record.state}`, removed,
-            });
-            stats.purged += 1;
-          }
-          break;
-        }
-        case 'expire': {
-          const now2 = this.#clock.now();
-          this.#artifacts.purgeAudio(householdId, record.ref, now2);
-          this.#artifacts.update(householdId, record.ref, {
-            state: ARTIFACT_STATES.EXPIRED, attemptStartedAt: null, nextAttemptAt: null, updatedAt: now2,
-          });
-          // Error, not warn: a recording aged out without ever becoming a memo
-          // is the exact outcome this system exists to prevent, and it should
-          // be findable in the log store without knowing to look for it.
-          this.#logger.error?.('fitness.voice_memo.artifact.expired', {
-            ref: record.ref, sessionId: record.sessionId || null, attempts: record.attempts ?? 0,
-            ageMs: now2 - (record.capturedAt ?? now2),
-            lastClassification: record.lastFailure?.classification || null,
-          });
-          stats.expired += 1;
-          break;
-        }
-        case 'delete_record': {
-          this.#artifacts.deleteRecord(householdId, record.ref);
-          this.#logger.info?.('fitness.voice_memo.artifact.record_deleted', {
-            ref: record.ref, state: record.state,
-          });
-          stats.deleted += 1;
-          break;
-        }
-        default:
-          break;
+      try {
+        const result = await this.#memos.runAttempt(householdId, record.ref, { trigger: 'retry' });
+        if (result?.kind === 'transcribed') stats.transcribed += 1;
+        else if (result?.kind === 'transcription_failed') stats.failed += 1;
+      } catch (error) {
+        this.#logger.error?.('fitness.voice_memo.worker.attempt_failed', { ref: record.ref, code: error?.code });
+        stats.failed += 1;
       }
     }
+  }
 
-    // 4. Orphan audio: bytes written, then a crash before the record. Nothing
-    //    can ever claim them, and they are still somebody's voice.
-    for (const orphan of this.#artifacts.listOrphanAudio(householdId)) {
-      this.#artifacts.deleteRecord(householdId, orphan.ref);
-      this.#logger.warn?.('fitness.voice_memo.artifact.orphan_removed', { ref: orphan.ref });
-      stats.orphansRemoved += 1;
+  #retain(householdId, record, stats) {
+    switch (retentionDecision(record, this.#clock.now(), this.#policy)) {
+      case 'purge_audio': {
+        const removed = this.#artifacts.purgeAudio(householdId, record.ref, this.#clock.now());
+        if (removed) {
+          this.#logger.info?.('fitness.voice_memo.artifact.audio_purged', {
+            ref: record.ref, reason: `retention:${record.state}`, removed,
+          });
+          stats.purged += 1;
+        }
+        break;
+      }
+      case 'expire': {
+        const now2 = this.#clock.now();
+        this.#artifacts.purgeAudio(householdId, record.ref, now2);
+        this.#artifacts.update(householdId, record.ref, {
+          state: ARTIFACT_STATES.EXPIRED, attemptStartedAt: null, nextAttemptAt: null, updatedAt: now2,
+        });
+        // Error, not warn: a recording aged out without ever becoming a memo
+        // is the exact outcome this system exists to prevent, and it should
+        // be findable in the log store without knowing to look for it.
+        this.#logger.error?.('fitness.voice_memo.artifact.expired', {
+          ref: record.ref, sessionId: record.sessionId || null, attempts: record.attempts ?? 0,
+          ageMs: now2 - (record.capturedAt ?? now2),
+          lastClassification: record.lastFailure?.classification || null,
+        });
+        stats.expired += 1;
+        break;
+      }
+      case 'delete_record': {
+        this.#artifacts.deleteRecord(householdId, record.ref);
+        this.#logger.info?.('fitness.voice_memo.artifact.record_deleted', {
+          ref: record.ref, state: record.state,
+        });
+        stats.deleted += 1;
+        break;
+      }
+      default:
+        break;
     }
   }
 }

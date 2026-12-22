@@ -196,3 +196,28 @@ describe('scheduling', () => {
     expect(transcribeVoiceMemo).toHaveBeenCalledTimes(1);
   });
 });
+
+it('isolates a failed purge at startup and on later sweeps without a provider', async () => {
+  const purged = [];
+  const artifacts = {
+    householdIds: () => ['one', 'unreadable', 'two'],
+    list(id) {
+      if (id === 'unreadable') throw Error('read failed');
+      return (id === 'one' ? ['bad', 'good'] : ['other']).map(ref => ({
+        ref, state: 'transcribed', reviewUntil: now, audioPurgedAt: null,
+      }));
+    },
+    purgeAudio(id, ref) {
+      if (ref === 'bad') throw Error('write failed');
+      purged.push(ref);
+      return true;
+    },
+    listOrphanAudio: () => [],
+  };
+  const memos = { available: false, runAttempt: vi.fn() };
+  const worker = new VoiceMemoRetryWorker({ artifacts, memos, clock, logger: silent });
+  expect(purged.splice(0)).toEqual(['good', 'other']);
+  expect((await worker.tick()).purged).toBe(2);
+  expect(purged).toEqual(['good', 'other']);
+  expect(memos.runAttempt).not.toHaveBeenCalled();
+});

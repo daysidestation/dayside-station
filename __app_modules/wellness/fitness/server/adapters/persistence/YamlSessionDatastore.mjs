@@ -199,6 +199,7 @@ export class YamlSessionDatastore extends ISessionDatastore {
       sessionDate,
       sessionsDir,
       sessionFilePath,
+      pendingMemoPath: path.join(path.dirname(sessionsDir), '_memo-review', canonicalId),
       screenshotsDir,
       screenshotsRelativeBase,
       snapshotsFilePath,
@@ -220,8 +221,12 @@ export class YamlSessionDatastore extends ISessionDatastore {
       });
 
     return this.#enqueue(paths, () => {
-      const previous = loadYamlCachedEntry(paths.sessionFilePath).value || {};
+      const existing = loadYamlCachedEntry(paths.sessionFilePath).value;
+      const pending = existing ? null : loadYamlCachedEntry(paths.pendingMemoPath).value;
+      const previous = existing ?? pending ?? {};
       this.#saveUnlocked(reconcileMemoEvents(data, previous.metadata?.memoDecisions, previous), paths, householdId);
+      // Only retire the pre-save journal after the durable session write.
+      if (pending) deleteYaml(paths.pendingMemoPath);
     });
   }
 
@@ -298,15 +303,19 @@ export class YamlSessionDatastore extends ISessionDatastore {
 
   memoDecision(sessionId, householdId, ref) {
     const paths = this.getStoragePaths(sessionId, householdId);
-    return paths && loadYamlCachedEntry(paths.sessionFilePath).value?.metadata?.memoDecisions?.[ref];
+    if (!paths) return null;
+    const data = loadYamlCachedEntry(paths.sessionFilePath).value ?? loadYamlCachedEntry(paths.pendingMemoPath).value;
+    return data?.metadata?.memoDecisions?.[ref];
   }
 
   async reviewVoiceMemo(sessionId, householdId, { action, ref, nextRef, memo }) {
     const paths = this.getStoragePaths(sessionId, householdId);
     if (!paths) return { status: 404 };
     return this.#enqueue(paths, () => {
-      const data = loadYamlCachedEntry(paths.sessionFilePath).value;
-      if (!data) return { status: 404 };
+      // The service has verified artifact ownership. Do not create a phantom
+      // workout while the browser is still below its first-save threshold.
+      const existing = loadYamlCachedEntry(paths.sessionFilePath).value;
+      const data = existing ?? loadYamlCachedEntry(paths.pendingMemoPath).value ?? {};
       data.metadata ??= {};
       const decisions = data.metadata.memoDecisions ??= {};
       const current = decisions[ref];
@@ -323,7 +332,8 @@ export class YamlSessionDatastore extends ISessionDatastore {
       if (activeRef && !this.#appendUnlocked(data, memo)) return { status: 409 };
       decisions[ref] = action === 'delete' ? { deleted: true }
         : action === 'replace' ? { replacedBy: nextRef } : { kept: true };
-      this.#writeMemos(data, paths, householdId);
+      if (existing) this.#writeMemos(data, paths, householdId);
+      else saveYaml(paths.pendingMemoPath, reconcileMemoEvents(data, decisions), { durable: true });
       return { ok: true, activeRef };
     });
   }
