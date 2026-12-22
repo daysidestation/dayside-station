@@ -101,12 +101,12 @@ it('Protect browser entry and APIs', async ({ onTestFinished }) => {
 
 import { readFileSync } from 'node:fs';
 import { browserRoutesFromSource } from '../../../../frontend/scripts/browser-route-inventory.mjs';
-import { inspectBuiltBrowserSurfaces } from '#composition/access/browserSurfaceInventory.mjs';
+import { inspectBuiltBrowserSurfaces, createBrowserSurfaceCatalog } from '#composition/access/browserSurfaceInventory.mjs';
 
 it('classifies direct links, setup, invitation and development routes from the actual browser', () => {
   const main = readFileSync('frontend/src/main.jsx', 'utf8');
   const manifest = browserRoutesFromSource(main);
-  const { classifications } = inspectBuiltBrowserSurfaces(manifest, createFoundationActionCatalog());
+  const { classifications } = inspectBuiltBrowserSurfaces(manifest, createBrowserSurfaceCatalog());
   expect(classifications).toMatchObject({ '/setup': 'setup-only', '/invite/:token': 'public',
     '/admin/*': 'admin', '/budget': 'finance-household', '/finances': 'finance-household',
     '/settings/sessions': 'personal-settings', '/filter-poc': 'development-only', '*': 'unavailable' });

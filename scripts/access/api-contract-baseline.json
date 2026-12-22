@@ -10,60 +10,6 @@
     {"key":["missing-declaration","access","http.access","http","POST /api/v1/admin/access/workloads/metadata","","installation.workloads.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","access","http.access","http","POST /api/v1/admin/access/workloads/revoke","","installation.workloads.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","access","http.access","http","POST /api/v1/admin/access/workloads/rotate","","installation.workloads.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/*","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/agents","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/agents/:agentId","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/agents/health-coach","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/apps/:appId","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/content/agendas","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/content/agendas/:seriesId","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/content/agendas/:seriesId/plans/:planId","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/content/agendas/:seriesId/weeks/:weekOf","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/content/art","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/content/filter","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/content/filter/:ratingKey/:rowId?","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/content/games","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/content/games/:consoleId","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/content/lists/:type","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/content/lists/:type/:name","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/content/segments","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/content/segments/edit","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/content/sheet-music","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/content/sheet-music/view/*","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/economy","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/economy/corrections","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/economy/kids","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/economy/kids/:id","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/economy/ledger","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/economy/rollout","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/economy/settings","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/economy/settings/:area","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/economy/waiting","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/economy/why","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/household/access","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/household/devices","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/household/devices/:deviceId","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/household/devices/:deviceId/console","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/household/members","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/household/members/:username","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/household/sessions","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/playback-hub","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/school/planning","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/school/review","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/school/sessions","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/school/virtual-console","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/system/config","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/system/config/*","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/system/integrations","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/system/integrations/:provider","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/system/integrations/homeassistant/bridge","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/system/notifications","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/system/scheduler","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/system/scheduler/:jobId","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/admin/test/combobox","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/auto","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","/auto/*","","admin.enter",null,null],"count":1},
-    {"key":["missing-declaration","admin","admin","spa","nested:/admin/*","","admin.enter",null,null],"count":1},
     {"key":["missing-declaration","agents","http.agents","http","DELETE /api/v1/agents/:agentId/memory/:userId","","agents.memory.write","__capabilities/agent-runtime/server/api/createAgentMemoryRouter.mjs",null],"count":1},
     {"key":["missing-declaration","agents","http.agents","http","DELETE /api/v1/agents/:agentId/memory/:userId/:key","","agents.memory.write","__capabilities/agent-runtime/server/api/createAgentMemoryRouter.mjs",null],"count":1},
     {"key":["missing-declaration","agents","http.agents","http","GET /api/v1/agents","","agents.list.read","__capabilities/agent-runtime/server/api/createAgentMetaRouter.mjs",null],"count":1},
@@ -172,61 +118,6 @@
     {"key":["missing-declaration","books","http.books","http","GET /api/v1/books/resolve","","books.read","__capabilities/book-catalog/server/api/books.mjs",null],"count":1},
     {"key":["missing-declaration","books","http.books","http","HEAD /api/v1/books/:isbn13/cover","","books.read","__capabilities/book-catalog/server/api/books.mjs",null],"count":1},
     {"key":["missing-declaration","books","http.books","http","HEAD /api/v1/books/resolve","","books.read","__capabilities/book-catalog/server/api/books.mjs",null],"count":1},
-    {"key":["missing-declaration","browser","development-only","spa","/dev/decoder-swatches","","browser.development-only.blank",null,null],"count":1},
-    {"key":["missing-declaration","browser","development-only","spa","/dev/ds-gallery","","browser.development-only.blank",null,null],"count":1},
-    {"key":["missing-declaration","browser","development-only","spa","/dev/game-presentation-harness","","browser.development-only.blank",null,null],"count":1},
-    {"key":["missing-declaration","browser","development-only","spa","/dev/gaming/*","","browser.development-only.blank",null,null],"count":1},
-    {"key":["missing-declaration","browser","development-only","spa","/filter-poc","","browser.development-only.blank",null,null],"count":1},
-    {"key":["missing-declaration","browser","personal","spa","/feed/*","","browser.personal.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","personal","spa","/games/play/:system/:game","","browser.personal.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","personal","spa","/health","","browser.personal.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","personal","spa","/health/*","","browser.personal.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","personal","spa","/home","","browser.personal.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","personal","spa","/life/*","","browser.personal.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","personal","spa","/media","","browser.personal.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","personal","spa","/notes","","browser.personal.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","personal","spa","/scan","","browser.personal.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","public","spa","/call","","browser.public.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","public","spa","/invite/:token","","browser.public.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","redirect","spa","/","","browser.redirect.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","setup-only","spa","/setup","","browser.setup-only.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/app/:appId","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/app/:appId/*","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/fitness/*","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/media/channels/*","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/office","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/office/*","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/party-games/host/:sessionId","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/party-games/verify/:sessionId","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/piano/*","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/school","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/school/*","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/school/teacher-next","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/school/teacher-next/*","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/school/teacher","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/school/teacher/*","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/screen","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/screen/:screenId/*","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/screens","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/screens/:screenId/*","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/tablet/kid/:userId","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/tv","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","/tv/*","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","screen-app:bank","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","screen-app:controllers","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","screen-app:family-selector","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","screen-app:glympse","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","screen-app:gratitude","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","screen-app:keycode","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","screen-app:office_off","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","screen-app:party-games","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","screen-app:school","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","screen-app:videocall","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","screen-app:webcam","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","screen-app:websocket","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","screen-app:weekly-review","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","shared","spa","screen-app:wrapup","","browser.shared.view",null,null],"count":1},
-    {"key":["missing-declaration","browser","unavailable","spa","*","","browser.unavailable.blank",null,null],"count":1},
     {"key":["missing-declaration","calendar","http.calendar","http","GET /api/v1/calendar/events","","calendar.read","__app_modules/personal/calendar/server/api/calendar.mjs",null],"count":1},
     {"key":["missing-declaration","calendar","http.calendar","http","GET /api/v1/calendar/events/:date","","calendar.read","__app_modules/personal/calendar/server/api/calendar.mjs",null],"count":1},
     {"key":["missing-declaration","calendar","http.calendar","http","GET /api/v1/calendar/events/today","","calendar.read","__app_modules/personal/calendar/server/api/calendar.mjs",null],"count":1},
@@ -649,8 +540,6 @@
     {"key":["missing-declaration","feedback","http.feedback","http","HEAD /api/v1/feedback/cooldown","","installation.feedback.read","__backend/src/4_api/v1/routers/feedback.mjs",null],"count":1},
     {"key":["missing-declaration","feedback","http.feedback","http","PATCH /api/v1/feedback/:app/:id","","installation.feedback.write","__backend/src/4_api/v1/routers/feedback.mjs",null],"count":1},
     {"key":["missing-declaration","feedback","http.feedback","http","POST /api/v1/feedback","","feedback.submit.write","__backend/src/4_api/v1/routers/feedback.mjs",null],"count":1},
-    {"key":["missing-declaration","finance-household","finance-household","spa","/budget","","finance.enter",null,null],"count":1},
-    {"key":["missing-declaration","finance-household","finance-household","spa","/finances","","finance.enter",null,null],"count":1},
     {"key":["missing-declaration","finance","local-operator-cli","cli","dscli finance accounts","","cli.finance.accounts",null,null],"count":1},
     {"key":["missing-declaration","finance","local-operator-cli","cli","dscli finance balance","","cli.finance.balance",null,null],"count":1},
     {"key":["missing-declaration","finance","local-operator-cli","cli","dscli finance refresh","","cli.finance.refresh",null,null],"count":1},
@@ -1329,7 +1218,6 @@
     {"key":["missing-declaration","people","http.people","http","POST /api/v1/admin/people/guests","","admin.people.write","__capabilities/household-identity/server/api/people.mjs",null],"count":1},
     {"key":["missing-declaration","people","http.people","http","POST /api/v1/admin/people/guests/:id/archive","","admin.people.write","__capabilities/household-identity/server/api/people.mjs",null],"count":1},
     {"key":["missing-declaration","people","http.people","http","PUT /api/v1/admin/people/guests/:id","","admin.people.write","__capabilities/household-identity/server/api/people.mjs",null],"count":1},
-    {"key":["missing-declaration","personal-settings","personal-settings","spa","/settings/sessions","","access.sessions.self",null,null],"count":1},
     {"key":["missing-declaration","piano-games","http.piano-games","http","GET /api/v1/piano-games/:gameId/config","","piano-games.read","__app_modules/learning/piano/server/api/pianoGames.mjs",null],"count":1},
     {"key":["missing-declaration","piano-games","http.piano-games","http","GET /api/v1/piano-games/:gameId/ladder","","piano-games.read","__app_modules/learning/piano/server/api/pianoGames.mjs",null],"count":1},
     {"key":["missing-declaration","piano-games","http.piano-games","http","GET /api/v1/piano-games/:gameId/users/:userId/resumable","","piano-games.participant.read","__app_modules/learning/piano/server/api/pianoGames.mjs",null],"count":1},
@@ -2043,6 +1931,446 @@
           "operation": "/admin/household/nfc",
           "variant": "",
           "operationId": "iam.household.nfc.page"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/*",
+          "variant": "",
+          "operationId": "browser.admin.splat"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/agents",
+          "variant": "",
+          "operationId": "browser.admin.agents"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/agents/:agentId",
+          "variant": "",
+          "operationId": "browser.admin.agents.agentId"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/agents/health-coach",
+          "variant": "",
+          "operationId": "browser.admin.agents.health.coach"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/apps/:appId",
+          "variant": "",
+          "operationId": "browser.admin.apps.appId"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/content/agendas",
+          "variant": "",
+          "operationId": "browser.admin.content.agendas"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/content/agendas/:seriesId",
+          "variant": "",
+          "operationId": "browser.admin.content.agendas.seriesId"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/content/agendas/:seriesId/plans/:planId",
+          "variant": "",
+          "operationId": "browser.admin.content.agendas.seriesId.plans.planId"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/content/agendas/:seriesId/weeks/:weekOf",
+          "variant": "",
+          "operationId": "browser.admin.content.agendas.seriesId.weeks.weekOf"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/content/art",
+          "variant": "",
+          "operationId": "browser.admin.content.art"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/content/filter",
+          "variant": "",
+          "operationId": "browser.admin.content.filter"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/content/filter/:ratingKey/:rowId?",
+          "variant": "",
+          "operationId": "browser.admin.content.filter.ratingKey.rowId"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/content/games",
+          "variant": "",
+          "operationId": "browser.admin.content.games"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/content/games/:consoleId",
+          "variant": "",
+          "operationId": "browser.admin.content.games.consoleId"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/content/lessons",
+          "variant": "",
+          "operationId": "browser.admin.content.lessons"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/content/lists/:type",
+          "variant": "",
+          "operationId": "browser.admin.content.lists.type"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/content/lists/:type/:name",
+          "variant": "",
+          "operationId": "browser.admin.content.lists.type.name"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/content/segments",
+          "variant": "",
+          "operationId": "browser.admin.content.segments"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/content/segments/edit",
+          "variant": "",
+          "operationId": "browser.admin.content.segments.edit"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/content/sheet-music",
+          "variant": "",
+          "operationId": "browser.admin.content.sheet.music"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/content/sheet-music/view/*",
+          "variant": "",
+          "operationId": "browser.admin.content.sheet.music.view.splat"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/economy",
+          "variant": "",
+          "operationId": "browser.admin.economy"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/economy/corrections",
+          "variant": "",
+          "operationId": "browser.admin.economy.corrections"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/economy/kids",
+          "variant": "",
+          "operationId": "browser.admin.economy.kids"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/economy/kids/:id",
+          "variant": "",
+          "operationId": "browser.admin.economy.kids.id"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/economy/ledger",
+          "variant": "",
+          "operationId": "browser.admin.economy.ledger"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/economy/rollout",
+          "variant": "",
+          "operationId": "browser.admin.economy.rollout"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/economy/settings",
+          "variant": "",
+          "operationId": "browser.admin.economy.settings"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/economy/settings/:area",
+          "variant": "",
+          "operationId": "browser.admin.economy.settings.area"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/economy/waiting",
+          "variant": "",
+          "operationId": "browser.admin.economy.waiting"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/economy/why",
+          "variant": "",
+          "operationId": "browser.admin.economy.why"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/household/access",
+          "variant": "",
+          "operationId": "browser.admin.household.access"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/household/devices",
+          "variant": "",
+          "operationId": "browser.admin.household.devices"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/household/devices/:deviceId",
+          "variant": "",
+          "operationId": "browser.admin.household.devices.deviceId"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/household/devices/:deviceId/console",
+          "variant": "",
+          "operationId": "browser.admin.household.devices.deviceId.console"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/household/members",
+          "variant": "",
+          "operationId": "browser.admin.household.members"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/household/members/:username",
+          "variant": "",
+          "operationId": "browser.admin.household.members.username"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/household/sessions",
+          "variant": "",
+          "operationId": "browser.admin.household.sessions"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/playback-hub",
+          "variant": "",
+          "operationId": "browser.admin.playback.hub"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/school/planning",
+          "variant": "",
+          "operationId": "browser.admin.school.planning"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/school/review",
+          "variant": "",
+          "operationId": "browser.admin.school.review"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/school/sessions",
+          "variant": "",
+          "operationId": "browser.admin.school.sessions"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/school/virtual-console",
+          "variant": "",
+          "operationId": "browser.admin.school.virtual.console"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/system/config",
+          "variant": "",
+          "operationId": "browser.admin.system.config"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/system/config/*",
+          "variant": "",
+          "operationId": "browser.admin.system.config.splat"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/system/integrations",
+          "variant": "",
+          "operationId": "browser.admin.system.integrations"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/system/integrations/:provider",
+          "variant": "",
+          "operationId": "browser.admin.system.integrations.provider"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/system/integrations/homeassistant/bridge",
+          "variant": "",
+          "operationId": "browser.admin.system.integrations.homeassistant.bridge"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/system/notifications",
+          "variant": "",
+          "operationId": "browser.admin.system.notifications"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/system/scheduler",
+          "variant": "",
+          "operationId": "browser.admin.system.scheduler"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/system/scheduler/:jobId",
+          "variant": "",
+          "operationId": "browser.admin.system.scheduler.jobId"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/admin/test/combobox",
+          "variant": "",
+          "operationId": "browser.admin.test.combobox"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/auto",
+          "variant": "",
+          "operationId": "browser.auto"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "/auto/*",
+          "variant": "",
+          "operationId": "browser.auto.splat"
+        },
+        {
+          "owner": "frontend",
+          "surfaceId": "admin",
+          "channel": "spa",
+          "operation": "nested:/admin/*",
+          "variant": "",
+          "operationId": "browser.admin.nested-fallback"
         }
       ],
       "sensitive": false,
@@ -2050,7 +2378,11 @@
         "read"
       ],
       "serviceId": "iam",
-      "authority": "admin"
+      "authority": "admin",
+      "owner": "__capabilities/iam",
+      "browserEntryOwners": [
+        "frontend"
+      ]
     },
     {
       "id": "explorer.view",
@@ -9405,6 +9737,412 @@
         "execute"
       ],
       "serviceId": "device",
+      "authority": null
+    },
+    {
+      "id": "browser.personal.view",
+      "resourceType": "person",
+      "scope": "person",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "personal",
+          "channel": "spa",
+          "operation": "/feed/*",
+          "variant": "",
+          "operationId": "browser.feed.splat"
+        },
+        {
+          "surfaceId": "personal",
+          "channel": "spa",
+          "operation": "/games/play/:system/:game",
+          "variant": "",
+          "operationId": "browser.games.play.system.game"
+        },
+        {
+          "surfaceId": "personal",
+          "channel": "spa",
+          "operation": "/health",
+          "variant": "",
+          "operationId": "browser.health"
+        },
+        {
+          "surfaceId": "personal",
+          "channel": "spa",
+          "operation": "/health/*",
+          "variant": "",
+          "operationId": "browser.health.splat"
+        },
+        {
+          "surfaceId": "personal",
+          "channel": "spa",
+          "operation": "/home",
+          "variant": "",
+          "operationId": "browser.home"
+        },
+        {
+          "surfaceId": "personal",
+          "channel": "spa",
+          "operation": "/life/*",
+          "variant": "",
+          "operationId": "browser.life.splat"
+        },
+        {
+          "surfaceId": "personal",
+          "channel": "spa",
+          "operation": "/media",
+          "variant": "",
+          "operationId": "browser.media"
+        },
+        {
+          "surfaceId": "personal",
+          "channel": "spa",
+          "operation": "/notes",
+          "variant": "",
+          "operationId": "browser.notes"
+        },
+        {
+          "surfaceId": "personal",
+          "channel": "spa",
+          "operation": "/scan",
+          "variant": "",
+          "operationId": "browser.scan"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "browser",
+      "authority": null
+    },
+    {
+      "id": "browser.shared.view",
+      "resourceType": "app",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/app/:appId",
+          "variant": "",
+          "operationId": "browser.app.appId"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/app/:appId/*",
+          "variant": "",
+          "operationId": "browser.app.appId.splat"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/fitness/*",
+          "variant": "",
+          "operationId": "browser.fitness.splat"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/learning/host/:roomId",
+          "variant": "",
+          "operationId": "browser.learning.host.roomId"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/media/channels/*",
+          "variant": "",
+          "operationId": "browser.media.channels.splat"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/office",
+          "variant": "",
+          "operationId": "browser.office"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/office/*",
+          "variant": "",
+          "operationId": "browser.office.splat"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/party-games/host/:sessionId",
+          "variant": "",
+          "operationId": "browser.party.games.host.sessionId"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/party-games/verify/:sessionId",
+          "variant": "",
+          "operationId": "browser.party.games.verify.sessionId"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/piano/*",
+          "variant": "",
+          "operationId": "browser.piano.splat"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/school",
+          "variant": "",
+          "operationId": "browser.school"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/school/*",
+          "variant": "",
+          "operationId": "browser.school.splat"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/school/teacher-next",
+          "variant": "",
+          "operationId": "browser.school.teacher.next"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/school/teacher-next/*",
+          "variant": "",
+          "operationId": "browser.school.teacher.next.splat"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/school/teacher",
+          "variant": "",
+          "operationId": "browser.school.teacher"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/school/teacher/*",
+          "variant": "",
+          "operationId": "browser.school.teacher.splat"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/screen",
+          "variant": "",
+          "operationId": "browser.screen"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/screen/:screenId/*",
+          "variant": "",
+          "operationId": "browser.screen.screenId.splat"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/screens",
+          "variant": "",
+          "operationId": "browser.screens"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/screens/:screenId/*",
+          "variant": "",
+          "operationId": "browser.screens.screenId.splat"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/tablet/kid/:userId",
+          "variant": "",
+          "operationId": "browser.tablet.kid.userId"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/tv",
+          "variant": "",
+          "operationId": "browser.tv"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "/tv/*",
+          "variant": "",
+          "operationId": "browser.tv.splat"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "screen-app:bank",
+          "variant": "",
+          "operationId": "browser.screen.app.bank"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "screen-app:controllers",
+          "variant": "",
+          "operationId": "browser.screen.app.controllers"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "screen-app:family-selector",
+          "variant": "",
+          "operationId": "browser.screen.app.family.selector"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "screen-app:glympse",
+          "variant": "",
+          "operationId": "browser.screen.app.glympse"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "screen-app:gratitude",
+          "variant": "",
+          "operationId": "browser.screen.app.gratitude"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "screen-app:keycode",
+          "variant": "",
+          "operationId": "browser.screen.app.keycode"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "screen-app:lesson",
+          "variant": "",
+          "operationId": "browser.screen.app.lesson"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "screen-app:office_off",
+          "variant": "",
+          "operationId": "browser.screen.app.office.off"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "screen-app:party-games",
+          "variant": "",
+          "operationId": "browser.screen.app.party.games"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "screen-app:school",
+          "variant": "",
+          "operationId": "browser.screen.app.school"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "screen-app:videocall",
+          "variant": "",
+          "operationId": "browser.screen.app.videocall"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "screen-app:webcam",
+          "variant": "",
+          "operationId": "browser.screen.app.webcam"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "screen-app:websocket",
+          "variant": "",
+          "operationId": "browser.screen.app.websocket"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "screen-app:weekly-review",
+          "variant": "",
+          "operationId": "browser.screen.app.weekly.review"
+        },
+        {
+          "surfaceId": "shared",
+          "channel": "spa",
+          "operation": "screen-app:wrapup",
+          "variant": "",
+          "operationId": "browser.screen.app.wrapup"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "browser",
+      "authority": null
+    },
+    {
+      "id": "finance.enter",
+      "resourceType": "app",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "finance-household",
+          "channel": "spa",
+          "operation": "/budget",
+          "variant": "",
+          "operationId": "browser.budget"
+        },
+        {
+          "surfaceId": "finance-household",
+          "channel": "spa",
+          "operation": "/finances",
+          "variant": "",
+          "operationId": "browser.finances"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "finance",
+      "authority": null
+    },
+    {
+      "id": "access.sessions.self",
+      "resourceType": "sessions",
+      "scope": "person",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "personal-settings",
+          "channel": "spa",
+          "operation": "/settings/sessions",
+          "variant": "",
+          "operationId": "browser.settings.sessions"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "iam",
       "authority": null
     }
   ]

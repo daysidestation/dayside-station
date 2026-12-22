@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
 import { iamContracts } from '#composition/access/policyAdministration.mjs';
-import { inspectBuiltBrowserSurfaces } from '#composition/access/browserSurfaceInventory.mjs';
+import { inspectBuiltBrowserSurfaces, createBrowserSurfaceCatalog } from '#composition/access/browserSurfaceInventory.mjs';
 import { browserRouteInventoryPlugin } from '../../../../frontend/scripts/browser-route-inventory.mjs';
 
 it('reports both Finance paths, nested Admin entries and screen apps from the shipped route sources', () => {
@@ -16,7 +16,7 @@ it('reports both Finance paths, nested Admin entries and screen apps from the sh
   const emitFile = vi.fn();
   plugin.generateBundle.call({ emitFile });
   const manifest = JSON.parse(emitFile.mock.calls[0][0].source);
-  const foundation = createFoundationActionCatalog();
+  const foundation = createBrowserSurfaceCatalog();
   const installed = inspectBuiltBrowserSurfaces(manifest, foundation);
   expect(installed.mounted.map(row => row.operation).sort()).toEqual(
     foundation.surfaces().filter(row => row.channel === 'spa').map(row => row.operation).sort(),
@@ -36,8 +36,8 @@ it('reports both Finance paths, nested Admin entries and screen apps from the sh
   const report = inspectBuiltBrowserSurfaces(manifest, catalog);
   expect(report.mounted.map(row => row.operation)).toContain('/admin/content/agendas/:seriesId/weeks/:weekOf');
   expect(report.opaque).toEqual([]);
-  expect(report.mounted).toContainEqual({ channel: 'spa', operation: '/budget', surfaceId: 'finance-household' });
-  expect(report.mounted).toContainEqual({ channel: 'spa', operation: '/finances', surfaceId: 'unattributed-spa' });
+  expect(report.mounted).toContainEqual(expect.objectContaining({ channel: 'spa', operation: '/budget', surfaceId: 'finance-household' }));
+  expect(report.mounted).toContainEqual(expect.objectContaining({ channel: 'spa', operation: '/finances', surfaceId: 'unattributed-spa' }));
   expect(report.mounted.some(row => row.operation.startsWith('screen-app:'))).toBe(true);
   expect(report.mounted.some(row => row.operation.startsWith('/admin/') && row.operation !== '/admin/*')).toBe(true);
   expect(inspectBuiltBrowserSurfaces(null, catalog).opaque).toHaveLength(1);
@@ -59,6 +59,7 @@ it('keeps the protected household access section classified after contract compi
   const catalog = createFoundationActionCatalog();
   const manifests = loadContractManifests(iamContracts.owners);
   const rows = manifests.flatMap(manifest => manifest.operations.map(row => ({ ...row, observed: true })));
+  rows.push({ ...catalog.surface({ channel: 'spa', surfaceId: 'admin', operation: '/admin/*' }), observed: true });
   const result = compileContracts({ catalog, manifests, rows, resolvers: iamContracts.resolvers });
   expect(result.issues).toEqual([]);
   const route = { surfaceId: 'admin', channel: 'spa', operation: '/admin/household/access/:section' };
@@ -78,7 +79,7 @@ it('keeps the protected household access section classified after contract compi
   const emitFile = vi.fn();
   plugin.generateBundle.call({ emitFile });
   const manifest = JSON.parse(emitFile.mock.calls[0][0].source);
-  expect(inspectBuiltBrowserSurfaces(manifest, catalog).mounted).toContainEqual(route);
-  expect(inspectBuiltBrowserSurfaces(manifest, catalog).mounted).toContainEqual(explorer);
+  expect(inspectBuiltBrowserSurfaces(manifest, catalog).mounted).toContainEqual(expect.objectContaining(route));
+  expect(inspectBuiltBrowserSurfaces(manifest, catalog).mounted).toContainEqual(expect.objectContaining(explorer));
   expect(readFileSync('frontend/src/main.jsx', 'utf8')).toContain('<Route path="/admin/*" element={<AuthGate app="admin">');
 });

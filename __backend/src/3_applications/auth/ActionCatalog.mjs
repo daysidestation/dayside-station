@@ -140,7 +140,7 @@ export class ActionCatalog {
     const legacyKeys = new Set(legacy.map(row => this.#key(row)));
     const joinedKeys = new Set(joined.map(row => {
       const key = this.#key(row);
-      if (this.#surfaces.get(key) !== row || !contracts.get(key)?.registeredDispatch) {
+      if (this.#surfaces.get(key) !== row || !contracts.get(key)?.registeredDispatch && !contracts.get(key)?.browserEntry?.retainRegistration) {
         throw new ValidationError('Invalid registered dispatch', { code: 'invalid_binding' });
       }
       return key;
@@ -210,99 +210,23 @@ export function createFoundationActionCatalog() {
   const anonymousView = { scope: 'system', callerKinds: ['anonymous'], surfaces: ['browser'], proof: ['open'] };
   const personalView = { ...browser, scope: 'person', relationship: 'subject' };
   const sharedView = { scope: 'household', callerKinds: ['account', 'device'], surfaces: ['browser'], proof: ['session', 'device'] };
-  for (const [surfaceId, policy, operations] of [
-    ['redirect', anonymousView, ['/']],
-    ['setup-only', anonymousView, ['/setup']],
-    ['public', anonymousView, ['/invite/:token', '/call']],
-    ['unavailable', anonymousView, ['*']],
-    ['development-only', anonymousView, ['/dev/gaming/*', '/dev/game-presentation-harness',
-      '/dev/ds-gallery', '/dev/decoder-swatches', '/filter-poc']],
-    ['personal', personalView, ['/home', '/health', '/health/*', '/scan', '/notes', '/life/*', '/feed/*',
-      '/media', '/games/play/:system/:game']],
-    ['shared', sharedView, ['/office', '/office/*', '/school', '/school/*', '/school/teacher',
-      '/school/teacher/*', '/school/teacher-next', '/school/teacher-next/*', '/app/:appId', '/app/:appId/*',
-      '/tv', '/tv/*', '/media/channels/*', '/fitness/*', '/piano/*', '/screen/:screenId/*',
-      '/screens/:screenId/*', '/screen', '/screens', '/tablet/kid/:userId', '/party-games/host/:sessionId',
-      '/learning/host/:roomId', 'screen-app:lesson',
-      '/party-games/verify/:sessionId', 'screen-app:webcam', 'screen-app:videocall', 'screen-app:gratitude',
-      'screen-app:wrapup', 'screen-app:office_off', 'screen-app:keycode', 'screen-app:family-selector',
-      'screen-app:glympse', 'screen-app:websocket', 'screen-app:weekly-review', 'screen-app:party-games',
-      'screen-app:school', 'screen-app:controllers', 'screen-app:bank']],
+  for (const [surfaceId, policy] of [
+    ['redirect', anonymousView], ['setup-only', anonymousView], ['public', anonymousView],
+    ['unavailable', anonymousView], ['development-only', anonymousView],
+    ['personal', personalView], ['shared', sharedView],
   ]) {
-    // In production both the fallback and dev wrappers render Blank.
     const blank = ['development-only', 'unavailable'].includes(surfaceId);
     const action = 'browser.' + surfaceId + (blank ? '.blank' : '.view');
     catalog.registerAction({ id: action, ...policy });
-    const projectionId = action + '.entry';
-    catalog.registerProjection({ id: projectionId, action, audience: policy === sharedView ? 'room' : 'actor' });
-    for (const operation of operations) {
-      catalog.registerSurface({ surfaceId, channel: 'spa', operation, action, owner: 'browser', kind: 'data', projectionId });
-    }
+    catalog.registerProjection({ id: action + '.entry', action, audience: policy === sharedView ? 'room' : 'actor' });
   }
-  // Explicit browser entry inventory. New routes remain visible as unclassified
-  // until their enclosing AuthGate and policy have been checked.
+  // These registrations are used by the existing admin HTTP guard and finance
+  // grant editor. Other browser entries are loaded
+  // from their owner declaration by composition.
   for (const [surfaceId, action, operations] of [
     ['finance-household', 'finance.enter', ['/budget', '/finances']],
-    ['personal-settings', 'access.sessions.self', ['/settings/sessions']],
-    ['admin', 'admin.enter', [
-      '/auto', '/auto/*',
-      '/admin/*',
-      '/admin/test/combobox',
-      '/admin/content/lists/:type',
-      '/admin/content/lists/:type/:name',
-      '/admin/content/agendas',
-      '/admin/content/agendas/:seriesId',
-      '/admin/content/agendas/:seriesId/weeks/:weekOf',
-      '/admin/content/agendas/:seriesId/plans/:planId',
-      '/admin/content/games',
-      '/admin/content/games/:consoleId',
-      '/admin/content/art',
-      '/admin/content/sheet-music',
-      '/admin/content/sheet-music/view/*',
-      '/admin/content/filter',
-      '/admin/content/filter/:ratingKey/:rowId?',
-      '/admin/content/lessons',
-      '/admin/content/segments',
-      '/admin/content/segments/edit',
-      '/admin/apps/:appId',
-      '/admin/household/members',
-      '/admin/household/members/:username',
-      '/admin/household/sessions',
-      '/admin/household/access',
-      '/admin/household/access/:section',
-      '/admin/household/nfc',
-      '/admin/household/devices',
-      '/admin/household/devices/:deviceId/console',
-      '/admin/household/devices/:deviceId',
-      '/admin/economy',
-      '/admin/economy/kids',
-      '/admin/economy/kids/:id',
-      '/admin/economy/waiting',
-      '/admin/economy/ledger',
-      '/admin/economy/settings',
-      '/admin/economy/settings/:area',
-      '/admin/economy/corrections',
-      '/admin/economy/why',
-      '/admin/economy/rollout',
-      '/admin/agents',
-      '/admin/agents/health-coach',
-      '/admin/agents/:agentId',
-      '/admin/playback-hub',
-      '/admin/school/virtual-console',
-      '/admin/school/review',
-      '/admin/school/sessions',
-      '/admin/school/planning',
-      '/admin/developer/api-explorer',
-      '/admin/system/integrations',
-      '/admin/system/integrations/homeassistant/bridge',
-      '/admin/system/integrations/:provider',
-      '/admin/system/scheduler',
-      '/admin/system/scheduler/:jobId',
-      '/admin/system/config',
-      '/admin/system/config/*',
-      '/admin/system/notifications',
-      'nested:/admin/*',
-    ]],
+    ['personal-settings', 'access.sessions.self', []],
+    ['admin', 'admin.enter', ['/admin/*']],
   ]) {
     const projectionId = action + '.browser';
     catalog.registerProjection({ id: projectionId, action, audience: 'actor' });

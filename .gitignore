@@ -14,6 +14,7 @@ __backend/node_modules
 !/__capabilities/**/api.contract.yml
 !/__app_modules/**/api.contract.yml
 !/__backend/**/api.contract.yml
+!/frontend/api.contract.yml
 !/__docs/assets/assets.manifest.yml
 # SchoolCalc GUI source assets are required to reproduce its native build.
 !/__app_modules/learning/school/satellites/ti86-app/gui/icons.yml

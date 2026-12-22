@@ -67,6 +67,12 @@ Scoped learning preparation resolves the signed-in person's current membership b
 
 The four GET and HEAD image and voice selectors declare protected access with `registeredDispatch.conditionalPolicy: learning-asset-visibility`. The compiler accepts open/session proof for this specific policy only when the inherited dispatcher attests the actual mounted `learningAssetBinding` handler and its original data projection. The guard resolves visibility against legacy, private and released asset records, revalidates the current household and account membership for private media, and returns 404 on visibility refusal. The OpenAPI security alternatives include anonymous access for a released or legacy asset. The `x-dayside-iam` variant and permission operation record carry the conditional policy ID. Other protected operations still require authenticated security and cannot use open proof.
 
+### Browser entry declarations
+
+The [browser owner manifest](../../../frontend/api.contract.yml) lists each reviewed SPA shell, nested Admin entry and registered screen app. Entry metadata records the rendered component, resource type, scope and proof. The Vite build emits the actual route and renderer inventory for installed reconciliation. Changes to the route, renderer or production availability require a matching reviewed declaration. The Admin permission explicitly permits the browser owner to reference its existing action.
+
+An SPA entry describes navigation and its access boundary. Direct application URLs and shared screen shells do not confer permission to fetch data or perform an effect. API handlers and screen interactions authorize their own actions and targets. The entry declarations retain the installed administrator guard registration and finance entry grant editor registrations. The generic contract effect dispatcher refuses SPA selectors. The root redirect, setup-only shell, public invitation and Home Line entry have individually declared access policies. Development wrappers and the production catch-all are refused entries.
+
 ### Reproduce the inventory
 
 Use a clean Linux checkout with dependencies installed, a built frontend and no local `.env`. Follow the [isolated setup](../../runbooks/identity-access-rollout.md#reproduce-the-synthetic-preflight). Run from the repository root. Keep captures private and run one rehearsal at a time.

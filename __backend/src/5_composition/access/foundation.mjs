@@ -3,7 +3,8 @@ import { createAccessAudit } from '../../../../__capabilities/authorization/serv
 import { YamlServiceCredentialStore, NodeServiceCredentialSecrets } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { resolveGrants, expandRoleGrants, rolePermissions, validateRolePolicy } from '../../../../__capabilities/iam/server/public.mjs';
 import { YamlAccessPolicyStore } from '#adapters/auth/YamlAccessPolicyStore.mjs';
-import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { createBrowserSurfaceCatalog } from './browserSurfaceInventory.mjs';
+import { browserEntryResolvers } from './browserEntryContract.mjs';
 import { AccessService } from '#apps/auth/AccessService.mjs';
 import { ScopedPolicyBindings } from '#apps/auth/ScopedPolicyBindings.mjs';
 import { createMembershipRuntime } from './memberships.mjs';
@@ -14,7 +15,7 @@ import { iamContracts } from './policyAdministration.mjs';
 
 // The complete boot assembly selects installed owners explicitly after migration review.
 const reviewedServerOwners = Object.freeze(['__backend', '__app_modules/learning/school', '__app_modules/wellness/health',
-  '__capabilities/content-catalog', '__app_modules/household/agenda', '__capabilities/learning', '__app_modules/money/finance', '__capabilities/audio-mix']);
+  '__capabilities/content-catalog', '__app_modules/household/agenda', '__capabilities/learning', '__app_modules/money/finance', '__capabilities/audio-mix', 'frontend']);
 const pilotContracts = Object.freeze({
   owners: Object.freeze([...iamContracts.owners, ...nfcContracts.owners]),
   resolvers: Object.freeze({ ...iamContracts.resolvers, ...nfcContracts.resolvers }),
@@ -22,6 +23,7 @@ const pilotContracts = Object.freeze({
 });
 export const installedContracts = Object.freeze({
   ...pilotContracts,
+  resolvers: Object.freeze({ ...pilotContracts.resolvers, ...browserEntryResolvers }),
   owners: Object.freeze([...pilotContracts.owners, ...reviewedServerOwners]),
 });
 
@@ -30,7 +32,7 @@ export const installedContracts = Object.freeze({
 export function selectServerContracts(options) {
   const enabled = options.enabled ?? process.env.DAYSIDE_IAM_CONTRACTS === '1';
   const selected = selectInstalledContracts({ ...options, enabled });
-  return enabled ? Object.freeze({ ...selected, owners: Object.freeze([...selected.owners, ...reviewedServerOwners]) }) : selected;
+  return enabled ? Object.freeze({ ...selected, owners: Object.freeze([...selected.owners, ...reviewedServerOwners]), resolvers: Object.freeze({ ...selected.resolvers, ...browserEntryResolvers }) }) : selected;
 }
 
 const reviewPath = 'auth/nfc-contract-review';
@@ -123,7 +125,7 @@ const emptyContracts = Object.freeze({ owners: Object.freeze([]), resolvers: Obj
 
 export function createAccessFoundation({
   configService, dataService, clock = Date.now, logger,
-  catalog = createFoundationActionCatalog(), bindingCatalogFor, guestFor, approvals, domains, strongSignIn, selectPolicy, installationAuthority,
+  catalog = createBrowserSurfaceCatalog(), bindingCatalogFor, guestFor, approvals, domains, strongSignIn, selectPolicy, installationAuthority,
   contractRegistry = emptyContracts, contractRows, deferContractInstall = false,
 }) {
   let ready = !deferContractInstall && !contractRegistry.owners.length;

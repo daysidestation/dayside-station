@@ -46,7 +46,7 @@ export function workloadPermission(principal, verifyWorkload) {
 export async function dispatchContract({ key, ctx, input, resolve, invoke, accessService, catalog,
   operationId = null, revalidate = null, preview = false, verifyPermission = null, assumption = null }) {
   const rule = key && catalog.contractOperation(key);
-  if (rule?.registeredDispatch) refuseContract('unknown_operation');
+  if (key?.channel === 'spa' || rule?.registeredDispatch) refuseContract('unknown_operation');
   const run = (binding, effect) => {
     const telemetryTrace = accessService.telemetry?.start({ operationId: rule?.operationId, mode: preview ? 'simulation' : 'live' });
     const dispatch = () => dispatchPermission({ binding, ctx, input, resolve, invoke: effect,

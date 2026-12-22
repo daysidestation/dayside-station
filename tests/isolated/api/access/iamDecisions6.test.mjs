@@ -62,6 +62,12 @@ it.each(['primary', 'secondary'])('Preview and publish policy (%s)', async house
 });
 
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { createBrowserSurfaceCatalog, inspectBuiltBrowserSurfaces } from '#composition/access/browserSurfaceInventory.mjs';
+import { browserRoutesFromSource } from '../../../../frontend/scripts/browser-route-inventory.mjs';
+import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
+import { browserEntryResolvers } from '#composition/access/browserEntryContract.mjs';
+import { compileContracts } from '#composition/access/contractCatalog.mjs';
+import { inventory } from '#composition/access/operationInventory.mjs';
 import { readFileSync } from 'node:fs';
 import { transformSync } from 'esbuild';
 
@@ -71,7 +77,7 @@ it('links the household navigation item to the registered admin route', () => {
   const app = source('Apps/AdminApp');
   const operation = nav.match(/label: 'Identity & Access'.*to: '([^']+)'/)[1];
   expect(app).toContain('path="' + operation.slice('/admin/'.length) + '" element={<AccessSettings />}');
-  expect(createFoundationActionCatalog().surface({ surfaceId: 'admin', channel: 'spa', operation }).action).toBe('admin.enter');
+  expect(createBrowserSurfaceCatalog().surface({ surfaceId: 'admin', channel: 'spa', operation }).action).toBe('admin.enter');
   for (const jsx of [app, nav, source('modules/Admin/Household/AccessSettings')]) transformSync(jsx, { loader: 'jsx' });
 });
 
@@ -135,12 +141,23 @@ it('requires explicit management authority and rejects a competing persisted rev
         effective: { effect: 'deny', reason: 'forbidden', conditional: false, policyRevision: 2 } }),
     ]));
     const beforeFinance = page.permissions.filter(row => row.action.startsWith('finance.'));
-    await financeFixture({ catalog });
+    const fixture = await financeFixture({ catalog });
+    const [browser] = loadContractManifests(['frontend']);
+    const mounted = inspectBuiltBrowserSurfaces(browserRoutesFromSource(
+      readFileSync(new URL('../../../../frontend/src/main.jsx', import.meta.url), 'utf8')), catalog).mounted;
+    const entries = inventory({ mounted, registrations: catalog.inventory() }).rows
+      .filter(row => row.observed && row.surfaceId === 'finance-household');
+    const compiled = compileContracts({ catalog, manifests: [...fixture.manifests, {
+      ...browser, permissions: browser.permissions.filter(row => row.id === 'finance.enter'),
+      operations: browser.operations.filter(row => row.surfaceId === 'finance-household'),
+    }], rows: [...fixture.rows, ...entries], resolvers: browserEntryResolvers });
+    expect(compiled.issues).toEqual([]);
     const afterFinance = (await api.inspect(actor)).permissions.filter(row => row.action.startsWith('finance.'));
     expect(afterFinance.map(({ serviceId, effects, ...row }) => row)).toEqual(
       beforeFinance.map(({ serviceId, effects, ...row }) => row));
     const compiledPage = await api.inspect(actor, { catalogAvailable: true });
     expect(compiledPage.roleActions.filter(action => action.startsWith('finance.'))).toEqual([]);
+    expect(compiledPage.permissions.find(row => row.personId === 'bob' && row.action === 'finance.enter').editable).toBe(true);
     expect(compiledPage.permissions.find(row => row.personId === 'bob' && row.action === 'finance.overview.read').editable).toBe(true);
     expect(compiledPage.permissions.find(row => row.personId === 'bob' && row.action === 'finance.transaction.write').editable).toBe(false);
     expect((await api.preview(actor, { ...candidate, action: 'finance.overview.read' }, 2)).digest).toBeTruthy();

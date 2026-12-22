@@ -10,6 +10,7 @@ import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { isContractOwnerPath, loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
 import { matchesPermissionReference, matchesRegisteredDispatch, registeredResolver } from '#composition/access/registeredDispatch.mjs';
+import { matchesBrowserRegistration, browserPermissionReference } from '#composition/access/browserEntryContract.mjs';
 import { installedContracts } from '#composition/access/foundation.mjs';
 import { validateApiDocument } from '#composition/access/openApiValidation.mjs';
 import { resolveApiReference } from '#system/http/apiDocumentTraversal.mjs';
@@ -27,7 +28,8 @@ const authorities = [null, 'admin', 'owner'];
 const authorityOf = permission => authorities.includes(permission.authority) ? permission.authority : 'unknown';
 const identity = permission => ({ id: permission.id, serviceId: permission.serviceId, resourceType: permission.resourceType,
   scope: permission.scope, effects: sort(permission.effects ?? []), sensitive: permission.sensitive, authority: authorityOf(permission), operations: sort(permission.operations ?? []),
-  ...(permission.sharedWith ? { owner: permission.owner, sharedWith: sort(permission.sharedWith) } : {}) });
+  ...(permission.sharedWith ? { owner: permission.owner, sharedWith: sort(permission.sharedWith) } : {}),
+  ...(permission.browserEntryOwners ? { owner: permission.owner, browserEntryOwners: sort(permission.browserEntryOwners) } : {}) });
 const pureReads = permissions => sort(permissions.filter(p => p.effects?.length === 1 && p.effects[0] === 'read')
   .flatMap(p => p.operations.map(operation => ({ serviceId: p.serviceId, id: p.id, ...operation }))));
 
@@ -58,7 +60,7 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
   const observed = new Map(rows.map(row => [operationKey(row), row]));
   const declarations = new Map((compiled.operations ?? compiled.declarations ?? []).map(row => [operationKey(row), row]));
   const bindings = new Map();
-  const bindingFields = ['action', 'owner', 'access', 'operationId', 'selector', 'registeredDispatch', 'permissionRef'];
+  const bindingFields = ['action', 'owner', 'access', 'operationId', 'selector', 'registeredDispatch', 'permissionRef', 'browserEntry'];
   const registered = new Map();
   for (const surface of inventory.registeredSurfaces ?? []) {
     const id = operationKey(surface);
@@ -101,10 +103,14 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
         || !isDeepStrictEqual(row.mountedBinding, registered.get(id)))) {
       report('invalid_registered_dispatch', { ...declaration, source: row.source });
     }
+    if (declaration.browserEntry?.retainRegistration && (!matchesBrowserRegistration(declaration, registered.get(id))
+        || !isDeepStrictEqual(row.registeredBinding, registered.get(id)))) {
+      report('invalid_browser_entry', { ...declaration, source: row.source });
+    }
     if (row.unavailable === true && declaration.access !== 'refused') report('invalid_refusal', { ...declaration, source: row.source });
     if (!['protected', 'public', 'refused'].includes(declaration.access)) report('unresolved', { ...declaration, source: row.source });
     if (declaration.access === 'protected' && !compiled.issues?.length) {
-      if (declaration.permissionRef && !permissions.get(declaration.action)?.sharedWith) {
+      if (declaration.permissionRef && !permissions.get(declaration.action)?.sharedWith && !browserPermissionReference(declaration, permissions.get(declaration.action))) {
         report('invalid_permission_reference', { ...declaration, source: row.source });
       }
       for (const action of [declaration.action, ...declaration.additionalActions ?? []]) {
@@ -152,7 +158,9 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
             || observation?.sourceOwner !== declaration.owner || !observation?.source?.startsWith(declaration.owner + '/')) {
           report('invalid_permission_reference', { ...declaration, source: observation?.source });
         }
-      } else if (declaration.owner !== row.owner) report('invalid_permission_reference', declaration);
+      } else if (declaration.owner !== row.owner && (!browserPermissionReference(declaration, permission) || operation.owner !== declaration.owner)) {
+        report('invalid_permission_reference', declaration);
+      }
     }
     if (Array.isArray(shared)) {
       for (const owner of [permission.owner, ...shared]) {
@@ -201,7 +209,7 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
     const old = previousPermissions.get(id), current = permissions.get(id);
     const before = old ? identity(old) : null, after = current ? identity(current) : null;
     if (JSON.stringify(before) === JSON.stringify(after)) return [];
-    const reviewRequired = Boolean(after && (!before || ['scope', 'resourceType', 'effects', 'operations', 'sensitive', 'authority', 'owner', 'sharedWith']
+    const reviewRequired = Boolean(after && (!before || ['scope', 'resourceType', 'effects', 'operations', 'sensitive', 'authority', 'owner', 'sharedWith', 'browserEntryOwners']
       .some(field => JSON.stringify(before[field]) !== JSON.stringify(after[field]))));
     return [{ id, before, after, reviewRequired }];
   });

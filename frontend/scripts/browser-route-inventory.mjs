@@ -18,6 +18,23 @@ function repeatedPaths(node) {
   return { variable, paths, body: callback.body };
 }
 
+function entryRender(element) {
+  if (element?.type === 'CallExpression' && element.callee.name === 'developmentRoute') {
+    const child = entryRender(element.arguments[0]);
+    return child && 'developmentRoute:' + child;
+  }
+  if (element?.type !== 'JSXElement') return null;
+  const opening = element.openingElement;
+  const name = opening.name.type === 'JSXIdentifier' ? opening.name.name
+    : opening.name.type === 'JSXMemberExpression' ? opening.name.object.name + '.' + opening.name.property.name : null;
+  if (name === 'AuthGate') {
+    const app = opening.attributes.find(attribute => attribute.name?.name === 'app')?.value;
+    const child = element.children.find(node => node.type === 'JSXElement');
+    return literal(app) && child ? name + ':' + literal(app) + ':' + entryRender(child) : null;
+  }
+  return name;
+}
+
 function routeOf(node) {
   const opening = node.type === 'JSXElement' ? node.openingElement : null;
   if (opening?.name?.name !== 'Route') return null;
@@ -25,7 +42,7 @@ function routeOf(node) {
   const path = attr('path');
   if (!path) return null;
   const element = attr('element')?.expression;
-  return { path, developmentOnly: element?.type === 'CallExpression' && element.callee.name === 'developmentRoute' };
+  return { path, render: entryRender(element), developmentOnly: element?.type === 'CallExpression' && element.callee.name === 'developmentRoute' };
 }
 
 const agendaModule = fileURLToPath(new URL('../../__app_modules/household/agenda/portable/agendaRoutes.mjs', import.meta.url));
@@ -57,7 +74,7 @@ export function browserRoutesFromSource(source, sourceFile) {
       const direct = literal(route.path) ?? literal(route.path.expression) ?? constants.get(route.path.expression) ?? null;
       const paths = direct !== null ? [direct] : repeated && route.path.expression?.name === repeated.variable ? repeated.paths : null;
       if (paths) {
-        for (const path of paths) routes.push({ path, developmentOnly: route.developmentOnly });
+        for (const path of paths) routes.push({ path, developmentOnly: route.developmentOnly, render: route.render });
       } else {
         opaque.push({ channel: 'spa', reason: 'dynamic_route_path' });
       }

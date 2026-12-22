@@ -8,6 +8,7 @@ permissions:
     defaultRoles: [admin, owner]
     sensitive: false
     resolver: iam.admin
+    browserEntryOwners: [frontend]
     effects: [read]
   - id: explorer.view
     serviceId: iam

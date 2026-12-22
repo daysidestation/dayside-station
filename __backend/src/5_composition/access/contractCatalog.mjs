@@ -5,6 +5,7 @@ import { isContractOwnerPath } from '#system/config/apiContractLoader.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { resolveApiReference, walkApiDocument } from '#system/http/apiDocumentTraversal.mjs';
 import { conditionalLearningPermission, learningAssetPolicy, matchesPermissionReference, registeredResolver, reviewedRegistration, unresolvedRegisteredResource } from './registeredDispatch.mjs';
+import { validBrowserEntry, browserPermissionReference } from './browserEntryContract.mjs';
 import { expandContractManifest } from './contractManifest.mjs';
 const key = ({ surfaceId, channel, operation, variant = '' }) => JSON.stringify([surfaceId, channel, operation, variant]);
 const parentKey = row => key({ ...row, variant: '' });
@@ -252,6 +253,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
           || permission.sharedWith.some(importer => importer === owner || !isContractOwnerPath(importer)))) {
         report('invalid_permission_reference', entry, permission.id);
       }
+      if (permission.browserEntryOwners && permission.browserEntryOwners.some(importer => importer === owner || !isContractOwnerPath(importer))) report('invalid_permission_reference', entry, permission.id);
       const resolver = Object.hasOwn(resolvers, permission.resolver) ? resolvers[permission.resolver] : null;
       if (permission.resolver !== registeredResolver) {
         if (typeof resolver !== 'function') report('missing_resolver', entry, permission.resolver);
@@ -287,6 +289,13 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
       if ((catalog.legacySurface(entry)?.kind === 'unavailable' || observed.get(key(entry))?.unavailable === true)
           && entry.access !== 'refused') report('invalid_refusal', entry);
       const permission = permissions.get(entry.action);
+      if (entry.channel === 'spa' && entry.owner === 'frontend' && !entry.browserEntry) report('invalid_browser_entry', entry);
+      if (entry.browserEntry) {
+        const binding = catalog.legacySurface(entry);
+        if (!validBrowserEntry(entry, observed.get(key(entry)), permission, catalog.action(entry.action), binding)) {
+          report('invalid_browser_entry', entry);
+        } else if (entry.browserEntry.retainRegistration) joined.push(binding);
+      }
       if (entry.registeredDispatch) {
         const binding = catalog.legacySurface(entry);
         if (Object.hasOwn(httpAdapters, JSON.stringify([entry.surfaceId, entry.channel, entry.operation]))
@@ -298,10 +307,10 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
         }
       } else if (permission?.resolver === registeredResolver) report('invalid_registered_dispatch', entry);
       if (entry.access === 'protected') {
-        if (!matchesPermissionReference(entry, permission)) {
+        if (!matchesPermissionReference(entry, permission) && !browserPermissionReference(entry, permission)) {
           report(entry.permissionRef || permission?.sharedWith ? 'invalid_permission_reference' : 'unknown_action', entry, entry.action);
         } else permission.operations.push({
-          ...(permission.sharedWith ? { owner } : {}),
+          ...(permission.sharedWith || permission.browserEntryOwners && owner !== permission.owner ? { owner } : {}),
           ...(conditional.has(key(entry)) ? { conditionalPolicy: learningAssetPolicy } : {}),
           surfaceId: entry.surfaceId, channel: entry.channel, operation: entry.operation, variant: entry.variant, operationId: entry.operationId,
         });
@@ -449,8 +458,9 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
         scope: permission.scope, resolver: permission.resolver } : {}),
     };
   });
-  const permissionDTOs = [...permissions.values()].map(({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId, owner, sharedWith }) =>
+  const permissionDTOs = [...permissions.values()].map(({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId, owner, sharedWith, browserEntryOwners }) =>
     ({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId, authority: actions.get(id).authority,
+      ...(browserEntryOwners ? { owner, browserEntryOwners } : {}),
       ...(sharedWith ? { owner, sharedWith: [...sharedWith].sort() } : {}) }));
   const legacy = [...observed.values()].flatMap(row => {
     if (declared.has(key(row))) return [];

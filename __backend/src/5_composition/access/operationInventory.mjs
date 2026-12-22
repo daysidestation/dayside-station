@@ -1,4 +1,5 @@
 import { matchesRegisteredDispatch } from './registeredDispatch.mjs';
+import { matchesBrowserRegistration } from './browserEntryContract.mjs';
 
 const key = row => JSON.stringify([row.surfaceId, row.channel, row.operation, row.variant ?? '']);
 const compare = (a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b), 'en');
@@ -25,7 +26,7 @@ export function inventory(capture) {
   const duplicates = new Set();
   for (const row of capture.registrations.contracts ?? []) {
     const identity = key(row);
-    if (contracts.has(identity) || registered.has(identity) && !matchesRegisteredDispatch(row, surfaces.get(identity))) {
+    if (contracts.has(identity) || registered.has(identity) && !matchesRegisteredDispatch(row, surfaces.get(identity)) && !matchesBrowserRegistration(row, surfaces.get(identity))) {
       report('duplicate', row);
       duplicates.add(identity);
     } else registered.set(identity, row);
@@ -57,7 +58,7 @@ export function inventory(capture) {
       if (!owner) report('missing-owner', row);
       const registeredBinding = surfaces.get(identity);
       const observation = { owner, surfaceId: row.surfaceId, channel: row.channel, operation: row.mountedOperation ?? row.operation,
-        variant, action: entry?.action ?? null, ...(row.status ? { status: row.status } : {}), ...(alias ? { legacyOperation: alias.operation, legacyAction: alias.action ?? null } : {}), source: row.source ?? entry?.source ?? null, observed: true, ...(row.sourceOwner ? { sourceOwner: row.sourceOwner } : {}), ...(registeredBinding ? { registeredBinding } : {}), ...(row.mountedBinding ? { mountedBinding: row.mountedBinding } : {}), ...(duplicates.has(identity) ? { ambiguous: true } : {}), ...(row.unboundTerminal ? { unboundTerminal: true } : {}), ...(row.unavailable === true ? { unavailable: true } : {}) };
+        variant, action: entry?.action ?? null, ...(row.status ? { status: row.status } : {}), ...(alias ? { legacyOperation: alias.operation, legacyAction: alias.action ?? null } : {}), source: row.source ?? entry?.source ?? null, observed: true, ...(row.channel === 'spa' ? { browserRender: row.browserRender, developmentOnly: row.developmentOnly, browserParent: row.browserParent } : {}), ...(row.sourceOwner ? { sourceOwner: row.sourceOwner } : {}), ...(registeredBinding ? { registeredBinding } : {}), ...(row.mountedBinding ? { mountedBinding: row.mountedBinding } : {}), ...(duplicates.has(identity) ? { ambiguous: true } : {}), ...(row.unboundTerminal ? { unboundTerminal: true } : {}), ...(row.unavailable === true ? { unavailable: true } : {}) };
       rows.push(observation);
       observed.set(identity, observation);
     }

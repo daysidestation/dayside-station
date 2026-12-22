@@ -33,6 +33,7 @@
       "properties": {
         "id": {"$ref": "#/definitions/id"},
         "serviceId": {"$ref": "#/definitions/id"},
+        "browserEntryOwners": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/definitions/ownerPath"}},
         "sharedWith": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/definitions/ownerPath"}},
         "resourceType": {"$ref": "#/definitions/id"},
         "scope": {"enum": ["system", "person", "household"]},
@@ -120,6 +121,18 @@
         "operationId": {"$ref": "#/definitions/id"},
         "access": {"enum": ["protected", "public", "refused", "unresolved"]},
         "reason": {"type": "string", "minLength": 1},
+        "browserEntry": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["render", "resourceType", "scope", "proof"],
+          "properties": {
+            "render": {"type": "string", "minLength": 1},
+            "resourceType": {"$ref": "#/definitions/id"},
+            "scope": {"enum": ["system", "person", "household"]},
+            "proof": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["open", "session", "device"]}},
+            "retainRegistration": {"const": true}
+          }
+        },
         "permissionRef": {
           "type": "object",
           "additionalProperties": false,
@@ -199,7 +212,7 @@
       "allOf": [
         {
           "if": {"required": ["permissionRef"]},
-          "then": {"required": ["registeredDispatch"], "properties": {"access": {"const": "protected"}}}
+          "then": {"anyOf": [{"required": ["registeredDispatch"]}, {"required": ["browserEntry"]}], "properties": {"access": {"const": "protected"}}}
         },
         {
           "if": {"properties": {"channel": {"const": "http"}}},
@@ -209,7 +222,7 @@
         {
           "if": {"properties": {"access": {"const": "protected"}}},
           "then": {"properties": {"action": {"$ref": "#/definitions/id"}}},
-          "else": {"required": ["reason"], "properties": {"action": {"type": "null"}}, "not": {"required": ["additionalActions"]}}
+          "else": {"required": ["reason"], "anyOf": [{"properties": {"action": {"type": "null"}}}, {"required": ["browserEntry"], "properties": {"channel": {"const": "spa"}, "action": {"$ref": "#/definitions/id"}}}], "not": {"required": ["additionalActions"]}}
         },
         {
           "if": {"properties": {"variant": {"const": ""}}},
