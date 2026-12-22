@@ -37,10 +37,10 @@ HOUSEHOLD_NAME=The March Family
 TIMEZONE=America/New_York
 EOF
 
-tools/config/render-examples.sh __docs/configuration/demo/data ./data demo.values
+bash tools/config/render-examples.sh __docs/configuration/demo/data ./data demo.values
 ```
 
-The script refuses to write into a `data/` folder that already holds files, and fails if any `{{VARIABLE}}` is left without a value. Then start the container and sign in as `marmee` after setting her password (see [Starter configuration, step 3](../starter/README.md#3-set-the-administrators-password)).
+The script refuses to write into a `data/` folder that already holds files, and fails if any `{{VARIABLE}}` is left without a value. It renders static install configuration only; it does not generate current calendars, journals, or demo activity. Then start the container and sign in as `marmee` after setting her password (see [Starter configuration, step 3](../starter/README.md#3-set-the-administrators-password)).
 
 ## Adding to it
 
