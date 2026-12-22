@@ -3094,6 +3094,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     moodDecisionGateway: scopedGateway(decisionGateway, { app: 'piano', feature: 'learn-mood' }),
     schoolLearnerDirectory: { listLearners: () => schoolLearnerDirectory.listLearners() },
     onEvidenceChanged: onEarningsEvidenceChanged,
+    installedLibrary: starterLibrary?.installedLibrary ?? null,
     // Key-mash `notify` action: one household push through NotificationService.
     sendMashNotice: createPushSender({ notificationService: notificationStack.notificationService, category: 'household_alert', source: 'piano-mash', recipient: (target) => recipientForNotifyService(target) }),
   });

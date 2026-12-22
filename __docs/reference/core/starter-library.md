@@ -55,4 +55,8 @@ Installed items play through the normal player and queue as `starter:` content.
 - **Books** open in the paged reader. It checks the book again every five seconds and closes the page if the book is disabled or withdrawn.
 - **Credits** show while a film or track is paused, and always under a book page. They are never shown in blackout mode.
 
+- **Piano scores** appear under Starter scores in Sheet Music. A score opens only with its reviewed practice passages; household settings cannot replace them.
+
+Packs are installed and turned off in Admin > Household > Starter Library. Every install is reviewed first: the packs it adds, the download size and the credits.
+
 `__capabilities/starter-library/packs/` holds the pack proposals. A proposal whose rights review is pending cannot be released.

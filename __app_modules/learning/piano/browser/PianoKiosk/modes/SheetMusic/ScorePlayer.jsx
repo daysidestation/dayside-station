@@ -68,6 +68,7 @@ import { inputTelemetryEnabled, makeInputSender } from '../../../../../../../fro
 import { keyLabel } from './keyLabel.js';
 import ScoreTransportBar from './ScoreTransportBar.jsx';
 import ModeSheet from './ModeSheet.jsx';
+import PianoEmpty from '../../PianoEmpty.jsx';
 import { MODES } from './practiceModes.js';
 import NoteHighlightLayer from './NoteHighlightLayer.jsx';
 import MeasureGradeLayer from './MeasureGradeLayer.jsx';
@@ -200,16 +201,16 @@ const attemptId = () => `attempt-${globalThis.crypto?.randomUUID?.() || `${Date.
  * over the cursor overlay; logs-only timing telemetry flows through
  * {@link useScoreTelemetry}.
  */
-export default function ScorePlayer({ score }) {
+export default function ScorePlayer({ score, onUnavailable }) {
   const [drillRunning, setDrillRunning] = useState(false);
   return <ScoreRunContext.Provider value={setDrillRunning}>
-    <OpenScore score={score} drillRunning={drillRunning} />
+    <OpenScore score={score} drillRunning={drillRunning} onUnavailable={onUnavailable} />
   </ScoreRunContext.Provider>;
 }
 
 const noSubscription = () => () => {};
 
-function OpenScore({ score: scoreMeta, drillRunning }) {
+function OpenScore({ score: scoreMeta, drillRunning, onUnavailable }) {
   // Present on the office screen only: no touch, so Learn opens on its own and its buttons become keys.
   const keyOnly = useKeyboardOnly();
   const { notes: noteStore, subscribe, subscribeRaw, releaseNote, sendNoteAt, sendNoteOffAt, sendPanic } = usePianoMidi();
@@ -2620,6 +2621,7 @@ function OpenScore({ score: scoreMeta, drillRunning }) {
     defaults: config?.sheetmusic?.learn,
     category: config?.sheetmusic?.learn?.categories?.[scoreMeta.category],
     scoreFile,
+    requiredSegments: scoreMeta.requireApprovedPlan ? (learnFileMatches ? learnFileSegments : []) : undefined,
     piece: config?.sheetmusic?.learn?.pieces?.[scoreMeta.id],
     user: learnUserLayer({ user: config?.user?.piano?.learn, learners: config?.sheetmusic?.learners, userId: learnUserId ?? null }),
     userPiece: config?.user?.piano?.learn?.pieces?.[scoreMeta.id],
@@ -2630,7 +2632,7 @@ function OpenScore({ score: scoreMeta, drillRunning }) {
     learners: config?.sheetmusic?.learners,
     userId: learnUserId ?? null,
     onWarn: (detail) => logger.warn('piano.learn.standards.invalid', detail),
-  }), [config, learnUserId, logger, layout.measures, layout.steps, layout.tempoEntries, parsed?.tempo, scoreFile, scoreMeta.category, scoreMeta.id, sections]);
+  }), [config, learnUserId, logger, layout.measures, layout.steps, layout.tempoEntries, parsed?.tempo, scoreFile, scoreMeta.category, scoreMeta.id, scoreMeta.requireApprovedPlan, learnFileMatches, learnFileSegments, sections]);
   const coachPlan = useMemo(() => createCoachPlan({ scoreId: scoreMeta.id, fingerprint,
     segments: learnPlan.segments, authoredLadder: learnPlan.authoredLadder, tempoMap: learnPlan.tempoMap, certification: learnPlan.certification, goldLadder: learnPlan.goldLadder, freshness: learnPlan.freshness, standards: learnPlan.standards, keyFifths: inkFifths,
     // The key-signature reminder's threshold and cool-off (learnerAssist.js): on the plan, so the server folds the counter alike.
@@ -3000,6 +3002,12 @@ function OpenScore({ score: scoreMeta, drillRunning }) {
       ? { label: 'Back to practice', onSelect: () => { keyOnlyOpened.current = false; onMode('learn'); } }
       : { label: 'Play it all through', onSelect: () => onMode('perform') },
   } : {});
+
+  // An installed score needs its reviewed passages. Judge them only once this
+  // score is engraved: before that no passage exists to check.
+  const installedPlanInvalid = Boolean(scoreMeta.requireApprovedPlan && layout.musicXml === scoreMeta.musicXml && learnPlan.requiredSegmentsInvalid);
+  useEffect(() => { if (installedPlanInvalid) onUnavailable?.(); }, [installedPlanInvalid, onUnavailable]);
+  if (installedPlanInvalid) return <PianoEmpty message="Could not load this score." />;
 
   if (roadmapLearn && selectedPassage) return <div className="piano-score-player piano-score-player--learn-launchpad">
     <LearnCoach score={learnScore} title={meta.title} plan={coachPlan} segment={selectedPassage} coach={coach} measures={layout.measures} skipping={learnPlan.skipping} assist={learnerAssist} polish={polishAwards}
