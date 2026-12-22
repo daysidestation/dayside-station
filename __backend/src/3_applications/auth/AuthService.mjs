@@ -3,6 +3,7 @@ import { isAuthAccountRepository } from './ports/IAuthAccountRepository.mjs';
 import { isAuthenticationPrimitives } from './ports/IAuthenticationPrimitives.mjs';
 import { createDefaultAuthenticationConfiguration } from './defaultAuthenticationConfiguration.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
+import { assertUsablePassword } from './passwordRule.mjs';
 
 export class AuthService {
   #accounts;
@@ -80,9 +81,7 @@ export class AuthService {
   async claim({ username, password, code }) {
     const complete = () => new ApplicationError('Setup already complete', { code: 'setup_complete' });
     if (!this.needsSetup()) throw complete();
-    if (typeof password !== 'string' || password.length < 8 || !password.trim() || new TextEncoder().encode(password).length > 72) {
-      throw new ApplicationError('Choose a password of at least 8 characters (72 bytes at most)', { code: 'invalid_password' });
-    }
+    assertUsablePassword(password);
     if (!this.#setupClaims) throw new ApplicationError('Setup is unavailable', { code: 'no_live_code' });
 
     const account = await this.#setupClaims.redeem({ username, code }, async confirm => {

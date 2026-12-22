@@ -35,6 +35,16 @@ export class SetupClaims {
       throw refuse('administrator_required', 'The first account must have the sysadmin role in its profile');
     }
     if (isKnownMinor(profile.birthyear, this.#clock())) throw refuse('adult_required', 'The first administrator must be an adult');
+    return this.#issue(username);
+  }
+
+  /** For an empty data folder: no profile exists yet, so the caller vouches for the state. */
+  async prepareNew({ username, isOpen }) {
+    if (!isOpen) throw refuse('setup_complete', 'This station already has data');
+    return this.#issue(username);
+  }
+
+  async #issue(username) {
     const code = this.#authentication.createInviteToken().slice(0, 24);
     const digest = await this.#authentication.hashSecret(code);
     const expiresAt = this.#clock() + LIFETIME_MS;
