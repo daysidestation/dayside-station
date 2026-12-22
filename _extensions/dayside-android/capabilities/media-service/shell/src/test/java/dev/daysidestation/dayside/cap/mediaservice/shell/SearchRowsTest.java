@@ -29,4 +29,12 @@ public class SearchRowsTest {
         assertNull(SearchRows.inserts(Arrays.asList("a", "b"), Arrays.asList("b", "a")));
         assertNull(SearchRows.inserts(Arrays.asList("a"), Arrays.asList("a", "x", "x")));
     }
+
+    @Test public void aGroupShowsThreeRowsUntilSeeAllAndTheTopResultsAreWhole() {
+        assertEquals(3, SearchRows.shown("albums", 12, false));
+        assertEquals(12, SearchRows.shown("albums", 12, true));
+        assertEquals(3, SearchRows.shown("albums", 4, false));
+        assertEquals(2, SearchRows.shown("albums", 2, false));
+        assertEquals(5, SearchRows.shown("top", 5, false));
+    }
 }

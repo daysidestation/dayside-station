@@ -224,4 +224,62 @@ public class StreamedSearchTest {
         Lookup.appendBooks(none, new JSONArray().put(new JSONObject().put("id", "c:plex:5")));
         assertEquals("books", none.getJSONArray("groups").getJSONObject(1).getString("key"));
     }
+
+    // ── the leading rows ──
+
+    private static JSONObject set(String id, String type, String sectionType, String title) throws Exception {
+        return new JSONObject().put("id", id).put("title", title).put("itemType", "container")
+                .put("metadata", new JSONObject().put("type", type).put("librarySectionType", sectionType));
+    }
+
+    @Test public void theLeadingRowsAreWaitedForThenDrawnFirstAndTheGroupsFollowHomesOrder() throws Exception {
+        StreamedSearch f = new StreamedSearch(() -> now);
+        f.accept(pending("list,plex").put("top", true));
+        assertTrue(f.awaitingTop());
+        JSONObject films = set("plex:9", "collection", "movie", "Christmas");
+        JSONObject music = set("plex:library/sections/8/all?type=9&genre=77", "genre", "artist", "Holiday");
+        f.accept(results("plex", "list", album("plex:1", "Christmas Hits"), movie("plex:2", "Christmas Film"), films, music));
+        assertTrue(f.awaitingTop());
+        f.accept(new JSONObject().put("event", "top").put("groups", new JSONArray().put("Movies").put("Albums").put("Photos"))
+                .put("items", new JSONArray().put(new JSONObject(films.toString()).put("line", "Movie collection · 147 films"))));
+        assertFalse(f.awaitingTop());
+
+        JSONObject body = Lookup.groups(f.found(), f.top(), f.headings(), null, 5, LookupTest.KINDS, "phone", null);
+        JSONArray groups = body.getJSONArray("groups");
+        List<String> keys = new ArrayList<>();
+        for (int i = 0; i < groups.length(); i++) keys.add(groups.getJSONObject(i).getString("key"));
+        assertEquals(Arrays.asList("top", "movies", "albums", "collections"), keys);
+        JSONObject lead = groups.getJSONObject(0).getJSONArray("items").getJSONObject(0);
+        assertEquals("c:plex:9", lead.getString("id"));
+        assertEquals("Movie collection · 147 films", lead.getString("topLine"));
+        // The collection is not listed twice; the genre opens as its library's page does.
+        JSONArray sets = groups.getJSONObject(3).getJSONArray("items");
+        assertEquals(1, sets.length());
+        assertEquals("library", sets.getJSONObject(0).getString("kind"));
+        assertEquals("c:plex:library/sections/8/all?type=9&genre=77", sets.getJSONObject(0).getString("id"));
+
+        // A list that answers late goes below what is on screen.
+        List<String> shown = new ArrayList<>();
+        Lookup.stableOrder(body, shown);
+        f.accept(results("list", "", watchlist("x", "Christmas list", 4)));
+        JSONObject later = Lookup.groups(f.found(), f.top(), f.headings(), null, 5, LookupTest.KINDS, "phone", null);
+        Lookup.stableOrder(later, shown);
+        JSONArray after = later.getJSONArray("groups");
+        assertEquals("top", after.getJSONObject(0).getString("key"));
+        assertEquals("lists", after.getJSONObject(4).getString("key"));
+    }
+
+    @Test public void aStreamThatEndsWithoutLeadingRowsIsDrawnAnyway() throws Exception {
+        StreamedSearch f = new StreamedSearch(() -> now);
+        f.accept(pending("plex").put("top", true));
+        f.end(null);
+        assertFalse(f.awaitingTop());
+    }
+
+    @Test public void aFilmGenreOpensTheMoviesPageAndTheCarNeverGetsIt() throws Exception {
+        JSONObject found = new JSONObject().put("items", new JSONArray().put(set("plex:library/sections/1/all?genre=5", "genre", "movie", "Holiday")));
+        JSONObject row = Lookup.groups(found, null, 5, LookupTest.KINDS, "phone").getJSONArray("groups").getJSONObject(0).getJSONArray("items").getJSONObject(0);
+        assertEquals("library-movies", row.getString("kind"));
+        assertEquals(0, Lookup.groups(found, null, 5, LookupTest.KINDS, "car").getJSONArray("groups").length());
+    }
 }
