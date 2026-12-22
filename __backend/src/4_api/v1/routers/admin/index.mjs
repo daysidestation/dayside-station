@@ -1,4 +1,5 @@
 import { createAdminNfcRouter } from './nfc.mjs';
+import { createAdminSetupRouter } from './setup.mjs';
 import express from 'express';
 import { createAdminContentRouter } from "../../../../../../__capabilities/content-catalog/server/api/admin/content.mjs";
 import { createAdminConfigRouter } from './config.mjs';
@@ -41,6 +42,7 @@ import { createAdminDeviceRemoteRouter } from './device-remote.mjs';
  * @param {Object} [config.adminMediaService] - AdminMediaService instance (optional)
  * @param {Object} [config.eventBus] - WebSocketEventBus instance (optional)
  * @param {Object} config.householdAdminService - Injected HouseholdAdminService
+ * @param {Object} [config.appSetup] - Guided app settings (absent when the household is not in household/)
  * @param {Object} [config.deviceRemoteAdministrationService] - Registered-device administration use cases
  * @param {Object} config.yamlConfigFileService - Injected YamlConfigFileService
  * @param {Object} config.appsConfigService - Injected AppsConfigService
@@ -123,6 +125,8 @@ export function createAdminRouter(config) {
   }
 
   if (config.nfcManager) router.use('/household/nfc', createAdminNfcRouter({manager:config.nfcManager}));
+
+  if (config.appSetup) router.use('/setup', createAdminSetupRouter({ appSetup: config.appSetup, logger: logger.child?.({ submodule: 'setup' }) || logger }));
 
   // Mount household router (persistence + rules live in the injected HouseholdAdminService)
   const householdRouter = createAdminHouseholdRouter({

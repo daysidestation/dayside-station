@@ -315,6 +315,7 @@ import { readPrintOutcome } from '#domains/core/utils/printOutcome.mjs';
 import { createFoodScaleRelay } from "../../__app_modules/wellness/health/server/scale-relay.mjs";
 import { createOmrRelay } from '#apps/hardware/omrRelay.mjs';
 import { createOmrReaderLiveness } from '#adapters/hardware/omrReaderLiveness.mjs';
+import { createAppSetup } from '#composition/appSetup.mjs';
 import { createRelayInputPolicy } from '#composition/modules/relayInputs.mjs';
 import { createPressureMatRelay } from '#apps/hardware/pressureMatRelay.mjs';
 import { PressureMatOperations } from '#apps/hardware/PressureMatOperations.mjs';
@@ -5749,6 +5750,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // Admin router - combined content, images, and eventbus management
   v1Routers.admin = createAdminRouter({
     nfcManager: phoneNfcTagAdmin.manager,
+    appSetup: createAppSetup({ configService, householdAdminService, logger: adminApiLogger }),
     lessonsRouter: learning.router,
     contentSegmentsRouter,
     shutdownDiagnostics:{householdId,read:()=>shutdownService.diagnostics()},

@@ -60,7 +60,7 @@ function NewHousehold() {
       return;
     }
     setPhase('starting');
-    if (await untilStarted()) window.location.href = '/admin';
+    if (await untilStarted()) window.location.href = '/admin/household/setup';
     else setPhase('slow');
   };
 
@@ -69,7 +69,7 @@ function NewHousehold() {
       <Title order={3}>{form.householdName} is saved</Title>
       <Text role="status">{phase === 'starting' ? 'Starting the station. This can take a minute or two.'
         : 'The station is taking longer than expected to start. Check its log on the machine that runs it.'}</Text>
-      {phase === 'slow' && <Button onClick={() => { window.location.href = '/admin'; }}>Open Admin</Button>}
+      {phase === 'slow' && <Button onClick={() => { window.location.href = '/admin/household/setup'; }}>Set up apps</Button>}
     </Stack></Paper></div>
   );
 
