@@ -1,9 +1,0 @@
-# Amy: Youngest daughter, 12: draws, saves her coins.
-# Demo persona from Little Women (Louisa May Alcott, 1868), a public-domain work.
-version: '1.0'
-username: amy
-household_id: default
-display_name: Amy
-type: child
-group: primary
-birthyear: 2014

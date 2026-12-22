@@ -66,7 +66,7 @@ export class YamlPianoCoinLogStore {
     const written = Math.max(most, Number.isInteger(stored.count) ? stored.count : 0);
     if (stored.entries.length < written) throw new Error(`Coin log lost entries: ${stored.entries.length} of ${written}`);
     this.#counts.set(file, stored.entries.length);
-    const log = { created: stored.created ?? null, seeded: stored.seeded ?? null, entries: stored.entries };
+    const log = { created: stored.created ?? null, seeded: stored.seeded ?? null, levels: stored.levels ?? [], entries: stored.entries };
     if (signature) this.#parsed.set(file, { signature, log });
     return log;
   }
@@ -92,14 +92,19 @@ export class YamlPianoCoinLogStore {
     if (this.#read(userId) === null) this.append(userId, []);
   }
 
-  append(userId, added, { seeded = false } = {}) {
+  /** The piece levels held before the log, as they were when it was seeded. */
+  levelsBefore(userId) {
+    return copyOf(this.#read(userId)?.levels ?? []);
+  }
+
+  append(userId, added, { seeded = false, levels = null } = {}) {
     const file = this.#file(userId);
     const log = this.#read(userId);
     const at = new Date(this.#now()).toISOString();
     const entries = [...(log?.entries ?? []), ...copyOf(added)];
-    const next = { created: log ? log.created : at, seeded: log?.seeded ?? (seeded ? at : null), entries };
-    const { created, seeded: seededAt } = next;
-    saveYamlToPathAtomic(file, { schema: COIN_LOG_SCHEMA, created, seeded: seededAt, count: entries.length, entries }, { durable: true });
+    const next = { created: log ? log.created : at, seeded: log?.seeded ?? (seeded ? at : null), levels: levels ?? log?.levels ?? [], entries };
+    const { created, seeded: seededAt, levels: held } = next;
+    saveYamlToPathAtomic(file, { schema: COIN_LOG_SCHEMA, created, seeded: seededAt, count: entries.length, ...(held.length ? { levels: held } : {}), entries }, { durable: true });
     this.#counts.set(file, entries.length);
     this.#parsed.set(file, { signature: fileSignature(file), log: next });
     return true;

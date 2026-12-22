@@ -1,0 +1,9 @@
+# Robin Hood: 13: the main School learner; archery, workouts, and gives his coins away.
+# Demo persona from English ballads (15th century onward), in the public domain in the United States.
+version: '1.0'
+username: robin-hood
+household_id: default
+display_name: Robin Hood
+type: child
+group: primary
+birthyear: 2013

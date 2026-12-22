@@ -1351,8 +1351,16 @@ can be played before every passage is Bronze, so `silver` does not rule a later 
 - A piece and level are noted once. The achievement key is `{level}:{scoreId}` and
   only its earliest entry ever counts, so a piece earned again after its file
   changed does not pay again.
-- It is append-only and best effort: a failed append never fails the take. A lost
-  append loses that gem and can never pay twice. Guests have no log.
+- It is append-only, and a failed append never fails the take. A level the coach could not
+  write stays with the pending take and is written later with the take's date (see
+  [Coin log](#coin-log)); a lost Polish append loses that level and can never pay twice.
+  Guests have no log.
+- A file that is not YAML or has no `entries` list is an error, never an empty log, and is not
+  written over. While it is damaged, or a level is owed, `piano-piece` and `piano-whole-piece`
+  are unavailable for that week, so nobody reads "not earned"; the coin contests do not wait for it.
+- `seeded` in the header says when the levels from before coins were dated were written. They
+  are kept in the coin log too (`levels`, as they were when it was seeded), so a piece log
+  damaged at the time gets them once it is repaired. `bronze` waits for them.
 - A take that earns Gold on the last passage of a piece with no Silver yet notes
   both levels.
 
@@ -1389,8 +1397,8 @@ certificate earns both coins. `at` is when the server recorded the take.
   summaries they are read from): every saved state's summary, archived ones too
   (`coinsBeforeLog.mjs`). Passages come straight from the summary; joins are rebuilt from
   its passages and matched to the state by bars (passages with an
-  authored ladder are in no join, and stand last in the summary). Piece levels the summary proves go to
-  the piece log the same way, and a piece already in that log gets an undated `bronze`.
+  authored ladder are in no join, and stand last in the summary). Piece levels the summary proves are
+  kept in the same write (`levels`) and go from there to the piece log, under its own `seeded`, and a piece already in that log gets an undated `bronze`.
   Undated entries block a second coin for the same music and count in no week. `seeded`
   marks it done. A practice file that is not YAML is left out with a warning
   (`piano.practice.unreadable`). A read or write error is tried once more before the take is
@@ -1413,8 +1421,10 @@ certificate earns both coins. `at` is when the server recorded the take.
 - **A failed append never fails the take**, and neither it nor a stop of the server loses
   a coin: the pending take carries what it earned and its time, and stays until both logs are
   written (`PianoLearnCoachService`): at the child's next event on any piece, or when the
-  piece is next opened. Later takes of the piece carry the earlier ones' coins along. Until
-  then the contests treat the log as unreadable.
+  piece is next opened. Later takes of the piece carry along what is still missing. Coins are
+  written in order, so a later take's wait for an earlier one's; a missing piece level stops no
+  coin. While a coin is missing the contests treat the log as unreadable, also after a restart
+  (the pending takes are looked through before the first read).
 - The parsed log is kept in memory until the file changes.
 - **A log that has gone is an error, not an empty log.** The store remembers each log
   this server has read and how many entries it had. While one is missing, has no

@@ -17,6 +17,8 @@ keep:
   - __backend/assets/fonts/atkinson-hyperlegible/*.ttf
   - __backend/assets/fonts/kongtext/kongtext.ttf
   - __docs/assets/branding/Gabarito-VariableFont_wght.ttf
+  # The project's own logo as a profile picture, for services that refuse SVG.
+  - __docs/assets/branding/social/profile-light-1024.jpg
   - frontend/public/favicon.ico
   # The Garmin watch app's launcher icon (103 bytes): the Connect IQ build needs it in resources/.
   - __capabilities/screen-host/integrations/garmin-remote/resources/drawables/icon.png

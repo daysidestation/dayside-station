@@ -1,9 +1,0 @@
-# Jo: Second daughter, 15: writer, does the bike workouts.
-# Demo persona from Little Women (Louisa May Alcott, 1868), a public-domain work.
-version: '1.0'
-username: jo
-household_id: default
-display_name: Jo
-type: child
-group: primary
-birthyear: 2011

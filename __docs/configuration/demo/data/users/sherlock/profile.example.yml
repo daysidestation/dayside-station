@@ -1,0 +1,9 @@
+# Sherlock Holmes: A guest: chess, puzzles, and very thorough notes.
+# Demo persona from A Study in Scarlet (Arthur Conan Doyle, 1887), in the public domain in the United States.
+version: '1.0'
+username: sherlock
+household_id: default
+display_name: Sherlock Holmes
+type: adult
+group: family
+birthyear: 1986

@@ -1,5 +1,5 @@
 {
-  "_comment": "Generated at prebuild into svg/generated/ by frontend/scripts/prepare-public-assets.mjs. id -> icon in @iconify-json/solar (MIT). Only icons whose rasterisation matches Solar are listed; the rest are authored/SVG Repo files tracked in svg/.",
+  "_comment": "Generated at prebuild into svg/generated/ by frontend/scripts/prepare-public-assets.mjs. id -> icon in @iconify-json/solar (CC BY 4.0; attribution required). Only icons whose rasterisation matches Solar are listed; the rest are authored/SVG Repo files tracked in svg/.",
   "icons": {
     "back": {
       "solar": "alt-arrow-left-bold"

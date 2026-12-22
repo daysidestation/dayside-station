@@ -8,6 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
+import { makeRandom, pick } from './demo/random.mjs';
+import { seedFinance } from './demo/finance.mjs';
 
 const MARKER_NAME = 'demo-seed.marker';
 const MARKER_VALUE = 'dayside-demo-seed-v1';
@@ -172,27 +174,6 @@ function addDays(date, amount) {
   return next.toISOString().slice(0, 10);
 }
 
-function hashSeed(value) {
-  let hash = 2166136261;
-  for (const char of value) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
-  return hash >>> 0;
-}
-
-function makeRandom(seed) {
-  let state = hashSeed(seed) || 1;
-  return () => {
-    state += 0x6D2B79F5;
-    let value = state;
-    value = Math.imul(value ^ (value >>> 15), value | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function pick(random, choices) {
-  return choices[Math.floor(random() * choices.length)];
-}
-
 function zonedTimestamp(date, time, timeZone) {
   const [year, month, day] = date.split('-').map(Number);
   const [hour, minute] = time.split(':').map(Number);
@@ -348,7 +329,7 @@ function writeJournals(dataDir, messages, users, dryRun) {
   return results;
 }
 
-function main() {
+async function main() {
   const options = parseArgs(process.argv.slice(2));
   const dataDir = path.resolve(options.dataDir);
   const marker = path.join(dataDir, MARKER_NAME);
@@ -374,15 +355,18 @@ function main() {
   const calendarResult = writeCalendar(dataDir, events, options.dryRun);
   const journalResults = writeJournals(dataDir, messages, users, options.dryRun);
 
+  const finance = await seedFinance({ dataDir, today, seed: options.seed, dryRun: options.dryRun });
+
   console.log((options.dryRun ? 'Would write' : 'Wrote') + ' rolling demo activity');
   console.log('  local date: ' + today + ' (' + timeZone + ')');
   console.log('  calendar: ' + calendarResult.generated + ' generated, ' + calendarResult.kept + ' preserved');
   console.log('  journal: ' + messages.length + ' generated across ' + journalResults.length + ' users');
+  console.log('  finance: ' + finance.transactions + ' transactions');
   console.log('  seed: ' + options.seed);
 }
 
 try {
-  main();
+  await main();
 } catch (error) {
   console.error('Demo activity seed failed: ' + error.message);
   process.exitCode = 1;

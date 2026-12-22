@@ -1,9 +1,0 @@
-# Beth: Third daughter, 13: plays the piano.
-# Demo persona from Little Women (Louisa May Alcott, 1868), a public-domain work.
-version: '1.0'
-username: beth
-household_id: default
-display_name: Beth
-type: child
-group: primary
-birthyear: 2013

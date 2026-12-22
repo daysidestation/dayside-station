@@ -10,6 +10,12 @@
 > `check` (check-circle), `idea` (lightbulb), `warning` (danger-triangle), `hourglass`, `microphone` (microphone-large),
 > `heart`, and the four picture hints `family` (users-group-rounded), `food` (donut-bitten), `toys` (balloon), `outside` (sun).
 
+**Rights note:** generated Solar glyphs are by 480 Design and licensed CC BY 4.0,
+not MIT. `frontend/package-lock.json` pins `@iconify-json/solar` 1.2.13 and records
+SPDX `CC-BY-4.0`; that package's `info.json` names 480 Design and links the
+license. Retain creator, source and license attribution in distributed notices,
+and identify modifications such as mirroring.
+
 Source: user-curated icons from [SVG Repo](https://www.svgrepo.com/) (ingested
 2026-07-22 from `media/tmp/`), normalized to the shared inline-icon contract:
 `width="1em" height="1em"`, all fills/strokes `currentColor` — set color via
