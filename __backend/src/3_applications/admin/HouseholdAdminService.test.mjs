@@ -158,6 +158,20 @@ describe('members', () => {
     ]) expect(call).toThrow(ValidationError);
   });
 
+  it('never removes the head of the household', () => {
+    expect(() => service.deleteMember('learner-a')).toThrow(ConflictError);
+    expect(readYaml('household/household.yml').users).toEqual(['learner-a', 'learner-b']);
+  });
+
+  it('keeps a member listed when their sign-in could not be ended', () => {
+    service = new HouseholdAdminService({
+      configStore: new YamlAdminConfigStore({ dataRoot: root }), logger: silentLogger,
+      endAccess: () => { throw new Error('unreadable'); },
+    });
+    expect(() => service.deleteMember('learner-b')).toThrow('unreadable');
+    expect(readYaml('household/household.yml').users).toEqual(['learner-a', 'learner-b']);
+  });
+
   it('updates a profile but never its username', () => {
     const updated = service.updateMember('learner-a', { display_name: 'A.', username: 'someone-else', email: 'a@example.test' });
     expect(updated).toMatchObject({ username: 'learner-a', display_name: 'A.', email: 'a@example.test', type: 'adult' });
@@ -171,10 +185,11 @@ describe('members', () => {
   });
 
   it('removes a member from the household but keeps their profile on disk', () => {
-    expect(service.deleteMember('learner-a')).toEqual({ username: 'learner-a' });
-    expect(readYaml('household/household.yml').users).toEqual(['learner-b']);
-    expect(fs.existsSync(file('users/learner-a/profile.yml'))).toBe(true);
-    expect(() => service.deleteMember('learner-a')).toThrow(NotFoundError);
+    writeYaml('users/learner-b/profile.yml', { username: 'learner-b' });
+    expect(service.deleteMember('learner-b')).toEqual({ username: 'learner-b' });
+    expect(readYaml('household/household.yml').users).toEqual(['learner-a']);
+    expect(fs.existsSync(file('users/learner-b/profile.yml'))).toBe(true);
+    expect(() => service.deleteMember('learner-b')).toThrow(NotFoundError);
   });
 });
 

@@ -34,15 +34,18 @@ const YAML_DUMP_OPTS = { indent: 2, lineWidth: -1, noRefs: true };
 
 export class HouseholdAdminService {
   #configStore;
+  #endAccess;
 
   /**
    * @param {Object} deps
    * @param {Object} deps.configStore - Semantic admin configuration store
+   * @param {(username: string) => void} [deps.endAccess] - Signs a removed person out for good
    * @param {Object} [deps.logger=console] - Logger instance
    */
-  constructor({ configStore, logger = console }) {
+  constructor({ configStore, endAccess = () => {}, logger = console }) {
     if (!configStore) throw new Error('HouseholdAdminService requires a configStore dependency');
     this.#configStore = configStore;
+    this.#endAccess = endAccess;
     this.logger = logger;
   }
 
@@ -248,11 +251,13 @@ export class HouseholdAdminService {
   }
 
   /**
-   * Remove a member from the household users list (keeps profile on disk).
+   * Remove a member from the household users list and end their sign-in. Their
+   * profile and history stay on disk. The head of the household cannot be removed.
    * @param {string} username
    * @returns {{ username: string }}
    * @throws {ValidationError} invalid username format
    * @throws {NotFoundError} member not in household
+   * @throws {ConflictError} member is the head of the household
    */
   deleteMember(username) {
     if (!isValidId(username)) {
@@ -267,6 +272,13 @@ export class HouseholdAdminService {
       throw new NotFoundError(`Member "${username}" not found in household`);
     }
 
+    if (household.head === username) {
+      throw new ConflictError('The head of the household cannot be removed.');
+    }
+
+    // First, so a failure leaves a listed person without a password, never an
+    // unlisted person who can still sign in.
+    this.#endAccess(username);
     users.splice(index, 1);
     household.users = users;
     this.#writeHousehold(household);
