@@ -466,86 +466,6 @@
     {"key":["missing-declaration","home-assistant","http.home-assistant","http","POST /api/v1/home-assistant/pair","","home-assistant.write","__capabilities/home-assistant-bridge/server/api/homeAssistantRouter.mjs",null],"count":1},
     {"key":["missing-declaration","home-assistant","http.home-assistant","http","POST /api/v1/home-assistant/triggers/:uniqueId","","home-assistant.write","__capabilities/home-assistant-bridge/server/api/homeAssistantRouter.mjs",null],"count":1},
     {"key":["missing-declaration","home-assistant","http.home-assistant","http","PUT /api/v1/home-assistant/admin/exposure","","admin.home-assistant.write","__capabilities/home-assistant-bridge/server/api/adminRouter.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-automation/audio/:device","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-automation/calendar","","home.personal.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-automation/entropy","","home.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-automation/events","","home.personal.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-automation/ha/script/:scriptId","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-automation/ha/state/:entityId","","home.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-automation/keyboard{/:keyboard_id}","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-automation/office_tv/:state","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-automation/photo","","home.gallery.write","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-automation/status","","home.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-automation/todos","","home.personal.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-automation/tv/:state","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-automation/vol/:level","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-automation/volume/:level","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-automation/weather","","home.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-dashboard/config","","home.read","__app_modules/household/home/server/api/home-dashboard.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-dashboard/entities","","home.read","__app_modules/household/home/server/api/home-dashboard.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-dashboard/entities/:entityId/history","","home.read","__app_modules/household/home/server/api/home-dashboard.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-dashboard/history","","home.read","__app_modules/household/home/server/api/home-dashboard.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-dashboard/state","","home.read","__app_modules/household/home/server/api/home-dashboard.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home-dashboard/timeline","","home.read","__app_modules/household/home/server/api/home-dashboard.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home/audio/:device","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home/calendar","","home.personal.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home/entropy","","home.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home/events","","home.personal.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home/ha/script/:scriptId","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home/ha/state/:entityId","","home.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home/keyboard{/:keyboard_id}","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home/office_tv/:state","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home/photo","","home.gallery.write","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home/status","","home.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home/todos","","home.personal.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home/tv/:state","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home/vol/:level","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home/volume/:level","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","GET /api/v1/home/weather","","home.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-automation/audio/:device","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-automation/calendar","","home.personal.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-automation/entropy","","home.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-automation/events","","home.personal.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-automation/ha/script/:scriptId","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-automation/ha/state/:entityId","","home.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-automation/keyboard{/:keyboard_id}","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-automation/office_tv/:state","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-automation/photo","","home.gallery.write","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-automation/status","","home.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-automation/todos","","home.personal.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-automation/tv/:state","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-automation/vol/:level","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-automation/volume/:level","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-automation/weather","","home.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-dashboard/config","","home.read","__app_modules/household/home/server/api/home-dashboard.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-dashboard/entities","","home.read","__app_modules/household/home/server/api/home-dashboard.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-dashboard/entities/:entityId/history","","home.read","__app_modules/household/home/server/api/home-dashboard.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-dashboard/history","","home.read","__app_modules/household/home/server/api/home-dashboard.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-dashboard/state","","home.read","__app_modules/household/home/server/api/home-dashboard.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home-dashboard/timeline","","home.read","__app_modules/household/home/server/api/home-dashboard.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home/audio/:device","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home/calendar","","home.personal.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home/entropy","","home.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home/events","","home.personal.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home/ha/script/:scriptId","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home/ha/state/:entityId","","home.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home/keyboard{/:keyboard_id}","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home/office_tv/:state","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home/photo","","home.gallery.write","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home/status","","home.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home/todos","","home.personal.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home/tv/:state","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home/vol/:level","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home/volume/:level","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","HEAD /api/v1/home/weather","","home.read","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","POST /api/v1/home-automation/cmd","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","POST /api/v1/home-automation/ha/call","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","POST /api/v1/home-automation/ha/script/:scriptId","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","POST /api/v1/home-dashboard/scene/:sceneId","","home.control","__app_modules/household/home/server/api/home-dashboard.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","POST /api/v1/home-dashboard/toggle","","home.control","__app_modules/household/home/server/api/home-dashboard.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","POST /api/v1/home/cmd","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","POST /api/v1/home/ha/call","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
-    {"key":["missing-declaration","home","http.home","http","POST /api/v1/home/ha/script/:scriptId","","home.control","__app_modules/household/home/server/api/homeAutomation.mjs",null],"count":1},
     {"key":["missing-declaration","homebot","http.homebot","http","GET /api/v1/homebot/health","","homebot.read","__app_modules/household/homebot/server/api/homebot.mjs",null],"count":1},
     {"key":["missing-declaration","homebot","http.homebot","http","HEAD /api/v1/homebot/health","","homebot.read","__app_modules/household/homebot/server/api/homebot.mjs",null],"count":1},
     {"key":["missing-declaration","homeline","http.homeline","http","POST /api/v1/homeline/calls","","homeline.write","__app_modules/household/homeline/server/api/homeline.mjs",null],"count":1},
@@ -554,35 +474,6 @@
     {"key":["missing-declaration","homeline","http.homeline","http","POST /api/v1/homeline/calls/:callId/resume","","homeline.write","__app_modules/household/homeline/server/api/homeline.mjs",null],"count":1},
     {"key":["missing-declaration","homeline","http.homeline","http","POST /api/v1/homeline/calls/:callId/wake","","homeline.write","__app_modules/household/homeline/server/api/homeline.mjs",null],"count":1},
     {"key":["missing-declaration","homeline","http.homeline","http","POST /api/v1/homeline/devices/:deviceId/join-active","","homeline.write","__app_modules/household/homeline/server/api/homeline.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","DELETE /api/v1/admin/household/devices/:deviceId","","installation.devices.write","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","DELETE /api/v1/admin/household/members/:username","","admin.profile.write","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","GET /api/v1/admin/household","","admin.roster.read","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","GET /api/v1/admin/household/devices","","installation.devices.read","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","GET /api/v1/admin/household/devices/:deviceId","","installation.devices.read","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","GET /api/v1/admin/household/devices/:deviceId/console/screenshot","","installation.console.read","__backend/src/4_api/v1/routers/admin/device-remote.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","GET /api/v1/admin/household/devices/:deviceId/console/session","","installation.console.read","__backend/src/4_api/v1/routers/admin/device-remote.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","GET /api/v1/admin/household/devices/:deviceId/console/settings","","installation.console.read","__backend/src/4_api/v1/routers/admin/device-remote.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","GET /api/v1/admin/household/devices/:deviceId/console/status","","installation.console.read","__backend/src/4_api/v1/routers/admin/device-remote.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","GET /api/v1/admin/household/members/:username","","admin.profile.read","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","GET /api/v1/household/roster","","household.read","__backend/src/4_api/v1/routers/household.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","HEAD /api/v1/admin/household","","admin.roster.read","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","HEAD /api/v1/admin/household/devices","","installation.devices.read","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","HEAD /api/v1/admin/household/devices/:deviceId","","installation.devices.read","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","HEAD /api/v1/admin/household/devices/:deviceId/console/screenshot","","installation.console.read","__backend/src/4_api/v1/routers/admin/device-remote.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","HEAD /api/v1/admin/household/devices/:deviceId/console/session","","installation.console.read","__backend/src/4_api/v1/routers/admin/device-remote.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","HEAD /api/v1/admin/household/devices/:deviceId/console/settings","","installation.console.read","__backend/src/4_api/v1/routers/admin/device-remote.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","HEAD /api/v1/admin/household/devices/:deviceId/console/status","","installation.console.read","__backend/src/4_api/v1/routers/admin/device-remote.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","HEAD /api/v1/admin/household/members/:username","","admin.profile.read","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","HEAD /api/v1/household/roster","","household.read","__backend/src/4_api/v1/routers/household.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","POST /api/v1/admin/household/devices","","installation.devices.write","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","POST /api/v1/admin/household/devices/:deviceId/console/actions/:action","","installation.console.write","__backend/src/4_api/v1/routers/admin/device-remote.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","POST /api/v1/admin/household/devices/:deviceId/console/session","","installation.console.write","__backend/src/4_api/v1/routers/admin/device-remote.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","POST /api/v1/admin/household/devices/:deviceId/console/session/end","","installation.console.write","__backend/src/4_api/v1/routers/admin/device-remote.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","POST /api/v1/admin/household/members","","admin.profile.write","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","PUT /api/v1/admin/household","","admin.roster.write","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","PUT /api/v1/admin/household/devices/:deviceId","","installation.devices.write","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","PUT /api/v1/admin/household/devices/:deviceId/console/settings/:key","","installation.console.write","__backend/src/4_api/v1/routers/admin/device-remote.mjs",null],"count":1},
-    {"key":["missing-declaration","household","http.household","http","PUT /api/v1/admin/household/members/:username","","admin.profile.write","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
     {"key":["missing-declaration","images","http.images","http","GET /api/v1/admin/images/list","","admin.images.read","__backend/src/4_api/v1/routers/admin/images.mjs",null],"count":1},
     {"key":["missing-declaration","images","http.images","http","HEAD /api/v1/admin/images/list","","admin.images.read","__backend/src/4_api/v1/routers/admin/images.mjs",null],"count":1},
     {"key":["missing-declaration","images","http.images","http","POST /api/v1/admin/images/upload-url","","admin.images.write","__backend/src/4_api/v1/routers/admin/images.mjs",null],"count":1},
@@ -16411,6 +16302,960 @@
         "execute"
       ],
       "serviceId": "economy",
+      "authority": null
+    },
+    {
+      "id": "home.control",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-automation/audio/:device",
+          "variant": "",
+          "operationId": "home-automation.audio.by-device.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-automation/ha/script/:scriptId",
+          "variant": "",
+          "operationId": "home-automation.ha.script.by-scriptId.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-automation/keyboard{/:keyboard_id}",
+          "variant": "",
+          "operationId": "home-automation.keyboard.by-keyboard-id.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-automation/office_tv/:state",
+          "variant": "",
+          "operationId": "home-automation.office-tv.by-state.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-automation/tv/:state",
+          "variant": "",
+          "operationId": "home-automation.tv.by-state.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-automation/vol/:level",
+          "variant": "",
+          "operationId": "home-automation.vol.by-level.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-automation/volume/:level",
+          "variant": "",
+          "operationId": "home-automation.volume.by-level.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home/audio/:device",
+          "variant": "",
+          "operationId": "home.audio.by-device.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home/ha/script/:scriptId",
+          "variant": "",
+          "operationId": "home.ha.script.by-scriptId.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home/keyboard{/:keyboard_id}",
+          "variant": "",
+          "operationId": "home.keyboard.by-keyboard-id.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home/office_tv/:state",
+          "variant": "",
+          "operationId": "home.office-tv.by-state.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home/tv/:state",
+          "variant": "",
+          "operationId": "home.tv.by-state.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home/vol/:level",
+          "variant": "",
+          "operationId": "home.vol.by-level.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home/volume/:level",
+          "variant": "",
+          "operationId": "home.volume.by-level.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-automation/audio/:device",
+          "variant": "",
+          "operationId": "home-automation.audio.by-device.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-automation/ha/script/:scriptId",
+          "variant": "",
+          "operationId": "home-automation.ha.script.by-scriptId.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-automation/keyboard{/:keyboard_id}",
+          "variant": "",
+          "operationId": "home-automation.keyboard.by-keyboard-id.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-automation/office_tv/:state",
+          "variant": "",
+          "operationId": "home-automation.office-tv.by-state.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-automation/tv/:state",
+          "variant": "",
+          "operationId": "home-automation.tv.by-state.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-automation/vol/:level",
+          "variant": "",
+          "operationId": "home-automation.vol.by-level.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-automation/volume/:level",
+          "variant": "",
+          "operationId": "home-automation.volume.by-level.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home/audio/:device",
+          "variant": "",
+          "operationId": "home.audio.by-device.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home/ha/script/:scriptId",
+          "variant": "",
+          "operationId": "home.ha.script.by-scriptId.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home/keyboard{/:keyboard_id}",
+          "variant": "",
+          "operationId": "home.keyboard.by-keyboard-id.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home/office_tv/:state",
+          "variant": "",
+          "operationId": "home.office-tv.by-state.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home/tv/:state",
+          "variant": "",
+          "operationId": "home.tv.by-state.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home/vol/:level",
+          "variant": "",
+          "operationId": "home.vol.by-level.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home/volume/:level",
+          "variant": "",
+          "operationId": "home.volume.by-level.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "POST /api/v1/home-automation/cmd",
+          "variant": "",
+          "operationId": "home-automation.cmd.post"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "POST /api/v1/home-automation/ha/call",
+          "variant": "",
+          "operationId": "home-automation.ha.call.post"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "POST /api/v1/home-automation/ha/script/:scriptId",
+          "variant": "",
+          "operationId": "home-automation.ha.script.by-scriptId.post"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "POST /api/v1/home-dashboard/scene/:sceneId",
+          "variant": "",
+          "operationId": "home-dashboard.scene.by-sceneId.post"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "POST /api/v1/home-dashboard/toggle",
+          "variant": "",
+          "operationId": "home-dashboard.toggle.post"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "POST /api/v1/home/cmd",
+          "variant": "",
+          "operationId": "home.cmd.post"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "POST /api/v1/home/ha/call",
+          "variant": "",
+          "operationId": "home.ha.call.post"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "POST /api/v1/home/ha/script/:scriptId",
+          "variant": "",
+          "operationId": "home.ha.script.by-scriptId.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "home",
+      "authority": null
+    },
+    {
+      "id": "home.gallery.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-automation/photo",
+          "variant": "",
+          "operationId": "home-automation.photo.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home/photo",
+          "variant": "",
+          "operationId": "home.photo.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-automation/photo",
+          "variant": "",
+          "operationId": "home-automation.photo.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home/photo",
+          "variant": "",
+          "operationId": "home.photo.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write"
+      ],
+      "serviceId": "home",
+      "authority": "admin"
+    },
+    {
+      "id": "home.personal.read",
+      "resourceType": "person",
+      "scope": "person",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-automation/calendar",
+          "variant": "",
+          "operationId": "home-automation.calendar.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-automation/events",
+          "variant": "",
+          "operationId": "home-automation.events.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-automation/todos",
+          "variant": "",
+          "operationId": "home-automation.todos.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home/calendar",
+          "variant": "",
+          "operationId": "home.calendar.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home/events",
+          "variant": "",
+          "operationId": "home.events.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home/todos",
+          "variant": "",
+          "operationId": "home.todos.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-automation/calendar",
+          "variant": "",
+          "operationId": "home-automation.calendar.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-automation/events",
+          "variant": "",
+          "operationId": "home-automation.events.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-automation/todos",
+          "variant": "",
+          "operationId": "home-automation.todos.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home/calendar",
+          "variant": "",
+          "operationId": "home.calendar.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home/events",
+          "variant": "",
+          "operationId": "home.events.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home/todos",
+          "variant": "",
+          "operationId": "home.todos.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "home",
+      "authority": null
+    },
+    {
+      "id": "home.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-automation/entropy",
+          "variant": "",
+          "operationId": "home-automation.entropy.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-automation/ha/state/:entityId",
+          "variant": "",
+          "operationId": "home-automation.ha.state.by-entityId.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-automation/status",
+          "variant": "",
+          "operationId": "home-automation.status.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-automation/weather",
+          "variant": "",
+          "operationId": "home-automation.weather.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-dashboard/config",
+          "variant": "",
+          "operationId": "home-dashboard.config.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-dashboard/entities",
+          "variant": "",
+          "operationId": "home-dashboard.entities.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-dashboard/entities/:entityId/history",
+          "variant": "",
+          "operationId": "home-dashboard.entities.by-entityId.history.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-dashboard/history",
+          "variant": "",
+          "operationId": "home-dashboard.history.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-dashboard/state",
+          "variant": "",
+          "operationId": "home-dashboard.state.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home-dashboard/timeline",
+          "variant": "",
+          "operationId": "home-dashboard.timeline.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home/entropy",
+          "variant": "",
+          "operationId": "home.entropy.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home/ha/state/:entityId",
+          "variant": "",
+          "operationId": "home.ha.state.by-entityId.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home/status",
+          "variant": "",
+          "operationId": "home.status.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "GET /api/v1/home/weather",
+          "variant": "",
+          "operationId": "home.weather.get"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-automation/entropy",
+          "variant": "",
+          "operationId": "home-automation.entropy.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-automation/ha/state/:entityId",
+          "variant": "",
+          "operationId": "home-automation.ha.state.by-entityId.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-automation/status",
+          "variant": "",
+          "operationId": "home-automation.status.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-automation/weather",
+          "variant": "",
+          "operationId": "home-automation.weather.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-dashboard/config",
+          "variant": "",
+          "operationId": "home-dashboard.config.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-dashboard/entities",
+          "variant": "",
+          "operationId": "home-dashboard.entities.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-dashboard/entities/:entityId/history",
+          "variant": "",
+          "operationId": "home-dashboard.entities.by-entityId.history.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-dashboard/history",
+          "variant": "",
+          "operationId": "home-dashboard.history.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-dashboard/state",
+          "variant": "",
+          "operationId": "home-dashboard.state.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home-dashboard/timeline",
+          "variant": "",
+          "operationId": "home-dashboard.timeline.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home/entropy",
+          "variant": "",
+          "operationId": "home.entropy.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home/ha/state/:entityId",
+          "variant": "",
+          "operationId": "home.ha.state.by-entityId.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home/status",
+          "variant": "",
+          "operationId": "home.status.head"
+        },
+        {
+          "surfaceId": "http.home",
+          "channel": "http",
+          "operation": "HEAD /api/v1/home/weather",
+          "variant": "",
+          "operationId": "home.weather.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "home",
+      "authority": null
+    },
+    {
+      "id": "admin.profile.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/household/members/:username",
+          "variant": "",
+          "operationId": "admin.household.members.by-username.get"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/household/members/:username",
+          "variant": "",
+          "operationId": "admin.household.members.by-username.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "household",
+      "authority": "admin"
+    },
+    {
+      "id": "admin.profile.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "DELETE /api/v1/admin/household/members/:username",
+          "variant": "",
+          "operationId": "admin.household.members.by-username.delete"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/household/members",
+          "variant": "",
+          "operationId": "admin.household.members.post"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "PUT /api/v1/admin/household/members/:username",
+          "variant": "",
+          "operationId": "admin.household.members.by-username.put"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write"
+      ],
+      "serviceId": "household",
+      "authority": "owner"
+    },
+    {
+      "id": "admin.roster.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/household",
+          "variant": "",
+          "operationId": "admin.household.get"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/household",
+          "variant": "",
+          "operationId": "admin.household.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "household",
+      "authority": "admin"
+    },
+    {
+      "id": "admin.roster.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "PUT /api/v1/admin/household",
+          "variant": "",
+          "operationId": "admin.household.put"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write"
+      ],
+      "serviceId": "household",
+      "authority": "owner"
+    },
+    {
+      "id": "household.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "GET /api/v1/household/roster",
+          "variant": "",
+          "operationId": "household.roster.get"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "HEAD /api/v1/household/roster",
+          "variant": "",
+          "operationId": "household.roster.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "household",
+      "authority": null
+    },
+    {
+      "id": "installation.console.read",
+      "resourceType": "router",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/household/devices/:deviceId/console/screenshot",
+          "variant": "",
+          "operationId": "admin.household.devices.by-deviceId.console.screenshot.get"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/household/devices/:deviceId/console/session",
+          "variant": "",
+          "operationId": "admin.household.devices.by-deviceId.console.session.get"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/household/devices/:deviceId/console/settings",
+          "variant": "",
+          "operationId": "admin.household.devices.by-deviceId.console.settings.get"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/household/devices/:deviceId/console/status",
+          "variant": "",
+          "operationId": "admin.household.devices.by-deviceId.console.status.get"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/household/devices/:deviceId/console/screenshot",
+          "variant": "",
+          "operationId": "admin.household.devices.by-deviceId.console.screenshot.head"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/household/devices/:deviceId/console/session",
+          "variant": "",
+          "operationId": "admin.household.devices.by-deviceId.console.session.head"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/household/devices/:deviceId/console/settings",
+          "variant": "",
+          "operationId": "admin.household.devices.by-deviceId.console.settings.head"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/household/devices/:deviceId/console/status",
+          "variant": "",
+          "operationId": "admin.household.devices.by-deviceId.console.status.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "execute"
+      ],
+      "serviceId": "device-console",
+      "authority": null
+    },
+    {
+      "id": "installation.console.write",
+      "resourceType": "router",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/household/devices/:deviceId/console/actions/:action",
+          "variant": "",
+          "operationId": "admin.household.devices.by-deviceId.console.actions.by-action.post"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/household/devices/:deviceId/console/session",
+          "variant": "",
+          "operationId": "admin.household.devices.by-deviceId.console.session.post"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/household/devices/:deviceId/console/session/end",
+          "variant": "",
+          "operationId": "admin.household.devices.by-deviceId.console.session.end.post"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "PUT /api/v1/admin/household/devices/:deviceId/console/settings/:key",
+          "variant": "",
+          "operationId": "admin.household.devices.by-deviceId.console.settings.by-key.put"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "device-console",
+      "authority": null
+    },
+    {
+      "id": "installation.devices.read",
+      "resourceType": "router",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/household/devices",
+          "variant": "",
+          "operationId": "admin.household.devices.get"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/household/devices/:deviceId",
+          "variant": "",
+          "operationId": "admin.household.devices.by-deviceId.get"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/household/devices",
+          "variant": "",
+          "operationId": "admin.household.devices.head"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/household/devices/:deviceId",
+          "variant": "",
+          "operationId": "admin.household.devices.by-deviceId.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "device-registry",
+      "authority": null
+    },
+    {
+      "id": "installation.devices.write",
+      "resourceType": "router",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "DELETE /api/v1/admin/household/devices/:deviceId",
+          "variant": "",
+          "operationId": "admin.household.devices.by-deviceId.delete"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/household/devices",
+          "variant": "",
+          "operationId": "admin.household.devices.post"
+        },
+        {
+          "surfaceId": "http.household",
+          "channel": "http",
+          "operation": "PUT /api/v1/admin/household/devices/:deviceId",
+          "variant": "",
+          "operationId": "admin.household.devices.by-deviceId.put"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write"
+      ],
+      "serviceId": "device-registry",
       "authority": null
     }
   ]

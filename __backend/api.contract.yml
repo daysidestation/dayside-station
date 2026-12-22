@@ -153,6 +153,15 @@ permissions:
   callerKinds: [service]
   surfaces: [job]
   proof: [service]
+- {"id": "admin.profile.read", "serviceId": "household", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "admin.profile.write", "serviceId": "household", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "owner", "relationship": null}
+- {"id": "admin.roster.read", "serviceId": "household", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "admin.roster.write", "serviceId": "household", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "owner", "relationship": null}
+- {"id": "household.read", "serviceId": "household", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "installation.console.read", "serviceId": "device-console", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "installation.console.write", "serviceId": "device-console", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "installation.devices.read", "serviceId": "device-registry", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "installation.devices.write", "serviceId": "device-registry", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 operations:
 - {"surfaceId": "browser-socket", "channel": "ws", "operation": "upgrade /ws", "variant": "", "action": "access.sessions.self", "operationId": "socket.upgrade.ws", "access": "protected", "reason": "Mapped origin and current subject session admission.", "registeredDispatch": {"owner": "eventbus", "kind": "data", "socketPolicy": "session", "projectionId": "access.sessions.self"}}
 - {"surfaceId": "browser-socket", "channel": "ws", "operation": "subscribe gaming", "variant": "", "action": "access.sessions.self", "operationId": "socket.subscribe.gaming", "access": "protected", "reason": "Authenticated live session may record topic interest. Delivery requires separate current projection authority.", "registeredDispatch": {"owner": "eventbus", "kind": "data", "socketPolicy": "interest", "projectionId": "access.sessions.self"}}
@@ -1566,6 +1575,651 @@ operations:
     parameters:
     - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
     - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
+- surfaceId: "http.household"
+  channel: http
+  operation: "DELETE /api/v1/admin/household/devices/:deviceId"
+  variant: ""
+  operationId: "admin.household.devices.by-deviceId.delete"
+  action: "installation.devices.write"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "installation.devices.write"}
+  http:
+    description: "Remove device registry entry."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "id": {"type": "string"}}, "required": ["ok", "id"]}, "examples": {"sample": {"value": {"ok": true, "id": "fixture"}}}}}}
+      "401": &householdResponse1 {"description": "Current account session required", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Unauthorized"}}}
+      "403": &householdResponse2 {"description": "Grant, resource or authority refused", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Forbidden"}}}
+      "503": &householdResponse3 {"description": "Access surface unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "access_surface_unavailable"}}}}}}
+      "500": &householdResponse4 {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Internal server error", "code": "INTERNAL"}}}}}}
+      "400": &householdResponse5 {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid device ID format"}}}}}}
+      "404": &householdResponse6 {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Device \"missing\" not found"}}}}}}
+    parameters:
+    - {"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "tablet"}
+- surfaceId: "http.household"
+  channel: http
+  operation: "DELETE /api/v1/admin/household/members/:username"
+  variant: ""
+  operationId: "admin.household.members.by-username.delete"
+  action: "admin.profile.write"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "admin.profile.write"}
+  http:
+    description: "Remove profile mirror roster entry only for an inactive membership; retains profile."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "username": {"type": "string"}}, "required": ["ok", "username"]}, "examples": {"sample": {"value": {"ok": true, "username": "removed"}}}}}}
+      "401": *householdResponse1
+      "403": *householdResponse2
+      "503": *householdResponse3
+      "500": *householdResponse4
+      "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Member \"removed\" not found in household"}}}}}}
+    parameters:
+    - {"name": "username", "in": "path", "required": true, "schema": {"type": "string"}, "example": "member"}
+- surfaceId: "http.household"
+  channel: http
+  operation: "GET /api/v1/admin/household"
+  variant: ""
+  operationId: "admin.household.get"
+  action: "admin.roster.read"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "admin.roster.read.response"}
+  http:
+    description: "Read household config and hydrated profiles under admin authority."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"household": {"$ref": "#/components/schemas/HouseholdAdminSettings"}, "members": {"type": "array", "items": {"$ref": "#/components/schemas/HouseholdMemberProfile"}}}, "required": ["household", "members"]}, "examples": {"sample": {"value": {"household": {"name": "Fixture", "head": "owner", "household_id": "home", "apps": ["home"], "users": ["owner", "member"]}, "members": [{"version": "1.0", "username": "member", "household_id": "home", "display_name": "Member"}]}}}}}}
+      "401": *householdResponse1
+      "403": *householdResponse2
+      "503": *householdResponse3
+      "500": *householdResponse4
+- surfaceId: "http.household"
+  channel: http
+  operation: "GET /api/v1/admin/household/devices"
+  variant: ""
+  operationId: "admin.household.devices.get"
+  action: "installation.devices.read"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.devices.read.response"}
+  http:
+    description: "Read installation device registry, including entries with empty config."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"devices": {"type": "array", "items": {"$ref": "#/components/schemas/HouseholdDeviceRecord"}}}, "required": ["devices"]}, "examples": {"sample": {"value": {"devices": [{"id": "tablet", "type": "android", "name": "Fixture tablet"}, {"id": "bare"}]}}}}}}
+      "401": *householdResponse1
+      "403": *householdResponse2
+      "503": *householdResponse3
+      "500": *householdResponse4
+- surfaceId: "http.household"
+  channel: http
+  operation: "GET /api/v1/admin/household/devices/:deviceId"
+  variant: ""
+  operationId: "admin.household.devices.by-deviceId.get"
+  action: "installation.devices.read"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.devices.read.response"}
+  http:
+    description: "Read installation device registry entry."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"device": {"$ref": "#/components/schemas/HouseholdDeviceRecord"}}, "required": ["device"]}, "examples": {"sample": {"value": {"device": {"id": "tablet", "type": "android", "name": "Fixture tablet"}}}}}}}
+      "401": *householdResponse1
+      "403": *householdResponse2
+      "503": *householdResponse3
+      "500": *householdResponse4
+      "400": *householdResponse5
+      "404": *householdResponse6
+    parameters:
+    - {"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "tablet"}
+- surfaceId: "http.household"
+  channel: http
+  operation: "GET /api/v1/admin/household/devices/:deviceId/console/screenshot"
+  variant: ""
+  operationId: "admin.household.devices.by-deviceId.console.screenshot.get"
+  action: "installation.console.read"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.console.read.response"}
+  http:
+    description: "Read raw PNG screenshot bytes. Capture occurs on GET and HEAD. The example is a base64 representation of the synthetic binary image."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"image/png": {"schema": {"type": "string", "format": "binary", "contentMediaType": "image/png"}, "examples": {"sample": {"value": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jp9sAAAAASUVORK5CYII="}}}}, "headers": {"X-Captured-At": {"schema": {"type": "string"}, "example": "2026-11-25T20:00:00.000Z"}, "Cache-Control": {"schema": {"type": "string"}, "example": "no-store"}, "Content-Disposition": {"schema": {"type": "string"}, "example": "inline; filename=\"tablet-screenshot.png\""}}}
+      "401": *householdResponse1
+      "403": *householdResponse2
+      "503": &householdResponse7 {"description": "Access surface unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": "string"}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "The kiosk app is not configured correctly for this device.", "code": "DAYSIDE_ANDROID_CONFIGURATION_ERROR"}}}}}}
+      "500": &householdResponse8 {"description": "Remote administration refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": "string"}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "Internal server error", "code": "INTERNAL"}}}}}}
+      "400": &householdResponse9 {"description": "Remote administration refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": "string"}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "Invalid device ID", "code": "INVALID_DEVICE_ID"}}}}}}
+      "404": &householdResponse10 {"description": "Remote administration refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": "string"}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
+      "422": &householdResponse11 {"description": "Remote administration refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": "string"}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device is not configured for DaysideStation Android administration", "code": "NOT_DAYSIDE_ANDROID"}}}}}}
+      "501": &householdResponse12 {"description": "Remote administration refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": "string"}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "This device cannot perform that action.", "code": "DAYSIDE_ANDROID_UNSUPPORTED"}}}}}}
+      "502": &householdResponse13 {"description": "Remote administration refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": "string"}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "The kiosk app is unreachable.", "code": "DAYSIDE_ANDROID_UNREACHABLE"}}}}}}
+      "504": &householdResponse14 {"description": "Remote administration refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": "string"}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "The kiosk app did not respond in time.", "code": "DAYSIDE_ANDROID_TIMEOUT"}}}}}}
+      "409": &householdResponse15 {"description": "Remote administration refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": "string"}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "The device is not ready yet.", "code": "DAYSIDE_ANDROID_CONFLICT"}}}}}}
+    parameters:
+    - {"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "tablet"}
+- surfaceId: "http.household"
+  channel: http
+  operation: "GET /api/v1/admin/household/devices/:deviceId/console/session"
+  variant: ""
+  operationId: "admin.household.devices.by-deviceId.console.session.get"
+  action: "installation.console.read"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.console.read.response"}
+  http:
+    description: "Read device’s active experience session; null when inactive."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "active": {"type": "boolean"}, "session": {"anyOf": [{"$ref": "#/components/schemas/HouseholdConsoleSession"}, {"type": "null"}]}, "fetchedAt": {"type": "string"}}, "required": ["ok", "active", "session", "fetchedAt"]}, "examples": {"sample": {"value": {"ok": true, "active": false, "session": null, "fetchedAt": "2026-11-25T20:00:00.000Z"}}}}}}
+      "401": *householdResponse1
+      "403": *householdResponse2
+      "503": *householdResponse7
+      "500": *householdResponse8
+      "400": *householdResponse9
+      "404": *householdResponse10
+      "422": *householdResponse11
+      "501": *householdResponse12
+      "502": *householdResponse13
+      "504": *householdResponse14
+      "409": *householdResponse15
+    parameters:
+    - {"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "tablet"}
+- surfaceId: "http.household"
+  channel: http
+  operation: "GET /api/v1/admin/household/devices/:deviceId/console/settings"
+  variant: ""
+  operationId: "admin.household.devices.by-deviceId.console.settings.get"
+  action: "installation.console.read"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.console.read.response"}
+  http:
+    description: "Read device-declared settings; credential values redacted, protected keys read-only."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "settings": {"type": "array", "items": {"$ref": "#/components/schemas/HouseholdConsoleSetting"}}, "fetchedAt": {"type": "string"}}, "required": ["ok", "settings", "fetchedAt"]}, "examples": {"sample": {"value": {"ok": true, "settings": [{"key": "display.brightness", "type": "number", "value": 50, "editable": true, "sensitive": false}, {"key": "control.token", "type": "string", "value": null, "editable": false, "sensitive": true}], "fetchedAt": "2026-11-25T20:00:00.000Z"}}}}}}
+      "401": *householdResponse1
+      "403": *householdResponse2
+      "503": *householdResponse7
+      "500": *householdResponse8
+      "400": *householdResponse9
+      "404": *householdResponse10
+      "422": *householdResponse11
+      "501": *householdResponse12
+      "502": *householdResponse13
+      "504": *householdResponse14
+      "409": *householdResponse15
+    parameters:
+    - {"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "tablet"}
+- surfaceId: "http.household"
+  channel: http
+  operation: "GET /api/v1/admin/household/devices/:deviceId/console/status"
+  variant: ""
+  operationId: "admin.household.devices.by-deviceId.console.status.get"
+  action: "installation.console.read"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.console.read.response"}
+  http:
+    description: "Read registered device status and supported console actions."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/HouseholdConsoleStatus"}, "examples": {"sample": {"value": {"ok": true, "provider": "dayside-android", "device": {"id": "tablet", "type": "android", "name": "Fixture tablet", "address": "fixture.example:8780"}, "summary": {"screenOn": true, "brightness": 50}, "details": {}, "capabilities": {"actions": ["refresh", "set-brightness"]}, "fetchedAt": "2026-11-25T20:00:00.000Z"}}}}}}
+      "401": *householdResponse1
+      "403": *householdResponse2
+      "503": *householdResponse7
+      "500": *householdResponse8
+      "400": *householdResponse9
+      "404": *householdResponse10
+      "422": *householdResponse11
+      "501": *householdResponse12
+      "502": *householdResponse13
+      "504": *householdResponse14
+      "409": *householdResponse15
+    parameters:
+    - {"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "tablet"}
+- surfaceId: "http.household"
+  channel: http
+  operation: "GET /api/v1/admin/household/members/:username"
+  variant: ""
+  operationId: "admin.household.members.by-username.get"
+  action: "admin.profile.read"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "admin.profile.read.response"}
+  http:
+    description: "Read active member profile and redacted authentication status."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"member": {"$ref": "#/components/schemas/HouseholdMemberProfile"}, "authStatus": {"type": "object", "properties": {"hasPassword": {"type": "boolean"}, "invitedAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "invitedBy": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "lastLogin": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["hasPassword", "invitedAt", "invitedBy", "lastLogin"]}}, "required": ["member", "authStatus"]}, "examples": {"sample": {"value": {"member": {"version": "1.0", "username": "member", "household_id": "home", "display_name": "Member"}, "authStatus": {"hasPassword": true, "invitedAt": null, "invitedBy": "owner", "lastLogin": null}}}}}}}
+      "401": *householdResponse1
+      "403": *householdResponse2
+      "503": *householdResponse3
+      "500": *householdResponse4
+      "400": &householdResponse16 {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid username format"}}}}}}
+      "404": &householdResponse17 {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Profile for \"member\" not found"}}}}}}
+    parameters:
+    - {"name": "username", "in": "path", "required": true, "schema": {"type": "string"}, "example": "member"}
+- surfaceId: "http.household"
+  channel: http
+  operation: "GET /api/v1/household/roster"
+  variant: ""
+  operationId: "household.roster.get"
+  action: "household.read"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "household.read.response"}
+  http:
+    description: "Read ordered hydrated household roster."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"users": {"type": "array", "items": {"$ref": "#/components/schemas/HouseholdRosterEntry"}}}, "required": ["users"]}, "examples": {"sample": {"value": {"users": [{"id": "member", "name": "Member", "group_label": null, "birthyear": null}]}}}}}}
+      "401": *householdResponse1
+      "403": *householdResponse2
+      "503": *householdResponse3
+      "500": {"description": "Application refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": ["type", "message"]}, "traceId": {"type": "string"}}, "required": ["ok", "error", "traceId"]}, "examples": {"sample": {"value": {"ok": false, "error": {"type": "Error", "message": "Internal server error", "code": "INTERNAL"}, "traceId": "fixture-trace"}}}}}}
+- surfaceId: "http.household"
+  channel: http
+  operation: "HEAD /api/v1/admin/household"
+  variant: ""
+  operationId: "admin.household.head"
+  action: "admin.roster.read"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "admin.roster.read.response"}
+  http:
+    description: "Read household config and hydrated profiles under admin authority."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": &householdResponse18 {"description": "Successful response"}
+      "401": &householdResponse19 {"description": "Current account session required"}
+      "403": &householdResponse20 {"description": "Grant, resource or authority refused"}
+      "503": &householdResponse21 {"description": "Access surface unavailable"}
+      "500": &householdResponse22 {"description": "Request refused"}
+- surfaceId: "http.household"
+  channel: http
+  operation: "HEAD /api/v1/admin/household/devices"
+  variant: ""
+  operationId: "admin.household.devices.head"
+  action: "installation.devices.read"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.devices.read.response"}
+  http:
+    description: "Read installation device registry, including entries with empty config."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *householdResponse18
+      "401": *householdResponse19
+      "403": *householdResponse20
+      "503": *householdResponse21
+      "500": *householdResponse22
+- surfaceId: "http.household"
+  channel: http
+  operation: "HEAD /api/v1/admin/household/devices/:deviceId"
+  variant: ""
+  operationId: "admin.household.devices.by-deviceId.head"
+  action: "installation.devices.read"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.devices.read.response"}
+  http:
+    description: "Read installation device registry entry."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *householdResponse18
+      "401": *householdResponse19
+      "403": *householdResponse20
+      "503": *householdResponse21
+      "500": *householdResponse22
+      "400": *householdResponse22
+      "404": *householdResponse22
+    parameters:
+    - {"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "tablet"}
+- surfaceId: "http.household"
+  channel: http
+  operation: "HEAD /api/v1/admin/household/devices/:deviceId/console/screenshot"
+  variant: ""
+  operationId: "admin.household.devices.by-deviceId.console.screenshot.head"
+  action: "installation.console.read"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.console.read.response"}
+  http:
+    description: "Read raw PNG screenshot bytes. Capture occurs on GET and HEAD. The example is a base64 representation of the synthetic binary image."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "headers": {"X-Captured-At": {"schema": {"type": "string"}, "example": "2026-11-25T20:00:00.000Z"}, "Cache-Control": {"schema": {"type": "string"}, "example": "no-store"}, "Content-Disposition": {"schema": {"type": "string"}, "example": "inline; filename=\"tablet-screenshot.png\""}}}
+      "401": *householdResponse19
+      "403": *householdResponse20
+      "503": *householdResponse21
+      "500": &householdResponse23 {"description": "Remote administration refusal"}
+      "400": *householdResponse23
+      "404": *householdResponse23
+      "422": *householdResponse23
+      "501": *householdResponse23
+      "502": *householdResponse23
+      "504": *householdResponse23
+      "409": *householdResponse23
+    parameters:
+    - {"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "tablet"}
+- surfaceId: "http.household"
+  channel: http
+  operation: "HEAD /api/v1/admin/household/devices/:deviceId/console/session"
+  variant: ""
+  operationId: "admin.household.devices.by-deviceId.console.session.head"
+  action: "installation.console.read"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.console.read.response"}
+  http:
+    description: "Read device’s active experience session; null when inactive."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *householdResponse18
+      "401": *householdResponse19
+      "403": *householdResponse20
+      "503": *householdResponse21
+      "500": *householdResponse23
+      "400": *householdResponse23
+      "404": *householdResponse23
+      "422": *householdResponse23
+      "501": *householdResponse23
+      "502": *householdResponse23
+      "504": *householdResponse23
+      "409": *householdResponse23
+    parameters:
+    - {"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "tablet"}
+- surfaceId: "http.household"
+  channel: http
+  operation: "HEAD /api/v1/admin/household/devices/:deviceId/console/settings"
+  variant: ""
+  operationId: "admin.household.devices.by-deviceId.console.settings.head"
+  action: "installation.console.read"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.console.read.response"}
+  http:
+    description: "Read device-declared settings; credential values redacted, protected keys read-only."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *householdResponse18
+      "401": *householdResponse19
+      "403": *householdResponse20
+      "503": *householdResponse21
+      "500": *householdResponse23
+      "400": *householdResponse23
+      "404": *householdResponse23
+      "422": *householdResponse23
+      "501": *householdResponse23
+      "502": *householdResponse23
+      "504": *householdResponse23
+      "409": *householdResponse23
+    parameters:
+    - {"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "tablet"}
+- surfaceId: "http.household"
+  channel: http
+  operation: "HEAD /api/v1/admin/household/devices/:deviceId/console/status"
+  variant: ""
+  operationId: "admin.household.devices.by-deviceId.console.status.head"
+  action: "installation.console.read"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.console.read.response"}
+  http:
+    description: "Read registered device status and supported console actions."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *householdResponse18
+      "401": *householdResponse19
+      "403": *householdResponse20
+      "503": *householdResponse21
+      "500": *householdResponse23
+      "400": *householdResponse23
+      "404": *householdResponse23
+      "422": *householdResponse23
+      "501": *householdResponse23
+      "502": *householdResponse23
+      "504": *householdResponse23
+      "409": *householdResponse23
+    parameters:
+    - {"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "tablet"}
+- surfaceId: "http.household"
+  channel: http
+  operation: "HEAD /api/v1/admin/household/members/:username"
+  variant: ""
+  operationId: "admin.household.members.by-username.head"
+  action: "admin.profile.read"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "admin.profile.read.response"}
+  http:
+    description: "Read active member profile and redacted authentication status."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *householdResponse18
+      "401": *householdResponse19
+      "403": *householdResponse20
+      "503": *householdResponse21
+      "500": *householdResponse22
+      "400": *householdResponse22
+      "404": *householdResponse22
+    parameters:
+    - {"name": "username", "in": "path", "required": true, "schema": {"type": "string"}, "example": "member"}
+- surfaceId: "http.household"
+  channel: http
+  operation: "HEAD /api/v1/household/roster"
+  variant: ""
+  operationId: "household.roster.head"
+  action: "household.read"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "household.read.response"}
+  http:
+    description: "Read ordered hydrated household roster."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": *householdResponse18
+      "401": *householdResponse19
+      "403": *householdResponse20
+      "503": *householdResponse21
+      "500": {"description": "Application refusal"}
+- surfaceId: "http.household"
+  channel: http
+  operation: "POST /api/v1/admin/household/devices"
+  variant: ""
+  operationId: "admin.household.devices.post"
+  action: "installation.devices.write"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "installation.devices.write"}
+  http:
+    description: "Create device registry entry under installation-owner authority."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "201": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "device": {"$ref": "#/components/schemas/HouseholdDeviceRecord"}}, "required": ["ok", "device"]}, "examples": {"sample": {"value": {"ok": true, "device": {"id": "tablet", "type": "android", "name": "Fixture tablet"}}}}}}}
+      "401": *householdResponse1
+      "403": *householdResponse2
+      "503": *householdResponse3
+      "500": *householdResponse4
+      "400": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Field \"id\" is required and must be a string"}}}}}}
+      "409": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Device \"tablet\" already exists"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "type": {"type": "string"}, "name": {"type": "string"}, "host": {"type": "string"}, "location": {"type": "string"}, "capabilities": {"type": "object"}, "remote": {"type": "object"}}, "required": ["id", "type"]}, "examples": {"sample": {"value": {"id": "tablet", "type": "android", "name": "Fixture tablet"}}}}}}
+- surfaceId: "http.household"
+  channel: http
+  operation: "POST /api/v1/admin/household/devices/:deviceId/console/actions/:action"
+  variant: ""
+  operationId: "admin.household.devices.by-deviceId.console.actions.by-action.post"
+  action: "installation.console.write"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "installation.console.write"}
+  http:
+    description: "Run supported device command. set-brightness accepts an integer from 0 to 255, set-volume from 0 to 100 (or their numeric strings); load-url accepts an HTTP(S) URL, overlay-message text, speak text and optional locale, launch-app package. All other actions take an empty body. Idle-only drills retain device occupancy checks."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "action": {"enum": ["screen-on", "screen-off", "set-brightness", "load-start-url", "load-url", "refresh", "reset-webview", "foreground", "restart-app", "kiosk-lock", "kiosk-unlock", "maintenance-enable", "maintenance-disable", "overlay-message", "set-volume", "speak", "launch-app", "reboot", "owner-release", "owner-resume", "home-lock", "drill-kiosk-loss", "drill-piano-power"]}, "result": {"type": "object"}, "fetchedAt": {"type": "string"}}, "required": ["ok", "action", "result", "fetchedAt"]}, "examples": {"sample": {"value": {"ok": true, "action": "set-brightness", "result": {"ok": true}, "fetchedAt": "2026-11-25T20:00:00.000Z"}}}}}}
+      "401": *householdResponse1
+      "403": *householdResponse2
+      "503": *householdResponse7
+      "500": *householdResponse8
+      "400": {"description": "Remote administration refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": "string"}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "Unsupported device action: missing", "code": "INVALID_REMOTE_DEVICE_INPUT"}}}}}}
+      "404": *householdResponse10
+      "422": *householdResponse11
+      "501": *householdResponse12
+      "502": *householdResponse13
+      "504": *householdResponse14
+      "409": {"description": "Remote administration refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": "string"}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "The drill was refused: a game is on screen.", "code": "DRILL_REFUSED_GAME_ON_SCREEN"}}}}}}
+    parameters:
+    - {"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "tablet"}
+    - {"name": "action", "in": "path", "required": true, "schema": {"enum": ["screen-on", "screen-off", "set-brightness", "load-start-url", "load-url", "refresh", "reset-webview", "foreground", "restart-app", "kiosk-lock", "kiosk-unlock", "maintenance-enable", "maintenance-disable", "overlay-message", "set-volume", "speak", "launch-app", "reboot", "owner-release", "owner-resume", "home-lock", "drill-kiosk-loss", "drill-piano-power"]}, "example": "set-brightness"}
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {}, "required": [], "additionalProperties": false}, {"type": "object", "properties": {"level": {"anyOf": [{"type": "integer", "minimum": 0, "maximum": 255}, {"type": "string", "pattern": "^\\d{1,3}$"}]}}, "required": ["level"], "additionalProperties": false}, {"type": "object", "properties": {"url": {"type": "string", "pattern": "^https?://", "maxLength": 2048}}, "required": ["url"], "additionalProperties": false}, {"type": "object", "properties": {"text": {"type": "string", "maxLength": 500}, "locale": {"type": "string", "pattern": "^[A-Za-z]{2,3}(?:[-_][A-Za-z]{2})?$"}}, "required": ["text"], "additionalProperties": false}, {"type": "object", "properties": {"package": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+$"}}, "required": ["package"], "additionalProperties": false}]}, "examples": {"sample": {"value": {"level": 60}}}}}}
+- surfaceId: "http.household"
+  channel: http
+  operation: "POST /api/v1/admin/household/devices/:deviceId/console/session"
+  variant: ""
+  operationId: "admin.household.devices.by-deviceId.console.session.post"
+  action: "installation.console.write"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "installation.console.write"}
+  http:
+    description: "Unlock a single experience for a known household member. Revision assigned by server."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "session": {"$ref": "#/components/schemas/HouseholdConsoleSession"}, "fetchedAt": {"type": "string"}}, "required": ["ok", "session", "fetchedAt"]}}}}
+      "401": *householdResponse1
+      "403": *householdResponse2
+      "503": *householdResponse7
+      "500": *householdResponse8
+      "400": {"description": "Remote administration refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": "string"}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "Not a household member: foreign", "code": "INVALID_REMOTE_DEVICE_INPUT"}}}}}}
+      "404": *householdResponse10
+      "422": *householdResponse11
+      "501": *householdResponse12
+      "502": *householdResponse13
+      "504": *householdResponse14
+      "409": *householdResponse15
+    parameters:
+    - {"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "tablet"}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"for": {"type": "string", "minLength": 1}, "experience": {"$ref": "#/components/schemas/HouseholdConsoleExperience"}, "durationMs": {"anyOf": [{"type": "integer", "minimum": 60000, "maximum": 14400000}, {"type": "string", "pattern": "^\\d+$"}]}, "reason": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["for", "experience", "durationMs"], "additionalProperties": false}, "examples": {"sample": {"value": {"for": "member", "experience": {"kind": "game", "ref": "fixture-game"}, "durationMs": 60000}}}}}}
+- surfaceId: "http.household"
+  channel: http
+  operation: "POST /api/v1/admin/household/devices/:deviceId/console/session/end"
+  variant: ""
+  operationId: "admin.household.devices.by-deviceId.console.session.end.post"
+  action: "installation.console.write"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "installation.console.write"}
+  http:
+    description: "End device experience with monotonically increasing server revision."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "ended": {"const": true}, "rev": {"type": "integer"}, "fetchedAt": {"type": "string"}}, "required": ["ok", "ended", "rev", "fetchedAt"]}, "examples": {"sample": {"value": {"ok": true, "ended": true, "rev": 1001, "fetchedAt": "2026-11-25T20:00:00.000Z"}}}}}}
+      "401": *householdResponse1
+      "403": *householdResponse2
+      "503": *householdResponse7
+      "500": *householdResponse8
+      "400": *householdResponse9
+      "404": *householdResponse10
+      "422": *householdResponse11
+      "501": *householdResponse12
+      "502": *householdResponse13
+      "504": *householdResponse14
+      "409": *householdResponse15
+    parameters:
+    - {"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "tablet"}
+- surfaceId: "http.household"
+  channel: http
+  operation: "POST /api/v1/admin/household/members"
+  variant: ""
+  operationId: "admin.household.members.post"
+  action: "admin.profile.write"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "admin.profile.write"}
+  http:
+    description: "Create profile mirror for an existing active IAM membership; does not create a membership."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "201": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "member": {"$ref": "#/components/schemas/HouseholdMemberProfile"}}, "required": ["ok", "member"]}, "examples": {"sample": {"value": {"ok": true, "member": {"version": "1.0", "username": "new-member", "household_id": "home", "display_name": "New Member"}}}}}}}
+      "401": *householdResponse1
+      "403": *householdResponse2
+      "503": *householdResponse3
+      "500": *householdResponse4
+      "409": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Member \"new-member\" already exists"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"username": {"type": "string", "pattern": "^[a-zA-Z0-9_-]+$"}, "display_name": {"type": "string"}, "group": {"type": "string"}, "group_label": {"type": "string"}}, "required": ["username"], "additionalProperties": false}, "examples": {"sample": {"value": {"username": "new-member", "display_name": "New Member"}}}}}}
+- surfaceId: "http.household"
+  channel: http
+  operation: "PUT /api/v1/admin/household"
+  variant: ""
+  operationId: "admin.household.put"
+  action: "admin.roster.write"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "admin.roster.write"}
+  http:
+    description: "Update only household mirror name with owner authority."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "household": {"$ref": "#/components/schemas/HouseholdAdminSettings"}}, "required": ["ok", "household"]}, "examples": {"sample": {"value": {"ok": true, "household": {"name": "Updated", "head": "owner", "household_id": "home", "apps": ["home"], "users": ["owner", "member"]}}}}}}}
+      "401": *householdResponse1
+      "403": *householdResponse2
+      "503": *householdResponse3
+      "500": *householdResponse4
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": [], "additionalProperties": false}, "examples": {"sample": {"value": {"name": "Updated"}}}}}}
+- surfaceId: "http.household"
+  channel: http
+  operation: "PUT /api/v1/admin/household/devices/:deviceId"
+  variant: ""
+  operationId: "admin.household.devices.by-deviceId.put"
+  action: "installation.devices.write"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "installation.devices.write"}
+  http:
+    description: "Update device registry config; path identifier retained."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "device": {"$ref": "#/components/schemas/HouseholdDeviceRecord"}}, "required": ["ok", "device"]}, "examples": {"sample": {"value": {"ok": true, "device": {"id": "tablet", "type": "android", "name": "Updated"}}}}}}}
+      "401": *householdResponse1
+      "403": *householdResponse2
+      "503": *householdResponse3
+      "500": *householdResponse4
+      "400": *householdResponse5
+      "404": *householdResponse6
+    parameters:
+    - {"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "tablet"}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "type": {"type": "string"}, "name": {"type": "string"}, "host": {"type": "string"}, "location": {"type": "string"}, "capabilities": {"type": "object"}, "remote": {"type": "object"}}, "required": []}, "examples": {"sample": {"value": {"name": "Updated"}}}}}}
+- surfaceId: "http.household"
+  channel: http
+  operation: "PUT /api/v1/admin/household/devices/:deviceId/console/settings/:key"
+  variant: ""
+  operationId: "admin.household.devices.by-deviceId.console.settings.by-key.put"
+  action: "installation.console.write"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "installation.console.write"}
+  http:
+    description: "Update an editable device-declared typed setting; credential and protected keys refused."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "setting": {"$ref": "#/components/schemas/HouseholdConsoleSetting"}, "fetchedAt": {"type": "string"}}, "required": ["ok", "setting", "fetchedAt"]}, "examples": {"sample": {"value": {"ok": true, "setting": {"key": "display.brightness", "type": "number", "value": 60, "editable": true, "sensitive": false}, "fetchedAt": "2026-11-25T20:00:00.000Z"}}}}}}
+      "401": *householdResponse1
+      "403": *householdResponse2
+      "503": *householdResponse7
+      "500": *householdResponse8
+      "400": {"description": "Remote administration refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": "string"}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "error": "Setting is not editable from the Admin console: control.token", "code": "INVALID_REMOTE_DEVICE_INPUT"}}}}}}
+      "404": *householdResponse10
+      "422": *householdResponse11
+      "501": *householdResponse12
+      "502": *householdResponse13
+      "504": *householdResponse14
+      "409": *householdResponse15
+    parameters:
+    - {"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "tablet"}
+    - {"name": "key", "in": "path", "required": true, "schema": {"type": "string"}, "example": "display.brightness"}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"value": {"anyOf": [{"type": "boolean"}, {"type": "number"}, {"type": "string"}]}}, "required": ["value"], "additionalProperties": false}, "examples": {"sample": {"value": {"value": 60}}}}}}
+- surfaceId: "http.household"
+  channel: http
+  operation: "PUT /api/v1/admin/household/members/:username"
+  variant: ""
+  operationId: "admin.household.members.by-username.put"
+  action: "admin.profile.write"
+  access: protected
+  registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "admin.profile.write"}
+  http:
+    description: "Update permitted profile mirror display fields for active membership."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "member": {"$ref": "#/components/schemas/HouseholdMemberProfile"}}, "required": ["ok", "member"]}, "examples": {"sample": {"value": {"ok": true, "member": {"version": "1.0", "username": "member", "household_id": "home", "display_name": "Updated Member"}}}}}}}
+      "401": *householdResponse1
+      "403": *householdResponse2
+      "503": *householdResponse3
+      "500": *householdResponse4
+      "400": *householdResponse16
+      "404": *householdResponse17
+    parameters:
+    - {"name": "username", "in": "path", "required": true, "schema": {"type": "string"}, "example": "member"}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"display_name": {"type": "string"}, "group": {"type": "string"}, "group_label": {"type": "string"}}, "required": [], "additionalProperties": false}, "examples": {"sample": {"value": {"display_name": "Updated Member"}}}}}}
 operationGroups:
 - defaults:
     surfaceId: http.proxy
@@ -2330,6 +2984,14 @@ operationGroups:
   - {path: /api/v1/proxy/stream, id: proxy.stream}
 components:
   schemas:
+    HouseholdRosterEntry: {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "group_label": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "birthyear": {"anyOf": [{"anyOf": [{"type": "string"}, {"type": "integer"}]}, {"type": "null"}]}}, "required": ["id", "name", "group_label", "birthyear"]}
+    HouseholdMemberProfile: {"type": "object", "properties": {"version": {"type": "string"}, "username": {"type": "string"}, "household_id": {"type": "string"}, "display_name": {"type": "string"}, "email": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "type": {"type": "string"}, "group": {"type": "string"}, "group_label": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "birthyear": {"anyOf": [{"anyOf": [{"type": "string"}, {"type": "integer"}]}, {"type": "null"}]}}, "required": ["username"]}
+    HouseholdAdminSettings: {"type": "object", "properties": {"name": {"type": "string"}, "head": {"type": "string"}, "household_id": {"type": "string"}, "apps": {"anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "object", "additionalProperties": {"anyOf": [{"type": "string"}, {"type": "boolean"}, {"type": "object"}]}}]}, "users": {"type": "array", "items": {"type": "string"}}}, "required": []}
+    HouseholdDeviceRecord: {"type": "object", "properties": {"id": {"type": "string"}, "type": {"type": "string"}, "name": {"type": "string"}, "host": {"type": "string"}, "location": {"type": "string"}, "capabilities": {"type": "object"}, "remote": {"type": "object"}}, "required": ["id"]}
+    HouseholdConsoleStatus: {"type": "object", "properties": {"ok": {"const": true}, "provider": {"type": "string"}, "device": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "type": {"type": "string"}, "address": {"type": "string"}}, "required": ["id", "name", "type", "address"]}, "summary": {"type": "object", "properties": {"deviceName": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "androidVersion": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "appVersion": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "licensed": {"anyOf": [{"type": "boolean"}, {"type": "null"}]}, "screenOn": {"anyOf": [{"type": "boolean"}, {"type": "null"}]}, "brightness": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "currentUrl": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "batteryLevel": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "model": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "manufacturer": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "startUrl": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "screenLocked": {"anyOf": [{"type": "boolean"}, {"type": "null"}]}, "orientation": {"anyOf": [{"anyOf": [{"type": "string"}, {"type": "number"}]}, {"type": "null"}]}, "resolution": {"anyOf": [{"anyOf": [{"type": "string"}, {"type": "object"}]}, {"type": "null"}]}, "batteryTemperature": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "plugged": {"anyOf": [{"type": "boolean"}, {"type": "null"}]}, "ssid": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "ipAddress": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "wifiSignal": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "ramFree": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "ramTotal": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "storageFree": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "storageTotal": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "kioskLocked": {"anyOf": [{"type": "boolean"}, {"type": "null"}]}, "kioskMode": {"anyOf": [{"anyOf": [{"type": "boolean"}, {"type": "string"}]}, {"type": "null"}]}, "maintenanceMode": {"anyOf": [{"anyOf": [{"type": "boolean"}, {"type": "string"}]}, {"type": "null"}]}, "foregroundPackage": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "lockState": {"type": "string"}, "lockDetail": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": []}, "details": {"type": "object"}, "capabilities": {"type": "object", "properties": {"actions": {"type": "array", "items": {"type": "string"}}}, "required": ["actions"]}, "fetchedAt": {"type": "string"}}, "required": ["ok", "provider", "device", "summary", "details", "capabilities", "fetchedAt"]}
+    HouseholdConsoleSetting: {"type": "object", "properties": {"key": {"type": "string"}, "type": {"enum": ["boolean", "number", "string", "null"]}, "value": {"anyOf": [{"type": "boolean"}, {"type": "number"}, {"type": "string"}, {"type": "null"}]}, "editable": {"type": "boolean"}, "sensitive": {"type": "boolean"}}, "required": ["key", "type", "value", "editable", "sensitive"]}
+    HouseholdConsoleExperience: {"anyOf": [{"type": "object", "properties": {"kind": {"const": "game"}, "ref": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"}, "title": {"type": "string"}}, "required": ["kind", "ref"], "additionalProperties": false}, {"type": "object", "properties": {"kind": {"const": "video"}, "ref": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*:[^\\s]{1,255}$"}, "title": {"type": "string"}}, "required": ["kind", "ref"], "additionalProperties": false}]}
+    HouseholdConsoleSession: {"type": "object", "properties": {"rev": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "for": {"type": "string"}, "experience": {"type": "object", "properties": {"kind": {"type": "string"}, "ref": {"type": "string"}, "title": {"type": "string"}}, "required": ["kind", "ref", "title"]}, "durationMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "reason": {"type": "string"}, "startedAt": {"anyOf": [{"anyOf": [{"type": "string"}, {"type": "number"}]}, {"type": "null"}]}, "remainingMs": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["rev", "for", "experience", "durationMs", "reason"]}
     DeviceCapabilityFlags: {"type": "object", "properties": {"deviceControl": {"type": "boolean"}, "osControl": {"type": "boolean"}, "contentControl": {"type": "boolean"}, "videoCall": {"type": "boolean"}, "volume": {"enum": ["explicit", "os", null]}, "audioDevice": {"type": "boolean"}}, "required": ["deviceControl", "osControl", "contentControl", "videoCall", "volume", "audioDevice"]}
     DeviceListEntry: {"type": "object", "properties": {"id": {"type": "string"}, "type": {"type": "string"}, "name": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "location": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "icon": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "defaultVolume": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "capabilities": {"$ref": "#/components/schemas/DeviceCapabilityFlags"}}, "required": ["id", "type", "capabilities"]}
     DeviceScreenHold: {"type": "object", "properties": {"state": {"enum": ["on", "off"]}, "until": {"type": "number"}}, "required": ["state", "until"]}

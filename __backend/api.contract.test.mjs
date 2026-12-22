@@ -495,3 +495,59 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
   await f.send('GET', path + '/on').expect(403);
   await f.send('POST', release, undefined, admin).expect(403);
 });
+
+import { householdFixture } from '../tests/_lib/api-contract/householdFixture.mjs';
+
+it('preserves installed household roster/profile mirrors and installation-owner device and console checks', async () => {
+  const f = await householdFixture();
+  const root = '/api/v1/admin/household';
+  const consolePath = root + '/devices/tablet/console';
+  const consoleRoute = root + '/devices/{deviceId}/console';
+  for (const [path, template] of [[root, root], [root + '/members/member', root + '/members/{username}'], [root + '/devices', root + '/devices'],
+    [root + '/devices/tablet', root + '/devices/{deviceId}'], ['/api/v1/household/roster', '/api/v1/household/roster'],
+    ...['status', 'settings', 'session'].map(path => [consolePath + '/' + path, consoleRoute + '/' + path])]) {
+    await f.invoke('get', path, template);
+    await f.invoke('head', path, template);
+  }
+  const screenshot = await f.invoke('get', consolePath + '/screenshot', consoleRoute + '/screenshot');
+  expect(screenshot.headers['content-type']).toContain('image/png');
+  expect(screenshot.headers['x-captured-at']).toBe('2026-11-25T20:00:00.000Z');
+  await f.invoke('head', consolePath + '/screenshot', consoleRoute + '/screenshot');
+  await f.invoke('put', root, root, { name: 'Updated' });
+  await f.invoke('post', root + '/members', root + '/members', { username: 'new-member', display_name: 'New Member' }, 201);
+  await f.invoke('put', root + '/members/member', root + '/members/{username}', { display_name: 'Updated Member' });
+  await f.invoke('delete', root + '/members/removed', root + '/members/{username}');
+  const mirror = f.config();
+  await f.call.put(root).send({ head: 'member' }).expect(403);
+  await f.call.put(root + '/members/member').send({ email: 'fixture@example.invalid' }).expect(403);
+  await f.call.post(root + '/members').send({ username: 'unknown', display_name: 'Unknown' }).expect(403);
+  await f.call.delete(root + '/members/member').expect(403);
+  expect(f.config()).toEqual(mirror);
+  await f.invoke('post', root + '/devices', root + '/devices', { id: 'fixture', type: 'android' }, 201);
+  await f.invoke('put', root + '/devices/fixture', root + '/devices/{deviceId}', { name: 'Fixture' });
+  await f.invoke('delete', root + '/devices/fixture', root + '/devices/{deviceId}');
+  await f.invoke('post', consolePath + '/actions/set-brightness', consoleRoute + '/actions/{action}', { level: 60 });
+  await f.invoke('put', consolePath + '/settings/display.brightness', consoleRoute + '/settings/{key}', { value: 60 });
+  const unlock = { for: 'member', experience: { kind: 'game', ref: 'fixture-game' }, durationMs: 60000 };
+  await f.invoke('post', consolePath + '/session', consoleRoute + '/session', unlock);
+  await f.invoke('get', consolePath + '/session', consoleRoute + '/session');
+  await f.invoke('post', consolePath + '/session/end', consoleRoute + '/session/end');
+  const before = { config: f.config(), writes: f.writes.length, effects: structuredClone(f.effects) };
+  await f.invoke('put', consolePath + '/settings/control.token', consoleRoute + '/settings/{key}', { value: 'denied' }, 400);
+  await f.invoke('post', consolePath + '/session', consoleRoute + '/session', { ...unlock, for: 'foreign' }, 400);
+  f.state.idle = false;
+  await f.invoke('post', consolePath + '/actions/drill-kiosk-loss', consoleRoute + '/actions/{action}', {}, 409);
+  f.state.installationOwner = false;
+  await f.call.delete(root + '/devices/tablet').expect(403);
+  await f.call.get(consolePath + '/screenshot').expect(403);
+  await f.call.head(consolePath + '/screenshot').expect(403);
+  await f.call.post(consolePath + '/actions/refresh').send({}).expect(403);
+  f.state.installationOwner = true;
+  f.state.actor = 'admin';
+  await f.call.put(root).send({ name: 'Denied' }).expect(403);
+  await f.call.delete(root + '/devices/tablet').expect(403);
+  f.state.actor = 'owner';
+  f.state.current = false;
+  await f.call.post(consolePath + '/session').send(unlock).expect(403);
+  expect({ config: f.config(), writes: f.writes.length, effects: f.effects }).toEqual(before);
+});
