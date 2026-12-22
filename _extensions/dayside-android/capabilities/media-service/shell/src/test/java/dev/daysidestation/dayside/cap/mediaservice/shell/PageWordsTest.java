@@ -90,4 +90,24 @@ public class PageWordsTest {
         assertTrue(again, again.contains("sayCountAgain();") && again.contains("fillHeader();") && again.contains("redrawRows();"));
         assertTrue("a row whose way up changed is drawn again", browse.contains("(video() && detail() ? parentNoun() : \"\")"));
     }
+
+    /** An item's page opens its season's: the season's words go with it, only when the item says it is directly in it. */
+    @Test public void aContainersWordsFromTheItemInIt() {
+        assertEquals("season", PageWords.container(EPISODE, "plex:20").words().collection);
+        assertFalse("its show", PageWords.container(EPISODE, "plex:2").hasWords());
+        assertFalse(PageWords.container(MediaFacts.NONE, "plex:20").hasWords());
+        assertFalse(PageWords.container(null, "plex:20").hasWords());
+    }
+
+    /** Every way to a season's page takes its words along where they are known. */
+    @Test public void theRoutesToASeasonCarryItsWords() throws Exception {
+        String dir = "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/";
+        String browse = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(dir + "BrowseActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
+        String playing = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(dir + "NowPlayingActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue("a show's one season, from its row", browse.contains("insteadSeason(only.optString(\"id\"), only.optString(\"title\", \"\"), only.optString(\"artUrl\", \"\"), MediaFacts.of(only.optJSONObject(\"media\")), \"answer\")"));
+        assertTrue("and kept with the pair, for the next open", browse.contains("LevelFacts.keep(prefs().edit(), only.optString(\"id\"), only).putString(OneSeason.KEY + parent,"));
+        assertTrue("an episode's season line and See all", browse.contains("PageWords.container(pageFacts(), seasonId)"));
+        assertTrue("an episode's swipe up", browse.contains("PageWords.container(pageFacts(), contentIdOf(up.id))"));
+        assertTrue("Now playing's context line", playing.contains("PageWords.container(namesMedia, id)"));
+    }
 }

@@ -413,6 +413,21 @@ public class ItemPageTest {
         assertTrue("seasons too", ItemPage.listViewportDp(915) >= 3 * ItemPage.SEASON_ROW_DP);
     }
 
+    /** A season may be shuffled only once home has said what it is, and that it does not play in order. */
+    @Test public void aSeasonOffersShuffleOnlyByHomesWord() throws Exception {
+        assertFalse("no words yet", ItemPage.seasonShuffles(dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT));
+        assertFalse("a course", ItemPage.seasonShuffles(HomeWords.COURSE.words()));
+        assertTrue("a show's season", ItemPage.seasonShuffles(HomeWords.SEASON.words()));
+        assertTrue("home does not know its kind, and says so", ItemPage.seasonShuffles(
+                HomeWords.facts("unknown", "collection", "collections", "track", "tracks", "", false).words()));
+        String browse = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/BrowseActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
+        int at = browse.indexOf("private void seasonHeader()");
+        String header = browse.substring(at, browse.indexOf("\n    }\n", at));
+        assertTrue("both the menu and the button", header.contains("boolean mayShuffle = !season || ItemPage.seasonShuffles(pageWords());")
+                && header.contains("mayShuffle ? java.util.Collections.singletonList(MediaKind.Action.SHUFFLE_ON)") && header.contains("actionRow(glyph, b, true, mayShuffle,"));
+    }
+
     // ── the list header ──
 
     private static List<ItemPage.Episode> eps(ItemPage.Episode... e) { return Arrays.asList(e); }

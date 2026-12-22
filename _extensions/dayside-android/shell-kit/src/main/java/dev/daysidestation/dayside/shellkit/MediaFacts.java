@@ -59,9 +59,12 @@ public final class MediaFacts {
      * word the season ("season", or "course"), whose plural home does not send; it is formed as home forms it.
      * No place: that is the item's.
      */
-    public Lexicon.Words parentWords() {
+    public Lexicon.Words parentWords() { return parentFacts().words(); }
+
+    /** {@link #parentWords} as a block of the container's own, to travel to its page; NONE when home said no words. */
+    public MediaFacts parentFacts() {
         JSONObject terms = terms(), parent = parent();
-        if (terms == null) return Lexicon.DEFAULT;
+        if (terms == null) return NONE;
         try {
             JSONObject of = new JSONObject(terms.toString());
             of.remove("ordinal");
@@ -70,9 +73,9 @@ public final class MediaFacts {
                     && !word.equals(terms.opt("collection"))) {
                 of.put("collection", word).put("collections", word + "s");
             }
-            return Lexicon.of(of);
+            return of(new JSONObject().put("terms", of));
         } catch (JSONException impossible) {
-            return Lexicon.DEFAULT;
+            return NONE;
         }
     }
 

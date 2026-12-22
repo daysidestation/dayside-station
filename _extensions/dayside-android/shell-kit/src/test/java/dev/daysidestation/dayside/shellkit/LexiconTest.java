@@ -60,6 +60,12 @@ public class LexiconTest {
             assertFalse(word, w.sameAs(Lexicon.of(new JSONObject(all).put(word, "other"))));
         assertFalse(w.sameAs(Lexicon.of(new JSONObject(all).put("inOrder", true))));
         assertFalse(w.sameAs(Lexicon.DEFAULT));
+        // Home saying "unknown" in the default's own words is still home's word: what waited for it may go on.
+        Lexicon.Words said = Lexicon.of(new JSONObject());
+        assertTrue(said.said());
+        assertFalse(Lexicon.DEFAULT.said());
+        assertFalse(Lexicon.DEFAULT.sameAs(said));
+        assertTrue(Lexicon.DEFAULT.sameAs(Lexicon.DEFAULT));
     }
 
     /** A null, missing or empty word is the default row's; a null, missing or empty ordinal is no place. */

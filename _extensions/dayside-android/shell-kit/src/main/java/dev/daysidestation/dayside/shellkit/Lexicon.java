@@ -72,9 +72,12 @@ public final class Lexicon {
         /** The unit for {@code n} of them: "poem", "poems". */
         public String unitFor(int n) { return n == 1 ? unit : units; }
 
+        /** Home sent these: {@link #DEFAULT} is what the phone says before it does, and nothing may be decided by it. */
+        public boolean said() { return this != DEFAULT; }
+
         /** Every word is the same, whatever the item's place: what a screen wrote with these it need not write again. */
         public boolean sameAs(Words o) {
-            return kind.equals(o.kind) && collection.equals(o.collection) && collections.equals(o.collections)
+            return said() == o.said() && kind.equals(o.kind) && collection.equals(o.collection) && collections.equals(o.collections)
                     && unit.equals(o.unit) && units.equals(o.units) && parent.equals(o.parent) && inOrder == o.inOrder;
         }
 

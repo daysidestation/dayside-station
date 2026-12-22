@@ -237,12 +237,13 @@ public final class BrowseActivity extends Activity {
 
     /**
      * Opens a season's page (Now playing's context line). {@code only}: the show has this one season, so the page is
-     * titled by the show and stands for it (OneSeason). {@code device} non-empty: scoped to that screen.
+     * titled by the show and stands for it (OneSeason). {@code device} non-empty: scoped to that screen. {@code media}:
+     * what is known of the season (EXTRA_ROW_MEDIA).
      */
-    static void openSeason(Context c, String seasonPage, String showTitle, String seasonTitle, boolean only, String device, String deviceName) {
+    static void openSeason(Context c, String seasonPage, String showTitle, String seasonTitle, boolean only, String device, String deviceName, MediaFacts media) {
         Intent i = new Intent(c, BrowseActivity.class).putExtra("mode", "level").putExtra("parent", seasonPage).putExtra("kind", "season")
                 .putExtra("title", OneSeason.title(only, showTitle, seasonTitle)).putExtra("subtitle", only ? "" : nz(showTitle)).putExtra("art", "")
-                .putExtra(OneSeason.EXTRA, only).putExtra(OneSeason.EXTRA_SEASON_TITLE, nz(seasonTitle));
+                .putExtra(EXTRA_ROW_MEDIA, media.encode()).putExtra(OneSeason.EXTRA, only).putExtra(OneSeason.EXTRA_SEASON_TITLE, nz(seasonTitle));
         if (device != null && !device.isEmpty()) i.putExtra(EXTRA_ON, device).putExtra(EXTRA_ON_NAME, deviceName == null ? device : deviceName);
         if (!(c instanceof Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         c.startActivity(i);
@@ -253,12 +254,13 @@ public final class BrowseActivity extends Activity {
      * with (its device scope, a Continue card's arming, where it came from), titled by the show; this page goes
      * without a transition and its result is forwarded, so Back from the season lands where the show was opened from.
      */
-    private void insteadSeason(String seasonPage, String seasonTitle, String seasonArt, String why) {
+    private void insteadSeason(String seasonPage, String seasonTitle, String seasonArt, MediaFacts media, String why) {
         Intent i = new Intent(getIntent());
         i.putExtra("parent", seasonPage).putExtra("kind", "season").putExtra("title", title).putExtra("subtitle", "")
                 .putExtra(OneSeason.EXTRA, true).putExtra(OneSeason.EXTRA_SEASON_TITLE, nz(seasonTitle));
         i.removeExtra(EXTRA_ROW_COUNT);
-        i.removeExtra(EXTRA_ROW_MEDIA);
+        // The season's words, never the show's row's; "" leaves what was kept with the pair, if anything.
+        i.putExtra(EXTRA_ROW_MEDIA, media.encode());
         i.removeExtra(EXTRA_NEIGHBOURS);
         i.removeExtra(EXTRA_INDEX);
         if (art.isEmpty() && !nz(seasonArt).isEmpty()) i.putExtra("art", seasonArt);
@@ -277,8 +279,14 @@ public final class BrowseActivity extends Activity {
 
     /** A level that pages through {@code pagesIn}'s children (Now playing's album line: the artist's albums). */
     static void open(Context c, String mode, String parent, String kind, String title, String subtitle, String art, String pagesIn) {
+        open(c, mode, parent, kind, title, subtitle, art, pagesIn, MediaFacts.NONE);
+    }
+
+    /** {@code media}: what is known of the page opened (EXTRA_ROW_MEDIA). */
+    private static void open(Context c, String mode, String parent, String kind, String title, String subtitle, String art, String pagesIn, MediaFacts media) {
         Intent i = new Intent(c, BrowseActivity.class).putExtra("mode", mode).putExtra("parent", parent)
                 .putExtra("kind", kind).putExtra("title", title).putExtra("subtitle", subtitle).putExtra("art", art);
+        if (media.hasWords()) i.putExtra(EXTRA_ROW_MEDIA, media.encode());
         if (pagesIn != null) i.putExtra(EXTRA_PAGES_IN, pagesIn);
         if (c instanceof BrowseActivity && ((BrowseActivity) c).parent != null) i.putExtra(EXTRA_FROM_PAGE, ((BrowseActivity) c).parent);
         if (!(c instanceof Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -360,7 +368,7 @@ public final class BrowseActivity extends Activity {
         // A show already known to have one season: straight to it, before this page draws anything (OneSeason).
         if ("level".equals(mode) && "show".equals(MediaKind.normal(kind)) && parent != null) {
             String season = OneSeason.kept(prefs().getString(OneSeason.KEY + parent, null), System.currentTimeMillis());
-            if (!season.isEmpty()) { insteadSeason(season, "", "", "kept"); return; }
+            if (!season.isEmpty()) { insteadSeason(season, "", "", MediaFacts.NONE, "kept"); return; }
         }
         armId = nz(in.getStringExtra(EXTRA_ARM_ID));
         armContent = nz(in.getStringExtra(EXTRA_ARM_CONTENT));
@@ -930,7 +938,10 @@ public final class BrowseActivity extends Activity {
     }
 
     /** The noun of this page's parent, as home names it ("season", "course", "show"); "" when it has not. */
-    private String parentNoun() { return PageWords.parentNoun(PageWords.own(about, levelMedia)); }
+    private String parentNoun() { return PageWords.parentNoun(pageFacts()); }
+
+    /** What home said of this page itself. */
+    private MediaFacts pageFacts() { return PageWords.own(about, levelMedia); }
 
     private void drill(RowSwipe.Drill d, JSONObject n, String rowKind) {
         try {
@@ -949,7 +960,8 @@ public final class BrowseActivity extends Activity {
     private void drillUp() {
         RowSwipe.Up up = upRoute();
         if (!up.back) {
-            open(this, "level", up.id, up.kind, up.title, "", "");
+            open(this, "level", up.id, up.kind, up.title, "", "", null,
+                    "season".equals(up.kind) ? PageWords.container(pageFacts(), contentIdOf(up.id)) : MediaFacts.NONE);
         }
         finish();
         overridePendingTransition(R.anim.dayside_browse_in_left, R.anim.dayside_browse_out_right);
@@ -2117,8 +2129,8 @@ public final class BrowseActivity extends Activity {
             // A show with one season is its season (OneSeason): kept for next time, and this page gives way to it.
             JSONObject only = append || offline ? null : OneSeason.only(rows);
             if (only != null) {
-                prefs().edit().putString(OneSeason.KEY + parent, OneSeason.keep(only.optString("id"), System.currentTimeMillis())).apply();
-                insteadSeason(only.optString("id"), only.optString("title", ""), only.optString("artUrl", ""), "answer");
+                LevelFacts.keep(prefs().edit(), only.optString("id"), only).putString(OneSeason.KEY + parent, OneSeason.keep(only.optString("id"), System.currentTimeMillis())).apply();
+                insteadSeason(only.optString("id"), only.optString("title", ""), only.optString("artUrl", ""), MediaFacts.of(only.optJSONObject("media")), "answer");
                 return;
             }
             showArmed();
@@ -3340,7 +3352,7 @@ public final class BrowseActivity extends Activity {
     private void openSeason(String seasonId, String seasonTitle) {
         action("go_to_season");
         String course = courseWords;
-        open(this, "level", ShowContext.page(seasonId), "season", seasonTitle, course, "");
+        open(this, "level", ShowContext.page(seasonId), "season", seasonTitle, course, "", null, PageWords.container(pageFacts(), seasonId));
     }
 
 
@@ -3495,21 +3507,22 @@ public final class BrowseActivity extends Activity {
         LinearLayout chips = new LinearLayout(this);
         chips.setGravity(Gravity.CENTER_VERTICAL);
         chips.setPaddingRelative(side, 0, side, 0);
-        if (order.toggle) {
+        // Neither while home has not said what the page is.
+        if (order != null && order.toggle) {
             OptionChip shuffle = new OptionChip(this, t, "Shuffle", ps.shuffle(), on -> { ps.shuffle(on); split.bind(); });
             UiTelemetry.tag(shuffle, "play_how.shuffle");
             chips.addView(shuffle, new LinearLayout.LayoutParams(-2, -2));
-        } else {
+        } else if (order != null) {
             TextView note = sp(t.text(this, order.reason, Type.LABEL, t.inkMuted, false), ItemPage.META_SP);
             note.setContentDescription(order.label + ", " + order.value + ". " + order.reason);
             chips.addView(note, new LinearLayout.LayoutParams(0, -2, 1f));
         }
         if (quality.audioChip != null) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.setMarginStart(dp(8));
+            if (chips.getChildCount() > 0) lp.setMarginStart(dp(8));
             chips.addView(quality.audioChip, lp);
         }
-        sections.add(howSection(col, chips, dp(HowSheet.CHIPS_DP)));
+        if (chips.getChildCount() > 0) sections.add(howSection(col, chips, dp(HowSheet.CHIPS_DP)));
         sheet.show();
         col.post(() -> logSheetFrame(sections));
     }
@@ -3683,7 +3696,7 @@ public final class BrowseActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(0, dp(afterSummaryGap()), 0, 0);
-        TextView heading = sp(t.text(this, ItemPage.listHeading(PageWords.own(about, levelMedia).parentWords()), Type.LABEL, t.inkMuted, true), ItemPage.META_SP);
+        TextView heading = sp(t.text(this, ItemPage.listHeading(pageFacts().parentWords()), Type.LABEL, t.inkMuted, true), ItemPage.META_SP);
         heading.setAccessibilityHeading(true);
         heading.setPadding(0, 0, 0, dp(4));
         box.addView(heading);
@@ -4011,7 +4024,7 @@ public final class BrowseActivity extends Activity {
 
     /**
      * A season's or a show's page in the episode page's frame: the bar is Back, the show muted, ⋮ (Shuffle
-     * play on… for a show or a season home does not say plays in order). A landscape backdrop runs edge
+     * play on… for a show, or a season home says may be shuffled). A landscape backdrop runs edge
      * to edge under the bar, else the poster sits at the start with the title and facts beside it. Then one
      * primary that says what it plays, Play on… beside it, and the description; the rows follow.
      */
@@ -4020,10 +4033,10 @@ public final class BrowseActivity extends Activity {
         // The panel: the poster 8 dp under the bar, the button 16 dp under it, the list header 16 dp under that.
         headerBox.setPaddingRelative(inset, 0, inset, 0);
         boolean season = "season".equals(kind);
-        // Home says whether the season plays in its order: such a one is never shuffled.
-        boolean inOrder = season && pageWords().inOrder;
+        // Home says whether a season may be shuffled; until it has, Shuffle is not offered (sayWordsAgain draws this again).
+        boolean mayShuffle = !season || ItemPage.seasonShuffles(pageWords());
         leafSet = new MediaKind.ActionSet(MediaKind.Action.PLAY, java.util.Collections.singletonList(MediaKind.Action.PLAY_ON),
-                inOrder ? java.util.Collections.emptyList() : java.util.Collections.singletonList(MediaKind.Action.SHUFFLE_ON));
+                mayShuffle ? java.util.Collections.singletonList(MediaKind.Action.SHUFFLE_ON) : java.util.Collections.emptyList());
         showBarMore(!leafSet.overflow.isEmpty());
         courseWords = season ? (about != null && !about.optString("show", "").isEmpty() ? about.optString("show") : subtitle) : "";
 
@@ -4068,7 +4081,7 @@ public final class BrowseActivity extends Activity {
             List<JSONObject> eps = episodeRows();
             final JSONObject target = b.index >= 0 ? eps.get(b.index) : null;
             int glyph = b.fromStart ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_replay : R.drawable.dayside_np_play;
-            headerBox.addView(actionRow(glyph, b, true, !inOrder, (to, shuffle) -> {
+            headerBox.addView(actionRow(glyph, b, true, mayShuffle, (to, shuffle) -> {
                 // Shuffle on: the season itself, shuffled.
                 if (shuffle || target == null) { playTo(to, self(), title, subtitle, art, -1, shuffle); return; }
                 // The episode the button names, inside its season (the queue goes on from it); Start over from 0.

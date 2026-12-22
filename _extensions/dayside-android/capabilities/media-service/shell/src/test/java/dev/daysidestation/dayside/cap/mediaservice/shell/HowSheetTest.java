@@ -113,7 +113,14 @@ public class HowSheetTest {
         assertTrue(show.toggle);
         assertEquals("Shuffle", show.label);
         assertEquals("", show.reason);
-        assertEquals("unknown in order: no course", "Plays in order", HowSheet.order(false, Lexicon.DEFAULT).reason);
+        assertEquals("home's words, no order of their own", "Plays in order", HowSheet.order(false, HomeWords.SHOW.words()).reason);
+    }
+
+    /** Before home has said what the page is, the sheet offers no Shuffle and claims no order. */
+    @Test public void withNoWordsThereIsNoOrderRow() {
+        assertNull(HowSheet.order(false, Lexicon.DEFAULT));
+        assertNull(HowSheet.order(false, null));
+        assertTrue("a page that offers Shuffle whatever its words", HowSheet.order(true, Lexicon.DEFAULT).toggle);
     }
 
     /** The whole sheet for a course (no shuffle, video quality) is under 45 % of a 780 dp screen at 3.0 density. */

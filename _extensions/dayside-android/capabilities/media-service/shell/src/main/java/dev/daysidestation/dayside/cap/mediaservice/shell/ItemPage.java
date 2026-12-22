@@ -573,7 +573,10 @@ final class ItemPage {
     }
 
     /** The list header's left, in the season's own units: "31 episodes", "31 lessons"; "" until home has said what they are. */
-    static String countWords(int count, dev.daysidestation.dayside.shellkit.Lexicon.Words season) { return season == dev.daysidestation.dayside.shellkit.Lexicon.DEFAULT ? "" : season.count(count); }
+    static String countWords(int count, dev.daysidestation.dayside.shellkit.Lexicon.Words season) { return season.said() ? season.count(count) : ""; }
+
+    /** Whether a season's page offers Shuffle: home has said what it is, and that it does not play in order. */
+    static boolean seasonShuffles(dev.daysidestation.dayside.shellkit.Lexicon.Words season) { return season.said() && !season.inOrder; }
 
     /** A show's count on its poster: "5 seasons", "5 courses". */
     static String seasonCountWords(int count, dev.daysidestation.dayside.shellkit.Lexicon.Words show) { return count + " " + (count == 1 ? seasonWord(show) : seasonWord(show) + "s"); }

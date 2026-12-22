@@ -74,6 +74,16 @@ public class MediaFactsTest {
         assertTrue(w.inOrder);
     }
 
+    /** The container's words travel to its own page as a block; none for an item home said nothing of. */
+    @Test public void theParentsWordsAsABlock() {
+        MediaFacts season = MediaFacts.decode(leaf("show", "show", "shows", "episode", "season", SEASON).parentFacts().encode());
+        assertTrue(season.hasWords());
+        assertEquals("season", season.words().collection);
+        assertEquals("", season.words().place);
+        assertEquals("", season.parentId());
+        assertSame(MediaFacts.NONE, MediaFacts.NONE.parentFacts());
+    }
+
     @Test public void anyOtherParentIsTheItemsCollectionByHomesOwnWord() {
         // A collection home renamed ("anthology") is that on its page too, whatever the plain parent word is.
         Lexicon.Words w = leaf("poems", "anthology", "anthologies", "poem", "poem collection",

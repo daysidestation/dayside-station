@@ -33,6 +33,12 @@ final class PageWords {
         return own.hasWords() || level == null ? own : level;
     }
 
+    /** What {@code item}'s words say of the container it is directly in, for that container's page; NONE when it is in another. */
+    static MediaFacts container(MediaFacts item, String containerId) {
+        if (item == null || !(item.parentId().isEmpty() || item.parentId().equals(containerId))) return MediaFacts.NONE;
+        return item.parentFacts();
+    }
+
     /**
      * The noun of what the page is in, for its way up ("Up to season"): the nearest entry of its tree, by the word its
      * own terms have for it ("course") where that entry is a season, else by the entry's kind ("show"). "" when home named none.

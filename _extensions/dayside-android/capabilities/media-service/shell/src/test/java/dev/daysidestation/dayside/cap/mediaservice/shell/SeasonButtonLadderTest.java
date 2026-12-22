@@ -110,6 +110,6 @@ public class SeasonButtonLadderTest {
         String browse = new String(Files.readAllBytes(Paths.get(
                 "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/BrowseActivity.java")), StandardCharsets.UTF_8);
         assertTrue(browse.contains("ItemPage.ladder(b, list.get(b.index)"));
-        assertTrue("home says whether the page plays in order, never its title", browse.contains("inOrder = season && pageWords().inOrder"));
+        assertFalse("the page's title decides nothing", browse.contains("isCourse("));
     }
 }

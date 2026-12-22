@@ -9595,7 +9595,7 @@ public class NowPlayingActivity extends Activity {
         note("player.view-context", "level", season ? "season" : "show", "target", remote() ? "screen" : "local", "onlySeason", only);
         if (season) {
             BrowseActivity.openSeason(this, ShowContext.page(id), ctx.showTitle, ctx.seasonTitle, only,
-                    remote() ? target : "", remote() ? targetName : "");
+                    remote() ? target : "", remote() ? targetName : "", PageWords.container(namesMedia, id));
             return;
         }
         if (remote()) BrowseActivity.openOn(this, ShowContext.page(id), season ? "season" : "show",
