@@ -9,6 +9,7 @@ vi.mock('../../../../frontend/src/services/WebSocketService.js', () => ({
 
 import { wsService } from '../../../../frontend/src/services/WebSocketService.js';
 import { useCommandAckPublisher } from './useCommandAckPublisher.js';
+import { SCREEN_COMMAND_CAPABILITIES } from '../commands/screenCapabilities.js';
 import { parseAutoplayParams, autoplayToAction, AUTOPLAY_ACTIONS } from '../../../../frontend/src/lib/parseAutoplayParams.js';
 
 /** Minimal ActionBus stub with `.subscribe(event, handler)` + `.emit(event, payload)`. */
@@ -307,5 +308,23 @@ describe('useCommandAckPublisher', () => {
       ([m]) => m?.topic === 'command-handler-presence:tv-1',
     );
     expect(beacons.length).toBe(1);
+  });
+
+  it('carries its capabilities on every beacon, the screen framework\'s own table by default', () => {
+    renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
+    const beacon = wsService.send.mock.calls.find(([m]) => m?.topic === 'command-handler-presence:tv-1' && m?.online === true)[0];
+    expect(beacon.capabilities).toEqual(SCREEN_COMMAND_CAPABILITIES);
+    wsService.send.mockClear();
+    vi.advanceTimersByTime(10_000);
+    expect(wsService.send.mock.calls.find(([m]) => m?.topic === 'command-handler-presence:tv-1')[0].capabilities).toEqual(SCREEN_COMMAND_CAPABILITIES);
+  });
+
+  it('sends the capabilities it is given instead, and none on the offline beacon', () => {
+    const caps = { transport: ['play'], queue: [], config: [], input: [], load: [] };
+    const { unmount } = renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus, capabilities: caps }));
+    expect(wsService.send.mock.calls.find(([m]) => m?.online === true)[0].capabilities).toEqual(caps);
+    wsService.send.mockClear();
+    unmount();
+    expect(wsService.send.mock.calls.find(([m]) => m?.online === false)[0]).not.toHaveProperty('capabilities');
   });
 });

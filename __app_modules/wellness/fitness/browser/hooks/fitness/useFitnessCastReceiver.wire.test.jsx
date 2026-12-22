@@ -22,7 +22,7 @@ import { HOMELINE_TOPIC, SCREEN_COMMAND_TOPIC } from '@shared-contracts/media/to
 import { getPlayerQueueOpRegistry, __resetPlayerQueueOpRegistryForTests } from '../../../../../../__capabilities/playback/browser/player/lib/queueOpRegistry.js';
 import { registerPlaybackTarget } from '../../lib/remoteButtons/remotePlaybackTarget.js';
 import { offerPlaybackFullscreen, resetPlaybackFullscreen } from '../../../../../../__capabilities/playback/browser/player/lib/playbackFullscreen.js';
-import { useFitnessCastReceiver } from './useFitnessCastReceiver.js';
+import { useFitnessCastReceiver, FITNESS_CAST_CAPABILITIES } from './useFitnessCastReceiver.js';
 import { MixProvider } from '../../../../../../__capabilities/audio-mix/browser/public.js';
 import { getMixStore, __resetMixStoreForTests } from '../../../../../../__capabilities/audio-mix/browser/runtime/mixStore.js';
 import { normalizeMixDeclaration } from '@shared-contracts/audio-mix/assetMap.mjs';
@@ -447,5 +447,19 @@ describe('useFitnessCastReceiver on the wire', () => {
       expect(acks(send).map((a) => [a.commandId, a.ok, a.code])).toEqual([['f-throw', false, 'COMMAND_FAILED']]);
       unmount(); withdraw();
     });
+  });
+
+  it('announces what it takes on every presence frame, and none on the offline one', () => {
+    vi.useFakeTimers();
+    const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
+    const beacons = () => send.mock.calls.map(([frame]) => frame).filter((frame) => frame?.topic === `command-handler-presence:${DEVICE}`);
+    expect(beacons()[0]).toMatchObject({ online: true, capabilities: FITNESS_CAST_CAPABILITIES });
+    vi.advanceTimersByTime(10_000);
+    expect(beacons()[1]).toMatchObject({ online: true, capabilities: FITNESS_CAST_CAPABILITIES });
+    unmount();
+    const last = beacons().at(-1);
+    expect(last.online).toBe(false);
+    expect(last).not.toHaveProperty('capabilities');
+    vi.useRealTimers();
   });
 });

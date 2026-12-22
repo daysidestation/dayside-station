@@ -299,3 +299,14 @@ describe('room adjacency (PLACE.4a/AC6)', () => {
     expect(roomAdjacencyView(renamed.state)).toEqual({ Den: ['Kitchen'], Kitchen: ['Den'] });
   });
 });
+
+describe('a screen\'s advertised capabilities', () => {
+  const configured = [{ id: 'fleet:screen-a', screenId: 'screen-a', name: 'A', room: null, type: 'shield-tv', wakeable: false, power: null, volume: false, controls: [] }];
+  const caps = { transport: ['play'], queue: [], config: [], input: ['home'], load: [] };
+  it('rides on the screen list as the receiver said it, and is null when it said nothing', () => {
+    const a = buildScreenView({ configured, state: undefined, now: 0, signals: { 'fleet:screen-a': { capabilities: caps } } });
+    expect(a.screens.find((s) => s.id === 'fleet:screen-a').capabilities).toEqual(caps);
+    const b = buildScreenView({ configured, state: undefined, now: 0, signals: {} });
+    expect(b.screens.find((s) => s.id === 'fleet:screen-a').capabilities).toBeNull();
+  });
+});

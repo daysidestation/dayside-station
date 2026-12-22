@@ -212,6 +212,9 @@ function viewOne(id, entry, device, now, signal) {
     volume: Boolean(device?.volume),
     // The picture controls a remote offers beside its volume (devices.yml remote_controls); a browser screen takes fit.
     controls: Array.isArray(device?.controls) ? [...device.controls] : (device?.type === 'speaker' ? [] : ['fit']),
+    // What the screen's command handler said it takes ({transport, queue, config, input, load}); null when it said
+    // none (not mounted, or an older build). A phone draws only these; null keeps its own guess.
+    capabilities: signal?.capabilities ?? null,
     source: device ? 'configured' : (entry?.source || 'seen'),
     firstSeen: entry?.firstSeen ?? null,
     lastSeen,

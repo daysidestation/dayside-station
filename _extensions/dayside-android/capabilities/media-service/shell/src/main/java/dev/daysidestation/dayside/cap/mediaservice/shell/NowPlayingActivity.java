@@ -140,6 +140,8 @@ public class NowPlayingActivity extends Activity {
         String controls;
         /** Its sound-mix advertisement as JSON (audio-mix §6c); "" when it has none, null when the list did not say. */
         String mix;
+        /** What its command handler says it takes (home's `capabilities`, as JSON); "" when it said none, null when the list did not say. */
+        String caps;
         Screen(String id, String name, String type, String power, Boolean volume) {
             this.id = id; this.name = name; this.type = type; this.power = power; this.volume = volume;
         }
@@ -1644,6 +1646,9 @@ public class NowPlayingActivity extends Activity {
                     // The screen list reads each screen's mix; a screen without one keeps the volume it had.
                     JSONObject mix = s.optJSONObject("mix");
                     found.get(found.size() - 1).mix = mix != null ? mix.toString() : (reply.optBoolean("ok", false) ? "" : null);
+                    // What the screen's receiver advertised; "" for none (the phone then keeps its type guess).
+                    JSONObject advertised = s.optJSONObject("capabilities");
+                    found.get(found.size() - 1).caps = advertised != null ? advertised.toString() : (said ? "" : null);
                 }
                 if (!reply.optBoolean("ok", false)) problem = "Screens unavailable";
             } catch (Exception unavailable) {
@@ -1661,6 +1666,7 @@ public class NowPlayingActivity extends Activity {
                     if (sc.volume != null) e.putBoolean("volume:" + sc.id, sc.volume);
                     if (sc.controls != null) e.putString("controls:" + sc.id, sc.controls);
                     if (sc.mix != null) e.putString("mix:" + sc.id, sc.mix);
+                    if (sc.caps != null) e.putString("caps:" + sc.id, sc.caps);
                 }
                 e.apply();
                 screensProblem = p;
@@ -6806,7 +6812,23 @@ public class NowPlayingActivity extends Activity {
 
     /** What the target offers (DeviceSurface.controls): its kind, and what home's screen list said of it. */
     private DeviceSurface.Controls zoneControls() {
-        return DeviceSurface.controls(deviceKind(), powerOf(target), homeVolume(target), mixAdvertOf(target));
+        return DeviceSurface.controls(deviceKind(), powerOf(target), homeVolume(target), mixAdvertOf(target), capabilitiesOf(target));
+    }
+
+    /** What the screen's command handler said it takes, as home's screen list last said it (kept across opens); null when it said none. */
+    private DeviceSurface.Capabilities capabilitiesOf(String id) {
+        return DeviceSurface.Capabilities.parse(prefs().getString("caps:" + id, ""));
+    }
+
+    /** The D-pad's keys, only those the screen advertised (DeviceSurface.padKeys); every key when it said nothing. */
+    private void paintPadKeys() {
+        DeviceSurface.PadKeys keys = DeviceSurface.padKeys(deviceKind(), remote() ? capabilitiesOf(target) : null);
+        int arrows = keys.arrows ? View.VISIBLE : View.INVISIBLE;
+        for (View k : ringKeys) k.setVisibility(arrows);
+        if (okKey != null) okKey.setVisibility(keys.ok ? View.VISIBLE : View.INVISIBLE);
+        if (padRing != null) padRing.setVisibility(keys.arrows || keys.ok ? View.VISIBLE : View.INVISIBLE);
+        if (backKey != null) backKey.setVisibility(keys.back ? View.VISIBLE : View.INVISIBLE);
+        if (homeKey != null) homeKey.setVisibility(keys.home ? View.VISIBLE : View.INVISIBLE);
     }
 
     /** The screen's sound-mix advertisement, as home's screen list last said it (kept across opens); null for none. */
@@ -6862,7 +6884,8 @@ public class NowPlayingActivity extends Activity {
      * the context block while the pad is up, and which faces the control zone holds.
      */
     private void renderDevice(DeviceSurface.Kind kind) {
-        DeviceSurface.Controls controls = DeviceSurface.controls(kind, powerOf(target), homeVolume(target), mixAdvertOf(target));
+        DeviceSurface.Controls controls = DeviceSurface.controls(kind, powerOf(target), homeVolume(target), mixAdvertOf(target), remote() ? capabilitiesOf(target) : null);
+        paintPadKeys();
         boolean chrome = !layoutMode.hidesAllChrome() && !layoutMode.overlaysControls();
         if (!controls.pad && padShown) showPad(false);
         // A screen's D-pad toggle in the header, beside More (search is More's on every device).
@@ -8465,6 +8488,7 @@ public class NowPlayingActivity extends Activity {
         b.setPadding(dp(18), dp(18), dp(18), dp(18));
         b.setContentDescription("Back");
         padSurfaces.add(b);
+        backKey = b;
         b.setOnClickListener(v -> { tick(v); press("escape", null); });
         return b;
     }
@@ -8483,7 +8507,7 @@ public class NowPlayingActivity extends Activity {
         return b;
     }
 
-    private ImageButton homeKey;
+    private ImageButton homeKey, backKey;
 
     private View okKey() {
         okKey = new TextView(this);

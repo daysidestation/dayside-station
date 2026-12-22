@@ -393,6 +393,7 @@ screen-framework screen, so it carries its own receiver,
   one (`fitness.cast.player_remount`; `lib/castReplace.js`): the player seeds its
   current item only when it has none, so before this it stayed on the old item
   and the cast "played" nothing (2026-12-21);
+- announces `FITNESS_CAST_CAPABILITIES` on each presence frame: transport play/pause/stop/seekAbs/seekRel/rate; input navigate/select/escape/home; config volume/mix/fit/fullscreen; load `play-now`; no queue edits. The list is pinned to `interpretCastCommand` by `useFitnessCastReceiver.test.js`;
 - refuses adds, other commands and non-Plex sources with a coded ack.
 
 "Now playing" is confirmed by the `DeviceStatePublisher` above. On the
@@ -4428,6 +4429,32 @@ All 4xx/5xx JSON responses from the APIs defined in §2 and §4 MUST use:
 }
 ```
 
+### Receiver capabilities (remote-control protocol step 3)
+
+A command handler's `command-handler-presence:<id>` frame may carry
+`capabilities: { transport, queue, config, input, load }`, five lists of words
+(contract: `shared/contracts/media/capabilities.mjs`):
+
+| Group | Words | Matches a command |
+|---|---|---|
+| `transport` | `params.action` (`play`, `pause`, `stop`, `seekAbs`, `seekRel`, `rate`, ...) | `transport` |
+| `queue` | the queue-edit `op`s (`reorder`, `remove`, `jump`, `clear`, `item-action`, `undo`) | `queue` |
+| `config` | `params.setting` (`volume`, `fit`, `shuffle`, ...) | `config` |
+| `input` | `params.action` (`navigate`, `select`, `escape`, `home`) | `input` |
+| `load` | the queue ops that put content on the screen (`play-now`, `play-next`, `add-up-next`, `add`) and `display` | `queue` (those ops, or none = `play-now`), `display` |
+
+`system`, `session`, `handoff` and `adopt-snapshot` are not listed and never refused. The latest frame wins:
+a frame without capabilities (an older receiver) means *unknown*, not "as before", and a frame whose lists are
+all empty is unknown too. `CommandHandlerLivenessService.capabilitiesOf(id)` returns them while the handler
+is fresh (30 s), else `null`; going offline drops them.
+
+`SessionControlService.sendCommand` refuses a command outside a present receiver's capabilities with
+`UNSUPPORTED` (HTTP 422), before publishing. The household screen list (`GET /api/v1/media/screens`, via
+`ScreenSignalsReader` and `screenRegistry`) returns each screen's `capabilities`, `null` when its receiver sent
+none. The screen framework's receiver (`useCommandAckPublisher`, mounted by `CommandAckPublisher`) advertises
+what `useScreenCommands` handles; the fitness kiosk's `useFitnessCastReceiver` advertises its own narrower table
+(`FITNESS_CAST_CAPABILITIES`, pinned to `interpretCastCommand` by test).
+
 ### 12.2 Known error codes
 
 | Code | HTTP | Meaning |
@@ -4437,6 +4464,7 @@ All 4xx/5xx JSON responses from the APIs defined in §2 and §4 MUST use:
 | `DEVICE_NOT_FOUND` | 404 | Unknown device ID. |
 | `DEVICE_OFFLINE` | 503 / 409 | Device unreachable; last-known snapshot included. |
 | `NO_RECEIVER` | 409 | The device publishes state but no command handler is mounted on it (no `command-handler-presence` heartbeat or ack for 30 s, once the backend has been up that long). Answered at once instead of after the ack timeout; not sent. Applies to screens; a playback-hub speaker is served by the hub. |
+| `UNSUPPORTED` | 422 | The device's command handler advertised `capabilities` (see Receiver capabilities) and this command is outside them (a garage-style receiver asked to `clear` a queue). Answered at once, nothing sent. A device that advertised none is unknown and never refused on this ground. A playback-hub speaker answers the same code from `HubSessionControl`. |
 | `DEVICE_REFUSED` | 502 | Device reached, command rejected/errored. |
 | `SCREEN_BUSY` | 409 | `GET /device/:id/load?ifBusy=ask` found the screen with an open item (playing, buffering or paused). Nothing is loaded; the body carries `showing {title, state, contentId}`. `replaceOk=1` (with `ifBusy=ask`) is the caller's yes and loads. A caller that sends neither word replaces unasked, as before. Neither word reaches the player. |
 | `DEVICE_BUSY` | 409 | Device in a state that cannot accept the command. |

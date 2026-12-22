@@ -29,4 +29,15 @@ describe('ScreenSignalsReader', () => {
     });
     expect(await reader.read()).toEqual({});
   });
+  it('carries the capabilities a screen\'s command handler advertised, only where it advertised some', async () => {
+    const liveness = {
+      knownDeviceIds: () => ['screen-a', 'screen-b'],
+      getLastSnapshot: () => ({ lastSeenAt: '2026-10-03T11:59:00.000Z', online: true }),
+    };
+    const caps = { transport: ['play'], queue: [], config: [], input: ['home'], load: [] };
+    const reader = new ScreenSignalsReader({ livenessService: liveness, capabilitiesOf: (id) => (id === 'screen-a' ? caps : null) });
+    const out = await reader.read();
+    expect(out['fleet:screen-a'].capabilities).toEqual(caps);
+    expect(out['fleet:screen-b']).not.toHaveProperty('capabilities');
+  });
 });
