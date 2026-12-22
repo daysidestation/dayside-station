@@ -175,9 +175,20 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   const navPlayerRef = useRef(null);
   usePlayerSessionBinding(() => navPlayerRef.current);
 
+  // A menu opened from a paused episode (Up / Down on its pause overlay) REPLACES the Player. The paused
+  // snapshot is kept here so the screen can put it back when the menu closes with nothing newer started.
+  const menuReturnRef = useRef(null);
+  const startEpochRef = useRef(0);
+
   const handleMenuOpen = useCallback((payload) => {
     // Check if menuId matches a registered app (e.g., "videocall/livingroom-tv")
     const menuId = payload.menuId;
+    if (payload.returnToPaused) {
+      const held = sessionSource?.capture?.()?.snapshot;
+      menuReturnRef.current = held?.currentItem && held.state === 'paused'
+        ? { snapshot: structuredClone(held), epoch: startEpochRef.current, seen: false }
+        : null;
+    }
     const appId = menuId?.split('/')[0];
     if (appId && getApp(appId)) {
       menuRequestRef.current++;pendingMenuLookupRef.current=false;
@@ -224,7 +235,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       showOverlay(MenuOwnershipError,{retry,back},{priority:'high',suspendsNavStack:true});
     });};
     if(typeof menuId==='string' && menuId.startsWith('menu:')) resolveAlias(); else open(menuId);
-  }, [showOverlay, dismissOverlay, actions]);
+  }, [showOverlay, dismissOverlay, actions, sessionSource]);
 
   // --- Media play/queue ---
   const lastMediaRef = useRef(null);
@@ -290,7 +301,6 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   // local input — and must not adopt over it. (`media:adopt-snapshot` bumps it
   // itself, inside handleAdoptSnapshot, so no subscription ordering can make
   // an adopt supersede itself.)
-  const startEpochRef = useRef(0);
   useEffect(() => {
     const bus = getActionBus();
     const bump = () => { startEpochRef.current += 1; };
@@ -298,6 +308,22 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       .map((event) => bus.subscribe(event, bump));
     return () => unsubs.forEach((u) => u());
   }, []);
+
+  // The menu a paused episode opened has closed (no overlay left) and nothing newer started in the meantime
+  // (the start epoch held): put the paused episode back where it was, still paused.
+  useEffect(() => {
+    const held = menuReturnRef.current;
+    if (!held) return;
+    if (fullscreenIdentity) { held.seen = true; return; }
+    if (!held.seen) return;
+    menuReturnRef.current = null;
+    if (startEpochRef.current !== held.epoch) {
+      logger().debug('menu.return-skipped', { reason: 'newer-start' });
+      return;
+    }
+    logger().info('menu.return-to-paused', { contentId: held.snapshot.currentItem?.contentId ?? null, position: held.snapshot.position ?? null });
+    getActionBus().emit('media:restore-snapshot', { snapshot: held.snapshot, autoplay: false, reason: 'menu-return', requestId: `menu-return-${Date.now()}` });
+  }, [fullscreenIdentity]);
 
   const handleRestoreSnapshot = useCallback((payload = {}) => {
     const { snapshot, autoplay = false, reason = 'restore', requestId, onResult } = payload;

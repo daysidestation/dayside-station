@@ -19,9 +19,9 @@ describe('useMediaKeyboardHandler: a paused episode', () => {
     unsubscribe = getActionBus().subscribe('menu:open', opened);
     render(<Harness {...base} meta={episode} isPaused />);
     press('ArrowDown');
-    expect(opened).toHaveBeenLastCalledWith({ menuId: 'plex:59494' });
+    expect(opened).toHaveBeenLastCalledWith({ menuId: 'plex:59494', returnToPaused: true });
     press('ArrowUp');
-    expect(opened).toHaveBeenLastCalledWith({ menuId: 'plex:59493' });
+    expect(opened).toHaveBeenLastCalledWith({ menuId: 'plex:59493', returnToPaused: true });
   });
 
   it('playing, the arrows keep their own bindings', () => {

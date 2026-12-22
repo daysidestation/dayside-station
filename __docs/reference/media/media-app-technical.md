@@ -3363,6 +3363,12 @@ names its show (▲) and season (▼); Up opens the show and Down the season in
 the screen's browse menu (`menu:open` with its content id, as `?list=` does).
 Offered only where a screen handles `menu:open`, so a Player in the Media app
 keeps its arrows (`__capabilities/playback/browser/player/lib/episodePlace.js`).
+The menu replaces the Player (the screen's overlay is one slot), so `menu:open` carries
+`returnToPaused: true` and the screen keeps the paused snapshot (item, position, queue). When the
+menu closes with nothing newer started (the screen's start epoch is unchanged), it puts the paused
+episode back, still paused, through `media:restore-snapshot` (`reason: 'menu-return'`; logs
+`menu.return-to-paused`). A start while the menu was up (the viewer picked something) is never
+overridden (`menu.return-skipped`). A menu opened any other way is left alone.
 
 **Next episode and stop after this one (RQ-STEER-20).** At the natural end of
 an episode whose next queue item is also an episode, the screen shows a
