@@ -13,7 +13,7 @@ import { nfcContracts, createNfcAssignmentDirectory } from './deviceDispatch.mjs
 import { iamContracts } from './policyAdministration.mjs';
 
 // The complete boot assembly selects installed owners explicitly after migration review.
-const reviewedServerOwners = Object.freeze(['__backend', '__app_modules/learning/school']);
+const reviewedServerOwners = Object.freeze(['__backend', '__app_modules/learning/school', '__app_modules/wellness/health']);
 const pilotContracts = Object.freeze({
   owners: Object.freeze([...iamContracts.owners, ...nfcContracts.owners]),
   resolvers: Object.freeze({ ...iamContracts.resolvers, ...nfcContracts.resolvers }),
@@ -24,7 +24,7 @@ export const installedContracts = Object.freeze({
   owners: Object.freeze([...pilotContracts.owners, ...reviewedServerOwners]),
 });
 
-// Only the full server assembly has the mounted proxy and school dispatch evidence.
+// Only the full server assembly has the mounted proxy, school and health dispatch evidence.
 // An activated NFC pilot can continue independently when contracts are off.
 export function selectServerContracts(options) {
   const enabled = options.enabled ?? process.env.DAYSIDE_IAM_CONTRACTS === '1';
