@@ -37,22 +37,22 @@ describe('useFitnessCastReceiver: behaviour the shared receiver must keep', () =
 
   const mount = (opts = {}) => renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn(), ...opts }));
 
-  it('a load is acked before onPlay runs, and hands onPlay what the move carried', () => {
+  it('a load is acked after onPlay has run (step 7), and hands onPlay what the move carried', () => {
     const order = [];
     send.mockImplementation((frame) => { if (frame?.topic === 'device-ack') order.push('ack'); return true; });
     const onPlay = vi.fn(() => order.push('play'));
     const { unmount } = mount({ onPlay });
     wsService._dispatch(onWire(HOMELINE_TOPIC(DEVICE), { command: 'queue', commandId: 'l-1', params: { op: 'play-now', contentId: 'plex:42', startSeconds: 30, paused: true } }));
-    expect(order).toEqual(['ack', 'play']);
+    expect(order).toEqual(['play', 'ack']);
     expect(onPlay).toHaveBeenCalledWith('42', expect.objectContaining({ commandId: 'l-1', start: { startSeconds: 30, paused: true } }));
     expect(acks(send)).toEqual([expect.objectContaining({ commandId: 'l-1', ok: true, deviceId: DEVICE })]);
     unmount();
   });
 
-  it('a throwing onPlay still leaves the one ok ack (no second answer)', () => {
+  it('a throwing onPlay is refused LOAD_FAILED, once (it used to be acked ok on receipt)', () => {
     const { unmount } = mount({ onPlay: () => { throw new Error('queue gone'); } });
     wsService._dispatch(onWire(SCREEN_COMMAND_TOPIC(DEVICE), { command: 'queue', commandId: 'l-2', params: { op: 'play-now', contentId: 'plex:42' } }));
-    expect(acks(send).map((a) => [a.commandId, a.ok])).toEqual([['l-2', true]]);
+    expect(acks(send).map((a) => [a.commandId, a.ok, a.code])).toEqual([['l-2', false, 'LOAD_FAILED']]);
     unmount();
   });
 

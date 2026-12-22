@@ -64,9 +64,10 @@ describe('screen framework receiver on the wire', () => {
     const events = bus.emit.mock.calls.map(([event]) => event);
     expect(events).toEqual(expect.arrayContaining(['media:playback', 'media:config-set', 'remote:input-delivered', 'media:queue-op']));
     const acked = frames(send, 'device-ack').map((a) => a.commandId);
-    // The input press and the play-now are acked on receipt; the pause and the volume by their outcome (no screen
-    // handler or Player is mounted here to apply them, so they are not answered at all).
-    expect(acked).toEqual(expect.arrayContaining(['w-in', 'w-load']));
+    // The input press is answered by where it went; the pause, the volume and the play-now by their outcome (no
+    // screen handler or Player is mounted here to apply them, so they are not answered at all).
+    expect(acked).toContain('w-in');
+    expect(acked).not.toContain('w-load');
     expect(acked).not.toContain('w-vol');
     expect(acked).not.toContain('w-play');
     unmount();
@@ -76,7 +77,8 @@ describe('screen framework receiver on the wire', () => {
     const { unmount } = mount();
     act(() => { wsService._dispatch(onWire(HOMELINE_TOPIC(DEVICE), { command: 'queue', commandId: 'h-1', params: { op: 'play-now', contentId: 'plex:9' } })); });
     expect(bus.emit).toHaveBeenCalledWith('media:queue-op', expect.objectContaining({ op: 'play-now', contentId: 'plex:9', commandId: 'h-1' }));
-    expect(frames(send, 'device-ack').map((a) => a.commandId)).toEqual(['h-1']);
+    // A load is answered by its outcome, which no handler is mounted here to give.
+    expect(frames(send, 'device-ack')).toHaveLength(0);
     unmount();
   });
 

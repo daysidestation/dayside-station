@@ -1041,8 +1041,14 @@ const FitnessApp = () => {
       castReplaceTargetRef.current = String(plexId);
       // A cast of the item already first in the queue changes no queue: do not leave the target armed for a later one.
       setTimeout(() => { if (castReplaceTargetRef.current === String(plexId)) castReplaceTargetRef.current = null; }, 15000);
-      handlePlayFromUrlRef.current?.(plexId);
+      // The phone is answered by what became of the load (useFitnessCastReceiver): false means nothing started
+      // (the item could not be fetched, or it belongs to a show that plays from the show page).
+      return Promise.resolve(handlePlayFromUrlRef.current?.(plexId)).then((started) => (
+        started === false ? { ok: false, code: 'LOAD_NOT_STARTED', error: 'The fitness screen did not start the video' } : { ok: true }
+      ));
     }
+    // An empty queue: the /fitness/play route starts it (above); the app has taken the load.
+    return { ok: true };
   }, [logger, navigate]);
 
   // Home and Back from a phone, and the move card's "it started over there": stop what

@@ -364,6 +364,16 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     });
   }, [ensurePlaybackOwner, sessionSource]);
 
+  // The answer to a play-now / play-next: what the Player (or this screen) said it did (see handleMediaQueueOp).
+  const answerQueueStart = useCallback((payload, outcome) => {
+    if (!payload?.commandId) return;
+    if (outcome?.ok === false) {
+      getActionBus().emit('command-handler-error', { commandId: payload.commandId, code: outcome.code, error: outcome.error });
+      return;
+    }
+    getActionBus().emit('media:queue-op-applied', { ...payload });
+  }, []);
+
   // --- Queue ops (envelope command=queue) ---
   // Both play-now and play-next share the same active-vs-idle routing.
   // Active player → dispatch to the single registered owner; the running Player
@@ -506,7 +516,16 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
         }
         if (payload.fit != null && payload.fit !== '') setPlaybackFit(payload.fit);
       }
-      if (getPlayerQueueOpRegistry().dispatch({ op, ...payload, ...resultCallbacks })) {
+      // A start (play-now / play-next) is answered by the Player's own result: ok once it holds the item, a typed
+      // refusal when it could not (CONTENT_RESOLVE_FAILED, PLAYBACK_CHANGED, ...). An owner still resolving after
+      // OUTCOME_WAIT_MS has accepted it and is answered ok (a YouTube id resolves in ~5 s, wake-and-load waits 4).
+      const pendingStart = op === 'add' ? null : getPlayerQueueOpRegistry().dispatchForResult({ op, ...payload });
+      if (pendingStart) {
+        if (payload.commandId) pendingStart.then((outcome) => answerQueueStart(payload, outcome));
+        logger().info('media.queue-op.dispatched', { op, contentId: payload.contentId, ...(moving ? { moveId: payload.moveId ?? null } : {}) });
+        return;
+      }
+      if (op === 'add' && getPlayerQueueOpRegistry().dispatch({ op, ...payload, ...resultCallbacks })) {
         logger().info('media.queue-op.dispatched', { op, contentId: payload.contentId, ...(moving ? { moveId: payload.moveId ?? null } : {}) });
         return;
       }
@@ -527,10 +546,13 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       if (unownedPlayerActive) {
         logger().warn('media.queue-op.owner-missing', { op, contentId: payload.contentId });
         if (moving) abandonMove('owner-missing');
+        answerQueueStart(payload, { ok: false, code: 'PLAYBACK_OWNER_UNAVAILABLE', error: 'The screen\'s player is not ready to take this' });
         return;
       }
       if (isMediaDuplicate(payload.contentId)) {
         if (moving) abandonMove('duplicate');
+        // The same item was started a moment ago: this screen is already taking it.
+        answerQueueStart(payload, { ok: true });
         return;
       }
       dismissOverlay();
@@ -538,6 +560,8 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
         queue: { contentId: payload.contentId, ...payload },
         clear: () => dismissOverlay(),
       }, { chrome: 'media', suspendsNavStack: true });
+      // A fresh Player was mounted holding this item as its queue; it loads it itself (a failure shows on the screen).
+      answerQueueStart(payload, { ok: true });
       return;
     }
 
@@ -549,7 +573,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       code: 'QUEUE_OP_UNSUPPORTED',
       error: `This screen cannot apply the queue op "${op}"`,
     });
-  }, [showOverlay, dismissOverlay, isMediaDuplicate, itemActions, sessionSource, ensurePlaybackOwner, deviceId]);
+  }, [showOverlay, dismissOverlay, isMediaDuplicate, itemActions, sessionSource, ensurePlaybackOwner, deviceId, answerQueueStart]);
 
   // --- Remote shuffle / repeat / volume / playback speed / shader (`config` command -> media:config-set) ---
   // Only the playback-config settings are handled here; the session-control settings
@@ -868,6 +892,13 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     }
   }, [getShader, actions]);
 
+  // A system `wake`: puts the screen back if it is asleep (full black), and is a no-op when it is awake, so it can be
+  // repeated safely (sleep is the toggle; wake never blacks the screen out).
+  const handleWake = useCallback(() => {
+    const el = getShader();
+    if ((parseFloat(el.style.opacity) || 0) >= 0.99) handleSleep();
+  }, [getShader, handleSleep]);
+
   // --- Escape ---
   const handleEscape = useCallback((payload) => {
     if(pendingMenuLookupRef.current){pendingMenuLookupRef.current=false;menuRequestRef.current++;currentMenuRef.current=null;return;}
@@ -1175,6 +1206,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   useScreenAction('display:volume', handleVolume);
   useScreenAction('display:shader', handleShader);
   useScreenAction('display:sleep', handleSleep);
+  useScreenAction('display:wake', handleWake);
   useScreenAction('escape', handleEscape);
   useScreenAction('home', handleHome);
 

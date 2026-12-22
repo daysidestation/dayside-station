@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef } from 'react';
 import { validateCommandEnvelope } from '@shared-contracts/media/envelopes.mjs';
 import getLogger from '../../../../../../frontend/src/lib/logging/Logger.js';
 import { getPlayerQueueOpRegistry } from '../../../../../../__capabilities/playback/browser/contracts.mjs';
+import { OUTCOME_WAIT_MS } from '../../../../../../__capabilities/playback/browser/player/lib/queueOpRegistry.js';
 import { setPlaybackFit, isFitMode, requestPlaybackFullscreen } from '../../../../../../__capabilities/playback/browser/playback-fit.mjs';
 import { getActionBus } from '../../../../../../__capabilities/screen-host/browser/input.mjs';
 import { getPlaybackTarget } from '../../lib/remoteButtons/remotePlaybackTarget.js';
 import { pickMoveParams } from '@shared-contracts/media/move.mjs';
-import { beginReceiving, beginSending } from '../../../../../../frontend/src/composition/screens/move/moveProgress.js';
+import { beginReceiving, beginSending, abandonMove } from '../../../../../../frontend/src/composition/screens/move/moveProgress.js';
 import { handleMixConfig } from '../../../../../../__capabilities/audio-mix/browser/public.js';
 import { useDeviceCommandReceiver, deriveCapabilities, handlerFor } from '../../../../../../__capabilities/screen-host/browser/commands.mjs';
 
@@ -38,6 +39,29 @@ const OVERRIDE_UNAVAILABLE = Object.freeze({ ok: false, code: 'OVERRIDE_UNAVAILA
 
 // An owner's outcome ({ ok, code?, error? }) as the ack's fields.
 const answerOf = (ack) => (outcome) => ack(outcome.ok ? { ok: true } : { ok: false, code: outcome.code, error: outcome.error });
+
+/**
+ * What a callback the app handed the receiver (load, Home) answered, as the ack's fields: an explicit `{ ok: false }` is
+ * its refusal, anything else (nothing, a value) means it ran. A promise is waited for, up to OUTCOME_WAIT_MS: a callback
+ * still working then has accepted the command and is answered ok (a late refusal would be a lie, and a phone would retry).
+ * @param {() => *} run  calls the app's callback
+ * @param {{ failedCode: string, failedWords: (error: string) => string }} how  the typed code and words for a throw
+ * @param {(fields: object) => void} answer
+ */
+function answerByOutcome(run, { failedCode, failedWords }, answer) {
+  const refusal = (value) => (value && typeof value === 'object' && value.ok === false
+    ? { ok: false, code: value.code ?? failedCode, error: value.error ?? failedWords(value.code ?? 'refused') } : { ok: true });
+  const failed = (err) => { answer({ ok: false, code: failedCode, error: failedWords(String(err?.message ?? err)) }); };
+  let result;
+  try { result = run(); } catch (err) { failed(err); return result; }
+  if (result && typeof result.then === 'function') {
+    const timer = setTimeout(() => answer({ ok: true }), OUTCOME_WAIT_MS);
+    result.then((value) => { clearTimeout(timer); answer(refusal(value)); }, (err) => { clearTimeout(timer); failed(err); });
+    return result;
+  }
+  answer(refusal(result));
+  return result;
+}
 
 const finite = (v) => (v == null || v === '' ? null : (Number.isFinite(Number(v)) ? Number(v) : null));
 
@@ -159,12 +183,21 @@ export function createCastHandlers({ deviceId, onPlay = () => undefined, onHome 
         beginReceiving({ ...move, op: 'play-now', commandId, origin: msg.origin, contentId: `plex:${decision.play}` });
       }
       if (start?.fit) setPlaybackFit(start.fit);
-      ack({ ok: true });
-      try {
-        onPlay()?.(decision.play, { commandId, start, move });
-      } catch (err) {
-        logger().error('fitness.cast.play_failed', { commandId, error: String(err?.message ?? err) });
+      // Answered by what the fitness app did with it, not by the load having arrived.
+      const play = onPlay();
+      const answerLoad = (fields) => {
+        if (!fields.ok) {
+          logger().warn('fitness.cast.play_failed', { commandId, code: fields.code, error: fields.error });
+          if (move?.moveId) abandonMove('load-failed');
+        }
+        ack(fields);
+      };
+      if (typeof play !== 'function') {
+        answerLoad({ ok: false, code: 'LOAD_UNAVAILABLE', error: 'The fitness screen is not ready to take a video' });
+        return;
       }
+      answerByOutcome(() => play(decision.play, { commandId, start, move }),
+        { failedCode: 'LOAD_FAILED', failedWords: (error) => `The fitness screen could not start the video: ${error}` }, answerLoad);
       // The level it was heard at (start.masterVolume: the source screen's
       // Master LEVEL, ScreenRemote/ScreenCommands.carried) is a one-video
       // setting: it rides with the item to the player, which plays that
@@ -234,18 +267,24 @@ export function createCastHandlers({ deviceId, onPlay = () => undefined, onHome 
     }
     if (decision.input) {
       logger().info('fitness.cast.input', { commandId, action: decision.input });
-      ack({ ok: true });
+      // Answered once it has run: ok, or INPUT_NOT_HANDLED when nothing was there to take the press.
+      const failedWords = (error) => `The fitness screen could not go ${decision.input === 'home' ? 'home' : 'back'}: ${error}`;
+      const answerInput = (fields) => {
+        if (!fields.ok) logger().warn('fitness.cast.input_failed', { commandId, action: decision.input, code: fields.code, error: fields.error });
+        ack(fields);
+      };
       // Back on an open video is the video's own Back (FitnessPlayer's close).
       const target = decision.input === 'escape' ? getPlaybackTarget() : null;
       if (typeof target?.close === 'function') {
-        try { target.close(); } catch (err) {
-          logger().error('fitness.cast.back_failed', { commandId, error: String(err?.message ?? err) });
-        }
+        answerByOutcome(() => target.close(), { failedCode: 'COMMAND_FAILED', failedWords }, answerInput);
         return;
       }
-      try { onHome()?.(decision.input); } catch (err) {
-        logger().error('fitness.cast.home_failed', { commandId, error: String(err?.message ?? err) });
+      const goHome = onHome();
+      if (typeof goHome !== 'function') {
+        answerInput({ ok: false, code: 'INPUT_NOT_HANDLED', error: 'Nothing on the fitness screen took the press' });
+        return;
       }
+      answerByOutcome(() => goHome(decision.input), { failedCode: 'COMMAND_FAILED', failedWords }, answerInput);
       return;
     }
     if (decision.config) {

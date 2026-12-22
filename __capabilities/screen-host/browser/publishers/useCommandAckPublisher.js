@@ -11,29 +11,18 @@ function logger() {
 
 /**
  * What this publisher still answers on ARRIVAL. Remote-control protocol step 7 removed the rest: a command is
- * answered by what its handler did, so only these remain, each with the reason nothing better exists:
- *   - `media:queue-op` play-now / play-next: the item resolves for seconds (a YouTube id takes ~5 s) and wake-and-load
- *     waits 4 s for this answer before it falls back to loading the page, so the answer is "the Player took it".
- *     A refusal that comes later (CONTENT_RESOLVE_FAILED) is logged and shown on the screen, but the sender has
- *     already been answered. Still to do: report the resolve outcome once wake-and-load can wait that long.
- *   - `media:config-set` has none left: every setting answers by outcome or is refused (UNSUPPORTED).
- *   - `display:applied`: the widget's own mount.
- * Answered by OUTCOME instead (ScreenActionHandler / the Player emit the result): transport, seek, go-live and skip
- * (`media:playback-applied`, from the owner's own result), every other queue op, config, session controls, moves,
- * and a remote input press (`remote:input-delivered`, refused when it reached nothing).
- * The `escape`, `display:sleep` and `display:wake` entries are gone: nothing ever emitted them with a commandId.
+ * answered by what its handler did, so only `display:applied` (the widget's own mount) remains.
+ * Answered by OUTCOME: transport, seek, go-live and skip (`media:playback-applied`, from the owner's own result),
+ * every queue op including play-now / play-next (`media:queue-op-applied` or `command-handler-error`: the Player holds
+ * the item, or the typed reason it does not), config, session controls, moves, and a remote input press
+ * (`remote:input-delivered`, refused when it reached nothing). `system` commands are answered by the receiver itself.
  */
 const ACKED_COMMAND_EVENTS = Object.freeze([
-  'media:queue-op',
   'display:applied',
 ]);
 
-// Queue ops acked the moment they reach the bus (the owner swap/on-deck push
-// has no outcome event yet). Everything else waits for media:queue-op-applied
-// or command-handler-error.
-const RECEIPT_ACKED_QUEUE_OPS = new Set(['play-now', 'play-next']);
 // Queue ops whose success arrives as media:queue-op-applied.
-const OUTCOME_ACKED_QUEUE_OPS = new Set(['add', 'item-action', 'undo', 'reorder', 'clear', 'remove']);
+const OUTCOME_ACKED_QUEUE_OPS = new Set(['play-now', 'play-next', 'add', 'item-action', 'undo', 'reorder', 'clear', 'remove']);
 
 const ERROR_EVENT = 'command-handler-error';
 
@@ -74,13 +63,6 @@ export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = 
     const successHandler = (payload) => {
       const commandId = payload?.commandId;
       if (!commandId) return;
-      // Add requires a durable queue-owner mutation. Its receipt event is not
-      // success; ScreenActionHandler emits media:queue-op-applied only after the
-      // owning Player exposes the appended item in its post-mutation snapshot.
-      // Only play-now / play-next are still acked on receipt; every other queue op
-      // (add, item actions, reorder, clear, remove, and any op the screen cannot
-      // apply) is acked by its outcome, so a dropped op is never reported applied.
-      if (payload?.op !== undefined && !RECEIPT_ACKED_QUEUE_OPS.has(payload.op)) return;
       publishAck({ commandId, ok: true });
     };
 
@@ -169,7 +151,6 @@ export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = 
     for (const evt of ACKED_COMMAND_EVENTS) {
       unsubs.push(bus.subscribe(evt, successHandler));
     }
-    unsubs.push(bus.subscribe('display:applied', successHandler));
     unsubs.push(bus.subscribe('media:playback-applied', playbackAppliedHandler));
     unsubs.push(bus.subscribe('remote:input-delivered', inputDeliveredHandler));
     unsubs.push(bus.subscribe('media:queue-op-applied', queueOpAppliedHandler));

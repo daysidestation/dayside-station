@@ -127,10 +127,4 @@ describe('screen command acks: when a phone is told', () => {
     expect(answerOf('c-in2')).toMatchObject({ ok: true });
     expect(answerOf('c-in3')).toMatchObject({ ok: true });
   });
-
-  it('a play-now / play-next is acked on receipt (the item resolves later; unchanged)', async () => {
-    getPlayerQueueOpRegistry().register(vi.fn());
-    emit('media:queue-op', { op: 'play-now', contentId: 'plex:1', commandId: 'c-load' });
-    expect(answerOf('c-load')).toMatchObject({ ok: true });
-  });
 });

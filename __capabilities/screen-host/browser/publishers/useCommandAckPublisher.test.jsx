@@ -55,6 +55,8 @@ describe('useCommandAckPublisher', () => {
     const action = autoplayToAction(parseAutoplayParams('?queue=query%3Aambient-general&op=play-now&dispatchId=cold-show', AUTOPLAY_ACTIONS));
     expect(action).toEqual({event:'media:queue-op',payload:{op:'play-now',contentId:'query:ambient-general',commandId:'cold-show'}});
     act(() => bus.emit(action.event, action.payload));
+    expect(ackCalls()).toHaveLength(0);
+    act(() => bus.emit('media:queue-op-applied', action.payload));
     expect(ackCalls()[0][0]).toMatchObject({deviceId:'tv-1',commandId:'cold-show',ok:true});
   });
 
@@ -145,11 +147,14 @@ describe('useCommandAckPublisher', () => {
     expect(ackCalls()[0][0]).toMatchObject({ commandId: `${op}-x`, ok: false, code });
   });
 
-  it('still acks play-now / play-next on receipt', () => {
+  it('acks play-now / play-next by the Player\'s outcome, never on receipt', () => {
     renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
     act(() => bus.emit('media:queue-op', { op: 'play-now', contentId: 'plex:1', commandId: 'pn' }));
     act(() => bus.emit('media:queue-op', { op: 'play-next', contentId: 'plex:2', commandId: 'px' }));
-    expect(ackCalls().map(([m]) => [m.commandId, m.ok])).toEqual([['pn', true], ['px', true]]);
+    expect(ackCalls()).toHaveLength(0);
+    act(() => bus.emit('media:queue-op-applied', { op: 'play-now', contentId: 'plex:1', commandId: 'pn' }));
+    act(() => bus.emit('command-handler-error', { commandId: 'px', code: 'CONTENT_RESOLVE_FAILED', error: 'Content could not be resolved' }));
+    expect(ackCalls().map(([m]) => [m.commandId, m.ok, m.code])).toEqual([['pn', true, undefined], ['px', false, 'CONTENT_RESOLVE_FAILED']]);
   });
 
   it('acks every config setting by its outcome, never on receipt', () => {
