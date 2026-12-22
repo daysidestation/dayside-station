@@ -69,6 +69,7 @@ import dev.daysidestation.dayside.shellkit.ShareHandoff;
 import dev.daysidestation.dayside.shellkit.PayloadReady;
 import dev.daysidestation.dayside.shellkit.PlaylistArtwork;
 import dev.daysidestation.dayside.shellkit.Motion;
+import dev.daysidestation.dayside.shellkit.Relations;
 import dev.daysidestation.dayside.shellkit.Space;
 import dev.daysidestation.dayside.shellkit.ThemeColors;
 import dev.daysidestation.dayside.shellkit.UiTelemetry;
@@ -372,6 +373,10 @@ public class NowPlayingActivity extends Activity {
     private MediaFacts namesMedia = MediaFacts.NONE;
     /** The playing item's own artist: the session shows an episode's series line in its artist field. */
     private String namesBy = "";
+    /** Who the person line names, when it is home's makers; empty when it is the item's own by-line. */
+    private List<Relations.Target> namesPeople = java.util.Collections.emptyList();
+    /** What the context line names, when it says where the item was started from; null when it names the album. */
+    private Relations.Target namesSource;
     /** The playing item's show and season: this phone's from its item, a screen's from its snapshot. */
     private ShowContext namesContext = ShowContext.NONE;
     /** What the screen last reported playing (ScreenOff.Place), with its names: its off state shows them. */
@@ -3955,6 +3960,8 @@ public class NowPlayingActivity extends Activity {
         } else {
             namesMeta = null;
             namesMedia = MediaFacts.NONE;
+            namesPeople = java.util.Collections.emptyList();
+            namesSource = null;
             namesContext = ShowContext.NONE;
             // Idle says nothing (phone 375): the screen's name is in the header, its start panel below.
             setNameLine(offScreen ? targetName + " is off" : "", false);
@@ -4152,6 +4159,8 @@ public class NowPlayingActivity extends Activity {
         boolean live = f.why == FirstFrame.Why.CONNECTING;
         title.setText(e.title);
         title.setTextColor(live ? theme.ink : theme.inkMuted);
+        namesPeople = java.util.Collections.emptyList();
+        namesSource = null;
         // A film's first frame is its face already: no cast line, its year and length to come under the title.
         placeByLine(BY_UNDER_TITLE);
         show(artistLine, e.video ? null : TitleLines.artist(e.artist, remote() ? targetName : null));
@@ -4213,6 +4222,8 @@ public class NowPlayingActivity extends Activity {
         TitleParts parts = block.episode() ? TitleParts.split(name == null ? "" : name.toString(), siblingTitles()) : null;
         namesSection = parts == null ? "" : parts.section;
         styleDetail(face);
+        namesPeople = java.util.Collections.emptyList();
+        namesSource = null;
         if (block.episode()) {
             // An episode, here or on a screen (phone 370): parent to child. "How to Talk to Kids · Episode 2 of 31 ›"
             // (muted, taps up to the parent), the section when there is one, then the title. No grandparent here.
@@ -4238,6 +4249,14 @@ public class NowPlayingActivity extends Activity {
             return;
         }
         if (albumLine.getVisibility() == View.GONE) albumLine.setVisibility(View.INVISIBLE);
+        // Who made it is home's to say, and with no maker named the line is empty: the item's own artist may be its
+        // album's owner. A text item's line says its place in its book or its recording, and stays.
+        Relations relations = namesMedia.relations();
+        boolean withText = controller != null && !NodeItems.textKind(controller.getCurrentMediaItem()).isEmpty();
+        if (relations.known() && !withText && face != NowPlayingFrame.Face.MOVIE) {
+            namesPeople = relations.people();
+            by = relations.personLine();
+        }
         if (face == NowPlayingFrame.Face.SPOKEN) {
             // Spoken word (phone 374): the same stack as music. The book or collection, the section (a poem's
             // remedy), the part or item, the author.
@@ -4264,13 +4283,16 @@ public class NowPlayingActivity extends Activity {
             namesAlbum = album.trim();
             // Home's place for it, never the file's own track tag (an mp3's ID3 "Track 1", read by the player). A song
             // with its book's text (a hymn) says its place on its own line ("Hymn 140"), so not here.
-            String place = controller != null && !NodeItems.textKind(controller.getCurrentMediaItem()).isEmpty() ? "" : NowPlayingFrame.musicPlace(namesMedia.words());
+            String place = withText ? "" : NowPlayingFrame.musicPlace(namesMedia.words());
+            // Started from a list: the line says the list, and the album is under Go to.
+            namesSource = withText ? null : relations.source();
             placeByLine(BY_MUSIC);
             setNameLine(tp.title.isEmpty() ? namesAlbum : tp.title, false);
-            show(albumLine, NowPlayingFrame.musicContext(namesAlbum, place));
+            show(albumLine, namesSource != null ? relations.sourceLine() : NowPlayingFrame.musicContext(namesAlbum, place));
             workLine.setText(tp.section);
             workLine.setVisibility(tp.split() ? View.VISIBLE : View.GONE);
-            String byLine = TitleLines.same(by.trim(), namesAlbum) ? "" : by.trim();
+            // The artist is not said twice: only where the line over the title is the album's.
+            String byLine = namesSource == null && TitleLines.same(by.trim(), namesAlbum) ? "" : by.trim();
             MediaItem playingNow = controller == null ? null : controller.getCurrentMediaItem();
             String recording = NodeItems.recording(playingNow);
             if (!NodeItems.textKind(playingNow).isEmpty() && !byLine.isEmpty()) {
@@ -4348,7 +4370,7 @@ public class NowPlayingActivity extends Activity {
 
     /**
      * The name lines as touch targets: an episode's course and episode lines when they open a page, a sleeve's
-     * artist and album on this phone (lookupLine). A tappable line is a 48 dp row; a plain one is its text's height.
+     * artist and album on this phone (lookupLine), and on a screen too when home said who or what they are. A tappable line is a 48 dp row; a plain one is its text's height.
      */
     private void setLinks(ContextBlock b) {
         // A line left from an item whose lines opened pages (shown while the next one starts) loses its mark:
@@ -4362,8 +4384,8 @@ public class NowPlayingActivity extends Activity {
         links = b;
         // An episode's context line taps up to the parent it names; its section line is words only (phone 370).
         ContextBlock.Opens up = b == null ? ContextBlock.Opens.NONE : b.contextTap();
-        boolean course = b != null ? up != ContextBlock.Opens.NONE : !remote() && !TextUtils.isEmpty(artistLine.getText());
-        boolean season = b == null && !remote() && !TextUtils.isEmpty(albumLine.getText());
+        boolean course = b != null ? up != ContextBlock.Opens.NONE : (!remote() || !namesPeople.isEmpty()) && !TextUtils.isEmpty(artistLine.getText());
+        boolean season = b == null && (!remote() || namesSource != null) && !TextUtils.isEmpty(albumLine.getText());
         lineTarget(artistLine, course);
         lineTarget(albumLine, season);
         artistLine.setContentDescription(up != ContextBlock.Opens.NONE ? b.contextLine() + ". Open " + b.opensName() : null);
@@ -7090,6 +7112,9 @@ public class NowPlayingActivity extends Activity {
         m.iconRow = !isVideo();
         m.repeatInMore = m.iconRow && !NowPlayingFrame.audioSlots(audioKindNow(), any && !NodeItems.textKind(controller == null ? null : controller.getCurrentMediaItem()).isEmpty()).contains("repeat");
         m.lyrics = !lyrics.isEmpty();
+        MediaFacts facts = any ? mediaNow() : MediaFacts.NONE;
+        boolean onlySeason = OneSeason.onlySeason(NodeItems.series(current));
+        m.goTo = !facts.relations().goTo().isEmpty();
         m.clearable = can(Player.COMMAND_CHANGE_MEDIA_ITEMS);
         String shortName = TargetPicker.shortNameOf(knownTargets(), target);
         note("player.more-open", "device", remote() ? target : "local");
@@ -7146,6 +7171,9 @@ public class NowPlayingActivity extends Activity {
                 case "lyrics":
                     sheet.row(R.drawable.dayside_np_lyrics, stage == Stage.LYRICS ? "Hide the lyrics" : "Lyrics",
                             () -> setStage(stage == Stage.LYRICS ? Stage.ART : Stage.LYRICS));
+                    break;
+                case "go-to":
+                    GoTo.rows(sheet, facts.relations(), to -> openTarget(to, facts, onlySeason));
                     break;
                 case "phone":
                     phoneRows(sheet, any, current, kept);
@@ -8523,6 +8551,7 @@ public class NowPlayingActivity extends Activity {
         queueBox.addView(queueScroll, new LinearLayout.LayoutParams(-1, 0, 1));
         queueStage = new QueueStage(this, () -> theme);
         queueStage.onClose(() -> setStage(Stage.ART));
+        queueStage.onGoTo((to, item) -> openTarget(to, NodeItems.media(item), OneSeason.onlySeason(NodeItems.series(item))));
         queueBox.addView(queueStage.view(), new LinearLayout.LayoutParams(-1, 0, 1));
         queueBox.setVisibility(View.GONE);
         clipToOwnBounds(queueBox);
@@ -9568,17 +9597,40 @@ public class NowPlayingActivity extends Activity {
 
     /**
      * A tap on a line of the context block: an episode's course or season line opens its page by the block's own
-     * rule (ContextBlock.tap, the same rule that drew its mark); a sleeve's artist or album looks it up by name.
+     * rule (ContextBlock.tap, the same rule that drew its mark); a sleeve's lines open the makers and the source home
+     * named, else look the artist or album up by name.
      */
     private void tapLine(ContextBlock.Line line, TextView view, String lookupKind) {
         ContextBlock b = links;
-        if (b == null) { lookupLine(view, lookupKind); return; }
+        if (b == null) {
+            if (line == ContextBlock.Line.COURSE && !namesPeople.isEmpty()) openPeople();
+            else if (line == ContextBlock.Line.EPISODE && namesSource != null) openTarget(namesSource, namesMedia, false);
+            else lookupLine(view, lookupKind);
+            return;
+        }
         // An episode's lines: the context (the by-line's place) goes up to its parent; the section opens nothing.
         switch (line == ContextBlock.Line.COURSE ? b.contextTap() : ContextBlock.Opens.NONE) {
             case SHOW: openContext(false); return;
             case SEASON: openContext(true); return;
             default: note("player.line-tap", "line", line.name().toLowerCase(Locale.ROOT), "opens", "none");
         }
+    }
+
+    /** The person line's tap: its one maker, or a sheet of them, each a full row (a name in a line of text is too small to press). */
+    private void openPeople() {
+        List<Relations.Target> people = namesPeople;
+        MediaFacts media = namesMedia;
+        if (people.size() == 1) { openTarget(people.get(0), media, false); return; }
+        CharSequence name = title.getText();
+        dev.daysidestation.dayside.shellkit.ItemSheet sheet = dev.daysidestation.dayside.shellkit.ItemSheet.of(this, "NowPlaying").heading(name == null ? "" : name.toString(), "");
+        for (Relations.Target p : people) sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_person, p.title, () -> openTarget(p, media, false));
+        sheet.show();
+    }
+
+    /** Opens a place an item leads to (GoTo): on a screen it is scoped to the screen, as openContext's pages are. Playback goes on. */
+    private void openTarget(Relations.Target to, MediaFacts media, boolean onlySeason) {
+        note("player.go-to", "kind", to.kind, "opens", to.id.isEmpty() ? "search" : "page", "target", remote() ? "screen" : "local");
+        GoTo.open(this, to, media, onlySeason, remote() ? target : "", remote() ? targetName : "");
     }
 
     /**

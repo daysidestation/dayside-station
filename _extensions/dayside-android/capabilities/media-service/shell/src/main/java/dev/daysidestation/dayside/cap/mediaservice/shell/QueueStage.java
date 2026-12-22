@@ -37,6 +37,7 @@ import dev.daysidestation.dayside.shellkit.DaysideTheme.Type;
 import dev.daysidestation.dayside.shellkit.DrivingRadioSettings;
 import dev.daysidestation.dayside.shellkit.Buttons;
 import dev.daysidestation.dayside.shellkit.ListItem;
+import dev.daysidestation.dayside.shellkit.Relations;
 import dev.daysidestation.dayside.shellkit.Space;
 import dev.daysidestation.dayside.shellkit.UiTelemetry;
 
@@ -146,6 +147,11 @@ final class QueueStage {
     }
 
     View view() { return root; }
+
+    /** Opens a place a row's item leads to (GoTo), on what Now playing controls. */
+    private java.util.function.BiConsumer<Relations.Target, MediaItem> goToOpener = (to, item) -> { };
+
+    void onGoTo(java.util.function.BiConsumer<Relations.Target, MediaItem> open) { goToOpener = open; }
 
     /** ‹ in the queue's header: back to the player. */
     void onClose(Runnable close) { this.onClose = close; }
@@ -730,11 +736,16 @@ final class QueueStage {
         }
         SeriesLine series = NodeItems.series(item);
         String cid = BrowseActivity.contentIdOf(item.mediaId);
-        if (series != null && !cid.isEmpty()) {
+        Relations relations = NodeItems.media(item).relations();
+        boolean details = series != null && !cid.isEmpty();
+        if (details) {
             // Details: the episode's own page (its description, its course and season).
             sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_open, "Details",
                     () -> BrowseActivity.open(activity, "level", cid, "episode", name, by, cover));
-        } else if (!remote && !spoken) {
+        }
+        if (relations.known()) {
+            GoTo.rows(sheet, relations, to -> goToOpener.accept(to, item));
+        } else if (!details && !remote && !spoken) {
             sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_album, "Go to album", () -> goTo(item, "albums"));
             sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_person, "Go to artist", () -> goTo(item, "artists"));
         }

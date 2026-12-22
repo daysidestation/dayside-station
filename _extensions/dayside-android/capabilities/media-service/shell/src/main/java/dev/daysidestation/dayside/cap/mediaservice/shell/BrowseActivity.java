@@ -295,16 +295,31 @@ public final class BrowseActivity extends Activity {
 
     /** A level scoped to a device (Now playing's View season / View show): its Play and Shuffle play on {@code device}. */
     static void openOn(Context c, String parent, String kind, String title, String subtitle, String device, String name) {
+        openOn(c, parent, kind, title, subtitle, device, name, MediaFacts.NONE);
+    }
+
+    /** A level opened from an item (GoTo): scoped to {@code device} unless it is "". {@code media}: what is known of the page. */
+    static void openPage(Context c, String parent, String kind, String title, String device, String name, MediaFacts media) {
+        if (device.isEmpty()) open(c, "level", parent, kind, title, "", "", null, media);
+        else openOn(c, parent, kind, title, "", device, name, media);
+    }
+
+    private static void openOn(Context c, String parent, String kind, String title, String subtitle, String device, String name, MediaFacts media) {
         Intent i = new Intent(c, BrowseActivity.class).putExtra("mode", "level").putExtra("parent", parent)
                 .putExtra("kind", kind).putExtra("title", title).putExtra("subtitle", subtitle).putExtra("art", "")
                 .putExtra(EXTRA_ON, device).putExtra(EXTRA_ON_NAME, name);
+        if (media.hasWords()) i.putExtra(EXTRA_ROW_MEDIA, media.encode());
         if (!(c instanceof Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         c.startActivity(i);
     }
 
     /** Search, opened with words already in the field and one group shown first (Now playing's album or artist). */
-    static void search(Context c, String query, String group) {
+    static void search(Context c, String query, String group) { search(c, query, group, "", ""); }
+
+    /** {@link #search(Context, String, String)}, scoped to {@code device} unless it is "". */
+    static void search(Context c, String query, String group, String device, String name) {
         Intent i = new Intent(c, BrowseActivity.class).putExtra("mode", MODE_SEARCH).putExtra("query", query).putExtra("group", group);
+        if (!device.isEmpty()) i.putExtra(EXTRA_ON, device).putExtra(EXTRA_ON_NAME, name);
         if (!(c instanceof Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         c.startActivity(i);
     }

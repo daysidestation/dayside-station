@@ -180,6 +180,8 @@ final class NowPlayingFrame {
         boolean session, episode, iconRow, lyrics;
         /** Music whose icon row gave Repeat's slot to Text (a hymn): Repeat is a ⋮ row. */
         boolean repeatInMore;
+        /** The item leads somewhere (Relations.goTo): its containers and the people who are not its makers. */
+        boolean goTo;
         /** The queue can be cleared. */
         boolean clearable;
     }
@@ -187,7 +189,7 @@ final class NowPlayingFrame {
     /**
      * ⋮: every action for the device shown, in the owner's order (phone 381, header vs ⋮): Stop and go home (screens
      * only), power, volume, quality (when choosable), captions (when there are any), search; then what it plays (shuffle
-     * and repeat, never for a course or a show and not for music, whose icon row has them; lyrics when that row is full),
+     * and repeat, never for a course or a show and not for music, whose icon row has them; lyrics when that row is full; where it leads, "go-to"),
      * this phone's own rows ("phone": sleep timer, text size, progress bar, keep, crossfade), and Clear queue last. Never a
      * way to show another device (the header's) or Move (the bottom row's).
      */
@@ -206,6 +208,7 @@ final class NowPlayingFrame {
         if (m.session && m.iconRow && m.repeatInMore) r.add("repeat");
         // Music's lyrics (phone 374): the icon row's four are Queue · Shuffle · Repeat · Move, so lyrics are a ⋮ row.
         if (m.session && m.iconRow && m.lyrics) r.add("lyrics");
+        if (m.session && m.goTo) r.add("go-to");
         if (!m.screen) r.add("phone");
         if (m.session && m.clearable) r.add("clear-queue");
         return r;
