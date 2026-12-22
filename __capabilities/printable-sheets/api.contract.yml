@@ -1,0 +1,32 @@
+# Printable code sheets, rendered from household configuration. Nothing is sent to a printer.
+version: 1
+owner: __capabilities/printable-sheets
+permissions:
+- {"id":"sheets.read","serviceId":"sheets","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.sheets
+  channel: http
+  operation: "GET /api/v1/sheets/:id.pdf"
+  variant: ""
+  operationId: sheets.pdf.get
+  action: sheets.read
+  access: protected
+  registeredDispatch: {"owner":"sheets","kind":"data","projectionId":"sheets.read.response"}
+  http:
+    description: "Render one configured sheet of printable codes as a PDF."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"example-sheet"},{"name":"source","in":"query","required":false,"schema":{"type":"string"},"example":"example","description":"Sheets built from a source read their own query parameters, such as source and id."},{"name":"id","in":"query","required":false,"schema":{"type":"string"},"example":"42"}]
+    responses: {"200":{"description":"The sheet as a PDF","content":{"application/pdf":{"schema":{"type":"string","format":"binary"}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"The sheet, or something its configuration names, does not exist","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"unknown sheet \"missing\""}}}}}},"500":{"description":"The sheet could not be rendered","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"Rendering failed"}}}}}}}
+- surfaceId: http.sheets
+  channel: http
+  operation: "HEAD /api/v1/sheets/:id.pdf"
+  variant: ""
+  operationId: sheets.pdf.head
+  action: sheets.read
+  access: protected
+  registeredDispatch: {"owner":"sheets","kind":"data","projectionId":"sheets.read.response"}
+  http:
+    description: "Render one configured sheet of printable codes as a PDF."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"example-sheet"},{"name":"source","in":"query","required":false,"schema":{"type":"string"},"example":"example","description":"Sheets built from a source read their own query parameters, such as source and id."},{"name":"id","in":"query","required":false,"schema":{"type":"string"},"example":"42"}]
+    responses: {"200":{"description":"The sheet as a PDF"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"The sheet, or something its configuration names, does not exist"},"500":{"description":"The sheet could not be rendered"}}

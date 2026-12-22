@@ -53,7 +53,7 @@ export async function routerFixture({ owner, count, owned, mount, json = true, p
   const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, owned, count, partial });
   const http = request(capture.result);
   const id = (action, account) => action + '.' + account;
-  const as = account => Object.fromEntries(['get', 'head', 'post', 'put', 'patch', 'delete'].map(method => [method,
+  const as = account => Object.fromEntries(['get', 'head', 'post', 'put', 'patch', 'delete', 'options'].map(method => [method,
     path => account ? http[method](path).set('X-Fixture-Account', account) : http[method](path)]));
   return {
     state, compiled, as,

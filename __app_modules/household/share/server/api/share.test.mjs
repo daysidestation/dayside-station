@@ -115,6 +115,19 @@ describe('share routes', () => {
     expect((await request(app).get('/api/v1/share/targets')).body).toMatchObject({ phone: true });
   });
 
+  it('answers an unknown target as an unknown path, whatever it is called', async () => {
+    const { app, handler } = build();
+    for (const target of ['unknown', 'constructor', '__proto__', 'office%2Dtv']) {
+      const path = `/api/v1/share/to/${target}/text`;
+      expect((await share(app, path, 'https://video.example/v/1')).status).toBe(404);
+      const preflight = await request(app).options(path);
+      expect(preflight.status).toBe(404);
+      expect(preflight.headers.allow).toBeUndefined();
+    }
+    expect(handler.accept).not.toHaveBeenCalled();
+    expect((await request(app).options('/api/v1/share/to/office-tv/text')).body.error).toBe('cross_origin');
+  });
+
   describe('POST /jobs/:id/retry', () => {
     const retry = (app, id, body = {}) => request(app).post(`/api/v1/share/jobs/${id}/retry`).set('Content-Type', 'application/json').send(JSON.stringify(body));
 

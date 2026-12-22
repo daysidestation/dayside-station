@@ -24,7 +24,7 @@ export function verifyRegisteredOwnerContract({ catalog, capture, owner, owned, 
   expect(observations.issues).toEqual([]);
   const rows = observations.rows.filter(owned);
   expect(rows).toHaveLength(count);
-  expect(rows.every(row => row.observed && row.mountedBinding)).toBe(true);
+  expect(rows.every(row => row.observed && (row.mountedBinding || row.unavailable || row.action?.startsWith('platform.')))).toBe(true);
   const manifests = loadContractManifests([owner]).map(manifest => partial ? selected(manifest, owned) : manifest);
   const compiled = compileContracts({ catalog, manifests, rows: observations.rows });
   expect(compiled.issues).toEqual([]);

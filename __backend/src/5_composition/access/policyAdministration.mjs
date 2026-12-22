@@ -15,10 +15,10 @@ function householdPermissions(catalog) {
     && !permission.effects.some(effect => ['impersonate', 'inject', 'clock', 'provision'].includes(effect)));
 }
 
-// Policy and credential routes keep their router policy until the full reviewed
-// assembly is selected. A pilot can run without enforcement, where those
-// registrations do not exist, so it installs only the native IAM operations.
-export function nativeIamContract(manifest) {
+// Registered routes keep their router policy until the full reviewed assembly is
+// selected. A pilot can run without enforcement, where those registrations do
+// not exist, so it installs only the operations with their own adapters.
+export function nativePilotContract(manifest) {
   const operations = manifest.operations.filter(row => !row.registeredDispatch);
   const registered = new Set(manifest.operations.filter(row => row.registeredDispatch).map(row => row.action));
   return { ...manifest, operations, permissions: manifest.permissions.filter(row => !registered.has(row.id)) };

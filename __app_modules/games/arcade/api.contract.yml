@@ -1,0 +1,307 @@
+# Controller recovery and arcade play metering. Play records are household data. Granted
+# time is readable only by the person it belongs to and changed only by an administrator.
+version: 1
+owner: __app_modules/games/arcade
+components:
+  schemas:
+    ArcadeGameError: {"type":"object","properties":{"error":{"type":"string"},"code":{"type":"string"}},"required":["error"]}
+    ArcadeBluetoothError: {"type":"object","properties":{"ok":{"const":false},"code":{"type":"string"},"error":{"type":"string"}},"required":["ok","code","error"]}
+    ArcadeBluetoothState: {"type":"object","properties":{"ok":{"const":true},"adapter":{"type":"object","properties":{"supported":{"type":"boolean"},"enabled":{"type":"boolean"},"discovering":{"type":"boolean"}},"required":[]},"devices":{"type":"array","items":{"type":"object"}},"pairing":{"anyOf":[{"type":"object"},{"type":"null"}]},"capabilities":{"type":"object"},"guide":{"type":"object","properties":{"mode":{"anyOf":[{"type":"string"},{"type":"null"}]},"steps":{"type":"array","items":{"type":"string"}},"troubleshoot":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["mode","steps","troubleshoot"]}},"required":["ok","adapter","devices"]}
+    ArcadeGameSession: {"type":"object","properties":{"id":{"type":"string"},"deviceId":{"type":"string"},"surface":{"type":"string"},"userId":{"anyOf":[{"type":"string"},{"type":"null"}]},"content":{"anyOf":[{"type":"object","properties":{"contentId":{"anyOf":[{"type":"string"},{"type":"null"}]},"title":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":[]},{"type":"null"}]},"loadId":{"anyOf":[{"type":"string"},{"type":"null"}]},"loadedAt":{"anyOf":[{"type":"string"},{"type":"null"}]},"grantRef":{"anyOf":[{"type":"string"},{"type":"null"}]},"participants":{"type":"array","items":{"type":"string"}},"status":{"enum":["pending","active","ended"]},"startedAt":{"anyOf":[{"type":"string"},{"type":"null"}]},"endedAt":{"anyOf":[{"type":"string"},{"type":"null"}]},"endReason":{"anyOf":[{"enum":["quit","switched","expired","lost"]},{"type":"null"}]},"playedMs":{"type":"number"},"controllers":{"anyOf":[{"type":"number"},{"type":"null"}]},"lastState":{"anyOf":[{"type":"string"},{"type":"null"}]},"lastObservedAt":{"anyOf":[{"type":"string"},{"type":"null"}]},"confidenceMs":{"type":"number"},"trustedGapMs":{"type":"number"}},"required":["id","deviceId","surface","userId","content","loadId","loadedAt","grantRef","participants","status","startedAt","endedAt","endReason","playedMs","controllers","lastState","lastObservedAt","confidenceMs","trustedGapMs"]}
+    ArcadeGamePlacement: {"type":"object","properties":{"label":{"anyOf":[{"type":"string"},{"type":"null"}]},"source":{"anyOf":[{"type":"string"},{"type":"null"}]},"screen":{"type":"array","items":{"type":"number"},"minItems":4,"maxItems":4},"zones":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"box":{"type":"array","items":{"type":"number"},"minItems":4,"maxItems":4},"toast":{"type":"array","items":{"type":"number"},"minItems":4,"maxItems":4},"orientation":{"enum":["wide","stacked"]}},"required":["name","box","toast","orientation"]}},"placement":{"anyOf":[{"type":"object","properties":{"zone":{"type":"string"},"box":{"type":"array","items":{"type":"number"},"minItems":4,"maxItems":4},"toast":{"type":"array","items":{"type":"number"},"minItems":4,"maxItems":4},"orientation":{"enum":["wide","stacked"]},"screen":{"type":"array","items":{"type":"number"},"minItems":4,"maxItems":4},"style":{"enum":["panel","etched"]},"ink":{"anyOf":[{"type":"string"},{"type":"null"}]},"inkMuted":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["zone","box","toast","orientation","screen","style","ink","inkMuted"]},{"type":"null"}]}},"required":["label","source","screen","zones","placement"]}
+    ArcadeGameDeviceHealth: {"type":"object","properties":{"deviceId":{"type":"string"},"lastTickAt":{"anyOf":[{"type":"string"},{"type":"null"}]},"lastState":{"anyOf":[{"type":"string"},{"type":"null"}]},"degraded":{"type":"boolean"},"lastError":{"anyOf":[{"type":"string"},{"type":"null"}]},"consecutiveErrors":{"type":"integer"},"consecutiveUnrecordable":{"type":"integer"},"unrecordable":{"type":"boolean"}},"required":["deviceId","lastTickAt","lastState","degraded","lastError","consecutiveErrors","consecutiveUnrecordable","unrecordable"]}
+    ArcadeGameMonitorHealth: {"type":"object","properties":{"running":{"type":"boolean"},"staleAfterMs":{"type":"number"},"intervalMs":{"type":"number"},"lastSweepAt":{"anyOf":[{"type":"string"},{"type":"null"}]},"lastErrorAt":{"anyOf":[{"type":"string"},{"type":"null"}]},"lastError":{"anyOf":[{"type":"string"},{"type":"null"}]},"lostCount":{"type":"integer"}},"required":["running","staleAfterMs","intervalMs","lastSweepAt","lastErrorAt","lastError","lostCount"]}
+    ArcadeGameUsageRow: {"type":"object","properties":{"key":{"type":"string"},"playedMs":{"type":"number"},"sessions":{"type":"integer"}},"required":["key","playedMs","sessions"]}
+    ArcadeGameUsageSession: {"type":"object","properties":{"id":{"anyOf":[{"type":"string"},{"type":"null"}]},"startedAt":{"anyOf":[{"type":"string"},{"type":"null"}]},"endedAt":{"anyOf":[{"type":"string"},{"type":"null"}]},"deviceId":{"type":"string"},"userId":{"anyOf":[{"type":"string"},{"type":"null"}]},"participants":{"type":"array","items":{"type":"string"}},"title":{"type":"string"},"contentId":{"anyOf":[{"type":"string"},{"type":"null"}]},"playedMs":{"type":"number"},"confidenceMs":{"type":"number"},"status":{"anyOf":[{"type":"string"},{"type":"null"}]},"endReason":{"anyOf":[{"type":"string"},{"type":"null"}]},"grantRef":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["id","startedAt","endedAt","deviceId","userId","participants","title","contentId","playedMs","confidenceMs","status","endReason","grantRef"]}
+permissions:
+- {"id":"arcade-bluetooth.read","serviceId":"arcade-bluetooth","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"arcade-bluetooth.write","serviceId":"arcade-bluetooth","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"arcade-game-sessions.read","serviceId":"arcade-game-sessions","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"arcade-game-sessions.write","serviceId":"arcade-game-sessions","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"arcade.grants.read","serviceId":"arcade-game-sessions","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"arcade.issue.write","serviceId":"arcade-game-sessions","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
+operations:
+- surfaceId: http.arcade-bluetooth
+  channel: http
+  operation: "GET /api/v1/arcade-bluetooth/:deviceId"
+  variant: ""
+  operationId: arcade-bluetooth.deviceId.get
+  action: arcade-bluetooth.read
+  access: protected
+  registeredDispatch: {"owner":"arcade-bluetooth","kind":"data","projectionId":"arcade-bluetooth.read.response"}
+  http:
+    description: "Show the Bluetooth controllers an arcade device can see and how to pair one."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"deviceId","in":"path","required":true,"schema":{"type":"string"},"example":"den-tv"}]
+    responses: {"200":{"description":"Controller state, with pairing steps when the device has them","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothState"},"examples":{"sample":{"value":{"ok":true,"adapter":{"supported":true,"enabled":true,"discovering":false},"devices":[],"pairing":null,"capabilities":{"input":true},"guide":{"mode":null,"steps":["Hold the pair button"],"troubleshoot":null}}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such arcade device","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"request_failed","error":"Unknown arcade device"}}}}}},"409":{"description":"The controller bridge refused the action","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"bridge_rejected","error":"Bluetooth did not accept the action. Refresh controller status."}}}}}},"501":{"description":"This device has no such controller action","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"unsupported","error":"This device does not support that controller action"}}}}}},"502":{"description":"The controller bridge failed or answered badly","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"unreachable","error":"Bluetooth bridge is unreachable"}}}}}},"503":{"description":"Controller recovery is not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"request_failed","error":"Controller recovery is not configured for this device"}}}}}},"504":{"description":"The controller bridge timed out","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"timeout","error":"Bluetooth bridge timed out"}}}}}}}
+- surfaceId: http.arcade-bluetooth
+  channel: http
+  operation: "HEAD /api/v1/arcade-bluetooth/:deviceId"
+  variant: ""
+  operationId: arcade-bluetooth.deviceId.head
+  action: arcade-bluetooth.read
+  access: protected
+  registeredDispatch: {"owner":"arcade-bluetooth","kind":"data","projectionId":"arcade-bluetooth.read.response"}
+  http:
+    description: "Show the Bluetooth controllers an arcade device can see and how to pair one."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"deviceId","in":"path","required":true,"schema":{"type":"string"},"example":"den-tv"}]
+    responses: {"200":{"description":"Controller state, with pairing steps when the device has them"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such arcade device"},"409":{"description":"The controller bridge refused the action"},"501":{"description":"This device has no such controller action"},"502":{"description":"The controller bridge failed or answered badly"},"503":{"description":"Controller recovery is not configured"},"504":{"description":"The controller bridge timed out"}}
+- surfaceId: http.arcade-bluetooth
+  channel: http
+  operation: "POST /api/v1/arcade-bluetooth/:deviceId/:action"
+  variant: ""
+  operationId: arcade-bluetooth.deviceId.action.post
+  action: arcade-bluetooth.write
+  access: protected
+  registeredDispatch: {"owner":"arcade-bluetooth","kind":"command","effectTarget":"arcade-bluetooth.write"}
+  http:
+    description: "Search for, pair, connect or forget a controller on an arcade device."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"deviceId","in":"path","required":true,"schema":{"type":"string"},"example":"den-tv"},{"name":"action","in":"path","required":true,"schema":{"enum":["scan","pair","unpair","connect","disconnect","pairing"]},"example":"connect"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"durationMs":{"type":"integer","minimum":1000,"maximum":30000},"address":{"type":"string","pattern":"^(?:[A-Fa-f0-9]{2}:){5}[A-Fa-f0-9]{2}$"},"profile":{"enum":["input"]},"accept":{"type":"boolean"},"pin":{"type":"string","minLength":1,"maxLength":16}},"required":[]},"examples":{"scan":{"value":{"durationMs":12000}},"connect":{"value":{"address":"AA:BB:CC:DD:EE:FF","profile":"input"}},"pairing":{"value":{"address":"AA:BB:CC:DD:EE:FF","accept":true}}}}}}
+    responses: {"202":{"description":"The bridge accepted the action. It may still be running.","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":true},"accepted":{"const":true}},"required":["ok","accepted"]},"examples":{"sample":{"value":{"ok":true,"accepted":true}}}}}},"400":{"description":"The action or its input is not accepted","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"request_failed","error":"Invalid Bluetooth action"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such arcade device","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"request_failed","error":"Unknown arcade device"}}}}}},"409":{"description":"The controller bridge refused the action","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"bridge_rejected","error":"Bluetooth did not accept the action. Refresh controller status."}}}}}},"501":{"description":"This device has no such controller action","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"unsupported","error":"This device does not support that controller action"}}}}}},"502":{"description":"The controller bridge failed or answered badly","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"unreachable","error":"Bluetooth bridge is unreachable"}}}}}},"503":{"description":"Controller recovery is not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"request_failed","error":"Controller recovery is not configured for this device"}}}}}},"504":{"description":"The controller bridge timed out","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"timeout","error":"Bluetooth bridge timed out"}}}}}}}
+- surfaceId: http.arcade-bluetooth
+  channel: http
+  operation: "POST /api/v1/arcade-bluetooth/:deviceId/scan/stop"
+  variant: ""
+  operationId: arcade-bluetooth.deviceId.scan.stop.post
+  action: arcade-bluetooth.write
+  access: protected
+  registeredDispatch: {"owner":"arcade-bluetooth","kind":"command","effectTarget":"arcade-bluetooth.write"}
+  http:
+    description: "Stop searching for controllers on an arcade device."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"deviceId","in":"path","required":true,"schema":{"type":"string"},"example":"den-tv"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object"},"examples":{"sample":{"value":{}}}}}}
+    responses: {"202":{"description":"The bridge accepted the action. It may still be running.","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":true},"accepted":{"const":true}},"required":["ok","accepted"]},"examples":{"sample":{"value":{"ok":true,"accepted":true}}}}}},"400":{"description":"The action or its input is not accepted","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"request_failed","error":"Invalid Bluetooth action"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such arcade device","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"request_failed","error":"Unknown arcade device"}}}}}},"409":{"description":"The controller bridge refused the action","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"bridge_rejected","error":"Bluetooth did not accept the action. Refresh controller status."}}}}}},"501":{"description":"This device has no such controller action","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"unsupported","error":"This device does not support that controller action"}}}}}},"502":{"description":"The controller bridge failed or answered badly","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"unreachable","error":"Bluetooth bridge is unreachable"}}}}}},"503":{"description":"Controller recovery is not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"request_failed","error":"Controller recovery is not configured for this device"}}}}}},"504":{"description":"The controller bridge timed out","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeBluetoothError"},"examples":{"sample":{"value":{"ok":false,"code":"timeout","error":"Bluetooth bridge timed out"}}}}}}}
+- surfaceId: http.arcade-game-sessions
+  channel: http
+  operation: "GET /api/v1/arcade-game-sessions/devices/:deviceId"
+  variant: ""
+  operationId: arcade-game-sessions.devices.deviceId.get
+  action: arcade-game-sessions.read
+  access: protected
+  registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
+  http:
+    description: "Show what is being played on one device now."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"deviceId","in":"path","required":true,"schema":{"type":"string"},"example":"den-tv"}]
+    responses: {"200":{"description":"The open play session, or null","content":{"application/json":{"schema":{"type":"object","properties":{"deviceId":{"type":"string"},"session":{"anyOf":[{"$ref":"#/components/schemas/ArcadeGameSession"},{"type":"null"}]}},"required":["deviceId","session"]},"examples":{"sample":{"value":{"deviceId":"den-tv","session":null}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The record could not be read","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeGameError"},"examples":{"sample":{"value":{"error":"Failed to read play session"}}}}}},"503":{"description":"Play metering is not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeGameError"},"examples":{"sample":{"value":{"error":"Play-session metering is not configured"}}}}}}}
+- surfaceId: http.arcade-game-sessions
+  channel: http
+  operation: "HEAD /api/v1/arcade-game-sessions/devices/:deviceId"
+  variant: ""
+  operationId: arcade-game-sessions.devices.deviceId.head
+  action: arcade-game-sessions.read
+  access: protected
+  registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
+  http:
+    description: "Show what is being played on one device now."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"deviceId","in":"path","required":true,"schema":{"type":"string"},"example":"den-tv"}]
+    responses: {"200":{"description":"The open play session, or null"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The record could not be read"},"503":{"description":"Play metering is not configured"}}
+- surfaceId: http.arcade-game-sessions
+  channel: http
+  operation: "GET /api/v1/arcade-game-sessions/devices/:deviceId/history"
+  variant: ""
+  operationId: arcade-game-sessions.devices.deviceId.history.get
+  action: arcade-game-sessions.read
+  access: protected
+  registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
+  http:
+    description: "List the play sessions recorded on one device since an instant, by default the last seven days."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"deviceId","in":"path","required":true,"schema":{"type":"string"},"example":"den-tv"},{"name":"since","in":"query","required":false,"schema":{"type":"string"},"example":"2030-01-05T00:00:00.000Z"}]
+    responses: {"200":{"description":"Recorded play sessions","content":{"application/json":{"schema":{"type":"object","properties":{"deviceId":{"type":"string"},"since":{"type":"string"},"sessions":{"type":"array","items":{"$ref":"#/components/schemas/ArcadeGameSession"}}},"required":["deviceId","since","sessions"]},"examples":{"sample":{"value":{"deviceId":"den-tv","since":"2030-01-05T00:00:00.000Z","sessions":[]}}}}}},"400":{"description":"The instant is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeGameError"},"examples":{"sample":{"value":{"error":"since must be an ISO instant"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The record could not be read","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeGameError"},"examples":{"sample":{"value":{"error":"Failed to read play history"}}}}}},"503":{"description":"Play metering is not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeGameError"},"examples":{"sample":{"value":{"error":"Play-session metering is not configured"}}}}}}}
+- surfaceId: http.arcade-game-sessions
+  channel: http
+  operation: "HEAD /api/v1/arcade-game-sessions/devices/:deviceId/history"
+  variant: ""
+  operationId: arcade-game-sessions.devices.deviceId.history.head
+  action: arcade-game-sessions.read
+  access: protected
+  registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
+  http:
+    description: "List the play sessions recorded on one device since an instant, by default the last seven days."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"deviceId","in":"path","required":true,"schema":{"type":"string"},"example":"den-tv"},{"name":"since","in":"query","required":false,"schema":{"type":"string"},"example":"2030-01-05T00:00:00.000Z"}]
+    responses: {"200":{"description":"Recorded play sessions"},"400":{"description":"The instant is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The record could not be read"},"503":{"description":"Play metering is not configured"}}
+- surfaceId: http.arcade-game-sessions
+  channel: http
+  operation: "GET /api/v1/arcade-game-sessions/eligibility"
+  variant: ""
+  operationId: arcade-game-sessions.eligibility.get
+  action: arcade-game-sessions.read
+  access: protected
+  registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
+  http:
+    description: "Say whether a game may start now, with the reasons when it may not."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"userId","in":"query","required":false,"schema":{"type":"string"},"example":"player-one"},{"name":"deviceId","in":"query","required":false,"schema":{"type":"string"},"example":"den-tv"},{"name":"contentId","in":"query","required":false,"schema":{"type":"string"},"example":"arcade:example/quest"}]
+    responses: {"200":{"description":"The answer and its reasons","content":{"application/json":{"schema":{"type":"object","properties":{"allowed":{"type":"boolean"},"reasons":{"type":"array","items":{"type":"string"}}},"required":["allowed","reasons"]},"examples":{"sample":{"value":{"allowed":false,"reasons":["outside_play_window"]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or this title needs a supervised session"},"500":{"description":"The check failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeGameError"},"examples":{"sample":{"value":{"error":"Failed to check play eligibility"}}}}}}}
+- surfaceId: http.arcade-game-sessions
+  channel: http
+  operation: "HEAD /api/v1/arcade-game-sessions/eligibility"
+  variant: ""
+  operationId: arcade-game-sessions.eligibility.head
+  action: arcade-game-sessions.read
+  access: protected
+  registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
+  http:
+    description: "Say whether a game may start now, with the reasons when it may not."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"userId","in":"query","required":false,"schema":{"type":"string"},"example":"player-one"},{"name":"deviceId","in":"query","required":false,"schema":{"type":"string"},"example":"den-tv"},{"name":"contentId","in":"query","required":false,"schema":{"type":"string"},"example":"arcade:example/quest"}]
+    responses: {"200":{"description":"The answer and its reasons"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or this title needs a supervised session"},"500":{"description":"The check failed"}}
+- surfaceId: http.arcade-game-sessions
+  channel: http
+  operation: "POST /api/v1/arcade-game-sessions/grants"
+  variant: ""
+  operationId: arcade-game-sessions.grants.post
+  action: arcade.issue.write
+  access: protected
+  registeredDispatch: {"owner":"arcade-game-sessions","kind":"command","effectTarget":"arcade.issue.write"}
+  http:
+    description: "Give a member play time for a day, or take some back."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"userId":{"type":"string"},"minutes":{"type":"number","description":"A negative number takes time back."},"by":{"anyOf":[{"type":"string"},{"type":"null"}]},"reason":{"anyOf":[{"type":"string"},{"type":"null"}]},"on":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["userId","minutes"]},"examples":{"sample":{"value":{"userId":"player-one","minutes":30,"reason":"Chores done","on":"2030-01-05"}}}}}}
+    responses: {"200":{"description":"The new total for the day","content":{"application/json":{"schema":{"type":"object","properties":{"userId":{"type":"string"},"day":{"type":"string"},"grantedMs":{"type":"number"},"changedMs":{"type":"number"}},"required":["userId","day","grantedMs","changedMs"]},"examples":{"sample":{"value":{"userId":"player-one","day":"2030-01-05","grantedMs":1800000,"changedMs":1800000}}}}}},"400":{"description":"The person or minutes are missing or not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeGameError"},"examples":{"sample":{"value":{"error":"userId and a numeric minutes are required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current administrator grant refused, or the person or issuer named is not valid"},"503":{"description":"Play-time grants are not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeGameError"},"examples":{"sample":{"value":{"error":"Play-time grants are not configured"}}}}}}}
+- surfaceId: http.arcade-game-sessions
+  channel: http
+  operation: "GET /api/v1/arcade-game-sessions/grants/:userId"
+  variant: ""
+  operationId: arcade-game-sessions.grants.userId.get
+  action: arcade.grants.read
+  access: protected
+  registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade.grants.read.response"}
+  http:
+    description: "Show the caller how much play time they were granted for a day and why."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"userId","in":"path","required":true,"description":"The person whose granted time is read. It must be the caller.","schema":{"type":"string"},"example":"player-one"},{"name":"on","in":"query","required":false,"schema":{"type":"string"},"example":"2030-01-05"}]
+    responses: {"200":{"description":"The granted total and each entry behind it","content":{"application/json":{"schema":{"type":"object","properties":{"userId":{"type":"string"},"on":{"type":"string"},"grantedMs":{"type":"number"},"entries":{"type":"array","items":{"type":"object","properties":{"at":{"type":"string"},"deltaMs":{"type":"number"},"by":{"anyOf":[{"type":"string"},{"type":"null"}]},"reason":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["at","deltaMs","by","reason"]}}},"required":["userId","on","grantedMs","entries"]},"examples":{"sample":{"value":{"userId":"player-one","on":"2030-01-05","grantedMs":1800000,"entries":[{"at":"2030-01-05T00:00:00.000Z","deltaMs":1800000,"by":"parent-one","reason":"Chores done"}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the request names another person"},"500":{"description":"The record could not be read","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeGameError"},"examples":{"sample":{"value":{"error":"Failed to read play grants"}}}}}},"503":{"description":"Play-time grants are not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeGameError"},"examples":{"sample":{"value":{"error":"Play-time grants are not configured"}}}}}}}
+- surfaceId: http.arcade-game-sessions
+  channel: http
+  operation: "HEAD /api/v1/arcade-game-sessions/grants/:userId"
+  variant: ""
+  operationId: arcade-game-sessions.grants.userId.head
+  action: arcade.grants.read
+  access: protected
+  registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade.grants.read.response"}
+  http:
+    description: "Show the caller how much play time they were granted for a day and why."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"userId","in":"path","required":true,"description":"The person whose granted time is read. It must be the caller.","schema":{"type":"string"},"example":"player-one"},{"name":"on","in":"query","required":false,"schema":{"type":"string"},"example":"2030-01-05"}]
+    responses: {"200":{"description":"The granted total and each entry behind it"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the request names another person"},"500":{"description":"The record could not be read"},"503":{"description":"Play-time grants are not configured"}}
+- surfaceId: http.arcade-game-sessions
+  channel: http
+  operation: "GET /api/v1/arcade-game-sessions/health"
+  variant: ""
+  operationId: arcade-game-sessions.health.get
+  action: arcade-game-sessions.read
+  access: protected
+  registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
+  http:
+    description: "Show whether the play meter can see each device."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    responses: {"200":{"description":"Meter health for each device","content":{"application/json":{"schema":{"type":"object","properties":{"devices":{"type":"array","items":{"$ref":"#/components/schemas/ArcadeGameDeviceHealth"}},"blocked":{"type":"array","items":{"type":"string"}},"openSessions":{"anyOf":[{"$ref":"#/components/schemas/ArcadeGameMonitorHealth"},{"type":"null"}]}},"required":["devices","blocked","openSessions"]},"examples":{"sample":{"value":{"devices":[{"deviceId":"den-tv","lastTickAt":"2030-01-05T00:00:00.000Z","lastState":"playing","degraded":false,"lastError":null,"consecutiveErrors":0,"consecutiveUnrecordable":0,"unrecordable":false}],"blocked":[],"openSessions":null}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.arcade-game-sessions
+  channel: http
+  operation: "HEAD /api/v1/arcade-game-sessions/health"
+  variant: ""
+  operationId: arcade-game-sessions.health.head
+  action: arcade-game-sessions.read
+  access: protected
+  registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
+  http:
+    description: "Show whether the play meter can see each device."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    responses: {"200":{"description":"Meter health for each device"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.arcade-game-sessions
+  channel: http
+  operation: "POST /api/v1/arcade-game-sessions/observations"
+  variant: ""
+  operationId: arcade-game-sessions.observations.post
+  action: arcade-game-sessions.write
+  access: protected
+  registeredDispatch: {"owner":"arcade-game-sessions","kind":"command","effectTarget":"arcade-game-sessions.write"}
+  http:
+    description: "Record what a game screen reports it is doing, which starts, extends or ends a play session."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"deviceId":{"type":"string"},"surface":{"type":"string"},"userId":{"anyOf":[{"type":"string"},{"type":"null"}]},"grantRef":{"anyOf":[{"type":"string"},{"type":"null"}]},"observation":{"type":"object","properties":{"state":{"enum":["playing","paused","unknown"]},"observedAt":{"type":"string"},"confidenceMs":{"type":"number"},"loaded":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"loadId":{"anyOf":[{"type":"string"},{"type":"null"}]},"loadedAt":{"anyOf":[{"type":"string"},{"type":"null"}]},"content":{"anyOf":[{"type":"object"},{"type":"null"}]},"controllers":{"anyOf":[{"type":"number"},{"type":"null"}]},"channel":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["state"]}},"required":["deviceId","surface","observation"]},"examples":{"sample":{"value":{"deviceId":"den-tv","surface":"browser-emulator","userId":"player-one","observation":{"state":"playing","observedAt":"2030-01-05T00:00:00.000Z","loaded":true,"loadId":"load-1","content":{"contentId":"arcade:example/quest"}}}}}}}}
+    responses: {"200":{"description":"What the report changed","content":{"application/json":{"schema":{"type":"object","properties":{"sessionId":{"anyOf":[{"type":"string"},{"type":"null"}]},"started":{"type":"boolean"},"ended":{"anyOf":[{"type":"string"},{"type":"null"}]},"switched":{"type":"boolean"},"playedMs":{"anyOf":[{"type":"number"},{"type":"null"}]}},"required":["sessionId","started","ended","switched","playedMs"]},"examples":{"sample":{"value":{"sessionId":"[redacted]","started":true,"ended":null,"switched":false,"playedMs":0}}}}}},"400":{"description":"The report is incomplete or could not be recorded","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeGameError"},"examples":{"sample":{"value":{"error":"deviceId, surface and observation.state are required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"503":{"description":"Play metering is not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeGameError"},"examples":{"sample":{"value":{"error":"Play-session metering is not configured"}}}}}}}
+- surfaceId: http.arcade-game-sessions
+  channel: http
+  operation: "GET /api/v1/arcade-game-sessions/open"
+  variant: ""
+  operationId: arcade-game-sessions.open.get
+  action: arcade-game-sessions.read
+  access: protected
+  registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
+  http:
+    description: "List every play session open in the household."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    responses: {"200":{"description":"Open play sessions","content":{"application/json":{"schema":{"type":"object","properties":{"sessions":{"type":"array","items":{"$ref":"#/components/schemas/ArcadeGameSession"}}},"required":["sessions"]},"examples":{"sample":{"value":{"sessions":[]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The record could not be read","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeGameError"},"examples":{"sample":{"value":{"error":"Failed to read open play sessions"}}}}}},"503":{"description":"Play metering is not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeGameError"},"examples":{"sample":{"value":{"error":"Play-session metering is not configured"}}}}}}}
+- surfaceId: http.arcade-game-sessions
+  channel: http
+  operation: "HEAD /api/v1/arcade-game-sessions/open"
+  variant: ""
+  operationId: arcade-game-sessions.open.head
+  action: arcade-game-sessions.read
+  access: protected
+  registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
+  http:
+    description: "List every play session open in the household."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    responses: {"200":{"description":"Open play sessions"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The record could not be read"},"503":{"description":"Play metering is not configured"}}
+- surfaceId: http.arcade-game-sessions
+  channel: http
+  operation: "GET /api/v1/arcade-game-sessions/placement"
+  variant: ""
+  operationId: arcade-game-sessions.placement.get
+  action: arcade-game-sessions.read
+  access: protected
+  registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
+  http:
+    description: "Show where a countdown may be drawn around the picture of each game system."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"system","in":"query","required":false,"schema":{"type":"string"},"example":"gb"}]
+    responses: {"200":{"description":"One system when it is named, otherwise all of them","content":{"application/json":{"schema":{"anyOf":[{"type":"object","properties":{"systems":{"type":"object","additionalProperties":{"$ref":"#/components/schemas/ArcadeGamePlacement"}}},"required":["systems"]},{"allOf":[{"$ref":"#/components/schemas/ArcadeGamePlacement"},{"type":"object","properties":{"system":{"type":"string"}},"required":["system"]}]}]},"examples":{"sample":{"value":{"system":"gb","label":"Handheld","source":null,"screen":[0.1,0,0.7,1],"zones":[{"name":"right","box":[0.8,0,0.2,1],"toast":[0.8,0,0.2,1],"orientation":"wide"}],"placement":{"zone":"right","box":[0.8,0,0.2,1],"toast":[0.8,0,0.2,1],"orientation":"wide","screen":[0.1,0,0.7,1],"style":"panel","ink":null,"inkMuted":null}}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No measurements for the system","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeGameError"},"examples":{"sample":{"value":{"error":"No bezel geometry for system: gb"}}}}}},"503":{"description":"Play metering is not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeGameError"},"examples":{"sample":{"value":{"error":"Play-session metering is not configured"}}}}}}}
+- surfaceId: http.arcade-game-sessions
+  channel: http
+  operation: "HEAD /api/v1/arcade-game-sessions/placement"
+  variant: ""
+  operationId: arcade-game-sessions.placement.head
+  action: arcade-game-sessions.read
+  access: protected
+  registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
+  http:
+    description: "Show where a countdown may be drawn around the picture of each game system."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"system","in":"query","required":false,"schema":{"type":"string"},"example":"gb"}]
+    responses: {"200":{"description":"One system when it is named, otherwise all of them"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No measurements for the system"},"503":{"description":"Play metering is not configured"}}
+- surfaceId: http.arcade-game-sessions
+  channel: http
+  operation: "GET /api/v1/arcade-game-sessions/usage"
+  variant: ""
+  operationId: arcade-game-sessions.usage.get
+  action: arcade-game-sessions.read
+  access: protected
+  registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
+  http:
+    description: "Total the play time of every member by person, title, device and day."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"since","in":"query","required":false,"schema":{"type":"string"},"example":"2030-01-05T00:00:00.000Z"},{"name":"until","in":"query","required":false,"schema":{"type":"string"},"example":"2030-01-06T00:00:00.000Z"}]
+    responses: {"200":{"description":"Play time totals and the sessions behind them","content":{"application/json":{"schema":{"type":"object","properties":{"since":{"type":"string"},"until":{"type":"string"},"totalPlayed":{"type":"string"},"totalPlayedMs":{"type":"number"},"sessionCount":{"type":"integer"},"byUser":{"type":"array","items":{"$ref":"#/components/schemas/ArcadeGameUsageRow"}},"byTitle":{"type":"array","items":{"$ref":"#/components/schemas/ArcadeGameUsageRow"}},"byDevice":{"type":"array","items":{"$ref":"#/components/schemas/ArcadeGameUsageRow"}},"byDay":{"type":"array","items":{"$ref":"#/components/schemas/ArcadeGameUsageRow"}},"sessions":{"type":"array","items":{"$ref":"#/components/schemas/ArcadeGameUsageSession"}}},"required":["since","until","totalPlayed","totalPlayedMs","sessionCount","byUser","byTitle","byDevice","byDay","sessions"]},"examples":{"sample":{"value":{"since":"2030-01-05T00:00:00.000Z","until":"2030-01-06T00:00:00.000Z","totalPlayed":"1m 0s","totalPlayedMs":60000,"sessionCount":0,"byUser":[{"key":"player-one","playedMs":60000,"sessions":0}],"byTitle":[],"byDevice":[],"byDay":[],"sessions":[]}}}}}},"400":{"description":"An instant is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeGameError"},"examples":{"sample":{"value":{"error":"since and until must be ISO instants"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The record could not be read","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeGameError"},"examples":{"sample":{"value":{"error":"Failed to read play usage"}}}}}},"503":{"description":"Play recording is not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArcadeGameError"},"examples":{"sample":{"value":{"error":"Play-session recording is not configured"}}}}}}}
+- surfaceId: http.arcade-game-sessions
+  channel: http
+  operation: "HEAD /api/v1/arcade-game-sessions/usage"
+  variant: ""
+  operationId: arcade-game-sessions.usage.head
+  action: arcade-game-sessions.read
+  access: protected
+  registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
+  http:
+    description: "Total the play time of every member by person, title, device and day."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"since","in":"query","required":false,"schema":{"type":"string"},"example":"2030-01-05T00:00:00.000Z"},{"name":"until","in":"query","required":false,"schema":{"type":"string"},"example":"2030-01-06T00:00:00.000Z"}]
+    responses: {"200":{"description":"Play time totals and the sessions behind them"},"400":{"description":"An instant is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The record could not be read"},"503":{"description":"Play recording is not configured"}}

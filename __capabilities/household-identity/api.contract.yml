@@ -1,0 +1,94 @@
+# The household's people picker: its members, and the named guests an administrator keeps.
+# Members are only listed here; these routes never change an account.
+version: 1
+owner: __capabilities/household-identity
+components:
+  schemas:
+    PeopleEntry: {"type":"object","properties":{"person":{"type":"object","properties":{"kind":{"enum":["user","guest"]},"id":{"type":"string"}},"required":["kind","id"],"additionalProperties":false},"display":{"type":"object","properties":{"name":{"type":"string"},"avatar":{"anyOf":[{"anyOf":[{"type":"object","properties":{"kind":{"type":"string"},"userId":{"type":"string"},"id":{"type":"string"}},"required":["kind"],"additionalProperties":false},{"type":"string"}]},{"type":"null"}]}},"required":["name","avatar"],"additionalProperties":false},"active":{"type":"boolean"}},"required":["person","display","active"],"additionalProperties":false}
+    PeopleError: {"type":"object","properties":{"code":{"type":"string"},"message":{"type":"string"},"errors":{"type":"array","items":{"type":"object","properties":{"field":{"type":"string"},"message":{"type":"string"}},"required":["field","message"],"additionalProperties":false}}},"required":["code","message"],"additionalProperties":false}
+    PeopleGuestAvatar: {"anyOf":[{"anyOf":[{"type":"object","properties":{"kind":{"enum":["user-avatar"]},"userId":{"type":"string"}},"required":["kind","userId"],"additionalProperties":false},{"type":"object","properties":{"kind":{"type":"string"},"id":{"type":"string"}},"required":["kind","id"],"additionalProperties":false}]},{"type":"null"}]}
+permissions:
+- {"id":"admin.people.read","serviceId":"people","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
+- {"id":"admin.people.write","serviceId":"people","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
+operations:
+- surfaceId: http.people
+  channel: http
+  operation: "GET /api/v1/admin/people"
+  variant: ""
+  operationId: admin.people.list.get
+  action: admin.people.read
+  access: protected
+  registeredDispatch: {"owner":"people","kind":"data","projectionId":"admin.people.read.response"}
+  http:
+    description: "List household members and named guests by display name; the ETag carries the guest list revision needed to change it."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"q","in":"query","required":false,"schema":{"type":"string"},"example":"guest","description":"Keep only names containing this text."},{"name":"includeArchived","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"true"}]
+    responses: {"200":{"description":"People who can be picked","content":{"application/json":{"schema":{"type":"object","properties":{"people":{"type":"array","items":{"$ref":"#/components/schemas/PeopleEntry"}}},"required":["people"],"additionalProperties":false},"examples":{"sample":{"value":{"people":[{"person":{"kind":"user","id":"member-1"},"display":{"name":"Member One","avatar":{"kind":"user-avatar","userId":"member-1"}},"active":true},{"person":{"kind":"guest","id":"guest-1"},"display":{"name":"Guest One","avatar":null},"active":true}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant, administrator role or host role refused"},"503":{"description":"The people directory is not available","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleError"},"examples":{"sample":{"value":{"code":"feature_unavailable","message":"Service unavailable"}}}}}}}
+- surfaceId: http.people
+  channel: http
+  operation: "HEAD /api/v1/admin/people"
+  variant: ""
+  operationId: admin.people.list.head
+  action: admin.people.read
+  access: protected
+  registeredDispatch: {"owner":"people","kind":"data","projectionId":"admin.people.read.response"}
+  http:
+    description: "List household members and named guests by display name; the ETag carries the guest list revision needed to change it."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"q","in":"query","required":false,"schema":{"type":"string"},"example":"guest","description":"Keep only names containing this text."},{"name":"includeArchived","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"true"}]
+    responses: {"200":{"description":"People who can be picked"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant, administrator role or host role refused"},"503":{"description":"The people directory is not available"}}
+- surfaceId: http.people
+  channel: http
+  operation: "POST /api/v1/admin/people/guests"
+  variant: ""
+  operationId: admin.people.guests.create.post
+  action: admin.people.write
+  access: protected
+  registeredDispatch: {"owner":"people","kind":"command","effectTarget":"admin.people.write"}
+  http:
+    description: "Add a named guest; sending the same name again returns the guest already there."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"If-Match","in":"header","required":true,"schema":{"type":"string","pattern":"^\"(0|[1-9][0-9]*)\"$"},"example":"\"0\"","description":"The revision from the ETag of the last read."}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"avatar":{"$ref":"#/components/schemas/PeopleGuestAvatar"}},"required":["name"],"additionalProperties":false},"examples":{"sample":{"value":{"name":"Guest One"}}}}}}
+    responses: {"200":{"description":"An active guest already has this name","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleEntry"},"examples":{"sample":{"value":{"person":{"kind":"guest","id":"guest-1"},"display":{"name":"Guest One","avatar":null},"active":true}}}}}},"201":{"description":"The guest was added","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleEntry"},"examples":{"sample":{"value":{"person":{"kind":"guest","id":"guest-1"},"display":{"name":"Guest One","avatar":null},"active":true}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant, administrator role or host role refused"},"409":{"description":"The directory changed since that revision","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleError"},"examples":{"sample":{"value":{"code":"revision_conflict","message":"Named guest revision conflict"}}}}}},"422":{"description":"A field, the revision or the body is malformed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleError"},"examples":{"sample":{"value":{"code":"invalid_guest","message":"Invalid guest identity","errors":[{"field":"name","message":"Invalid value"}]}}}}}},"428":{"description":"The If-Match revision is missing","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleError"},"examples":{"sample":{"value":{"code":"precondition_required","message":"If-Match required"}}}}}},"503":{"description":"The people directory is not available","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleError"},"examples":{"sample":{"value":{"code":"feature_unavailable","message":"Service unavailable"}}}}}}}
+- surfaceId: http.people
+  channel: http
+  operation: "PUT /api/v1/admin/people/guests/:id"
+  variant: ""
+  operationId: admin.people.guests.update.put
+  action: admin.people.write
+  access: protected
+  registeredDispatch: {"owner":"people","kind":"command","effectTarget":"admin.people.write"}
+  http:
+    description: "Rename a named guest or change their picture."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"guest-1"},{"name":"If-Match","in":"header","required":true,"schema":{"type":"string","pattern":"^\"(0|[1-9][0-9]*)\"$"},"example":"\"0\"","description":"The revision from the ETag of the last read."}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"name":{"type":"string"},"avatar":{"$ref":"#/components/schemas/PeopleGuestAvatar"}},"additionalProperties":false},"examples":{"sample":{"value":{"name":"Guest Two"}}}}}}
+    responses: {"200":{"description":"The guest as saved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleEntry"},"examples":{"sample":{"value":{"person":{"kind":"guest","id":"guest-1"},"display":{"name":"Guest Two","avatar":null},"active":true}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant, administrator role or host role refused"},"404":{"description":"No guest has this id","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleError"},"examples":{"sample":{"value":{"code":"not_found","message":"Unknown guest"}}}}}},"409":{"description":"The directory changed since that revision","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleError"},"examples":{"sample":{"value":{"code":"revision_conflict","message":"Named guest revision conflict"}}}}}},"422":{"description":"A field, the revision or the body is malformed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleError"},"examples":{"sample":{"value":{"code":"invalid_guest","message":"Invalid guest identity","errors":[{"field":"name","message":"Invalid value"}]}}}}}},"428":{"description":"The If-Match revision is missing","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleError"},"examples":{"sample":{"value":{"code":"precondition_required","message":"If-Match required"}}}}}},"503":{"description":"The people directory is not available","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleError"},"examples":{"sample":{"value":{"code":"feature_unavailable","message":"Service unavailable"}}}}}}}
+- surfaceId: http.people
+  channel: http
+  operation: "POST /api/v1/admin/people/guests/:id/archive"
+  variant: ""
+  operationId: admin.people.guests.archive.post
+  action: admin.people.write
+  access: protected
+  registeredDispatch: {"owner":"people","kind":"command","effectTarget":"admin.people.write"}
+  http:
+    description: "Archive a named guest so they are no longer offered; their history stays."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"guest-1"},{"name":"If-Match","in":"header","required":true,"schema":{"type":"string","pattern":"^\"(0|[1-9][0-9]*)\"$"},"example":"\"0\"","description":"The revision from the ETag of the last read."}]
+    requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{},"additionalProperties":false},"examples":{"sample":{"value":{}}}}}}
+    responses: {"200":{"description":"The guest is archived","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleEntry"},"examples":{"sample":{"value":{"person":{"kind":"guest","id":"guest-1"},"display":{"name":"Guest One","avatar":null},"active":false}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant, administrator role or host role refused"},"404":{"description":"No guest has this id","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleError"},"examples":{"sample":{"value":{"code":"not_found","message":"Unknown guest"}}}}}},"409":{"description":"The directory changed since that revision","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleError"},"examples":{"sample":{"value":{"code":"revision_conflict","message":"Named guest revision conflict"}}}}}},"422":{"description":"A field, the revision or the body is malformed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleError"},"examples":{"sample":{"value":{"code":"invalid_guest","message":"Invalid guest identity","errors":[{"field":"name","message":"Invalid value"}]}}}}}},"428":{"description":"The If-Match revision is missing","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleError"},"examples":{"sample":{"value":{"code":"precondition_required","message":"If-Match required"}}}}}},"503":{"description":"The people directory is not available","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleError"},"examples":{"sample":{"value":{"code":"feature_unavailable","message":"Service unavailable"}}}}}}}
+- surfaceId: http.people
+  channel: http
+  operation: "DELETE /api/v1/admin/people/guests/:id"
+  variant: ""
+  operationId: admin.people.guests.purge.delete
+  action: admin.people.write
+  access: protected
+  registeredDispatch: {"owner":"people","kind":"command","effectTarget":"admin.people.write"}
+  http:
+    description: "Remove an archived guest for good, if nothing in the household still names them."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"guest-1"},{"name":"If-Match","in":"header","required":true,"schema":{"type":"string","pattern":"^\"(0|[1-9][0-9]*)\"$"},"example":"\"0\"","description":"The revision from the ETag of the last read."}]
+    responses: {"200":{"description":"The guest is gone","content":{"application/json":{"schema":{"type":"object","properties":{"person":{"type":"object","properties":{"kind":{"enum":["guest"]},"id":{"type":"string"}},"required":["kind","id"],"additionalProperties":false},"purged":{"enum":[true]}},"required":["person","purged"],"additionalProperties":false},"examples":{"sample":{"value":{"person":{"kind":"guest","id":"guest-1"},"purged":true}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant, administrator role or host role refused"},"404":{"description":"No guest has this id","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleError"},"examples":{"sample":{"value":{"code":"not_found","message":"Unknown guest"}}}}}},"409":{"description":"The guest is active, is still named somewhere, or the directory changed","content":{"application/json":{"schema":{"type":"object","properties":{"code":{"enum":["not_archived","referenced","revision_conflict"]},"message":{"type":"string"},"references":{"type":"array","items":{"type":"object","properties":{}}}},"required":["code","message"],"additionalProperties":false},"examples":{"sample":{"value":{"code":"referenced","message":"The guest is still named","references":[{"id":"guest-1","seriesId":"weekly","where":"program"}]}}}}}},"422":{"description":"A field, the revision or the body is malformed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleError"},"examples":{"sample":{"value":{"code":"invalid_guest","message":"Invalid guest identity","errors":[{"field":"name","message":"Invalid value"}]}}}}}},"428":{"description":"The If-Match revision is missing","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleError"},"examples":{"sample":{"value":{"code":"precondition_required","message":"If-Match required"}}}}}},"503":{"description":"The people directory is not available","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PeopleError"},"examples":{"sample":{"value":{"code":"feature_unavailable","message":"Service unavailable"}}}}}}}

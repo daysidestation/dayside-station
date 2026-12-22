@@ -2,7 +2,7 @@
  * Share API (mounted at /api/v1/share) — anything shared from the phone.
  *
  *   POST /text                 a share (the shared text, as a quick input of kind text) for the default target
- *   POST /to/:target/text      the same, for one configured target (one route per target)
+ *   POST /to/:target/text      the same, for one configured target; any other name is an unknown path
  *   GET  /targets              { defaultTarget, targets: [{ id, label, device }], phone: true,
  *                                destinations, fallback }
  *   POST /link                 (JSON only) { url, target, from? } a link played from the household site
@@ -56,11 +56,21 @@ export function createShareRouter({ endpoints, policy, router: shareRouter, targ
   const route = (target) => ({ kind: 'text', logger, naming: { logContext: { bot: 'share', kind: 'text', target } } });
 
   router.options('/text', quickInputPreflight(route(policy.defaultTarget)));
-  router.post('/text', ...quickInputRoute(endpoints.default, route(policy.defaultTarget)));
-  for (const [target, endpoint] of endpoints.byTarget) {
-    router.options(`/to/${target}/text`, quickInputPreflight(route(target)));
-    router.post(`/to/${target}/text`, ...quickInputRoute(endpoint, route(target)));
-  }
+  const defaultIntake = quickInputRoute(endpoints.default, route(policy.defaultTarget));
+  router.post('/text', ...defaultIntake);
+
+  // Each target keeps its own endpoint, preflight and policy; one route finds them by name.
+  const intakes = new Map([...endpoints.byTarget].map(([target, endpoint]) => [target.toLowerCase(), {
+    preflight: quickInputPreflight(route(target)), post: quickInputRoute(endpoint, route(target)),
+  }]));
+  // The segment as it was sent, not `req.params.target`, which is percent-decoded. The app keeps its own
+  // CORS handler and body parsers off the exact target paths only, so `/to/%70hone/text` stays unknown.
+  const intakeFor = (req) => intakes.get(req.path.split('/')[2].toLowerCase());
+  // An unknown target is no route here: the app answers it as it answers any unknown path.
+  const knownTarget = (req, res, next) => next(intakeFor(req) ? undefined : 'route');
+  router.route('/to/:target/text')
+    .options(knownTarget, (req, res, next) => intakeFor(req).preflight(req, res, next))
+    .post(knownTarget, ...defaultIntake.map((_, step) => (req, res, next) => intakeFor(req).post[step](req, res, next)));
 
   router.get('/targets', (req, res) => {
     res.set('Cache-Control', 'no-store');

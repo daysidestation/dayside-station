@@ -1,0 +1,715 @@
+# Personal feed registrations. Each caller reaches only their own feed. Opening the feed records
+# history, keeps scroll sessions and can fetch from news sites, so the history permission also
+# writes and executes. Export needs both the history and the export grant.
+version: 1
+owner: __app_modules/media/feed
+components:
+  schemas:
+    FeedState: {"type":"object","properties":{"isRead":{"type":"boolean"},"isSaved":{"type":"boolean"},"isArchived":{"type":"boolean"},"readAt":{"anyOf":[{"type":"string"},{"type":"null"}]},"savedAt":{"anyOf":[{"type":"string"},{"type":"null"}]},"archivedAt":{"anyOf":[{"type":"string"},{"type":"null"}]},"syncStatus":{"type":"string"},"updatedAt":{"type":"string"}},"required":["isRead","isSaved","isArchived","readAt","savedAt","archivedAt"]}
+    FeedItem: {"type":"object","properties":{"id":{"type":"string"},"stateKey":{"type":"string"},"title":{"type":"string"},"summary":{"type":"string"},"url":{"anyOf":[{"type":"string"},{"type":"null"}]},"publishedAt":{"anyOf":[{"type":["string","number"]},{"type":"null"}]},"source":{"type":"string"},"sourceInfo":{"type":"object","properties":{"id":{"type":"string"},"type":{"type":"string"},"label":{"type":"string"},"iconUrl":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["id","type","label","iconUrl"]},"state":{"$ref":"#/components/schemas/FeedState"},"isRead":{"type":"boolean"}},"required":["id","stateKey","title","summary","url","publishedAt","source","sourceInfo","state","isRead"]}
+    FeedNote: {"type":"object","properties":{"id":{"type":"string"},"itemId":{"type":"string"},"stateKey":{"type":"string"},"quote":{"type":"string"},"note":{"type":"string"},"color":{"type":"string"},"locator":{"anyOf":[{"type":"string"},{"type":"null"}]},"createdAt":{"type":"string"},"updatedAt":{"type":"string"}},"required":["id","itemId","stateKey","quote","note","color","locator","createdAt","updatedAt"]}
+    FeedPreferences: {"type":"object","properties":{"theme":{"enum":["dark","sepia","light"]},"density":{"enum":["comfortable","compact"]},"fontScale":{"type":"number"},"lineHeight":{"type":"number"},"measure":{"type":"number"},"sessionBudget":{"type":"number"}},"required":["theme","density","fontScale","lineHeight","measure","sessionBudget"]}
+    FeedCheckpoint: {"type":"object","properties":{"itemId":{"anyOf":[{"type":"string"},{"type":"null"}]},"scrollOffset":{"type":"number"},"visitedAt":{"type":"string"}},"required":["itemId","scrollOffset","visitedAt"]}
+    FeedSummary: {"type":"object","properties":{"unread":{"type":"integer"},"readerUnread":{"type":"integer"},"saved":{"type":"integer"},"archived":{"type":"integer"},"pendingSync":{"type":"integer"}},"required":["unread","readerUnread","saved","archived","pendingSync"]}
+    FeedBatch: {"type":"object","properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/FeedItem"}},"hasMore":{"type":"boolean"},"sessionId":{"type":"string"},"nextCursor":{"anyOf":[{"type":"string"},{"type":"null"}]},"resumed":{"type":"boolean"},"caughtUp":{"type":"boolean"},"colors":{},"feed_assembly":{}},"required":["items","hasMore"]}
+    FeedDetail: {"type":"object","properties":{"sections":{"type":"array","items":{"type":"object","properties":{"type":{"type":"string"},"data":{}},"required":["type"]}},"item":{},"ogImage":{"anyOf":[{"type":"string"},{"type":"null"}]},"ogDescription":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["sections"]}
+    FeedHeadlinePage: {"type":"object","properties":{"grid":{"anyOf":[{"type":"object"},{"type":"null"}]},"sources":{"type":"object","additionalProperties":{"type":"object","properties":{"label":{"type":"string"},"items":{"type":"array","items":{"type":"object"}}},"required":["label","items"]}},"lastHarvest":{"anyOf":[{"type":"string"},{"type":"null"}]},"col_colors":{},"paywallProxy":{"anyOf":[{"type":"string"},{"type":"null"}]},"briefing":{"type":"array","items":{"type":"object"}},"configWarnings":{"type":"array","items":{"type":"object"}}},"required":["grid","sources","lastHarvest"]}
+    FeedDismissal: {"type":"object","properties":{"dismissed":{"type":"integer"},"failed":{"type":"array","items":{"type":"string"}}},"required":["dismissed","failed"]}
+    FeedExport: {"type":"object","properties":{"format":{"enum":["dayside.feed-export/v1"]},"exportedAt":{"type":"string"},"preferences":{"$ref":"#/components/schemas/FeedPreferences"},"sourcePreferences":{"type":"object","additionalProperties":{"type":"string"}},"checkpoints":{"type":"object","additionalProperties":{"$ref":"#/components/schemas/FeedCheckpoint"}},"states":{"type":"array","items":{"type":"object","properties":{"stateKey":{"type":"string"},"state":{"$ref":"#/components/schemas/FeedState"}},"required":["stateKey","state"]}},"annotations":{"type":"array","items":{"$ref":"#/components/schemas/FeedNote"}},"items":{"type":"array","items":{"type":"object"}}},"required":["format","exportedAt","preferences","sourcePreferences","checkpoints","states","annotations","items"]}
+permissions:
+- {"id":"feed.history","serviceId":"feed","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"feed.write","serviceId":"feed","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"feed.export","serviceId":"feed","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/reader/categories"
+  variant: ""
+  operationId: feed.reader-categories.get
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "List the caller's news reader folders."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The folders","content":{"application/json":{"schema":{"type":"array","items":{"type":"object"}},"examples":{"sample":{"value":[{"id":"user/-/label/Sample"}]}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/reader/categories"
+  variant: ""
+  operationId: feed.reader-categories.head
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "List the caller's news reader folders."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The folders"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed"}}
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/reader/feeds"
+  variant: ""
+  operationId: feed.reader-feeds.get
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "List the news sources the caller follows."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The sources","content":{"application/json":{"schema":{"type":"array","items":{"type":"object"}},"examples":{"sample":{"value":[{"id":"feed/1","title":"Sample","url":"https://news.example/rss"}]}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/reader/feeds"
+  variant: ""
+  operationId: feed.reader-feeds.head
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "List the news sources the caller follows."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The sources"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed"}}
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/reader/items"
+  variant: ""
+  operationId: feed.reader-items.get
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "List articles from one news source."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"feed","in":"query","required":true,"schema":{"type":"string"},"example":"feed/1"},{"name":"count","in":"query","required":false,"schema":{"type":"string"},"example":"50"},{"name":"continuation","in":"query","required":false,"schema":{"type":"string"},"example":"page-2"},{"name":"excludeRead","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"true"}]
+    responses: {"200":{"description":"The articles","content":{"application/json":{"schema":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object"}},"continuation":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["items"]},"examples":{"sample":{"value":{"items":[],"continuation":null}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"feed parameter required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/reader/items"
+  variant: ""
+  operationId: feed.reader-items.head
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "List articles from one news source."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"feed","in":"query","required":true,"schema":{"type":"string"},"example":"feed/1"},{"name":"count","in":"query","required":false,"schema":{"type":"string"},"example":"50"},{"name":"continuation","in":"query","required":false,"schema":{"type":"string"},"example":"page-2"},{"name":"excludeRead","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"true"}]
+    responses: {"200":{"description":"The articles"},"400":{"description":"The request is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed"}}
+- surfaceId: http.feed
+  channel: http
+  operation: "POST /api/v1/feed/reader/items/mark"
+  variant: ""
+  operationId: feed.reader-mark.post
+  action: feed.write
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  http:
+    description: "Mark articles read or unread in the news reader."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"itemIds":{"type":"array","minItems":1,"maxItems":200,"items":{"type":"string","minLength":1,"maxLength":512}},"action":{"enum":["read","unread"]}},"required":["itemIds","action"]},"examples":{"sample":{"value":{"itemIds":["sample:1"],"action":"read"}}}}}}
+    responses: {"200":{"description":"Marked","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"]},"examples":{"sample":{"value":{"ok":true}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"action must be \"read\" or \"unread\""}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/reader/stream"
+  variant: ""
+  operationId: feed.reader-stream.get
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Show the caller's recent articles from every source, and record them in the caller's history."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"days","in":"query","required":false,"schema":{"type":"string"},"example":"3"},{"name":"count","in":"query","required":false,"schema":{"type":"string"},"example":"50"},{"name":"continuation","in":"query","required":false,"schema":{"type":"string"},"example":"page-2"},{"name":"excludeRead","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"true"},{"name":"feeds","in":"query","required":false,"schema":{"type":"string"},"example":"feed/1,feed/2"}]
+    responses: {"200":{"description":"The articles","content":{"application/json":{"schema":{"type":"object","properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/FeedItem"}},"continuation":{"anyOf":[{"type":"string"},{"type":"null"}]},"exhausted":{"type":"boolean"},"nextCursor":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["items","exhausted"]},"examples":{"sample":{"value":{"items":[{"id":"sample:1","stateKey":"feed:sample","title":"Garden opens","summary":"","url":"https://news.example/story","publishedAt":"2026-01-01T12:00:00.000Z","source":"sample","sourceInfo":{"id":"sample","type":"sample","label":"Sample","iconUrl":null},"state":{"isRead":false,"isSaved":false,"isArchived":false,"readAt":null,"savedAt":null,"archivedAt":null,"syncStatus":"synced"},"isRead":false}],"continuation":null,"exhausted":true,"nextCursor":null}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/reader/stream"
+  variant: ""
+  operationId: feed.reader-stream.head
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Show the caller's recent articles from every source, and record them in the caller's history."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"days","in":"query","required":false,"schema":{"type":"string"},"example":"3"},{"name":"count","in":"query","required":false,"schema":{"type":"string"},"example":"50"},{"name":"continuation","in":"query","required":false,"schema":{"type":"string"},"example":"page-2"},{"name":"excludeRead","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"true"},{"name":"feeds","in":"query","required":false,"schema":{"type":"string"},"example":"feed/1,feed/2"}]
+    responses: {"200":{"description":"The articles"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed"}}
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/headlines/pages"
+  variant: ""
+  operationId: feed.headline-pages.get
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "List the caller's headline pages."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The pages","content":{"application/json":{"schema":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"}},"required":["id","label"]}},"examples":{"sample":{"value":[{"id":"sample","label":"Sample"}]}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/headlines/pages"
+  variant: ""
+  operationId: feed.headline-pages.head
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "List the caller's headline pages."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The pages"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed"}}
+- surfaceId: http.feed
+  channel: http
+  operation: "POST /api/v1/feed/headlines/harvest"
+  variant: ""
+  operationId: feed.headline-harvest.post
+  action: feed.write
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  http:
+    description: "Fetch fresh headlines from every configured news site, or one page of them."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"page","in":"query","required":false,"schema":{"type":"string"},"example":"sample"}]
+    responses: {"200":{"description":"What was fetched","content":{"application/json":{"schema":{"type":"object","properties":{"harvested":{"type":"integer"},"errors":{"type":"integer"},"totalItems":{"type":"integer"}},"required":["harvested","errors","totalItems"]},"examples":{"sample":{"value":{"harvested":1,"errors":0,"totalItems":4}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "POST /api/v1/feed/headlines/harvest/:source"
+  variant: ""
+  operationId: feed.headline-harvest-source.post
+  action: feed.write
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  http:
+    description: "Fetch fresh headlines from one news site."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"source","in":"path","required":true,"schema":{"type":"string"},"example":"sample"}]
+    responses: {"200":{"description":"What was fetched","content":{"application/json":{"schema":{"type":"object","properties":{"items":{"type":"integer"},"error":{"type":"boolean"}},"required":["items","error"]},"examples":{"sample":{"value":{"items":4,"error":false}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/headlines"
+  variant: ""
+  operationId: feed.headlines.get
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Show a page of stored headlines, and record them in the caller's history."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"page","in":"query","required":false,"schema":{"type":"string"},"example":"sample"}]
+    responses: {"200":{"description":"The page; empty when the caller has no pages","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FeedHeadlinePage"},"examples":{"sample":{"value":{"grid":null,"sources":{},"lastHarvest":null}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"No such page","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"page":{"type":"string"}},"required":["error","page"]},"examples":{"sample":{"value":{"error":"Page not found","page":"unknown"}}}}}},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/headlines"
+  variant: ""
+  operationId: feed.headlines.head
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Show a page of stored headlines, and record them in the caller's history."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"page","in":"query","required":false,"schema":{"type":"string"},"example":"sample"}]
+    responses: {"200":{"description":"The page; empty when the caller has no pages"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"No such page"},"500":{"description":"The feed could not be read or changed"}}
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/headlines/:source"
+  variant: ""
+  operationId: feed.headline-source.get
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Show the stored headlines of one news site."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"source","in":"path","required":true,"schema":{"type":"string"},"example":"sample"}]
+    responses: {"200":{"description":"The headlines","content":{"application/json":{"schema":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object"}},"source":{"type":"string"},"label":{"type":"string"},"lastHarvest":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["items"]},"examples":{"sample":{"value":{"source":"sample","label":"Sample","lastHarvest":"2026-01-01T12:00:00.000Z","items":[]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"No headlines are stored for it","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"source":{"type":"string"}},"required":["error","source"]},"examples":{"sample":{"value":{"error":"Source not found","source":"unknown"}}}}}},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/headlines/:source"
+  variant: ""
+  operationId: feed.headline-source.head
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Show the stored headlines of one news site."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"source","in":"path","required":true,"schema":{"type":"string"},"example":"sample"}]
+    responses: {"200":{"description":"The headlines"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"No headlines are stored for it"},"500":{"description":"The feed could not be read or changed"}}
+- surfaceId: http.feed
+  channel: http
+  operation: "PATCH /api/v1/feed/items/state"
+  variant: ""
+  operationId: feed.item-state.patch
+  action: feed.write
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  http:
+    description: "Mark feed items read, saved or archived, or undo that."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"itemIds":{"type":"array","minItems":1,"maxItems":200,"items":{"type":"string","minLength":1,"maxLength":512}},"action":{"enum":["read","unread","save","unsave","archive","unarchive"]}},"required":["itemIds","action"]},"examples":{"sample":{"value":{"itemIds":["sample:1"],"action":"save"}}}}}}
+    responses: {"200":{"description":"The items' new state","content":{"application/json":{"schema":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"stateKey":{"type":"string"},"state":{"$ref":"#/components/schemas/FeedState"}},"required":["id","stateKey","state"]}},"failed":{"type":"array","items":{"type":"string"}}},"required":["items","failed"]},"examples":{"sample":{"value":{"items":[{"id":"sample:1","stateKey":"feed:sample","state":{"isRead":false,"isSaved":false,"isArchived":false,"readAt":null,"savedAt":null,"archivedAt":null,"syncStatus":"synced"}}],"failed":[]}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"invalid state action"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/items/state/summary"
+  variant: ""
+  operationId: feed.item-summary.get
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Count the caller's unread, saved and archived items."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Counts for the caller","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FeedSummary"},"examples":{"sample":{"value":{"unread":1,"readerUnread":0,"saved":0,"archived":0,"pendingSync":0}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/items/state/summary"
+  variant: ""
+  operationId: feed.item-summary.head
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Count the caller's unread, saved and archived items."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Counts for the caller"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed"},"503":{"description":"Feed history is not set up"}}
+- surfaceId: http.feed
+  channel: http
+  operation: "POST /api/v1/feed/items/state/retry"
+  variant: ""
+  operationId: feed.item-state-retry.post
+  action: feed.write
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  http:
+    description: "Try again to send read marks that a news source did not take."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Counts for the caller","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FeedSummary"},"examples":{"sample":{"value":{"unread":1,"readerUnread":0,"saved":0,"archived":0,"pendingSync":0}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/items/:slug"
+  variant: ""
+  operationId: feed.item.get
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Show one item from the caller's history, with its details fetched from its source."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"slug","in":"path","required":true,"schema":{"type":"string"},"example":"c2FtcGxlOjE"}]
+    responses: {"200":{"description":"The item","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FeedDetail"},"examples":{"sample":{"value":{"item":{"id":"sample:1","stateKey":"feed:sample","title":"Garden opens","summary":"","url":"https://news.example/story","publishedAt":"2026-01-01T12:00:00.000Z","source":"sample","sourceInfo":{"id":"sample","type":"sample","label":"Sample","iconUrl":null},"state":{"isRead":false,"isSaved":false,"isArchived":false,"readAt":null,"savedAt":null,"archivedAt":null,"syncStatus":"synced"},"isRead":false},"sections":[],"ogImage":null,"ogDescription":null}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"Not in the caller's history","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Item not found"}}}}}},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/items/:slug"
+  variant: ""
+  operationId: feed.item.head
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Show one item from the caller's history, with its details fetched from its source."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"slug","in":"path","required":true,"schema":{"type":"string"},"example":"c2FtcGxlOjE"}]
+    responses: {"200":{"description":"The item"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"Not in the caller's history"},"500":{"description":"The feed could not be read or changed"},"503":{"description":"Feed history is not set up"}}
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/workspace"
+  variant: ""
+  operationId: feed.workspace.get
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Show the caller's feed settings and where they left off."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The settings","content":{"application/json":{"schema":{"type":"object","properties":{"preferences":{"$ref":"#/components/schemas/FeedPreferences"},"preferencesStored":{"type":"boolean"},"sourcePreferences":{"type":"object","additionalProperties":{"type":"string"}},"checkpoints":{"type":"object","additionalProperties":{"$ref":"#/components/schemas/FeedCheckpoint"}}},"required":["preferences","preferencesStored","sourcePreferences","checkpoints"]},"examples":{"sample":{"value":{"preferences":{"theme":"dark","density":"comfortable","fontScale":1,"lineHeight":1.65,"measure":72,"sessionBudget":0},"preferencesStored":false,"sourcePreferences":{},"checkpoints":{}}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/workspace"
+  variant: ""
+  operationId: feed.workspace.head
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Show the caller's feed settings and where they left off."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The settings"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed"},"503":{"description":"Feed history is not set up"}}
+- surfaceId: http.feed
+  channel: http
+  operation: "PATCH /api/v1/feed/workspace/preferences"
+  variant: ""
+  operationId: feed.workspace-preferences.patch
+  action: feed.write
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  http:
+    description: "Change the caller's feed reading settings."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"theme":{"enum":["dark","sepia","light"]},"density":{"enum":["comfortable","compact"]},"fontScale":{"type":"number"},"lineHeight":{"type":"number"},"measure":{"type":"number"},"sessionBudget":{"type":"number"}}},"examples":{"sample":{"value":{"theme":"sepia"}}}}}}
+    responses: {"200":{"description":"The settings afterwards","content":{"application/json":{"schema":{"type":"object","properties":{"preferences":{"$ref":"#/components/schemas/FeedPreferences"}},"required":["preferences"]},"examples":{"sample":{"value":{"preferences":{"theme":"dark","density":"comfortable","fontScale":1,"lineHeight":1.65,"measure":72,"sessionBudget":0}}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Preference object required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "PUT /api/v1/feed/workspace/checkpoints/:mode"
+  variant: ""
+  operationId: feed.workspace-checkpoint.put
+  action: feed.write
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  http:
+    description: "Remember where the caller left off in one view of the feed."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"mode","in":"path","required":true,"schema":{"enum":["reader","headlines","scroll","search"]},"example":"reader"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"itemId":{"anyOf":[{"type":"string"},{"type":"null"}]},"scrollOffset":{"type":"number"}},"required":[]},"examples":{"sample":{"value":{"itemId":"sample:1","scrollOffset":120}}}}}}
+    responses: {"200":{"description":"The stored place","content":{"application/json":{"schema":{"type":"object","properties":{"checkpoint":{"$ref":"#/components/schemas/FeedCheckpoint"}},"required":["checkpoint"]},"examples":{"sample":{"value":{"checkpoint":{"itemId":"sample:1","scrollOffset":120,"visitedAt":"2026-01-01T12:00:00.000Z"}}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid feed mode"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "PUT /api/v1/feed/workspace/sources/:sourceKey"
+  variant: ""
+  operationId: feed.workspace-source.put
+  action: feed.write
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  http:
+    description: "Ask for more or less of a source in the caller's feed, or mute it."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"sourceKey","in":"path","required":true,"schema":{"type":"string"},"example":"sample"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"level":{"enum":["more","less","mute","normal"]}},"required":["level"]},"examples":{"sample":{"value":{"level":"less"}}}}}}
+    responses: {"200":{"description":"The source settings afterwards","content":{"application/json":{"schema":{"type":"object","properties":{"sourcePreferences":{"type":"object","additionalProperties":{"type":"string"}}},"required":["sourcePreferences"]},"examples":{"sample":{"value":{"sourcePreferences":{"sample":"less"}}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid source preference"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/annotations"
+  variant: ""
+  operationId: feed.annotations.get
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "List the caller's notes and highlights."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"itemId","in":"query","required":false,"schema":{"type":"string"},"example":"sample:1"}]
+    responses: {"200":{"description":"The notes","content":{"application/json":{"schema":{"type":"object","properties":{"annotations":{"type":"array","items":{"$ref":"#/components/schemas/FeedNote"}}},"required":["annotations"]},"examples":{"sample":{"value":{"annotations":[{"id":"note-1","itemId":"sample:1","stateKey":"feed:sample","quote":"","note":"Read later","color":"yellow","locator":null,"createdAt":"2026-01-01T12:00:00.000Z","updatedAt":"2026-01-01T12:00:00.000Z"}]}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid itemId"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/annotations"
+  variant: ""
+  operationId: feed.annotations.head
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "List the caller's notes and highlights."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"itemId","in":"query","required":false,"schema":{"type":"string"},"example":"sample:1"}]
+    responses: {"200":{"description":"The notes"},"400":{"description":"The request is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed"},"503":{"description":"Feed history is not set up"}}
+- surfaceId: http.feed
+  channel: http
+  operation: "POST /api/v1/feed/annotations"
+  variant: ""
+  operationId: feed.annotation-create.post
+  action: feed.write
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  http:
+    description: "Add a note or highlight to an item."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"itemId":{"type":"string","minLength":1,"maxLength":512},"id":{"type":"string"},"quote":{"type":"string"},"note":{"type":"string"},"color":{"enum":["yellow","blue","green","pink","none"]},"locator":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["itemId"]},"examples":{"sample":{"value":{"itemId":"sample:1","note":"Read later"}}}}}}
+    responses: {"201":{"description":"The new note","content":{"application/json":{"schema":{"type":"object","properties":{"annotation":{"$ref":"#/components/schemas/FeedNote"}},"required":["annotation"]},"examples":{"sample":{"value":{"annotation":{"id":"note-1","itemId":"sample:1","stateKey":"feed:sample","quote":"","note":"Read later","color":"yellow","locator":null,"createdAt":"2026-01-01T12:00:00.000Z","updatedAt":"2026-01-01T12:00:00.000Z"}}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Valid itemId required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"Not in the caller's history","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed item not found"}}}}}},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "PATCH /api/v1/feed/annotations/:annotationId"
+  variant: ""
+  operationId: feed.annotation-update.patch
+  action: feed.write
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  http:
+    description: "Change a note or highlight."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"annotationId","in":"path","required":true,"schema":{"type":"string"},"example":"note-1"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"quote":{"type":"string"},"note":{"type":"string"},"color":{"enum":["yellow","blue","green","pink","none"]},"locator":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":[]},"examples":{"sample":{"value":{"note":"Read tonight"}}}}}}
+    responses: {"200":{"description":"The changed note","content":{"application/json":{"schema":{"type":"object","properties":{"annotation":{"$ref":"#/components/schemas/FeedNote"}},"required":["annotation"]},"examples":{"sample":{"value":{"annotation":{"id":"note-1","itemId":"sample:1","stateKey":"feed:sample","quote":"","note":"Read later","color":"yellow","locator":null,"createdAt":"2026-01-01T12:00:00.000Z","updatedAt":"2026-01-01T12:00:00.000Z"}}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Annotation requires a note or quote"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"No such note","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Annotation not found"}}}}}},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "DELETE /api/v1/feed/annotations/:annotationId"
+  variant: ""
+  operationId: feed.annotation-delete.delete
+  action: feed.write
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  http:
+    description: "Delete a note or highlight."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"annotationId","in":"path","required":true,"schema":{"type":"string"},"example":"note-1"}]
+    responses: {"200":{"description":"Deleted","content":{"application/json":{"schema":{"type":"object","properties":{"removed":{"type":"boolean"}},"required":["removed"]},"examples":{"sample":{"value":{"removed":true}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid annotation id"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"No such note","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Annotation not found"}}}}}},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/data/export"
+  variant: ""
+  operationId: feed.data-export.get
+  action: feed.export
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.export.response"}
+  http:
+    description: "Download everything the feed keeps about the caller. The history grant is needed as well as the export grant."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The caller's feed data as a file","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FeedExport"},"examples":{"sample":{"value":{"format":"dayside.feed-export/v1","exportedAt":"2026-01-01T12:00:00.000Z","preferences":{"theme":"dark","density":"comfortable","fontScale":1,"lineHeight":1.65,"measure":72,"sessionBudget":0},"sourcePreferences":{},"checkpoints":{},"states":[],"annotations":[{"id":"note-1","itemId":"sample:1","stateKey":"feed:sample","quote":"","note":"Read later","color":"yellow","locator":null,"createdAt":"2026-01-01T12:00:00.000Z","updatedAt":"2026-01-01T12:00:00.000Z"}],"items":[]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/data/export"
+  variant: ""
+  operationId: feed.data-export.head
+  action: feed.export
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.export.response"}
+  http:
+    description: "Download everything the feed keeps about the caller. The history grant is needed as well as the export grant."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The caller's feed data as a file"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed"},"503":{"description":"Feed history is not set up"}}
+- surfaceId: http.feed
+  channel: http
+  operation: "POST /api/v1/feed/data/import"
+  variant: ""
+  operationId: feed.data-import.post
+  action: feed.write
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  http:
+    description: "Add a downloaded feed file to the caller's feed data."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"format":{"enum":["dayside.feed-export/v1"]},"preferences":{"type":"object","properties":{"theme":{"enum":["dark","sepia","light"]},"density":{"enum":["comfortable","compact"]},"fontScale":{"type":"number"},"lineHeight":{"type":"number"},"measure":{"type":"number"},"sessionBudget":{"type":"number"}}},"sourcePreferences":{"type":"object","additionalProperties":{"type":"string"}},"checkpoints":{"type":"object","additionalProperties":{"type":"object"}},"states":{"type":"array","maxItems":20000},"annotations":{"type":"array","maxItems":20000},"items":{"type":"array","maxItems":50000}},"required":["format"]},"examples":{"sample":{"value":{"format":"dayside.feed-export/v1","states":[],"annotations":[],"items":[]}}}}}}
+    responses: {"200":{"description":"How much was added","content":{"application/json":{"schema":{"type":"object","properties":{"imported":{"type":"object","properties":{"states":{"type":"integer"},"annotations":{"type":"integer"},"items":{"type":"integer"}},"required":["states","annotations","items"]}},"required":["imported"]},"examples":{"sample":{"value":{"imported":{"states":0,"annotations":0,"items":0}}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Unsupported feed export format"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/search"
+  variant: ""
+  operationId: feed.search.get
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Search the caller's feed history. The first search can start a fetch of older articles."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"q","in":"query","required":false,"schema":{"type":"string"},"example":"garden"},{"name":"state","in":"query","required":false,"schema":{"type":"string"},"example":"saved"},{"name":"mode","in":"query","required":false,"schema":{"type":"string"},"example":"reader"},{"name":"source","in":"query","required":false,"schema":{"type":"string"},"example":"sample"},{"name":"from","in":"query","required":false,"schema":{"type":"string"},"example":"2026-01-01"},{"name":"to","in":"query","required":false,"schema":{"type":"string"},"example":"2026-01-31"},{"name":"limit","in":"query","required":false,"schema":{"type":"string"},"example":"30"},{"name":"cursor","in":"query","required":false,"schema":{"type":"string"},"example":"MzA"}]
+    responses: {"200":{"description":"The matches","content":{"application/json":{"schema":{"type":"object","properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/FeedItem"}},"total":{"type":"integer"},"nextCursor":{"anyOf":[{"type":"string"},{"type":"null"}]},"coverage":{"type":"object","properties":{"retentionMonths":{"type":"integer"},"status":{"type":"string"},"indexed":{"type":"integer"}},"required":["retentionMonths","status","indexed"]}},"required":["items","total","nextCursor","coverage"]},"examples":{"sample":{"value":{"items":[{"id":"sample:1","stateKey":"feed:sample","title":"Garden opens","summary":"","url":"https://news.example/story","publishedAt":"2026-01-01T12:00:00.000Z","source":"sample","sourceInfo":{"id":"sample","type":"sample","label":"Sample","iconUrl":null},"state":{"isRead":false,"isSaved":false,"isArchived":false,"readAt":null,"savedAt":null,"archivedAt":null,"syncStatus":"synced"},"isRead":false}],"total":1,"nextCursor":null,"coverage":{"retentionMonths":12,"status":"complete","indexed":1}}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/search"
+  variant: ""
+  operationId: feed.search.head
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Search the caller's feed history. The first search can start a fetch of older articles."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"q","in":"query","required":false,"schema":{"type":"string"},"example":"garden"},{"name":"state","in":"query","required":false,"schema":{"type":"string"},"example":"saved"},{"name":"mode","in":"query","required":false,"schema":{"type":"string"},"example":"reader"},{"name":"source","in":"query","required":false,"schema":{"type":"string"},"example":"sample"},{"name":"from","in":"query","required":false,"schema":{"type":"string"},"example":"2026-01-01"},{"name":"to","in":"query","required":false,"schema":{"type":"string"},"example":"2026-01-31"},{"name":"limit","in":"query","required":false,"schema":{"type":"string"},"example":"30"},{"name":"cursor","in":"query","required":false,"schema":{"type":"string"},"example":"MzA"}]
+    responses: {"200":{"description":"The matches"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed"},"503":{"description":"Feed history is not set up"}}
+- surfaceId: http.feed
+  channel: http
+  operation: "POST /api/v1/feed/scroll/sessions"
+  variant: ""
+  operationId: feed.scroll-session-create.post
+  action: feed.write
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  http:
+    description: "Start a scrolling session and get its first page."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"limit":{"type":"number"},"focus":{"anyOf":[{"type":"string"},{"type":"null"}]},"sources":{"anyOf":[{"type":"array","items":{"type":"string"}},{"type":"null"}]},"filter":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":[]},"examples":{"sample":{"value":{"limit":15}}}}}}
+    responses: {"201":{"description":"A page of the feed, with the session to continue it","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FeedBatch"},"examples":{"sample":{"value":{"items":[{"id":"sample:1","stateKey":"feed:sample","title":"Garden opens","summary":"","url":"https://news.example/story","publishedAt":"2026-01-01T12:00:00.000Z","source":"sample","sourceInfo":{"id":"sample","type":"sample","label":"Sample","iconUrl":null},"state":{"isRead":false,"isSaved":false,"isArchived":false,"readAt":null,"savedAt":null,"archivedAt":null,"syncStatus":"synced"},"isRead":false}],"hasMore":false,"sessionId":"[redacted]","nextCursor":"sample:1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/scroll/sessions/:sessionId"
+  variant: ""
+  operationId: feed.scroll-session.get
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Get the next page of a scrolling session, or everything it has shown."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"sessionId","in":"path","required":true,"schema":{"type":"string"},"example":"[redacted]"},{"name":"resume","in":"query","required":false,"schema":{"enum":["1"]},"example":"1"},{"name":"limit","in":"query","required":false,"schema":{"type":"string"},"example":"15"},{"name":"cursor","in":"query","required":false,"schema":{"type":"string"},"example":"continue"},{"name":"filter","in":"query","required":false,"schema":{"type":"string"},"example":"sample"},{"name":"focus","in":"query","required":false,"schema":{"type":"string"},"example":"sample"}]
+    responses: {"200":{"description":"A page of the feed, with the session to continue it","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FeedBatch"},"examples":{"sample":{"value":{"items":[{"id":"sample:1","stateKey":"feed:sample","title":"Garden opens","summary":"","url":"https://news.example/story","publishedAt":"2026-01-01T12:00:00.000Z","source":"sample","sourceInfo":{"id":"sample","type":"sample","label":"Sample","iconUrl":null},"state":{"isRead":false,"isSaved":false,"isArchived":false,"readAt":null,"savedAt":null,"archivedAt":null,"syncStatus":"synced"},"isRead":false}],"hasMore":false,"sessionId":"[redacted]","nextCursor":"sample:1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"No such session of the caller","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Scroll session expired"}}}}}},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/scroll/sessions/:sessionId"
+  variant: ""
+  operationId: feed.scroll-session.head
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Get the next page of a scrolling session, or everything it has shown."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"sessionId","in":"path","required":true,"schema":{"type":"string"},"example":"[redacted]"},{"name":"resume","in":"query","required":false,"schema":{"enum":["1"]},"example":"1"},{"name":"limit","in":"query","required":false,"schema":{"type":"string"},"example":"15"},{"name":"cursor","in":"query","required":false,"schema":{"type":"string"},"example":"continue"},{"name":"filter","in":"query","required":false,"schema":{"type":"string"},"example":"sample"},{"name":"focus","in":"query","required":false,"schema":{"type":"string"},"example":"sample"}]
+    responses: {"200":{"description":"A page of the feed, with the session to continue it"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"No such session of the caller"},"500":{"description":"The feed could not be read or changed"}}
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/scroll"
+  variant: ""
+  operationId: feed.scroll.get
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Show the caller's mixed feed, fetching from its sources as needed, and record it in the caller's history."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"cursor","in":"query","required":false,"schema":{"type":"string"},"example":"sample:1"},{"name":"limit","in":"query","required":false,"schema":{"type":"string"},"example":"15"},{"name":"focus","in":"query","required":false,"schema":{"type":"string"},"example":"sample"},{"name":"source","in":"query","required":false,"schema":{"type":"string"},"example":"sample"},{"name":"nocache","in":"query","required":false,"schema":{"enum":["1"]},"example":"1"},{"name":"filter","in":"query","required":false,"schema":{"type":"string"},"example":"sample"},{"name":"session","in":"query","required":false,"schema":{"type":"string"},"example":"[redacted]"},{"name":"debug","in":"query","required":false,"schema":{"enum":["1"]},"example":"1"}]
+    responses: {"200":{"description":"A page of the feed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FeedBatch"},"examples":{"sample":{"value":{"items":[{"id":"sample:1","stateKey":"feed:sample","title":"Garden opens","summary":"","url":"https://news.example/story","publishedAt":"2026-01-01T12:00:00.000Z","source":"sample","sourceInfo":{"id":"sample","type":"sample","label":"Sample","iconUrl":null},"state":{"isRead":false,"isSaved":false,"isArchived":false,"readAt":null,"savedAt":null,"archivedAt":null,"syncStatus":"synced"},"isRead":false}],"hasMore":false}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/scroll"
+  variant: ""
+  operationId: feed.scroll.head
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Show the caller's mixed feed, fetching from its sources as needed, and record it in the caller's history."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"cursor","in":"query","required":false,"schema":{"type":"string"},"example":"sample:1"},{"name":"limit","in":"query","required":false,"schema":{"type":"string"},"example":"15"},{"name":"focus","in":"query","required":false,"schema":{"type":"string"},"example":"sample"},{"name":"source","in":"query","required":false,"schema":{"type":"string"},"example":"sample"},{"name":"nocache","in":"query","required":false,"schema":{"enum":["1"]},"example":"1"},{"name":"filter","in":"query","required":false,"schema":{"type":"string"},"example":"sample"},{"name":"session","in":"query","required":false,"schema":{"type":"string"},"example":"[redacted]"},{"name":"debug","in":"query","required":false,"schema":{"enum":["1"]},"example":"1"}]
+    responses: {"200":{"description":"A page of the feed"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed"}}
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/scroll/item/:slug"
+  variant: ""
+  operationId: feed.scroll-item.get
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Open one feed item from a link, with its details."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"slug","in":"path","required":true,"schema":{"type":"string"},"example":"c2FtcGxlOjE"}]
+    responses: {"200":{"description":"The item","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FeedDetail"},"examples":{"sample":{"value":{"item":{"id":"sample:1","stateKey":"feed:sample","title":"Garden opens","summary":"","url":"https://news.example/story","publishedAt":"2026-01-01T12:00:00.000Z","source":"sample","sourceInfo":{"id":"sample","type":"sample","label":"Sample","iconUrl":null},"state":{"isRead":false,"isSaved":false,"isArchived":false,"readAt":null,"savedAt":null,"archivedAt":null,"syncStatus":"synced"},"isRead":false},"sections":[],"ogImage":null,"ogDescription":null}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"The item is no longer kept","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Item not found or expired"}}}}}},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/scroll/item/:slug"
+  variant: ""
+  operationId: feed.scroll-item.head
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Open one feed item from a link, with its details."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"slug","in":"path","required":true,"schema":{"type":"string"},"example":"c2FtcGxlOjE"}]
+    responses: {"200":{"description":"The item"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"The item is no longer kept"},"500":{"description":"The feed could not be read or changed"}}
+- surfaceId: http.feed
+  channel: http
+  operation: "POST /api/v1/feed/scroll/dismiss"
+  variant: ""
+  operationId: feed.scroll-dismiss.post
+  action: feed.write
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  http:
+    description: "Take items out of the feed and mark them read at their source."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"itemIds":{"type":"array","minItems":1,"maxItems":200,"items":{}}},"required":["itemIds"]},"examples":{"sample":{"value":{"itemIds":["sample:1"]}}}}}}
+    responses: {"200":{"description":"All were taken out","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FeedDismissal"},"examples":{"sample":{"value":{"dismissed":1,"failed":[]}}}}}},"207":{"description":"Some were taken out","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FeedDismissal"},"examples":{"sample":{"value":{"dismissed":1,"failed":["sample:2"]}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"itemIds array required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"502":{"description":"None were taken out","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FeedDismissal"},"examples":{"sample":{"value":{"dismissed":0,"failed":["sample:1"]}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/detail/:feedItemId"
+  variant: ""
+  operationId: feed.detail.get
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Get the full details of a feed item from its source."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"feedItemId","in":"path","required":true,"schema":{"type":"string"},"example":"sample:1"},{"name":"meta","in":"query","required":false,"schema":{"type":"string"},"example":"{}"},{"name":"link","in":"query","required":false,"schema":{"type":"string"},"example":"https://news.example/story"},{"name":"quality","in":"query","required":false,"schema":{"type":"string"},"example":"high"}]
+    responses: {"200":{"description":"The details","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FeedDetail"},"examples":{"sample":{"value":{"sections":[{"type":"article","data":{"title":"Garden opens"}}]}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"feedItemId required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"The source has no details for it","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"No detail available"}}}}}},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/detail/:feedItemId"
+  variant: ""
+  operationId: feed.detail.head
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Get the full details of a feed item from its source."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"feedItemId","in":"path","required":true,"schema":{"type":"string"},"example":"sample:1"},{"name":"meta","in":"query","required":false,"schema":{"type":"string"},"example":"{}"},{"name":"link","in":"query","required":false,"schema":{"type":"string"},"example":"https://news.example/story"},{"name":"quality","in":"query","required":false,"schema":{"type":"string"},"example":"high"}]
+    responses: {"200":{"description":"The details"},"400":{"description":"The request is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"The source has no details for it"},"500":{"description":"The feed could not be read or changed"}}
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/icon"
+  variant: ""
+  operationId: feed.icon.get
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Fetch the icon of a website."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"url","in":"query","required":true,"schema":{"type":"string"},"example":"https://news.example/story"}]
+    responses: {"200":{"description":"The icon","content":{"image/png":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"url parameter required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"The site has no icon that could be fetched","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Icon not found"}}}}}},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/icon"
+  variant: ""
+  operationId: feed.icon.head
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Fetch the icon of a website."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"url","in":"query","required":true,"schema":{"type":"string"},"example":"https://news.example/story"}]
+    responses: {"200":{"description":"The icon"},"400":{"description":"The request is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"The site has no icon that could be fetched"},"500":{"description":"The feed could not be read or changed"}}
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/image"
+  variant: ""
+  operationId: feed.image.get
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Fetch a picture from a website, or a placeholder when it cannot be fetched."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"url","in":"query","required":true,"schema":{"type":"string"},"example":"https://news.example/story"}]
+    responses: {"200":{"description":"The picture","content":{"image/jpeg":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"url parameter required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/image"
+  variant: ""
+  operationId: feed.image.head
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Fetch a picture from a website, or a placeholder when it cannot be fetched."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"url","in":"query","required":true,"schema":{"type":"string"},"example":"https://news.example/story"}]
+    responses: {"200":{"description":"The picture"},"400":{"description":"The request is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed"}}
+- surfaceId: http.feed
+  channel: http
+  operation: "GET /api/v1/feed/readable"
+  variant: ""
+  operationId: feed.readable.get
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Fetch a web page and return its article text."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"url","in":"query","required":true,"schema":{"type":"string"},"example":"https://news.example/story"}]
+    responses: {"200":{"description":"The article","content":{"application/json":{"schema":{"type":"object","properties":{"title":{"anyOf":[{"type":"string"},{"type":"null"}]},"content":{"type":"string"},"wordCount":{"type":"integer"},"ogImage":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["title","content","wordCount"]},"examples":{"sample":{"value":{"title":"Garden opens","content":"The garden opened.","wordCount":3,"ogImage":null}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"url parameter required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"502":{"description":"The page could not be fetched or read","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Failed to extract content"}}}}}}}
+- surfaceId: http.feed
+  channel: http
+  operation: "HEAD /api/v1/feed/readable"
+  variant: ""
+  operationId: feed.readable.head
+  action: feed.history
+  access: protected
+  registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  http:
+    description: "Fetch a web page and return its article text."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"url","in":"query","required":true,"schema":{"type":"string"},"example":"https://news.example/story"}]
+    responses: {"200":{"description":"The article"},"400":{"description":"The request is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed"},"502":{"description":"The page could not be fetched or read"}}

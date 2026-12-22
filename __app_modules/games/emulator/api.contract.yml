@@ -1,0 +1,662 @@
+# Emulated games. Saved progress belongs to one person: these routes open only the caller's
+# own, whatever name the request carries. Household lighting effects run only from a paired
+# screen that holds a grant for that exact effect.
+version: 1
+owner: __app_modules/games/emulator
+components:
+  schemas:
+    EmulatorError: {"type":"object","properties":{"error":{"type":"string"}},"required":["error"]}
+    EmulatorCodedError: {"type":"object","properties":{"error":{"type":"string"},"code":{"type":"string"}},"required":["error","code"]}
+    EmulatorRefusal: {"type":"object","properties":{"ok":{"const":false},"code":{"type":"string"},"error":{"type":"string"}},"required":["ok","code","error"]}
+    EmulatorProvenance: {"type":"object","properties":{"romHash":{"type":"string"},"core":{"type":"object","properties":{"name":{"type":"string"},"bundleHash":{"type":"string"},"format":{"type":"integer"},"variant":{"enum":["wasm","legacy-wasm"]}},"required":["name","bundleHash","format","variant"]}},"required":["romHash","core"]}
+    EmulatorCheckpointRecord: {"type":"object","properties":{"schema":{"type":"integer"},"revision":{"type":"string"},"parent":{"anyOf":[{"type":"object","properties":{"revision":{"type":"string"},"hash":{"type":"string"}},"required":["revision","hash"]},{"type":"null"}]},"key":{"type":"object","properties":{"system":{"type":"string"},"user":{"type":"string"},"gameId":{"type":"string"}},"required":[]},"createdAt":{"type":"string"},"kind":{"enum":["save","baseline","import","recover","reset"]},"captureId":{"type":"string"},"sessionId":{"type":"string"},"sequence":{"type":"integer"},"provenance":{"$ref":"#/components/schemas/EmulatorProvenance"},"artifacts":{"type":"object","properties":{"snapshot":{"anyOf":[{"type":"object","properties":{"hash":{"type":"string"},"bytes":{"type":"integer"}},"required":["hash","bytes"]},{"type":"null"}]},"battery":{"anyOf":[{"type":"object","properties":{"hash":{"type":"string"},"bytes":{"type":"integer"}},"required":["hash","bytes"]},{"type":"null"}]}},"required":["snapshot","battery"]},"restoredFrom":{"anyOf":[{"type":"string"},{"type":"null"}]},"repairToken":{"type":"string"}},"required":["schema","revision","parent","key","createdAt","kind","captureId","sessionId","sequence","provenance","artifacts"]}
+    EmulatorCheckpoint: {"allOf":[{"$ref":"#/components/schemas/EmulatorCheckpointRecord"},{"type":"object","properties":{"snapshot":{"anyOf":[{"type":"string"},{"type":"null"}]},"battery":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["snapshot","battery"]}]}
+    EmulatorGame: {"type":"object","properties":{"id":{"type":"string"},"system":{"type":"string"},"title":{"type":"string"},"saveMode":{"type":"string"},"saveOwner":{"anyOf":[{"type":"string"},{"type":"null"}]},"core":{"anyOf":[{"type":"string"},{"type":"null"}]},"governance":{"anyOf":[{"type":"object"},{"type":"null"}]},"shader":{},"chrome":{},"native":{},"presentation":{"anyOf":[{"type":"object"},{"type":"null"}]},"states":{},"bindings":{},"calibration":{},"romUrl":{"type":"string"},"coverUrl":{"type":"string"},"bezelUrl":{"type":"string"}},"required":["id","system","saveMode","saveOwner","core","governance","shader","chrome","native","presentation","states","bindings","calibration","romUrl","coverUrl","bezelUrl"]}
+    EmulatorConsole: {"type":"object","properties":{"system":{"anyOf":[{"type":"string"},{"type":"null"}]},"label":{"anyOf":[{"type":"string"},{"type":"null"}]},"placeholder":{"type":"boolean"},"logo":{"anyOf":[{"type":"string"},{"type":"null"}]},"logoUrl":{"type":"string"},"all":{"type":"boolean"},"comingSoon":{"type":"boolean"}},"required":["system","label","placeholder","logo"]}
+permissions:
+- {"id":"emulator.catalog.read","serviceId":"emulator","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"emulator.history","serviceId":"emulator","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"emulator.write","serviceId":"emulator","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"emulator.manage.read","serviceId":"emulator","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
+- {"id":"emulator.manage.write","serviceId":"emulator","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
+- {"id":"emulator.effect.write","serviceId":"emulator","resourceType":"effect","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["write","execute"],"callerKinds":["device"],"surfaces":["kiosk","room","service"],"proof":["device"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.emulator
+  channel: http
+  operation: "GET /api/v1/emulator/art/:system/:gameId/:kind"
+  variant: ""
+  operationId: emulator.art.system.gameId.kind.get
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "Show the cover or the frame picture of one game."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"kind","in":"path","required":true,"schema":{"enum":["cover","bezel"]},"example":"cover"}]
+    responses: {"200":{"description":"The picture","content":{"image/*":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"A name or the kind of picture is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"bad kind"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such file","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"not found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"internal error"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/art/:system/:gameId/:kind"
+  variant: ""
+  operationId: emulator.art.system.gameId.kind.head
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "Show the cover or the frame picture of one game."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"kind","in":"path","required":true,"schema":{"enum":["cover","bezel"]},"example":"cover"}]
+    responses: {"200":{"description":"The picture"},"400":{"description":"A name or the kind of picture is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such file"},"500":{"description":"The request failed"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "POST /api/v1/emulator/bt/pair"
+  variant: ""
+  operationId: emulator.bt.pair.post
+  action: emulator.manage.write
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"command","effectTarget":"emulator.manage.write"}
+  http:
+    description: "Put the game room's Bluetooth receiver into pairing mode for a short time."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"durationMs":{"type":"number"}},"required":[]},"examples":{"sample":{"value":{"durationMs":30000}}}}}}
+    responses: {"202":{"description":"Pairing was requested. Progress is announced separately.","content":{"application/json":{"schema":{"type":"object","properties":{"requestId":{"type":"string"}},"required":["requestId"]},"examples":{"sample":{"value":{"requestId":"pair-1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current administrator grant refused"},"500":{"description":"The request could not be announced"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "GET /api/v1/emulator/checkpoint/:system/:gameId"
+  variant: ""
+  operationId: emulator.checkpoint.system.gameId.get
+  action: emulator.history
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  http:
+    description: "Read the caller's latest progress in a game. The first read also puts older saves under protection."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"},{"name":"variant","in":"query","required":false,"schema":{"enum":["wasm","legacy-wasm"]},"example":"wasm"}]
+    responses: {"200":{"description":"The latest progress, or null","content":{"application/json":{"schema":{"type":"object","properties":{"saveMode":{"enum":["state","battery"]},"provenance":{"$ref":"#/components/schemas/EmulatorProvenance"},"head":{"anyOf":[{"$ref":"#/components/schemas/EmulatorCheckpoint"},{"type":"null"}]},"compatible":{"type":"boolean"}},"required":["saveMode","provenance","head","compatible"]},"examples":{"sample":{"value":{"saveMode":"battery","provenance":{"romHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","core":{"name":"examplecore","bundleHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","format":1,"variant":"wasm"}},"head":null,"compatible":true}}}}}},"400":{"description":"The request or its save data is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Checkpoint metadata is required","code":"ECHECKPOINTINVALID"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, the request names another person, or the save belongs to another player"},"404":{"description":"No such game or saved point","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Unknown emulator game","code":"ENOENT"}}}}}},"409":{"description":"Progress changed since it was read, or needs an explicit recovery","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Progress changed elsewhere","code":"ECHECKPOINTCONFLICT"}}}}}},"422":{"description":"The stored progress is damaged and must be repaired","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Stored progress is damaged","code":"ECHECKPOINTCORRUPT"}}}}}},"500":{"description":"Progress could not be read or saved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Could not read or save progress","code":"ECHECKPOINTUNAVAILABLE"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/checkpoint/:system/:gameId"
+  variant: ""
+  operationId: emulator.checkpoint.system.gameId.head
+  action: emulator.history
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  http:
+    description: "Read the caller's latest progress in a game. The first read also puts older saves under protection."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"},{"name":"variant","in":"query","required":false,"schema":{"enum":["wasm","legacy-wasm"]},"example":"wasm"}]
+    responses: {"200":{"description":"The latest progress, or null"},"400":{"description":"The request or its save data is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, the request names another person, or the save belongs to another player"},"404":{"description":"No such game or saved point"},"409":{"description":"Progress changed since it was read, or needs an explicit recovery"},"422":{"description":"The stored progress is damaged and must be repaired"},"500":{"description":"Progress could not be read or saved"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "PUT /api/v1/emulator/checkpoint/:system/:gameId"
+  variant: ""
+  operationId: emulator.checkpoint.system.gameId.put
+  action: emulator.write
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"command","effectTarget":"emulator.write"}
+  http:
+    description: "Save the caller's progress in a game, only when it builds on what they last read."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"expectedRevision":{"anyOf":[{"type":"string"},{"type":"null"}]},"captureId":{"type":"string"},"sessionId":{"type":"string"},"sequence":{"type":"integer","minimum":0},"provenance":{"$ref":"#/components/schemas/EmulatorProvenance"},"snapshot":{"anyOf":[{"type":"string"},{"type":"null"}]},"battery":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["expectedRevision","captureId","sessionId","sequence","provenance","snapshot"]},"examples":{"sample":{"value":{"expectedRevision":null,"captureId":"capture-1","sessionId":"[redacted]","sequence":1,"provenance":{"romHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","core":{"name":"examplecore","bundleHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","format":1,"variant":"wasm"}},"snapshot":"ZXhhbXBsZQ==","battery":null}}}}}}
+    responses: {"200":{"description":"The saved progress","content":{"application/json":{"schema":{"type":"object","properties":{"head":{"$ref":"#/components/schemas/EmulatorCheckpoint"}},"required":["head"]},"examples":{"sample":{"value":{"head":{"schema":1,"revision":"revision-1","parent":null,"key":{},"createdAt":"2030-01-05T18:00:00.000Z","kind":"save","captureId":"capture-1","sessionId":"[redacted]","sequence":1,"provenance":{"romHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","core":{"name":"examplecore","bundleHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","format":1,"variant":"wasm"}},"artifacts":{"snapshot":{"hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bytes":7},"battery":null},"snapshot":"ZXhhbXBsZQ==","battery":null}}}}}}},"400":{"description":"The request or its save data is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Checkpoint metadata is required","code":"ECHECKPOINTINVALID"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, the request names another person, or the save belongs to another player"},"404":{"description":"No such game or saved point","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Unknown emulator game","code":"ENOENT"}}}}}},"409":{"description":"Progress changed since it was read, or needs an explicit recovery","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Progress changed elsewhere","code":"ECHECKPOINTCONFLICT"}}}}}},"413":{"description":"The save data is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Save data is too large","code":"ECHECKPOINTTOOLARGE"}}}}}},"422":{"description":"The stored progress is damaged and must be repaired","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Stored progress is damaged","code":"ECHECKPOINTCORRUPT"}}}}}},"500":{"description":"Progress could not be read or saved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Could not read or save progress","code":"ECHECKPOINTUNAVAILABLE"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "GET /api/v1/emulator/checkpoint/:system/:gameId/history"
+  variant: ""
+  operationId: emulator.checkpoint.system.gameId.history.get
+  action: emulator.history
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  http:
+    description: "List the points saved in the caller's own progress."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    responses: {"200":{"description":"Saved points, newest first","content":{"application/json":{"schema":{"type":"object","properties":{"checkpoints":{"type":"array","items":{"$ref":"#/components/schemas/EmulatorCheckpointRecord"}}},"required":["checkpoints"]},"examples":{"sample":{"value":{"checkpoints":[]}}}}}},"400":{"description":"The request or its save data is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Checkpoint metadata is required","code":"ECHECKPOINTINVALID"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, the request names another person, or the save belongs to another player"},"404":{"description":"No such game or saved point","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Unknown emulator game","code":"ENOENT"}}}}}},"409":{"description":"Progress changed since it was read, or needs an explicit recovery","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Progress changed elsewhere","code":"ECHECKPOINTCONFLICT"}}}}}},"422":{"description":"The stored progress is damaged and must be repaired","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Stored progress is damaged","code":"ECHECKPOINTCORRUPT"}}}}}},"500":{"description":"Progress could not be read or saved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Could not read or save progress","code":"ECHECKPOINTUNAVAILABLE"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/checkpoint/:system/:gameId/history"
+  variant: ""
+  operationId: emulator.checkpoint.system.gameId.history.head
+  action: emulator.history
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  http:
+    description: "List the points saved in the caller's own progress."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    responses: {"200":{"description":"Saved points, newest first"},"400":{"description":"The request or its save data is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, the request names another person, or the save belongs to another player"},"404":{"description":"No such game or saved point"},"409":{"description":"Progress changed since it was read, or needs an explicit recovery"},"422":{"description":"The stored progress is damaged and must be repaired"},"500":{"description":"Progress could not be read or saved"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "POST /api/v1/emulator/checkpoint/:system/:gameId/import"
+  variant: ""
+  operationId: emulator.checkpoint.system.gameId.import.post
+  action: emulator.write
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"command","effectTarget":"emulator.write"}
+  http:
+    description: "Bring the caller's progress in from another copy of the game."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"expectedRevision":{"anyOf":[{"type":"string"},{"type":"null"}]},"captureId":{"type":"string"},"sessionId":{"type":"string"},"sequence":{"type":"integer","minimum":0},"provenance":{"$ref":"#/components/schemas/EmulatorProvenance"},"snapshot":{"anyOf":[{"type":"string"},{"type":"null"}]},"battery":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["expectedRevision","captureId","sessionId","sequence","provenance"]},"examples":{"sample":{"value":{"expectedRevision":null,"captureId":"capture-1","sessionId":"[redacted]","sequence":1,"provenance":{"romHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","core":{"name":"examplecore","bundleHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","format":1,"variant":"wasm"}},"battery":"ZXhhbXBsZQ=="}}}}}}
+    responses: {"200":{"description":"The imported progress","content":{"application/json":{"schema":{"type":"object","properties":{"head":{"$ref":"#/components/schemas/EmulatorCheckpoint"}},"required":["head"]},"examples":{"sample":{"value":{"head":{"schema":1,"revision":"revision-1","parent":null,"key":{},"createdAt":"2030-01-05T18:00:00.000Z","kind":"save","captureId":"capture-1","sessionId":"[redacted]","sequence":1,"provenance":{"romHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","core":{"name":"examplecore","bundleHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","format":1,"variant":"wasm"}},"artifacts":{"snapshot":{"hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bytes":7},"battery":null},"snapshot":"ZXhhbXBsZQ==","battery":null}}}}}}},"400":{"description":"The request or its save data is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Checkpoint metadata is required","code":"ECHECKPOINTINVALID"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, the request names another person, or the save belongs to another player"},"404":{"description":"No such game or saved point","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Unknown emulator game","code":"ENOENT"}}}}}},"409":{"description":"Progress changed since it was read, or needs an explicit recovery","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Progress changed elsewhere","code":"ECHECKPOINTCONFLICT"}}}}}},"413":{"description":"The save data is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Save data is too large","code":"ECHECKPOINTTOOLARGE"}}}}}},"422":{"description":"The stored progress is damaged and must be repaired","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Stored progress is damaged","code":"ECHECKPOINTCORRUPT"}}}}}},"500":{"description":"Progress could not be read or saved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Could not read or save progress","code":"ECHECKPOINTUNAVAILABLE"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "POST /api/v1/emulator/checkpoint/:system/:gameId/recover"
+  variant: ""
+  operationId: emulator.checkpoint.system.gameId.recover.post
+  action: emulator.write
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"command","effectTarget":"emulator.write"}
+  http:
+    description: "Go back to an earlier point in the caller's own progress."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"expectedRevision":{"anyOf":[{"type":"string"},{"type":"null"}]},"captureId":{"type":"string"},"sessionId":{"type":"string"},"sequence":{"type":"integer","minimum":0},"provenance":{"$ref":"#/components/schemas/EmulatorProvenance"},"sourceRevision":{"type":"string"}},"required":["expectedRevision","captureId","sessionId","sequence","provenance","sourceRevision"]},"examples":{"sample":{"value":{"expectedRevision":null,"captureId":"capture-1","sessionId":"[redacted]","sequence":1,"provenance":{"romHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","core":{"name":"examplecore","bundleHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","format":1,"variant":"wasm"}},"sourceRevision":"revision-1"}}}}}}
+    responses: {"200":{"description":"The recovered progress","content":{"application/json":{"schema":{"type":"object","properties":{"head":{"$ref":"#/components/schemas/EmulatorCheckpoint"}},"required":["head"]},"examples":{"sample":{"value":{"head":{"schema":1,"revision":"revision-1","parent":null,"key":{},"createdAt":"2030-01-05T18:00:00.000Z","kind":"save","captureId":"capture-1","sessionId":"[redacted]","sequence":1,"provenance":{"romHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","core":{"name":"examplecore","bundleHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","format":1,"variant":"wasm"}},"artifacts":{"snapshot":{"hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bytes":7},"battery":null},"snapshot":"ZXhhbXBsZQ==","battery":null}}}}}}},"400":{"description":"The request or its save data is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Checkpoint metadata is required","code":"ECHECKPOINTINVALID"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, the request names another person, or the save belongs to another player"},"404":{"description":"No such game or saved point","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Unknown emulator game","code":"ENOENT"}}}}}},"409":{"description":"Progress changed since it was read, or needs an explicit recovery","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Progress changed elsewhere","code":"ECHECKPOINTCONFLICT"}}}}}},"413":{"description":"The save data is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Save data is too large","code":"ECHECKPOINTTOOLARGE"}}}}}},"422":{"description":"The stored progress is damaged and must be repaired","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Stored progress is damaged","code":"ECHECKPOINTCORRUPT"}}}}}},"500":{"description":"Progress could not be read or saved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Could not read or save progress","code":"ECHECKPOINTUNAVAILABLE"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "GET /api/v1/emulator/checkpoint/:system/:gameId/recovery"
+  variant: ""
+  operationId: emulator.checkpoint.system.gameId.recovery.get
+  action: emulator.history
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  http:
+    description: "Check the caller's progress for damage and list what can be recovered. This also puts older saves under protection."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"},{"name":"variant","in":"query","required":false,"schema":{"enum":["wasm","legacy-wasm"]},"example":"wasm"}]
+    responses: {"200":{"description":"The state of the progress and each point found","content":{"application/json":{"schema":{"type":"object","properties":{"saveMode":{"enum":["state","battery"]},"provenance":{"$ref":"#/components/schemas/EmulatorProvenance"},"headToken":{"type":"string"},"damagedHead":{"type":"boolean"},"damagedProtection":{"type":"boolean"},"requiresRepair":{"type":"boolean"},"currentRevision":{"anyOf":[{"type":"string"},{"type":"null"}]},"head":{"anyOf":[{"$ref":"#/components/schemas/EmulatorCheckpointRecord"},{"type":"null"}]},"checkpoints":{"type":"array","items":{"anyOf":[{"allOf":[{"$ref":"#/components/schemas/EmulatorCheckpointRecord"},{"type":"object","properties":{"usable":{"const":true}},"required":["usable"]}]},{"type":"object","properties":{"revision":{"type":"string"},"usable":{"const":false},"error":{"type":"string"}},"required":["revision","usable","error"]}]}}},"required":["saveMode","provenance","headToken","damagedHead","damagedProtection","requiresRepair","currentRevision","head","checkpoints"]},"examples":{"sample":{"value":{"saveMode":"battery","provenance":{"romHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","core":{"name":"examplecore","bundleHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","format":1,"variant":"wasm"}},"headToken":"[redacted]","damagedHead":false,"damagedProtection":false,"requiresRepair":false,"currentRevision":null,"head":null,"checkpoints":[]}}}}}},"400":{"description":"The request or its save data is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Checkpoint metadata is required","code":"ECHECKPOINTINVALID"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, the request names another person, or the save belongs to another player"},"404":{"description":"No such game or saved point","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Unknown emulator game","code":"ENOENT"}}}}}},"409":{"description":"Progress changed since it was read, or needs an explicit recovery","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Progress changed elsewhere","code":"ECHECKPOINTCONFLICT"}}}}}},"422":{"description":"The stored progress is damaged and must be repaired","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Stored progress is damaged","code":"ECHECKPOINTCORRUPT"}}}}}},"500":{"description":"Progress could not be read or saved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Could not read or save progress","code":"ECHECKPOINTUNAVAILABLE"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/checkpoint/:system/:gameId/recovery"
+  variant: ""
+  operationId: emulator.checkpoint.system.gameId.recovery.head
+  action: emulator.history
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  http:
+    description: "Check the caller's progress for damage and list what can be recovered. This also puts older saves under protection."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"},{"name":"variant","in":"query","required":false,"schema":{"enum":["wasm","legacy-wasm"]},"example":"wasm"}]
+    responses: {"200":{"description":"The state of the progress and each point found"},"400":{"description":"The request or its save data is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, the request names another person, or the save belongs to another player"},"404":{"description":"No such game or saved point"},"409":{"description":"Progress changed since it was read, or needs an explicit recovery"},"422":{"description":"The stored progress is damaged and must be repaired"},"500":{"description":"Progress could not be read or saved"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "GET /api/v1/emulator/checkpoint/:system/:gameId/recovery/revision/:revision"
+  variant: ""
+  operationId: emulator.checkpoint.system.gameId.recovery.revision.revision.get
+  action: emulator.history
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  http:
+    description: "Read one recoverable point of the caller's own progress."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"revision","in":"path","required":true,"schema":{"type":"string"},"example":"revision-1"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    responses: {"200":{"description":"The recoverable point","content":{"application/json":{"schema":{"type":"object","properties":{"head":{"$ref":"#/components/schemas/EmulatorCheckpoint"}},"required":["head"]},"examples":{"sample":{"value":{"head":{"schema":1,"revision":"revision-1","parent":null,"key":{},"createdAt":"2030-01-05T18:00:00.000Z","kind":"save","captureId":"capture-1","sessionId":"[redacted]","sequence":1,"provenance":{"romHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","core":{"name":"examplecore","bundleHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","format":1,"variant":"wasm"}},"artifacts":{"snapshot":{"hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bytes":7},"battery":null},"snapshot":"ZXhhbXBsZQ==","battery":null}}}}}}},"400":{"description":"The request or its save data is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Checkpoint metadata is required","code":"ECHECKPOINTINVALID"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, the request names another person, or the save belongs to another player"},"404":{"description":"No such game or saved point","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Unknown emulator game","code":"ENOENT"}}}}}},"409":{"description":"Progress changed since it was read, or needs an explicit recovery","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Progress changed elsewhere","code":"ECHECKPOINTCONFLICT"}}}}}},"422":{"description":"The stored progress is damaged and must be repaired","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Stored progress is damaged","code":"ECHECKPOINTCORRUPT"}}}}}},"500":{"description":"Progress could not be read or saved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Could not read or save progress","code":"ECHECKPOINTUNAVAILABLE"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/checkpoint/:system/:gameId/recovery/revision/:revision"
+  variant: ""
+  operationId: emulator.checkpoint.system.gameId.recovery.revision.revision.head
+  action: emulator.history
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  http:
+    description: "Read one recoverable point of the caller's own progress."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"revision","in":"path","required":true,"schema":{"type":"string"},"example":"revision-1"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    responses: {"200":{"description":"The recoverable point"},"400":{"description":"The request or its save data is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, the request names another person, or the save belongs to another player"},"404":{"description":"No such game or saved point"},"409":{"description":"Progress changed since it was read, or needs an explicit recovery"},"422":{"description":"The stored progress is damaged and must be repaired"},"500":{"description":"Progress could not be read or saved"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "POST /api/v1/emulator/checkpoint/:system/:gameId/repair"
+  variant: ""
+  operationId: emulator.checkpoint.system.gameId.repair.post
+  action: emulator.write
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"command","effectTarget":"emulator.write"}
+  http:
+    description: "Replace damaged progress of the caller with a chosen earlier point, an import or a fresh start."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"expectedRevision":{"anyOf":[{"type":"string"},{"type":"null"}]},"captureId":{"type":"string"},"sessionId":{"type":"string"},"sequence":{"type":"integer","minimum":0},"provenance":{"$ref":"#/components/schemas/EmulatorProvenance"},"snapshot":{"anyOf":[{"type":"string"},{"type":"null"}]},"battery":{"anyOf":[{"type":"string"},{"type":"null"}]},"sourceRevision":{"anyOf":[{"type":"string"},{"type":"null"}]},"expectedHeadToken":{"type":"string"},"intent":{"enum":["import","reset"]}},"required":["expectedRevision","captureId","sessionId","sequence","provenance","expectedHeadToken"]},"examples":{"sample":{"value":{"expectedRevision":null,"captureId":"capture-1","sessionId":"[redacted]","sequence":1,"provenance":{"romHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","core":{"name":"examplecore","bundleHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","format":1,"variant":"wasm"}},"sourceRevision":"revision-1","expectedHeadToken":"[redacted]"}}}}}}
+    responses: {"200":{"description":"The repaired progress","content":{"application/json":{"schema":{"type":"object","properties":{"head":{"$ref":"#/components/schemas/EmulatorCheckpoint"}},"required":["head"]},"examples":{"sample":{"value":{"head":{"schema":1,"revision":"revision-1","parent":null,"key":{},"createdAt":"2030-01-05T18:00:00.000Z","kind":"save","captureId":"capture-1","sessionId":"[redacted]","sequence":1,"provenance":{"romHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","core":{"name":"examplecore","bundleHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","format":1,"variant":"wasm"}},"artifacts":{"snapshot":{"hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bytes":7},"battery":null},"snapshot":"ZXhhbXBsZQ==","battery":null}}}}}}},"400":{"description":"The request or its save data is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Checkpoint metadata is required","code":"ECHECKPOINTINVALID"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, the request names another person, or the save belongs to another player"},"404":{"description":"No such game or saved point","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Unknown emulator game","code":"ENOENT"}}}}}},"409":{"description":"Progress changed since it was read, or needs an explicit recovery","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Progress changed elsewhere","code":"ECHECKPOINTCONFLICT"}}}}}},"413":{"description":"The save data is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Save data is too large","code":"ECHECKPOINTTOOLARGE"}}}}}},"422":{"description":"The stored progress is damaged and must be repaired","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Stored progress is damaged","code":"ECHECKPOINTCORRUPT"}}}}}},"500":{"description":"Progress could not be read or saved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Could not read or save progress","code":"ECHECKPOINTUNAVAILABLE"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "POST /api/v1/emulator/checkpoint/:system/:gameId/reset"
+  variant: ""
+  operationId: emulator.checkpoint.system.gameId.reset.post
+  action: emulator.write
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"command","effectTarget":"emulator.write"}
+  http:
+    description: "Start the caller's game again. Earlier progress is kept and can be recovered."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"expectedRevision":{"anyOf":[{"type":"string"},{"type":"null"}]},"captureId":{"type":"string"},"sessionId":{"type":"string"},"sequence":{"type":"integer","minimum":0},"provenance":{"$ref":"#/components/schemas/EmulatorProvenance"}},"required":["expectedRevision","captureId","sessionId","sequence","provenance"]},"examples":{"sample":{"value":{"expectedRevision":null,"captureId":"capture-1","sessionId":"[redacted]","sequence":1,"provenance":{"romHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","core":{"name":"examplecore","bundleHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","format":1,"variant":"wasm"}}}}}}}}
+    responses: {"200":{"description":"The new empty progress","content":{"application/json":{"schema":{"type":"object","properties":{"head":{"$ref":"#/components/schemas/EmulatorCheckpoint"}},"required":["head"]},"examples":{"sample":{"value":{"head":{"schema":1,"revision":"revision-1","parent":null,"key":{},"createdAt":"2030-01-05T18:00:00.000Z","kind":"save","captureId":"capture-1","sessionId":"[redacted]","sequence":1,"provenance":{"romHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","core":{"name":"examplecore","bundleHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","format":1,"variant":"wasm"}},"artifacts":{"snapshot":{"hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bytes":7},"battery":null},"snapshot":"ZXhhbXBsZQ==","battery":null}}}}}}},"400":{"description":"The request or its save data is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Checkpoint metadata is required","code":"ECHECKPOINTINVALID"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, the request names another person, or the save belongs to another player"},"404":{"description":"No such game or saved point","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Unknown emulator game","code":"ENOENT"}}}}}},"409":{"description":"Progress changed since it was read, or needs an explicit recovery","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Progress changed elsewhere","code":"ECHECKPOINTCONFLICT"}}}}}},"413":{"description":"The save data is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Save data is too large","code":"ECHECKPOINTTOOLARGE"}}}}}},"422":{"description":"The stored progress is damaged and must be repaired","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Stored progress is damaged","code":"ECHECKPOINTCORRUPT"}}}}}},"500":{"description":"Progress could not be read or saved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Could not read or save progress","code":"ECHECKPOINTUNAVAILABLE"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "GET /api/v1/emulator/checkpoint/:system/:gameId/revision/:revision"
+  variant: ""
+  operationId: emulator.checkpoint.system.gameId.revision.revision.get
+  action: emulator.history
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  http:
+    description: "Read one saved point of the caller's own progress."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"revision","in":"path","required":true,"schema":{"type":"string"},"example":"revision-1"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    responses: {"200":{"description":"The saved point","content":{"application/json":{"schema":{"type":"object","properties":{"head":{"$ref":"#/components/schemas/EmulatorCheckpoint"}},"required":["head"]},"examples":{"sample":{"value":{"head":{"schema":1,"revision":"revision-1","parent":null,"key":{},"createdAt":"2030-01-05T18:00:00.000Z","kind":"save","captureId":"capture-1","sessionId":"[redacted]","sequence":1,"provenance":{"romHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","core":{"name":"examplecore","bundleHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","format":1,"variant":"wasm"}},"artifacts":{"snapshot":{"hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bytes":7},"battery":null},"snapshot":"ZXhhbXBsZQ==","battery":null}}}}}}},"400":{"description":"The request or its save data is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Checkpoint metadata is required","code":"ECHECKPOINTINVALID"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, the request names another person, or the save belongs to another player"},"404":{"description":"No such game or saved point","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Unknown emulator game","code":"ENOENT"}}}}}},"409":{"description":"Progress changed since it was read, or needs an explicit recovery","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Progress changed elsewhere","code":"ECHECKPOINTCONFLICT"}}}}}},"422":{"description":"The stored progress is damaged and must be repaired","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Stored progress is damaged","code":"ECHECKPOINTCORRUPT"}}}}}},"500":{"description":"Progress could not be read or saved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Could not read or save progress","code":"ECHECKPOINTUNAVAILABLE"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/checkpoint/:system/:gameId/revision/:revision"
+  variant: ""
+  operationId: emulator.checkpoint.system.gameId.revision.revision.head
+  action: emulator.history
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  http:
+    description: "Read one saved point of the caller's own progress."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"revision","in":"path","required":true,"schema":{"type":"string"},"example":"revision-1"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    responses: {"200":{"description":"The saved point"},"400":{"description":"The request or its save data is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, the request names another person, or the save belongs to another player"},"404":{"description":"No such game or saved point"},"409":{"description":"Progress changed since it was read, or needs an explicit recovery"},"422":{"description":"The stored progress is damaged and must be repaired"},"500":{"description":"Progress could not be read or saved"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "GET /api/v1/emulator/effects"
+  variant: ""
+  operationId: emulator.effects.get
+  action: emulator.manage.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.manage.read.response"}
+  http:
+    description: "Show which household lighting effects games have switched on."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Effects used since the last restart","content":{"application/json":{"schema":{"type":"object","properties":{"effects":{"type":"object","additionalProperties":{"type":"object","properties":{"applied":{"anyOf":[{"type":"string"},{"type":"null"}]},"desired":{"anyOf":[{"type":"string"},{"type":"null"}]},"game":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["applied","desired","game"]}}},"required":["effects"]},"examples":{"sample":{"value":{"effects":{"storm":{"applied":"enter","desired":"enter","game":"example-quest"}}}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current administrator grant refused"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/effects"
+  variant: ""
+  operationId: emulator.effects.head
+  action: emulator.manage.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.manage.read.response"}
+  http:
+    description: "Show which household lighting effects games have switched on."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Effects used since the last restart"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current administrator grant refused"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "POST /api/v1/emulator/effects/:effectId"
+  variant: ""
+  operationId: emulator.effects.effectId.post
+  action: emulator.effect.write
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"command","effectTarget":"emulator.effect.write"}
+  http:
+    description: "Let a paired game screen start or end one household lighting effect."
+    security: [{"stationCookie":[]}]
+    parameters: [{"name":"effectId","in":"path","required":true,"schema":{"type":"string"},"example":"storm"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"phase":{"enum":["enter","exit"]},"game":{"anyOf":[{"type":"string"},{"type":"null"}]},"reason":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["phase"]},"examples":{"sample":{"value":{"phase":"enter","game":"example-quest"}}}}}}
+    responses: {"200":{"description":"Whether the effect is changing now, later or already was so","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":true},"status":{"enum":["applying","queued","unchanged"]}},"required":["ok","status"]},"examples":{"sample":{"value":{"ok":true,"status":"applying"}}}}}},"400":{"description":"The phase is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorRefusal"},"examples":{"sample":{"value":{"ok":false,"code":"invalid_request","error":"effect id and phase (enter|exit) required"}}}}}},"401":{"description":"A current paired screen is required"},"403":{"description":"The screen has no grant for this effect or is not listed for effects, or a person made the request"},"404":{"description":"No such effect","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorRefusal"},"examples":{"sample":{"value":{"ok":false,"code":"unknown_effect","error":"no such effect"}}}}}},"503":{"description":"Effects are not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorRefusal"},"examples":{"sample":{"value":{"ok":false,"code":"unavailable","error":"effects are not configured"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "GET /api/v1/emulator/engine/*splat"
+  variant: ""
+  operationId: emulator.engine.splat.get
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "Read one file of the program that runs games in the browser."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"splat","in":"path","required":true,"description":"The file path, which may contain slashes.","schema":{"type":"string"},"example":"loader.js"}]
+    responses: {"200":{"description":"The file","content":{"text/javascript":{"schema":{"type":"string","format":"binary"}},"text/css":{"schema":{"type":"string","format":"binary"}},"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"A name in the address is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"bad request"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such file","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"not found"}}}}}},"500":{"description":"The file could not be read"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/engine/*splat"
+  variant: ""
+  operationId: emulator.engine.splat.head
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "Read one file of the program that runs games in the browser."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"splat","in":"path","required":true,"description":"The file path, which may contain slashes.","schema":{"type":"string"},"example":"loader.js"}]
+    responses: {"200":{"description":"The file"},"400":{"description":"A name in the address is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such file"},"500":{"description":"The file could not be read"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "GET /api/v1/emulator/handheld"
+  variant: ""
+  operationId: emulator.handheld.get
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "List the apps and settings a handheld console installs to play household games."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"What to install for each runner","content":{"application/json":{"schema":{"type":"object","properties":{"runners":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"apps":{"type":"array","items":{"type":"object","properties":{"package":{"type":"string"},"abi":{"anyOf":[{"type":"string"},{"type":"null"}]},"version":{"anyOf":[{"type":"string"},{"type":"null"}]},"url":{"type":"string"},"bytes":{"type":"integer"},"sha256":{"type":"string"}},"required":["package","url","bytes","sha256"]}},"settings":{},"presentationUrl":{"type":"string"}},"required":["id","apps"]}}},"required":["runners"]},"examples":{"sample":{"value":{"runners":[{"id":"example-runner","apps":[{"package":"org.example.player","abi":"arm64-v8a","version":"1.0","url":"/api/v1/emulator/handheld/files/example-runner/player.apk","bytes":7,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"settings":{}}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"internal error"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/handheld"
+  variant: ""
+  operationId: emulator.handheld.head
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "List the apps and settings a handheld console installs to play household games."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"What to install for each runner"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "GET /api/v1/emulator/handheld/files/:runner/:file"
+  variant: ""
+  operationId: emulator.handheld.files.runner.file.get
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "Read one app file for a handheld console to install."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"runner","in":"path","required":true,"schema":{"type":"string"},"example":"example-runner"},{"name":"file","in":"path","required":true,"schema":{"type":"string"},"example":"player.apk"},{"name":"Range","in":"header","required":false,"schema":{"type":"string"},"example":"bytes=0-1023"}]
+    responses: {"200":{"description":"The app file","content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"206":{"description":"Part of the file","content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"A name in the address is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"bad request"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such file","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"not found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"internal error"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/handheld/files/:runner/:file"
+  variant: ""
+  operationId: emulator.handheld.files.runner.file.head
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "Read one app file for a handheld console to install."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"runner","in":"path","required":true,"schema":{"type":"string"},"example":"example-runner"},{"name":"file","in":"path","required":true,"schema":{"type":"string"},"example":"player.apk"},{"name":"Range","in":"header","required":false,"schema":{"type":"string"},"example":"bytes=0-1023"}]
+    responses: {"200":{"description":"The app file"},"206":{"description":"Part of the file"},"400":{"description":"A name in the address is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such file"},"500":{"description":"The request failed"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "GET /api/v1/emulator/handheld/presentation/:runner"
+  variant: ""
+  operationId: emulator.handheld.presentation.runner.get
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "List the frame pictures and layout a handheld console needs for its screen size."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"runner","in":"path","required":true,"schema":{"type":"string"},"example":"example-runner"},{"name":"w","in":"query","required":true,"schema":{"type":"integer","minimum":200,"maximum":10000},"example":1280},{"name":"h","in":"query","required":true,"schema":{"type":"integer","minimum":200,"maximum":10000},"example":720}]
+    responses: {"200":{"description":"Files to copy and where the picture goes","content":{"application/json":{"schema":{"type":"object","properties":{"files":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"bytes":{"type":"integer"},"sha256":{"type":"string"},"url":{"type":"string"}},"required":["path","bytes","sha256","url"]}},"viewports":{"type":"object","additionalProperties":{"type":"object"}}},"required":["files","viewports"]},"examples":{"sample":{"value":{"files":[{"path":"overlay.png","bytes":7,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","url":"/api/v1/emulator/handheld/presentation/example-runner/file?path=overlay.png"}],"viewports":{}}}}}}},"400":{"description":"A name or the screen size is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"w and h must be the screen size in pixels"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such file","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"not found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"internal error"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/handheld/presentation/:runner"
+  variant: ""
+  operationId: emulator.handheld.presentation.runner.head
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "List the frame pictures and layout a handheld console needs for its screen size."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"runner","in":"path","required":true,"schema":{"type":"string"},"example":"example-runner"},{"name":"w","in":"query","required":true,"schema":{"type":"integer","minimum":200,"maximum":10000},"example":1280},{"name":"h","in":"query","required":true,"schema":{"type":"integer","minimum":200,"maximum":10000},"example":720}]
+    responses: {"200":{"description":"Files to copy and where the picture goes"},"400":{"description":"A name or the screen size is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such file"},"500":{"description":"The request failed"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "GET /api/v1/emulator/handheld/presentation/:runner/file"
+  variant: ""
+  operationId: emulator.handheld.presentation.runner.file.get
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "Read one of the frame or layout files for a handheld console."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"runner","in":"path","required":true,"schema":{"type":"string"},"example":"example-runner"},{"name":"path","in":"query","required":true,"schema":{"type":"string"},"example":"overlay.png"},{"name":"Range","in":"header","required":false,"schema":{"type":"string"},"example":"bytes=0-1023"}]
+    responses: {"200":{"description":"The file","content":{"image/*":{"schema":{"type":"string","format":"binary"}},"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"206":{"description":"Part of the file","content":{"image/*":{"schema":{"type":"string","format":"binary"}},"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"A name in the address is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"bad request"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such file","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"not found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"internal error"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/handheld/presentation/:runner/file"
+  variant: ""
+  operationId: emulator.handheld.presentation.runner.file.head
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "Read one of the frame or layout files for a handheld console."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"runner","in":"path","required":true,"schema":{"type":"string"},"example":"example-runner"},{"name":"path","in":"query","required":true,"schema":{"type":"string"},"example":"overlay.png"},{"name":"Range","in":"header","required":false,"schema":{"type":"string"},"example":"bytes=0-1023"}]
+    responses: {"200":{"description":"The file"},"206":{"description":"Part of the file"},"400":{"description":"A name in the address is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such file"},"500":{"description":"The request failed"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "GET /api/v1/emulator/input/report-decoders"
+  variant: ""
+  operationId: emulator.input.report-decoders.get
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "List remotes whose buttons need special reading, with their Bluetooth address."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Remotes and how to read them","content":{"application/json":{"schema":{"type":"object","properties":{"decoders":{"type":"array","items":{"type":"object","properties":{"id":{"anyOf":[{"type":"string"},{"type":"null"}]},"address":{"type":"string"},"report_decoder":{"type":"object"}},"required":["id","address","report_decoder"]}}},"required":["decoders"]},"examples":{"sample":{"value":{"decoders":[{"id":"remote","address":"AA:BB:CC:DD:EE:FF","report_decoder":{}}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"internal error"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/input/report-decoders"
+  variant: ""
+  operationId: emulator.input.report-decoders.head
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "List remotes whose buttons need special reading, with their Bluetooth address."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Remotes and how to read them"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "GET /api/v1/emulator/library"
+  variant: ""
+  operationId: emulator.library.get
+  action: emulator.history
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  http:
+    description: "List the games and consoles as the caller would play them, with links to start each game."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    responses: {"200":{"description":"Games, consoles and controls","content":{"application/json":{"schema":{"type":"object","properties":{"systems":{"type":"object","additionalProperties":{"type":"object"}},"consoles":{"type":"array","items":{"$ref":"#/components/schemas/EmulatorConsole"}},"games":{"type":"array","items":{"$ref":"#/components/schemas/EmulatorGame"}},"input":{"anyOf":[{"type":"object"},{"type":"null"}]},"settings":{"anyOf":[{"type":"object"},{"type":"null"}]},"viewer":{"type":"object","properties":{"userId":{"anyOf":[{"type":"string"},{"type":"null"}]},"screen":{"anyOf":[{"type":"string"},{"type":"null"}]},"admitted":{"type":"boolean"}},"required":["userId","screen","admitted"]}},"required":["systems","consoles","games","input","settings","viewer"]},"examples":{"sample":{"value":{"systems":{},"consoles":[{"system":"gb","label":"Handheld","placeholder":false,"logo":null}],"games":[],"input":null,"settings":null,"viewer":{"userId":"player-one","screen":null,"admitted":true}}}}}}},"400":{"description":"A name in the address is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"bad request"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the request names another person"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"internal error"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/library"
+  variant: ""
+  operationId: emulator.library.head
+  action: emulator.history
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  http:
+    description: "List the games and consoles as the caller would play them, with links to start each game."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    responses: {"200":{"description":"Games, consoles and controls"},"400":{"description":"A name in the address is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the request names another person"},"500":{"description":"The request failed"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "GET /api/v1/emulator/logo/:system"
+  variant: ""
+  operationId: emulator.logo.system.get
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "Show the name picture of one console."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"}]
+    responses: {"200":{"description":"The picture","content":{"image/*":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"A name in the address is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"bad request"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such file","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"not found"}}}}}},"500":{"description":"The picture could not be read"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/logo/:system"
+  variant: ""
+  operationId: emulator.logo.system.head
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "Show the name picture of one console."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"}]
+    responses: {"200":{"description":"The picture"},"400":{"description":"A name in the address is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such file"},"500":{"description":"The picture could not be read"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "GET /api/v1/emulator/rom/:system/:gameId"
+  variant: ""
+  operationId: emulator.rom.system.gameId.get
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "Read one game file so it can be played."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"t","in":"query","required":false,"description":"The ticket from the library link. A signed-in caller does not need it.","schema":{"type":"string"},"example":"ticket-1"},{"name":"Range","in":"header","required":false,"schema":{"type":"string"},"example":"bytes=0-1023"}]
+    responses: {"200":{"description":"The game file","content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"206":{"description":"Part of the file","content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"A name in the address is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"bad request"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such file","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"not found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"internal error"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/rom/:system/:gameId"
+  variant: ""
+  operationId: emulator.rom.system.gameId.head
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "Read one game file so it can be played."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"t","in":"query","required":false,"description":"The ticket from the library link. A signed-in caller does not need it.","schema":{"type":"string"},"example":"ticket-1"},{"name":"Range","in":"header","required":false,"schema":{"type":"string"},"example":"bytes=0-1023"}]
+    responses: {"200":{"description":"The game file"},"206":{"description":"Part of the file"},"400":{"description":"A name in the address is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such file"},"500":{"description":"The request failed"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "DELETE /api/v1/emulator/save/:system/:gameId"
+  variant: ""
+  operationId: emulator.save.system.gameId.delete
+  action: emulator.write
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"command","effectTarget":"emulator.write"}
+  http:
+    description: "Remove the caller's own saved game."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    responses: {"200":{"description":"It is removed, or there was none","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":true}},"required":["ok"]},"examples":{"sample":{"value":{"ok":true}}}}}},"400":{"description":"A name in the address is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"bad request"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, the request names another person, or the save belongs to another player"},"409":{"description":"This game already uses protected progress","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Use protected checkpoints","code":"ECHECKPOINTREQUIRED"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"internal error"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "GET /api/v1/emulator/save/:system/:gameId"
+  variant: ""
+  operationId: emulator.save.system.gameId.get
+  action: emulator.history
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  http:
+    description: "Read the caller's own saved game."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    responses: {"200":{"description":"The saved game","content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"204":{"description":"The caller has none"},"400":{"description":"A name in the address is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"bad request"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the request names another person"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"internal error"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/save/:system/:gameId"
+  variant: ""
+  operationId: emulator.save.system.gameId.head
+  action: emulator.history
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  http:
+    description: "Read the caller's own saved game."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    responses: {"200":{"description":"The saved game"},"204":{"description":"The caller has none"},"400":{"description":"A name in the address is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the request names another person"},"500":{"description":"The request failed"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "PUT /api/v1/emulator/save/:system/:gameId"
+  variant: ""
+  operationId: emulator.save.system.gameId.put
+  action: emulator.write
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"command","effectTarget":"emulator.write"}
+  http:
+    description: "Store the caller's own saved game, replacing the last one."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    requestBody: {"required":true,"content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}}
+    responses: {"200":{"description":"The number of bytes stored","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":true},"bytes":{"type":"integer"}},"required":["ok","bytes"]},"examples":{"sample":{"value":{"ok":true,"bytes":7}}}}}},"400":{"description":"A name is not valid or nothing was sent","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"empty body"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, the request names another person, or the save belongs to another player"},"409":{"description":"This game already uses protected progress","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Use protected checkpoints","code":"ECHECKPOINTREQUIRED"}}}}}},"413":{"description":"More than 8 MB was sent"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"internal error"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "GET /api/v1/emulator/saves/:system/:gameId"
+  variant: ""
+  operationId: emulator.saves.system.gameId.get
+  action: emulator.manage.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.manage.read.response"}
+  http:
+    description: "List every member who has a saved game for one title."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"}]
+    responses: {"200":{"description":"Members with a save","content":{"application/json":{"schema":{"type":"object","properties":{"users":{"type":"array","items":{"type":"string"}}},"required":["users"]},"examples":{"sample":{"value":{"users":["player-one"]}}}}}},"400":{"description":"A name in the address is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"bad request"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current administrator grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"internal error"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/saves/:system/:gameId"
+  variant: ""
+  operationId: emulator.saves.system.gameId.head
+  action: emulator.manage.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.manage.read.response"}
+  http:
+    description: "List every member who has a saved game for one title."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"}]
+    responses: {"200":{"description":"Members with a save"},"400":{"description":"A name in the address is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current administrator grant refused"},"500":{"description":"The request failed"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "DELETE /api/v1/emulator/state/:system/:gameId/:slot"
+  variant: ""
+  operationId: emulator.state.system.gameId.slot.delete
+  action: emulator.write
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"command","effectTarget":"emulator.write"}
+  http:
+    description: "Remove the caller's own frozen moment of a game."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"slot","in":"path","required":true,"schema":{"type":"string"},"example":"auto"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    responses: {"200":{"description":"It is removed, or there was none","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":true}},"required":["ok"]},"examples":{"sample":{"value":{"ok":true}}}}}},"400":{"description":"A name in the address is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"bad request"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, the request names another person, or the save belongs to another player"},"409":{"description":"This game already uses protected progress","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Use protected checkpoints","code":"ECHECKPOINTREQUIRED"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"internal error"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "GET /api/v1/emulator/state/:system/:gameId/:slot"
+  variant: ""
+  operationId: emulator.state.system.gameId.slot.get
+  action: emulator.history
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  http:
+    description: "Read the caller's own frozen moment of a game."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"slot","in":"path","required":true,"schema":{"type":"string"},"example":"auto"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    responses: {"200":{"description":"The frozen moment","content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"204":{"description":"The caller has none"},"400":{"description":"A name in the address is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"bad request"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the request names another person"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"internal error"}}}}}}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/state/:system/:gameId/:slot"
+  variant: ""
+  operationId: emulator.state.system.gameId.slot.head
+  action: emulator.history
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  http:
+    description: "Read the caller's own frozen moment of a game."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"slot","in":"path","required":true,"schema":{"type":"string"},"example":"auto"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    responses: {"200":{"description":"The frozen moment"},"204":{"description":"The caller has none"},"400":{"description":"A name in the address is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the request names another person"},"500":{"description":"The request failed"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "PUT /api/v1/emulator/state/:system/:gameId/:slot"
+  variant: ""
+  operationId: emulator.state.system.gameId.slot.put
+  action: emulator.write
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"command","effectTarget":"emulator.write"}
+  http:
+    description: "Store the caller's own frozen moment of a game, replacing the last one."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"},{"name":"slot","in":"path","required":true,"schema":{"type":"string"},"example":"auto"},{"name":"user","in":"query","required":false,"description":"Whose progress to use. It must be the caller, and may be left out.","schema":{"type":"string"},"example":"player-one"}]
+    requestBody: {"required":true,"content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}}
+    responses: {"200":{"description":"The number of bytes stored","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":true},"bytes":{"type":"integer"}},"required":["ok","bytes"]},"examples":{"sample":{"value":{"ok":true,"bytes":7}}}}}},"400":{"description":"A name is not valid or nothing was sent","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"empty body"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, the request names another person, or the save belongs to another player"},"409":{"description":"This game already uses protected progress","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorCodedError"},"examples":{"sample":{"value":{"error":"Use protected checkpoints","code":"ECHECKPOINTREQUIRED"}}}}}},"413":{"description":"More than 8 MB was sent"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"internal error"}}}}}}}

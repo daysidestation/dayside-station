@@ -11,12 +11,18 @@ import { createMembershipRuntime } from './memberships.mjs';
 import { compileContracts } from './contractCatalog.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { nfcContracts, meetingContracts, createNfcAssignmentDirectory } from './deviceDispatch.mjs';
-import { iamContracts, nativeIamContract } from './policyAdministration.mjs';
+import { iamContracts, nativePilotContract } from './policyAdministration.mjs';
 
 // The complete boot assembly selects installed owners explicitly after migration review.
 const reviewedServerOwners = Object.freeze(['__backend', '__app_modules/learning/school', '__app_modules/wellness/health',
   '__capabilities/content-catalog', '__app_modules/household/agenda', '__capabilities/learning', '__app_modules/money/finance', '__capabilities/audio-mix', 'frontend', 'tools', '__app_modules/wellness/fitness', '__app_modules/media/media',
-  '__app_modules/learning/piano', '__app_modules/games/chess', '__app_modules/money/economy', '__app_modules/household/home', '__app_modules/personal/life', '__capabilities/lifelog', '__app_modules/household/share']);
+  '__app_modules/learning/piano', '__app_modules/games/chess', '__app_modules/money/economy', '__app_modules/household/home', '__app_modules/personal/life', '__capabilities/lifelog', '__app_modules/household/share',
+  '__app_modules/games/arcade', '__app_modules/games/emulator', '__app_modules/games/party-games', '__app_modules/household/auto', '__app_modules/household/camera',
+  '__app_modules/household/donow', '__app_modules/household/homebot', '__app_modules/household/homeline', '__app_modules/household/screens', '__app_modules/household/supervision',
+  '__app_modules/media/art', '__app_modules/media/feed', '__app_modules/media/livestream', '__app_modules/media/newsreporter',
+  '__app_modules/personal/calendar', '__app_modules/personal/gratitude', '__app_modules/personal/journalist', '__app_modules/personal/triage', '__app_modules/wellness/nutribot',
+  '__capabilities/agent-runtime', '__capabilities/approvals', '__capabilities/book-catalog', '__capabilities/device-trust', '__capabilities/home-assistant-bridge',
+  '__capabilities/household-identity', '__capabilities/location', '__capabilities/playback', '__capabilities/printable-sheets', '__capabilities/speech', '__capabilities/state-gates']);
 const pilotContracts = Object.freeze({
   owners: Object.freeze([...iamContracts.owners, ...nfcContracts.owners]),
   resolvers: Object.freeze({ ...iamContracts.resolvers, ...nfcContracts.resolvers, ...meetingContracts.resolvers }),
@@ -137,7 +143,7 @@ export function createAccessFoundation({
   function installContracts(rows) {
     const complete = contractRegistry.owners.includes('__backend');
     const manifests = loadContractManifests(contractRegistry.owners)
-      .map(manifest => !complete && iamContracts.owners.includes(manifest.owner) ? nativeIamContract(manifest) : manifest);
+      .map(manifest => !complete && pilotContracts.owners.includes(manifest.owner) ? nativePilotContract(manifest) : manifest);
     // Install just the two meeting permissions without activating legacy phone routes.
     if (contractRegistry.meetingsOnly) {
       const [device] = loadContractManifests(nfcContracts.owners);

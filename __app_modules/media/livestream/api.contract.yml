@@ -1,0 +1,233 @@
+# Livestream channel registrations. Commands change what is heard in the house.
+version: 1
+owner: __app_modules/media/livestream
+components:
+  schemas:
+    LivestreamChannel: {"type":"object","properties":{"name":{"type":"string"},"status":{"enum":["playing","idle"]},"format":{"type":"string"},"bitrate":{"type":"number"},"ambient":{"anyOf":[{"type":"string"},{"type":"null"}]},"currentTrack":{"anyOf":[{"type":"string"},{"type":"null"}]},"queue":{"type":"array","items":{"type":"string"}},"queueLength":{"type":"integer"},"activeProgram":{"anyOf":[{"type":"string"},{"type":"null"}]},"waitingForInput":{"type":"boolean"},"listenerCount":{"type":"integer"},"soundboard":{"type":"array","items":{}}},"required":["name","status","format","bitrate","ambient","currentTrack","queue","queueLength","activeProgram","waitingForInput","listenerCount","soundboard"]}
+permissions:
+- {"id":"livestream.read","serviceId":"livestream","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"livestream.write","serviceId":"livestream","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.livestream
+  channel: http
+  operation: "GET /api/v1/livestream/channels"
+  variant: ""
+  operationId: livestream.channels.get
+  action: livestream.read
+  access: protected
+  registeredDispatch: {"owner":"livestream","kind":"data","projectionId":"livestream.read.response"}
+  http:
+    description: "List the audio channels and what each is playing."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    responses: {"200":{"description":"The channels","content":{"application/json":{"schema":{"type":"object","properties":{"channels":{"type":"array","items":{"$ref":"#/components/schemas/LivestreamChannel"}}},"required":["channels"]},"examples":{"sample":{"value":{"channels":[{"name":"den","status":"idle","format":"aac","bitrate":96,"ambient":"silence","currentTrack":null,"queue":[],"queueLength":0,"activeProgram":null,"waitingForInput":false,"listenerCount":0,"soundboard":[]}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.livestream
+  channel: http
+  operation: "HEAD /api/v1/livestream/channels"
+  variant: ""
+  operationId: livestream.channels.head
+  action: livestream.read
+  access: protected
+  registeredDispatch: {"owner":"livestream","kind":"data","projectionId":"livestream.read.response"}
+  http:
+    description: "List the audio channels and what each is playing."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    responses: {"200":{"description":"The channels"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.livestream
+  channel: http
+  operation: "POST /api/v1/livestream/channels"
+  variant: ""
+  operationId: livestream.channel-create.post
+  action: livestream.write
+  access: protected
+  registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  http:
+    description: "Create an audio channel and start its encoder."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"name":{"type":"string"},"format":{"type":"string"},"bitrate":{"type":"number"},"ambient":{"type":"string"},"soundboard":{"type":"array","items":{}}},"required":["name"]},"examples":{"sample":{"value":{"name":"den","ambient":"silence"}}}}}}
+    responses: {"201":{"description":"The new channel","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LivestreamChannel"},"examples":{"sample":{"value":{"name":"den","status":"idle","format":"aac","bitrate":96,"ambient":"silence","currentTrack":null,"queue":[],"queueLength":0,"activeProgram":null,"waitingForInput":false,"listenerCount":0,"soundboard":[]}}}}}},"400":{"description":"No name was given","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Channel name is required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"409":{"description":"The channel exists already, or could not be created","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Channel \"den\" already exists"}}}}}}}
+- surfaceId: http.livestream
+  channel: http
+  operation: "GET /api/v1/livestream/:channel"
+  variant: ""
+  operationId: livestream.channel.get
+  action: livestream.read
+  access: protected
+  registeredDispatch: {"owner":"livestream","kind":"data","projectionId":"livestream.read.response"}
+  http:
+    description: "Show what one audio channel is playing and what is queued."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"channel","in":"path","required":true,"schema":{"type":"string"},"example":"den"}]
+    responses: {"200":{"description":"The channel","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LivestreamChannel"},"examples":{"sample":{"value":{"name":"den","status":"idle","format":"aac","bitrate":96,"ambient":"silence","currentTrack":null,"queue":[],"queueLength":0,"activeProgram":null,"waitingForInput":false,"listenerCount":0,"soundboard":[]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such channel","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Channel \"den\" not found"}}}}}}}
+- surfaceId: http.livestream
+  channel: http
+  operation: "HEAD /api/v1/livestream/:channel"
+  variant: ""
+  operationId: livestream.channel.head
+  action: livestream.read
+  access: protected
+  registeredDispatch: {"owner":"livestream","kind":"data","projectionId":"livestream.read.response"}
+  http:
+    description: "Show what one audio channel is playing and what is queued."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"channel","in":"path","required":true,"schema":{"type":"string"},"example":"den"}]
+    responses: {"200":{"description":"The channel"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such channel"}}
+- surfaceId: http.livestream
+  channel: http
+  operation: "PUT /api/v1/livestream/:channel"
+  variant: ""
+  operationId: livestream.channel.put
+  action: livestream.write
+  access: protected
+  registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  http:
+    description: "Change a channel's settings. The channel is stopped and made again, so its playback and queue are lost."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"channel","in":"path","required":true,"schema":{"type":"string"},"example":"den"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"format":{"type":"string"},"bitrate":{"type":"number"},"ambient":{"type":"string"},"soundboard":{"type":"array","items":{}}},"required":[]},"examples":{"sample":{"value":{"bitrate":128}}}}}}
+    responses: {"200":{"description":"The channel afterwards","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LivestreamChannel"},"examples":{"sample":{"value":{"name":"den","status":"idle","format":"aac","bitrate":96,"ambient":"silence","currentTrack":null,"queue":[],"queueLength":0,"activeProgram":null,"waitingForInput":false,"listenerCount":0,"soundboard":[]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such channel","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Channel \"den\" not found"}}}}}}}
+- surfaceId: http.livestream
+  channel: http
+  operation: "DELETE /api/v1/livestream/:channel"
+  variant: ""
+  operationId: livestream.channel.delete
+  action: livestream.write
+  access: protected
+  registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  http:
+    description: "Stop and remove an audio channel."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"channel","in":"path","required":true,"schema":{"type":"string"},"example":"den"}]
+    responses: {"200":{"description":"Removed","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"]},"examples":{"sample":{"value":{"ok":true}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such channel","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Channel \"den\" not found"}}}}}}}
+- surfaceId: http.livestream
+  channel: http
+  operation: "GET /api/v1/livestream/:channel/listen"
+  variant: ""
+  operationId: livestream.listen.get
+  action: livestream.read
+  access: protected
+  registeredDispatch: {"owner":"livestream","kind":"data","projectionId":"livestream.read.response"}
+  http:
+    description: "Listen to a channel. The audio keeps coming until the listener leaves."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"channel","in":"path","required":true,"schema":{"type":"string"},"example":"den"}]
+    responses: {"200":{"description":"Live audio","content":{"audio/aac":{"schema":{"type":"string","format":"binary"}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such channel","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Channel \"den\" not found"}}}}}}}
+- surfaceId: http.livestream
+  channel: http
+  operation: "HEAD /api/v1/livestream/:channel/listen"
+  variant: ""
+  operationId: livestream.listen.head
+  action: livestream.read
+  access: protected
+  registeredDispatch: {"owner":"livestream","kind":"data","projectionId":"livestream.read.response"}
+  http:
+    description: "Listen to a channel. The audio keeps coming until the listener leaves."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"channel","in":"path","required":true,"schema":{"type":"string"},"example":"den"}]
+    responses: {"200":{"description":"Live audio"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such channel"}}
+- surfaceId: http.livestream
+  channel: http
+  operation: "POST /api/v1/livestream/:channel/queue"
+  variant: ""
+  operationId: livestream.queue.post
+  action: livestream.write
+  access: protected
+  registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  http:
+    description: "Add files to a channel's queue."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"channel","in":"path","required":true,"schema":{"type":"string"},"example":"den"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"files":{"type":"array","items":{"type":"string"}}},"required":["files"]},"examples":{"sample":{"value":{"files":["samples/chime.mp3"]}}}}}}
+    responses: {"200":{"description":"The channel afterwards","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LivestreamChannel"},"examples":{"sample":{"value":{"name":"den","status":"idle","format":"aac","bitrate":96,"ambient":"silence","currentTrack":null,"queue":[],"queueLength":0,"activeProgram":null,"waitingForInput":false,"listenerCount":0,"soundboard":[]}}}}}},"400":{"description":"No files were given","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"files array is required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"No such channel, or the player failed","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Channel \"den\" not found"},"traceId":"trace-1"}}}}}}}
+- surfaceId: http.livestream
+  channel: http
+  operation: "DELETE /api/v1/livestream/:channel/queue/:index"
+  variant: ""
+  operationId: livestream.queue-item.delete
+  action: livestream.write
+  access: protected
+  registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  http:
+    description: "Take one file out of a channel's queue. A position that is not in the queue changes nothing."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"channel","in":"path","required":true,"schema":{"type":"string"},"example":"den"},{"name":"index","in":"path","required":true,"schema":{"type":"string"},"example":"0"}]
+    responses: {"200":{"description":"The channel afterwards","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LivestreamChannel"},"examples":{"sample":{"value":{"name":"den","status":"idle","format":"aac","bitrate":96,"ambient":"silence","currentTrack":null,"queue":[],"queueLength":0,"activeProgram":null,"waitingForInput":false,"listenerCount":0,"soundboard":[]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"No such channel, or the player failed","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Channel \"den\" not found"},"traceId":"trace-1"}}}}}}}
+- surfaceId: http.livestream
+  channel: http
+  operation: "POST /api/v1/livestream/:channel/skip"
+  variant: ""
+  operationId: livestream.skip.post
+  action: livestream.write
+  access: protected
+  registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  http:
+    description: "Skip to the next queued file on a channel."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"channel","in":"path","required":true,"schema":{"type":"string"},"example":"den"}]
+    responses: {"200":{"description":"The channel afterwards","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LivestreamChannel"},"examples":{"sample":{"value":{"name":"den","status":"idle","format":"aac","bitrate":96,"ambient":"silence","currentTrack":null,"queue":[],"queueLength":0,"activeProgram":null,"waitingForInput":false,"listenerCount":0,"soundboard":[]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"No such channel, or the player failed","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Channel \"den\" not found"},"traceId":"trace-1"}}}}}}}
+- surfaceId: http.livestream
+  channel: http
+  operation: "POST /api/v1/livestream/:channel/force"
+  variant: ""
+  operationId: livestream.force.post
+  action: livestream.write
+  access: protected
+  registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  http:
+    description: "Play a file on a channel now, ahead of its queue."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"channel","in":"path","required":true,"schema":{"type":"string"},"example":"den"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"file":{"type":"string"}},"required":["file"]},"examples":{"sample":{"value":{"file":"samples/chime.mp3"}}}}}}
+    responses: {"200":{"description":"The channel afterwards","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LivestreamChannel"},"examples":{"sample":{"value":{"name":"den","status":"idle","format":"aac","bitrate":96,"ambient":"silence","currentTrack":null,"queue":[],"queueLength":0,"activeProgram":null,"waitingForInput":false,"listenerCount":0,"soundboard":[]}}}}}},"400":{"description":"No file was given","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"file is required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"No such channel, or the player failed","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Channel \"den\" not found"},"traceId":"trace-1"}}}}}}}
+- surfaceId: http.livestream
+  channel: http
+  operation: "POST /api/v1/livestream/:channel/stop"
+  variant: ""
+  operationId: livestream.stop.post
+  action: livestream.write
+  access: protected
+  registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  http:
+    description: "Stop playback on a channel and empty its queue."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"channel","in":"path","required":true,"schema":{"type":"string"},"example":"den"}]
+    responses: {"200":{"description":"The channel afterwards","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LivestreamChannel"},"examples":{"sample":{"value":{"name":"den","status":"idle","format":"aac","bitrate":96,"ambient":"silence","currentTrack":null,"queue":[],"queueLength":0,"activeProgram":null,"waitingForInput":false,"listenerCount":0,"soundboard":[]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"No such channel, or the player failed","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Channel \"den\" not found"},"traceId":"trace-1"}}}}}}}
+- surfaceId: http.livestream
+  channel: http
+  operation: "POST /api/v1/livestream/:channel/program/start"
+  variant: ""
+  operationId: livestream.program-start.post
+  action: livestream.write
+  access: protected
+  registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  http:
+    description: "Start a scripted program on a channel."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"channel","in":"path","required":true,"schema":{"type":"string"},"example":"den"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"program":{"type":"string"},"definition":{"type":"object"}},"required":["program"]},"examples":{"sample":{"value":{"program":"bedtime"}}}}}}
+    responses: {"200":{"description":"The channel afterwards","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LivestreamChannel"},"examples":{"sample":{"value":{"name":"den","status":"idle","format":"aac","bitrate":96,"ambient":"silence","currentTrack":null,"queue":[],"queueLength":0,"activeProgram":null,"waitingForInput":false,"listenerCount":0,"soundboard":[]}}}}}},"400":{"description":"No program was named, or it could not start","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"program name is required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.livestream
+  channel: http
+  operation: "POST /api/v1/livestream/:channel/program/stop"
+  variant: ""
+  operationId: livestream.program-stop.post
+  action: livestream.write
+  access: protected
+  registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  http:
+    description: "Stop the scripted program on a channel, with its playback and queue."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"channel","in":"path","required":true,"schema":{"type":"string"},"example":"den"}]
+    responses: {"200":{"description":"The channel afterwards","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LivestreamChannel"},"examples":{"sample":{"value":{"name":"den","status":"idle","format":"aac","bitrate":96,"ambient":"silence","currentTrack":null,"queue":[],"queueLength":0,"activeProgram":null,"waitingForInput":false,"listenerCount":0,"soundboard":[]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such channel","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Channel \"den\" not found"}}}}}}}
+- surfaceId: http.livestream
+  channel: http
+  operation: "POST /api/v1/livestream/:channel/input/:choice"
+  variant: ""
+  operationId: livestream.input.post
+  action: livestream.write
+  access: protected
+  registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  http:
+    description: "Answer a program that is waiting for button a, b, c or d."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"channel","in":"path","required":true,"schema":{"type":"string"},"example":"den"},{"name":"choice","in":"path","required":true,"schema":{"type":"string"},"example":"a"}]
+    responses: {"200":{"description":"The button press was passed on. It has no effect when no program is waiting.","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"channel":{"type":"string"},"choice":{"type":"string"}},"required":["ok","channel","choice"]},"examples":{"sample":{"value":{"ok":true,"channel":"den","choice":"a"}}}}}},"400":{"description":"Not a button","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid choice \"x\". Must be a, b, c, or d"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"No such channel, or the player failed","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Channel \"den\" not found"},"traceId":"trace-1"}}}}}}}

@@ -1,0 +1,62 @@
+# Book lookup and cover art. Both reads ask outside catalogs on a miss and keep what they find.
+version: 1
+owner: __capabilities/book-catalog
+components:
+  schemas:
+    BookCatalogRecord: {"type":"object","properties":{"sources":{"type":"array","items":{"type":"string"}},"isbn13":{"anyOf":[{"type":"string"},{"type":"null"}]},"isbn10":{"anyOf":[{"type":"string"},{"type":"null"}]},"title":{"anyOf":[{"type":"string"},{"type":"null"}]},"subtitle":{"anyOf":[{"type":"string"},{"type":"null"}]},"publisher":{"anyOf":[{"type":"string"},{"type":"null"}]},"language":{"anyOf":[{"type":"string"},{"type":"null"}]},"description":{"anyOf":[{"type":"string"},{"type":"null"}]},"coverUrl":{"anyOf":[{"type":"string"},{"type":"null"}]},"olWorkKey":{"anyOf":[{"type":"string"},{"type":"null"}]},"olEditionKey":{"anyOf":[{"type":"string"},{"type":"null"}]},"wikipediaUrl":{"anyOf":[{"type":"string"},{"type":"null"}]},"googleVolumeId":{"anyOf":[{"type":"string"},{"type":"null"}]},"series":{"anyOf":[{"type":"string"},{"type":"null"}]},"libraryRecordId":{"anyOf":[{"type":"string"},{"type":"null"}]},"format":{"anyOf":[{"type":"string"},{"type":"null"}]},"publishedYear":{"anyOf":[{"anyOf":[{"type":"number"},{"type":"string"}]},{"type":"null"}]},"pageCount":{"anyOf":[{"anyOf":[{"type":"number"},{"type":"string"}]},{"type":"null"}]},"seriesVolume":{"anyOf":[{"anyOf":[{"type":"number"},{"type":"string"}]},{"type":"null"}]},"averageRating":{"anyOf":[{"anyOf":[{"type":"number"},{"type":"string"}]},{"type":"null"}]},"ratingCount":{"anyOf":[{"anyOf":[{"type":"number"},{"type":"string"}]},{"type":"null"}]},"authors":{"type":"array","items":{"type":"string"}},"subjects":{"type":"array","items":{"type":"string"}},"people":{"type":"array","items":{"type":"string"}},"places":{"type":"array","items":{"type":"string"}},"excerpts":{"type":"array","items":{"type":"string"}},"categories":{"type":"array","items":{"type":"string"}},"isbn10s":{"type":"array","items":{"type":"string"}}},"required":["sources"],"additionalProperties":false}
+    BookCatalogLookup: {"type":"object","properties":{"status":{"enum":["ok"]},"book":{"$ref":"#/components/schemas/BookCatalogRecord"},"fromCache":{"type":"boolean"},"refreshing":{"type":"boolean"},"refreshFailed":{"type":"boolean"},"failures":{"type":"array","items":{"type":"object","properties":{"source":{"anyOf":[{"type":"string"},{"type":"null"}]},"error":{"type":"string"}},"required":["source","error"],"additionalProperties":false}}},"required":["status","book"],"additionalProperties":false}
+permissions:
+- {"id":"books.read","serviceId":"books","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.books
+  channel: http
+  operation: "GET /api/v1/books/resolve"
+  variant: ""
+  operationId: books.resolve.get
+  action: books.read
+  access: protected
+  registeredDispatch: {"owner":"books","kind":"data","projectionId":"books.read.response"}
+  http:
+    description: "Look a book up by ISBN or library record; on a miss this asks outside book catalogs, saves the record and starts fetching its cover."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"query","required":true,"schema":{"type":"string"},"example":"9780000000002"},{"name":"refresh","in":"query","required":false,"schema":{"enum":["1"]},"example":"1","description":"Ask the catalogs again even when a saved record exists."}]
+    responses: {"200":{"description":"The book, from the saved record or the catalogs","content":{"application/json":{"schema":{"$ref":"#/components/schemas/BookCatalogLookup"},"examples":{"sample":{"value":{"status":"ok","book":{"sources":["example-catalog"],"isbn13":"9780000000002","isbn10":null,"title":"Example Book","subtitle":null,"publisher":"Example Press","publishedYear":2001,"pageCount":120,"language":"en","description":null,"coverUrl":"/api/v1/books/9780000000002/cover","authors":["A. Writer"],"subjects":[]}}},"saved":{"value":{"status":"ok","book":{"sources":["example-catalog"],"isbn13":"9780000000002","isbn10":null,"title":"Example Book","subtitle":null,"publisher":"Example Press","publishedYear":2001,"pageCount":120,"language":"en","description":null,"coverUrl":"/api/v1/books/9780000000002/cover","authors":["A. Writer"],"subjects":[]},"fromCache":true,"refreshing":true}}}}}},"400":{"description":"The id is empty or not a book identifier","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["invalid"]},"reason":{"type":"string"}},"required":["status","reason"],"additionalProperties":false},"examples":{"sample":{"value":{"status":"invalid","reason":"empty"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No catalog knows the book","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["not-found"]},"reason":{"type":"string"}},"required":["status"],"additionalProperties":false},"examples":{"sample":{"value":{"status":"not-found"}}}}}},"503":{"description":"Every catalog that was asked failed","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["unavailable"]},"reason":{"type":"string"},"failures":{"type":"array","items":{"type":"object","properties":{"source":{"anyOf":[{"type":"string"},{"type":"null"}]},"error":{"type":"string"}},"required":["source","error"],"additionalProperties":false}}},"required":["status"],"additionalProperties":false},"examples":{"sample":{"value":{"status":"unavailable","failures":[{"source":"example-catalog","error":"timed out"}]}}}}}}}
+- surfaceId: http.books
+  channel: http
+  operation: "HEAD /api/v1/books/resolve"
+  variant: ""
+  operationId: books.resolve.head
+  action: books.read
+  access: protected
+  registeredDispatch: {"owner":"books","kind":"data","projectionId":"books.read.response"}
+  http:
+    description: "Look a book up by ISBN or library record; on a miss this asks outside book catalogs, saves the record and starts fetching its cover."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"id","in":"query","required":true,"schema":{"type":"string"},"example":"9780000000002"},{"name":"refresh","in":"query","required":false,"schema":{"enum":["1"]},"example":"1","description":"Ask the catalogs again even when a saved record exists."}]
+    responses: {"200":{"description":"The book, from the saved record or the catalogs"},"400":{"description":"The id is empty or not a book identifier"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No catalog knows the book"},"503":{"description":"Every catalog that was asked failed"}}
+- surfaceId: http.books
+  channel: http
+  operation: "GET /api/v1/books/:isbn13/cover"
+  variant: ""
+  operationId: books.cover.get
+  action: books.read
+  access: protected
+  registeredDispatch: {"owner":"books","kind":"data","projectionId":"books.read.response"}
+  http:
+    description: "Show a book's cover; when none is stored this searches outside image sources, keeps the result, and otherwise draws a plain cover."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"isbn13","in":"path","required":true,"schema":{"type":"string","pattern":"^[0-9]{13}$"},"example":"9780000000002"},{"name":"refresh","in":"query","required":false,"schema":{"enum":["1"]},"example":"1","description":"Search for the cover again."},{"name":"If-None-Match","in":"header","required":false,"schema":{"type":"string"},"example":"\"120-2026-01-01T00:00:00.000Z\""}]
+    responses: {"200":{"description":"The cover picture, stored or drawn","content":{"image/jpeg":{"schema":{"type":"string","format":"binary"}},"image/png":{"schema":{"type":"string","format":"binary"}},"image/webp":{"schema":{"type":"string","format":"binary"}},"image/gif":{"schema":{"type":"string","format":"binary"}},"image/svg+xml":{"schema":{"type":"string","format":"binary"}}}},"304":{"description":"The caller already has this cover"},"400":{"description":"The number is not a 13-digit ISBN","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["invalid"]},"reason":{"enum":["isbn13"]}},"required":["status","reason"],"additionalProperties":false},"examples":{"sample":{"value":{"status":"invalid","reason":"isbn13"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No cover could be found or drawn","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["not-found"]},"reason":{"enum":["no-cover-anywhere"]}},"required":["status","reason"],"additionalProperties":false},"examples":{"sample":{"value":{"status":"not-found","reason":"no-cover-anywhere"}}}}}}}
+- surfaceId: http.books
+  channel: http
+  operation: "HEAD /api/v1/books/:isbn13/cover"
+  variant: ""
+  operationId: books.cover.head
+  action: books.read
+  access: protected
+  registeredDispatch: {"owner":"books","kind":"data","projectionId":"books.read.response"}
+  http:
+    description: "Show a book's cover; when none is stored this searches outside image sources, keeps the result, and otherwise draws a plain cover."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"isbn13","in":"path","required":true,"schema":{"type":"string","pattern":"^[0-9]{13}$"},"example":"9780000000002"},{"name":"refresh","in":"query","required":false,"schema":{"enum":["1"]},"example":"1","description":"Search for the cover again."},{"name":"If-None-Match","in":"header","required":false,"schema":{"type":"string"},"example":"\"120-2026-01-01T00:00:00.000Z\""}]
+    responses: {"200":{"description":"The cover picture, stored or drawn"},"304":{"description":"The caller already has this cover"},"400":{"description":"The number is not a 13-digit ISBN"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No cover could be found or drawn"}}

@@ -149,11 +149,15 @@ function acceptsSelector(schema, value) {
 
 const standardHttpMethods = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'TRACE', 'QUERY']);
 
-function httpPath(operation, refused) {
-  const match = /^([A-Z][A-Z0-9-]*) (\/[^\s?]+|\/)$/.exec(operation);
-  if (!match || !standardHttpMethods.has(match[1]) && !refused) return null;
+// A route mounted for every method has no OpenAPI method to publish under. It
+// can only answer everyone alike, so it must be public or refused.
+const anyMethod = 'x-dayside-any-method';
+
+function httpPath(operation, { refused, unprotected }) {
+  const match = /^(\*|[A-Z][A-Z0-9-]*) (\/[^\s?]+|\/)$/.exec(operation);
+  if (!match || (match[1] === '*' ? !unprotected : !standardHttpMethods.has(match[1]) && !refused)) return null;
   const optional = /\{\/[:*]([A-Za-z_][\w]*)\}$/.exec(match[2]);
-  const path = match[2].replace(/\{\/[:*]([A-Za-z_][\w]*)\}$/, '/{$1}').replace(/\/\*([A-Za-z_][\w]*)$/, '/{$1}').replace(/:([A-Za-z_][\w]*)/g, '{$1}');
+  const path = match[2].replace(/\{\/[:*]([A-Za-z_][\w]*)\}$/, '/{$1}').replace(/\/\*([A-Za-z_][\w]*)$/, '/{$1}').replace(/\/\{\*([A-Za-z_][\w]*)\}$/, '/{$1}').replace(/:([A-Za-z_][\w]*)/g, '{$1}');
   // Unsupported Express path syntax has to be resolved by the owner.
   if (/[:*()[\]{}]/.test(path.replace(/\{[A-Za-z_][\w.-]*\}/g, ''))) return null;
   return { method: match[1], path, ...(optional ? { optionalParameter: optional[1] } : {}) };
@@ -364,14 +368,17 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
       if (names.size !== 1) report('ambiguous_selector', first);
     }
     if (first.channel !== 'http') continue;
-    const address = httpPath(first.operation, group.every(row => row.access === 'refused'));
+    const address = httpPath(first.operation, {
+      refused: group.every(row => row.access === 'refused'), unprotected: group.every(row => row.access !== 'protected') });
     if (!address) { report('invalid_http_operation', first); continue; }
     const { method, path, optionalParameter } = address;
     if (group.some(row => row.operationId !== first.operationId || !isDeepStrictEqual(row.http, first.http))) {
       report('conflicting_http_fields', first);
     }
     const { optionalPath, ...fields } = first.http;
-    if (Boolean(optionalPath) !== Boolean(optionalParameter) || optionalParameter && group.some(row => row.variant)) {
+    // An exact route declared for the empty form owns it and its document entry.
+    const exact = optionalParameter && declared.has(key({ ...first, operation: first.operation.replace(/\{\/[:*]\w+\}$/, '') }));
+    if (Boolean(optionalPath) !== Boolean(optionalParameter && !exact) || optionalParameter && group.some(row => row.variant)) {
       report('invalid_optional_path', first);
     }
     const http = withPathParameters(fields, path, openApi, report, first);
@@ -396,8 +403,8 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
       report('invalid_security', first);
     }
     const pathItem = openApi.paths[path] ??= {};
-    const methodKey = standardHttpMethods.has(method) ? method.toLowerCase() : method;
-    const target = standardHttpMethods.has(method) ? pathItem : (pathItem.additionalOperations ??= {});
+    const methodKey = method === '*' ? anyMethod : standardHttpMethods.has(method) ? method.toLowerCase() : method;
+    const target = method === '*' || standardHttpMethods.has(method) ? pathItem : (pathItem.additionalOperations ??= {});
     if (target[methodKey]) report('duplicate', first, 'HTTP operation');
     const extension = Object.fromEntries(group.map(row => {
       const p = permissions.get(row.action);

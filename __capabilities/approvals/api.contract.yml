@@ -1,0 +1,79 @@
+# Asking a parent for an approval, following the request, and reading live grants.
+# Deciding a request happens through the signed notification action, not here.
+version: 1
+owner: __capabilities/approvals
+components:
+  schemas:
+    ApprovalItem: {"type":"object","properties":{"contentId":{"type":"string"},"label":{"type":"string"}},"required":["contentId","label"],"additionalProperties":false}
+    ApprovalTerms: {"type":"object","properties":{"minutes":{"type":"integer","minimum":1,"maximum":1440},"until":{"type":"string"},"scope":{"$ref":"#/components/schemas/ApprovalItem"}},"additionalProperties":false}
+    ApprovalRequestStatus: {"type":"object","properties":{"requestId":{"type":"string"},"type":{"type":"string"},"subjectId":{"type":"string"},"deviceId":{"type":"string"},"item":{"anyOf":[{"$ref":"#/components/schemas/ApprovalItem"},{"type":"null"}]},"status":{"enum":["pending","granted","denied","expired","withdrawn"]},"terms":{"anyOf":[{"$ref":"#/components/schemas/ApprovalTerms"},{"type":"null"}]},"message":{"anyOf":[{"type":"string"},{"type":"null"}]},"decidedBy":{"type":"array","items":{"anyOf":[{"type":"string"},{"type":"null"}]}},"raisedAt":{"type":"string"},"expiresAt":{"type":"string"},"validUntil":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["requestId","type","subjectId","deviceId","item","status","terms","message","decidedBy","raisedAt","expiresAt","validUntil"],"additionalProperties":false}
+permissions:
+- {"id":"approvals.read","serviceId":"approvals","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"approvals.write","serviceId":"approvals","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.approvals
+  channel: http
+  operation: "GET /api/v1/approvals/requests/:requestId"
+  variant: ""
+  operationId: approvals.requests.item.get
+  action: approvals.read
+  access: protected
+  registeredDispatch: {"owner":"approvals","kind":"data","projectionId":"approvals.read.response"}
+  http:
+    description: "Read one approval request: who it is for, its status, the terms granted and who decided."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"requestId","in":"path","required":true,"schema":{"type":"string"},"example":"apr-0000000000000001"}]
+    responses: {"200":{"description":"The request as it stands now","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ApprovalRequestStatus"},"examples":{"sample":{"value":{"requestId":"apr-0000000000000001","type":"games.extra-time","subjectId":"learner-1","deviceId":"kiosk-1","item":{"contentId":"game:example","label":"Example game"},"status":"granted","terms":{"minutes":15},"message":null,"decidedBy":["Parent One"],"raisedAt":"2026-12-07T18:00:00.000Z","expiresAt":"2026-12-07T18:20:00.000Z","validUntil":"2026-12-07T18:15:00.000Z"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No request has this id","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"code":{"enum":["REQUEST_UNKNOWN"]}},"required":["ok","code"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"code":"REQUEST_UNKNOWN"}}}}}}}
+- surfaceId: http.approvals
+  channel: http
+  operation: "HEAD /api/v1/approvals/requests/:requestId"
+  variant: ""
+  operationId: approvals.requests.item.head
+  action: approvals.read
+  access: protected
+  registeredDispatch: {"owner":"approvals","kind":"data","projectionId":"approvals.read.response"}
+  http:
+    description: "Read one approval request: who it is for, its status, the terms granted and who decided."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"requestId","in":"path","required":true,"schema":{"type":"string"},"example":"apr-0000000000000001"}]
+    responses: {"200":{"description":"The request as it stands now"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No request has this id"}}
+- surfaceId: http.approvals
+  channel: http
+  operation: "GET /api/v1/approvals/grants"
+  variant: ""
+  operationId: approvals.grants.list.get
+  action: approvals.read
+  access: protected
+  registeredDispatch: {"owner":"approvals","kind":"data","projectionId":"approvals.read.response"}
+  http:
+    description: "List the approvals still in force for one person, optionally for one entitlement."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"subject","in":"query","required":true,"schema":{"type":"string"},"example":"learner-1"},{"name":"entitlement","in":"query","required":false,"schema":{"type":"string"},"example":"games.play"}]
+    responses: {"200":{"description":"Grants that have not ended","content":{"application/json":{"schema":{"type":"object","properties":{"grants":{"type":"array","items":{"type":"object","properties":{"requestId":{"type":"string"},"type":{"type":"string"},"terms":{"anyOf":[{"$ref":"#/components/schemas/ApprovalTerms"},{"type":"null"}]},"validUntil":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["requestId","type","terms","validUntil"],"additionalProperties":false}}},"required":["grants"],"additionalProperties":false},"examples":{"sample":{"value":{"grants":[{"requestId":"apr-0000000000000001","type":"games.extra-time","terms":{"minutes":15},"validUntil":"2026-12-07T18:15:00.000Z"}]}}}}}},"400":{"description":"The person or entitlement id is missing or malformed","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"code":{"enum":["BAD_REQUEST"]}},"required":["ok","code"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"code":"BAD_REQUEST"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.approvals
+  channel: http
+  operation: "HEAD /api/v1/approvals/grants"
+  variant: ""
+  operationId: approvals.grants.list.head
+  action: approvals.read
+  access: protected
+  registeredDispatch: {"owner":"approvals","kind":"data","projectionId":"approvals.read.response"}
+  http:
+    description: "List the approvals still in force for one person, optionally for one entitlement."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"subject","in":"query","required":true,"schema":{"type":"string"},"example":"learner-1"},{"name":"entitlement","in":"query","required":false,"schema":{"type":"string"},"example":"games.play"}]
+    responses: {"200":{"description":"Grants that have not ended"},"400":{"description":"The person or entitlement id is missing or malformed"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.approvals
+  channel: http
+  operation: "POST /api/v1/approvals/requests"
+  variant: ""
+  operationId: approvals.requests.raise.post
+  action: approvals.write
+  access: protected
+  registeredDispatch: {"owner":"approvals","kind":"command","effectTarget":"approvals.write"}
+  http:
+    description: "Ask the household approvers for something on behalf of a person; this sends a card to the approvers' phones."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:kiosk-1","description":"The asking device, as the caller names it. Without it, deviceId is required in the body."}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"type":{"type":"string"},"subjectId":{"type":"string"},"deviceId":{"anyOf":[{"type":"string"},{"type":"null"}]},"item":{"anyOf":[{"$ref":"#/components/schemas/ApprovalItem"},{"type":"null"}]},"note":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["type","subjectId"],"additionalProperties":false},"examples":{"sample":{"value":{"type":"games.extra-time","subjectId":"learner-1","deviceId":"kiosk-1","item":{"contentId":"game:example","label":"Example game"},"note":null}}}}}}
+    responses: {"201":{"description":"The request is open","content":{"application/json":{"schema":{"type":"object","properties":{"requestId":{"type":"string"},"status":{"enum":["pending","granted","denied","expired","withdrawn"]},"expiresAt":{"type":"string"}},"required":["requestId","status","expiresAt"],"additionalProperties":false},"examples":{"sample":{"value":{"requestId":"apr-0000000000000001","status":"pending","expiresAt":"2026-12-07T18:20:00.000Z"}}}}}},"400":{"description":"The body, item or note is malformed","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"code":{"enum":["BAD_REQUEST","ITEM_INVALID","NOTE_INVALID"]}},"required":["ok","code"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"code":"BAD_REQUEST"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or this device or person may not make this kind of request"},"404":{"description":"The household defines no such request type","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"code":{"enum":["UNKNOWN_TYPE"]}},"required":["ok","code"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"code":"UNKNOWN_TYPE"}}}}}},"409":{"description":"A request is already open, the daily limit is reached, or the request conflicts with its type","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"code":{"type":"string"}},"required":["ok","code"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"code":"ALREADY_OPEN"}}}}}},"503":{"description":"The request type is not connected to anything that could act on it","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"code":{"enum":["TYPE_NOT_WIRED"]}},"required":["ok","code"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"code":"TYPE_NOT_WIRED"}}}}}}}

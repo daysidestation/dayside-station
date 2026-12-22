@@ -1,0 +1,343 @@
+# Household gates and the entitlements they decide: reading them, attesting facts, unlocking parent-locked areas, and administering the policy.
+# Attestations and unlocks change what people and devices in the home may do.
+version: 1
+owner: __capabilities/state-gates
+components:
+  schemas:
+    StateGatesError: {"type":"object","properties":{"error":{"type":"string"},"code":{"type":"string"}},"required":["error"],"additionalProperties":false}
+    StateGateSubject: {"type":"object","properties":{"kind":{"enum":["learner","room","device","household"]},"id":{"type":"string"}},"required":["kind","id"],"additionalProperties":false}
+    StateGatePeriod: {"type":"object","properties":{"kind":{"enum":["instant","local_day","local_week","interval","occurrence"]},"id":{"type":"string"},"startsAt":{"type":"number"},"endsAt":{"anyOf":[{"type":"number"},{"type":"null"}]}},"required":["kind","id","startsAt","endsAt"],"additionalProperties":false}
+    StateGateReason: {"type":"object","properties":{"code":{"type":"string"}},"required":["code"]}
+    StateGateDefinition: {"type":"object","properties":{"id":{"type":"string"},"schemaVersion":{"type":"integer"},"subjectKinds":{"type":"array","items":{"type":"string"}},"periodKinds":{"type":"array","items":{"type":"string"}},"expression":{"type":"object","properties":{}},"progress":{"anyOf":[{"type":"object","properties":{}},{"type":"null"}]},"reasonLabels":{"type":"object","properties":{}}},"required":["id","schemaVersion","subjectKinds","periodKinds","expression","progress","reasonLabels"],"additionalProperties":false}
+    StateGateEvaluation: {"type":"object","properties":{"gateId":{"type":"string"},"subject":{"$ref":"#/components/schemas/StateGateSubject"},"period":{"$ref":"#/components/schemas/StateGatePeriod"},"state":{"enum":["satisfied","unsatisfied","indeterminate","not_applicable"]},"progress":{"anyOf":[{"type":"object","properties":{}},{"type":"null"}]},"reasons":{"type":"array","items":{"$ref":"#/components/schemas/StateGateReason"}},"validFrom":{"type":"number"},"validUntil":{"anyOf":[{"type":"number"},{"type":"null"}]},"nextBoundary":{"anyOf":[{"type":"object","properties":{"at":{"type":"number"}},"required":["at"]},{"type":"null"}]},"policyRevision":{"type":"integer"},"householdRevision":{"type":"integer"}},"required":["gateId","subject","period","state","progress","reasons","validFrom","validUntil","nextBoundary","policyRevision","householdRevision"],"additionalProperties":false}
+    EntitlementDefinition: {"type":"object","properties":{"capabilityId":{"type":"string"},"gateId":{"type":"string"},"failurePosture":{"enum":["fail_open","fail_closed"]}},"required":["capabilityId","gateId","failurePosture"],"additionalProperties":false}
+    EntitlementDecision: {"type":"object","properties":{"capabilityId":{"type":"string"},"gateId":{"type":"string"},"subject":{"$ref":"#/components/schemas/StateGateSubject"},"period":{"$ref":"#/components/schemas/StateGatePeriod"},"decision":{"enum":["granted","denied"]},"basisState":{"enum":["satisfied","unsatisfied","indeterminate","not_applicable"]},"degraded":{"type":"boolean"},"reasons":{"type":"array","items":{"$ref":"#/components/schemas/StateGateReason"}},"validFrom":{"type":"number"},"validUntil":{"anyOf":[{"type":"number"},{"type":"null"}]},"policyRevision":{"type":"integer"},"householdRevision":{"type":"integer"}},"required":["capabilityId","gateId","subject","period","decision","basisState","degraded","reasons","validFrom","validUntil","policyRevision","householdRevision"],"additionalProperties":false}
+    StateGateAssertion: {"type":"object","properties":{"id":{"type":"string"},"claimTypeId":{"type":"string"},"subject":{"$ref":"#/components/schemas/StateGateSubject"},"period":{"$ref":"#/components/schemas/StateGatePeriod"},"publisherId":{"type":"string"},"value":{},"sourceRevision":{"type":"integer"},"observedAt":{"type":"number"},"validFrom":{"type":"number"},"validUntil":{"anyOf":[{"type":"number"},{"type":"null"}]},"actor":{"anyOf":[{"type":"object","properties":{"id":{"type":"string"},"kind":{"type":"string"},"roles":{"type":"array","items":{"type":"string"}},"authenticatedBy":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["id","kind","roles","authenticatedBy"],"additionalProperties":false},{"type":"null"}]},"retractionActor":{"anyOf":[{"type":"object","properties":{"id":{"type":"string"},"kind":{"type":"string"},"roles":{"type":"array","items":{"type":"string"}},"authenticatedBy":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["id","kind","roles","authenticatedBy"],"additionalProperties":false},{"type":"null"}]},"evidenceRef":{"anyOf":[{"type":"string"},{"type":"null"}]},"status":{"enum":["active","retracted"]},"supersedesSourceRevision":{"anyOf":[{"type":"integer"},{"type":"null"}]},"retractedAt":{"anyOf":[{"type":"number"},{"type":"null"}]}},"required":["id","claimTypeId","subject","period","publisherId","value","sourceRevision","observedAt","validFrom","validUntil","actor","retractionActor","evidenceRef","status","supersedesSourceRevision","retractedAt"],"additionalProperties":false}
+permissions:
+- {"id":"state-gates.read","serviceId":"state-gates","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"state-gates.write","serviceId":"state-gates","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"entitlements.read","serviceId":"entitlements","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"admin.state-gates.read","serviceId":"state-gates","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
+- {"id":"admin.state-gates.write","serviceId":"state-gates","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
+operations:
+- surfaceId: http.state-gates
+  channel: http
+  operation: "GET /api/v1/state-gates"
+  variant: ""
+  operationId: state-gates.list.get
+  action: state-gates.read
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  http:
+    description: "List the household's gates and whether each is met for the people, rooms and devices it covers."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"subjectKind","in":"query","required":false,"schema":{"enum":["learner","room","device","household"]},"example":"learner"},{"name":"subjectId","in":"query","required":false,"schema":{"type":"string"},"example":"learner-1"},{"name":"periodKind","in":"query","required":false,"schema":{"enum":["instant","local_day","local_week","interval","occurrence"]},"example":"local_day"},{"name":"periodId","in":"query","required":false,"schema":{"type":"string"},"example":"2026-01-01"},{"name":"gateId","in":"query","required":false,"schema":{"type":"string"},"example":"chores.done"}]
+    responses: {"200":{"description":"Gate definitions and current evaluations","content":{"application/json":{"schema":{"type":"object","properties":{"schema":{"type":"string"},"currentRevision":{"type":"integer"},"definitions":{"type":"array","items":{"$ref":"#/components/schemas/StateGateDefinition"}},"items":{"type":"array","items":{"type":"object","properties":{"definition":{"$ref":"#/components/schemas/StateGateDefinition"},"evaluation":{"$ref":"#/components/schemas/StateGateEvaluation"}},"required":["definition","evaluation"],"additionalProperties":false}}},"required":["schema","currentRevision","definitions","items"],"additionalProperties":false},"examples":{"sample":{"value":{"schema":"dayside.state-gates-query/v1","currentRevision":4,"definitions":[{"id":"chores.done","schemaVersion":1,"subjectKinds":["learner"],"periodKinds":["local_day"],"expression":{"claim":{"type":"chores.finished"}},"progress":null,"reasonLabels":{}}],"items":[{"definition":{"id":"chores.done","schemaVersion":1,"subjectKinds":["learner"],"periodKinds":["local_day"],"expression":{"claim":{"type":"chores.finished"}},"progress":null,"reasonLabels":{}},"evaluation":{"gateId":"chores.done","subject":{"kind":"learner","id":"learner-1"},"period":{"kind":"local_day","id":"2026-01-01","startsAt":1767225600000,"endsAt":1767312000000},"state":"satisfied","progress":null,"reasons":[],"validFrom":1767225600000,"validUntil":1767312000000,"nextBoundary":{"at":1767312000000},"policyRevision":2,"householdRevision":4}}]}}}}}},"400":{"description":"A filter is malformed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"subjectKind is unsupported","code":"INVALID_QUERY_FILTER"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"503":{"description":"State Gates has no usable policy","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"POLICY_UNAVAILABLE"}}}}}}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "HEAD /api/v1/state-gates"
+  variant: ""
+  operationId: state-gates.list.head
+  action: state-gates.read
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  http:
+    description: "List the household's gates and whether each is met for the people, rooms and devices it covers."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"subjectKind","in":"query","required":false,"schema":{"enum":["learner","room","device","household"]},"example":"learner"},{"name":"subjectId","in":"query","required":false,"schema":{"type":"string"},"example":"learner-1"},{"name":"periodKind","in":"query","required":false,"schema":{"enum":["instant","local_day","local_week","interval","occurrence"]},"example":"local_day"},{"name":"periodId","in":"query","required":false,"schema":{"type":"string"},"example":"2026-01-01"},{"name":"gateId","in":"query","required":false,"schema":{"type":"string"},"example":"chores.done"}]
+    responses: {"200":{"description":"Gate definitions and current evaluations"},"400":{"description":"A filter is malformed"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"503":{"description":"State Gates has no usable policy"}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "GET /api/v1/state-gates/:gateId"
+  variant: ""
+  operationId: state-gates.item.get
+  action: state-gates.read
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  http:
+    description: "Show one gate and its current evaluation."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"gateId","in":"path","required":true,"schema":{"type":"string"},"example":"chores.done"},{"name":"subjectKind","in":"query","required":false,"schema":{"enum":["learner","room","device","household"]},"example":"learner"},{"name":"subjectId","in":"query","required":false,"schema":{"type":"string"},"example":"learner-1"},{"name":"periodKind","in":"query","required":false,"schema":{"enum":["instant","local_day","local_week","interval","occurrence"]},"example":"local_day"},{"name":"periodId","in":"query","required":false,"schema":{"type":"string"},"example":"2026-01-01"}]
+    responses: {"200":{"description":"The gate; the evaluation is null when none exists yet","content":{"application/json":{"schema":{"type":"object","properties":{"schema":{"type":"string"},"currentRevision":{"type":"integer"},"item":{"type":"object","properties":{"definition":{"$ref":"#/components/schemas/StateGateDefinition"},"evaluation":{"anyOf":[{"$ref":"#/components/schemas/StateGateEvaluation"},{"type":"null"}]}},"required":["definition","evaluation"],"additionalProperties":false}},"required":["schema","currentRevision","item"],"additionalProperties":false},"examples":{"sample":{"value":{"schema":"dayside.state-gates-query/v1","currentRevision":4,"item":{"definition":{"id":"chores.done","schemaVersion":1,"subjectKinds":["learner"],"periodKinds":["local_day"],"expression":{"claim":{"type":"chores.finished"}},"progress":null,"reasonLabels":{}},"evaluation":{"gateId":"chores.done","subject":{"kind":"learner","id":"learner-1"},"period":{"kind":"local_day","id":"2026-01-01","startsAt":1767225600000,"endsAt":1767312000000},"state":"satisfied","progress":null,"reasons":[],"validFrom":1767225600000,"validUntil":1767312000000,"nextBoundary":{"at":1767312000000},"policyRevision":2,"householdRevision":4}}}}}}}},"400":{"description":"A filter is malformed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"subjectKind is unsupported","code":"INVALID_QUERY_FILTER"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such gate","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Gate not found","code":"GATE_NOT_FOUND"}}}}}},"503":{"description":"State Gates has no usable policy","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"POLICY_UNAVAILABLE"}}}}}}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "HEAD /api/v1/state-gates/:gateId"
+  variant: ""
+  operationId: state-gates.item.head
+  action: state-gates.read
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  http:
+    description: "Show one gate and its current evaluation."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"gateId","in":"path","required":true,"schema":{"type":"string"},"example":"chores.done"},{"name":"subjectKind","in":"query","required":false,"schema":{"enum":["learner","room","device","household"]},"example":"learner"},{"name":"subjectId","in":"query","required":false,"schema":{"type":"string"},"example":"learner-1"},{"name":"periodKind","in":"query","required":false,"schema":{"enum":["instant","local_day","local_week","interval","occurrence"]},"example":"local_day"},{"name":"periodId","in":"query","required":false,"schema":{"type":"string"},"example":"2026-01-01"}]
+    responses: {"200":{"description":"The gate; the evaluation is null when none exists yet"},"400":{"description":"A filter is malformed"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such gate"},"503":{"description":"State Gates has no usable policy"}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "GET /api/v1/state-gates/transitions"
+  variant: ""
+  operationId: state-gates.transitions.list.get
+  action: state-gates.read
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  http:
+    description: "Replay gate and entitlement changes after a known revision, so a client can catch up."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"afterRevision","in":"query","required":false,"schema":{"type":"integer","minimum":0},"example":3},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1},"example":100,"description":"Number of revisions, at most 500."}]
+    responses: {"200":{"description":"Changes in order","content":{"application/json":{"schema":{"type":"object","properties":{"schema":{"type":"string"},"afterRevision":{"type":"integer"},"nextRevision":{"type":"integer"},"currentRevision":{"type":"integer"},"oldestAvailableRevision":{"type":"integer"},"hasMore":{"type":"boolean"},"events":{"type":"array","items":{"type":"object","properties":{"transitionId":{"type":"string"},"householdRevision":{"type":"integer"},"ordinal":{"type":"integer"},"occurredAt":{"type":"number"},"kind":{"type":"string"},"payload":{"type":"object","properties":{}}},"required":["transitionId","householdRevision","ordinal","occurredAt","kind","payload"]}}},"required":["schema","afterRevision","nextRevision","currentRevision","oldestAvailableRevision","hasMore","events"],"additionalProperties":false},"examples":{"sample":{"value":{"schema":"dayside.state-gates-replay/v1","afterRevision":3,"nextRevision":4,"currentRevision":4,"oldestAvailableRevision":1,"hasMore":false,"events":[{"transitionId":"state-gates:home:4:00001:GateStateChanged:chores.done","householdRevision":4,"ordinal":1,"occurredAt":1767225600000,"kind":"GateStateChanged","payload":{"gateId":"chores.done"}}]}}}}}},"400":{"description":"The revision or limit is malformed or ahead of the current state","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"afterRevision must be a non-negative integer","code":"INVALID_REPLAY_CURSOR"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"410":{"description":"Changes that old are no longer kept; read the current state instead","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"code":{"enum":["CURSOR_EXPIRED"]},"oldestAvailableRevision":{"type":"integer"},"currentRevision":{"type":"integer"}},"required":["error","code","oldestAvailableRevision","currentRevision"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"Replay cursor has expired","code":"CURSOR_EXPIRED","oldestAvailableRevision":5,"currentRevision":9}}}}}}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "HEAD /api/v1/state-gates/transitions"
+  variant: ""
+  operationId: state-gates.transitions.list.head
+  action: state-gates.read
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  http:
+    description: "Replay gate and entitlement changes after a known revision, so a client can catch up."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"afterRevision","in":"query","required":false,"schema":{"type":"integer","minimum":0},"example":3},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1},"example":100,"description":"Number of revisions, at most 500."}]
+    responses: {"200":{"description":"Changes in order"},"400":{"description":"The revision or limit is malformed or ahead of the current state"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"410":{"description":"Changes that old are no longer kept; read the current state instead"}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "POST /api/v1/state-gates/attestations"
+  variant: ""
+  operationId: state-gates.attestations.record.post
+  action: state-gates.write
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"command","effectTarget":"state-gates.write"}
+  http:
+    description: "Record or correct a parent's statement that something is or is not done, which can open or close gates."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"assertionId":{"type":"string"},"claimTypeId":{"type":"string"},"subject":{"$ref":"#/components/schemas/StateGateSubject"},"period":{"type":"object","properties":{"kind":{"type":"string"},"id":{"type":"string"},"startsAt":{"anyOf":[{"type":"string"},{"type":"number"}]},"endsAt":{"anyOf":[{"anyOf":[{"type":"string"},{"type":"number"}]},{"type":"null"}]}},"required":["kind","id"],"additionalProperties":false},"value":{},"sourceRevision":{"type":"integer","minimum":1},"observedAt":{"anyOf":[{"type":"string"},{"type":"number"}]},"validFrom":{"anyOf":[{"type":"string"},{"type":"number"}]},"validUntil":{"anyOf":[{"anyOf":[{"type":"string"},{"type":"number"}]},{"type":"null"}]},"evidenceRef":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["assertionId","claimTypeId","subject","period","value","sourceRevision","observedAt"],"additionalProperties":false},"examples":{"sample":{"value":{"assertionId":"chores-learner-1","claimTypeId":"chores.finished","subject":{"kind":"learner","id":"learner-1"},"period":{"kind":"local_day","id":"2026-01-01","startsAt":"2026-01-01T00:00:00Z","endsAt":"2026-01-02T00:00:00Z"},"value":true,"sourceRevision":1,"observedAt":"2026-01-01T12:00:00Z"}}}}}}
+    responses: {"200":{"description":"The statement is recorded, or was already recorded","content":{"application/json":{"schema":{"type":"object","properties":{"result":{"enum":["observed","corrected","idempotent"]},"currentRevision":{"type":"integer"},"deliveryPending":{"type":"boolean"}},"required":["result","currentRevision"],"additionalProperties":false},"examples":{"sample":{"value":{"result":"observed","currentRevision":5,"deliveryPending":false}}}}}},"400":{"description":"The command does not fit its claim","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Claim type does not match assertion","code":"CLAIM_TYPE_MISMATCH"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a parent or administrator"},"404":{"description":"No such claim or attestation","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Claim type not found","code":"CLAIM_TYPE_NOT_FOUND"}}}}}},"409":{"description":"The revision is not newer than the saved one, or conflicts with it","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Source revision is stale","code":"STALE_SOURCE_REVISION"}}}}}},"503":{"description":"State Gates has no usable policy","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"POLICY_UNAVAILABLE"}}}}}}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "DELETE /api/v1/state-gates/attestations/:assertionId"
+  variant: ""
+  operationId: state-gates.attestations.retract.delete
+  action: state-gates.write
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"command","effectTarget":"state-gates.write"}
+  http:
+    description: "Take back a recorded statement, which can close gates it opened."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"assertionId","in":"path","required":true,"schema":{"type":"string"},"example":"chores-learner-1"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"sourceRevision":{"type":"integer","minimum":1},"retractedAt":{"anyOf":[{"type":"string"},{"type":"number"}]},"evidenceRef":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["sourceRevision"],"additionalProperties":false},"examples":{"sample":{"value":{"sourceRevision":2,"retractedAt":"2026-01-01T13:00:00Z"}}}}}}
+    responses: {"200":{"description":"The statement is retracted, or already was","content":{"application/json":{"schema":{"type":"object","properties":{"result":{"enum":["retracted","idempotent"]},"currentRevision":{"type":"integer"},"deliveryPending":{"type":"boolean"}},"required":["result","currentRevision"],"additionalProperties":false},"examples":{"sample":{"value":{"result":"retracted","currentRevision":5,"deliveryPending":false}}}}}},"400":{"description":"The command does not fit its claim","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Claim type does not match assertion","code":"CLAIM_TYPE_MISMATCH"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a parent or administrator"},"404":{"description":"No such attestation","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Assertion not found","code":"ASSERTION_NOT_FOUND"}}}}}},"409":{"description":"The revision is not newer than the saved one, or conflicts with it","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Source revision is stale","code":"STALE_SOURCE_REVISION"}}}}}},"503":{"description":"State Gates has no usable policy","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"POLICY_UNAVAILABLE"}}}}}}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "GET /api/v1/state-gates/parent-unlock"
+  variant: ""
+  operationId: state-gates.parent-unlock.get.get
+  action: state-gates.read
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  http:
+    description: "Tell a kiosk which parents can unlock it, whether tries are locked out, and what is unlocked now."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"deviceId","in":"query","required":false,"schema":{"type":"string"},"example":"kiosk-1","description":"The kiosk asking."}]
+    responses: {"200":{"description":"The unlock state; unlock and asks appear only when a kiosk is named","content":{"application/json":{"schema":{"type":"object","properties":{"parents":{"type":"array","items":{"type":"string"}},"configured":{"type":"boolean"},"idleMs":{"type":"number"},"lockedOutUntil":{"anyOf":[{"type":"number"},{"type":"null"}]},"lockedOutForMs":{"type":"number"},"phones":{"type":"object","additionalProperties":{"enum":["ready","none"]}},"unlock":{"anyOf":[{"type":"object","properties":{"subjectId":{"type":"string"},"areas":{"type":"array","items":{"enum":["games","curfew"]}},"validUntil":{"type":"number"},"validForMs":{"type":"number"},"capUntil":{"type":"number"},"capForMs":{"type":"number"}},"required":["subjectId","areas","validUntil","validForMs","capUntil","capForMs"],"additionalProperties":false},{"type":"null"}]},"asks":{"type":"array","items":{"type":"object","properties":{"approverId":{"type":"string"},"expiresAt":{"type":"number"},"subjectId":{"type":"string"},"areas":{"type":"array","items":{"enum":["games","curfew"]}}},"required":["approverId","expiresAt","subjectId","areas"],"additionalProperties":false}}},"required":["parents","configured","idleMs","lockedOutUntil","lockedOutForMs","phones"],"additionalProperties":false},"examples":{"sample":{"value":{"parents":["parent-1"],"configured":true,"idleMs":300000,"lockedOutUntil":null,"lockedOutForMs":0,"phones":{"parent-1":"ready"},"unlock":null,"asks":[]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"503":{"description":"The parent code or parent list is not available","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"PARENT_CODE_UNAVAILABLE"}}}}}}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "HEAD /api/v1/state-gates/parent-unlock"
+  variant: ""
+  operationId: state-gates.parent-unlock.get.head
+  action: state-gates.read
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  http:
+    description: "Tell a kiosk which parents can unlock it, whether tries are locked out, and what is unlocked now."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"deviceId","in":"query","required":false,"schema":{"type":"string"},"example":"kiosk-1","description":"The kiosk asking."}]
+    responses: {"200":{"description":"The unlock state; unlock and asks appear only when a kiosk is named"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"503":{"description":"The parent code or parent list is not available"}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "POST /api/v1/state-gates/parent-unlock"
+  variant: ""
+  operationId: state-gates.parent-unlock.verify.post
+  action: state-gates.write
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"command","effectTarget":"state-gates.write"}
+  http:
+    description: "Check a parent code typed on a kiosk and, when it is right, unlock the named areas for a few minutes; repeated wrong codes lock tries out and ask the parents' phones."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"subjectId":{"type":"string"},"deviceId":{"type":"string"},"areas":{"type":"array","minItems":1,"items":{"enum":["games","curfew"]}},"code":{"type":"string","description":"The six digits a parent typed."}},"required":["subjectId","deviceId","areas","code"],"additionalProperties":false},"examples":{"sample":{"value":{"subjectId":"parent-1","deviceId":"kiosk-1","areas":["games"],"code":"000000"}}}}}}
+    responses: {"200":{"description":"Whether the areas are unlocked","content":{"application/json":{"schema":{"anyOf":[{"type":"object","properties":{"ok":{"enum":[true]},"validUntil":{"type":"number"},"areas":{"type":"array","items":{"enum":["games","curfew"]}},"capUntil":{"type":"number"},"capForMs":{"type":"number"}},"required":["ok","validUntil","areas","capUntil","capForMs"],"additionalProperties":false},{"type":"object","properties":{"ok":{"enum":[false]},"reason":{"enum":["wrong","used","locked"]},"lockedOutUntil":{"type":"number"},"lockedOutForMs":{"type":"number"},"retryInMs":{"type":"number"}},"required":["ok","reason"],"additionalProperties":false}]},"examples":{"sample":{"value":{"ok":true,"validUntil":1767225900000,"areas":["games"],"capUntil":1767229200000,"capForMs":3600000}},"wrong":{"value":{"ok":false,"reason":"wrong"}}}}}},"400":{"description":"The kiosk, person or areas are missing or malformed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"deviceId is required","code":"VALIDATION_ERROR"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the person is not a member or not a parent"},"503":{"description":"The parent code or parent list is not available","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"PARENT_CODE_UNAVAILABLE"}}}}}}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "POST /api/v1/state-gates/parent-unlock/renew"
+  variant: ""
+  operationId: state-gates.parent-unlock.renew.post
+  action: state-gates.write
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"command","effectTarget":"state-gates.write"}
+  http:
+    description: "Keep a kiosk's unlock alive while it is in use, up to an hour from when it opened."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"deviceId":{"type":"string"}},"required":["deviceId"],"additionalProperties":false},"examples":{"sample":{"value":{"deviceId":"kiosk-1"}}}}}}
+    responses: {"200":{"description":"Whether the unlock still stands","content":{"application/json":{"schema":{"anyOf":[{"type":"object","properties":{"ok":{"enum":[true]},"validUntil":{"type":"number"},"capUntil":{"type":"number"},"capForMs":{"type":"number"}},"required":["ok","validUntil","capUntil","capForMs"],"additionalProperties":false},{"type":"object","properties":{"ok":{"enum":[false]},"reason":{"enum":["expired"]},"lockedOutUntil":{"type":"number"},"lockedOutForMs":{"type":"number"},"retryInMs":{"type":"number"}},"required":["ok","reason"],"additionalProperties":false}]},"examples":{"sample":{"value":{"ok":true,"validUntil":1767225900000,"capUntil":1767229200000,"capForMs":3300000}},"ended":{"value":{"ok":false,"reason":"expired"}}}}}},"400":{"description":"The kiosk, person or areas are missing or malformed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"deviceId is required","code":"VALIDATION_ERROR"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"503":{"description":"State Gates has no usable policy","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"POLICY_UNAVAILABLE"}}}}}}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "POST /api/v1/state-gates/parent-unlock/lock"
+  variant: ""
+  operationId: state-gates.parent-unlock.lock.post
+  action: state-gates.write
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"command","effectTarget":"state-gates.write"}
+  http:
+    description: "Lock a kiosk's parent areas again at once."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"deviceId":{"type":"string"},"subjectId":{"type":"string"},"areas":{"type":"array","items":{"enum":["games","curfew"]}},"reason":{"type":"string"}},"required":["deviceId"],"additionalProperties":false},"examples":{"sample":{"value":{"deviceId":"kiosk-1","reason":"kiosk"}}}}}}
+    responses: {"200":{"description":"The areas are locked","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[true]}},"required":["ok"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":true}}}}}},"400":{"description":"The kiosk, person or areas are missing or malformed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"deviceId is required","code":"VALIDATION_ERROR"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"503":{"description":"State Gates has no usable policy","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"POLICY_UNAVAILABLE"}}}}}}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "POST /api/v1/state-gates/parent-unlock/phone"
+  variant: ""
+  operationId: state-gates.parent-unlock.phone.ask.post
+  action: state-gates.write
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"command","effectTarget":"state-gates.write"}
+  http:
+    description: "Ask a parent on their own phone to unlock a kiosk's areas; this sends them a card to approve."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"approverId":{"type":"string"},"subjectId":{"type":"string"},"deviceId":{"type":"string"},"areas":{"type":"array","minItems":1,"items":{"enum":["games","curfew"]}}},"required":["approverId","subjectId","deviceId","areas"],"additionalProperties":false},"examples":{"sample":{"value":{"approverId":"parent-1","subjectId":"learner-1","deviceId":"kiosk-1","areas":["curfew"]}}}}}}
+    responses: {"200":{"description":"Whether the phone was asked","content":{"application/json":{"schema":{"anyOf":[{"type":"object","properties":{"ok":{"enum":[true]},"requestId":{"type":"string"},"expiresAt":{"type":"number"},"again":{"type":"boolean"}},"required":["ok","requestId","expiresAt"],"additionalProperties":false},{"type":"object","properties":{"ok":{"enum":[false]},"reason":{"enum":["no-phone","just-asked","already-open","limit","not-allowed"]},"lockedOutUntil":{"type":"number"},"lockedOutForMs":{"type":"number"},"retryInMs":{"type":"number"}},"required":["ok","reason"],"additionalProperties":false}]},"examples":{"sample":{"value":{"ok":true,"requestId":"apr-0000000000000001","expiresAt":1767225900000}},"none":{"value":{"ok":false,"reason":"no-phone"}}}}}},"400":{"description":"The kiosk, person or areas are missing or malformed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"deviceId is required","code":"VALIDATION_ERROR"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, the approver is not a parent, or the person is not a member"},"503":{"description":"The phone cannot be asked","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"PARENT_PHONE_UNAVAILABLE"}}}}}}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "GET /api/v1/state-gates/parent-unlock/phone/:requestId"
+  variant: ""
+  operationId: state-gates.parent-unlock.phone.get.get
+  action: state-gates.read
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  http:
+    description: "Tell the kiosk that asked whether the parent has answered on their phone."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"requestId","in":"path","required":true,"schema":{"type":"string"},"example":"apr-0000000000000001"},{"name":"deviceId","in":"query","required":false,"schema":{"type":"string"},"example":"kiosk-1","description":"The kiosk asking."}]
+    responses: {"200":{"description":"The request's state","content":{"application/json":{"schema":{"type":"object","properties":{"state":{"enum":["pending","open","refused","expired","superseded"]},"validUntil":{"type":"number"}},"required":["state"],"additionalProperties":false},"examples":{"sample":{"value":{"state":"pending"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such request from this kiosk","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"No such request","code":"NOT_FOUND"}}}}}}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "HEAD /api/v1/state-gates/parent-unlock/phone/:requestId"
+  variant: ""
+  operationId: state-gates.parent-unlock.phone.get.head
+  action: state-gates.read
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  http:
+    description: "Tell the kiosk that asked whether the parent has answered on their phone."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"requestId","in":"path","required":true,"schema":{"type":"string"},"example":"apr-0000000000000001"},{"name":"deviceId","in":"query","required":false,"schema":{"type":"string"},"example":"kiosk-1","description":"The kiosk asking."}]
+    responses: {"200":{"description":"The request's state"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such request from this kiosk"}}
+- surfaceId: http.entitlements
+  channel: http
+  operation: "GET /api/v1/entitlements"
+  variant: ""
+  operationId: entitlements.list.get
+  action: entitlements.read
+  access: protected
+  registeredDispatch: {"owner":"entitlements","kind":"data","projectionId":"entitlements.read.response"}
+  http:
+    description: "List what each person, room or device may do now, as decided by the household's gates."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"subjectKind","in":"query","required":false,"schema":{"enum":["learner","room","device","household"]},"example":"learner"},{"name":"subjectId","in":"query","required":false,"schema":{"type":"string"},"example":"learner-1"},{"name":"periodKind","in":"query","required":false,"schema":{"enum":["instant","local_day","local_week","interval","occurrence"]},"example":"local_day"},{"name":"periodId","in":"query","required":false,"schema":{"type":"string"},"example":"2026-01-01"},{"name":"capabilityId","in":"query","required":false,"schema":{"type":"string"},"example":"games.play"}]
+    responses: {"200":{"description":"Entitlement definitions and current decisions","content":{"application/json":{"schema":{"type":"object","properties":{"schema":{"type":"string"},"currentRevision":{"type":"integer"},"definitions":{"type":"array","items":{"$ref":"#/components/schemas/EntitlementDefinition"}},"items":{"type":"array","items":{"$ref":"#/components/schemas/EntitlementDecision"}}},"required":["schema","currentRevision","definitions","items"],"additionalProperties":false},"examples":{"sample":{"value":{"schema":"dayside.entitlements-query/v1","currentRevision":4,"definitions":[{"capabilityId":"games.play","gateId":"chores.done","failurePosture":"fail_closed"}],"items":[{"capabilityId":"games.play","gateId":"chores.done","subject":{"kind":"learner","id":"learner-1"},"period":{"kind":"local_day","id":"2026-01-01","startsAt":1767225600000,"endsAt":1767312000000},"decision":"granted","basisState":"satisfied","degraded":false,"reasons":[],"validFrom":1767225600000,"validUntil":1767312000000,"policyRevision":2,"householdRevision":4}]}}}}}},"400":{"description":"A filter is malformed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"subjectKind is unsupported","code":"INVALID_QUERY_FILTER"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"503":{"description":"State Gates has no usable policy","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"POLICY_UNAVAILABLE"}}}}}}}
+- surfaceId: http.entitlements
+  channel: http
+  operation: "HEAD /api/v1/entitlements"
+  variant: ""
+  operationId: entitlements.list.head
+  action: entitlements.read
+  access: protected
+  registeredDispatch: {"owner":"entitlements","kind":"data","projectionId":"entitlements.read.response"}
+  http:
+    description: "List what each person, room or device may do now, as decided by the household's gates."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"subjectKind","in":"query","required":false,"schema":{"enum":["learner","room","device","household"]},"example":"learner"},{"name":"subjectId","in":"query","required":false,"schema":{"type":"string"},"example":"learner-1"},{"name":"periodKind","in":"query","required":false,"schema":{"enum":["instant","local_day","local_week","interval","occurrence"]},"example":"local_day"},{"name":"periodId","in":"query","required":false,"schema":{"type":"string"},"example":"2026-01-01"},{"name":"capabilityId","in":"query","required":false,"schema":{"type":"string"},"example":"games.play"}]
+    responses: {"200":{"description":"Entitlement definitions and current decisions"},"400":{"description":"A filter is malformed"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"503":{"description":"State Gates has no usable policy"}}
+- surfaceId: http.entitlements
+  channel: http
+  operation: "GET /api/v1/entitlements/:capabilityId"
+  variant: ""
+  operationId: entitlements.item.get
+  action: entitlements.read
+  access: protected
+  registeredDispatch: {"owner":"entitlements","kind":"data","projectionId":"entitlements.read.response"}
+  http:
+    description: "Show one entitlement and its current decision."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"capabilityId","in":"path","required":true,"schema":{"type":"string"},"example":"games.play"},{"name":"subjectKind","in":"query","required":false,"schema":{"enum":["learner","room","device","household"]},"example":"learner"},{"name":"subjectId","in":"query","required":false,"schema":{"type":"string"},"example":"learner-1"},{"name":"periodKind","in":"query","required":false,"schema":{"enum":["instant","local_day","local_week","interval","occurrence"]},"example":"local_day"},{"name":"periodId","in":"query","required":false,"schema":{"type":"string"},"example":"2026-01-01"}]
+    responses: {"200":{"description":"The entitlement; the decision is null when none exists yet","content":{"application/json":{"schema":{"type":"object","properties":{"schema":{"type":"string"},"currentRevision":{"type":"integer"},"item":{"type":"object","properties":{"definition":{"$ref":"#/components/schemas/EntitlementDefinition"},"decision":{"anyOf":[{"$ref":"#/components/schemas/EntitlementDecision"},{"type":"null"}]}},"required":["definition","decision"],"additionalProperties":false}},"required":["schema","currentRevision","item"],"additionalProperties":false},"examples":{"sample":{"value":{"schema":"dayside.entitlements-query/v1","currentRevision":4,"item":{"definition":{"capabilityId":"games.play","gateId":"chores.done","failurePosture":"fail_closed"},"decision":{"capabilityId":"games.play","gateId":"chores.done","subject":{"kind":"learner","id":"learner-1"},"period":{"kind":"local_day","id":"2026-01-01","startsAt":1767225600000,"endsAt":1767312000000},"decision":"granted","basisState":"satisfied","degraded":false,"reasons":[],"validFrom":1767225600000,"validUntil":1767312000000,"policyRevision":2,"householdRevision":4}}}}}}}},"400":{"description":"A filter is malformed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"subjectKind is unsupported","code":"INVALID_QUERY_FILTER"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such entitlement","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Entitlement not found","code":"ENTITLEMENT_NOT_FOUND"}}}}}},"503":{"description":"State Gates has no usable policy","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"POLICY_UNAVAILABLE"}}}}}}}
+- surfaceId: http.entitlements
+  channel: http
+  operation: "HEAD /api/v1/entitlements/:capabilityId"
+  variant: ""
+  operationId: entitlements.item.head
+  action: entitlements.read
+  access: protected
+  registeredDispatch: {"owner":"entitlements","kind":"data","projectionId":"entitlements.read.response"}
+  http:
+    description: "Show one entitlement and its current decision."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"capabilityId","in":"path","required":true,"schema":{"type":"string"},"example":"games.play"},{"name":"subjectKind","in":"query","required":false,"schema":{"enum":["learner","room","device","household"]},"example":"learner"},{"name":"subjectId","in":"query","required":false,"schema":{"type":"string"},"example":"learner-1"},{"name":"periodKind","in":"query","required":false,"schema":{"enum":["instant","local_day","local_week","interval","occurrence"]},"example":"local_day"},{"name":"periodId","in":"query","required":false,"schema":{"type":"string"},"example":"2026-01-01"}]
+    responses: {"200":{"description":"The entitlement; the decision is null when none exists yet"},"400":{"description":"A filter is malformed"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such entitlement"},"503":{"description":"State Gates has no usable policy"}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "GET /api/v1/admin/state-gates/assertions"
+  variant: ""
+  operationId: admin.state-gates.assertions.list.get
+  action: admin.state-gates.read
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"admin.state-gates.read.response"}
+  http:
+    description: "List every recorded fact behind the gates, with who recorded it."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Recorded facts","content":{"application/json":{"schema":{"type":"object","properties":{"currentRevision":{"type":"integer"},"assertions":{"type":"array","items":{"$ref":"#/components/schemas/StateGateAssertion"}}},"required":["currentRevision","assertions"],"additionalProperties":false},"examples":{"sample":{"value":{"currentRevision":4,"assertions":[{"id":"chores-learner-1","claimTypeId":"chores.finished","subject":{"kind":"learner","id":"learner-1"},"period":{"kind":"local_day","id":"2026-01-01","startsAt":1767225600000,"endsAt":1767312000000},"publisherId":"manual-attestation","value":true,"sourceRevision":1,"observedAt":1767225600000,"validFrom":1767225600000,"validUntil":null,"actor":{"id":"parent-1","kind":"user","roles":["admin"],"authenticatedBy":"token"},"retractionActor":null,"evidenceRef":null,"status":"active","supersedesSourceRevision":null,"retractedAt":null}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "HEAD /api/v1/admin/state-gates/assertions"
+  variant: ""
+  operationId: admin.state-gates.assertions.list.head
+  action: admin.state-gates.read
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"admin.state-gates.read.response"}
+  http:
+    description: "List every recorded fact behind the gates, with who recorded it."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Recorded facts"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "GET /api/v1/admin/state-gates/policy"
+  variant: ""
+  operationId: admin.state-gates.policy.get.get
+  action: admin.state-gates.read
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"admin.state-gates.read.response"}
+  http:
+    description: "Show which gate policy is active and whether the configured one is valid."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The active policy and the last check of the configured one","content":{"application/json":{"schema":{"type":"object","properties":{"currentRevision":{"type":"integer"},"active":{"anyOf":[{"type":"object","properties":{"digest":{"type":"string"},"policyRevision":{"type":"integer"}},"required":["digest","policyRevision"],"additionalProperties":false},{"type":"null"}]},"candidateValidation":{"anyOf":[{"type":"object","properties":{"valid":{"type":"boolean"},"checkedAt":{"type":"number"},"digest":{"anyOf":[{"type":"string"},{"type":"null"}]},"errors":{"type":"array","items":{"type":"object","properties":{"code":{"type":"string"},"field":{"anyOf":[{"type":"string"},{"type":"null"}]},"message":{"type":"string"}},"required":["code","message"]}}},"required":["valid","checkedAt","digest","errors"],"additionalProperties":false},{"type":"null"}]}},"required":["currentRevision","active","candidateValidation"],"additionalProperties":false},"examples":{"sample":{"value":{"currentRevision":4,"active":{"digest":"example-digest","policyRevision":2},"candidateValidation":{"valid":true,"checkedAt":1767225600000,"digest":"example-digest","errors":[]}}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "HEAD /api/v1/admin/state-gates/policy"
+  variant: ""
+  operationId: admin.state-gates.policy.get.head
+  action: admin.state-gates.read
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"admin.state-gates.read.response"}
+  http:
+    description: "Show which gate policy is active and whether the configured one is valid."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The active policy and the last check of the configured one"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"}}
+- surfaceId: http.state-gates
+  channel: http
+  operation: "POST /api/v1/admin/state-gates/policy/activate"
+  variant: ""
+  operationId: admin.state-gates.policy.activate.post
+  action: admin.state-gates.write
+  access: protected
+  registeredDispatch: {"owner":"state-gates","kind":"command","effectTarget":"admin.state-gates.write"}
+  http:
+    description: "Make the configured gate policy the active one and re-evaluate every gate."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Whether the policy changed","content":{"application/json":{"schema":{"type":"object","properties":{"result":{"enum":["activated","unchanged"]},"policyRevision":{"type":"integer"},"digest":{"type":"string"},"currentRevision":{"type":"integer"},"deliveryPending":{"type":"boolean"}},"required":["result","policyRevision","digest","currentRevision"],"additionalProperties":false},"examples":{"sample":{"value":{"result":"activated","policyRevision":2,"digest":"example-digest","currentRevision":5,"deliveryPending":false}}}}}},"400":{"description":"The configured policy is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Gate definition is invalid","code":"INVALID_POLICY"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"},"409":{"description":"The configured policy's revision is not newer","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Policy revision must increase","code":"POLICY_REVISION_CONFLICT"}}}}}},"503":{"description":"State Gates has no usable policy","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"POLICY_UNAVAILABLE"}}}}}}}

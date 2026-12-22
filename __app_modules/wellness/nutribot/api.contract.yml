@@ -1,0 +1,339 @@
+# Recording meals and reading a member’s own day of food.
+# Voice, photo and plain-text inputs are taken only from a device assigned to the member. The Telegram route proves its sender with the shared secret set on the bot.
+# The cross-origin preflight routes belong to the platform and are declared with it.
+version: 1
+owner: __app_modules/wellness/nutribot
+components:
+  securitySchemes:
+    telegramSecret: {"type":"apiKey","in":"header","name":"X-Telegram-Bot-Api-Secret-Token"}
+  schemas:
+    NutribotInputTaken: {"type":"object","properties":{"ok":{"const":true},"inputId":{"type":"string"},"memoId":{"type":"string"},"duplicate":{"type":"boolean"},"finalReceipt":{}},"required":["ok","duplicate"]}
+    NutribotInputError: {"type":"object","properties":{"ok":{"const":false},"error":{"type":"string"},"message":{"type":"string"},"inputId":{"type":"string"},"memoId":{"type":"string"},"failure":{"type":"string"},"maxBytes":{"type":"integer"},"limit":{"type":"string"},"retryAfterSeconds":{"type":"integer"},"rejected":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["ok","error"]}
+    NutribotDay: {"type":"object","properties":{"date":{"type":"string"},"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"logId":{"type":"string"},"label":{"anyOf":[{"type":"string"},{"type":"null"}]},"icon":{"anyOf":[{"type":"string"},{"type":"null"}]},"grams":{"anyOf":[{"type":"number"},{"type":"null"}]},"unit":{"anyOf":[{"type":"string"},{"type":"null"}]},"amount":{"anyOf":[{"type":"number"},{"type":"null"}]},"color":{"anyOf":[{"type":"string"},{"type":"null"}]},"createdAt":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["id","logId"]}},"totals":{"type":"object","properties":{"grams":{"type":"number"},"greenGrams":{"type":"number"},"yellowGrams":{"type":"number"},"orangeGrams":{"type":"number"},"itemCount":{"type":"integer"},"greenPercent":{"type":"number"},"yellowPercent":{"type":"number"},"orangePercent":{"type":"number"}},"required":["grams","greenGrams","yellowGrams","orangeGrams","itemCount","greenPercent","yellowPercent","orangePercent"]},"pending":{"type":"integer"}},"required":["date","items","totals","pending"]}
+    NutribotWebhookSkipped: {"type":"object","properties":{"ok":{"const":true},"skipped":{"type":"boolean"},"reason":{"type":"string"}},"required":["ok"]}
+permissions:
+- {"id":"nutrition.status.read","serviceId":"nutrition","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"nutrition.report.read","serviceId":"nutrition","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"nutrition.intake.write","serviceId":"nutrition","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","service"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"nutrition.telegram.write","serviceId":"nutrition","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["service"],"surfaces":["service"],"proof":["service"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.nutrition
+  channel: http
+  operation: "GET /api/v1/nutribot/health"
+  variant: ""
+  operationId: nutribot.health.get
+  action: nutrition.status.read
+  access: protected
+  registeredDispatch: {"owner":"nutrition","kind":"data","projectionId":"nutrition.status.read.response"}
+  http:
+    description: "Check that the meal bot is running."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"It is running","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"const":"ok"},"bot":{"type":"string"}},"required":["status","bot"]},"examples":{"sample":{"value":{"status":"ok","bot":"nutribot"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.nutrition
+  channel: http
+  operation: "HEAD /api/v1/nutribot/health"
+  variant: ""
+  operationId: nutribot.health.head
+  action: nutrition.status.read
+  access: protected
+  registeredDispatch: {"owner":"nutrition","kind":"data","projectionId":"nutrition.status.read.response"}
+  http:
+    description: "Check that the meal bot is running."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"It is running"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.nutrition
+  channel: http
+  operation: "GET /api/v1/nutribot/report"
+  variant: ""
+  operationId: nutribot.report.get
+  action: nutrition.report.read
+  access: protected
+  registeredDispatch: {"owner":"nutrition","kind":"data","projectionId":"nutrition.report.read.response"}
+  http:
+    description: "Read the signed-in member’s own food for today."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Today’s food","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":true},"data":{"$ref":"#/components/schemas/NutribotDay"},"traceId":{"type":"string"}},"required":["ok","data","traceId"]},"examples":{"sample":{"value":{"ok":true,"data":{"date":"2026-01-02","items":[{"id":"item-1","logId":"meal-1","label":"Apple","icon":"apple","grams":100,"unit":"g","amount":100,"color":"green","meal":{"date":"2026-01-02","time":"morning"},"createdAt":"2026-01-02 09:00:00"}],"totals":{"grams":100,"greenGrams":100,"yellowGrams":0,"orangeGrams":0,"itemCount":1,"greenPercent":100,"yellowPercent":0,"orangePercent":0},"pending":0},"traceId":"trace-1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or another person was named"}}
+- surfaceId: http.nutrition
+  channel: http
+  operation: "HEAD /api/v1/nutribot/report"
+  variant: ""
+  operationId: nutribot.report.head
+  action: nutrition.report.read
+  access: protected
+  registeredDispatch: {"owner":"nutrition","kind":"data","projectionId":"nutrition.report.read.response"}
+  http:
+    description: "Read the signed-in member’s own food for today."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"Today’s food"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or another person was named"}}
+- surfaceId: http.nutrition
+  channel: http
+  operation: "GET /api/v1/nutribot/report.png"
+  variant: ""
+  operationId: nutribot.report.image.get
+  action: nutrition.report.read
+  access: protected
+  registeredDispatch: {"owner":"nutrition","kind":"data","projectionId":"nutrition.report.read.response"}
+  http:
+    description: "Read the signed-in member’s own food for a day as a picture."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"date","in":"query","required":false,"schema":{"type":"string"},"example":"2026-01-02","description":"YYYY-MM-DD. Today when missing."}]
+    responses: {"200":{"description":"The picture","content":{"image/png":{"schema":{"type":"string","format":"binary"}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or another person was named"}}
+- surfaceId: http.nutrition
+  channel: http
+  operation: "HEAD /api/v1/nutribot/report.png"
+  variant: ""
+  operationId: nutribot.report.image.head
+  action: nutrition.report.read
+  access: protected
+  registeredDispatch: {"owner":"nutrition","kind":"data","projectionId":"nutrition.report.read.response"}
+  http:
+    description: "Read the signed-in member’s own food for a day as a picture."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"date","in":"query","required":false,"schema":{"type":"string"},"example":"2026-01-02","description":"YYYY-MM-DD. Today when missing."}]
+    responses: {"200":{"description":"The picture"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or another person was named"}}
+- surfaceId: http.nutrition
+  channel: http
+  operation: "GET /api/v1/nutribot/upc"
+  variant: ""
+  operationId: nutribot.upc.get
+  action: nutrition.intake.write
+  access: protected
+  registeredDispatch: {"owner":"nutrition","kind":"command","effectTarget":"nutrition.intake.write"}
+  http:
+    description: "Record a meal item from its barcode."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:example-device","description":"The sending device’s own name. A signed-in browser must also send its own name."},{"name":"user","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"Sent by a device: the member it is assigned to. A signed-in member may only name themself."},{"name":"upc","in":"query","required":false,"schema":{"type":"string"},"example":"012345678905","description":"8 to 14 digits"},{"name":"X-Dayside-Input-Id","in":"header","required":false,"schema":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},"example":"input-1","description":"The sender’s own id for this input, so a repeat is not stored twice"}]
+    responses: {"200":{"description":"Recorded, or recorded earlier","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":true},"result":{"description":"What was recorded"},"durationMs":{"type":"number"},"duplicate":{"type":"boolean"}},"required":["ok"]},"examples":{"sample":{"value":{"ok":true,"result":{"success":true},"durationMs":5}},"again":{"value":{"ok":true,"duplicate":true}}}}}},"400":{"description":"No usable barcode, or the item was refused","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"Missing required parameter: upc"}}}}}},"403":{"description":"No current session or device credential, the grant was refused, or the sender may not record meals for this member","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed"}}}}}},"404":{"description":"This member has no conversation with this bot","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user"}}}}}},"413":{"description":"The body is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","maxBytes":1024}}}}}},"429":{"description":"The daily allowance is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","limit":"inputs","retryAfterSeconds":60}}}}}},"503":{"description":"This input is unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable"}}}}}}}
+- surfaceId: fixed-refusal
+  channel: http
+  operation: "HEAD /api/v1/nutribot/upc"
+  variant: ""
+  operationId: nutribot.upc.head
+  action: null
+  access: refused
+  reason: "A request for headers only is always refused, so it can never record a meal."
+  http:
+    description: "Always refused."
+    security: []
+    responses: {"403": {"description": "Always refused."}}
+- surfaceId: http.nutrition
+  channel: http
+  operation: "POST /api/v1/nutribot/upc"
+  variant: ""
+  operationId: nutribot.upc.post
+  action: nutrition.intake.write
+  access: protected
+  registeredDispatch: {"owner":"nutrition","kind":"command","effectTarget":"nutrition.intake.write"}
+  http:
+    description: "Record a meal item from its barcode."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:example-device","description":"The sending device’s own name. A signed-in browser must also send its own name."},{"name":"user","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"Sent by a device: the member it is assigned to. A signed-in member may only name themself."},{"name":"X-Dayside-Input-Id","in":"header","required":false,"schema":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},"example":"input-1","description":"The sender’s own id for this input, so a repeat is not stored twice"}]
+    requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"user":{"type":"string"},"member":{"type":"string"},"upc":{"type":"string"}},"required":["upc"]},"examples":{"sample":{"value":{"upc":"012345678905"}}}},"application/x-www-form-urlencoded":{"schema":{"type":"object","properties":{"user":{"type":"string"},"member":{"type":"string"},"upc":{"type":"string"}},"required":["upc"]}}}}
+    responses: {"200":{"description":"Recorded, or recorded earlier","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":true},"result":{"description":"What was recorded"},"durationMs":{"type":"number"},"duplicate":{"type":"boolean"}},"required":["ok"]},"examples":{"sample":{"value":{"ok":true,"result":{"success":true},"durationMs":5}},"again":{"value":{"ok":true,"duplicate":true}}}}}},"400":{"description":"No usable barcode, or the item was refused","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"Missing required parameter: upc"}}}}}},"403":{"description":"No current session or device credential, the grant was refused, or the sender may not record meals for this member","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed"}}}}}},"404":{"description":"This member has no conversation with this bot","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user"}}}}}},"413":{"description":"The body is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","maxBytes":1024}}}}}},"429":{"description":"The daily allowance is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","limit":"inputs","retryAfterSeconds":60}}}}}},"503":{"description":"This input is unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable"}}}}}}}
+- surfaceId: http.nutrition
+  channel: http
+  operation: "GET /api/v1/nutribot/image"
+  variant: ""
+  operationId: nutribot.image.get
+  action: nutrition.intake.write
+  access: protected
+  registeredDispatch: {"owner":"nutrition","kind":"command","effectTarget":"nutrition.intake.write"}
+  http:
+    description: "Record a meal from a picture at a web address. The picture is sent to the food recognition service."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:example-device","description":"The sending device’s own name. A signed-in browser must also send its own name."},{"name":"user","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"Sent by a device: the member it is assigned to. A signed-in member may only name themself."},{"name":"img_url","in":"query","required":false,"schema":{"type":"string"},"example":"https://images.example/lunch.jpg","description":"Where the picture is"},{"name":"X-Dayside-Input-Id","in":"header","required":false,"schema":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},"example":"input-1","description":"The sender’s own id for this input, so a repeat is not stored twice"}]
+    responses: {"200":{"description":"Recorded, or recorded earlier","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":true},"result":{"description":"What was recorded"},"durationMs":{"type":"number"},"duplicate":{"type":"boolean"}},"required":["ok"]},"examples":{"sample":{"value":{"ok":true,"result":{"success":true},"durationMs":5}},"again":{"value":{"ok":true,"duplicate":true}}}}}},"400":{"description":"No usable address","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"Missing required parameter: img_url"}}}}}},"403":{"description":"No current session or device credential, the grant was refused, or the sender may not record meals for this member","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed"}}}}}},"404":{"description":"This member has no conversation with this bot","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user"}}}}}},"413":{"description":"The body is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","maxBytes":1024}}}}}},"429":{"description":"The daily allowance is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","limit":"inputs","retryAfterSeconds":60}}}}}},"503":{"description":"This input is unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable"}}}}}}}
+- surfaceId: fixed-refusal
+  channel: http
+  operation: "HEAD /api/v1/nutribot/image"
+  variant: ""
+  operationId: nutribot.image.head
+  action: null
+  access: refused
+  reason: "A request for headers only is always refused, so it can never record a meal."
+  http:
+    description: "Always refused."
+    security: []
+    responses: {"403": {"description": "Always refused."}}
+- surfaceId: http.nutrition
+  channel: http
+  operation: "POST /api/v1/nutribot/image"
+  variant: ""
+  operationId: nutribot.image.post
+  action: nutrition.intake.write
+  access: protected
+  registeredDispatch: {"owner":"nutrition","kind":"command","effectTarget":"nutrition.intake.write"}
+  http:
+    description: "Record a meal from a picture at a web address. The picture is sent to the food recognition service."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:example-device","description":"The sending device’s own name. A signed-in browser must also send its own name."},{"name":"user","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"Sent by a device: the member it is assigned to. A signed-in member may only name themself."},{"name":"X-Dayside-Input-Id","in":"header","required":false,"schema":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},"example":"input-1","description":"The sender’s own id for this input, so a repeat is not stored twice"}]
+    requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"user":{"type":"string"},"member":{"type":"string"},"img_url":{"type":"string"}},"required":["img_url"]},"examples":{"sample":{"value":{"img_url":"https://images.example/lunch.jpg"}}}},"application/x-www-form-urlencoded":{"schema":{"type":"object","properties":{"user":{"type":"string"},"member":{"type":"string"},"img_url":{"type":"string"}},"required":["img_url"]}}}}
+    responses: {"200":{"description":"Recorded, or recorded earlier","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":true},"result":{"description":"What was recorded"},"durationMs":{"type":"number"},"duplicate":{"type":"boolean"}},"required":["ok"]},"examples":{"sample":{"value":{"ok":true,"result":{"success":true},"durationMs":5}},"again":{"value":{"ok":true,"duplicate":true}}}}}},"400":{"description":"No usable address","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"Missing required parameter: img_url"}}}}}},"403":{"description":"No current session or device credential, the grant was refused, or the sender may not record meals for this member","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed"}}}}}},"404":{"description":"This member has no conversation with this bot","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user"}}}}}},"413":{"description":"The body is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","maxBytes":1024}}}}}},"429":{"description":"The daily allowance is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","limit":"inputs","retryAfterSeconds":60}}}}}},"503":{"description":"This input is unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable"}}}}}}}
+- surfaceId: http.nutrition
+  channel: http
+  operation: "GET /api/v1/nutribot/text"
+  variant: ""
+  operationId: nutribot.text.get
+  action: nutrition.intake.write
+  access: protected
+  registeredDispatch: {"owner":"nutrition","kind":"command","effectTarget":"nutrition.intake.write"}
+  http:
+    description: "Record a meal from a written description. The words are sent to the food recognition service."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:example-device","description":"The sending device’s own name. A signed-in browser must also send its own name."},{"name":"user","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"Sent by a device: the member it is assigned to. A signed-in member may only name themself."},{"name":"text","in":"query","required":false,"schema":{"type":"string"},"example":"an apple","description":"What was eaten"},{"name":"date","in":"query","required":false,"schema":{"type":"string"},"example":"2026-01-02","description":"The day it was eaten"},{"name":"X-Dayside-Input-Id","in":"header","required":false,"schema":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},"example":"input-1","description":"The sender’s own id for this input, so a repeat is not stored twice"}]
+    responses: {"200":{"description":"Recorded, or recorded earlier","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":true},"result":{"description":"What was recorded"},"durationMs":{"type":"number"},"duplicate":{"type":"boolean"}},"required":["ok"]},"examples":{"sample":{"value":{"ok":true,"result":{"success":true},"durationMs":5}},"again":{"value":{"ok":true,"duplicate":true}}}}}},"400":{"description":"No description","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"Missing required parameter: text"}}}}}},"403":{"description":"No current session or device credential, the grant was refused, or the sender may not record meals for this member","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed"}}}}}},"404":{"description":"This member has no conversation with this bot","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user"}}}}}},"413":{"description":"The body is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","maxBytes":1024}}}}}},"429":{"description":"The daily allowance is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","limit":"inputs","retryAfterSeconds":60}}}}}},"503":{"description":"This input is unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable"}}}}}}}
+- surfaceId: fixed-refusal
+  channel: http
+  operation: "HEAD /api/v1/nutribot/text"
+  variant: ""
+  operationId: nutribot.text.head
+  action: null
+  access: refused
+  reason: "A request for headers only is always refused, so it can never record a meal."
+  http:
+    description: "Always refused."
+    security: []
+    responses: {"403": {"description": "Always refused."}}
+- surfaceId: http.nutrition
+  channel: http
+  operation: "POST /api/v1/nutribot/text"
+  variant: ""
+  operationId: nutribot.text.post
+  action: nutrition.intake.write
+  access: protected
+  registeredDispatch: {"owner":"nutrition","kind":"command","effectTarget":"nutrition.intake.write"}
+  http:
+    description: "Record a meal from a written description. The words are sent to the food recognition service. A device may send the words alone as plain text."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:example-device","description":"The sending device’s own name. A signed-in browser must also send its own name."},{"name":"user","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"Sent by a device: the member it is assigned to. A signed-in member may only name themself."},{"name":"X-Dayside-Input-Id","in":"header","required":false,"schema":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},"example":"input-1","description":"The sender’s own id for this input, so a repeat is not stored twice"},{"name":"X-Dayside-Recorded-At","in":"header","required":false,"schema":{"type":"string"},"example":"1767344400000","description":"When it was recorded"},{"name":"X-Dayside-Capture-Receipt","in":"header","required":false,"schema":{"enum":["1"]},"example":"1","description":"1 asks for the final receipt"}]
+    requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"user":{"type":"string"},"member":{"type":"string"},"text":{"type":"string"},"date":{"type":"string"}},"required":["text"]},"examples":{"sample":{"value":{"text":"an apple"}}}},"application/x-www-form-urlencoded":{"schema":{"type":"object","properties":{"user":{"type":"string"},"member":{"type":"string"},"text":{"type":"string"},"date":{"type":"string"}},"required":["text"]}},"text/plain":{"schema":{"type":"string"}}}}
+    responses: {"200":{"description":"Recorded, or recorded earlier","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":true},"result":{"description":"What was recorded"},"durationMs":{"type":"number"},"inputId":{"type":"string"},"duplicate":{"type":"boolean"},"finalReceipt":{}},"required":["ok"]},"examples":{"sample":{"value":{"ok":true,"result":{"success":true},"durationMs":5}},"plain":{"value":{"ok":true,"inputId":"input-1","duplicate":false}}}}}},"400":{"description":"No description","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"Missing required parameter: text"}}}}}},"403":{"description":"No current session or device credential, the grant was refused, or the sender may not record meals for this member","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed"}}}}}},"404":{"description":"This member has no conversation with this bot","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user"}}}}}},"413":{"description":"The body is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","maxBytes":1024}}}}}},"415":{"description":"Not one of the accepted content types","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unsupported_media_type"}}}}}},"422":{"description":"Nothing usable was found in it","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unusable_input","inputId":"input-1"}}}}}},"429":{"description":"The daily allowance is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","limit":"inputs","retryAfterSeconds":60}}}}}},"500":{"description":"It could not be processed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"processing_failed","inputId":"input-1"}}}}}},"503":{"description":"This input is unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable"}}}}}}}
+- surfaceId: http.nutrition
+  channel: http
+  operation: "POST /api/v1/nutribot/voice"
+  variant: ""
+  operationId: nutribot.voice.post
+  action: nutrition.intake.write
+  access: protected
+  registeredDispatch: {"owner":"nutrition","kind":"command","effectTarget":"nutrition.intake.write"}
+  http:
+    description: "Record a meal from a voice recording sent by an assigned device."
+    security: [{"device":[]}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:example-device","description":"The sending device’s own name"},{"name":"user","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"Sent by a device: the member it is assigned to"},{"name":"X-Dayside-Input-Id","in":"header","required":true,"schema":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},"example":"input-1","description":"The sender’s own id for this input, so a repeat is not stored twice"},{"name":"X-Dayside-Recorded-At","in":"header","required":false,"schema":{"type":"string"},"example":"1767344400000","description":"When it was recorded"},{"name":"X-Dayside-Capture-Receipt","in":"header","required":false,"schema":{"enum":["1"]},"example":"1","description":"1 asks for the final receipt"}]
+    requestBody: {"required":true,"content":{"audio/mp4":{"schema":{"type":"string","format":"binary"}},"audio/m4a":{"schema":{"type":"string","format":"binary"}},"audio/mpeg":{"schema":{"type":"string","format":"binary"}},"audio/mp3":{"schema":{"type":"string","format":"binary"}},"audio/ogg":{"schema":{"type":"string","format":"binary"}},"audio/webm":{"schema":{"type":"string","format":"binary"}},"audio/wav":{"schema":{"type":"string","format":"binary"}},"audio/x-wav":{"schema":{"type":"string","format":"binary"}}}}
+    responses: {"200":{"description":"Taken in, or taken in earlier","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputTaken"},"examples":{"sample":{"value":{"ok":true,"inputId":"input-1","duplicate":false}}}}}},"400":{"description":"No user, no usable input id, or an empty or unreadable body","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_input_id"}}}}}},"403":{"description":"No current session or device credential, the grant was refused, or the sender may not record meals for this member","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed"}}}}}},"404":{"description":"This member has no conversation with this bot","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user"}}}}}},"413":{"description":"The body is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","maxBytes":1024}}}}}},"415":{"description":"Not one of the accepted content types","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unsupported_media_type"}}}}}},"422":{"description":"Nothing usable was found in it","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unusable_input","inputId":"input-1"}}}}}},"429":{"description":"The daily allowance is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","limit":"inputs","retryAfterSeconds":60}}}}}},"500":{"description":"It could not be processed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"processing_failed","inputId":"input-1"}}}}}},"503":{"description":"This input is unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable"}}}}}}}
+- surfaceId: http.nutrition
+  channel: http
+  operation: "POST /api/v1/nutribot/photo"
+  variant: ""
+  operationId: nutribot.photo.post
+  action: nutrition.intake.write
+  access: protected
+  registeredDispatch: {"owner":"nutrition","kind":"command","effectTarget":"nutrition.intake.write"}
+  http:
+    description: "Record a meal from a photo sent by an assigned device."
+    security: [{"device":[]}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:example-device","description":"The sending device’s own name"},{"name":"user","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"Sent by a device: the member it is assigned to"},{"name":"X-Dayside-Input-Id","in":"header","required":true,"schema":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},"example":"input-1","description":"The sender’s own id for this input, so a repeat is not stored twice"},{"name":"X-Dayside-Recorded-At","in":"header","required":false,"schema":{"type":"string"},"example":"1767344400000","description":"When it was recorded"},{"name":"X-Dayside-Capture-Receipt","in":"header","required":false,"schema":{"enum":["1"]},"example":"1","description":"1 asks for the final receipt"}]
+    requestBody: {"required":true,"content":{"image/jpeg":{"schema":{"type":"string","format":"binary"}},"image/png":{"schema":{"type":"string","format":"binary"}},"image/webp":{"schema":{"type":"string","format":"binary"}}}}
+    responses: {"200":{"description":"Taken in, or taken in earlier","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputTaken"},"examples":{"sample":{"value":{"ok":true,"inputId":"input-1","duplicate":false}}}}}},"400":{"description":"No user, no usable input id, or an empty or unreadable body","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_input_id"}}}}}},"403":{"description":"No current session or device credential, the grant was refused, or the sender may not record meals for this member","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed"}}}}}},"404":{"description":"This member has no conversation with this bot","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user"}}}}}},"413":{"description":"The body is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","maxBytes":1024}}}}}},"415":{"description":"Not one of the accepted content types","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unsupported_media_type"}}}}}},"422":{"description":"Nothing usable was found in it","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unusable_input","inputId":"input-1"}}}}}},"429":{"description":"The daily allowance is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","limit":"inputs","retryAfterSeconds":60}}}}}},"500":{"description":"It could not be processed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"processing_failed","inputId":"input-1"}}}}}},"503":{"description":"This input is unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NutribotInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable"}}}}}}}
+- surfaceId: http.nutrition
+  channel: http
+  operation: "POST /api/v1/nutribot/webhook"
+  variant: ""
+  operationId: nutribot.telegram.post
+  action: nutrition.telegram.write
+  access: protected
+  registeredDispatch: {"owner":"nutrition","kind":"command","effectTarget":"nutrition.telegram.write"}
+  http:
+    description: "Take a message or button press from Telegram for the meal bot, which may record a meal and reply. A wrong secret is answered 200 and nothing is done."
+    security: [{"telegramSecret":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"update_id":{"type":"integer"},"message":{"type":"object","properties":{},"required":[]},"edited_message":{"type":"object","properties":{},"required":[]},"callback_query":{"type":"object","properties":{},"required":[]}},"required":[]},"examples":{"sample":{"value":{"update_id":1,"message":{"message_id":1,"chat":{"id":1,"type":"private"},"from":{"id":1},"text":"an apple"}}}}}}}
+    responses: {"200":{"description":"Handled, or passed over","content":{"text/plain":{"schema":{"type":"string"}},"application/json":{"schema":{"$ref":"#/components/schemas/NutribotWebhookSkipped"},"examples":{"sample":{"value":{"ok":true,"skipped":true,"reason":"duplicate"}}}}}},"403":{"description":"No secret was sent, or the caller is a signed-in person"}}
+- surfaceId: http.platform
+  channel: http
+  operation: "OPTIONS /api/v1/nutribot/image"
+  variant: ""
+  operationId: nutribot.preflight.image
+  action: null
+  access: public
+  reason: "Browsers send preflights without credentials. The answer is always a refusal and no entry is read."
+  http:
+    description: "Refuse a browser preflight, so a page on another site cannot send an entry."
+    responses: {"403": {"description": "Always refused.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error", "message"], "properties": {"ok": {"const": false}, "error": {"const": "cross_origin"}, "message": {"type": "string"}}}, "examples": {"sample": {"value": {"ok": false, "error": "cross_origin", "message": "This can only be sent from the household site."}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "OPTIONS /api/v1/nutribot/photo"
+  variant: ""
+  operationId: nutribot.preflight.photo
+  action: null
+  access: public
+  reason: "Browsers send preflights without credentials. The answer is always a refusal and no entry is read."
+  http:
+    description: "Refuse a browser preflight, so a page on another site cannot send an entry."
+    responses: {"403": {"description": "Always refused.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error", "message"], "properties": {"ok": {"const": false}, "error": {"const": "cross_origin"}, "message": {"type": "string"}}}, "examples": {"sample": {"value": {"ok": false, "error": "cross_origin", "message": "This can only be sent from the household site."}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "OPTIONS /api/v1/nutribot/text"
+  variant: ""
+  operationId: nutribot.preflight.text
+  action: null
+  access: public
+  reason: "Browsers send preflights without credentials. The answer is always a refusal and no entry is read."
+  http:
+    description: "Refuse a browser preflight, so a page on another site cannot send an entry."
+    responses: {"403": {"description": "Always refused.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error", "message"], "properties": {"ok": {"const": false}, "error": {"const": "cross_origin"}, "message": {"type": "string"}}}, "examples": {"sample": {"value": {"ok": false, "error": "cross_origin", "message": "This can only be sent from the household site."}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "OPTIONS /api/v1/nutribot/upc"
+  variant: ""
+  operationId: nutribot.preflight.upc
+  action: null
+  access: public
+  reason: "Browsers send preflights without credentials. The answer is always a refusal and no entry is read."
+  http:
+    description: "Refuse a browser preflight, so a page on another site cannot send an entry."
+    responses: {"403": {"description": "Always refused.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error", "message"], "properties": {"ok": {"const": false}, "error": {"const": "cross_origin"}, "message": {"type": "string"}}}, "examples": {"sample": {"value": {"ok": false, "error": "cross_origin", "message": "This can only be sent from the household site."}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "OPTIONS /api/v1/nutribot/voice"
+  variant: ""
+  operationId: nutribot.preflight.voice
+  action: null
+  access: public
+  reason: "Browsers send preflights without credentials. The answer is always a refusal and no entry is read."
+  http:
+    description: "Refuse a browser preflight, so a page on another site cannot send an entry."
+    responses: {"403": {"description": "Always refused.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error", "message"], "properties": {"ok": {"const": false}, "error": {"const": "cross_origin"}, "message": {"type": "string"}}}, "examples": {"sample": {"value": {"ok": false, "error": "cross_origin", "message": "This can only be sent from the household site."}}}}}}}
+- surfaceId: fixed-refusal
+  channel: http
+  operation: "* /api/v1/nutribot/image"
+  variant: ""
+  operationId: nutribot.other-method.image
+  action: null
+  access: refused
+  reason: "Only the declared methods accept a meal entry."
+  http:
+    description: "Refuses every other method."
+    responses: {"403": {"description": "Always refused."}}
+- surfaceId: fixed-refusal
+  channel: http
+  operation: "* /api/v1/nutribot/text"
+  variant: ""
+  operationId: nutribot.other-method.text
+  action: null
+  access: refused
+  reason: "Only the declared methods accept a meal entry."
+  http:
+    description: "Refuses every other method."
+    responses: {"403": {"description": "Always refused."}}
+- surfaceId: fixed-refusal
+  channel: http
+  operation: "* /api/v1/nutribot/upc"
+  variant: ""
+  operationId: nutribot.other-method.upc
+  action: null
+  access: refused
+  reason: "Only the declared methods accept a meal entry."
+  http:
+    description: "Refuses every other method."
+    responses: {"403": {"description": "Always refused."}}
