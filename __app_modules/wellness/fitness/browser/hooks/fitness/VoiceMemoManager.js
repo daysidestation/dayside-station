@@ -72,21 +72,7 @@ export class VoiceMemoManager {
       return existingById; // Already exists, return existing
     }
 
-    // Duplicate prevention: Check for same transcript within 5 seconds
-    const DUPLICATE_WINDOW_MS = 5000;
-    const transcriptToMatch = newMemo.transcriptRaw || newMemo.transcriptClean || '';
-    if (transcriptToMatch) {
-      const existingByContent = this.memos.find(m => {
-        const existingTranscript = m.transcriptRaw || m.transcriptClean || '';
-        if (!existingTranscript || existingTranscript !== transcriptToMatch) return false;
-        const timeDiff = Math.abs((m.createdAt || 0) - (newMemo.createdAt || 0));
-        return timeDiff < DUPLICATE_WINDOW_MS;
-      });
-      if (existingByContent) {
-        return existingByContent; // Duplicate content within time window
-      }
-    }
-
+    // Identical words can be separate takes. Replay is identified by ref.
     this.memos.push(newMemo);
     const session = this.sessionRef;
     if (session && typeof session.logEvent === 'function') {
@@ -94,6 +80,7 @@ export class VoiceMemoManager {
         const transcriptPreview = newMemo.transcriptClean || newMemo.transcriptRaw || null;
         session.logEvent('voice_memo_start', {
           memoId: newMemo.memoId,
+          reviewReason: newMemo.reviewReason ?? null,
           elapsedSeconds: newMemo.sessionElapsedSeconds ?? null,
           videoTimeSeconds: newMemo.videoTimeSeconds ?? null,
           durationSeconds: newMemo.durationSeconds ?? null,

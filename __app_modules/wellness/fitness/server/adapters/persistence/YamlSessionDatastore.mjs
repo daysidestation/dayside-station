@@ -272,6 +272,7 @@ export class YamlSessionDatastore extends ISessionDatastore {
     if (!transcript) return null;
 
     const canonicalMemo = {
+      ...(memo.reviewReason ? { reviewReason: memo.reviewReason } : {}),
       transcript,
       durationSeconds: Number.isFinite(memo?.durationSeconds) ? memo.durationSeconds : 0,
       createdAt: memo?.createdAt || new Date().toISOString(),
@@ -299,6 +300,7 @@ export class YamlSessionDatastore extends ISessionDatastore {
       type: 'voice_memo',
       timestamp: Date.now(),
       data: {
+        ...(canonicalMemo.reviewReason ? { reviewReason: canonicalMemo.reviewReason } : {}),
         transcript: canonicalMemo.transcript,
         durationSeconds: canonicalMemo.durationSeconds,
         retroactive: true,
@@ -626,6 +628,7 @@ export class YamlSessionDatastore extends ISessionDatastore {
         rawMemos = data.timeline.events
           .filter(e => e.type === 'voice_memo' && e.data)
           .map(e => ({
+            reviewReason: e.data.reviewReason,
             transcript: e.data.transcript || e.data.transcriptPreview || '',
             durationSeconds: e.data.durationSeconds ?? e.data.duration_seconds ?? 0,
             timestamp: e.timestamp,
@@ -634,6 +637,7 @@ export class YamlSessionDatastore extends ISessionDatastore {
       const voiceMemos = (rawMemos || [])
         .filter(m => m.transcript)
         .map(m => ({
+          ...(m.reviewReason ? { reviewReason: m.reviewReason } : {}),
           transcript: typeof m.transcript === 'string' ? m.transcript.slice(0, 300) : '',
           durationSeconds: m.durationSeconds ?? 0,
         }));

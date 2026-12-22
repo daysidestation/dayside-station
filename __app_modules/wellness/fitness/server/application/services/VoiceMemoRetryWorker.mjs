@@ -38,6 +38,19 @@ export class VoiceMemoRetryWorker {
     this.#leaseMs = leaseMs;
     this.#batchSize = batchSize;
     this.#policy = { rawAudioRetentionMs, recordRetentionMs };
+
+    // Clear deadlines missed while offline, even without a provider to run retries.
+    try {
+      for (const householdId of artifacts?.householdIds?.() ?? []) {
+        for (const record of artifacts.list(householdId)) {
+          if (record.audioPurgedAt == null && record.reviewUntil != null && record.reviewUntil <= clock.now()) {
+            artifacts.purgeAudio(householdId, record.ref, clock.now());
+          }
+        }
+      }
+    } catch (error) {
+      logger.error?.('fitness.voice_memo.worker.startup_purge_failed', { code: error?.code });
+    }
   }
 
   get enabled() { return Boolean(this.#artifacts && this.#memos?.available); }

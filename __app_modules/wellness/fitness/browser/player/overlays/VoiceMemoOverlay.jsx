@@ -160,6 +160,8 @@ const VoiceMemoOverlay = ({
     [overlayState?.memo, overlayState?.memoId, voiceMemos]
   );
 
+  const requiresReview = Boolean(currentMemo?.reviewReason);
+  const autoAccept = overlayState?.autoAccept && !requiresReview;
   const [autoAcceptProgress, setAutoAcceptProgress] = useState(0);
   // Fix 6 (bugbash 4C.5): Track if user cancelled auto-accept via interaction
   const [autoAcceptCancelled, setAutoAcceptCancelled] = useState(false);
@@ -257,8 +259,8 @@ const VoiceMemoOverlay = ({
     // the transcript in the review UI instead and let them Redo manually.
     const transcript = (memo.transcriptClean || memo.transcriptRaw || '').trim().toLowerCase();
     const isNoMemo = transcript === '[no memo]' || transcript === 'no memo' || transcript === 'no memo.' || transcript.includes('[no memo]');
-    if (isNoMemo && !isRetroactive) {
-      logVoiceMemo('overlay-redo-auto-retry', { reason: 'no-memo-transcript', transcript, memoId: memo.memoId || null });
+    if (isNoMemo && !isRetroactive && !memo.reviewReason) {
+      logVoiceMemo('overlay-redo-auto-retry', { reason: 'no-memo-transcript', memoId: memo.memoId || null });
       // Reset state so recording auto-starts again
       autoStartRef.current = false;
       setRecorderState('idle');
@@ -288,7 +290,7 @@ const VoiceMemoOverlay = ({
     const nextTarget = stored || memo;
     if (nextTarget) {
       // 4C: Pass fromRecording: true to enable auto-accept for post-recording review
-      onOpenReview?.(nextTarget, { autoAccept: true, fromRecording: true });
+      onOpenReview?.(nextTarget, { autoAccept: !memo.reviewReason, fromRecording: true });
     } else {
       onClose?.();
     }
@@ -407,7 +409,7 @@ const VoiceMemoOverlay = ({
 
   useEffect(() => {
     // Fix 6 (bugbash 4C.5): Don't run countdown if cancelled by user
-    if (!overlayState?.open || overlayState.mode !== 'review' || !overlayState.autoAccept || autoAcceptCancelled) {
+    if (!overlayState?.open || overlayState.mode !== 'review' || !autoAccept || autoAcceptCancelled) {
       setAutoAcceptProgress(0);
       return undefined;
     }
@@ -434,7 +436,7 @@ const VoiceMemoOverlay = ({
     // narrowed to open/mode/autoAccept/startedAt — memoId is only used in a log payload
     // when auto-accept completes, not to gate the timer
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [overlayState?.open, overlayState?.mode, overlayState?.autoAccept, overlayState?.startedAt, handleAccept, autoAcceptCancelled, logVoiceMemo, logReviewAction]);
+  }, [overlayState?.open, overlayState?.mode, autoAccept, overlayState?.startedAt, handleAccept, autoAcceptCancelled, logVoiceMemo, logReviewAction]);
 
   useEffect(() => {
     if (!overlayState?.open) {
@@ -678,7 +680,7 @@ const VoiceMemoOverlay = ({
       ? (overlayState.memoId ? 'Record Voice Memo' : 'Voice Memo')
       : 'Voice Memo Review';
 
-  const transcript = currentMemo?.transcriptClean || currentMemo?.transcriptRaw || 'Transcription in progress…';
+  const transcript = currentMemo?.transcriptClean || currentMemo?.transcriptRaw || currentMemo?.transcript || 'Transcription in progress…';
   const recordingTimeLabel = formatTimeLocal(Math.max(0, Math.floor(recordingDuration / 1000)));
   const displayTranscript = showRedo
     ? (isRecording || (!isProcessing && !isRecording) ? 'Recording…' : 'Processing voice memo…')
@@ -728,11 +730,12 @@ const VoiceMemoOverlay = ({
                   const memoId = memo?.memoId;
                   if (!memoId) return null;
                   const timeLabel = formatMemoTimestamp(memo);
-                  const memoTranscript = memo.transcriptClean || memo.transcriptRaw || 'Transcription in progress…';
+                  const memoTranscript = memo.transcriptClean || memo.transcriptRaw || memo.transcript || 'Transcription in progress…';
                   return (
                     <li className="voice-memo-overlay__list-item" key={memoId}>
                       <div className="voice-memo-overlay__list-body">
                         <div className="voice-memo-overlay__meta">{timeLabel || 'Recorded memo'}</div>
+                        {memo.reviewReason && <span>Check the transcript</span>}
                         <div className="voice-memo-overlay__transcript">{memoTranscript}</div>
                       </div>
                       <div className="voice-memo-overlay__list-actions">
@@ -760,6 +763,11 @@ const VoiceMemoOverlay = ({
               </div>
             ) : (
               <>
+                {requiresReview && (
+                  <div role="alert" className="voice-memo-overlay__error">
+                    Check the transcript. The microphone may not have picked up your voice.
+                  </div>
+                )}
                 {retryError && <div className="voice-memo-overlay__error">{retryError}</div>}
                 <div
                   data-harness-scroll=""
@@ -772,13 +780,13 @@ const VoiceMemoOverlay = ({
             <div className="voice-memo-overlay__actions">
               <button
                 type="button"
-                className={`voice-memo-overlay__icon-btn voice-memo-overlay__icon-btn--keep ${overlayState.autoAccept ? 'voice-memo-overlay__icon-btn--auto-accept' : ''}`}
+                className={`voice-memo-overlay__icon-btn voice-memo-overlay__icon-btn--keep ${autoAccept ? 'voice-memo-overlay__icon-btn--auto-accept' : ''}`}
                 onClick={() => { logReviewAction('keep'); handleAccept(); }}
-                title={overlayState.autoAccept ? `Auto-saving in ${Math.ceil((1 - autoAcceptProgress) * VOICE_MEMO_AUTO_ACCEPT_MS / 1000)}s` : 'Keep'}
+                title={autoAccept ? `Auto-saving in ${Math.ceil((1 - autoAcceptProgress) * VOICE_MEMO_AUTO_ACCEPT_MS / 1000)}s` : 'Keep'}
                 disabled={retrying}
               >
                 <Icons.Keep />
-                {overlayState.autoAccept && (
+                {autoAccept && (
                   <div
                     className="voice-memo-overlay__auto-accept-bar"
                     style={{ transform: `scaleX(${autoAcceptProgress})` }}

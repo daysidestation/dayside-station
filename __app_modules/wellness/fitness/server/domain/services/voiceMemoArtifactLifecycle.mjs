@@ -266,6 +266,10 @@ export function retentionDecision(record, now, policy = {}) {
   const recordRetentionMs = policy.recordRetentionMs ?? RECORD_RETENTION_MS;
   if (!record) return 'keep';
 
+  // An attachment retry must neither shorten nor renew diagnostic retention.
+  if (record.reviewUntil != null && record.audioPurgedAt == null) {
+    return now < record.reviewUntil ? 'keep' : 'purge_audio';
+  }
   const age = now - (record.capturedAt ?? now);
   const settledFor = now - (record.updatedAt ?? record.capturedAt ?? now);
 

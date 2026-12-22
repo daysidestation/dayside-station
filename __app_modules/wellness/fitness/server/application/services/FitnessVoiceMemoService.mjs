@@ -36,6 +36,22 @@ const DUPLICATE_WINDOW_MS = 10 * 60_000;
 
 const NO_MEMO = '[No Memo]';
 
+function normalized(text) {
+  return String(text ?? '').toLowerCase().trim().replace(/\s+/gu, ' ').replace(/\p{P}+$/gu, '').trim();
+}
+
+function reviewReason(context, transcript, record, artifacts) {
+  if (context?.signalQuality === 'quiet') return 'quiet';
+  const text = normalized(transcript.raw || transcript.clean);
+  if (text === 'thank you for watching' || normalized(transcript.clean) === 'thank you for watching') return 'generic';
+  if (!text || !record?.sessionId || !artifacts.list || transcript.clean === NO_MEMO) return null;
+  const repeated = artifacts.list(record.householdId, { sessionId: record.sessionId }).some(other =>
+    other.ref !== record.ref && other.householdId === record.householdId &&
+    Math.abs(record.capturedAt - other.capturedAt) <= 60_000 &&
+    normalized(other.transcript?.raw || other.transcript?.clean) === text);
+  return repeated ? 'repeated' : null;
+}
+
 export class FitnessVoiceMemoService {
   constructor({ transcription, sessions = null, config = null, enrichment = null,
     artifacts = null, clock = { now: () => Date.now() }, logger = console } = {}) {
@@ -277,19 +293,28 @@ export class FitnessVoiceMemoService {
       clean: memo?.transcriptClean ?? memo?.transcriptRaw ?? null,
       durationSeconds: memoDuration(record.startedAt, record.endedAt),
     };
+    // A failure reading policy or comparison records must not strand raw audio.
+    let reason = null;
+    let retain = false;
+    try {
+      reason = reviewReason(record.context, transcript, record, this.artifacts);
+      retain = reason && this.config?.getNormalizedConfig?.(householdId)?.voice_memos?.retain_suspect_audio === true;
+    } catch (error) {
+      this.logger.warn?.('fitness.voice_memo.review_check_failed', { ref: record.ref, code: error?.code });
+    }
+    const reviewUntil = retain ? now + 900_000 : null;
     const updated = this.artifacts.update(householdId, record.ref, {
+      reviewReason: reason, reviewUntil,
       transcript, transcribedAt: now, attempts: (record.attempts || 0) + 1,
       lastFailure: null, nextAttemptAt: null, updatedAt: now,
     });
 
-    // The transcript exists, so the recording is redundant. Purge it here
-    // rather than at retention: raw voice should outlive its purpose by zero
-    // seconds. A failure to persist the memo below does NOT resurrect the need
-    // for the audio — the transcript is already durable on the record.
-    const removed = this.artifacts.purgeAudio(householdId, record.ref, now);
-    this.logger.info?.('fitness.voice_memo.artifact.audio_purged', {
-      ref: record.ref, reason: 'transcribed', removed,
-    });
+    if (reviewUntil == null) {
+      const removed = this.artifacts.purgeAudio(householdId, record.ref, now);
+      this.logger.info?.('fitness.voice_memo.artifact.audio_purged', {
+        ref: record.ref, reason: 'transcribed', removed,
+      });
+    }
     this.logger.info?.('fitness.voice_memo.attempt.succeeded', {
       ref: record.ref, trigger, attempts: (record.attempts || 0) + 1,
       durationMs: now - startedAt, transcriptLength: transcript.clean?.length ?? 0,
@@ -433,7 +458,11 @@ export class FitnessVoiceMemoService {
       ...input,
       context: this.#withHouseholdMembers(sessionContext, householdId),
     });
-    const memo = { ...providerMemo, durationSeconds: memoDuration(input.startedAt, input.endedAt) };
+    const memo = {
+      ...providerMemo, durationSeconds: memoDuration(input.startedAt, input.endedAt),
+      reviewReason: reviewReason(sessionContext, { raw: providerMemo.transcriptRaw, clean: providerMemo.transcriptClean }),
+      reviewUntil: null,
+    };
     const meaningful = sessionId && memo?.transcriptClean && memo.transcriptClean !== NO_MEMO;
 
     if (meaningful && this.sessions?.appendVoiceMemo) {
@@ -442,6 +471,7 @@ export class FitnessVoiceMemoService {
         const endMs = existing?.endTime || (existing?.session?.end ? Date.parse(existing.session.end) : null);
         if (Boolean(endMs) && endMs < this.clock.now()) {
           const appended = await this.sessions.appendVoiceMemo(sessionId, householdId, {
+            reviewReason: memo.reviewReason,
             transcriptClean: memo.transcriptClean, transcriptRaw: memo.transcriptRaw,
             durationSeconds: memo.durationSeconds, createdAt: memo.createdAt, memoId: memo.memoId,
           });
@@ -476,6 +506,8 @@ function memoFromRecord(record) {
   return {
     memoId: record.ref,
     artifactRef: record.ref,
+    reviewReason: record.reviewReason ?? null,
+    reviewUntil: record.reviewUntil ?? null,
     sessionId: record.sessionId || null,
     transcriptRaw: record.transcript?.raw ?? null,
     transcriptClean: record.transcript?.clean ?? null,
@@ -492,6 +524,8 @@ export function publicView(record) {
   return {
     ref: record.ref,
     state: record.state,
+    reviewReason: record.reviewReason ?? null,
+    reviewUntil: record.reviewUntil ?? null,
     sessionId: record.sessionId || null,
     bytes: record.bytes ?? null,
     mimeType: record.mimeType || null,

@@ -37,6 +37,7 @@ const normalizeMemos = (memos) => (Array.isArray(memos) ? memos : []).flatMap((m
   if (!transcript || NO_MEMO.has(textKey(transcript))) return [];
   return [{
     memoId: memo.memoId ?? null,
+    ...(memo.reviewReason ? { reviewReason: memo.reviewReason } : {}),
     transcript,
     createdAt: memo.createdAt ?? null,
     durationSeconds: memo.durationSeconds ?? null,

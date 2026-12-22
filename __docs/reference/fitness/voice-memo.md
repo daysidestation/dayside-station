@@ -166,7 +166,7 @@ FitnessContext (state management)
    └── ONLY THEN call the transcription provider
 
 5. Backend: transcription outcome
-   ├── success  → transcript on the record, raw audio purged, memo returned (200)
+   ├── success  → transcript on the record, raw audio purged by default, memo returned (200)
    ├── retryable failure → record moves to `retryable`, audio kept (502 + artifact)
    └── permanent failure → record moves to `permanently_failed`, audio kept (502 + artifact)
 
@@ -318,7 +318,7 @@ a state transition on that stored record. A record is in exactly one state:
 | `pending` | Audio stored; no transcription attempt has started |
 | `processing` | An attempt holds a lease (5 min); a stale lease is reclaimed |
 | `retryable` | Last attempt failed for a retryable reason; `nextAttemptAt` is set |
-| `transcribed` | Transcript stored and linked to the memo; raw audio purged |
+| `transcribed` | Transcript stored and linked to the memo; raw audio purged by default |
 | `permanently_failed` | Non-retryable failure, or the retry budget ran out |
 | `expired` | Retention elapsed before success; audio purged, record kept |
 
@@ -365,7 +365,7 @@ in the repo, the log store, an analytics event, or a debug directory.
 | Policy | Value |
 |--------|-------|
 | Max capture | 12 MB (a 5-minute Opus memo is ≈1.2 MB) |
-| Audio after a successful transcript | purged immediately |
+| Audio after a successful transcript | purged immediately by default |
 | Audio for an untranscribed capture | 7 days, then the record `expires` |
 | Audio for a permanent failure | 7 days, so a human retry is still possible |
 | Lifecycle record after it settles | 30 days, then deleted |
@@ -486,3 +486,9 @@ ref, `409` while an attempt already holds the lease, `502` if it fails again.
 
 - [Governance Engine](./governance-engine.md) - Content selection rules
 - [Assign Guest](./assign-guest.md) - User assignment during sessions
+
+## Suspect recordings
+
+Quiet input, an exact generic phrase or repeated text from a separate take in the same session within one minute requires manual review. The flag travels with the transcript so reopening it still shows the warning. Keep preserves the words. Historical review retains its existing controls.
+
+By default successful transcription removes the private recording immediately. Setting `voice_memos.retain_suspect_audio: true` in the household fitness configuration opts into local diagnostic storage for flagged takes only. The deadline is fifteen minutes from transcription, including across attachment retries. At the deadline the recording becomes unreadable. The next audio read, worker startup or sweep removes the file. Metadata and the transcript remain. There is no audio download endpoint. Failed transcriptions follow the regular retry policy.

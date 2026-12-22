@@ -1255,7 +1255,10 @@ export function createFitnessRouter(config) {
       sessionId,
       startedAt,
       endedAt,
-      context: sessionContext,
+      context: {
+        ...sessionContext,
+        signalQuality: ['quiet', 'present'].includes(req.body.signalQuality) ? req.body.signalQuality : 'unknown',
+      },
     }, defaultHouseholdId);
 
     if (result.kind === 'transcription_failed') {
