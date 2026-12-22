@@ -150,6 +150,9 @@
             "owner": {"$ref": "#/definitions/id"},
             "kind": {"enum": ["data", "command"]},
             "conditionalPolicy": {"const": "learning-asset-visibility"},
+            "workloadAuthority": {"enum": ["operator", "recovery", "operator-inventory", "delegated-cli", "scheduler", "agent_scheduler", "ambient"]},
+            "source": {"$ref": "#/definitions/ownerPath"},
+            "workloadModule": {"$ref": "#/definitions/id"},
             "projectionId": {"$ref": "#/definitions/id"},
             "effectTarget": {"$ref": "#/definitions/id"}
           },

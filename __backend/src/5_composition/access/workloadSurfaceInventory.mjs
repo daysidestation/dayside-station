@@ -1,4 +1,6 @@
 export { currentJobPersonId } from "../../../../__capabilities/agent-runtime/server/application/framework/buildAgentRuntime.mjs";
+import { inspectOperatorRoutes } from '#api/v1/routers/operator.mjs';
+import { allowsWorkloadDispatch } from './workloadPolicies.mjs';
 import { contractBinding, dispatchContract, refuseContract, workloadPermission } from './contractDispatch.mjs';
 import { createHash } from 'node:crypto';
 import { delegatedRunner } from "#system/scheduling/Scheduler.mjs";
@@ -10,8 +12,8 @@ function inventory(channel, catalog) {
   const opaque = [];
   return {
     report: { mounted, opaque },
-    add(operation) {
-      mounted.push({ channel, operation, surfaceId: registered.get(operation) ?? 'unattributed-' + channel });
+    add(operation, evidence) {
+      mounted.push({ channel, operation, surfaceId: registered.get(operation) ?? 'unattributed-' + channel, ...evidence });
     },
     missing(reason, operation) {
       opaque.push({ channel, reason, ...(operation && { operation }) });
@@ -23,7 +25,10 @@ function inventory(channel, catalog) {
 // running the dispatcher, bootstrapping a client or invoking a command.
 export async function inspectInstalledCli(catalog) {
   const result = inventory('cli', catalog);
+  const routes = inspectOperatorRoutes();
   try {
+    const dispatch = routes.filter(row => row.operation === 'authorize-cli' && row.method === 'post' && row.authority === 'delegated-cli');
+    if (dispatch.length !== 1) throw new Error('CLI dispatcher drift');
     const { KNOWN_SUBCOMMANDS, loadCommand } = await import('../../../../tools/cli/_commands.mjs');
     for (const name of KNOWN_SUBCOMMANDS) {
       try {
@@ -32,29 +37,54 @@ export async function inspectInstalledCli(catalog) {
           result.missing('command_actions_unavailable', 'dscli ' + name);
           continue;
         }
-        for (const action of command.actions) result.add('dscli ' + name + ' ' + action);
+        for (const action of command.actions) result.add('dscli ' + name + ' ' + action, {
+          source: 'tools/cli/commands/' + name + '.mjs', sourceOwner: 'tools', workloadOwner: name,
+          workloadAction: 'cli.' + name + '.' + action, workloadAuthority: 'delegated-cli',
+        });
       } catch { result.missing('command_unavailable', 'dscli ' + name); }
     }
   } catch { result.missing('dispatcher_unavailable'); }
   try {
-    const { operatorCommands } = await import('../../../../tools/cli/identity-access.cli.mjs');
-    for (const command of [...operatorCommands, 'inventory']) result.add('identity-access ' + command);
+    const { operatorCommands, operatorMethod } = await import('../../../../tools/cli/identity-access.cli.mjs');
+    const { requiresRecoveryKey } = await import('../../../../tools/cli/_identityOperator.mjs');
+    for (const command of [...operatorCommands, 'inventory']) {
+      const expected = requiresRecoveryKey(command) ? 'recovery' : 'operator';
+      const route = routes.filter(row => row.operation === (command === 'inventory' ? 'surface-inventory' : command));
+      if (route.length !== 1 || route[0].authority !== expected
+          || route[0].method !== operatorMethod(command === 'inventory' ? 'surface-inventory' : command)) {
+        result.missing('operator_dispatch_drift', 'identity-access ' + command);
+        continue;
+      }
+      result.add('identity-access ' + command, {
+        source: 'tools/cli/identity-access.cli.mjs', sourceOwner: 'tools', workloadOwner: 'identity-access',
+        workloadAction: 'operator.' + command,
+        workloadAuthority: command === 'inventory' ? 'operator-inventory' : route[0].authority,
+      });
+    }
   } catch { result.missing('operator_commands_unavailable'); }
   return result.report;
 }
 
 export function inspectRuntimeJobs({ catalog, store, agents, ambient }) {
   const result = inventory('job', catalog);
+  function add(operation, authority, module) {
+    const moduleId = typeof module === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$/.test(module) ? module : null;
+    result.add(operation, { source: '__backend/src/app.mjs', sourceOwner: '__backend',
+      workloadOwner: operation.split(':')[0], workloadAction: 'job.run', workloadAuthority: authority,
+      ...(authority === 'scheduler' && { workloadModule: moduleId }),
+    });
+  }
   function collect(ids, source) {
     if (!Array.isArray(ids)) return result.missing(source + '_unavailable');
-    for (const id of ids) {
+    for (const entry of ids) {
+      const id = typeof entry === 'string' ? entry : entry?.id;
       if (typeof id !== 'string' || !id.trim() || id.length > 256) result.missing(source + '_invalid_id');
-      else result.add(id);
+      else add(id, source, entry?.module);
     }
   }
-  collect(store?.loadedJobIds?.(), 'scheduler');
+  collect(store?.loadedJobDescriptors ? store.loadedJobDescriptors() : store?.loadedJobIds?.(), 'scheduler');
   collect(agents?.list?.(), 'agent_scheduler');
-  if (ambient) result.add('ambient-tv');
+  if (ambient) add('ambient-tv', 'ambient');
   return result.report;
 }
 
@@ -66,7 +96,7 @@ export function createJobDispatch({ registry, householdId, bindings, resolveScop
   const runDelegated = delegatedRunner({
     verifyWorkload: request => registry?.verifyWorkload(request), resolveScope,
   });
-  const dispatch = async (operation, effect, key = { surfaceId: 'delegated-job', channel: 'job', operation }) => {
+  const dispatch = async (operation, effect, key = { surfaceId: 'delegated-job', channel: 'job', operation }, authority, module) => {
     if (runtime?.contractsReady?.() === false) refuseContract('policy_adapter_unavailable');
     const matches = pins.filter(row => row.operation === operation);
     if (matches.length !== 1 || matches[0].ownerId !== householdId) throw new Error('Job binding unavailable');
@@ -75,7 +105,14 @@ export function createJobDispatch({ registry, householdId, bindings, resolveScop
       if (!runtime) return invoke();
       const binding = contractBinding(runtime.catalog, key);
       if (!binding) refuseContract('unknown_operation');
-      if (binding.legacy) return invoke();
+      if (binding.legacy) {
+        if (!allowsWorkloadDispatch(runtime.catalog, key, authority, module)) refuseContract('unknown_operation');
+        const registered = binding.legacy;
+        if (key.channel === 'job' ? key.operation !== operation || registered.action !== 'job.run'
+          : key.channel !== 'cli' || registered.action !== operation) refuseContract('unknown_operation');
+        if (!await revalidate()) refuseContract('unauthenticated');
+        return invoke();
+      }
       const ctx = {
         householdId, actor: { kind: principal.kind, id: principal.id ?? principal.principalId },
         surface: key.channel === 'job' ? 'job' : 'service', credentialGrants: principal.grants,
@@ -95,4 +132,11 @@ export function createJobDispatch({ registry, householdId, bindings, resolveScop
     return 'dayside-' + createHash('sha256').update(JSON.stringify(key)).digest('hex');
   };
   return dispatch;
+}
+
+// Each installed scheduler has a separate dispatch entry; a job name cannot
+// borrow another scheduler's reviewed registration or the CLI delegation.
+export function dispatchForScheduler(dispatch, authority) {
+  if (!dispatch) return undefined;
+  return (operation, effect, module) => dispatch(operation, effect, { surfaceId: 'delegated-job', channel: 'job', operation }, authority, module);
 }

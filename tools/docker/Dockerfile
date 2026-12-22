@@ -71,6 +71,7 @@ COPY --chown=node:node frontend/ ./frontend/
 COPY --chown=node:node __app_modules/ ./__app_modules/
 COPY --chown=node:node __capabilities/ ./__capabilities/
 COPY --chown=node:node tools/cli/ ./tools/cli/
+COPY --chown=node:node tools/api.contract.yml ./tools/api.contract.yml
 COPY --chown=node:node package*.json ./
 COPY tools/scripts/install-git-hooks.mjs ./tools/scripts/install-git-hooks.mjs
 COPY tools/scripts/setup-owner-dependencies.mjs ./tools/scripts/setup-owner-dependencies.mjs

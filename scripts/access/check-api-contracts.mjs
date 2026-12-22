@@ -9,7 +9,7 @@ import { describeRoles } from '../../__capabilities/iam/server/domain/roleGrants
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { isContractOwnerPath, loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
-import { matchesPermissionReference, matchesRegisteredDispatch, registeredResolver } from '#composition/access/registeredDispatch.mjs';
+import { matchesPermissionReference, matchesRegisteredDispatch, matchesWorkloadObservation, registeredResolver } from '#composition/access/registeredDispatch.mjs';
 import { matchesBrowserRegistration, browserPermissionReference } from '#composition/access/browserEntryContract.mjs';
 import { installedContracts } from '#composition/access/foundation.mjs';
 import { validateApiDocument } from '#composition/access/openApiValidation.mjs';
@@ -100,7 +100,8 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
     }
     if (declaration.registeredDispatch && (!matchesRegisteredDispatch(declaration, registered.get(id))
         || !isDeepStrictEqual(row.registeredBinding, registered.get(id))
-        || !isDeepStrictEqual(row.mountedBinding, registered.get(id)))) {
+        || !isDeepStrictEqual(row.mountedBinding, registered.get(id))
+        || ['cli', 'job'].includes(row.channel) && !matchesWorkloadObservation(declaration, row))) {
       report('invalid_registered_dispatch', { ...declaration, source: row.source });
     }
     if (declaration.browserEntry?.retainRegistration && (!matchesBrowserRegistration(declaration, registered.get(id))
@@ -281,6 +282,8 @@ export function compileInventory(inventory) {
 }
 
 const registeredTests = {
+  '__backend': ['__backend/src/5_composition/access/workloadPolicies.test.mjs'],
+  'tools': ['tests/isolated/api/access/scopedCli.test.mjs'],
   '__capabilities/iam': ['tests/isolated/composition/iamCatalog.test.mjs'],
   '__capabilities/device-dispatch': ['tests/isolated/composition/otpEnrollment.test.mjs', 'tests/isolated/composition/nfcContract.test.mjs', 'tests/isolated/composition/phoneNfcAdmin.test.mjs', 'tests/isolated/composition/phoneNfcTaps.test.mjs'],
 };

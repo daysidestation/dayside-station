@@ -41,7 +41,6 @@
     {"key":["missing-declaration","ai","http.ai","http","POST /api/v1/ai/metrics/reset","","ai.metrics.write","__backend/src/4_api/v1/routers/ai.mjs",null],"count":1},
     {"key":["missing-declaration","ai","http.ai","http","POST /api/v1/ai/transcribe","","ai.transcribe.write","__backend/src/4_api/v1/routers/ai.mjs",null],"count":1},
     {"key":["missing-declaration","ai","http.ai","http","POST /v1/chat/completions","","ai.compatibility.write","__capabilities/agent-runtime/server/api/mountAgentHttp.mjs",null],"count":1},
-    {"key":["missing-declaration","ambient-tv","delegated-job","job","ambient-tv","","job.run",null,null],"count":1},
     {"key":["missing-declaration","approvals","http.approvals","http","GET /api/v1/approvals/grants","","approvals.read","__capabilities/approvals/server/api/approvals.mjs",null],"count":1},
     {"key":["missing-declaration","approvals","http.approvals","http","GET /api/v1/approvals/requests/:requestId","","approvals.read","__capabilities/approvals/server/api/approvals.mjs",null],"count":1},
     {"key":["missing-declaration","approvals","http.approvals","http","HEAD /api/v1/approvals/grants","","approvals.read","__capabilities/approvals/server/api/approvals.mjs",null],"count":1},
@@ -151,9 +150,6 @@
     {"key":["missing-declaration","canvas","http.canvas","http","POST /api/v1/canvas/rotation/start","","canvas.write","__app_modules/media/art/server/api/canvas.mjs",null],"count":1},
     {"key":["missing-declaration","canvas","http.canvas","http","POST /api/v1/canvas/rotation/stop","","canvas.write","__app_modules/media/art/server/api/canvas.mjs",null],"count":1},
     {"key":["missing-declaration","client-log","http.client-log","http","POST /api/v1/client-log","","client-log.write","__backend/src/4_api/v1/routers/clientLog.mjs",null],"count":1},
-    {"key":["missing-declaration","concierge","local-operator-cli","cli","dscli concierge satellites","","cli.concierge.satellites",null,null],"count":1},
-    {"key":["missing-declaration","concierge","local-operator-cli","cli","dscli concierge transcript","","cli.concierge.transcript",null,null],"count":1},
-    {"key":["missing-declaration","concierge","local-operator-cli","cli","dscli concierge transcripts","","cli.concierge.transcripts",null,null],"count":1},
     {"key":["missing-declaration","config","http.config","http","GET /api/v1/admin/config/files","","installation.config.read","__backend/src/4_api/v1/routers/admin/config.mjs",null],"count":1},
     {"key":["missing-declaration","config","http.config","http","GET /api/v1/admin/config/files{/*splat}","","installation.config.read","__backend/src/4_api/v1/routers/admin/config.mjs",null],"count":1},
     {"key":["missing-declaration","config","http.config","http","GET /api/v1/config/content-prefixes","","installation.config.read","__backend/src/4_api/v1/routers/config.mjs",null],"count":1},
@@ -215,10 +211,6 @@
     {"key":["missing-declaration","content-filter","http.content-filter","http","PUT /api/v1/content-filter/:ratingKey/settings","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
     {"key":["missing-declaration","content-filter","http.content-filter","http","PUT /api/v1/content-filter/:ratingKey/words/:word","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
     {"key":["missing-declaration","content-filter","http.content-filter","http","PUT /api/v1/content-filter/profiles/:name/settings","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content","local-operator-cli","cli","dscli content list-libraries","","cli.content.list-libraries",null,null],"count":1},
-    {"key":["missing-declaration","content","local-operator-cli","cli","dscli content play","","cli.content.play",null,null],"count":1},
-    {"key":["missing-declaration","content","local-operator-cli","cli","dscli content resolve","","cli.content.resolve",null,null],"count":1},
-    {"key":["missing-declaration","content","local-operator-cli","cli","dscli content search","","cli.content.search",null,null],"count":1},
     {"key":["missing-declaration","development","http.development","http","GET /api/v1/dev/proxy_status","","installation.development.read","__backend/src/4_api/v1/middleware/createDevProxy.mjs",null],"count":1},
     {"key":["missing-declaration","development","http.development","http","HEAD /api/v1/dev/proxy_status","","installation.development.read","__backend/src/4_api/v1/middleware/createDevProxy.mjs",null],"count":1},
     {"key":["missing-declaration","development","http.development","http","POST /api/v1/dev/proxy_toggle","","installation.development.write","__backend/src/4_api/v1/middleware/createDevProxy.mjs",null],"count":1},
@@ -540,14 +532,6 @@
     {"key":["missing-declaration","feedback","http.feedback","http","HEAD /api/v1/feedback/cooldown","","installation.feedback.read","__backend/src/4_api/v1/routers/feedback.mjs",null],"count":1},
     {"key":["missing-declaration","feedback","http.feedback","http","PATCH /api/v1/feedback/:app/:id","","installation.feedback.write","__backend/src/4_api/v1/routers/feedback.mjs",null],"count":1},
     {"key":["missing-declaration","feedback","http.feedback","http","POST /api/v1/feedback","","feedback.submit.write","__backend/src/4_api/v1/routers/feedback.mjs",null],"count":1},
-    {"key":["missing-declaration","finance","local-operator-cli","cli","dscli finance accounts","","cli.finance.accounts",null,null],"count":1},
-    {"key":["missing-declaration","finance","local-operator-cli","cli","dscli finance balance","","cli.finance.balance",null,null],"count":1},
-    {"key":["missing-declaration","finance","local-operator-cli","cli","dscli finance refresh","","cli.finance.refresh",null,null],"count":1},
-    {"key":["missing-declaration","finance","local-operator-cli","cli","dscli finance transactions","","cli.finance.transactions",null,null],"count":1},
-    {"key":["missing-declaration","fitness","delegated-job","job","fitness:recap-sweep","","job.run",null,null],"count":1},
-    {"key":["missing-declaration","fitness","delegated-job","job","fitness:transport-incident-retry","","job.run",null,null],"count":1},
-    {"key":["missing-declaration","fitness","delegated-job","job","fitness:trash-retention","","job.run",null,null],"count":1},
-    {"key":["missing-declaration","fitness","delegated-job","job","fitness:voice-memo-retry","","job.run",null,null],"count":1},
     {"key":["missing-declaration","fitness","http.fitness","http","DELETE /api/v1/fitness/fingerprints","","fitness.operations.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
     {"key":["missing-declaration","fitness","http.fitness","http","DELETE /api/v1/fitness/live-session","","fitness.shared.release.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
     {"key":["missing-declaration","fitness","http.fitness","http","DELETE /api/v1/fitness/session_lock","","fitness.shared.unlock.write","__app_modules/wellness/fitness/server/api/fitness.mjs",null],"count":1},
@@ -784,13 +768,6 @@
     {"key":["missing-declaration","gratitude","http.gratitude","http","POST /api/v1/gratitude/selections/:category","","gratitude.write","__app_modules/personal/gratitude/server/api/gratitude.mjs",null],"count":1},
     {"key":["missing-declaration","gratitude","http.gratitude","http","POST /api/v1/gratitude/snapshot/restore","","gratitude.manage.write","__app_modules/personal/gratitude/server/api/gratitude.mjs",null],"count":1},
     {"key":["missing-declaration","gratitude","http.gratitude","http","POST /api/v1/gratitude/snapshot/save","","gratitude.manage.write","__app_modules/personal/gratitude/server/api/gratitude.mjs",null],"count":1},
-    {"key":["missing-declaration","ha","local-operator-cli","cli","dscli ha call-service","","cli.ha.call-service",null,null],"count":1},
-    {"key":["missing-declaration","ha","local-operator-cli","cli","dscli ha list-areas","","cli.ha.list-areas",null,null],"count":1},
-    {"key":["missing-declaration","ha","local-operator-cli","cli","dscli ha list-devices","","cli.ha.list-devices",null,null],"count":1},
-    {"key":["missing-declaration","ha","local-operator-cli","cli","dscli ha resolve","","cli.ha.resolve",null,null],"count":1},
-    {"key":["missing-declaration","ha","local-operator-cli","cli","dscli ha state","","cli.ha.state",null,null],"count":1},
-    {"key":["missing-declaration","ha","local-operator-cli","cli","dscli ha toggle","","cli.ha.toggle",null,null],"count":1},
-    {"key":["missing-declaration","hardware","delegated-job","job","hardware:relay-watchdog","","job.run",null,null],"count":1},
     {"key":["missing-declaration","harvest","http.harvest","http","GET /api/v1/harvest","","installation.harvest.read","__backend/src/4_api/v1/routers/harvest.mjs",null],"count":1},
     {"key":["missing-declaration","harvest","http.harvest","http","GET /api/v1/harvest/:serviceId","","installation.harvest.write","__backend/src/4_api/v1/routers/harvest.mjs",null],"count":1},
     {"key":["missing-declaration","harvest","http.harvest","http","GET /api/v1/harvest/status/:serviceId","","installation.harvest.read","__backend/src/4_api/v1/routers/harvest.mjs",null],"count":1},
@@ -798,20 +775,6 @@
     {"key":["missing-declaration","harvest","http.harvest","http","HEAD /api/v1/harvest/:serviceId","","installation.harvest.write","__backend/src/4_api/v1/routers/harvest.mjs",null],"count":1},
     {"key":["missing-declaration","harvest","http.harvest","http","HEAD /api/v1/harvest/status/:serviceId","","installation.harvest.read","__backend/src/4_api/v1/routers/harvest.mjs",null],"count":1},
     {"key":["missing-declaration","harvest","http.harvest","http","POST /api/v1/harvest/:serviceId","","installation.harvest.write","__backend/src/4_api/v1/routers/harvest.mjs",null],"count":1},
-    {"key":["missing-declaration","health-coach","delegated-job","job","health-coach:daily-dashboard","","job.run",null,null],"count":1},
-    {"key":["missing-declaration","health","delegated-job","job","health:catalog-audit","","job.run",null,null],"count":1},
-    {"key":["missing-declaration","health","delegated-job","job","health:template-curation","","job.run",null,null],"count":1},
-    {"key":["missing-declaration","health","local-operator-cli","cli","dscli health aggregate","","cli.health.aggregate",null,null],"count":1},
-    {"key":["missing-declaration","health","local-operator-cli","cli","dscli health analyze","","cli.health.analyze",null,null],"count":1},
-    {"key":["missing-declaration","health","local-operator-cli","cli","dscli health anomalies","","cli.health.anomalies",null,null],"count":1},
-    {"key":["missing-declaration","health","local-operator-cli","cli","dscli health compare","","cli.health.compare",null,null],"count":1},
-    {"key":["missing-declaration","health","local-operator-cli","cli","dscli health conditional","","cli.health.conditional",null,null],"count":1},
-    {"key":["missing-declaration","health","local-operator-cli","cli","dscli health correlate","","cli.health.correlate",null,null],"count":1},
-    {"key":["missing-declaration","health","local-operator-cli","cli","dscli health periods","","cli.health.periods",null,null],"count":1},
-    {"key":["missing-declaration","health","local-operator-cli","cli","dscli health regime-change","","cli.health.regime-change",null,null],"count":1},
-    {"key":["missing-declaration","health","local-operator-cli","cli","dscli health summarize-change","","cli.health.summarize-change",null,null],"count":1},
-    {"key":["missing-declaration","health","local-operator-cli","cli","dscli health sustained","","cli.health.sustained",null,null],"count":1},
-    {"key":["missing-declaration","health","local-operator-cli","cli","dscli health trajectory","","cli.health.trajectory",null,null],"count":1},
     {"key":["missing-declaration","home-assistant","http.home-assistant","http","DELETE /api/v1/home-assistant/admin/pairings/:id","","admin.home-assistant.write","__capabilities/home-assistant-bridge/server/api/adminRouter.mjs",null],"count":1},
     {"key":["missing-declaration","home-assistant","http.home-assistant","http","GET /api/v1/home-assistant/admin/candidates","","admin.home-assistant.read","__capabilities/home-assistant-bridge/server/api/adminRouter.mjs",null],"count":1},
     {"key":["missing-declaration","home-assistant","http.home-assistant","http","GET /api/v1/home-assistant/admin/exposure","","admin.home-assistant.read","__capabilities/home-assistant-bridge/server/api/adminRouter.mjs",null],"count":1},
@@ -948,19 +911,6 @@
     {"key":["missing-declaration","household","http.household","http","PUT /api/v1/admin/household/devices/:deviceId","","installation.devices.write","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
     {"key":["missing-declaration","household","http.household","http","PUT /api/v1/admin/household/devices/:deviceId/console/settings/:key","","installation.console.write","__backend/src/4_api/v1/routers/admin/device-remote.mjs",null],"count":1},
     {"key":["missing-declaration","household","http.household","http","PUT /api/v1/admin/household/members/:username","","admin.profile.write","__backend/src/4_api/v1/routers/admin/household.mjs",null],"count":1},
-    {"key":["missing-declaration","identity-access","local-operator-cli","cli","identity-access activate","","operator.activate",null,null],"count":1},
-    {"key":["missing-declaration","identity-access","local-operator-cli","cli","identity-access bootstrap-installation-owner","","operator.bootstrap-installation-owner",null,null],"count":1},
-    {"key":["missing-declaration","identity-access","local-operator-cli","cli","identity-access bootstrap-owner","","operator.bootstrap-owner",null,null],"count":1},
-    {"key":["missing-declaration","identity-access","local-operator-cli","cli","identity-access confirm-adult","","operator.confirm-adult",null,null],"count":1},
-    {"key":["missing-declaration","identity-access","local-operator-cli","cli","identity-access factor-enrollment","","operator.factor-enrollment",null,null],"count":1},
-    {"key":["missing-declaration","identity-access","local-operator-cli","cli","identity-access import-memberships","","operator.import-memberships",null,null],"count":1},
-    {"key":["missing-declaration","identity-access","local-operator-cli","cli","identity-access inventory","","operator.inventory",null,null],"count":1},
-    {"key":["missing-declaration","identity-access","local-operator-cli","cli","identity-access preflight","","operator.preflight",null,null],"count":1},
-    {"key":["missing-declaration","identity-access","local-operator-cli","cli","identity-access preview","","operator.preview",null,null],"count":1},
-    {"key":["missing-declaration","identity-access","local-operator-cli","cli","identity-access recover-factor","","operator.recover-factor",null,null],"count":1},
-    {"key":["missing-declaration","identity-access","local-operator-cli","cli","identity-access recover-owner","","operator.recover-owner",null,null],"count":1},
-    {"key":["missing-declaration","identity-access","local-operator-cli","cli","identity-access rollback","","operator.rollback",null,null],"count":1},
-    {"key":["missing-declaration","identity-access","local-operator-cli","cli","identity-access surface-inventory","","operator.surface-inventory",null,null],"count":1},
     {"key":["missing-declaration","images","http.images","http","GET /api/v1/admin/images/list","","admin.images.read","__backend/src/4_api/v1/routers/admin/images.mjs",null],"count":1},
     {"key":["missing-declaration","images","http.images","http","HEAD /api/v1/admin/images/list","","admin.images.read","__backend/src/4_api/v1/routers/admin/images.mjs",null],"count":1},
     {"key":["missing-declaration","images","http.images","http","POST /api/v1/admin/images/upload-url","","admin.images.write","__backend/src/4_api/v1/routers/admin/images.mjs",null],"count":1},
@@ -1049,9 +999,6 @@
     {"key":["missing-declaration","life","http.life","http","POST /api/v1/life/plan/purpose","","life.write","__app_modules/personal/life/server/api/life/plan.mjs",null],"count":1},
     {"key":["missing-declaration","life","http.life","http","POST /api/v1/life/plan/values","","life.write","__app_modules/personal/life/server/api/life/plan.mjs",null],"count":1},
     {"key":["missing-declaration","life","http.life","http","POST /api/v1/life/plan/values/reorder","","life.write","__app_modules/personal/life/server/api/life/plan.mjs",null],"count":1},
-    {"key":["missing-declaration","lifeplan-guide","delegated-job","job","lifeplan-guide:cadence-check","","job.run",null,null],"count":1},
-    {"key":["missing-declaration","lifeplan","delegated-job","job","lifeplan:ceremony-check","","job.run",null,null],"count":1},
-    {"key":["missing-declaration","lifeplan","delegated-job","job","lifeplan:drift-refresh","","job.run",null,null],"count":1},
     {"key":["missing-declaration","livestream","http.livestream","http","DELETE /api/v1/livestream/:channel","","livestream.write","__app_modules/media/livestream/server/api/livestream.mjs",null],"count":1},
     {"key":["missing-declaration","livestream","http.livestream","http","DELETE /api/v1/livestream/:channel/queue/:index","","livestream.write","__app_modules/media/livestream/server/api/livestream.mjs",null],"count":1},
     {"key":["missing-declaration","livestream","http.livestream","http","GET /api/v1/livestream/:channel","","livestream.read","__app_modules/media/livestream/server/api/livestream.mjs",null],"count":1},
@@ -1090,7 +1037,6 @@
     {"key":["missing-declaration","location","http.location","http","PUT /api/v1/location/places/:id","","location.places.write","__capabilities/location/server/api/locationRouter.mjs",null],"count":1},
     {"key":["missing-declaration","media-source","http.media-source","http","POST /api/v1/media-source/check","","media-source.write","__app_modules/media/media/server/api/mediaSource.mjs",null],"count":1},
     {"key":["missing-declaration","media","browser-socket","ws","publish media:command","","media.queue",null,null],"count":1},
-    {"key":["missing-declaration","media","delegated-job","job","media:youtube","","job.run",null,null],"count":1},
     {"key":["missing-declaration","media","http.media","http","DELETE /api/v1/media/household/continue/hide/:contentId","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
     {"key":["missing-declaration","media","http.media","http","DELETE /api/v1/media/household/favourites","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
     {"key":["missing-declaration","media","http.media","http","DELETE /api/v1/media/household/removed","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
@@ -1165,10 +1111,6 @@
     {"key":["missing-declaration","media","http.media","http","PUT /api/v1/media/queue","","media.write","__app_modules/media/media/server/api/media.mjs",null],"count":1},
     {"key":["missing-declaration","media","http.media","http","PUT /api/v1/media/routines/catalog","","media.write","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
     {"key":["missing-declaration","media","http.media","http","PUT /api/v1/media/screens/rooms/adjacency","","media.write","__app_modules/media/media/server/api/mediaHouse.mjs",null],"count":1},
-    {"key":["missing-declaration","memory","local-operator-cli","cli","dscli memory delete","","cli.memory.delete",null,null],"count":1},
-    {"key":["missing-declaration","memory","local-operator-cli","cli","dscli memory get","","cli.memory.get",null,null],"count":1},
-    {"key":["missing-declaration","memory","local-operator-cli","cli","dscli memory list","","cli.memory.list",null,null],"count":1},
-    {"key":["missing-declaration","memory","local-operator-cli","cli","dscli memory write","","cli.memory.write",null,null],"count":1},
     {"key":["missing-declaration","newsreporter","http.newsreporter","http","GET /api/v1/newsreporter","","newsreporter.read","__app_modules/media/newsreporter/server/api/newsreporter.mjs",null],"count":1},
     {"key":["missing-declaration","newsreporter","http.newsreporter","http","GET /api/v1/newsreporter/:id/editions","","newsreporter.read","__app_modules/media/newsreporter/server/api/newsreporter.mjs",null],"count":1},
     {"key":["missing-declaration","newsreporter","http.newsreporter","http","GET /api/v1/newsreporter/:id/editions/:date","","newsreporter.read","__app_modules/media/newsreporter/server/api/newsreporter.mjs",null],"count":1},
@@ -1492,9 +1434,6 @@
     {"key":["missing-declaration","scheduler","http.scheduler","http","POST /api/v1/admin/scheduler/jobs/:id/run","","installation.scheduler.write","__backend/src/4_api/v1/routers/admin/scheduler.mjs",null],"count":1},
     {"key":["missing-declaration","scheduler","http.scheduler","http","POST /api/v1/scheduling/run/:jobId","","installation.scheduler.write","__backend/src/4_api/v1/routers/scheduling.mjs",null],"count":1},
     {"key":["missing-declaration","scheduler","http.scheduler","http","PUT /api/v1/admin/scheduler/jobs/:id","","installation.scheduler.write","__backend/src/4_api/v1/routers/admin/scheduler.mjs",null],"count":1},
-    {"key":["missing-declaration","school","delegated-job","job","school:content-manifest","","job.run",null,null],"count":1},
-    {"key":["missing-declaration","school","delegated-job","job","school:retention-sweep","","job.run",null,null],"count":1},
-    {"key":["missing-declaration","school","delegated-job","job","school:teacher-backlog-nudge","","job.run",null,null],"count":1},
     {"key":["missing-declaration","screens","http.screens","http","GET /api/v1/screens","","screens.read","__backend/src/4_api/v1/routers/screens.mjs",null],"count":1},
     {"key":["missing-declaration","screens","http.screens","http","GET /api/v1/screens/:screenId","","screens.read","__backend/src/4_api/v1/routers/screens.mjs",null],"count":1},
     {"key":["missing-declaration","screens","http.screens","http","GET /api/v1/screens/:stationId/apps/:appId","","screens.read","__backend/src/4_api/v1/routers/screens.mjs",null],"count":1},
@@ -1592,9 +1531,6 @@
     {"key":["missing-declaration","sync","http.sync","http","POST /api/v1/sync/:source","","installation.sync.write","__backend/src/4_api/v1/routers/sync.mjs",null],"count":1},
     {"key":["missing-declaration","system","http.system","http","POST /api/v1/system/boot-error","","installation.system.write","__backend/src/4_api/v1/routers/api.mjs",null],"count":1},
     {"key":["missing-declaration","system","http.system","http","POST /api/v1/system/reload","","installation.system.write","__backend/src/4_api/v1/routers/api.mjs",null],"count":1},
-    {"key":["missing-declaration","system","local-operator-cli","cli","dscli system config","","cli.system.config",null,null],"count":1},
-    {"key":["missing-declaration","system","local-operator-cli","cli","dscli system health","","cli.system.health",null,null],"count":1},
-    {"key":["missing-declaration","system","local-operator-cli","cli","dscli system reload","","cli.system.reload",null,null],"count":1},
     {"key":["missing-declaration","track","http.track","http","GET /api/v1/track/chapters/:source{/*splat}","","track.read","__app_modules/media/media/server/api/track.mjs",null],"count":1},
     {"key":["missing-declaration","track","http.track","http","GET /api/v1/track/levels/:source{/*splat}","","track.read","__app_modules/media/media/server/api/track.mjs",null],"count":1},
     {"key":["missing-declaration","track","http.track","http","GET /api/v1/track/lyrics/:source{/*splat}","","track.read","__app_modules/media/media/server/api/track.mjs",null],"count":1},
@@ -10136,6 +10072,1178 @@
           "operation": "/settings/sessions",
           "variant": "",
           "operationId": "browser.settings.sessions"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "iam",
+      "authority": null
+    },
+    {
+      "id": "job.run",
+      "resourceType": "job",
+      "scope": "person",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "delegated-job",
+          "channel": "job",
+          "operation": "ambient-tv",
+          "variant": "",
+          "operationId": "job.ambient-tv"
+        },
+        {
+          "surfaceId": "delegated-job",
+          "channel": "job",
+          "operation": "fitness:recap-sweep",
+          "variant": "",
+          "operationId": "job.fitness.recap-sweep"
+        },
+        {
+          "surfaceId": "delegated-job",
+          "channel": "job",
+          "operation": "fitness:transport-incident-retry",
+          "variant": "",
+          "operationId": "job.fitness.transport-incident-retry"
+        },
+        {
+          "surfaceId": "delegated-job",
+          "channel": "job",
+          "operation": "fitness:trash-retention",
+          "variant": "",
+          "operationId": "job.fitness.trash-retention"
+        },
+        {
+          "surfaceId": "delegated-job",
+          "channel": "job",
+          "operation": "fitness:voice-memo-retry",
+          "variant": "",
+          "operationId": "job.fitness.voice-memo-retry"
+        },
+        {
+          "surfaceId": "delegated-job",
+          "channel": "job",
+          "operation": "hardware:relay-watchdog",
+          "variant": "",
+          "operationId": "job.hardware.relay-watchdog"
+        },
+        {
+          "surfaceId": "delegated-job",
+          "channel": "job",
+          "operation": "health-coach:daily-dashboard",
+          "variant": "",
+          "operationId": "job.health-coach.daily-dashboard"
+        },
+        {
+          "surfaceId": "delegated-job",
+          "channel": "job",
+          "operation": "health:catalog-audit",
+          "variant": "",
+          "operationId": "job.health.catalog-audit"
+        },
+        {
+          "surfaceId": "delegated-job",
+          "channel": "job",
+          "operation": "health:template-curation",
+          "variant": "",
+          "operationId": "job.health.template-curation"
+        },
+        {
+          "surfaceId": "delegated-job",
+          "channel": "job",
+          "operation": "lifeplan-guide:cadence-check",
+          "variant": "",
+          "operationId": "job.lifeplan-guide.cadence-check"
+        },
+        {
+          "surfaceId": "delegated-job",
+          "channel": "job",
+          "operation": "lifeplan:ceremony-check",
+          "variant": "",
+          "operationId": "job.lifeplan.ceremony-check"
+        },
+        {
+          "surfaceId": "delegated-job",
+          "channel": "job",
+          "operation": "lifeplan:drift-refresh",
+          "variant": "",
+          "operationId": "job.lifeplan.drift-refresh"
+        },
+        {
+          "surfaceId": "delegated-job",
+          "channel": "job",
+          "operation": "media:youtube",
+          "variant": "",
+          "operationId": "job.media.youtube"
+        },
+        {
+          "surfaceId": "delegated-job",
+          "channel": "job",
+          "operation": "school:content-manifest",
+          "variant": "",
+          "operationId": "job.school.content-manifest"
+        },
+        {
+          "surfaceId": "delegated-job",
+          "channel": "job",
+          "operation": "school:retention-sweep",
+          "variant": "",
+          "operationId": "job.school.retention-sweep"
+        },
+        {
+          "surfaceId": "delegated-job",
+          "channel": "job",
+          "operation": "school:teacher-backlog-nudge",
+          "variant": "",
+          "operationId": "job.school.teacher-backlog-nudge"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "scheduler",
+      "authority": null
+    },
+    {
+      "id": "cli.concierge.satellites",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli concierge satellites",
+          "variant": "",
+          "operationId": "cli.concierge.satellites"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "concierge",
+      "authority": null
+    },
+    {
+      "id": "cli.concierge.transcript",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli concierge transcript",
+          "variant": "",
+          "operationId": "cli.concierge.transcript"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "concierge",
+      "authority": null
+    },
+    {
+      "id": "cli.concierge.transcripts",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli concierge transcripts",
+          "variant": "",
+          "operationId": "cli.concierge.transcripts"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "concierge",
+      "authority": null
+    },
+    {
+      "id": "cli.content.list-libraries",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli content list-libraries",
+          "variant": "",
+          "operationId": "cli.content.list-libraries"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "content",
+      "authority": null
+    },
+    {
+      "id": "cli.content.play",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli content play",
+          "variant": "",
+          "operationId": "cli.content.play"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "content",
+      "authority": null
+    },
+    {
+      "id": "cli.content.resolve",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli content resolve",
+          "variant": "",
+          "operationId": "cli.content.resolve"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "execute"
+      ],
+      "serviceId": "content",
+      "authority": null
+    },
+    {
+      "id": "cli.content.search",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli content search",
+          "variant": "",
+          "operationId": "cli.content.search"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "execute"
+      ],
+      "serviceId": "content",
+      "authority": null
+    },
+    {
+      "id": "cli.finance.accounts",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli finance accounts",
+          "variant": "",
+          "operationId": "cli.finance.accounts"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "finance",
+      "authority": null
+    },
+    {
+      "id": "cli.finance.balance",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli finance balance",
+          "variant": "",
+          "operationId": "cli.finance.balance"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "finance",
+      "authority": null
+    },
+    {
+      "id": "cli.finance.refresh",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli finance refresh",
+          "variant": "",
+          "operationId": "cli.finance.refresh"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "finance",
+      "authority": null
+    },
+    {
+      "id": "cli.finance.transactions",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli finance transactions",
+          "variant": "",
+          "operationId": "cli.finance.transactions"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "finance",
+      "authority": null
+    },
+    {
+      "id": "cli.ha.call-service",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli ha call-service",
+          "variant": "",
+          "operationId": "cli.ha.call-service"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "home-assistant",
+      "authority": null
+    },
+    {
+      "id": "cli.ha.list-areas",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli ha list-areas",
+          "variant": "",
+          "operationId": "cli.ha.list-areas"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "home-assistant",
+      "authority": null
+    },
+    {
+      "id": "cli.ha.list-devices",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli ha list-devices",
+          "variant": "",
+          "operationId": "cli.ha.list-devices"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "home-assistant",
+      "authority": null
+    },
+    {
+      "id": "cli.ha.resolve",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli ha resolve",
+          "variant": "",
+          "operationId": "cli.ha.resolve"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "home-assistant",
+      "authority": null
+    },
+    {
+      "id": "cli.ha.state",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli ha state",
+          "variant": "",
+          "operationId": "cli.ha.state"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "home-assistant",
+      "authority": null
+    },
+    {
+      "id": "cli.ha.toggle",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli ha toggle",
+          "variant": "",
+          "operationId": "cli.ha.toggle"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "home-assistant",
+      "authority": null
+    },
+    {
+      "id": "cli.health.aggregate",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli health aggregate",
+          "variant": "",
+          "operationId": "cli.health.aggregate"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "health",
+      "authority": null
+    },
+    {
+      "id": "cli.health.analyze",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli health analyze",
+          "variant": "",
+          "operationId": "cli.health.analyze"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "health",
+      "authority": null
+    },
+    {
+      "id": "cli.health.anomalies",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli health anomalies",
+          "variant": "",
+          "operationId": "cli.health.anomalies"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "health",
+      "authority": null
+    },
+    {
+      "id": "cli.health.compare",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli health compare",
+          "variant": "",
+          "operationId": "cli.health.compare"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "health",
+      "authority": null
+    },
+    {
+      "id": "cli.health.conditional",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli health conditional",
+          "variant": "",
+          "operationId": "cli.health.conditional"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "health",
+      "authority": null
+    },
+    {
+      "id": "cli.health.correlate",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli health correlate",
+          "variant": "",
+          "operationId": "cli.health.correlate"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "health",
+      "authority": null
+    },
+    {
+      "id": "cli.health.periods",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli health periods",
+          "variant": "",
+          "operationId": "cli.health.periods"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "health",
+      "authority": null
+    },
+    {
+      "id": "cli.health.regime-change",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli health regime-change",
+          "variant": "",
+          "operationId": "cli.health.regime-change"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "health",
+      "authority": null
+    },
+    {
+      "id": "cli.health.summarize-change",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli health summarize-change",
+          "variant": "",
+          "operationId": "cli.health.summarize-change"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "health",
+      "authority": null
+    },
+    {
+      "id": "cli.health.sustained",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli health sustained",
+          "variant": "",
+          "operationId": "cli.health.sustained"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "health",
+      "authority": null
+    },
+    {
+      "id": "cli.health.trajectory",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli health trajectory",
+          "variant": "",
+          "operationId": "cli.health.trajectory"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "health",
+      "authority": null
+    },
+    {
+      "id": "cli.memory.delete",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli memory delete",
+          "variant": "",
+          "operationId": "cli.memory.delete"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "concierge",
+      "authority": null
+    },
+    {
+      "id": "cli.memory.get",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli memory get",
+          "variant": "",
+          "operationId": "cli.memory.get"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "concierge",
+      "authority": null
+    },
+    {
+      "id": "cli.memory.list",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli memory list",
+          "variant": "",
+          "operationId": "cli.memory.list"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "concierge",
+      "authority": null
+    },
+    {
+      "id": "cli.memory.write",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli memory write",
+          "variant": "",
+          "operationId": "cli.memory.write"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "concierge",
+      "authority": null
+    },
+    {
+      "id": "cli.system.config",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli system config",
+          "variant": "",
+          "operationId": "cli.system.config"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "system",
+      "authority": null
+    },
+    {
+      "id": "cli.system.health",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli system health",
+          "variant": "",
+          "operationId": "cli.system.health"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "system",
+      "authority": null
+    },
+    {
+      "id": "cli.system.reload",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "dscli system reload",
+          "variant": "",
+          "operationId": "cli.system.reload"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "system",
+      "authority": null
+    },
+    {
+      "id": "operator.activate",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "identity-access activate",
+          "variant": "",
+          "operationId": "operator.activate"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "iam",
+      "authority": null
+    },
+    {
+      "id": "operator.bootstrap-installation-owner",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "identity-access bootstrap-installation-owner",
+          "variant": "",
+          "operationId": "operator.bootstrap-installation-owner"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "iam",
+      "authority": null
+    },
+    {
+      "id": "operator.bootstrap-owner",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "identity-access bootstrap-owner",
+          "variant": "",
+          "operationId": "operator.bootstrap-owner"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "iam",
+      "authority": null
+    },
+    {
+      "id": "operator.confirm-adult",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "identity-access confirm-adult",
+          "variant": "",
+          "operationId": "operator.confirm-adult"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "iam",
+      "authority": null
+    },
+    {
+      "id": "operator.factor-enrollment",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "identity-access factor-enrollment",
+          "variant": "",
+          "operationId": "operator.factor-enrollment"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "iam",
+      "authority": null
+    },
+    {
+      "id": "operator.import-memberships",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "identity-access import-memberships",
+          "variant": "",
+          "operationId": "operator.import-memberships"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "iam",
+      "authority": null
+    },
+    {
+      "id": "operator.inventory",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "identity-access inventory",
+          "variant": "",
+          "operationId": "operator.inventory"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "iam",
+      "authority": null
+    },
+    {
+      "id": "operator.preflight",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "identity-access preflight",
+          "variant": "",
+          "operationId": "operator.preflight"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "iam",
+      "authority": null
+    },
+    {
+      "id": "operator.preview",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "identity-access preview",
+          "variant": "",
+          "operationId": "operator.preview"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "iam",
+      "authority": null
+    },
+    {
+      "id": "operator.recover-factor",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "identity-access recover-factor",
+          "variant": "",
+          "operationId": "operator.recover-factor"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "iam",
+      "authority": null
+    },
+    {
+      "id": "operator.recover-owner",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "identity-access recover-owner",
+          "variant": "",
+          "operationId": "operator.recover-owner"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "iam",
+      "authority": null
+    },
+    {
+      "id": "operator.rollback",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "identity-access rollback",
+          "variant": "",
+          "operationId": "operator.rollback"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "iam",
+      "authority": null
+    },
+    {
+      "id": "operator.surface-inventory",
+      "resourceType": "operator-command",
+      "scope": "system",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "local-operator-cli",
+          "channel": "cli",
+          "operation": "identity-access surface-inventory",
+          "variant": "",
+          "operationId": "operator.surface-inventory"
         }
       ],
       "sensitive": true,

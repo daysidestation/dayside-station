@@ -17,6 +17,7 @@ import { createRuntimeStartup } from './access/runtimeStartup.mjs';
 import { inventory } from './access/operationInventory.mjs';
 import { captureExpressAssembly } from './access/httpSurfaceCapture.mjs';
 import { inspectRuntimeSurfaces } from './access/surfaceCatalog.mjs';
+import { allowsWorkloadDispatch } from './access/workloadPolicies.mjs';
 import { configureLocalOperator } from './access/localOperatorListener.mjs';
 import { createAccessObservationCounts } from '#system/logging/accessObservationCounts.mjs';
 
@@ -284,7 +285,8 @@ export async function main() {
   });
   if (localOperator) {
     if (!operatorAuthority) throw new Error('The local operator requires a scoped household runtime');
-    const operatorServer = await localOperator.listen(operatorAuthority);
+    const operatorServer = await localOperator.listen(operatorAuthority, (operation, authority) => allowsWorkloadDispatch(actionCatalog,
+      { surfaceId: 'local-operator-cli', channel: 'cli', operation: 'identity-access ' + operation }, authority));
     server.once('close', () => operatorServer.close());
     operatorServer.unref();
   }

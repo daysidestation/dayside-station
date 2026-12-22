@@ -10,6 +10,7 @@ const inspect = new Set(['preflight', 'surface-inventory']);
 const enroll = new Set(['confirm-adult', 'bootstrap-installation-owner', 'bootstrap-owner', 'recover-owner', 'factor-enrollment', 'recover-factor']);
 const cutover = new Set(['preview', 'activate', 'rollback']);
 
+export const operatorMethod = command => inspect.has(command) ? 'get' : 'post';
 export const operatorCommands = Object.freeze([...inspect, 'import-memberships', ...enroll, ...cutover]);
 
 export async function main(argv, { env = process.env, output = process.stdout, errors = process.stderr, createInventory, fetchImpl = globalThis.fetch } = {}) {
@@ -87,7 +88,7 @@ export async function main(argv, { env = process.env, output = process.stdout, e
 }
 
 function operatorInput(command, flags) {
-  if (inspect.has(command)) return null;
+  if (operatorMethod(command) === 'get') return null;
   if (command === 'import-memberships') {
     if (!digest.test(flags['source-digest'] ?? '')) throw new Error('The membership preview --source-digest is required');
     return { sourceDigest: flags['source-digest'] };

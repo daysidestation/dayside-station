@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { matchesRegisteredDispatch, registeredBindingDTO } from './registeredDispatch.mjs';
+import { matchesRegisteredDispatch, matchesWorkloadObservation, registeredBindingDTO } from './registeredDispatch.mjs';
 import { matchesBrowserRegistration } from './browserEntryContract.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { registerWorkloadPolicies } from './workloadPolicies.mjs';
@@ -32,7 +32,7 @@ export function inspectRuntimeSurfaces(http, readers, onError = () => {}, liveCa
   }
   const catalog = installWorkloads && liveCatalog ? liveCatalog : new ActionCatalog();
   const workloads = registerWorkloadPolicies(catalog, mounted.filter(row =>
-    row.surfaceId === 'unattributed-cli' || row.surfaceId === 'unattributed-job'), { delegatedJobs, scopedCli });
+    row.channel === 'cli' || row.channel === 'job'), { delegatedJobs, scopedCli });
   if (!workloads.mounted.length) return { mounted, opaque, registrations: liveCatalog?.inventory() ?? http.registrations };
   let index = 0;
   const additions = catalog.inventory();
@@ -43,7 +43,7 @@ export function inspectRuntimeSurfaces(http, readers, onError = () => {}, liveCa
     projections: [...new Map([...http.registrations.projections, ...additions.projections].map(row => [JSON.stringify([row.action, row.id]), row])).values()],
   };
   return {
-    mounted: mounted.map(row => row.surfaceId === 'unattributed-cli' || row.surfaceId === 'unattributed-job'
+    mounted: mounted.map(row => row.channel === 'cli' || row.channel === 'job'
       ? { ...row, ...workloads.mounted[index++] } : row),
     opaque, registrations,
   };
@@ -71,7 +71,8 @@ export function checkSurfaceCoverage({ catalog, mounted, opaque = [] }) {
     if (row.unboundTerminal) { unboundTerminal.push(row); continue; }
     const contract = catalog.contractOperation?.(row);
     if (contract?.registeredDispatch && (!matchesRegisteredDispatch(contract, catalog.surface(row))
-        || !isDeepStrictEqual(row.mountedBinding, registeredBindingDTO(catalog.surface(row))))) {
+        || !isDeepStrictEqual(row.mountedBinding, registeredBindingDTO(catalog.surface(row)))
+        || ['cli', 'job'].includes(row.channel) && !matchesWorkloadObservation(contract, row))) {
       unclassified.push(row);
       continue;
     }

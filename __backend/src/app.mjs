@@ -363,7 +363,7 @@ import { normalizeWindows } from "../../__app_modules/household/screens/server/w
 import { loadArtmodeConfig } from "../../__app_modules/media/art/server/adapters/artmodeConfig.mjs";
 import { YamlJobDatastore } from '#adapters/scheduling/YamlJobDatastore.mjs';
 import { YamlStateDatastore } from '#adapters/scheduling/YamlStateDatastore.mjs';
-import { createJobDispatch, currentJobPersonId, inspectInstalledCli, inspectRuntimeJobs } from './5_composition/access/workloadSurfaceInventory.mjs';
+import { createJobDispatch, currentJobPersonId, inspectInstalledCli, inspectRuntimeJobs, dispatchForScheduler } from './5_composition/access/workloadSurfaceInventory.mjs';
 import { CompositeJobDatastore } from '#adapters/scheduling/CompositeJobDatastore.mjs';
 import { createApplicationScheduledJobs } from '#composition/modules/applicationScheduledJobs.mjs';
 import { Scheduler } from "./0_system/scheduling/Scheduler.mjs";
@@ -803,7 +803,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       options: {
         ...operatorEnrollment,
         checkCliDispatch: request => checkCliDispatch({
-          dispatch: jobDispatch, householdId: configService.getDefaultHouseholdId(),
+          dispatch: jobDispatch, catalog: scopedAuthRuntime.catalog, householdId: configService.getDefaultHouseholdId(),
           dataRoot: configService.getDataDir(), ready: () => rollout.available(),
         }, request),
         primaryHousehold: () => configService.getDefaultHouseholdId(),
@@ -4798,7 +4798,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
 
   // Agents services — build orchestrator + services without constructing a router
   const agentsServices = await createAgentsServices({
-    jobDispatch,
+    jobDispatch: dispatchForScheduler(jobDispatch, 'agent_scheduler'),
     logger: rootLogger.child({ module: 'agents-api' }),
     agentUsageRecorder,
     healthStore: healthServices.healthStore,
@@ -5420,6 +5420,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     logger: rootLogger.child({ module: 'scheduled-applications' }),
   });
 
+  const schedulerDispatch = dispatchForScheduler(jobDispatch, 'scheduler');
   const schedulerOrchestrator = new SchedulerOrchestrator({
     schedulerService,
     timestampCodec: new SchedulerTimestampCodec({ timezone: process.env.TZ }),
@@ -5434,8 +5435,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     newsReporterExecutor: newsReporter.executor,
     schoolExecutor: schoolMaintenanceExecutor,
     // AI spend a job causes is stamped `job:<id>` in the usage ledger.
-    runInJobContext: (jobId, work) => jobDispatch
-      ? jobDispatch(jobId, receipt => runWithOrigin(`job:${jobId}`, () => work(receipt)))
+    runInJobContext: (jobId, work, module) => jobDispatch
+      ? schedulerDispatch(jobId, receipt => runWithOrigin(`job:${jobId}`, () => work(receipt)), module)
       : runWithOrigin(`job:${jobId}`, work),
     logger: rootLogger.child({ module: 'scheduler' })
   });
@@ -5458,7 +5459,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // the `schedule:` block in artmode.yml; "is a video playing" comes from the
   // ScreenContentTracker. Shares the scheduler enable gate.
   const ambientDataDir = configService.getDataDir();
-  const ambientScheduler = createAmbientScheduler({ jobDispatch, loadSchedule: async () => normalizeWindows(
+  const ambientScheduler = createAmbientScheduler({ jobDispatch: dispatchForScheduler(jobDispatch, 'ambient'), loadSchedule: async () => normalizeWindows(
       (await loadArtmodeConfig(configService.getHouseholdPath(''), rootLogger)).schedule,
       { defaultDevice: 'livingroom-tv' },
     ), tracker: screenContentTracker, wakeAndLoadService, deviceService: deviceServices.deviceService, dataDir: ambientDataDir, createScheduler: () => new NodeApplicationScheduler(), loggerFor: module => rootLogger.child({ module }) });

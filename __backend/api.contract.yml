@@ -137,7 +137,227 @@ permissions:
   - browser
   proof:
   - session
+- id: job.run
+  serviceId: scheduler
+  resourceType: job
+  scope: person
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [job]
+  proof: [service]
 operations:
+- operationId: job.ambient-tv
+  surfaceId: delegated-job
+  channel: job
+  operation: 'ambient-tv'
+  variant: ''
+  access: protected
+  action: job.run
+  registeredDispatch:
+    owner: ambient-tv
+    kind: command
+    effectTarget: job.ambient-tv
+    workloadAuthority: ambient
+    source: __backend/src/app.mjs
+- operationId: job.fitness.recap-sweep
+  surfaceId: delegated-job
+  channel: job
+  operation: 'fitness:recap-sweep'
+  variant: ''
+  access: protected
+  action: job.run
+  registeredDispatch:
+    owner: fitness
+    kind: command
+    effectTarget: job.fitness.recap-sweep
+    workloadAuthority: agent_scheduler
+    source: __backend/src/app.mjs
+- operationId: job.fitness.transport-incident-retry
+  surfaceId: delegated-job
+  channel: job
+  operation: 'fitness:transport-incident-retry'
+  variant: ''
+  access: protected
+  action: job.run
+  registeredDispatch:
+    owner: fitness
+    kind: command
+    effectTarget: job.fitness.transport-incident-retry
+    workloadAuthority: agent_scheduler
+    source: __backend/src/app.mjs
+- operationId: job.fitness.trash-retention
+  surfaceId: delegated-job
+  channel: job
+  operation: 'fitness:trash-retention'
+  variant: ''
+  access: protected
+  action: job.run
+  registeredDispatch:
+    owner: fitness
+    kind: command
+    effectTarget: job.fitness.trash-retention
+    workloadAuthority: agent_scheduler
+    source: __backend/src/app.mjs
+- operationId: job.fitness.voice-memo-retry
+  surfaceId: delegated-job
+  channel: job
+  operation: 'fitness:voice-memo-retry'
+  variant: ''
+  access: protected
+  action: job.run
+  registeredDispatch:
+    owner: fitness
+    kind: command
+    effectTarget: job.fitness.voice-memo-retry
+    workloadAuthority: agent_scheduler
+    source: __backend/src/app.mjs
+- operationId: job.hardware.relay-watchdog
+  surfaceId: delegated-job
+  channel: job
+  operation: 'hardware:relay-watchdog'
+  variant: ''
+  access: protected
+  action: job.run
+  registeredDispatch:
+    owner: hardware
+    kind: command
+    effectTarget: job.hardware.relay-watchdog
+    workloadAuthority: agent_scheduler
+    source: __backend/src/app.mjs
+- operationId: job.health-coach.daily-dashboard
+  surfaceId: delegated-job
+  channel: job
+  operation: 'health-coach:daily-dashboard'
+  variant: ''
+  access: protected
+  action: job.run
+  registeredDispatch:
+    owner: health-coach
+    kind: command
+    effectTarget: job.health-coach.daily-dashboard
+    workloadAuthority: agent_scheduler
+    source: __backend/src/app.mjs
+- operationId: job.health.catalog-audit
+  surfaceId: delegated-job
+  channel: job
+  operation: 'health:catalog-audit'
+  variant: ''
+  access: protected
+  action: job.run
+  registeredDispatch:
+    owner: health
+    kind: command
+    effectTarget: job.health.catalog-audit
+    workloadAuthority: agent_scheduler
+    source: __backend/src/app.mjs
+- operationId: job.health.template-curation
+  surfaceId: delegated-job
+  channel: job
+  operation: 'health:template-curation'
+  variant: ''
+  access: protected
+  action: job.run
+  registeredDispatch:
+    owner: health
+    kind: command
+    effectTarget: job.health.template-curation
+    workloadAuthority: agent_scheduler
+    source: __backend/src/app.mjs
+- operationId: job.lifeplan-guide.cadence-check
+  surfaceId: delegated-job
+  channel: job
+  operation: 'lifeplan-guide:cadence-check'
+  variant: ''
+  access: protected
+  action: job.run
+  registeredDispatch:
+    owner: lifeplan-guide
+    kind: command
+    effectTarget: job.lifeplan-guide.cadence-check
+    workloadAuthority: agent_scheduler
+    source: __backend/src/app.mjs
+- operationId: job.lifeplan.ceremony-check
+  surfaceId: delegated-job
+  channel: job
+  operation: 'lifeplan:ceremony-check'
+  variant: ''
+  access: protected
+  action: job.run
+  registeredDispatch:
+    owner: lifeplan
+    kind: command
+    effectTarget: job.lifeplan.ceremony-check
+    workloadAuthority: agent_scheduler
+    source: __backend/src/app.mjs
+- operationId: job.lifeplan.drift-refresh
+  surfaceId: delegated-job
+  channel: job
+  operation: 'lifeplan:drift-refresh'
+  variant: ''
+  access: protected
+  action: job.run
+  registeredDispatch:
+    owner: lifeplan
+    kind: command
+    effectTarget: job.lifeplan.drift-refresh
+    workloadAuthority: agent_scheduler
+    source: __backend/src/app.mjs
+- operationId: job.media.youtube
+  surfaceId: delegated-job
+  channel: job
+  operation: 'media:youtube'
+  variant: ''
+  access: protected
+  action: job.run
+  registeredDispatch:
+    owner: media
+    kind: command
+    effectTarget: job.media.youtube
+    workloadAuthority: scheduler
+    workloadModule: youtube
+    source: __backend/src/app.mjs
+- operationId: job.school.content-manifest
+  surfaceId: delegated-job
+  channel: job
+  operation: 'school:content-manifest'
+  variant: ''
+  access: protected
+  action: job.run
+  registeredDispatch:
+    owner: school
+    kind: command
+    effectTarget: job.school.content-manifest
+    workloadAuthority: agent_scheduler
+    source: __backend/src/app.mjs
+- operationId: job.school.retention-sweep
+  surfaceId: delegated-job
+  channel: job
+  operation: 'school:retention-sweep'
+  variant: ''
+  access: protected
+  action: job.run
+  registeredDispatch:
+    owner: school
+    kind: command
+    effectTarget: job.school.retention-sweep
+    workloadAuthority: agent_scheduler
+    source: __backend/src/app.mjs
+- operationId: job.school.teacher-backlog-nudge
+  surfaceId: delegated-job
+  channel: job
+  operation: 'school:teacher-backlog-nudge'
+  variant: ''
+  access: protected
+  action: job.run
+  registeredDispatch:
+    owner: school
+    kind: command
+    effectTarget: job.school.teacher-backlog-nudge
+    workloadAuthority: agent_scheduler
+    source: __backend/src/app.mjs
 - surfaceId: "http.device"
   channel: "http"
   operation: "DELETE /api/v1/device/:deviceId/screen/override"

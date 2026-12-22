@@ -48,6 +48,29 @@ export function registeredBindingDTO(binding) {
   return dto;
 }
 
+// The transport itself determines the service-only action constraints. A
+// declaration cannot turn a local key or delegated pin into a role grant.
+export function validWorkloadPermission(operation, permission) {
+  const job = operation.channel === 'job';
+  return permission.scope === (job ? 'person' : 'system')
+    && permission.resolver === 'registered.dispatch' && permission.defaultRoles.length === 0
+    && isDeepStrictEqual(permission.callerKinds, ['service'])
+    && isDeepStrictEqual(permission.surfaces, [job ? 'job' : 'service'])
+    && isDeepStrictEqual(permission.proof, ['service'])
+    && !permission.authority && !permission.relationship && !permission.policyDomain && !permission.checks?.length;
+}
+
+// The independent installed reader supplies the source, owner label, action
+// and transport. The manifest supplies the reviewed effects and binding kind.
+export function matchesWorkloadObservation(operation, observation) {
+  const review = operation.registeredDispatch;
+  return Boolean(review?.workloadAuthority && observation?.workloadAuthority === review.workloadAuthority
+    && observation.source === review.source && observation.sourceOwner === operation.owner
+    && observation.workloadOwner === review.owner && observation.workloadAction === operation.action
+    && (review.workloadAuthority !== 'scheduler' || review.workloadModule === observation.workloadModule && typeof review.workloadModule === 'string')
+    && operation.surfaceId === (operation.channel === 'job' ? 'delegated-job' : 'local-operator-cli'));
+}
+
 export function reviewedRegistration(operation, permission, observation, binding, action) {
   if (!matchesRegisteredDispatch(operation, binding) || !observation?.observed || observation.ambiguous
       || observation.unboundTerminal || observation.legacyOperation
@@ -61,6 +84,9 @@ export function reviewedRegistration(operation, permission, observation, binding
   if (action.proof.includes('open') && (!binding.conditionalPolicy || !conditionalLearningPermission(permission, action))) return false;
   if (binding.conditionalPolicy && (!conditionalLearningPermission(permission, action)
       || observation.source !== '__capabilities/learning/server/api/lessons.mjs')) return false;
+  if (['cli', 'job'].includes(operation.channel)) {
+    if (!validWorkloadPermission(operation, permission) || !matchesWorkloadObservation(operation, observation)) return false;
+  } else if (operation.registeredDispatch.workloadAuthority || operation.registeredDispatch.source) return false;
   if (operation.owner !== observation.sourceOwner || !observation.source?.startsWith(operation.owner + '/')) return false;
   return binding.kind === 'data' ? permission.effects.includes('read')
     : permission.effects.some(effect => effect !== 'read');
