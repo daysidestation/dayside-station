@@ -1,0 +1,6 @@
+schema: 1
+id: shell
+module: DesktopShell
+depends: []
+constraints: {shell: true}
+defaults: {}

@@ -1,0 +1,6 @@
+schema: 1
+id: companion
+module: DesktopApp
+depends: [capability/desktop/shell, capability/desktop/session]
+constraints: {}
+defaults: {}

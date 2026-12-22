@@ -13,8 +13,9 @@
  * Reads School's own stores and use cases, never files. Each sub-source fails
  * alone: it is warned and its activity listed in `unavailable`, so a damaged
  * book log costs the book gem's line, not the flashcard one. A failure for ANY
- * learner makes that activity unavailable for the week — the port has no
- * per-learner "indeterminate", and a partial read is not "nothing happened".
+ * learner makes that activity unavailable for the week: this provider does not
+ * use the port's per-learner `unavailable`, and a partial read is not "nothing
+ * happened".
  * A dependency that was never wired is unavailable the same way.
  */
 import {

@@ -44,7 +44,7 @@ let root;
 beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'economy-contests-')); });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
-function setup({ rules = RULES, rings = {}, mode = 'live', results, ringEvidence = null, achievements = null, now = '2027-01-10T18:00:00.000Z' } = {}) {
+function setup({ rules = RULES, rings = {}, mode = 'live', results, ringEvidence = null, achievements = null, learnerFacts = null, now = '2027-01-10T18:00:00.000Z' } = {}) {
   const state = { rings, now, mode, contests: achievements };
   const log = recorder();
   const configService = {
@@ -67,7 +67,7 @@ function setup({ rules = RULES, rings = {}, mode = 'live', results, ringEvidence
       };
     } },
     ringEvidence: ringEvidence?.(state) ?? { standings: async ({ learnerIds }) => learnerIds.map((learnerId) => ({ learnerId, rings: state.rings[learnerId] ?? 0, sessions: [], settled: true })) },
-    achievementEvidence: achievements ? { week: async () => ({ learners: {}, contests: state.contests, unavailable: [] }) } : null,
+    achievementEvidence: achievements || learnerFacts ? { week: async () => ({ learners: learnerFacts?.() ?? {}, contests: state.contests, unavailable: [] }) } : null,
     contestResults: store,
     learners: async () => KIDS.map((id) => ({ id })),
     clock: () => new Date(state.now),
@@ -101,6 +101,22 @@ describe('gems and pearls pay once', () => {
       expect(await t.held('kid-c')).toEqual({ silver: 2, gems: 0, pearls: 1 });
       fs.rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it('a pearl that cannot be checked for one learner is held for them, and paid to the other', async () => {
+    const rules = { ...RULES, rules: [...RULES.rules, award('pearl-piece', { kind: 'milestone', match: { activity: 'piano-whole-piece' }, cap: { count: 1 }, reward: { pearls: 1 } })] };
+    const done = { days: {}, milestones: { 'piano-whole-piece': [{ key: 'bronze:x', day: '2026-12-30', label: 'x', level: 'bronze' }] } };
+    let ofA = { days: {}, milestones: {}, unavailable: ['piano-whole-piece'] };
+    const t = setup({ rules, learnerFacts: () => ({ 'kid-a': ofA, 'kid-b': done }) });
+    await t.payout.settleAll({ week: WEEK });
+    expect(lineOf(await t.preview.preview({ learnerId: 'kid-a', week: WEEK }), 'pearl-piece').status).toBe('indeterminate');
+    expect((await t.held('kid-a')).pearls).toBe(1); // the green week alone
+    expect((await t.held('kid-b')).pearls).toBe(2);
+    ofA = done;
+    t.preview.invalidateAchievements();
+    await t.payout.settleAll({ week: WEEK });
+    expect((await t.held('kid-a')).pearls).toBe(2);
+    expect((await t.held('kid-b')).pearls).toBe(2);
   });
 
   it('a pearl is paid under its own ref, a shared gem says who it is shared with', async () => {

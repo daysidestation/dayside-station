@@ -282,13 +282,15 @@ export class EarningsPreviewService {
   }
 
   #evaluate(learner, ctx, { schoolOk, outsideTerm, rings, ringSessions, ringDays }, school) {
+    const achieved = ctx.achievements?.learners?.[learner.id] ?? { days: {}, milestones: {} };
     const result = evaluateEarnings({
       ruleset: ctx.ruleset,
       learnerId: learner.id,
       facts: {
         ...school, rings, ringSessions, ringDays,
         achievements: ctx.achievements
-          ? { ...(ctx.achievements.learners?.[learner.id] ?? { days: {}, milestones: {} }), unavailable: ctx.achievements.unavailable ?? [] }
+          // Unknown for everybody, and unknown for this learner alone: neither is "not earned".
+          ? { ...achieved, unavailable: [...(ctx.achievements.unavailable ?? []), ...(achieved.unavailable ?? [])] }
           : null,
       },
       standings: ctx.standings,

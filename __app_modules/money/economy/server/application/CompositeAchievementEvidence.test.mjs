@@ -27,6 +27,14 @@ describe('CompositeAchievementEvidence', () => {
     expect(warned).toEqual([['economy.gems.evidence-unavailable', 'piano']]);
   });
 
+  it('keeps what one learner\'s providers could not read, for that learner alone', async () => {
+    const lacks = (name, activity) => ({ name, activities: [activity], async week() { return { learners: { a: { unavailable: [activity] }, b: { milestones: { [activity]: [] } } } }; } });
+    const out = await new CompositeAchievementEvidence({ providers: [lacks('piano', 'piano-whole-piece'), lacks('school', 'book-finished')], logger: silent }).week({ learnerIds: ['a', 'b'] });
+    expect(out.unavailable).toEqual([]);
+    expect(out.learners.a.unavailable).toEqual(['piano-whole-piece', 'book-finished']);
+    expect(out.learners.b).not.toHaveProperty('unavailable');
+  });
+
   it('joins the games two providers saw played', async () => {
     const sees = (name, ...games) => ({ name, activities: ['game-variety'], async week() { return { learners: { 'kid-a': { played: games.map((game) => ({ game, day: '2026-11-02' })) } } }; } });
     const out = await new CompositeAchievementEvidence({ providers: [sees('piano', 'chess'), sees('fitness', 'race', 'glider')], logger: silent }).week({ learnerIds: ['kid-a', 'kid-b'] });
@@ -55,6 +63,15 @@ describe('EarningsPreviewService with achievements', () => {
       logger: silent,
     });
   }
+
+  it('an activity unreadable for one learner is unknown for them and priced for the other; one unreadable for all is unknown for both', async () => {
+    const rules = validateRuleset({ revision: 1, rules: ['piece', 'book'].map((id) => ({ id, kind: 'milestone', match: { activity: { piece: 'piano-whole-piece', book: 'book-finished' }[id] }, reward: { gems: 1 } })) });
+    const mine = [{ key: 'k', day: '2026-11-03', label: 'x' }];
+    const service = build({ async week() { return { learners: { a: { days: {}, milestones: {}, unavailable: ['piano-whole-piece'] }, b: { days: {}, milestones: { 'piano-whole-piece': mine } } }, contests: {}, unavailable: ['book-finished'] }; } }, rules);
+    const read = async (learnerId) => Object.fromEntries((await service.preview({ learnerId })).lines.map((line) => [line.ruleId, line.status]));
+    expect(await read('a')).toEqual({ piece: 'indeterminate', book: 'indeterminate' });
+    expect(await read('b')).toEqual({ piece: 'earned', book: 'indeterminate' });
+  });
 
   it('reads the evidence once per roster with the week windows, and prices each learner from it', async () => {
     const calls = [];

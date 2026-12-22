@@ -89,7 +89,7 @@ async function price(providers, rules) {
   const ruleset = validateRuleset({ revision: 1, rules, awardsFrom: WEEK.from });
   return Object.fromEntries(KIDS.map((learnerId) => [learnerId, Object.fromEntries(evaluateEarnings({
     ruleset, learnerId, contests: evidence.contests, contestClosed: true, graceOver: { school: true, rings: true }, today: '2026-11-09',
-    facts: { sectionDays: [], days: [], week: null, units: [], rings: null, achievements: { ...evidence.learners[learnerId], unavailable: evidence.unavailable } },
+    facts: { sectionDays: [], days: [], week: null, units: [], rings: null, achievements: { ...evidence.learners[learnerId], unavailable: [...evidence.unavailable, ...(evidence.learners[learnerId].unavailable ?? [])] } },
     windows: { school: WEEK, rings: { from: new Date(FROM).toISOString(), to: new Date(FROM + 5.5 * 24 * H).toISOString() } },
   }).lines.map((l) => [l.ruleId, l]))]));
 }

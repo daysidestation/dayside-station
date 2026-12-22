@@ -34,6 +34,7 @@ export class SchedulerOrchestrator {
     mediaExecutor = null,
     newsReporterExecutor = null,
     schoolExecutor = null,
+    allowsJob = () => true,
     stateKey = id => id,
     runInJobContext = null,
     logger = null,
@@ -57,6 +58,8 @@ export class SchedulerOrchestrator {
     this.mediaExecutor = mediaExecutor;
     this.newsReporterExecutor = newsReporterExecutor;
     this.schoolExecutor = schoolExecutor;
+    // Jobs of an app the household switched off do not start on their own.
+    this.allowsJob = allowsJob;
     this.#clock = clock;
     this.logger = logger;
     this.runningJobs = new Map();
@@ -122,7 +125,7 @@ export class SchedulerOrchestrator {
 
     const due = [];
     for (const { job, state } of jobsWithState) {
-      if (!job.enabled) continue;
+      if (!job.enabled || !this.allowsJob(job.id)) continue;
       if (this.harvesterExecutor?.shouldSchedule && !this.harvesterExecutor.shouldSchedule(job.id, job.options || {})) continue;
       if (!state.needsToRun(now)) continue;
 

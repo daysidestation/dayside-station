@@ -29,9 +29,10 @@ export class IRingEvidence {
 /**
  * IAchievementEvidence.week(args) → {
  *   learners:    { [learnerId]: { days: {activity: [studyDay]}, milestones: {activity: [{key, day, label, level?}]},
- *                                played?: [{game, day}] } },   // each game played, on each day (activity-variety)
+ *                                played?: [{game, day}],   // each game played, on each day (activity-variety)
+ *                                unavailable?: [activity] } },   // unreadable for this learner alone: indeterminate for them, never "not earned"
  *   contests:    { [activity]: { standings: [{learnerId, score}], closed, settled? } },  // settled: false = closed, but a score can still move or a record cannot be read
- *   unavailable: [activity],   // a provider that failed: its activities read indeterminate
+ *   unavailable: [activity],   // a provider that failed: its activities read indeterminate for every learner
  * }
  * args: { learnerIds, week: {from, to}, schoolMs: {fromMs, toMs}, ringMs: {fromMs, toMs},
  *         contestClosed, today, studyDay: (ms) => 'YYYY-MM-DD' }

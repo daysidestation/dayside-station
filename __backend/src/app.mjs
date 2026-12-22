@@ -320,6 +320,7 @@ import { createFoodScaleRelay } from "../../__app_modules/wellness/health/server
 import { createOmrRelay } from '#apps/hardware/omrRelay.mjs';
 import { createOmrReaderLiveness } from '#adapters/hardware/omrReaderLiveness.mjs';
 import { createAppSetup } from '#composition/appSetup.mjs';
+import { createFeatures, createFeaturePermissions } from '#composition/features.mjs';
 import { createMemberAccess } from '#composition/memberAccess.mjs';
 import { CONNECTABLE_SERVICES, createServiceConnections } from '#composition/serviceConnections.mjs';
 import { connectionBody } from '#api/v1/routers/admin/integrations.mjs';
@@ -412,6 +413,7 @@ import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
 import { roomAccess, stationIngress, screenIdentityResolver } from '#api/middleware/screenIdentityResolver.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
+import { featureGate } from '#api/middleware/featureGate.mjs';
 import { createAuthRouter } from '#api/v1/routers/auth.mjs';
 import { householdResolver } from '#api/middleware/householdResolver.mjs';
 import { createRoomActivities } from './5_composition/access/roomActivities.mjs';
@@ -1016,6 +1018,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     deviceRoutes: [...(authConfig?.device_routes || []), 'POST device/*/otp/enroll', 'POST device/*/tablet-escape'],
     logger: rootLogger.child({ module: 'permissionGate' })
   })));
+
+  // 5. featureGate refuses calls for an app this household has switched off
+  const features = createFeatures({ configService, logger: rootLogger.child({ module: 'features' }) });
+  app.use('/api/v1', markHttpMiddleware(featureGate({ features })));
 
   // ==========================================================================
   // Initialize Integration System (Config-Driven Adapter Loading)
@@ -5521,6 +5527,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     mediaExecutor,
     newsReporterExecutor: newsReporter.executor,
     schoolExecutor: schoolMaintenanceExecutor,
+    allowsJob: jobId => newsReporter.executor?.canHandle(jobId) ? features.isOn('newsreporter') : features.allowsJob(jobId),
     // AI spend a job causes is stamped `job:<id>` in the usage ledger.
     runInJobContext: (jobId, work, module) => jobDispatch
       ? schedulerDispatch(jobId, receipt => runWithOrigin(`job:${jobId}`, () => work(receipt)), module)
@@ -5812,6 +5819,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     serviceConnections: createServiceConnections({ configService }),
     nfcManager: phoneNfcTagAdmin.manager,
     appSetup: createAppSetup({ configService, householdAdminService, logger: adminApiLogger }),
+    features,
+    featurePermissions: createFeaturePermissions({ logger: adminApiLogger }),
     lessonsRouter: learning.router,
     contentSegmentsRouter,
     shutdownDiagnostics:{householdId,read:()=>shutdownService.diagnostics()},

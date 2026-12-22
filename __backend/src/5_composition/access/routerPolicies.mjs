@@ -184,7 +184,7 @@ export function policyForHttp(method, path) {
         authority: read ? 'admin' : 'owner' });
     }
     // Guided setup writes the same files as app settings.
-    if (group === 'setup') return policy('apps', kind, { action: 'admin.apps', authority: 'admin' });
+    if (group === 'setup' || group === 'features') return policy('apps', kind, { action: 'admin.apps', authority: 'admin' });
     if (householdAdmin.has(group)) {
       return policy(group, kind, { action: `admin.${group}`, authority: 'admin', delegated: group === 'household' });
     }

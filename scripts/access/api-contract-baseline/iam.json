@@ -94,6 +94,7 @@
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/economy/why","variant":"","operationId":"browser.admin.economy.why"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/access","variant":"","operationId":"browser.admin.household.access"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/devices","variant":"","operationId":"browser.admin.household.devices"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/features","variant":"","operationId":"browser.admin.household.features"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/devices/:deviceId","variant":"","operationId":"browser.admin.household.devices.deviceId"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/devices/:deviceId/console","variant":"","operationId":"browser.admin.household.devices.deviceId.console"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/members","variant":"","operationId":"browser.admin.household.members"},

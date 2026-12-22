@@ -3,6 +3,7 @@ import {SupervisedActivity} from '../../../../__app_modules/household/supervisio
 import { useEffect, useMemo, lazy, Suspense } from "react";
 import { RouteActivity } from "../../../../__capabilities/screen-host/browser/publishers.mjs";
 import "./AppContainer.scss";
+import { FeatureOff, useFeatureOff } from '../Features/FeatureOff.jsx';
 import { getApp } from "../../lib/appRegistry.js";
 import { getChildLogger } from "../../lib/logging/singleton.js";
 import { PreviewContext } from "./PreviewContext.js";
@@ -63,6 +64,7 @@ export default function AppContainer({ open, clear, participantLaunch, standalon
   }, [clear]);
 
   const allowed = useRoomApp(app);
+  const featureOff = useFeatureOff(feature => feature.screenApps.includes(app));
   const entry = getApp(app);
 
   const Component = useMemo(() => entry ? lazy(entry.component) : null, [entry]);
@@ -70,6 +72,7 @@ export default function AppContainer({ open, clear, participantLaunch, standalon
 
   if (allowed === null) return null;
   if (!allowed) return <div role="alert">This app is unavailable on this screen.</div>;
+  if (featureOff) return <FeatureOff feature={featureOff} />;
   if (!entry) {
     const name = typeof app === 'string' && app ? `“${app}”` : 'that name';
     return (
