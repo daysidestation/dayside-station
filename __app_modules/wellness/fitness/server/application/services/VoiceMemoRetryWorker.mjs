@@ -43,6 +43,11 @@ export class VoiceMemoRetryWorker {
     try {
       for (const householdId of artifacts?.householdIds?.() ?? []) {
         for (const record of artifacts.list(householdId)) {
+          try {
+            if (memos?.applyMemoDecision?.(householdId, record)) continue;
+          } catch (error) {
+            logger.error?.('fitness.voice_memo.worker.review_cleanup_failed', { ref: record.ref, code: error?.code });
+          }
           if (record.audioPurgedAt == null && record.reviewUntil != null && record.reviewUntil <= clock.now()) {
             artifacts.purgeAudio(householdId, record.ref, clock.now());
           }
@@ -90,6 +95,12 @@ export class VoiceMemoRetryWorker {
     //    not being worked on by anyone — without this it would sit there
     //    forever and the recording would be as lost as before the store.
     for (const record of records) {
+      try {
+        if (this.#memos.applyMemoDecision?.(householdId, record)) continue;
+      } catch (error) {
+        this.#logger.error?.('fitness.voice_memo.worker.review_cleanup_failed', { ref: record.ref, code: error?.code });
+        continue;
+      }
       if (!isLeaseStale(record, now, this.#leaseMs)) continue;
       this.#artifacts.update(householdId, record.ref, {
         state: ARTIFACT_STATES.RETRYABLE, attemptStartedAt: null, nextAttemptAt: now, updatedAt: now,

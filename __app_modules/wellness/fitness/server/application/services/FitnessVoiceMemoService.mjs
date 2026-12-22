@@ -1,3 +1,4 @@
+import { discarded } from '../../domain/services/reconcileMemoEvents.mjs';
 import { memoDuration } from '../../domain/services/memoDuration.mjs';
 import { sha256Bytes } from '#system/utils/sha256.mjs';
 import {
@@ -36,6 +37,10 @@ const DUPLICATE_WINDOW_MS = 10 * 60_000;
 
 const NO_MEMO = '[No Memo]';
 
+function sessionKey(value) {
+  return typeof value === 'string' && /^(?:fs_)?[0-9]{14}$/.test(value) ? value.replace(/^fs_/, '') : null;
+}
+
 function normalized(text) {
   return String(text ?? '').toLowerCase().trim().replace(/\s+/gu, ' ').replace(/\p{P}+$/gu, '').trim();
 }
@@ -69,6 +74,46 @@ export class FitnessVoiceMemoService {
     this.logger = logger;
   }
 
+  async review({ sessionId, ref, action, nextRef }, householdId) {
+    const id = sessionKey(sessionId);
+    if (!id || !ref || typeof ref !== 'string' || !['keep', 'replace', 'delete'].includes(action) ||
+        (action === 'replace' ? !nextRef || typeof nextRef !== 'string' : nextRef != null)) return { status: 400 };
+    if (!householdId) return { status: 404 };
+    const record = this.artifacts.get(householdId, ref);
+    const target = nextRef ? this.artifacts.get(householdId, nextRef) : record;
+    for (const item of [record, target]) {
+      if (!item || item.householdId !== householdId || sessionKey(item.sessionId) !== id) return { status: 404 };
+    }
+    const memo = memoFromRecord(target);
+    if (action !== 'delete' && (!memo.transcriptClean?.trim() || memo.transcriptClean.trim() === NO_MEMO)) {
+      return { status: 409 };
+    }
+    const result = await this.sessions.reviewVoiceMemo(id, householdId, { action, ref, nextRef, memo });
+    if (result.ok) this.applyMemoDecision(householdId, record);
+    return result;
+  }
+
+  // Synchronous so a decision cannot land between the check and artifact write.
+  // A crash after the session commit is completed on startup, retry or replay.
+  applyMemoDecision(householdId, record) {
+    if (!record?.sessionId || !this.sessions?.memoDecision) return false;
+    const decision = this.sessions.memoDecision(record.sessionId, householdId, record.ref);
+    if (!decision) return false;
+    const removed = discarded(decision);
+    if (!removed && !decision.kept) return false;
+    const current = this.artifacts.get(householdId, record.ref);
+    if (!current || current.discarded || (!removed && current.kept)) return removed;
+    const now = this.clock.now();
+    if (current.audioPurgedAt == null) this.artifacts.purgeAudio(householdId, record.ref, now);
+    this.artifacts.update(householdId, record.ref, {
+      reviewReason: null, reviewUntil: null, attemptStartedAt: null, nextAttemptAt: null, updatedAt: now,
+      ...(removed
+        ? { discarded: true, transcript: null, context: null, lastFailure: null, state: ARTIFACT_STATES.EXPIRED }
+        : { kept: true, persistedToSession: true, state: ARTIFACT_STATES.TRANSCRIBED }),
+    });
+    return removed;
+  }
+
   get available() { return Boolean(this.transcription); }
 
   /** Whether captures survive a provider outage. False = the old lossy behaviour. */
@@ -98,7 +143,7 @@ export class FitnessVoiceMemoService {
   async retryArtifact(householdId, ref) {
     if (!this.artifacts) return { kind: 'not_found' };
     const record = this.artifacts.get(householdId, ref);
-    if (!record) return { kind: 'not_found' };
+    if (!record || this.applyMemoDecision(householdId, record)) return { kind: 'not_found' };
     if (record.state === ARTIFACT_STATES.PROCESSING) return { kind: 'busy', ref };
 
     const now = this.clock.now();
@@ -137,7 +182,10 @@ export class FitnessVoiceMemoService {
     }
 
     const duplicate = this.#recentDuplicate(householdId, sessionId, buffer);
-    if (duplicate) return this.#answerDuplicate(householdId, duplicate, buffer);
+    if (duplicate) {
+      if (this.applyMemoDecision(householdId, duplicate)) return { kind: 'not_found' };
+      return this.#answerDuplicate(householdId, this.artifacts.get(householdId, duplicate.ref), buffer);
+    }
 
     let record;
     try {
@@ -172,8 +220,10 @@ export class FitnessVoiceMemoService {
     const checksum = `sha256:${sha256Bytes(buffer)}`;
     const since = this.clock.now() - DUPLICATE_WINDOW_MS;
     try {
-      return this.artifacts.list(householdId, { sessionId })
-        .find((record) => record.checksum === checksum && (record.capturedAt || 0) >= since) || null;
+      return this.artifacts.list(householdId)
+        .find((record) => (record.sessionId === sessionId ||
+          (sessionKey(sessionId) && sessionKey(record.sessionId) === sessionKey(sessionId))) &&
+          record.checksum === checksum && (record.capturedAt || 0) >= since) || null;
     } catch (error) {
       // A failed lookup must never cost the person their memo: capture as new.
       this.logger.warn?.('fitness.voice_memo.duplicate_check_failed', {
@@ -219,6 +269,7 @@ export class FitnessVoiceMemoService {
    * @param {{trigger?: string, buffer?: Buffer}} [options]
    */
   async runAttempt(householdId, ref, { trigger = 'retry', buffer = null } = {}) {
+    if (this.applyMemoDecision(householdId, this.artifacts.get(householdId, ref))) return { kind: 'not_found' };
     const claimed = this.artifacts.claim(householdId, ref, this.clock.now());
     if (!claimed) {
       // Someone else holds the lease, or the record is gone. Both mean "not
@@ -270,6 +321,7 @@ export class FitnessVoiceMemoService {
         context: record.context || {},
       });
     } catch (error) {
+      if (this.applyMemoDecision(householdId, record)) return { kind: 'not_found' };
       const failure = classifyTranscriptionFailure(error);
       const now = this.clock.now();
       const patch = applyFailure(record, failure, now);
@@ -293,6 +345,7 @@ export class FitnessVoiceMemoService {
     }
 
     const now = this.clock.now();
+    if (this.applyMemoDecision(householdId, record)) return { kind: 'not_found' };
     const transcript = {
       raw: memo?.transcriptRaw ?? null,
       clean: memo?.transcriptClean ?? memo?.transcriptRaw ?? null,
@@ -343,6 +396,7 @@ export class FitnessVoiceMemoService {
     // (or any retry, where no browser is listening) is written from here.
     const attachment = await this.#sessionAttachment(record, householdId, trigger);
 
+    if (this.applyMemoDecision(householdId, record)) return { kind: 'not_found' };
     if (attachment.kind === 'session_live' && trigger === 'interactive') {
       return this.#settleTranscribed(householdId, record, memo, { persisted: false, reason: 'frontend_owns_live_session' });
     }

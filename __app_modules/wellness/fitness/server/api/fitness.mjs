@@ -1220,6 +1220,13 @@ export function createFitnessRouter(config) {
     }
   }));
 
+  router.post('/voice_memo/review', asyncHandler(async (req, res) => {
+    if (!voiceMemoOperations?.durable) return res.status(503).json({ ok: false });
+    const result = await voiceMemoOperations.review(req.body || {}, req.householdId || defaultHouseholdId);
+    if (!result.ok) return res.status(result.status).json({ ok: false });
+    return res.json(result);
+  }));
+
   /**
    * POST /api/fitness/voice_memo - Persist a capture, then transcribe it.
    *
@@ -1257,10 +1264,12 @@ export function createFitnessRouter(config) {
       endedAt,
       context: {
         ...sessionContext,
+        householdId: req.householdId || defaultHouseholdId,
         signalQuality: ['quiet', 'present'].includes(req.body.signalQuality) ? req.body.signalQuality : 'unknown',
       },
     }, defaultHouseholdId);
 
+    if (result.kind === 'not_found') return res.status(404).json({ ok: false });
     if (result.kind === 'transcription_failed') {
       // 502: the provider failed, not the caller. The capture survived, and
       // the body says so — `artifact.state` tells the UI whether a retry is
@@ -1298,9 +1307,9 @@ export function createFitnessRouter(config) {
     if (!voiceMemoOperations?.durable) {
       return res.status(503).json({ ok: false, error: 'Voice memo artifact store not configured' });
     }
-    const { sessionId, state, householdId, limit } = req.query || {};
+    const { sessionId, state, limit } = req.query || {};
     const artifacts = voiceMemoOperations.listArtifacts({
-      householdId: householdId || defaultHouseholdId,
+      householdId: req.householdId || defaultHouseholdId,
       sessionId: sessionId || undefined,
       states: state ? String(state).split(',').filter(Boolean) : undefined,
       limit: limit ? Math.min(Number(limit) || 0, 500) : 200,
@@ -1319,7 +1328,7 @@ export function createFitnessRouter(config) {
     if (!voiceMemoOperations?.durable) {
       return res.status(503).json({ ok: false, error: 'Voice memo artifact store not configured' });
     }
-    const householdId = req.body?.householdId || defaultHouseholdId;
+    const householdId = req.householdId || defaultHouseholdId;
     const outcome = await voiceMemoOperations.retryArtifact(householdId, req.params.ref);
     if (outcome.kind === 'not_found') {
       return res.status(404).json({ ok: false, error: 'No such voice memo artifact' });
