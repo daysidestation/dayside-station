@@ -182,7 +182,8 @@ describe('the demo piano', () => {
     }
     const games = new DataServicePianoGameRepository({ configService: api.configService, dataService: new DataService({ configService: api.configService, logger }) });
     for (const game of ['checkers', 'connect-four']) {
-      const played = await games.listGameSummaries(game, Object.values(PLAYERS));
+      const { games: played, unread } = await games.readGames(game, Object.values(PLAYERS), { fromMs: 0, toMs: Date.parse('2100-01-01') });
+      expect(unread).toEqual([]);
       expect(played.length).toBeGreaterThan(20);
       expect(played.every((row) => row.completed && row.atMs)).toBe(true);
       expect(games.readProgress(game, PLAYERS.main).unlockedThrough).toBeGreaterThanOrEqual(1);
