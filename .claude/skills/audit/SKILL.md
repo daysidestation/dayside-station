@@ -24,7 +24,7 @@ Follow these steps exactly:
 
 Extract scope from user input:
 - No args = full codebase scan
-- Domain name (e.g., "fitness") = scan that domain only
+- Domain name (e.g., "fitness") = scan files under `__backend/src` whose path contains `/<name>/`. The scanner reads only `__backend/src/**/*.mjs`; domain code under `__app_modules/` and browser code are not scanned, so a name that matches nothing there reports 0 files (say so, and read those files directly instead)
 - `--changed` = only files changed since last commit
 - `--changed-from <branch>` = files changed vs specified branch
 

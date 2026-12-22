@@ -210,17 +210,19 @@ Prioritized list of changes to make:
 
 ## Generate Tests (if generateTests=true)
 
-Create Jest test cases that verify logging behavior:
+Create vitest test cases that verify logging behavior (the repo is vitest-only; use `vi`, not `jest`):
 ```javascript
+import { describe, it, expect, vi } from 'vitest';
+
 describe('Fitness data endpoint logging', () => {
   it('should log when fitness data is received', async () => {
-    const logSpy = jest.spyOn(fitnessLogger, 'info');
+    const logSpy = vi.spyOn(fitnessLogger, 'info');
     await request(app).post('/api/fitness/data').send({...});
     expect(logSpy).toHaveBeenCalledWith('Fitness data received', expect.any(Object));
   });
 
   it('should log error when processing fails', async () => {
-    const logSpy = jest.spyOn(fitnessLogger, 'error');
+    const logSpy = vi.spyOn(fitnessLogger, 'error');
     // Trigger error condition
     expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Failed'), expect.any(Object));
   });
