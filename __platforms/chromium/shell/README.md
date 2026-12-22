@@ -18,7 +18,7 @@ In the owning app or capability, add `device-profiles/chromium/<id>.yml` with `c
 
 | Field | Adds |
 | --- | --- |
-| `commands: [{ code, label, run(text, context) }]` | `ds <code> text`, also in the popup. `available: false` lists a placeholder |
+| `commands: [{ code, label, run(text, context) }]` | `ds <code> text`, also in the popup. `available: false` lists a placeholder. `fallback: true` offers it for text without a code, until the person picks another |
 | `actions: [{ label, run(tab, context) }]` | A popup button for the current page |
 | `menus: [{ id, label, contexts, run(item, context) }]` | A right-click item. `item` has `title`, `url`, `link` and `selection` |
 | `onMessage(message, sender, context)` | Messages from the feature's own page script. Check `sender.url` |

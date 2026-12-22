@@ -3,7 +3,7 @@ export const commandsOf = features => features.flatMap(f => f.commands ?? []);
 const usable = command => command.available !== false;
 
 export const defaultCommand = (commands, code) =>
-  commands.find(c => c.code === code && usable(c)) ?? commands.find(usable) ?? null;
+  commands.find(c => c.code === code && usable(c)) ?? commands.find(c => c.fallback && usable(c)) ?? commands.find(usable) ?? null;
 
 /** `n fix the tap` is command n. Text without a known code goes to the default command. */
 export function parse(input, commands, defaultCode) {

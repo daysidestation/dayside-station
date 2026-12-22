@@ -1,5 +1,5 @@
 import { RouteActivity } from '../../__capabilities/screen-host/browser/publishers.mjs';
-import { takeShareEntry } from './shareEntry.js';
+import { takeCaptureEntry, takeShareEntry } from './shareEntry.js';
 import React, { useEffect } from 'react';
 import {SupervisionHost} from '../../__app_modules/household/supervision/browser/index.js';
 import ReactDOM from 'react-dom/client';
@@ -56,6 +56,8 @@ const loadMediaApp = () => import("../../__app_modules/media/media/browser/kiosk
 const MediaApp = React.lazy(loadMediaApp);
 const loadShare = () => import("../../__app_modules/media/media/browser/share/SharePage.jsx");
 const SharePage = React.lazy(loadShare);
+const loadCapture = () => import('./composition/capture.jsx');
+const CapturePage = React.lazy(loadCapture);
 const loadLiveStreamApp = () => import("../../__app_modules/media/livestream/browser/kiosk.mjs");
 const LiveStreamApp = React.lazy(loadLiveStreamApp);
 const loadPianoApp = () => import('../../__app_modules/learning/piano/browser/kiosk.mjs');
@@ -83,7 +85,7 @@ const ROUTE_CHUNKS = [
   [/^\/notes\/?$/, loadNotesApp], [/^\/auto(\/|$)/, loadAutoApp], [/^\/home$/, loadHomeApp], [/^\/media$/, loadMediaApp],
   [/^\/media\/channels\//, loadLiveStreamApp], [/^\/feed(\/|$)/, loadFeedApp], [/^\/call$/, loadCallApp],
   [/^\/(admin(\/|$)|$)/, loadAdminApp], [/^\/app\//, loadAppContainer], [/^\/games\/play\//, loadGamePage],
-  [/^\/scan$/, loadScanPage], [/^\/share$/, loadShare],
+  [/^\/scan$/, loadScanPage], [/^\/share$/, loadShare], [/^\/capture$/, loadCapture],
 ];
 ROUTE_CHUNKS.find(([pattern]) => pattern.test(window.location.pathname))?.[1]().catch(() => { /* the route's own lazy import surfaces the failure (chunkReload.js) */ });
 // A screen's config fetch starts here too, in parallel with the setup and
@@ -227,6 +229,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="/life/*" element={<PhoneServiceAuth><RouteActivity appId="life"><LifeApp /></RouteActivity></PhoneServiceAuth>} />
           <Route path="/feed/*" element={<RouteActivity appId="feed"><FeedApp /></RouteActivity>} />
           <Route path="/share" element={<PhoneServiceAuth><SharePage takeEntry={takeShareEntry} Notes={NotesApp} /></PhoneServiceAuth>} />
+          <Route path="/capture" element={<PhoneServiceAuth><CapturePage takeEntry={takeCaptureEntry} /></PhoneServiceAuth>} />
           <Route path="/media" element={<PhoneServiceAuth><MediaApp /></PhoneServiceAuth>} />
           <Route path="/budget" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><RouteActivity appId="finance"><FinanceApp /></RouteActivity></AuthGate>} />
           <Route path="/finances" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><RouteActivity appId="finance"><FinanceApp /></RouteActivity></AuthGate>} />

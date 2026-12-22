@@ -3,10 +3,12 @@ import { commandsOf, defaultCommand, describe as label, parse, runCommand } from
 import { stationContext, stationOrigin } from './station.js'
 import notes from '../../../__app_modules/personal/notes/chromium/capture/index.js'
 import journal from '../../../__app_modules/personal/journalist/chromium/entry/index.js'
+import food from '../../../__app_modules/wellness/nutribot/chromium/food-log/index.js'
 import share, { openShare } from '../../../__app_modules/household/share/chromium/share/index.js'
 import youtube from '../../../__app_modules/household/share/chromium/youtube/youtube-worker.js'
 
-const commands = commandsOf([share, journal, notes])
+const soon = { commands: [{ code: 'x', label: 'Later', available: false }] }
+const commands = commandsOf([share, journal, food, soon, notes])
 const recorder = () => { const opened = []; return { opened, open: async path => { opened.push(path); return true } } }
 
 it('routes by code and sends anything else to the default', () => {
@@ -18,10 +20,18 @@ it('routes by code and sends anything else to the default', () => {
 })
 
 it('never defaults to a placeholder, or drops text into one', async () => {
-  expect(defaultCommand(commands, 'j').code).toBe('n')
-  const parsed = parse('j dinner', commands)
-  expect(label(parsed)).toBe('Journal entry (not available yet): dinner')
+  expect(defaultCommand(commands, 'x').code).toBe('n')
+  expect(defaultCommand(commands, 'j').code).toBe('j')
+  const parsed = parse('x dinner', commands)
+  expect(label(parsed)).toBe('Later (not available yet): dinner')
   expect(await runCommand(parsed, recorder())).toBe(false)
+})
+
+it('sends journal and food text to the station page in the fragment', async () => {
+  const context = recorder()
+  await runCommand(parse('j a & b #1', commands), context)
+  await runCommand(parse('f two eggs', commands), context)
+  expect(context.opened).toEqual(['/capture#to=journal&text=a+%26+b+%231', '/capture#to=food&text=two+eggs'])
 })
 
 it('opens note drafts for text, pages and quotes', async () => {

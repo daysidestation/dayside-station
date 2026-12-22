@@ -35,7 +35,7 @@ X-Dayside-Recorded-At: <epoch ms>   (optional)
 
 **A signed-in session instead of a device (Journalist `/text` only).** A route
 built with `allowSession` (today only `/api/v1/journalist/text`, used by the Mac
-menu bar app) also takes `Authorization: Bearer <session token>`. When that route
+menu bar app and the web app's [`/capture` page](#the-capture-page)) also takes `Authorization: Bearer <session token>`. When that route
 sees any `Authorization` header it takes this path and never falls back to the
 device check: the header must be `Bearer`, and `tokenResolver` must have verified
 the token and found its `sid` in the live session list. Otherwise the answer is
@@ -50,6 +50,26 @@ and agent bearers) are refused here.
 | photo | `image/jpeg`, `image/png`, `image/webp` | 15,728,640 bytes |
 
 The request is answered when the bot has finished with the input. A long recording takes as long as its transcription, so a client needs a generous read timeout.
+
+## The capture page
+
+`/capture#to=<journal|food>&text=<encoded text>` opens a small page with the text
+filled in. The Dispatch extension's `j` and `f` commands use it. The client removes
+the fragment before app startup, so the text reaches neither a server log nor
+telemetry. Any site can link here, so nothing is saved until the person presses
+Enter or **Save**. An unknown or missing `to` shows the choices.
+
+The page saves as the person signed in to the station in that browser, and asks for
+sign-in when there is none. The extension holds no login. Trying a failed save again
+sends the same id, so it is one entry.
+
+| `to` | Route | Notes |
+|---|---|---|
+| `journal` | `POST /api/v1/journalist/text` | Sends the session token. A station with cookie-only (scoped) sign-in has no token to send, so the route answers `device_not_allowed` and the page says so. |
+| `food` | `POST /api/v1/health/nutrition/input` | Checks `/api/v1/auth/sessions` first, because this route logs to the default person when the sign-in has ended. |
+
+Each destination is a module in its own app (`browser/capture.js`), joined in
+`frontend/src/composition/capture.jsx`.
 
 ## Answers
 

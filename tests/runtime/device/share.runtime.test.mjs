@@ -19,7 +19,8 @@ test.beforeAll(async () => {
   // Mount the production share surface and fragment reader in isolation.
   const result = await bundle({
     stdin: { resolveDir: absolute('frontend'), loader: 'jsx', contents: `
-      import { takeShareEntry } from './src/shareEntry.js'
+      import { takeCaptureEntry, takeShareEntry } from './src/shareEntry.js'
+      window.captured = takeCaptureEntry()
       import React from 'react'
       import { createRoot } from 'react-dom/client'
       import { BrowserRouter } from 'react-router-dom'
@@ -151,7 +152,7 @@ test('one extension carries every feature, and the build decides which', async (
     context.on('weberror', e => errors.push(e.error().message))
     const page = await context.newPage()
     await page.goto(new URL('options.html', worker.url()).href)
-    await expect(page.locator('#commands li')).toHaveText(['ds jJournal entry (not available yet)', 'ds nNew note', 'ds fFood log (not available yet)'])
+    await expect(page.locator('#commands li')).toHaveText(['ds jJournal entry', 'ds nNew note', 'ds fFood log'])
     await expect(page.getByText('Not available yet', { exact: true })).toHaveCount(3)
     await page.getByLabel('Station address').fill(origin)
     await page.getByText('Save station').click()
@@ -163,9 +164,16 @@ test('one extension carries every feature, and the build decides which', async (
     await expect.poll(async () => (await opened).url()).toBe(origin + '/notes?new=Fix+the+sprinkler')
     opened = context.waitForEvent('page')
     await type('j Great dinner')
+    const capture = await opened
+    await expect.poll(() => capture.evaluate(() => [window.captured, location.href]))
+      .toEqual([origin + '/capture#to=journal&text=Great+dinner', origin + '/capture'])
+    // With nowhere to send it, what was typed stays on screen.
+    await worker.evaluate(() => chrome.storage.local.remove('station'))
+    opened = context.waitForEvent('page', page => page.url().includes('popup.html'))
+    await type('j Kept')
     const kept = await opened
-    await expect(kept.getByLabel('Capture')).toHaveValue('j Great dinner')
-    await expect(kept.getByRole('status')).toHaveText('Journal entry (not available yet): Great dinner')
+    await expect(kept.getByLabel('Capture')).toHaveValue('j Kept')
+    await expect(kept.getByRole('status')).toHaveText('Journal entry: Kept')
     await kept.setViewportSize({ width: 340, height: 330 })
     await kept.screenshot({ path: info.outputPath('popup.png') })
     expect(await worker.evaluate(() => chrome.permissions.getAll())).toEqual({ origins: ['https://music.youtube.com/*', 'https://www.youtube.com/*'],

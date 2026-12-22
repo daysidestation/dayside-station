@@ -6,7 +6,7 @@ const quote = ({ title, url, selection }) =>
 
 export default {
   id: 'notes',
-  commands: [{ code: 'n', label: 'New note', run: draft }],
+  commands: [{ code: 'n', label: 'New note', fallback: true, run: draft }],
   actions: [{ label: 'Save page as note', run: (tab, context) => draft(page(tab), context) }],
   menus: [
     { id: 'page', label: 'Save page as note', contexts: ['page'], run: (item, context) => draft(page(item), context) },

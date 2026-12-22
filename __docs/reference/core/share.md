@@ -51,7 +51,8 @@ menu instead. The extension stores only the station origin.
 - **New note**, **Read later** and **Journal note** open editable Notes drafts.
   A unique top-level Inbox, Read Later or Journal notebook is selected when
   available. Otherwise choose a notebook before saving. The browser cannot
-  submit as a phone to the device-bound Journalist intake.
+  submit as a phone to the device-bound Journalist intake. To write a journal entry
+  as the signed-in person, use the [capture page](quick-input.md#the-capture-page).
 - For automation, use the existing authenticated commands below or the
   [Zoom API](../iam/devices.md#zoom-on-a-room-screen). The chooser ignores
   caller-provided destinations and actions.
