@@ -81,6 +81,18 @@ keep:
 # hand-written source/docs that are simply large (found by scanning HEAD; adding
 # to this list needs a reason, a new generated or data blob does not qualify).
 largeText:
+  # Authored API declarations: each owner's routes, access rules and response
+  # shapes, reviewed by hand and compiled at boot. Source, not a data blob.
+  - __app_modules/household/home/api.contract.yml
+  - __app_modules/learning/piano/api.contract.yml
+  - __app_modules/learning/school/api.contract.yml
+  - __app_modules/media/media/api.contract.yml
+  - __app_modules/money/economy/api.contract.yml
+  - __app_modules/personal/life/api.contract.yml
+  - __app_modules/wellness/fitness/api.contract.yml
+  - __app_modules/wellness/health/api.contract.yml
+  - __backend/api.contract.yml
+  - __capabilities/content-catalog/api.contract.yml
   - package-lock.json
   - frontend/package-lock.json
   - __backend/package-lock.json
