@@ -1033,7 +1033,10 @@ export class PersistenceManager {
 
     // Consolidate events: group start/end pairs and collapse overlay spam
     if (Array.isArray(sessionData.timeline?.events)) {
-      sessionData.timeline.events = _consolidateEvents(sessionData.timeline.events, {
+      const retired = new Set(sessionData.retiredMemoIds);
+      const events = sessionData.timeline.events.filter(event =>
+        !['voice_memo_start', 'voice_memo'].includes(event?.type) || !retired.has(String(event.data?.memoId)));
+      sessionData.timeline.events = _consolidateEvents(events, {
         sessionEndMs: sessionData.endTime,
       });
     }
@@ -1316,6 +1319,7 @@ export class PersistenceManager {
 
     // Remove legacy duplicates — session block + participants are canonical v3 sources
     delete persistSessionData.roster;
+    delete persistSessionData.retiredMemoIds;
     delete persistSessionData.voiceMemos;
     delete persistSessionData.deviceAssignments;
     delete persistSessionData.timebase;

@@ -40,7 +40,7 @@ import { buildFireToast } from "../player/overlays/buildFireToast.js";
 import { planFireToasts } from "../player/overlays/fireToastQueue.js";
 import { evaluateFireCeremony } from "../player/overlays/fireCeremonyEligibility.js";
 import { createRingCelebrationTracker, normalizeRingCelebrationsConfig, ringCelebrationsForAward, seedRingCelebrationTracker } from "../player/overlays/ringCelebrations.js";
-import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI, DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 import { playRingCelebrationCue } from "../player/overlays/ringCelebrationAudio.js";
 import { normalizePressureMatMessage, pressureMatFitnessEvent } from "./fitnessPressureMat.js";
 
@@ -1134,20 +1134,27 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
     });
   }, [logVoiceMemo]);
 
+  const submitReview = React.useCallback(async input => {
+    const response = await DaysideAPI('api/v1/fitness/voice_memo/review', input, 'POST');
+    if (response?.ok !== true) throw new Error('Voice memo review unavailable');
+    return response;
+  }, []);
+
   const addVoiceMemoToSession = React.useCallback((memo) => {
     if (!memo) return null;
     logVoiceMemo('memo-add-request', { memoId: memo.memoId || null });
-    let stored = memo;
+    const existing = fitnessSessionRef.current?.voiceMemoManager?.memos.find(m => m.memoId === memo.memoId);
+    let stored = null;
     try {
-      stored = fitnessSessionRef.current?.addVoiceMemo?.(memo) || memo;
+      stored = fitnessSessionRef.current?.addVoiceMemo?.(memo) || null;
     } catch (error) {
       logVoiceMemo('memo-add-error', {
         memoId: memo.memoId || null,
         error: error?.message || String(error)
       }, { level: 'warn' });
     }
-    setVoiceMemoVersion((version) => version + 1);
-    if (stored) {
+    if (stored && stored !== existing) {
+      setVoiceMemoVersion((version) => version + 1);
       const memoId = stored.memoId || memo.memoId || null;
       logVoiceMemo('memo-added', { memoId });
       emitVoiceMemoTelemetry('voice_memo_added', { memoId });
@@ -3192,6 +3199,7 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
     resetAllUserSessions: () => session?.userManager?.resetAllSessions(),
     
     voiceMemos,
+    submitReview,
     addVoiceMemoToSession,
     removeVoiceMemoFromSession,
     replaceVoiceMemoInSession,

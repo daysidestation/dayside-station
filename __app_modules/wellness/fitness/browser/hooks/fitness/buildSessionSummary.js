@@ -185,6 +185,7 @@ export function buildSessionSummary({ participants, series, events, treasureBox,
   const voiceMemos = safeEvents
     .filter(e => e.type === 'voice_memo')
     .map(e => ({
+      ...(e.data?.memoId ? { memoId: e.data.memoId } : {}),
       ...(e.data?.reviewReason ? { reviewReason: e.data.reviewReason } : {}),
       transcript: e.data?.transcript || e.data?.transcriptPreview || null,
       durationSeconds: e.data?.durationSeconds ?? e.data?.duration_seconds ?? null,

@@ -4228,6 +4228,7 @@ export class FitnessSession {
             zone_trust: this._zoneTrustSnapshot(),
           },
           voiceMemos: this.voiceMemoManager.summary,
+          retiredMemoIds: [...this.voiceMemoManager.retiredIds],
           treasureBox: this.treasureBox ? this.treasureBox.summary : null,
           timeline: timelineSummary,
           timebase: timelineSummary?.timebase || this.timebase,
@@ -4258,18 +4259,19 @@ export class FitnessSession {
   // Voice Memo Delegation
   addVoiceMemo(memo) {
     const result = this.voiceMemoManager.addMemo(memo);
-    this._maybeAutosave();
+    if (result) this._maybeAutosave();
     return result;
   }
 
   removeVoiceMemo(memoId) {
-    this.voiceMemoManager.removeMemo(memoId);
-    this._maybeAutosave();
+    const result = this.voiceMemoManager.removeMemo(memoId);
+    if (result) this._maybeAutosave();
+    return result;
   }
 
   replaceVoiceMemo(memoId, memo) {
     const result = this.voiceMemoManager.replaceMemo(memoId, memo);
-    this._maybeAutosave();
+    if (result) this._maybeAutosave();
     return result;
   }
 
