@@ -31,6 +31,8 @@ export function openEpisodePlace(place, which, bus = getActionBus()) {
   const target = place?.[which];
   if (!target?.id) return false;
   playbackLog('episode-place.open', { which, contentId: target.id }, { level: 'info' });
-  bus.emit(OPEN_MENU_ACTION, { menuId: target.id });
+  // `returnToPaused`: the menu replaces the Player, so the screen puts this paused episode back when the menu
+  // closes without something newer starting (ScreenActionHandler, `menuReturnRef`).
+  bus.emit(OPEN_MENU_ACTION, { menuId: target.id, returnToPaused: true });
   return true;
 }
