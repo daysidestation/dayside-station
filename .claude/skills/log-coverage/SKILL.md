@@ -1,3 +1,8 @@
+---
+name: log-coverage
+description: Analyze code paths to identify missing logging statements
+---
+
 # Log Coverage Analysis
 
 You are analyzing the DaysideStation codebase to find missing logging statements in critical code paths.
