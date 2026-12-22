@@ -36,8 +36,24 @@ describe('YamlReflexBallRunDatastore', () => {
   it('names the run files of a day it cannot read; reading the day still skips them', async () => {
     await store.create(record(), 'home');
     fs.writeFileSync(path.join(root, 'fitness/log/reflex-ball/2026-12-17/rb-2.yml'), 'run: [unclosed');
-    expect(await store.findUnread('2026-12-17', 'home')).toEqual(['rb-2']);
+    expect(await store.readDate('2026-12-17', 'home')).toEqual({ runs: [record()], unread: ['rb-2'] });
     expect(await store.findByDate('2026-12-17', 'home')).toHaveLength(1);
-    expect(await store.findUnread('2026-12-18', 'home')).toEqual([]);
+    expect(await store.readDate('2026-12-18', 'home')).toEqual({ runs: [], unread: [] });
+  });
+
+  it('names a run that was there and has gone; a void run stays on file, so it never counts as gone', async () => {
+    const file = await store.create(record(), 'home');
+    await store.readDate('2026-12-17', 'home');
+    await store.update({ ...record(), verification: { status: 'void' } }, 'home');
+    expect((await store.readDate('2026-12-17', 'home')).unread).toEqual([]);
+    fs.renameSync(path.dirname(file), path.join(root, 'away'));
+    expect(await store.readDate('2026-12-17', 'home')).toEqual({ runs: [], unread: ['rb-1'] });
+  });
+
+  it('a run log that is there but cannot be listed throws, never reads as empty', async () => {
+    expect(await store.findAll('home')).toEqual([]);
+    fs.mkdirSync(path.join(root, 'fitness/log'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'fitness/log/reflex-ball'), 'not a folder');
+    await expect(store.findAll('home')).rejects.toThrow();
   });
 });

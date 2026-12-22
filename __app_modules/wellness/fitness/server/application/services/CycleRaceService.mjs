@@ -99,11 +99,11 @@ export class CycleRaceService {
     return pool;
   }
 
-  /** The ids of the race files dated `from` to `to` that no listing shows because they could not be read. */
-  listUnread({ from, to, householdId } = {}) { return this.datastore.findUnread({ from, to }, householdId); }
+  /** The ids of the race files dated `from` to `to` that `entries` (from `listIndexEntries`, just read) lacks or that have gone. */
+  listUnread({ from, to, householdId, entries } = {}) { return this.datastore.findUnread({ from, to }, householdId, entries); }
 
-  /** Weekly ladder for the featured course. null = no featured courses configured. */
-  async getLadder({ cycleGameConfig = {}, week = null, householdId } = {}) {
+  /** Weekly ladder for the featured course. null = no featured courses configured. `rows`: the index rows, when the caller has read them. */
+  async getLadder({ cycleGameConfig = {}, week = null, householdId, rows = null } = {}) {
     let window;
     let weekNo;
     if (week != null) {
@@ -123,7 +123,7 @@ export class CycleRaceService {
     const course = resolveFeaturedCourse(cycleGameConfig, weekNo);
     if (!course) return null;
     const t0 = Date.now();
-    const entries = await this.datastore.listIndexEntries(householdId);
+    const entries = rows ?? await this.datastore.listIndexEntries(householdId);
     const ladder = computeLadder({ course, entries, weekStart: window.start, weekEnd: window.end });
     this.logger?.debug?.('fitness.cycle_races.ladder.computed', {
       courseId: course.id, entries: entries.length, rungs: ladder.standings.length, ms: Date.now() - t0

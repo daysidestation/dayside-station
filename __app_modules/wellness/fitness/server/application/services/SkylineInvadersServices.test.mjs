@@ -38,13 +38,12 @@ describe('SkylineInvadersRunService', () => {
     expect((await service.save(record(), 'home')).created).toBe(true);
     expect(logger.warn).toHaveBeenCalledWith('fitness.skyline_invaders.progress.record_failed', { runId: 'run-1', error: 'disk' });
   });
-  it('reads back by id, by date and in full', async () => {
+  it('reads back by id and by date', async () => {
     const service = new SkylineInvadersRunService({ datastore: memoryRuns(), logger: nullLogger });
     await service.save(record(), 'home');
     expect(await service.get('run-1', 'home')).toEqual(record());
     expect(await service.get('missing', 'home')).toBeNull();
     expect(await service.listByDate('2026-11-11', 'home')).toEqual([record()]);
-    expect(await service.listAll('home')).toEqual([record()]);
   });
   it('requires a datastore', () => { expect(() => new SkylineInvadersRunService()).toThrow(/datastore/); });
 });

@@ -930,10 +930,11 @@ is the preview's current study day, `currentStudyDay()`).
   for the last results": Saturday noon for `ring-contest` and `ring-improved`,
   Monday 04:00 for the others), because a session is first saved a minute after
   it starts. It then stays `pending` while its evidence says `settled: false`:
-  a roster workout of the award week is not final, or a session, race or Reflex
-  Ball file of the week cannot be read. That wait is bounded: 6 hours after the
-  start for a session that never says it ended, 6 hours after the close for an
-  unreadable file. Older weeks do none of this.
+  a roster workout of the award week is not final, or a session, race, Reflex
+  Ball, Skyline or piano game file of the week cannot be read, is cut short, or
+  (sessions apart) was there earlier in this server's life and has gone. That
+  wait is bounded: 6 hours after the start for a session that never says it
+  ended, 6 hours after the close for a file. Older weeks do none of this.
 - **One gem per contest, whatever the rule is called.** `contest` in the record
   is the contest whose gem the rule pays (`gemContestOf`: `ring-contest`,
   `activity-contest:race`, …; absent for a silver-only rule). A gem rule whose

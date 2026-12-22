@@ -257,17 +257,35 @@ describe('index rebuild: yielding, concurrency, logging', () => {
 });
 
 describe('findUnread', () => {
+  const unread = async (range) => store.findUnread(range, 'household', await store.listIndexEntries('household'));
+
   it('names the race files of the days that the index lacks, and a repaired one is indexed on the next read', async () => {
     await store.save(rec('20260630080000'), 'household');
     const bad = path.join(tmpBase, 'fitness/log/cycle-races/2026-06-30/20260630090000.yml');
     fs.writeFileSync(bad, 'race: [unclosed');
     const range = { from: '2026-06-29', to: '2026-07-05' };
-    expect(await store.findUnread(range, 'household')).toEqual(['20260630090000']);
-    expect(await store.findUnread({ from: '2026-07-06', to: '2026-07-12' }, 'household')).toEqual([]);
+    expect(await unread(range)).toEqual(['20260630090000']);
+    expect(await unread({ from: '2026-07-06', to: '2026-07-12' })).toEqual([]);
     // Repaired in place: the folder's time does not move.
     fs.writeFileSync(bad, JSON.stringify(rec('20260630090000')));
-    expect(await store.findUnread(range, 'household')).toEqual(['20260630090000']);
+    expect(await unread(range)).toEqual(['20260630090000']);
     expect((await store.listIndexEntries('household')).map((e) => e.id).sort()).toEqual(['20260630080000', '20260630090000']);
-    expect(await store.findUnread(range, 'household')).toEqual([]);
+    expect(await unread(range)).toEqual([]);
+  });
+
+  it('names a race that was out of sight while the rows were listed, and one that has gone since', async () => {
+    await store.save(rec('20260630080000'), 'household');
+    const range = { from: '2026-06-29', to: '2026-07-05' };
+    expect(await store.findUnread(range, 'household', [])).toEqual(['20260630080000']);
+    expect(await unread(range)).toEqual([]);
+    fs.renameSync(path.join(tmpBase, 'fitness/log/cycle-races/2026-06-30'), path.join(tmpBase, 'away'));
+    expect(await unread(range)).toEqual(['20260630080000']);
+  });
+
+  it('a race folder that is there but cannot be listed throws, never reads as no races', async () => {
+    fs.mkdirSync(path.join(tmpBase, 'fitness/log'), { recursive: true });
+    expect(await store.listDates('household')).toEqual([]);
+    fs.writeFileSync(path.join(tmpBase, 'fitness/log/cycle-races'), 'not a folder');
+    await expect(store.listDates('household')).rejects.toThrow();
   });
 });

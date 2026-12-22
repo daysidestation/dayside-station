@@ -44,8 +44,6 @@ export class SkylineInvadersRunService {
   }
   get(runId, householdId) { return this.datastore.findById(runId, householdId); }
   listByDate(date, householdId) { return this.datastore.findByDate(date, householdId); }
-  /** Every saved run, in no particular order. */
-  listAll(householdId) { return this.datastore.findAll(householdId); }
-  /** The ids of the run files dated `from` to `to` (UTC start date) that no listing shows because they could not be read. */
-  listUnread({ from, to }, householdId) { return this.datastore.findUnread({ from, to }, householdId); }
+  /** Every saved run, with the ids of the run files that could not be seen: `unread` for the UTC days `from` to `to`, `unreadable` for any date. */
+  readAll({ from, to }, householdId) { return this.datastore.readAll({ from, to }, householdId); }
 }

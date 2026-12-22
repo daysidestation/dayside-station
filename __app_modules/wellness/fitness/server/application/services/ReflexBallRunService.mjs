@@ -129,29 +129,35 @@ export class ReflexBallRunService {
    * Every visible run started in [fromMs, toMs), best first. Of equal streaks
    * the earlier comes first: a tie does not take the lead.
    */
-  async periodRuns({ fromMs, toMs = Infinity }, householdId) {
+  async periodRuns(window, householdId) {
+    return (await this.readPeriod(window, householdId)).runs;
+  }
+
+  /**
+   * `periodRuns`, and from the same pass `unread`: the ids of the run files that
+   * could hold a run of the period but are not whole records, or have gone.
+   */
+  async readPeriod({ fromMs, toMs = Infinity }, householdId) {
     const mode = this.mode(householdId);
     const rows = [];
+    const unread = [];
     for (const date of this.#datesBetween(fromMs, Math.min(toMs, this.clock.now()))) {
-      for (const record of await this.datastore.findByDate(date, householdId) || []) {
-        if (!record?.run || !record.rider?.user_id || !isRunVisible(record, mode)) continue;
+      const day = await this.datastore.readDate(date, householdId);
+      unread.push(...day.unread);
+      for (const record of day.runs) {
+        if (!Number.isFinite(record.run?.streak) || !record.rider?.user_id) { unread.push(record.run?.id ?? date); continue; }
+        if (!isRunVisible(record, mode)) continue;
         const at = Date.parse(record.run.started_at);
         if (at >= fromMs && at < toMs) rows.push(row(record));
       }
     }
-    return rows.sort(byStreak);
+    return { runs: rows.sort(byStreak), unread };
   }
 
   /** Each player's best visible run started in [fromMs, toMs), best first. */
   async periodBests(window, householdId) {
     const seen = new Set();
     return (await this.periodRuns(window, householdId)).filter((r) => !seen.has(r.user_id) && seen.add(r.user_id));
-  }
-
-  /** The ids of the run files that could hold a run started in [fromMs, toMs) but could not be read. */
-  async listUnread({ fromMs, toMs }, householdId) {
-    const dates = this.#datesBetween(fromMs, Math.min(toMs, this.clock.now()));
-    return (await Promise.all(dates.map((date) => this.datastore.findUnread(date, householdId)))).flat();
   }
 
   /** The player's best ever (from the index), and everyone's best since `since` (the start of the week), visible runs only. */

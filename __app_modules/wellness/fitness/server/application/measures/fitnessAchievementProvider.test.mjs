@@ -17,6 +17,10 @@ const entry = (id, course, parts, over = {}) => ({
   ...over,
 });
 
+/** A Skyline run log, and a Reflex Ball period, with these runs and nothing unseen. */
+const log = (...runs) => ({ readAll: vi.fn(async () => ({ runs, unread: [], unreadable: [] })) });
+const period = (...runs) => ({ readPeriod: vi.fn(async () => ({ runs, unread: [] })) });
+
 function deps(over = {}) {
   return {
     races: {
@@ -27,11 +31,11 @@ function deps(over = {}) {
       get: async () => null,
     },
     cycleGameConfig: () => ({ featured_courses: [{ id: 'sprint', label: 'Sprint 1500' }] }),
-    gliderRuns: { listAll: async () => [], listUnread: async () => [] },
-    invadersRuns: { listAll: async () => [], listUnread: async () => [] },
+    gliderRuns: log(),
+    invadersRuns: log(),
     gliderActs: { list: () => [] },
     fitnessRings: { standings: async ({ learnerIds }) => learnerIds.map((learnerId) => ({ learnerId, rings: 0 })) },
-    reflexBallRuns: { periodRuns: async () => [], listUnread: async () => [] },
+    reflexBallRuns: period(),
     sessions: { listSessionsInRange: async () => [] },
     now: () => Date.parse('2026-11-10T00:00:00Z'),
     ...over,
@@ -128,13 +132,13 @@ describe('createFitnessAchievementProvider', () => {
     const d = deps({
       gliderActs: { list: () => [{ id: 'mountain-pass', name: 'Mountain Pass', segments: [
         { type: 'open' }, { type: 'collectible-path', collectibles: [{ id: 'b1' }, { id: 'b2' }] }] }] },
-      gliderRuns: { listUnread: async () => [], listAll: async () => [
+      gliderRuns: log(
         run('r3', 'kidA', 'mountain-pass', '2026-11-03T18:00:00Z', 'completed', ['b1', 'b2']),
         run('r1', 'kidA', 'mountain-pass', '2026-10-20T18:00:00Z', 'completed', ['b1']),
         run('r4', 'kidB', 'mountain-pass', '2026-11-04T18:00:00Z', 'abandoned', ['b1', 'b2']),
         run('r5', 'kidB', 'mountain-pass', '2026-11-05T18:00:00Z', 'completed', ['b1']),
         run('r6', 'ghost:x', 'mountain-pass', '2026-11-05T18:00:00Z', 'completed', ['b1', 'b2']),
-      ] },
+      ),
     });
     const out = await createFitnessAchievementProvider(d).week(args());
     // KidA finished the act weeks ago — no act milestone this week; his first all-bell run is this week.
@@ -168,8 +172,13 @@ describe('createFitnessAchievementProvider', () => {
     const END = MON4 + 7 * 24 * H;
     const settled = async (now, races, runs) => {
       const d = deps({ now: () => now });
-      d.races.listUnread = async (q) => { expect(q).toMatchObject({ from: week.from, to: week.to }); return races; };
-      d.reflexBallRuns = { ...d.reflexBallRuns, listUnread: async (q) => { expect(q).toEqual({ fromMs: MON4, toMs: END }); return runs; } };
+      const rows = [];
+      const getLadder = d.races.getLadder;
+      d.races.listIndexEntries = async () => rows;
+      d.races.getLadder = async (q) => { expect(q.rows).toBe(rows); return getLadder(q); };
+      // Asked about the same rows the ladder was made from.
+      d.races.listUnread = async (q) => { expect(q).toMatchObject({ from: week.from, to: week.to }); expect(q.entries).toBe(rows); return races; };
+      d.reflexBallRuns = { readPeriod: async (q) => { expect(q).toEqual({ fromMs: MON4, toMs: END }); return { runs: [], unread: runs }; } };
       const { contests } = await createFitnessAchievementProvider(d).week(args());
       return [contests.race.settled, contests['reflex-streak'].settled];
     };
@@ -181,9 +190,9 @@ describe('createFitnessAchievementProvider', () => {
 
   it('reflex-streak: the week\'s longest streak among the roster; of equal streaks only the first leads; open until the week is over', async () => {
     let asked;
-    const d = deps({ reflexBallRuns: { listUnread: async () => [], periodRuns: async (window) => {
+    const d = deps({ reflexBallRuns: { readPeriod: async (window) => {
       asked = window;
-      return [{ user_id: 'dad', streak: 80 }, { user_id: 'kidB', streak: 17 }, { user_id: 'kidA', streak: 17 }, { user_id: 'kidB', streak: 12 }, { user_id: 'kidC', streak: 9 }];
+      return { unread: [], runs: [{ user_id: 'dad', streak: 80 }, { user_id: 'kidB', streak: 17 }, { user_id: 'kidA', streak: 17 }, { user_id: 'kidB', streak: 12 }, { user_id: 'kidC', streak: 9 }] };
     } } });
     const p = createFitnessAchievementProvider(d);
     const out = await p.week(args({ learnerIds: ['kidA', 'kidB', 'kidC'] }));
@@ -220,7 +229,7 @@ describe('createFitnessAchievementProvider', () => {
   it('one failing source makes only its activities unavailable', async () => {
     const warns = [];
     const d = deps({
-      gliderRuns: { listUnread: async () => [], listAll: async () => { throw new Error('disk gone'); } },
+      gliderRuns: { readAll: async () => { throw new Error('disk gone'); } },
       logger: { warn: (e, data) => warns.push([e, data]), debug() {} },
     });
     const out = await createFitnessAchievementProvider(d).week(args());
@@ -238,7 +247,6 @@ const glide = (id, rider, endedAt, score, status = 'completed') => ({
 const invade = (id, rider, endedAt, score, status = 'completed', run = {}) => ({
   run: { id, level_id: 'invaders-1-1', status, ended_at: endedAt, score, ...run }, rider: { user_id: rider },
 });
-const log = (...runs) => ({ listAll: vi.fn(async () => runs), listUnread: async () => [] });
 
 describe('glider-score and invaders-score', () => {
   it('take each learner\'s best completed run of the school week; ties stay tied', async () => {
@@ -273,16 +281,28 @@ describe('glider-score and invaders-score', () => {
     expect(contests['invaders-score'].standings).toEqual([]);
   });
 
-  it('are not settled while a run file of the week cannot be read, for six hours after it; unread is asked before the runs', async () => {
+  it('are not settled while a run file of the week cannot be read, for six hours after it', async () => {
     const END = MON4 + 7 * 24 * H;
     const read = async (at) => {
-      const order = [];
-      const torn = { listUnread: async (range) => { expect(range).toEqual({ from: '2026-11-01', to: '2026-11-09' }); order.push('unread'); return ['x']; }, listAll: async () => { order.push('runs'); return []; } };
+      const torn = { readAll: async (range) => { expect(range).toEqual({ from: '2026-11-01', to: '2026-11-09' }); return { runs: [], unread: ['x'], unreadable: [] }; } };
       const { contests } = await createFitnessAchievementProvider(deps({ now: () => at, invadersRuns: torn })).week(args());
-      return { settled: [contests['glider-score'].settled, contests['invaders-score'].settled], order };
+      return [contests['glider-score'].settled, contests['invaders-score'].settled];
     };
-    expect(await read(END)).toEqual({ settled: [true, false], order: ['unread', 'runs'] });
-    expect((await read(END + 6 * H)).settled).toEqual([true, true]);
+    expect(await read(END)).toEqual([true, false]);
+    expect(await read(END + 6 * H)).toEqual([true, true]);
+  });
+
+  it('a run that will not open: an old one leaves the scores alone but dates no first completion; one of this week also hides the games played', async () => {
+    const read = (unread) => createFitnessAchievementProvider(deps({
+      now: () => MON4 + 7 * 24 * H,
+      gliderRuns: { readAll: async () => ({ runs: [glide('g1', 'kidA', '2026-11-03T18:00:00Z', 5)], unread, unreadable: ['locked'] }) },
+    })).week(args());
+    const old = await read([]);
+    expect(old.unavailable.sort()).toEqual(['glider-act', 'glider-bells']);
+    expect(old.contests['glider-score']).toMatchObject({ settled: true, standings: [{ learnerId: 'kidA', score: 5 }] });
+    const now = await read(['locked']);
+    expect(now.unavailable.sort()).toEqual(['game-variety', 'glider-act', 'glider-bells']);
+    expect(now.contests['glider-score'].settled).toBe(false);
   });
 });
 
@@ -293,8 +313,7 @@ describe('games played', () => {
     const d = deps({
       gliderRuns: log(glide('g1', 'kidA', '2026-11-03T18:00:00Z', 0), glide('g2', 'kidA', '2026-11-03T19:00:00Z', 5), glide('g3', 'kidB', '2026-11-03T19:00:00Z', 5, 'abandoned')),
       invadersRuns: log(invade('i1', 'kidA', '2026-11-04T18:00:00Z', 10, 'failed'), invade('i2', 'kidB', '2026-11-04T18:00:00Z', 10, 'abandoned')),
-      reflexBallRuns: { listUnread: async () => [], periodRuns: async () => [
-        { user_id: 'kidA', streak: 9, started_at: '2026-11-06T18:00:00Z' }, { user_id: 'kidA', streak: 4, started_at: '2026-11-05T02:00:00Z' }] },
+      reflexBallRuns: period({ user_id: 'kidA', streak: 9, started_at: '2026-11-06T18:00:00Z' }, { user_id: 'kidA', streak: 4, started_at: '2026-11-05T02:00:00Z' }),
     });
     d.races.listIndexEntries = async () => [
       race('20261105100000', { kidA: 300, 'ghost:kidB': 100 }),
@@ -330,7 +349,7 @@ describe('games played', () => {
   it('a failing game leaves the others readable and marks itself and game-variety unavailable', async () => {
     const out = await createFitnessAchievementProvider(deps({
       gliderRuns: log(glide('g1', 'kidA', '2026-11-03T18:00:00Z', 5)),
-      invadersRuns: { listUnread: async () => [], listAll: async () => { throw new Error('EACCES'); } },
+      invadersRuns: { readAll: async () => { throw new Error('EACCES'); } },
     })).week(args());
     expect(out.unavailable.sort()).toEqual(['game-variety', 'invaders-score']);
     expect(out.contests['invaders-score']).toBeUndefined();
@@ -339,9 +358,9 @@ describe('games played', () => {
   });
 
   it('reads each run log once', async () => {
-    const d = deps({ gliderRuns: log(), invadersRuns: log(), reflexBallRuns: { listUnread: async () => [], periodRuns: vi.fn(async () => []) } });
+    const d = deps();
     d.races.listIndexEntries = vi.fn(async () => []);
     await createFitnessAchievementProvider(d).week(args());
-    for (const read of [d.gliderRuns.listAll, d.invadersRuns.listAll, d.reflexBallRuns.periodRuns, d.races.listIndexEntries]) expect(read).toHaveBeenCalledTimes(1);
+    for (const read of [d.gliderRuns.readAll, d.invadersRuns.readAll, d.reflexBallRuns.readPeriod, d.races.listIndexEntries]) expect(read).toHaveBeenCalledTimes(1);
   });
 });

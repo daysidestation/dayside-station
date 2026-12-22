@@ -24,14 +24,15 @@ let root;
 beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'game-contests-')); });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
-function fitness() {
+function fitness({ afterMs = H } = {}) {
   const configService = { getHouseholdPath: (rel) => path.join(root, 'household', rel) };
   const services = createFitnessServices({ configService, mediaRoot: root, defaultHouseholdId: 'home', loadFitnessConfig: () => ({}), logger: silent });
   const provider = createFitnessAchievementProvider({
     races: services.cycleRaceService, gliderRuns: services.skylineGliderRunService, gliderActs: { list: () => [] },
+    cycleGameConfig: () => ({ featured_courses: [{ id: 'sprint', win_condition: 'distance', goal_m: 500 }] }),
     invadersRuns: services.skylineInvadersRunService, reflexBallRuns: services.reflexBallRunService,
     fitnessRings: { standings: async ({ learnerIds }) => learnerIds.map((learnerId) => ({ learnerId, rings: 0 })) },
-    sessions: { listSessionsInRange: async () => [] }, now: () => FROM + 7 * 24 * H + H, logger: silent,
+    sessions: { listSessionsInRange: async () => [] }, now: () => FROM + 7 * 24 * H + afterMs, logger: silent,
   });
   return { services, provider };
 }
@@ -131,5 +132,79 @@ describe('game contests from records to gems', () => {
     fs.writeFileSync(path.join(root, 'household/fitness/log/skyline-glider/2026-11-04/g2.yml'), 'run: [unclosed');
     const lines = await price([provider], [contest('glider-score')]);
     expect(lines['kid-a']['glider-score']).toMatchObject({ status: 'pending', leader: true });
+  });
+
+  describe('a run that cannot be seen never decides a gem', () => {
+    const logDir = (name) => path.join(root, 'household/fitness/log', name);
+    const sprint = (id, rider, seconds) => ({
+      race: { id, course_id: 'sprint', date: `${id.slice(0, 4)}-${id.slice(4, 6)}-${id.slice(6, 8)}T10:00:00Z`, win_condition: 'distance', goal_m: 500 },
+      participants: { [rider]: { final_distance_m: 500, final_time_s: seconds } },
+    });
+    const bounce = (id, rider, iso, streak) => ({
+      schema: 'reflex-ball-run/v1', run: { id, started_at: iso, ended_at: iso, streak }, rider: { user_id: rider }, verification: { status: 'counted' },
+    });
+    // Two learners' runs, the better one on 4 November.
+    const LOGS = [
+      { activity: 'glider-score', dir: 'skyline-glider', store: 'skylineGliderRunService', save: async (s) => {
+        await s.skylineGliderRunService.save(flight('g1', 'kid-a', '2026-11-03T18:00:00.000Z', 11)); await s.skylineGliderRunService.save(flight('g2', 'kid-b', '2026-11-04T18:00:00.000Z', 30));
+      } },
+      { activity: 'invaders-score', dir: 'skyline-invaders', store: 'skylineInvadersRunService', save: async (s) => {
+        await s.skylineInvadersRunService.save(round('i1', 'kid-a', '2026-11-03T18:00:00.000Z', 11)); await s.skylineInvadersRunService.save(round('i2', 'kid-b', '2026-11-04T18:00:00.000Z', 30));
+      } },
+      { activity: 'race', dir: 'cycle-races', store: 'cycleRaceService', save: async (s) => {
+        await s.cycleRaceService.save(sprint('20261103100000', 'kid-a', 90)); await s.cycleRaceService.save(sprint('20261104100000', 'kid-b', 50));
+      } },
+      { activity: 'reflex-streak', dir: 'reflex-ball', store: 'reflexBallRunService', save: async (s) => {
+        await s.reflexBallRunService.datastore.create(bounce('r1', 'kid-a', '2026-11-03T18:00:00.000Z', 5)); await s.reflexBallRunService.datastore.create(bounce('r2', 'kid-b', '2026-11-04T18:00:00.000Z', 9));
+      } },
+    ];
+    const statusOf = async (provider, activity) => {
+      const lines = await price([provider], [contest(activity)]);
+      return KIDS.map((kid) => lines[kid][activity].status);
+    };
+
+    it.each(LOGS)('$activity: a day folder, or the whole log, that is missing or empty again holds the contest', async ({ activity, dir, save }) => {
+      const { services, provider } = fitness();
+      await save(services);
+      expect(await statusOf(provider, activity)).toEqual(['none', 'earned']);
+      const day = path.join(logDir(dir), '2026-11-04');
+      const [file] = fs.readdirSync(day);
+      for (const gone of [day, path.join(day, file), logDir(dir)]) {
+        fs.renameSync(gone, `${gone}-x`);
+        expect(await statusOf(provider, activity), gone).not.toContain('earned');
+        fs.renameSync(`${gone}-x`, gone);
+      }
+      expect(await statusOf(provider, activity)).toEqual(['none', 'earned']);
+    });
+
+    it.each(LOGS)('$activity: a day folder missing only while the runs are listed holds the contest', async ({ activity, dir, save, store }) => {
+      const { services, provider } = fitness();
+      await save(services);
+      const day = path.join(logDir(dir), '2026-11-04');
+      const data = services[store].datastore;
+      expect(await statusOf(provider, activity)).toEqual(['none', 'earned']);
+      // Whatever lists the runs sees the folder gone; anything asked before or after sees it back.
+      for (const method of ['findAll', 'readAll', 'findByDate', 'readDate', 'listIndexEntries']) {
+        const real = data[method]?.bind(data);
+        if (!real) continue;
+        data[method] = async (...args) => {
+          if (!fs.existsSync(day)) return real(...args);
+          fs.renameSync(day, `${day}-x`);
+          try { return await real(...args); } finally { fs.renameSync(`${day}-x`, day); }
+        };
+      }
+      expect(await statusOf(provider, activity)).not.toContain('earned');
+    });
+
+    it('one old Skyline run nobody can read does not close the contest for ever', async () => {
+      for (const [log, activity, name] of [[LOGS[0], 'glider-score', 'skylineGliderRunService'], [LOGS[1], 'invaders-score', 'skylineInvadersRunService']]) {
+        const { services, provider } = fitness({ afterMs: 100 * H });
+        await log.save(services);
+        const old = log.dir === 'skyline-glider' ? flight('old', 'kid-a', '2026-01-04T18:00:00.000Z', 1) : round('old', 'kid-a', '2026-01-04T18:00:00.000Z', 1);
+        const { file } = await services[name].save(old);
+        fs.chmodSync(file, 0);
+        try { expect(await statusOf(provider, activity)).toEqual(['none', 'earned']); } finally { fs.chmodSync(file, 0o644); }
+      }
+    });
   });
 });

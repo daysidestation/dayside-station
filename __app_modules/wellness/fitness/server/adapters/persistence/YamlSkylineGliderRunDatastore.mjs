@@ -1,9 +1,10 @@
 import path from 'path';
 import { ensureDir, listSubdirectories, listYamlFiles, loadYamlSafe, saveYaml } from '#system/utils/FileIO.mjs';
-import { createParsedRunLoader } from './parsedRunFiles.mjs';
+import { createParsedRunLoader, createRunLogReader } from './parsedRunFiles.mjs';
 
 export class YamlSkylineGliderRunDatastore {
   #load = createParsedRunLoader();
+  #readLog = createRunLogReader({ load: this.#load, scoreOf: (record) => record.result?.outcome?.score });
 
   constructor({ configService } = {}) {
     if (!configService) throw new Error('YamlSkylineGliderRunDatastore requires configService');
@@ -29,18 +30,22 @@ export class YamlSkylineGliderRunDatastore {
     const dir = path.join(this._base(householdId), date);
     return listYamlFiles(dir).map((id) => this.#load(path.join(dir, id))).filter(Boolean);
   }
-  /** The run files of the days `from` to `to` that the listings leave out because they are not readable YAML. */
-  async findUnread({ from, to }, householdId) {
-    return this._dates(householdId).filter((date) => date >= from && date <= to).flatMap((date) => {
-      const dir = path.join(this._base(householdId), date);
-      return listYamlFiles(dir).filter((id) => !this.#load(path.join(dir, id)));
-    });
+  /**
+   * Every run, and in the same pass what it could not see: `unread`, the run
+   * files of the days `from` to `to` that are not whole or have gone, and
+   * `unreadable`, those of any date that failed to open. A run missing here
+   * does not make the read fail, as it does in `findAll`.
+   * @returns {Promise<{runs: object[], unread: string[], unreadable: string[]}>}
+   */
+  async readAll(range, householdId) {
+    return this.#readLog(this._base(householdId), this._dates(householdId), range);
   }
   async findAll(householdId) {
     return (await Promise.all(this._dates(householdId).map((date) => this.findByDate(date, householdId)))).flat();
   }
   _dates(householdId) {
-    // Throws when the folder cannot be listed: "could not read" is never "no runs".
+    // Throws when the folder is there but cannot be listed. A missing one is no
+    // runs: a new household has none (`readAll` knows the runs it saw before).
     return listSubdirectories(this._base(householdId)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
   }
 }

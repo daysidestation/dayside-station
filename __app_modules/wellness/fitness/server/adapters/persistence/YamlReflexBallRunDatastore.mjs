@@ -1,14 +1,16 @@
 import path from 'path';
-import { ensureDir, fileSignature, listDirsMatching, listYamlFiles, loadYamlSafe, saveYaml } from '#system/utils/FileIO.mjs';
+import { ensureDir, listSubdirectories, listYamlFiles, loadYamlSafe, saveYaml } from '#system/utils/FileIO.mjs';
+import { createRecentFiles } from '#system/utils/recentFiles.mjs';
+import { createParsedRunLoader } from './parsedRunFiles.mjs';
 
 // Reflex Ball runs: fitness/log/reflex-ball/<date>/<runId>.yml in the
 // household folder, one file per run (the Skyline games' layout), plus
 // index.yml beside the date folders: each player's top runs, so the board
 // never reads every run. Parsed runs are kept per file signature.
-const MAX_PARSED = 4_096;
 
 export class YamlReflexBallRunDatastore {
-  #parsed = new Map();
+  #load = createParsedRunLoader();
+  #recent = createRecentFiles();
 
   constructor({ configService } = {}) {
     if (!configService) throw new Error('YamlReflexBallRunDatastore requires configService');
@@ -27,7 +29,7 @@ export class YamlReflexBallRunDatastore {
   async update(record, householdId) {
     const file = this._file(record, householdId);
     saveYaml(file, record);
-    this.#parsed.delete(`${file}.yml`);
+    this.#load.forget(file);
     return `${file}.yml`;
   }
   /** The players' best index, or null when there is none yet. */
@@ -46,30 +48,30 @@ export class YamlReflexBallRunDatastore {
     return null;
   }
   async findByDate(date, householdId) {
-    const dir = path.join(this._base(householdId), date);
-    return listYamlFiles(dir).map((id) => this.#load(path.join(dir, id))).filter(Boolean);
+    return this.#files(date, householdId).map((f) => f.record).filter(Boolean);
   }
-  /** The day's run files that `findByDate` leaves out because they are not readable YAML. */
-  async findUnread(date, householdId) {
-    const dir = path.join(this._base(householdId), date);
-    return listYamlFiles(dir).filter((id) => !this.#load(path.join(dir, id)));
+  /**
+   * The day's runs, and from the same listing `unread`: the ids of its run
+   * files that are not readable YAML, or that this process saw there before
+   * and are gone. Throws when a file or the day's folder cannot be opened.
+   */
+  async readDate(date, householdId) {
+    const files = this.#files(date, householdId);
+    const gone = this.#recent.gone(this._base(householdId), { from: date, to: date }, files.map(({ id }) => ({ name: `${date}/${id}`, days: [date] })));
+    return {
+      runs: files.map((f) => f.record).filter(Boolean),
+      unread: [...files.filter((f) => !f.record).map((f) => f.id), ...gone.map((name) => path.basename(name))],
+    };
   }
   async findAll(householdId) {
     return (await Promise.all(this._dates(householdId).map((date) => this.findByDate(date, householdId)))).flat();
   }
-  #load(base) {
-    const file = `${base}.yml`;
-    const signature = fileSignature(file);
-    const hit = this.#parsed.get(file);
-    if (signature && hit?.signature === signature) return structuredClone(hit.record);
-    const record = loadYamlSafe(base);
-    this.#parsed.delete(file);
-    if (!signature || !record) return record || null;
-    this.#parsed.set(file, { signature, record: structuredClone(record) });
-    while (this.#parsed.size > MAX_PARSED) this.#parsed.delete(this.#parsed.keys().next().value);
-    return record;
+  #files(date, householdId) {
+    const dir = path.join(this._base(householdId), date);
+    return listYamlFiles(dir).map((id) => ({ id, record: this.#load(path.join(dir, id)) }));
   }
   _dates(householdId) {
-    return listDirsMatching(this._base(householdId), /^\d{4}-\d{2}-\d{2}$/);
+    // Throws when the folder is there but cannot be listed; a missing one is no runs.
+    return listSubdirectories(this._base(householdId)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
   }
 }

@@ -9,11 +9,12 @@ import {
   saveYaml,
   loadYamlSafe,
   listYamlFiles,
-  listDirsMatching,
+  listSubdirectories,
   readFile,
   writeFileAtomic,
   getStats
 } from '#system/utils/FileIO.mjs';
+import { createRecentFiles } from '#system/utils/recentFiles.mjs';
 
 const INDEX_DIR_NAME = '_index';
 // Bump whenever the row shape changes: a shard whose version differs is discarded
@@ -52,6 +53,7 @@ export class YamlCycleRaceDatastore {
     this.logger = logger;
     // One index pass at a time per race folder: base dir -> { promise, dirtyDates }.
     this._indexJobs = new Map();
+    this._recent = createRecentFiles();
   }
 
   _baseDir(householdId) {
@@ -96,18 +98,22 @@ export class YamlCycleRaceDatastore {
   }
 
   /**
-   * The race files dated `from` to `to` that the index has no row for: not
-   * readable YAML, or no race id. Only those are parsed. One that reads now was
+   * The race files dated `from` to `to` that `entries`, a listing the caller
+   * just made, has no row for: not readable YAML, no race id, out of sight
+   * while that listing ran, or seen by this process before and gone now. Of the
+   * files that are there, only those without a row are parsed. One that reads now was
    * mended in place, which leaves its day's shard stale: it is still named this
    * once, and its day is dropped so the next listing has it.
    */
-  async findUnread({ from, to }, householdId) {
-    const indexed = new Set((await this.listIndexEntries(householdId)).map((e) => String(e.id)));
+  async findUnread({ from, to }, householdId, entries) {
+    const indexed = new Set(entries.map((e) => String(e.id)));
     const unread = [];
+    const present = [];
     for (const date of await this.listDates(householdId)) {
       if (date < from || date > to) continue;
       const dir = path.join(this._baseDir(householdId), date);
       for (const name of listYamlFiles(dir)) {
+        present.push({ name, days: [date] });
         if (indexed.has(name)) continue;
         const id = loadYamlSafe(path.join(dir, name))?.race?.id;
         if (id && indexed.has(String(id))) continue;
@@ -115,11 +121,12 @@ export class YamlCycleRaceDatastore {
         if (id) this._invalidateIndexDay(date, householdId);
       }
     }
-    return unread;
+    return [...unread, ...this._recent.gone(this._baseDir(householdId), { from, to }, present)];
   }
 
   async listDates(householdId) {
-    return listDirsMatching(this._baseDir(householdId), /^\d{4}-\d{2}-\d{2}$/);
+    // Throws when the folder is there but cannot be listed; a missing one is no races.
+    return listSubdirectories(this._baseDir(householdId)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
   }
 
   /**
