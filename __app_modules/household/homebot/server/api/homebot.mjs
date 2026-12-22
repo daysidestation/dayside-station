@@ -29,7 +29,7 @@ export function createHomebotRouter(options = {}) {
       webhookHandler,
     );
   } else {
-    logger.warn?.('homebot.webhook.disabled', { reason: 'No webhookHandler configured' });
+    logger.info?.('homebot.webhook.disabled', { reason: 'No webhookHandler configured' });
   }
 
   // Health check endpoint

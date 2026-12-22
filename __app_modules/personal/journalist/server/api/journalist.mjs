@@ -48,7 +48,7 @@ export function createJournalistRouter(journalistApi, options = {}) {
       webhookHandler,
     );
   } else {
-    logger.warn?.('journalist.webhook.disabled', { reason: 'No webhookHandler configured' });
+    logger.info?.('journalist.webhook.disabled', { reason: 'No webhookHandler configured' });
   }
 
   // These legacy jobs address chats directly, without a verified person binding.

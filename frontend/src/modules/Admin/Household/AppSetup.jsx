@@ -101,7 +101,7 @@ export default function AppSetup() {
     <Stack gap="lg" maw={760}>
       <div>
         <Title order={2}>App setup</Title>
-        <Text c="dimmed">Turn apps on and answer their questions. Add people first, in <Anchor component={Link} to="/admin/household/members">Members</Anchor>.</Text>
+        <Text c="dimmed">Turn apps on and answer their questions. Add people first, in <Anchor component={Link} to="/admin/household/members">Members</Anchor>. Any browser can be a screen: <Anchor href="/screen" target="_blank" rel="noopener">open one</Anchor>, even before you connect anything.</Text>
       </div>
       {data.restartRequired && <Alert color="yellow" role="status">Restart the station to finish applying your changes.</Alert>}
       {groupApps(data.apps).map(([label, apps]) => (

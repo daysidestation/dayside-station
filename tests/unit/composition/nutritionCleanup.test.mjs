@@ -47,7 +47,7 @@ it('still composes when the nutribot container has no AI gateway configured', as
       agentOrchestrator: { register: vi.fn() }, logger,
     });
     expect(cleanup.status('alice')).toMatchObject({ settings: { enabled: false } });
-    expect(logger.warn).toHaveBeenCalledWith('nutrition.cleanup.no_ai_gateway', { error: 'aiGateway not configured' });
+    expect(logger.info).toHaveBeenCalledWith('nutrition.cleanup.no_ai_gateway', { error: 'aiGateway not configured' });
     await cleanup.tick('alice');
     expect(logger.error).not.toHaveBeenCalled();
     cleanup.stop();
