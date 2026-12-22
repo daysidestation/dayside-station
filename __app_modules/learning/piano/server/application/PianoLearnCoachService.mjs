@@ -3,6 +3,7 @@ import { resolveSkipMode, stepAccess } from '#shared/music/learnSkipping.mjs';
 import { sittingTakes } from '#shared/music/learnCoach.mjs';
 import { applyMoodJudgement, moodBasisLive } from '#shared/music/learnMood.mjs';
 import { practiceKeyOfScore as keyOfScore } from '../../portable/music/practiceKey.mjs';
+import { coinsEarned } from './PianoCoinLog.mjs';
 
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
 const SCORE = /^[a-z0-9-]{1,120}$/;
@@ -14,11 +15,11 @@ const fail = (message, status = 400) => { throw Object.assign(new Error(message)
 export class PianoLearnCoachService {
   #queues = new Map();
   /** `skipping` reads the household's `sheetmusic.learn.skipping` policy on each call, so a config reload applies. */
-  constructor({ datastore, receiptStore, attemptStore, clock, timezone, logger, pieceLog = null, skipping = null, moodJudge = null }) {
+  constructor({ datastore, receiptStore, attemptStore, clock, timezone, logger, pieceLog = null, coinLog = null, skipping = null, moodJudge = null }) {
     this.moodJudge = moodJudge;
     if (!datastore || !receiptStore || !attemptStore || typeof clock !== 'function') throw new Error('Coaching persistence requires stores and clock');
     this.datastore = datastore;this.receiptStore = receiptStore;this.attemptStore = attemptStore;
-    this.clock = clock;this.timezone = timezone;this.logger = logger;this.pieceLog = pieceLog;
+    this.clock = clock;this.timezone = timezone;this.logger = logger;this.pieceLog = pieceLog;this.coinLog = coinLog;
     this.skipping = typeof skipping === 'function' ? skipping : () => skipping;
   }
   /**
@@ -47,7 +48,7 @@ export class PianoLearnCoachService {
     this.logger?.warn?.('piano.learn.coach.locked', { userId, scoreId: plan.scoreId, passageId: segment.id, skill: root.skill ?? null, type: event.type, mode });
   }
   /**
-   * The whole piece became all Silver or all Gold because of this one saved take.
+   * The whole piece became all Bronze, all Silver or all Gold because of this one saved take.
    * `before` and `after` share a plan and a legacy record, so legacy credit, a
    * plan edit or a policy change can never be the cause.
    */
@@ -55,15 +56,27 @@ export class PianoLearnCoachService {
     if (event.type !== 'outcome') return;
     const total = after.piece.total;
     if (!(total > 0)) return;
+    // Piece Bronze is every passage's first certificate (stored `silver`; joins are not counted in it).
     // Piece Silver is the whole piece played: the final join (or the one passage of a one-passage piece).
     // Piece Gold is Polish open: every passage and join below the top Gold. Credit an old all-Silver piece earned before joins existed
     // is never paid again: the piece log keeps one entry per level.
-    const reached = { silver: after.piece.pieceSilver && !before.piece.pieceSilver,
+    const reached = { bronze: after.piece.silver === total && before.piece.silver < total,
+      silver: after.piece.pieceSilver && !before.piece.pieceSilver,
       gold: after.piece.polishReady === true && before.piece.polishReady !== true };
-    for (const level of ['silver', 'gold']) {
+    for (const level of ['bronze', 'silver', 'gold']) {
       if (!reached[level]) continue;
       this.logger?.info?.('piano.learn.piece-certified', { userId, scoreId: plan.scoreId, level, passages: total });
       this.pieceLog?.note({ userId, scoreId: plan.scoreId, level, passages: total, fingerprint: plan.fingerprint, at: now });
+    }
+  }
+  /** The coins this one saved take earned, dated. Judged as `#notePiece` is, so only play can be the cause. */
+  #noteCoins({ userId, plan, event, before, after, now }) {
+    if (event.type !== 'outcome' || !this.coinLog) return;
+    try {
+      const coins = coinsEarned(before, after);
+      if (coins.length) this.coinLog.note({ userId, scoreId: plan.scoreId, coins, segments: after.segments, fingerprint: plan.fingerprint, at: now });
+    } catch (error) {
+      this.logger?.warn?.('piano.learn.coins-not-noted', { userId, scoreId: plan.scoreId, error: error?.message ?? String(error) });
     }
   }
   async #serial(userId, scoreKey, operation) {
@@ -248,6 +261,7 @@ export class PianoLearnCoachService {
       this.#recover(userId, scoreKey);
       // Only after the take is durably saved, and never on a replayed receipt.
       this.#notePiece({ userId, plan, event, before, after, now });
+      this.#noteCoins({ userId, plan, event, before, after, now });
       this.logger?.info?.('piano.learn.saved', { userId, scoreId: plan.scoreId, eventId: event.id, revision: state.revision });
       if (event.type === 'outcome') this.#askMood({ userId, scoreKey, plan, state, now, dayKey });
       return this.#response(this.#scope(userId, scoreKey), plan);

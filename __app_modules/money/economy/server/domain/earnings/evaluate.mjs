@@ -430,9 +430,13 @@ function activityVariety(rule, facts, ctx) {
   return { status: ctx.weekOver ? 'none' : 'pending', count: 0, amount: ZERO, evidence, note, progress };
 }
 
+/** A piece's levels, lowest first: of several reached on one day, the highest is the one paid and shown. */
+const LEVEL_ORDER = Object.freeze(['bronze', 'silver', 'gold', 'diamond']);
+
 /**
  * One reward per new achievement this week (a first win at a level, an act
- * completed, a personal best…), oldest first, up to `cap`. A milestone is
+ * completed, a personal best…), oldest day first, then the highest `level`,
+ * up to `cap`. A milestone is
  * dated by its source, so it lands in exactly one week and the week's ref
  * stays its idempotency key; one dated before `effective.from` never pays.
  */
@@ -443,7 +447,8 @@ function milestone(rule, facts) {
   const hits = list
     .filter((m) => m && typeof m.day === 'string' && inEffect(rule.effective, m.day))
     .filter((m) => { const k = String(m.key); if (seen.has(k)) return false; seen.add(k); return true; })
-    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : String(a.key) < String(b.key) ? -1 : 1));
+    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1
+      : LEVEL_ORDER.indexOf(b.level) - LEVEL_ORDER.indexOf(a.level) || (String(a.key) < String(b.key) ? -1 : 1)));
   const paid = rule.cap ? hits.slice(0, rule.cap.count) : hits;
   const evidence = hits.map((m, i) => ({ day: m.day, key: String(m.key), label: m.label ?? null, level: m.level ?? null, state: i < paid.length ? 'paid' : 'over-cap' }));
   if (!paid.length) return { status: 'none', count: 0, amount: ZERO, evidence, note: 'None this week' };

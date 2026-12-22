@@ -174,6 +174,7 @@ describe('PianoPolishReward.holdings (what a piece already holds)', () => {
 
   it('reads the gem and diamond the piece log holds for this score key', () => {
     expect(holdingsOf([gold]).result).toEqual({ gem: false, diamond: false });
+    expect(holdingsOf([entry('bronze')]).result).toEqual({ gem: false, diamond: false });
     expect(holdingsOf([gold, entry('polish-gem')]).result).toEqual({ gem: true, diamond: false });
     expect(holdingsOf([gold, entry('polish-gem'), entry('polish-diamond')]).result).toEqual({ gem: true, diamond: true });
   });

@@ -190,6 +190,14 @@ describe('milestone pearls', () => {
     expect(l).toMatchObject({ status: 'earned', amount: { silver: 0, gems: 0, pearls: 1 } });
     expect(l.evidence.map((e) => e.level)).toEqual(['gold', null]);
   });
+
+  it('pays and shows the highest of several levels reached on one day, and the earlier of two days', () => {
+    const rs = ruleset([{ id: 'whole', kind: 'milestone', match: { activity: 'piano-whole-piece' }, cap: { count: 1 }, reward: { pearls: 1 }, ...award('whole') }], { awardsFrom: WEEK.from });
+    const at = (day, ...levels) => levels.map((level) => ({ key: `${level}:x`, day, level }));
+    const paidFirst = (milestones) => line(evaluate(rs, { days: {}, milestones: { 'piano-whole-piece': milestones } }), 'whole').evidence.map((e) => e.level);
+    expect(paidFirst(at('2026-11-03', 'bronze', 'diamond', 'gold', 'silver'))).toEqual(['diamond', 'gold', 'silver', 'bronze']);
+    expect(paidFirst([...at('2026-11-04', 'gold'), ...at('2026-11-03', 'bronze')])).toEqual(['bronze', 'gold']);
+  });
 });
 
 describe('an activity contest that is tied or decided', () => {

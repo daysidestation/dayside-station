@@ -1,6 +1,7 @@
 /**
- * Notes the moment a whole piece first becomes all Silver or all Gold, so the
- * gem economy's `piano-piece` milestone can date it. It also dates a piece's
+ * Notes the moment a whole piece first becomes all Bronze, all Silver or all
+ * Gold, so the economy's `piano-whole-piece` milestone (and `piano-piece`, for
+ * Silver and Gold) can date it. It also dates a piece's
  * Polish gem and diamond (`polish-gem`, `polish-diamond`; see
  * PianoPolishReward), read by the `piano-polish-gem` and `piano-polish-diamond`
  * milestones. Nothing else can: passage
@@ -15,13 +16,13 @@
  * never cost a child the take they just saved. A lost append loses that gem;
  * it can never pay twice.
  */
-export const PIECE_LEVELS = Object.freeze(['silver', 'gold', 'polish-gem', 'polish-mark-50', 'polish-mark-75', 'polish-diamond']);
+export const PIECE_LEVELS = Object.freeze(['bronze', 'silver', 'gold', 'polish-gem', 'polish-mark-50', 'polish-mark-75', 'polish-diamond']);
 const ENTRY_KEYS = new Set(['at', 'scoreId', 'level', 'passages', 'fingerprint']);
 
 export class PianoPieceLog {
   #store; #logger; #clock; #onEvidenceChanged;
 
-  /** `onEvidenceChanged(source)` is told after an entry lands (Silver, Gold, Polish: the economy's Gem Board). */
+  /** `onEvidenceChanged(source)` is told after an entry lands (Bronze, Silver, Gold, Polish: the economy's Gem Board). */
   constructor({ store, logger = null, clock = () => new Date(), onEvidenceChanged = null }) {
     this.#onEvidenceChanged = onEvidenceChanged;
     if (!store) throw new Error('PianoPieceLog requires a store');

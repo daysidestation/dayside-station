@@ -1319,6 +1319,9 @@ Finishing a piece pays one gem the first time it is all Silver and one the first
 time it is all Gold, through the economy's `milestone` earn rule for the activity
 `piano-piece` (see [economy](../economy/economy.md#earn-rules)).
 
+Reaching all Bronze, all Silver, all Gold or the diamond also counts for the weekly
+Whole Piece pearl (`piano-whole-piece`).
+
 Passage certification is re-derived on every read and has no whole-piece date, so
 the coach service appends to a dated log when a piece is finished:
 
@@ -1330,10 +1333,13 @@ entries:
   - { at: "2026-11-20T18:00:00.000Z", scoreId: "files:…", level: polish-gem, passages: null, fingerprint: "…", tempoPercent: 60, score: 96 }
 ```
 
-Levels are `silver`, `gold`, `polish-gem` and `polish-diamond`. The last two are
+Levels are `bronze` (every passage has its first certificate), `silver`, `gold`,
+`polish-gem`, `polish-mark-50`, `polish-mark-75` and `polish-diamond`. The Polish levels are
 written by [Polish rewards](#polish-rewards-the-piece-gem-and-the-diamond), not by
-the coach service, and are read only by their own milestones: `piano-piece` pays
-for `silver` and `gold` alone.
+the coach service. `piano-piece` pays for `silver` and `gold` alone. The
+`piano-whole-piece` milestone (the Whole Piece pearl) reads `bronze`, `silver`,
+`gold` and `polish-diamond` (as `diamond`); it ignores a `bronze` dated after a
+higher level of the same piece, which only an edited plan can cause.
 
 - It is written only when **one saved take** moves the piece from "not all" to
   "all". Before and after are projected with the same plan and the same legacy
@@ -1349,6 +1355,45 @@ for `silver` and `gold` alone.
 
 Logs: `piano.learn.piece-certified` (`level`, `passages`), `piano.piece-log.appended`,
 `piano.piece-log.already-noted`, `piano.piece-log.append-failed`.
+
+### Coin log
+
+Coins have no dates of their own, so the coach service also appends each coin a
+saved take earns to a dated log. The weekly contests `coins-bronze`,
+`coins-silver` and `coins-gold` count it (see
+[economy](../economy/economy.md#earn-rules)).
+
+```yaml
+# users/{id}/apps/piano/coin-log.yml
+schema: piano.coin-log/v1
+entries:
+  - { at: "2026-11-18T20:00:00.000Z", scoreId: "files:…", unitId: "a", metal: bronze, start: 0, end: 7, fingerprint: "…" }
+```
+
+The metal is the one the child sees: a passage's stored `silver` is **bronze**, a
+join's stored `silver` is **silver**, and `gold` is **gold** on either. A one-passage
+piece's own certificate is bronze. A take that earns Gold on a unit with no first
+certificate earns both coins. `at` is when the server recorded the take.
+
+- **Only a saved take adds coins**, judged like the piece log: units certified
+  after the take and not before it, under one plan and one legacy record. A coin
+  earned before this log shipped has no entry.
+- **One entry per score, unit and metal, for ever.**
+- **An edited plan.** Passage ids and bars come from the plan, so a passage that is
+  split, merged or renamed loses its certificate and is drawn as new. Its coin is
+  earned again on screen, but adds no entry when its bars are already logged under
+  a unit the plan no longer has: covered together by several such units for a
+  passage, inside a single one for a join. A unit still in the plan never blocks another.
+  A kept id given other bars has had its one coin.
+- **Best effort.** A failed append never fails the take; it loses those coins.
+- **A log that has gone is an error, not an empty log.** The store remembers each log
+  this server has read. While one is missing, or has no entries list, nothing is
+  appended (that would replace the child's history) and the coin contests wait for
+  up to 6 hours after the week. After a log is deleted on purpose, restart the server.
+
+Logs: `piano.coin-log.appended`, `piano.coin-log.already-noted`,
+`piano.coin-log.append-failed`, `piano.learn.coins-not-noted`,
+`piano.achievements.coin-log-unreadable`, `piano.achievements.coin-ignored`.
 
 The standard path is:
 
@@ -3343,7 +3388,8 @@ during an active run so the judge and falling highway cannot jump timelines.
 | `PassageCoin.jsx` / `PassageCoin.scss` | a passage's mark: tomato, flower, bronze/silver/gold coin; `LetterCoin` (the path's lettered coins and discs); the turn animation |
 | `passageChime.js` | the chime for a passage or a whole piece turning Silver or Gold, played by the drill's ceremony |
 | `usePieceGemOffer.js` | asks the Gem Board whether a piece gem is on offer |
-| `server/application/PianoPieceLog.mjs` | dated whole-piece Silver and Gold, and the Polish gem and diamond, read by the `piano-piece`, `piano-polish-gem` and `piano-polish-diamond` milestones |
+| `server/application/PianoPieceLog.mjs` | dated whole-piece Bronze, Silver and Gold, and the Polish gem and diamond, read by the `piano-whole-piece`, `piano-piece`, `piano-polish-gem` and `piano-polish-diamond` milestones |
+| `server/application/PianoCoinLog.mjs` | every coin with its date, read by the `coins-*` contests |
 | `server/application/PianoPolishReward.mjs` | judges a reported Polish run for the piece gem and diamond and notes them in the piece log |
 | `usePracticeRecord.js` / `practiceKey.js` | per-user practice-history hook + score-key/hands-bucket helpers |
 | `assessmentProjections.js` | Sheet-only Polish tally and worst-range display projections |

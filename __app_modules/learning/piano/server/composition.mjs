@@ -16,6 +16,7 @@ import { BankChallengePolicy } from "./application/BankChallengePolicy.mjs";
 import { PianoLearningService } from "./application/PianoLearningService.mjs";
 import { PianoLearnCoachService } from './application/PianoLearnCoachService.mjs';
 import { createPianoPieceLog } from './composition/pieceLog.mjs';
+import { createPianoCoinLog } from './composition/coinLog.mjs';
 import { createLearnSegmentsReader } from './composition/learnSegments.mjs';
 import { PianoPolishReward } from './application/PianoPolishReward.mjs';
 import { YamlPianoLearnCoachStore } from './adapters/persistence/YamlPianoLearnCoachStore.mjs';
@@ -87,9 +88,11 @@ export async function createPianoModule({configService, userService, rootLogger,
     usersDir: join(configService.getDataDir(), 'users'),
     onEvidenceChanged,
   });
-  // Dated whole-piece Silver/Gold and Polish gem/diamond, read by the gem
-  // economy's `piano-piece`, `piano-polish-gem` and `piano-polish-diamond` milestones.
+  // Dated whole-piece Bronze/Silver/Gold and Polish gem/diamond, read by the gem
+  // economy's `piano-whole-piece`, `piano-piece`, `piano-polish-gem` and `piano-polish-diamond` milestones.
   const pianoPieceLog = createPianoPieceLog({ configService, logger: rootLogger.child({ module: 'piano-learn-coach' }), onEvidenceChanged });
+  // Every coin with its date, read by the weekly coin contests.
+  const pianoCoinLog = createPianoCoinLog({ configService, logger: rootLogger.child({ module: 'piano-learn-coach' }), onEvidenceChanged });
   // The segments the kiosk teaches (a household override, else the admin-approved
   // Learn file), so the home strip and the Polish reward follow a new
   // segmentation at once rather than at each child's next take.
@@ -107,6 +110,7 @@ export async function createPianoModule({configService, userService, rootLogger,
     attemptStore: pianoAttemptStore, clock: () => new Date(), timezone: configService.getTimezone?.() ?? null,
     logger: rootLogger.child({ module: 'piano-learn-coach' }),
     pieceLog: pianoPieceLog,
+    coinLog: pianoCoinLog,
     // Which Learn steps a child may start (strict | open-to-silver | open), read per event.
     skipping: () => pianoConfigProjection.raw()?.sheetmusic?.learn?.skipping,
     // The mood judge (off unless `sheetmusic.moodJudge.enabled`, read per call). `moodDecisionGateway`
@@ -268,7 +272,7 @@ export async function createPianoModule({configService, userService, rootLogger,
   // `segmentDecisionGateway` arrives scoped to { app: 'piano', feature: 'sheetmusic-segments' }.
   const sheetMusicAdminService = createSheetMusicAdminService({ configService, pianoStudioDatastore, rootLogger, segmentDecisionGateway });
 
-  // The attempt store and piece log go out too, so the gem economy's piano
-  // achievements share their parse caches instead of building their own.
-  return {router, sheetMusicAdminService, pianoStudioDatastore, composerSongStore, pianoContainer, pianoGameBudgetService, pianoDayActivity, pianoChallengeProfileService, schoolPianoChallengeCompletionService, schoolTeacherGate, pianoAttemptStore, pianoPieceLog};
+  // The attempt store, piece log and coin log go out too, so the gem economy's
+  // piano achievements share their caches, and what the coin log has seen.
+  return {router, sheetMusicAdminService, pianoStudioDatastore, composerSongStore, pianoContainer, pianoGameBudgetService, pianoDayActivity, pianoChallengeProfileService, schoolPianoChallengeCompletionService, schoolTeacherGate, pianoAttemptStore, pianoPieceLog, pianoCoinLog};
 }

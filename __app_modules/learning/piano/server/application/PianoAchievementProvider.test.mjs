@@ -19,6 +19,7 @@ function provider({ games = {}, unread = {}, attempts = {}, rungs = {}, pieces =
     attemptStore: { listCreatedBetween: (id) => attempts[id] ?? [] },
     rungLog: { list: (id) => rungs[id] ?? [] },
     pieceLog: { list: (id) => pieces[id] ?? [] },
+    coinLog: { readForWeek: () => ({ entries: [], fresh: false }) },
     logger,
     now,
   });
@@ -32,7 +33,7 @@ describe('piano achievement provider', () => {
   it('names itself and its activities', () => {
     const p = provider();
     expect(p.name).toBe('piano');
-    expect(p.activities).toEqual(['board-game-level', 'piano-practice', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'game-variety']);
+    expect(p.activities).toEqual(['board-game-level', 'piano-practice', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'coins-bronze', 'coins-silver', 'coins-gold', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'game-variety']);
   });
 
   it('reports a first-ever win per level only when that first win is in the week', async () => {
@@ -103,6 +104,7 @@ describe('piano achievement provider', () => {
       attemptStore: { listCreatedBetween: () => [{ created_at: '2026-11-02T15:00:00Z', purpose: 'challenge', verdict: { passed: true } }] },
       rungLog: { list: () => [] },
       pieceLog: { list: () => [] },
+      coinLog: { readForWeek: () => ({ entries: [], fresh: false }) },
       logger,
     });
     const out = await p.week(args);
@@ -131,14 +133,14 @@ describe('piano achievement provider', () => {
     expect(out.unavailable).toEqual([]);
   });
 
-  it('an unreadable or missing piece log makes only piano-piece unavailable', async () => {
+  it('an unreadable piece log makes only its own milestones unavailable, and no logs at all the coin contests too', async () => {
     const unreadable = await provider({ pieces: new Proxy({}, { get() { throw new Error('bad yaml'); } }) }).week(args);
-    expect(unreadable.unavailable).toEqual(['piano-piece', 'piano-polish-gem', 'piano-polish-diamond']);
+    expect(unreadable.unavailable).toEqual(['piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece']);
     expect(unreadable.learners.kidB.milestones['piano-rung']).toEqual([]);
     const missing = await createPianoAchievementProvider({
       gameHistory: history(() => []), attemptStore: { listCreatedBetween: () => [] }, rungLog: { list: () => [] },
     }).week(args);
-    expect(missing.unavailable).toEqual(['piano-piece', 'piano-polish-gem', 'piano-polish-diamond']);
+    expect(missing.unavailable).toEqual(['piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'coins-bronze', 'coins-silver', 'coins-gold']);
   });
 
   it('reports a piece Polish gem and diamond once each, dated by the first, apart from piano-piece', async () => {
@@ -218,7 +220,7 @@ describe('piano game contests', () => {
   it('a failing game leaves the other contests and the games played readable', async () => {
     const out = await createPianoAchievementProvider({
       gameHistory: history((game) => { if (game === 'tiles-2048') throw new Error('EACCES'); return game === 'chess' ? [win('kidB', 1, '2026-11-03T18:00:00Z')] : []; }),
-      attemptStore: { listCreatedBetween: () => [] }, rungLog: { list: () => [] }, pieceLog: { list: () => [] },
+      attemptStore: { listCreatedBetween: () => [] }, rungLog: { list: () => [] }, pieceLog: { list: () => [] }, coinLog: { readForWeek: () => ({ entries: [], fresh: false }) },
     }).week(args);
     expect(out.unavailable).toEqual(['tiles-2048-score', 'game-variety']);
     expect(out.contests['tiles-2048-score']).toBeUndefined();
