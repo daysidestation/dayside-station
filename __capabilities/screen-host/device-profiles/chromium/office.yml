@@ -1,0 +1,7 @@
+schema: 1
+id: office
+module: terminal
+constraints: { target: terminal }
+defaults: { app: screen, timeout: 18000 }
+overrides:
+  timeout: { type: integer, min: 8000, max: 24000 }

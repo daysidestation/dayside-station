@@ -1,4 +1,5 @@
 import React from 'react';
+import { useDeviceActivity } from '../../../../../../frontend/src/lib/deviceActivity/useDeviceActivity.js';
 import PropTypes from 'prop-types';
 
 /**
@@ -7,6 +8,7 @@ import PropTypes from 'prop-types';
  * Future: animated patterns, floating elements, etc.
  */
 export function Screensaver({ config = {} }) {
+  useDeviceActivity({ schema: 'app.running', foreground: true, label: 'Screensaver', payload: { appId: 'screensaver' } });
   const { type = 'default' } = config;
 
   return (

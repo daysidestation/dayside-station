@@ -1,3 +1,4 @@
+import { ActivityPublisher } from '#backend/src/3_applications/devices/services/ActivityPublisher.mjs';
 import { BiometricArcadeGameAuthorization } from '../adapters/BiometricArcadeGameAuthorization.mjs';
 /**
  * Wires arcade-game-session observation for every device that DECLARES it.
@@ -266,11 +267,26 @@ export function createArcadeGameSessionTracking(config) {
   // The ordinary projections are also the terminal projection target for an
   // expiry that occurs inside EnforceArcadeGameBudget.progress(). Keep enforcement
   // itself out of this inner fan-out to avoid recursively announcing to it.
+  const fleet = new FleetArcadeGameSessionAnnouncer({
+    eventBus, logger,
+    publishGame: config.activityService && (deviceId => ActivityPublisher(config.activityService,
+      { deviceId, slot: 'arcade' })),
+  });
+  // A degraded foreground-only observation can open the legacy meter.
+  // Wait for independent play evidence before displaying the film.
+  const films = new Set();
   const sessionProjections = new CompositeArcadeGameSessionAnnouncer({
     announcers: [
       new EventBusArcadeGameSessionAnnouncer({ eventBus, placementFor, overlayConfigFor, identify, sessions, logger }),
-      new FleetArcadeGameSessionAnnouncer({ eventBus, logger }),
-      overlayAnnouncer,
+      fleet,
+      overlayAnnouncer && {
+        async started() {},
+        async progress() {},
+        async ended(session) {
+          films.delete(session.id);
+          await overlayAnnouncer.ended(session);
+        },
+      },
     ],
     logger,
   });
@@ -329,13 +345,32 @@ export function createArcadeGameSessionTracking(config) {
     logger,
   });
 
-  const recordObservation = new RecordArcadeGameObservation({
+  const meter = new RecordArcadeGameObservation({
     sessions,
     announcer,
     newSessionId: newSessionId || (() => `ps_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`),
     trustedGapMs: Math.round(intervalMs * TRUSTED_GAP_FACTOR),
     logger,
   });
+
+  // A loaded browser title can precede the first billable observation.
+  // Project the original evidence alongside the meter's authoritative result.
+  const recordObservation = {
+    async execute(input) {
+      const result = await meter.execute(input);
+      try { fleet.observed(input, result); }
+      catch (error) { logger.warn?.('arcade.activity.failed', { error: error.message }); }
+      const { session } = result;
+      if (overlayAnnouncer && session?.isActive() && input.surface === CONSOLE_SURFACE
+        && input.observation.state === 'playing' && Number.isFinite(input.observation.cpuDelta)
+        && !films.has(session.id)) {
+        films.add(session.id);
+        try { await overlayAnnouncer.started(session); }
+        catch (error) { logger.warn?.('arcade.overlay.failed', { error:error.message }); }
+      }
+      return result;
+    },
+  };
 
   const resolveContent = buildContentResolver(gamesCatalog, gamesConfig);
 
@@ -532,7 +567,7 @@ export function createArcadeGameSessionTracking(config) {
     },
     /** The background device-log reconciliation started by start(); never rejects. */
     get deviceReconciliation() { return deviceReconciliation; },
-    stop() { sessionMonitor.stop(); watchdog.stop(); trackers.forEach((t) => t.stop()); },
+    stop() { fleet.dispose(); sessionMonitor.stop(); watchdog.stop(); trackers.forEach((t) => t.stop()); },
   };
 }
 

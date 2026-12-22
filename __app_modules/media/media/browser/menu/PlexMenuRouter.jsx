@@ -86,7 +86,7 @@ function SeasonViewSkeleton() {
  *
  * Accepts a unified contentId (preferred) or legacy plexId.
  */
-export function PlexMenuRouter({ plexId, contentId, depth, onSelect, onEscape, list }) {
+export function PlexMenuRouter({ stackReportsBrowse, plexId, contentId, depth, onSelect, onEscape, list }) {
   const [routeInfo, setRouteInfo] = useState({ loading: true, type: null, data: null });
 
   // Prefer contentId, fall back to constructing from plexId
@@ -173,6 +173,7 @@ export function PlexMenuRouter({ plexId, contentId, depth, onSelect, onEscape, l
   // Pass the data directly to avoid double-fetching
   return (
     <TVMenu
+      stackReportsBrowse={stackReportsBrowse}
       list={data || list}
       depth={depth}
       onSelect={onSelect}

@@ -1,0 +1,27 @@
+// Run explicitly with the project's wrapper, --offline and public catalog fixtures.
+// Read resolved compile inputs. Never treat project build outputs as external jars.
+gradle.projectsEvaluated {
+    rootProject.tasks.register('deviceClasspathEvidence') {
+        doLast {
+            rootProject.allprojects.each { p ->
+                println 'DEVICE_PROJECT ' + p.path
+                p.tasks.names.toList().each { name ->
+                    if (!(name ==~ /compile(Test)?Java|compile.*Debug(UnitTest)?(JavaWithJavac|Kotlin)/)) return
+                    def t = p.tasks.named(name).get()
+                    def sdk = p.extensions.findByName('android')?.bootClasspath ?: []
+                    def kotlin = name.endsWith("Kotlin")
+                    def jars = (kotlin ? t.libraries : t.classpath).files.findAll {
+                        it.name.endsWith('.jar') && it.isFile() &&
+                            it.canonicalFile.toPath().startsWith(gradle.gradleUserHomeDir.canonicalFile.toPath())
+                    }
+                    def sources = (kotlin ? t.sources : t.source).files.findAll { it.isFile() }*.absolutePath
+                    def config = name.substring('compile'.length()).replaceFirst(/(JavaWithJavac|Kotlin)$/, '')
+                    def variant = config.uncapitalize() + 'CompileClasspath'
+                    def components = p.configurations.findByName(variant)?.incoming?.resolutionResult?.allComponents ?: []
+                    def projects = components.findAll { it.id instanceof org.gradle.api.artifacts.component.ProjectComponentIdentifier }
+                    println 'DEVICE_JARS ' + groovy.json.JsonOutput.toJson([p.path, t.name, (sdk + jars)*.absolutePath, sources, projects*.id*.projectPath])
+                }
+            }
+        }
+    }
+}

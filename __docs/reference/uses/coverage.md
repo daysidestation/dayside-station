@@ -38,7 +38,7 @@ The pass mapped source directories and route declarations, inspected relevant im
 | [Personal](../../../__app_modules/personal/) | Calendar, Gratitude, Journalist, Life, Lifelog, Notes, Triage, Weekly Review and Work |
 | [Money](../../../__app_modules/money/) | Economy and Finance |
 | [API](../../../__backend/src/4_api/v1/routers/) and [shared capabilities](../../../__capabilities/) | Device control, launch, content, playback, screens, authorization, speech, printing, state gates and module-owned services |
-| [Extensions](../../../_extensions/) and [screen widgets](../../../frontend/src/composition/screens/widgets/) | Android hosts, panel rendering, artwork, music, menus, playback hub, readers, relays, instruments and peripherals |
+| [Platforms](../../../__platforms/) and [screen widgets](../../../frontend/src/composition/screens/widgets/) | Android hosts, panel rendering, artwork, music, menus, playback hub, readers, relays, instruments and peripherals |
 
 The configuration survey covered system services and jobs, household areas, user queries and app settings, content lists, surrounds and emulator settings. It used file and key inventories for breadth and selected settings for detail. It excluded credential stores, backups, historical records and bulk content from the use-case review. It did not validate every file or integration. Some folders contain a mixture of configuration and generated data.
 

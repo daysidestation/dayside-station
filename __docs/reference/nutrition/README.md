@@ -49,7 +49,7 @@ a precise gram measurement, never survives to the entry.
   │ rs:<verb> ×3 │  3 control      └───────┬────────┘
   └──────┬───────┘                         │ BLE notify 0xFFB2
          │ scanned                         ▼
-         │                          ATOM Lite relay          [_extensions/kitchen-relay]
+         │                          ATOM Lite relay          [__platforms/esp32/targets/kitchen-relay]
          │                                 │ WS { source:'food-scale', grams, unit, stable }
          ▼                                 ▼
    ATOM Lite relay ──WS──▶  WebSocketEventBus (/ws)
@@ -548,7 +548,7 @@ Off unless set, per route; `image` and `text` can be opened the same way and hav
 Everything lives in the `nutribot:` block of `data/household/config/scales.yml` — no new file,
 since containers and density levels already live there and the printed sheet is generated from
 the same source the parser reads. Schema:
-[`_extensions/kitchen-relay/config.example.yml`](../../../_extensions/kitchen-relay/config.example.yml).
+[`__platforms/esp32/targets/kitchen-relay/config.example.yml`](../../../__platforms/esp32/targets/kitchen-relay/config.example.yml).
 
 ```yaml
 - level: 9
@@ -682,5 +682,5 @@ window, and quiet-commit timing are unaffected and unrelated to it.
   dispatch now goes through `triggerDispatchService.handleEvent`.
 - `ops:docs/superpowers/specs/2026-07-10-food-scale-relay-design.md`
   — scale protocol and frame decoding.
-- [`_extensions/kitchen-relay/README.md`](../../../_extensions/kitchen-relay/README.md)
+- [`__platforms/esp32/targets/kitchen-relay/README.md`](../../../__platforms/esp32/targets/kitchen-relay/README.md)
   — firmware, flashing, and the scale-to-nutribot link.

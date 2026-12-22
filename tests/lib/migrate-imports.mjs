@@ -49,15 +49,6 @@ const patterns = [
     regex: /mockModule\s*\(\s*['"]@frontend\/([^'"]+)['"]/g,
     replace: (match, path) => `mockModule('#frontend/${path}'`
   },
-  // @extensions -> #extensions
-  {
-    regex: /from\s+['"]@extensions\/([^'"]+)['"]/g,
-    replace: (match, path) => `from '#extensions/${path}'`
-  },
-  {
-    regex: /import\s*\(\s*['"]@extensions\/([^'"]+)['"]\s*\)/g,
-    replace: (match, path) => `import('#extensions/${path}')`
-  },
   // @fixtures -> #fixtures
   {
     regex: /from\s+['"]@fixtures\/([^'"]+)['"]/g,
@@ -107,15 +98,6 @@ const patterns = [
   {
     regex: /mockModule\s*\(\s*['"](\.\.\/)+(frontend\/src\/[^'"]+)['"]/g,
     replace: (match, dots, path) => `mockModule('#frontend/${path.replace(/^frontend\/src\//, '')}'`
-  },
-  // Relative _extensions imports
-  {
-    regex: /from\s+['"](\.\.\/)+(\_extensions\/[^'"]+)['"]/g,
-    replace: (match, dots, path) => `from '#extensions/${path.replace(/^_extensions\//, '')}'`
-  },
-  {
-    regex: /import\s*\(\s*['"](\.\.\/)+(\_extensions\/[^'"]+)['"]\s*\)/g,
-    replace: (match, dots, path) => `import('#extensions/${path.replace(/^_extensions\//, '')}')`
   },
   // Relative _fixtures imports
   {

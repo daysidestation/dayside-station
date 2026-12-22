@@ -7,6 +7,7 @@ import "./FitnessApp.scss";
 import { DaysideAPI, DaysideMediaPath } from "../../../../frontend/src/lib/api.mjs";
 import { createRingProfiler } from "./hooks/fitness/buildSessionSummary.js";
 import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
+import { initialFitnessScreen, readFitnessDevice } from './lib/startup.js';
 import FitnessMenu from "./nav/FitnessMenu.jsx";
 import FitnessAppLoading from "./nav/FitnessAppLoading.jsx";
 import FitnessNavbar from "./nav/FitnessNavbar.jsx";
@@ -24,7 +25,7 @@ import { readHeap, heapFields, heapSnapshotFields, reportMemoryMonitoringAvailab
 import { sortNavItems, filterNavItemsByDay, isNavItemActive, shouldPlayMenuMusic } from "./lib/navigationUtils.js";
 import useDayOfWeek from "../../../../frontend/src/hooks/useDayOfWeek.js";
 import useLocalDate from "../../../../frontend/src/hooks/useLocalDate.js";
-import { useFitnessCastReceiver } from "./hooks/fitness/useFitnessCastReceiver.js";
+import { FitnessCastReceiver } from "./hooks/fitness/FitnessCastReceiver.jsx";
 import { MixProvider, getMixStore } from "../../../../__capabilities/audio-mix/browser/public.js";
 import { handoffItemFields } from "./audio/handoffLevel.js";
 import { fitnessMixDeclaration, FITNESS_MIX_DEFAULTS } from "./audio/fitnessMixDeclaration.js";
@@ -33,8 +34,7 @@ import { useHomePadNav } from "./lib/homePadNav/useHomePadNav.js";
 import VoiceMemoOverlay from "./player/overlays/VoiceMemoOverlay.jsx";
 import FitnessToast from "./player/overlays/FitnessToast.jsx";
 import { DeviceStatePublisher } from "../../../../__capabilities/screen-host/browser/publishers.mjs";
-import { useDeviceAudience } from "../../../../__capabilities/playback/browser/sessions.mjs";
-import { rosterAudience } from "./fitnessAudience.js";
+import { WorkoutPublisher } from "./hooks/fitness/workoutActivity.js";
 import EmergencyLockdownOverlay from "./player/overlays/EmergencyLockdownOverlay.jsx";
 import { IdentityProvider } from "./identity/IdentityProvider.jsx";
 import { RemoteButtonsHost } from "./lib/remoteButtons/RemoteButtonsHost.jsx";
@@ -1057,7 +1057,6 @@ const FitnessApp = () => {
     setCurrentView('menu');
     navigate('/fitness', { replace: true });
   }, [logger, navigate]);
-  useFitnessCastReceiver({ deviceId: FLEET_DEVICE_ID, onPlay: handleCastPlay, onHome: handleCastHome });
   // The home view (nav rail + screen widgets) by pad and arrow keys. Off while the
   // player is up or another view shows; a modal (reward flow, Gem Board, unlock
   // prompt) suspends it from inside (lib/homePadNav/useHomePadNav.js).
@@ -1632,11 +1631,11 @@ const FitnessApp = () => {
       return;
     }
     // Default to first screen if screens config exists and nothing else is active
-    const screenIds = Object.keys(screensConfig);
-    if (screenIds.length > 0 && activeCollection == null && activeModule == null && activeScreen == null && currentView === 'menu') {
-      setActiveScreen(screenIds[0]);
+    const firstScreen = initialFitnessScreen(screensConfig, { activeCollection, activeModule, activeScreen, currentView });
+    if (firstScreen) {
+      setActiveScreen(firstScreen.id);
       setCurrentView('screen');
-      navigate(`/fitness/${screenIds[0]}`, { replace: true });
+      navigate(firstScreen.path, { replace: true });
       return;
     }
     if (activeCollection == null && activeModule == null && navItems.length > 0) {
@@ -1738,7 +1737,9 @@ const FitnessApp = () => {
           <RemoteButtonsHost>
           <GlobalOverlays moduleLive={currentView === 'module' && Boolean(activeModule)} />
           <PressureMatEventBridge logger={logger} />
-          <FitnessFleetPublisher />
+          <FitnessCastReceiver deviceId={FLEET_DEVICE_ID} onPlay={handleCastPlay} onHome={handleCastHome} />
+          {/* A browser with no fleet identity is not controllable, and still says what it is running. */}
+          {!FLEET_DEVICE_ID && <DeviceStatePublisher appId="fitness" />}
           <FitnessAudienceDeclarer />
           {urlInitialized && <GarageHumanActivityPublisher
             deviceId={FLEET_DEVICE_ID}
@@ -1762,7 +1763,7 @@ const FitnessApp = () => {
               app (history, suggestions, chart, menu, player). Self-gated to
               localhost or Chrome UA; hidden everywhere else. */}
           <HRSimTrigger />
-          <div className={`fitness-app-container ${kioskUI ? 'kiosk-ui' : ''}`}>
+          <div data-fitness-ready={!loading && !fetchError && urlInitialized} className={`fitness-app-container ${kioskUI ? 'kiosk-ui' : ''}`}>
             <div className="fitness-app-viewport" style={{ position: 'relative', height: '100%' }} ref={viewportRef}>
               {loading && (
                 <FitnessAppLoading
@@ -2003,32 +2004,18 @@ const FITNESS_MIX_TOAST = Object.freeze({ corner: 'top-left' });
 // (2026-07-14: garage display connected but never published). localStorage
 // re-asserts it across reloads; the kiosk launch URL re-asserts it across
 // browser restarts.
-const FLEET_DEVICE_KEY = 'fitness.fleetDeviceId';
-const FLEET_DEVICE_ID = (() => {
-  try {
-    const fromUrl = new URLSearchParams(window.location.search).get('device');
-    if (fromUrl) {
-      localStorage.setItem(FLEET_DEVICE_KEY, fromUrl);
-      return fromUrl;
-    }
-    return localStorage.getItem(FLEET_DEVICE_KEY);
-  } catch {
-    return null;
-  }
-})();
+const FLEET_DEVICE_ID = readFitnessDevice();
 
 // Who is in the garage: the workout's riders, on the fleet heartbeat
 // (snapshot.audience). Nothing while no session is running.
-const sameAudience = (a, b) => a === b || (a != null && b != null && JSON.stringify(a) === JSON.stringify(b));
+// Ignore sensor updates here. The device publisher samples them at send time.
+const sameRoster = (a,b) => a === b || (a?.length === b?.length && a?.every((p,i) =>
+  ['id','profileId','name','isGuest','isActive','entityStartTime'].every(key => p?.[key] === b[i]?.[key])));
 const FitnessAudienceDeclarer = () => {
-  // Selected: re-render only when the audience itself changes, not per sensor update.
-  const audience = useFitnessSelector((c) => rosterAudience(c?.participantRoster), sameAudience);
-  useDeviceAudience(audience);
-  return null;
-};
-
-const FitnessFleetPublisher = () => {
-  return <DeviceStatePublisher deviceId={FLEET_DEVICE_ID} />;
+  const session = useFitnessSelector(c => c?.fitnessSessionInstance);
+  const active = useFitnessSelector(c => c?.isSessionActive);
+  const roster = useFitnessSelector(c => c?.participantRoster, sameRoster);
+  return <WorkoutPublisher session={active ? session : null} roster={roster} />;
 };
 
 // Modules/challenges consume FitnessContext events; this bridge also exposes

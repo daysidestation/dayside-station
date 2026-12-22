@@ -1,7 +1,7 @@
 /**
  * HttpAudioIntakeGateway — IAudioIntakeGateway over HTTP to the playback hub.
  *
- * Wire format (`_extensions/playback-hub`):
+ * Wire format (`__capabilities/playback/services/playback-hub`):
  *
  *   GET  /api/intake               200 → {sources:[Source]}
  *   GET  /api/intake/<id>/state    200 → Source; 404 unknown source

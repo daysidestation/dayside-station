@@ -3,7 +3,7 @@
 // Food-scale relay wiring — two independent handlers on the event bus:
 //
 //   1) INGEST  (client → bus): the ESP32 kitchen relay (see
-//      _extensions/kitchen-relay) connects to the WS event bus as a device
+//      __platforms/esp32/targets/kitchen-relay) connects to the WS event bus as a device
 //      client and streams decoded weight/button events. We re-broadcast them on
 //      the scale's configured topic (default `food-scale`) so any app/display
 //      can subscribe live.
@@ -26,7 +26,7 @@
 // Design: ops:docs/superpowers/specs/2026-07-10-food-scale-relay-design.md
 
 // Ingest discriminators we accept. `kitchen-relay` is the unified kitchen board
-// (_extensions/kitchen-relay), which carries the scale AND the DS2278 scanner and
+// (__platforms/esp32/targets/kitchen-relay), which carries the scale AND the DS2278 scanner and
 // so emits scale/button/scan under ONE source, discriminated by `type`.
 // `food-scale-relay` is the legacy per-board source, kept so a backend deploy and
 // a reflash can happen in either order.

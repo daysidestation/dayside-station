@@ -157,7 +157,7 @@ describe('createFoodScaleRelay persistence', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Wire-source acceptance. The kitchen board (_extensions/kitchen-relay) carries
+// Wire-source acceptance. The kitchen board (__platforms/esp32/targets/kitchen-relay) carries
 // the scale AND the DS2278 scanner, so it emits scale/button/scan under ONE
 // source and discriminates by `type`. This handler must accept that source
 // without regressing the legacy per-board one, because a backend deploy and a

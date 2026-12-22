@@ -1,3 +1,4 @@
+import { itemWindow, rendererSeek } from '../../../../../shared/contracts/media/effectiveSession.mjs';
 import { playbackTimeline } from '../../timeline.mjs';
 import { dashStartAligned } from '../renderers/dashStreamUrl.js';
 import { useChapters } from '../../chapters/useChapters.js';
@@ -37,17 +38,16 @@ import { playContextFields } from '../lib/playContextFields.js';
 // UI clips use a relative clock; durable play logs always use original content seconds.
 function contentProgress(nativeSeconds, nativeDuration, meta, isVideo) {
   const timeline = isVideo ? meta.contentTimeline : null;
-  const clipStart = meta.segment?.start ?? timeline?.clipStartSeconds ?? 0;
-  const clipEnd = meta.segment?.end ?? timeline?.clipEndSeconds;
+  const clip = playbackTimeline({ segment: itemWindow(meta) });
   const catalogEnd = timeline?.expectedEndSeconds;
   // Audio clips retain their native clock; only video requires verified origins.
-  const knownEnd = isVideo && (Number.isFinite(catalogEnd) || Number.isFinite(clipEnd));
+  const knownEnd = isVideo && (Number.isFinite(catalogEnd) || clip.isClip);
   const mapped = toContentSeconds(nativeSeconds, timeline);
   const contentSeconds = mapped ?? (knownEnd ? null : nativeSeconds);
   const contentDuration = catalogEnd ?? nativeDuration;
-  const duration = Number.isFinite(clipEnd) ? clipEnd - clipStart : contentDuration;
+  const duration = clip.isClip ? clip.duration : contentDuration;
   const currentTime = contentSeconds === null ? null
-    : Number.isFinite(clipEnd) ? Math.max(0, contentSeconds - clipStart) : contentSeconds;
+    : clip.isClip ? clip.elapsed(contentSeconds) : contentSeconds;
   return { contentSeconds, contentDuration, currentTime, duration,
     percent: currentTime === null ? null : getProgressPercent(currentTime, duration) };
 }
@@ -184,9 +184,11 @@ export function useCommonMediaController({
   const recoveryMountIdRef = useRef(null);
   if (!recoveryMountIdRef.current) recoveryMountIdRef.current = `controller-mount-${++_controllerMountSeq}`;
 
-  const segment = meta.segment || null;
+  const bounds = itemWindow(meta);
+  const segment = bounds ? meta.segment ?? bounds : null;
   const clip = useMemo(() => playbackTimeline({ segment }), [segment]);
-  const { start: segStart, end: segEnd, duration: segDuration } = clip;
+  const { start: segStart, end: segEnd } = clip;
+  const segDuration = clip.isClip ? clip.duration : null;
 
   const containerRef = useRef(null);
   const [seconds, setSeconds] = useState(0);
@@ -598,7 +600,7 @@ export function useCommonMediaController({
   }, [assetId, logElementRekey]);
 
   const handleProgressClick = useCallback((event) => {
-    if (!duration || !containerRef.current) return;
+    if (!(segDuration ?? duration) || !containerRef.current) return;
     const mediaEl = getMediaEl();
     if (!mediaEl) return;
     recoveryIdentity?.acceptUserIntent('seek');
@@ -606,11 +608,7 @@ export function useCommonMediaController({
     const rect = event.currentTarget.getBoundingClientRect();
     const clickX = event.clientX - rect.left;
     const clickPercent = clickX / rect.width;
-    if (segDuration) {
-      mediaEl.currentTime = clip.recordingTime(clickPercent * segDuration);
-    } else {
-      mediaEl.currentTime = clickPercent * duration;
-    }
+    mediaEl.currentTime = rendererSeek(meta, clickPercent * (segDuration ?? duration));
     mcLog().info('playback.progress-click', {
       mediaKey: assetId,
       clickPercent: Math.round(clickPercent * 1000) / 10,
@@ -618,7 +616,7 @@ export function useCommonMediaController({
       duration,
       segment: segment ? { start: segStart, end: segEnd } : null
     });
-  }, [duration, getMediaEl, clip, segStart, segDuration, assetId, segment, segEnd, recoveryIdentity]);
+  }, [duration, getMediaEl, segStart, segDuration, assetId, segment, segEnd, recoveryIdentity, meta]);
 
   const chapters = useChapters(isAudio && !segDuration ? { ...meta, duration } : null);
 
@@ -1992,6 +1990,7 @@ export function useCommonMediaController({
   return {
     containerRef,
     seconds,
+    remainingSeconds: clip.isClip ? clip.remaining(segStart + seconds) : Math.max(0, duration - seconds),
     percent: getProgressPercent(seconds, duration),
     duration,
     isPaused: Boolean(currentMedia?.paused && currentMedia !== nudgePausedElement),

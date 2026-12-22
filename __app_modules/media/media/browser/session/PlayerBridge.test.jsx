@@ -10,6 +10,7 @@ import { LocalSessionContext } from "./LocalSessionContext.js";
 import { usePlayerHost } from "./usePlayerHost.js";
 import { createLocalSessionController } from "./LocalSessionController.js";
 import { TIMING } from "../constants.js";
+import { attachSlowStartWatchdog } from "./attachments.js";
 import { applyCommandEnvelope } from "../externalControl/commandHandler.js";
 
 // Count how many times the platform Player is actually mounted. A remount is
@@ -432,6 +433,77 @@ describe('PlayerBridge real Player contract', () => {
     Object.defineProperty(mediaElement, 'paused', { configurable: true, value: false });
     act(() => mediaElement.dispatchEvent(new Event('playing')));
     expect(controller.getSnapshot().state).toBe('playing');
+  });
+
+  it.each(['loading', 'stalled', 'paused'])(
+    'recovers late-bound Singalong audio from %s without qualifying native proof', (initialState) => {
+      vi.useFakeTimers();
+      const controller = makeRealController();
+      const detachWatchdog = attachSlowStartWatchdog(controller.store);
+      mountedContentId = 'singalong:camp-songs/1';
+      controller.queue.playNow({ contentId: mountedContentId, format: 'singalong' });
+      render(<Harness controller={controller} />);
+      mediaElement = document.createElement('audio');
+      Object.defineProperties(mediaElement, {
+        currentTime: { writable: true, value: 1 },
+        paused: { value: false },
+        readyState: { value: 3 },
+      });
+      mediaElement.dispatchEvent(new Event('playing'));
+      act(() => vi.advanceTimersByTime(initialState === 'stalled' ? TIMING.STARTUP_SLOW_MS : TIMING.NATIVE_MEDIA_BIND_INTERVAL_MS));
+      if (initialState === 'paused') act(() => controller.onPlayerStateChange('paused', mountedContentId));
+      expect(controller.getSnapshot().state).toBe(initialState);
+
+      act(() => mediaElement.dispatchEvent(new Event('timeupdate')));
+      expect(controller.getSnapshot().state).toBe(initialState);
+
+      mediaElement.currentTime = 1.25;
+      act(() => mediaElement.dispatchEvent(new Event('timeupdate')));
+      expect(controller.getSnapshot().state).toBe('playing');
+      expect(controller.portability.getNativeObservation()).toMatchObject({
+        playingObserved: false, advancedObserved: false,
+      });
+      detachWatchdog();
+    });
+
+  it.each([
+    ['paused audio', { paused: true }],
+    ['seeking audio', { seeking: true }],
+    ['unready audio', { readyState: 2 }],
+    ['ended audio', { ended: true }],
+    ['errored audio', { error: {} }],
+    ['a flat playhead', { nextTime: 1 }],
+    ['a backward playhead', { nextTime: .5 }],
+    ['video', { tag: 'video' }],
+    ['non-Singalong audio', { contentId: 'files:demo.mp3' }],
+    ['a retired node', { replace: true }],
+    ['a retired generation', { changeGeneration: true }],
+    ['a completed seek between ticks', { seekBetween: true }],
+  ])('does not infer playing from %s', (_label, options) => {
+    vi.useFakeTimers();
+    const controller = makeRealController();
+    const contentId = options.contentId ?? 'singalong:camp-songs/1';
+    mountedContentId = contentId;
+    controller.queue.playNow({ contentId, format: 'singalong' });
+    const audio = document.createElement(options.tag ?? 'audio');
+    Object.defineProperties(audio, {
+      currentTime: { writable: true, value: 1 },
+      paused: { value: options.paused ?? false },
+      seeking: { value: options.seeking ?? false },
+      ended: { value: options.ended ?? false },
+      error: { value: options.error ?? null },
+      readyState: { value: options.readyState ?? 3 },
+    });
+    mediaElement = audio;
+    render(<Harness controller={controller} />);
+
+    act(() => audio.dispatchEvent(new Event('timeupdate')));
+    if (options.replace) mediaElement = document.createElement('audio');
+    if (options.changeGeneration) mountedMediaGeneration += 1;
+    if (options.seekBetween) act(() => audio.dispatchEvent(new Event('seeked')));
+    audio.currentTime = options.nextTime ?? 2;
+    act(() => audio.dispatchEvent(new Event('timeupdate')));
+    expect(controller.getSnapshot().state).toBe('loading');
   });
 
   it('restores the paused native visit after Clear Undo instead of adopting Clear\'s zero-position observation', async () => {

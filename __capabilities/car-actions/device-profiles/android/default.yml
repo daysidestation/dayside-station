@@ -1,0 +1,4 @@
+schema: 1
+id: default
+module: car-actions
+depends: [capability/one-tap-actions/default, capability/android-auto/default, capability/quick-input/capture]

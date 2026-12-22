@@ -1,3 +1,4 @@
+import { mountId, useDeviceActivity, useActivityPublisher } from '../../../../__capabilities/screen-host/browser/publishers.mjs';
 import React,{useState,useEffect} from 'react';
 import './Supervision.scss';
 import {useSupervisionAccess} from './useSupervisionAccess.js';
@@ -9,6 +10,35 @@ import {ParentControls} from './ParentControls.jsx';
 import {DaysideAPI} from '@/lib/api.mjs';
 import {suspendActivities} from './activityLifecycle.js';
 import {BootSurface} from '@/lib/ui/BootSurface.jsx';
+function useSupervisionActivity(access, approval, requestOnly) {
+  // Blocked children may have unmounted their route publisher.
+  const enabled = access.enabled === true && access.deviceId;
+  useActivityPublisher(enabled && !access.allowed ? access.deviceId : null);
+  const id = React.useMemo(mountId, [enabled]);
+  const state = access.allowed ? 'allowed' : requestOnly && approval.status === 'pending'
+    ? 'approval-pending' : access.reason === 'checking' ? 'checking' : 'blocked';
+  const focused = state === 'blocked' || state === 'approval-pending';
+  const transitionedAt = React.useMemo(() => Date.now(), [id, state]);
+  // The grant is the budget. Neither the access lease nor the approval request is content time.
+  const expiry = approval.session?.expiresAt;
+  function sample(now) {
+    const remaining = Number.isFinite(expiry) ? Math.max(0, Math.ceil((expiry - now) / 1000)) : null;
+    const advancing = remaining > 0;
+    return {
+      id, schema: 'supervision.session', focused,
+      payload: { state, ...(remaining !== null && { remainingSeconds: remaining }) },
+      contexts: [
+        { schema: 'lifecycle', version: 1, payload: { phase: state, state: access.allowed ? 'active' : 'waiting', transitionedAt } },
+        { schema: 'completion', version: 1, payload: { kind: remaining === null ? 'indefinite' : 'budget' } },
+        ...(focused ? [{ schema: 'attention', version: 1, payload: { activityId: id, reason: state } }] : []),
+      ],
+      progress: remaining === null ? [] : [{ key: 'allowance', kind: 'allowance', unit: 'seconds',
+        direction: 'down', current: remaining, advancing, rate: advancing ? 1 : 0, sampledAt: now }],
+    };
+  }
+  useDeviceActivity(enabled ? { ...sample(Date.now()), sample } : null);
+}
+
 /** What the boot surface says while access is not open. A plain check says nothing: the surface alone. */
 export function checkingStatus(reason){
   if(reason==='checking' || reason==='parent-controls' || reason==null)return null;
@@ -39,6 +69,7 @@ export function SupervisionHost({children,activityId='kiosk:menu',routePath=null
     void api('api/v1/supervision/consumer-ack',{protocol:2,blocked:!effective.allowed,commandRevision:access.commandRevision},'POST').catch(()=>{});
   },[api,access.enabled,effective.allowed,access.commandRevision,access.checkedAt]);
   const requestOnly=canonicalReady && !parentOpen && access.reason==='SUPERVISION_APPROVAL_REQUIRED';
+  useSupervisionActivity(effective, approval, requestOnly);
   return <SupervisionBoundary key={approval.session?.sessionId??'ordinary'} access={effective} suspendActivity={suspendActivities}
     renderChecking={reason=><BootSurface tone={bootTone} label="Checking access" status={checkingStatus(reason)}/>}
     onResume={onResume??(()=>window.location.replace(homeHref))}

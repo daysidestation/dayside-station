@@ -1,0 +1,10 @@
+schema: 1
+id: omr
+module: omr
+constraints:
+  target: omr-relay
+  pins:
+    - 22
+    - 19
+    - 27
+  uart: UART2

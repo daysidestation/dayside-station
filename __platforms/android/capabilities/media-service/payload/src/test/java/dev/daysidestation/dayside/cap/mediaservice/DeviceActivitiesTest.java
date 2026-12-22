@@ -1,0 +1,272 @@
+package dev.daysidestation.dayside.cap.mediaservice;
+
+import static org.junit.Assert.*;
+import dev.daysidestation.dayside.core.backend.Http;
+import java.io.File;
+import java.nio.file.Files;
+import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.Test;
+
+public class DeviceActivitiesTest {
+    private static JSONObject entry(String schema) throws Exception {
+        File f = new File("../../../../../shared/contracts/device-activity/fixtures.json");
+        return new JSONObject(new String(Files.readAllBytes(f.toPath()))).getJSONObject("activities").getJSONObject(schema).getJSONObject("valid");
+    }
+
+    @Test public void sharedReaderCases() throws Exception {
+        File file = new File("../../../../../shared/contracts/device-activity/reader-cases.json");
+        JSONArray cases = new JSONArray(new String(Files.readAllBytes(file.toPath())));
+        for (int i=0; i<cases.length(); i++) {
+            JSONObject c = cases.getJSONObject(i);
+            DeviceActivities rows = DeviceActivities.read(c.getJSONObject("snapshot"));
+            JSONArray accepted = rows.report(0).getJSONArray("activities");
+            JSONArray acceptedIds = new JSONArray(), expectedIds = c.getJSONArray("expectedIds");
+            JSONObject labels = c.getJSONObject("labels");
+            for (int k=0; k<accepted.length(); k++) {
+                JSONObject row = accepted.getJSONObject(k);
+                String id = row.getString("id");
+                acceptedIds.put(id);
+                if (labels.has(id)) {
+                    assertEquals(labels.getString(id), row.getString("label"));
+                    assertEquals(0, row.getJSONObject("payload").length());
+                    assertEquals(6, row.length());
+                }
+            }
+            String expectedPrimaryId = c.isNull("expectedPrimaryId") ? null : c.getString("expectedPrimaryId");
+            assertEquals(c.getString("name"), expectedIds.toString(), acceptedIds.toString());
+            assertEquals(expectedPrimaryId, rows.primary == null ? null : rows.primary.getString("id"));
+        }
+    }
+
+    @Test public void versionedRows() throws Exception {
+        JSONObject page = new JSONObject().put("version",1).put("activities",new JSONArray());
+        assertNull(DeviceActivities.read(page).primary);
+        JSONObject a = entry("media.playback"), b = entry("media.playback").put("primary",false).put("id","film");
+        b.getJSONObject("payload").put("sessionId","film");
+        JSONObject workout = entry("fitness.workout").put("primary",false);
+        JSONArray riders = workout.getJSONObject("payload").getJSONArray("participants");
+        riders.getJSONObject(0).put("cadenceRpm",0).put("sampledAt",100000);
+        riders.getJSONObject(1).put("cadenceRpm",17).put("sampledAt",90000);
+        workout.getJSONObject("audience").getJSONArray("people").getJSONObject(0).put("guest",true);
+        page.put("activities",new JSONArray().put(a).put(b).put(workout)).put("stale",true);
+        DeviceActivities rows = DeviceActivities.read(page);
+        assertTrue(rows.stale);
+        assertEquals("music",rows.primary.getJSONObject("payload").getString("sessionId"));
+        assertFalse(rows.lines(100000).contains("RPM"));
+        rows = DeviceActivities.read(page.put("stale",false));
+        assertEquals(110000,rows.measurementsExpireAt(100000));
+        assertFalse(rows.lines(110000).contains("RPM"));
+        String detail = rows.lines(100000);
+        assertTrue(detail.contains("music") && detail.contains("film"));
+        assertTrue(detail.contains("0 RPM"));
+        assertFalse(detail.contains("17 RPM") || detail.contains("rider-a"));
+        workout.put("version",2);
+        assertFalse(rows.lines(100000).contains("RPM"));
+        workout.put("schema","unknown").put("label","Future");
+        assertTrue(rows.lines(100000).contains("Future"));
+    }
+
+    @Test public void isolateMalformedRowsAndRecoverPrimary() throws Exception {
+        File file = new File("../../../../../shared/contracts/device-activity/fixtures.json");
+        JSONObject fixtures = new JSONObject(new String(Files.readAllBytes(file.toPath()))).getJSONObject("activities");
+        JSONObject page = new JSONObject().put("version",1);
+        java.util.Iterator<String> keys = fixtures.keys();
+        while (keys.hasNext()) {
+            String schema = keys.next();
+            JSONObject pair = fixtures.getJSONObject(schema);
+            JSONObject good = pair.getJSONObject("valid");
+            JSONArray rows = new JSONArray().put("bad").put(pair.getJSONObject("invalid")).put(good);
+            assertSame(schema,good,DeviceActivities.read(page.put("activities",rows)).primary);
+        }
+        JSONObject app = entry("app.running").put("foreground",true);
+        JSONObject music = entry("media.playback").put("foreground",true);
+        JSONObject future = entry("art.display").put("version",2).put("label","Future");
+        future.getJSONObject("payload").put("title","hidden");
+        JSONArray rows = new JSONArray().put(music).put(app).put(future);
+        DeviceActivities result = DeviceActivities.read(page.put("activities",rows));
+        assertSame(music,result.primary);
+        assertTrue(result.lines(0).endsWith("Future"));
+        for (JSONObject row : new JSONObject[]{app,music,future}) row.put("primary",false);
+        music.put("foreground",false);
+        assertSame(app,DeviceActivities.read(page).primary);
+        app.put("foreground",false).put("activatedAt",70);
+        music.put("activatedAt",70);
+        assertSame(app,DeviceActivities.read(page).primary);
+        assertSame(music,DeviceActivities.read(page.put("activities",new JSONArray()
+                .put(music.put("activatedAt",71)).put(app))).primary);
+    }
+
+    @Test public void seedAlreadyResumedWindow() throws Exception {
+        String key = "resumed-window";
+        assertEquals("",NativeWindows.resumedWindow());
+        dev.daysidestation.dayside.api.ShellComponents.publish(key,(java.util.function.Supplier<String>)
+                () -> "dev.daysidestation.dayside.cap.nativehome.shell.HomeActivity");
+        try {
+            JSONObject sample = NativeWindows.sample("cold",NativeWindows.resumedWindow(),100,0);
+            assertEquals("clock",sample.getString("window"));
+        } finally {
+            dev.daysidestation.dayside.api.ShellComponents.publish(key,null);
+        }
+    }
+
+    @Test public void nativeWindows() throws Exception {
+        java.util.concurrent.atomic.AtomicLong time = new java.util.concurrent.atomic.AtomicLong(100);
+        java.util.concurrent.BlockingQueue<String> sends = new java.util.concurrent.LinkedBlockingQueue<>();
+        Wire live = new Wire() {
+            @Override public Reply postJson(String url,String body,Map<String,String> headers) {
+                Reply reply = super.postJson(url,body,headers);
+                time.addAndGet(100);
+                sends.add(body);
+                return reply;
+            }
+        };
+        PlayInbox publisher = new PlayInbox(live,s -> s,"mobile","installation","model",() -> "test",s -> {},null,null);
+        NativeWindows windows = new NativeWindows(new android.app.Application(),publisher,()->true,
+                "window",time::get);
+        try {
+            android.app.Activity clock = new dev.daysidestation.dayside.cap.nativehome.shell.HomeActivity();
+            android.app.Activity input = new dev.daysidestation.dayside.cap.quickinput.shell.TextInputActivity();
+            android.app.Activity player = new dev.daysidestation.dayside.cap.mediaservice.shell.NowPlayingActivity();
+            android.app.Activity home = new dev.daysidestation.dayside.cap.widgets.shell.PhoneHomeActivity();
+            windows.onActivityResumed(clock);
+            assertNotNull(sends.poll(2,java.util.concurrent.TimeUnit.SECONDS)); // open
+            assertNotNull(sends.poll(2,java.util.concurrent.TimeUnit.SECONDS)); // post-registration sample
+            windows.onActivityResumed(input);
+            windows.onActivityPaused(clock); // a late pause must not clear the new owner
+            assertNotNull(sends.poll(2,java.util.concurrent.TimeUnit.SECONDS));
+            windows.onActivityResumed(player);
+            assertNotNull(sends.poll(2,java.util.concurrent.TimeUnit.SECONDS));
+            windows.onActivityResumed(home);
+            assertNotNull(sends.poll(2,java.util.concurrent.TimeUnit.SECONDS));
+            windows.onActivityPaused(home);
+            assertNotNull(sends.poll(2,java.util.concurrent.TimeUnit.SECONDS));
+            File car = new File("../../../../../tests/unit/deviceActivity/car-window.json");
+            JSONArray callbacks = new JSONArray(new String(Files.readAllBytes(car.toPath())));
+            for (int i=0;i<callbacks.length();i++) {
+                windows.car(callbacks.getJSONObject(i));
+                assertNotNull(sends.poll(2,java.util.concurrent.TimeUnit.SECONDS));
+            }
+        } finally { windows.close(); }
+        assertNotNull(sends.poll(2,java.util.concurrent.TimeUnit.SECONDS)); // disposal
+        Wire wire = live;
+        assertEquals("native-ui",wire.requests.getJSONObject(0).getString("slot"));
+        assertFalse(wire.requests.toString().contains("quickinput"));
+        Files.write(new File("build/window-wire.json").toPath(),wire.requests.toString(2).getBytes());
+        File fixture = new File("../../../../../tests/unit/deviceActivity/window-wire.json");
+        assertEquals(new String(Files.readAllBytes(fixture.toPath())).trim(),wire.requests.toString(2));
+    }
+
+    static class Wire implements Http {
+        JSONArray requests = new JSONArray();
+        public Reply get(String url) { return new Reply(404,""); }
+        public Reply postFile(String url,String type,File file,Map<String,String> headers) {throw new AssertionError();}
+        public Reply postJson(String url,String body) {throw new AssertionError();}
+        public Reply postJson(String url,String body,Map<String,String> headers) {
+            assertEquals("Bearer test",headers.get("Authorization"));
+            assertEquals("fleet:mobile",headers.get("X-Dayside-Device"));
+            try { requests.put(new JSONObject(body)); } catch (Exception bad) { throw new AssertionError(bad); }
+            return new Reply(200,"{\"lease\":\"test\",\"serverTime\":200000}");
+        }
+    }
+
+    @Test public void remoteMergesActivityOnlyDevicesAndRestartsDetailWithoutPartialResults() throws Exception {
+        Wire wire = new Wire() {
+            int reads;
+            @Override public Reply get(String path) { return new Reply(reads == 0 ? 403 : 200,"{\"devices\":[]}"); }
+            @Override public Reply get(String path, Map<String,String> headers) {
+                assertEquals("Bearer test",headers.get("Authorization"));
+                try {
+                    JSONObject app = entry("app.running");
+                    JSONObject page = new JSONObject().put("deviceId","tv").put("version",1).put("revision",3)
+                            .put("activities",new JSONArray().put(app));
+                    switch (++reads) {
+                        case 1: return new Reply(200,new JSONObject().put("devices",new JSONArray().put(page)).toString());
+                        case 2: case 4: case 7: return new Reply(200,page.toString());
+                        case 3: return new Reply(409,"");
+                        case 5: case 8:
+                            assertTrue(path.endsWith("view=detail&revision=3"));
+                            return new Reply(200,page.put("cursor","1").toString());
+                        case 6:
+                            assertTrue(path.endsWith("revision=3&cursor=1"));
+                            return new Reply(200,page.put("activities",new JSONArray().put(entry("media.playback"))).toString());
+                        case 9: return new Reply(403,"");
+                        default: return new Reply(404,"");
+                    }
+                } catch (Exception bad) { throw new AssertionError(bad); }
+            }
+        };
+        ScreenRemote remote = new ScreenRemote(wire,s -> s,() -> "").withActivities(() -> "mobile",() -> "test");
+        JSONObject response = remote.playing();
+        assertEquals(0,response.getJSONArray("devices").length());
+        assertTrue(response.getJSONObject("activities").getString("tv").contains("piano"));
+        String detail = remote.detail("tv").getString("lines");
+        assertTrue(detail.contains("piano") && detail.contains("music"));
+        assertFalse(remote.detail("tv").has("lines"));
+        assertFalse(remote.playing().has("activities"));
+    }
+
+    @Test public void refusedReplacementOnlyProbesWithOpenAfterBackoff() throws Exception {
+        for (int status : new int[] {401, 403, 404, 405}) {
+            Wire wire = new Wire() {
+                @Override public Reply postJson(String path, String body, Map<String,String> headers) {
+                    Reply accepted = super.postJson(path,body,headers);
+                    return requests.length() == 3 ? new Reply(status,"") : accepted;
+                }
+            };
+            PlayInbox inbox = new PlayInbox(wire,s -> s,"mobile","installation","model",() -> "test",s -> {},null,null);
+            JSONObject sample = new JSONObject().put("instanceId","generation").put("sessionId","music")
+                    .put("contentId","song").put("format","audio").put("state","playing").put("position",0)
+                    .put("shuffle",false).put("repeat","off").put("volume",0);
+            for (int t : new int[] {100, 200, 300, 5300, 10300}) inbox.observe(sample.put("sample",t),t);
+            assertEquals(3,wire.requests.length());
+            inbox.observe(sample.put("sample",60300),60300);
+            assertEquals("open",wire.requests.getJSONObject(3).getString("action"));
+            assertFalse(wire.requests.getJSONObject(3).has("report"));
+            inbox.observe(sample.put("sample",60400),60400);
+            assertEquals(1,wire.requests.getJSONObject(4).getInt("revision"));
+        }
+    }
+
+    @Test public void lostLeaseRequiresFreshSampleButConflictRetainsLease() throws Exception {
+        Wire wire = new Wire() {
+            @Override public Reply postJson(String path, String body, Map<String,String> headers) {
+                Reply accepted = super.postJson(path,body,headers);
+                switch (requests.length()) {
+                    case 2: return new Reply(409,"");
+                    case 3: return new Reply(403,"{\"code\":\"ACTIVITY_LEASE_LOST\"}");
+                    default: return accepted;
+                }
+            }
+        };
+        PlayInbox inbox = new PlayInbox(wire,s -> s,"mobile","installation","model",() -> "test",s -> {},null,null);
+        JSONObject sample = new JSONObject().put("instanceId","generation").put("sessionId","music")
+                .put("contentId","song").put("format","audio").put("state","playing").put("position",0)
+                .put("shuffle",false).put("repeat","off").put("volume",0);
+        for (int t = 100; t <= 500; t += 100) inbox.observe(sample.put("sample",t),t);
+        assertEquals(2,wire.requests.getJSONObject(2).getInt("revision"));
+        assertEquals("open",wire.requests.getJSONObject(3).getString("action"));
+        assertEquals(1,wire.requests.getJSONObject(4).getInt("revision"));
+        assertEquals(200100,wire.requests.getJSONObject(4).getJSONObject("report").getLong("observedAt"));
+    }
+
+    @Test public void capture() throws Exception {
+        Wire wire = new Wire();
+        PlayInbox inbox = new PlayInbox(wire,s -> s,"mobile","installation","model",() -> "test",s -> {},null,null);
+        // Captured through Player.Listener and PayloadMedia by NativeActivityObserverTest.
+        File input = new File("../../../../../tests/unit/deviceActivity/phone-samples.json");
+        JSONArray samples = new JSONArray(new String(Files.readAllBytes(input.toPath())));
+        assertTrue(inbox.observe(samples.getJSONObject(0),100));
+        assertEquals(1,wire.requests.length());
+        inbox.observe(samples.getJSONObject(1),140);
+        inbox.observe(samples.getJSONObject(1),150);
+        inbox.observe(samples.getJSONObject(2),170);
+        assertEquals(3,wire.requests.length());
+        assertEquals(200020,wire.requests.getJSONObject(1).getJSONObject("report").getLong("observedAt"));
+        File output = new File("build/phone-wire.json");
+        Files.write(output.toPath(),wire.requests.toString(2).getBytes());
+        File fixture = new File("../../../../../tests/unit/deviceActivity/phone-wire.json");
+        assertEquals(new String(Files.readAllBytes(fixture.toPath())).trim(),wire.requests.toString(2));
+    }
+}

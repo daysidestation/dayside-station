@@ -1,3 +1,4 @@
+import { ActivityPublisher } from './3_applications/devices/services/ActivityPublisher.mjs';
 import { createSavedWaypointsReader } from '../../__capabilities/lifelog/server/composition.mjs';
 import { createLocationModule } from '../../__capabilities/location/server/public.mjs';
 import { createSpeechModule } from '../../__capabilities/speech/server/public.mjs';
@@ -151,6 +152,8 @@ import { createBooksModule } from "../../__capabilities/book-catalog/server/comp
 import { createFinanceApiRouter } from "../../__app_modules/money/finance/server/composition/financeApi.mjs";
 import { createCostApiRouter } from '#composition/modules/costApi.mjs';
 import { createHomeAutomationApiRouter, createHomeDashboardApiRouter } from "../../__app_modules/household/home/server/composition/homeApi.mjs";
+import { loadDeviceActivityRollout } from '#composition/modules/deviceActivityRollout.mjs';
+import { activityDeviceResolver } from '#composition/modules/deviceLiveness.mjs';
 import { meetingBody } from '#api/v1/routers/device.mjs';
 import { createDeviceApiRouter, createDeviceFleetControlService } from '#composition/modules/deviceApi.mjs';
 import { startHomeActivityWatchdog } from '#composition/modules/homeActivityWatchdog.mjs';
@@ -831,7 +834,13 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   //     householdResolver because it answers the sibling question: that one says
   //     WHICH HOUSEHOLD, this one says WHICH MACHINE. The request logger above
   //     reads both at res 'finish', which is after this has run.
-  app.use('/api/v1', deviceResolver());
+  const activityRollout = loadDeviceActivityRollout({configService,dataService,logger:rootLogger});
+  const canonicalActivityDevice = activityDeviceResolver({configService,dataService,logger:rootLogger});
+  app.use('/api/v1', deviceResolver(), (req,_res,next) => {
+    req.activityRollout = activityRollout;
+    req.canonicalActivityDevice = canonicalActivityDevice;
+    next();
+  });
 
   // 1. householdResolver sets req.householdId from Host header
   const householdContext = new HouseholdContextService({
@@ -1184,7 +1193,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // itself into the event bus so new subscribers get a replayed snapshot.
   const devicePresenceGateway = new EventBusDeviceTransportGateway({ eventBus });
   const { livenessService: deviceLivenessService } = createDeviceLivenessService({
-    eventBus,
+    activityRollout,
+    canonicalize:canonicalActivityDevice,
+    configService, eventBus,
     presenceGateway: devicePresenceGateway,
     logger: rootLogger.child({ module: 'device-liveness' })
   });
@@ -1193,6 +1204,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // into one start status per screen on device-start:<id>, replayed to new
   // subscribers, so every house view sees start progress / last failure.
   const { startStatusService: deviceStartStatusService } = createDeviceStartStatusService({
+    activityService: deviceLivenessService.activityService,
     eventBus,
     logger: rootLogger.child({ module: 'device-start-status' }),
   });
@@ -1202,6 +1214,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // live in the /media Devices (fleet) view. After liveness so the cache is
   // already subscribed to device-state:*.
   createHubFleetBridge({
+    activityService: deviceLivenessService.activityService,
     eventBus,
     logger: rootLogger.child({ module: 'hub-fleet-bridge' })
   });
@@ -1218,7 +1231,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // Food-scale relay — ingests the ESP32 BLE-scale bridge's weight/button
   // stream (source: 'food-scale-relay') and re-broadcasts on the `food-scale`
   // topic; a decoupled subscriber persists settled measurements + button
-  // presses to history/hardware/food-scale/. See _extensions/food-scale-relay.
+  // presses to history/hardware/food-scale/. See __platforms/esp32/targets/kitchen-relay.
   // Relay history roots are resolved HERE, in the composition root, and handed
   // down absolute. The relays used to each carry their own
   // `household/<domain>/log` literal and join it onto dataDir, which put
@@ -1257,7 +1270,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // Pressure-mat relay — ingests the TrampleTek Blue's analog voltage,
   // derived occupancy, and press/release events. Voltage is deliberately kept
   // as voltage: the textile response is nonlinear and is not a calibrated
-  // scale. See _extensions/pressure-mat-relay.
+  // scale. See __platforms/esp32/targets/pressure-mat-relay.
   const pressureMatConfig = configService.getHouseholdAppConfig(householdId, 'pressure-mats')
     || configService.reloadHouseholdAppConfig?.(householdId, 'pressure-mats')
     || {};
@@ -1278,7 +1291,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // `omr` topic; a decoupled subscriber persists completed reads to
   // history/omr/<reader-id>/. The relay reports WHICH POSITIONS WERE MARKED and
   // nothing more — scoring is the consuming app's job, since the mapping from
-  // columns to answers is form-specific. See _extensions/omr-relay.
+  // columns to answers is form-specific. See __platforms/esp32/targets/omr-relay.
   const omrReadersConfig = configService.getHouseholdAppConfig(householdId, 'omr-readers')
     || configService.reloadHouseholdAppConfig?.(householdId, 'omr-readers')
     || {};
@@ -1316,7 +1329,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // Automotive relay — ingests the in-car Freematics device's trip/snapshot
   // stream (source: 'obd-relay') whenever the car is on home WiFi and
   // re-broadcasts on the `automotive` topic; a decoupled persister writes
-  // trips + snapshots to history/automotive/. See _extensions/obd-relay.
+  // trips + snapshots to history/automotive/. See __platforms/esp32/targets/obd-relay.
   const vehiclesRelayConfig = configService.getHouseholdAppConfig(householdId, 'vehicles')
     || configService.reloadHouseholdAppConfig?.(householdId, 'vehicles')
     || {};
@@ -1327,7 +1340,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // later, once the trigger pipeline's triggerDispatchService exists, so BLE
   // scans flow through the same queue/play/open → TV-wake path the retired USB
   // scanner used. See the "Barcode ingress" block + the relay wiring next to
-  // createTriggerApiRouter() below. (_extensions/content-barcode-relay)
+  // createTriggerApiRouter() below. (__platforms/esp32/targets/content-barcode-relay)
 
   // Fingerprint unlock service — binds the unlock broker to the live bus so
   // `fitness.unlock.request` broadcasts reach the garage client and inbound
@@ -3141,7 +3154,15 @@ export async function createApp({ server, logger, configPaths, configExists, ena
 
   // Strava webhook enrichment (provider-agnostic webhook, Strava adapter)
   let fitnessStateGatesProducer = null;
-  const { stravaEnrichmentService, stravaReconciliationService, stravaSyncHealth, adminIntervention, identityRelay: fitnessIdentityRelay } = await createFitnessApiRuntime({ onEvidenceChanged: onEarningsEvidenceChanged, makePushSender: (options) => createPushSender({ notificationService: notificationStack.notificationService, ...options }), peopleDirectory, parentalSupervision:parentalSupervision.enabled?{service:parentalSupervision.service,garageDeviceId:parentalSupervision.configuration.garage_device_id,scopeId:parentalSupervision.configuration.scope_id,verifyScan:parentalSupervision.verifyScan}:null, createSchoolLearnerDirectory, stateGatesModule, get fitnessStateGatesProducer() { return fitnessStateGatesProducer; }, configService, rootLogger, axios, NodeApplicationScheduler, get householdAdapters() { return householdAdapters; }, userService, harvesterServices, v1Routers, eventBus, loadFitnessConfig, householdId, exerciseLibrary, fitnessServices, userDataService, contentRegistry, contentServices, get createFitnessReceiptCanvas() { return createFitnessReceiptCanvas; }, hardwareAdapters, fingerprintProfileWriter, fitnessPlayableModule });
+  // Only bind the observation to the configured garage. Never infer a fleet id from a room name.
+  const garageDevice = parentalSupervision.configuration?.garage_device_id;
+  let garagePublisher;
+  const observeSpeaker = reachable => {
+    if (!garageDevice) return;
+    garagePublisher ??= ActivityPublisher(deviceLivenessService.activityService,{deviceId:garageDevice,slot:'garage-speaker'});
+    garagePublisher.replace([],{speaker:{reachable}});
+  };
+  const { stravaEnrichmentService, stravaReconciliationService, stravaSyncHealth, adminIntervention, identityRelay: fitnessIdentityRelay } = await createFitnessApiRuntime({ observeSpeaker, onEvidenceChanged: onEarningsEvidenceChanged, makePushSender: (options) => createPushSender({ notificationService: notificationStack.notificationService, ...options }), peopleDirectory, parentalSupervision:parentalSupervision.enabled?{service:parentalSupervision.service,garageDeviceId:parentalSupervision.configuration.garage_device_id,scopeId:parentalSupervision.configuration.scope_id,verifyScan:parentalSupervision.verifyScan}:null, createSchoolLearnerDirectory, stateGatesModule, get fitnessStateGatesProducer() { return fitnessStateGatesProducer; }, configService, rootLogger, axios, NodeApplicationScheduler, get householdAdapters() { return householdAdapters; }, userService, harvesterServices, v1Routers, eventBus, loadFitnessConfig, householdId, exerciseLibrary, fitnessServices, userDataService, contentRegistry, contentServices, get createFitnessReceiptCanvas() { return createFitnessReceiptCanvas; }, hardwareAdapters, fingerprintProfileWriter, fitnessPlayableModule });
   // Household market (spending side): bind the ports composed after the
   // economy — state gates, printers, users, the garage fingerprint reader —
   // then start its sweeps and feed polling. Inert while `market.mode` is off.
@@ -3342,6 +3363,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // REST call per device per interval — ADB is only consulted once the emulator
   // is actually in front, so an idle house is nearly free.
   const arcadeGameSessionTracking = createArcadeGameSessionTracking({
+    activityService: deviceLivenessService.activityService,
     sendPush: createPushSender({ notificationService: notificationStack.notificationService, category: 'household_alert', source: 'arcade', recipient: (target) => recipientForNotifyService(target) }),
     devicesConfig: devicesConfig.devices || {},
     gamesConfig: configService.getHouseholdAppConfig(householdId, 'games'),
@@ -3711,6 +3733,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: 'playback-hub-session' }),
   }) ?? null;
   v1Routers.device = withRequestContext(createDeviceApiRouter({
+    activityService: deviceLivenessService.activityService,
     householdId, shareTargets,
     otpRegistry: workloads,
     parentUnlocks: householdId === mediaOwner ? stateGatesModule.parentUnlocks : null,
@@ -5573,7 +5596,12 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // Prod container only, so a dev backend on the same data tree neither
   // relaunches the app nor pages anyone a second time.
   if (isDocker && enableScheduler) {
+    let pianoPublisher;
     createPianoBridgeSupervisor({
+      observeSpeaker(deviceId,reachable,intervalMs) {
+        pianoPublisher ??= ActivityPublisher(deviceLivenessService.activityService,{deviceId,slot:'piano-speaker',intervalMs});
+        pianoPublisher.replace([],{speaker:{reachable}});
+      },
       configService,
       haGateway: homeAutomationAdapters.haGateway,
       sendPush: createPushSender({

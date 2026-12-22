@@ -1,0 +1,9 @@
+schema: 1
+id: rf
+module: rf
+constraints:
+  target: rf-blaster
+  pins:
+    - 26
+    - 32
+    - 27

@@ -8,8 +8,22 @@ system's share sheet, its service worker receives the form POST and redirects
 locally to the same chooser. A web app manifest cannot change a site's own
 sharing menu.
 
-For Chrome, load [Share to Dayside](../../../_extensions/dayside-share) as an
-unpacked extension. Open `chrome://extensions`, enable Developer mode, choose
+For Chromium, select `platform: chromium` and `variant: extension` in the existing device record.
+Omitting the variant also selects the extension. Use `profiles: [share/share]` for toolbar
+and context menus only, or `profiles: [share/youtube]` to include those features and
+the YouTube panel on www.youtube.com and music.youtube.com. The base extension needs
+activeTab for the current page, contextMenus for right-click sharing and storage for the origin.
+
+Run from the repository root with Node, zip and unzip installed. Set ID to the device ID,
+DEVICES to the private inventory directory and OUT to a private output directory outside Git.
+
+```sh
+node tools/cli/device.cli.mjs build "$ID" --devices "$DEVICES" --out "$OUT"
+```
+
+Use the target's `current.json` under OUT to locate the verified `extension.zip`.
+Compare its SHA-256 with the printed digest. Extract it to an empty folder.
+Open `chrome://extensions`, enable Developer mode, choose
 **Load unpacked**, and select that folder. Enter the HTTPS origin of your station
 in the extension options. Reload any already-open YouTube tab. The toolbar shares
 the current URL. The context menu shares a link, selected text or the page.
@@ -121,7 +135,7 @@ fetch passes them.
 
 ## The fetch service
 
-`_extensions/ytdlp-fetch/` (`server.mjs`, `Dockerfile`, `docker-compose.yml`) is
+`__app_modules/media/media/services/ytdlp-fetch/` (`server.mjs`, `Dockerfile`, `docker-compose.yml`) is
 yt-dlp as a small HTTP service in the `ytdlp` sidecar. The sidecar shares the
 `vpn` container's network namespace, so every fetch leaves through the VPN, with
 PO tokens from `ytdlp-pot`. The video stays in the service's own storage
@@ -559,7 +573,7 @@ share. The page logs `search-link` events with the link's host or the bare id on
 | Screen | `frontend/src/composition/screens/session/shareFileSwap.js` | The quickstart swap: matches the screen by `currentItem.share.jobId`, re-adopts the same id |
 | Browser | `media/media/browser/provenance/ProvenanceHandoff.jsx` | `progress` and `failed` props |
 | Player | `__capabilities/playback/browser/player/components/SinglePlayer.jsx` | `intro.holdRequest` (no play-info fetch while held), `intro.abandon` (advance past the title), `intro.hold` reported through `onRequestHold` (Player `getRequestHold`, read by `playerSessionBridge.js`); `intro.frame` (the frame slot: backdrop, chrome, the video's inset; `frame.provisional` reported through `onProvisional`, Player `getProvisional`) |
-| Service | `_extensions/ytdlp-fetch/` | The fetch service and its image |
+| Service | `__app_modules/media/media/services/ytdlp-fetch/` | The fetch service and its image |
 
 Only the adapters know which service a link is from. The share router, the use
 case and the browser code see a `provider` string, which picks a logo and accent

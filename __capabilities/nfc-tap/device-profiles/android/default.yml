@@ -1,0 +1,4 @@
+schema: 1
+id: default
+module: nfc-tap
+depends: [capability/notifications/default]

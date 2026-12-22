@@ -145,7 +145,8 @@ export function segmentItems({ sidecars, params = {}, rng } = {}) {
         contentId,
         title: segment.name,
         subtitle,
-        segment: { start, end, ...fades },
+        segment: { start, end, ...fades,
+          ...(typeof segment.description === 'string' && segment.description.trim() ? { description: segment.description } : {}) },
         ...(hasSong(segment) ? { song: segment.song } : {}),
       });
     }

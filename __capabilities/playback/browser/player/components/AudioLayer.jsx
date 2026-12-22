@@ -1,3 +1,4 @@
+import { useSoundtrack } from '../../sessions/slideshowActivity.js';
 import React, { useRef, useEffect, useCallback, useState } from 'react';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import PropTypes from 'prop-types';
@@ -48,14 +49,14 @@ function useRampedVolume(target, durationMs) {
  * Renders an inner <Player> for actual playback. Controls pause/duck/skip
  * behavior based on the current queue item's media type.
  *
- * Uses DOM queries to find the audio element because React 18.3's internal
- * ref format breaks useImperativeHandle forwarding for nested forwardRef
- * components — playerRef.current never gets populated.
+ * The nested Player exposes its queue for activity reporting. Pause and
+ * resume still use the mounted media element.
  *
  * Modes: hidden | overlay | mini
  * Behaviors: pause (default) | duck | skip
  */
 export function AudioLayer({
+  ownerId,
   contentId,
   behavior = 'pause',
   mode = 'hidden',
@@ -158,6 +159,9 @@ export function AudioLayer({
     }
   }, [isVideo, behavior, audioQueue, getAudioEl, contentId]);
 
+  const playerRef = useRef(null);
+  useSoundtrack(playerRef, audioQueue?.length && Player ? ownerId : null,
+    mode === 'hidden', behavior === 'duck' ? musicVolume : null);
   const noop = useCallback(() => {}, []);
 
   if (!audioQueue || !Player) return null;
@@ -171,6 +175,7 @@ export function AudioLayer({
   return (
     <div ref={containerRef} className={containerClass} style={containerStyle} data-track="audio">
       <Player
+        ref={ownerId ? playerRef : undefined}
         auxiliary
         playerType="background"
         queue={audioQueue}
@@ -185,6 +190,7 @@ export function AudioLayer({
 }
 
 AudioLayer.propTypes = {
+  ownerId: PropTypes.string,
   contentId: PropTypes.string.isRequired,
   behavior: PropTypes.oneOf(['pause', 'duck', 'skip']),
   mode: PropTypes.oneOf(['hidden', 'overlay', 'mini']),

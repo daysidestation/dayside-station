@@ -1,0 +1,4 @@
+[
+  {"op":"car-observation","visible":true,"sample":600},
+  {"op":"car-observation","visible":false,"sample":800}
+]

@@ -155,7 +155,7 @@ export function loadEmulatorConfig({
         ? { width: manifest.native.width, height: manifest.native.height }
         : null,
       // The bezel's screen opening (percent of the bezel). A handheld's RetroArch places
-      // the picture in it (handheldViewport.mjs); null when the manifest has none.
+      // the picture in it; null when the manifest has none.
       screen: ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(manifest.presentation?.screen?.[k]))
         ? { x: manifest.presentation.screen.x, y: manifest.presentation.screen.y,
           width: manifest.presentation.screen.width, height: manifest.presentation.screen.height }

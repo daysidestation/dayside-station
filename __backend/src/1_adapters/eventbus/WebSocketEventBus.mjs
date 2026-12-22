@@ -106,9 +106,9 @@ export class WebSocketEventBus {
 
   // A kiosk publishes its generic screen state while the server independently
   // projects a durable play session for the same device. The arcade-game-session
-  // projection is authoritative until it publishes idle; lower-authority
-  // heartbeats are suppressed so the Fleet never flickers back to idle mid-game.
-  #arcadeGameSessionAuthority = new Set();
+  // projection replaces only a generic idle heartbeat. Independent players
+  // still publish their own changes, including explicit stops.
+  #arcadeGameSessionAuthority = new Map();
 
   // Event handlers
   #connectionHandlers = [];
@@ -477,9 +477,10 @@ export class WebSocketEventBus {
         if (state === 'idle' || state === 'stopped') {
           this.#arcadeGameSessionAuthority.delete(parsed.deviceId);
         } else {
-          this.#arcadeGameSessionAuthority.add(parsed.deviceId);
+          this.#arcadeGameSessionAuthority.set(parsed.deviceId, Date.now() + 15000);
         }
-      } else if (this.#arcadeGameSessionAuthority.has(parsed.deviceId)) {
+      } else if (state === 'idle' && payload?.reason === 'heartbeat' && !snapshot.meta?.playbackOwner
+        && this.#arcadeGameSessionAuthority.get(parsed.deviceId) > Date.now()) {
         this.#logger.debug?.('eventbus.device_state.suppressed_lower_authority', {
           deviceId: parsed.deviceId,
           state,
@@ -1087,10 +1088,13 @@ export class WebSocketEventBus {
     try {
       message = JSON.parse(rawMessage.toString());
     } catch (err) {
-      this.#logger.warn?.('eventbus.invalid_message', { clientId, error: err.message });
+      this.#logger.warn?.('eventbus.invalid_message', { clientId });
       return;
     }
 
+    // Raw activity observations must never reach wildcard listeners, even
+    // on legacy buses where identify is a client-provided routing hint.
+    if ([message?.protocol,message?.topic,message?.type].includes('device-activities.v1')) return;
     if (this.#socketAccess) return this.#scopedInput(this.#clients.get(clientId), message);
 
     if (message?.topic === 'device-state') {

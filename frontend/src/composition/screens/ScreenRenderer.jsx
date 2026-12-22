@@ -598,7 +598,7 @@ export function ScreenRenderer({ screenId: propScreenId }) {
                   {sessionControls && sessionSource && (
                     <ScreenSessionControlsHost controls={sessionControls} source={sessionSource} />
                   )}
-                  <ScreenSessionPublishers wsConfig={config.websocket} />
+                  <ScreenSessionPublishers wsConfig={config.websocket} screenId={screenId} source={sessionSource} />
                   <ScreenSubscriptionHandler subscriptions={config.subscriptions} />
                   <ScreenScreensaver config={config.screensaver} />
                   <ScreenExit config={config.exit} />

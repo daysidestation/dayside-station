@@ -230,6 +230,8 @@ export class HubFleetBridge {
    * @type {Map<string, { fingerprint: string, state: string, position: number, rate: number, lastPublishedAt: number }>}
    */
   #lanes = new Map();
+  #publishLane;
+  #publishers = new Map();
   #readCredits;
   #readWords;
   #credits = new Map();
@@ -252,10 +254,11 @@ export class HubFleetBridge {
    *   clock?: { now: () => number }
    * }} deps
    */
-  constructor({ realtimeGateway, logger, heartbeatMs = DEFAULT_HEARTBEAT_MS, clock, queueSource = null, queueRefreshMs = QUEUE_REFRESH_MS } = {}) {
+  constructor({ realtimeGateway, publishLane, logger, heartbeatMs = DEFAULT_HEARTBEAT_MS, clock, queueSource = null, queueRefreshMs = QUEUE_REFRESH_MS } = {}) {
     if (!realtimeGateway?.observeHubStatus || !realtimeGateway?.publishDeviceState) {
       throw new Error('HubFleetBridge: realtimeGateway required');
     }
+    this.#publishLane = publishLane;
     this.#realtimeGateway = realtimeGateway;
     this.#logger = logger || console;
     this.#heartbeatMs = heartbeatMs;
@@ -296,6 +299,8 @@ export class HubFleetBridge {
       try { this.#unsubscribe(); } catch { /* ignore */ }
       this.#unsubscribe = null;
     }
+    for (const publisher of this.#publishers.values()) publisher.dispose();
+    this.#publishers.clear();
     this.#lanes.clear();
     this.#credits.clear();
     this.#queues.clear();
@@ -334,16 +339,27 @@ export class HubFleetBridge {
   }
 
   /**
-   * Drops what is kept or being read of speakers the hub no longer lists, so a late answer does not publish
-   * one again. A status that is empty, or has a lane without a name, does not say who left: it drops nothing.
+   * Ends what is published of speakers the hub no longer lists, and drops what is being read of them, so a late
+   * answer does not publish one again. A status with a lane it cannot name does not say who left: it ends
+   * nothing. An empty one ends every speaker's activity but keeps the credits already read, detached from
+   * their lanes, so a hub that comes back does not look every track up again.
    * @private
    */
   #forgetMissing(devices) {
     const colors = new Set(devices.map((lane) => lane?.color));
-    if (colors.size === 0 || [...colors].some((color) => !nonEmpty(color))) return;
+    if ([...colors].some((color) => !nonEmpty(color))) return;
+    const gone = (deviceId) => !colors.has(deviceId.slice(SPEAKER_DEVICE_ID_PREFIX.length));
+    for (const deviceId of this.#lanes.keys()) {
+      if (!gone(deviceId)) continue;
+      this.#publishers.get(deviceId)?.dispose();
+      this.#publishers.delete(deviceId);
+      this.#lanes.delete(deviceId);
+    }
     for (const color of this.#queues.keys()) if (!colors.has(color)) this.#queues.delete(color);
-    for (const deviceId of this.#credits.keys()) {
-      if (!colors.has(deviceId.slice(SPEAKER_DEVICE_ID_PREFIX.length))) this.#credits.delete(deviceId);
+    for (const [deviceId, entry] of this.#credits) {
+      if (!gone(deviceId)) continue;
+      if (colors.size === 0) entry.lane = null;
+      else this.#credits.delete(deviceId);
     }
   }
 
@@ -354,6 +370,9 @@ export class HubFleetBridge {
    * @private
    */
   #handleLane(lane, nowMs, nowIso) {
+    // Async enrichments carry the original lane timestamp. A lookup that
+    // outlives the observation cannot bring a silent hub back online.
+    if (this.#clock.now() - nowMs >= 15000) return;
     let mapped = null;
     try {
       mapped = mapLaneToSnapshot(lane, nowIso, this.#queueFor(lane, nowMs));
@@ -372,6 +391,10 @@ export class HubFleetBridge {
 
     const { deviceId, snapshot } = mapped;
     this.#applyCredits(deviceId, snapshot, lane, nowMs);
+    if (this.#publishLane) {
+      try { this.#observeLane(deviceId, lane, snapshot, nowMs); }
+      catch (error) { this.#logger.warn?.('playback-hub.activity.failed', { deviceId, error:error.message }); }
+    }
     // Fingerprint everything except meta.updatedAt and position. Both remotes
     // carry the position forward while playing, so a moving playhead is not a
     // change: it rides the heartbeat. A seek (the position far from where
@@ -416,6 +439,40 @@ export class HubFleetBridge {
     });
 
     this.#safePublish({ deviceId, snapshot, reason, ts: nowIso });
+  }
+
+  #observeLane(deviceId, lane, snapshot, observedAt) {
+    let publisher = this.#publishers.get(deviceId);
+    if (!publisher) {
+      publisher = this.#publishLane(deviceId);
+      this.#publishers.set(deviceId, publisher);
+    }
+    const linked = typeof lane.bt_connected === 'boolean';
+    const status = {
+      hub: { reachable:true },
+      ...(linked && { speaker:{ reachable:lane.bt_connected } }),
+      ...(lane.browserId && { browserId:lane.browserId }),
+      audio: {
+        route: deviceId,
+        ...(Number.isFinite(lane.volume) && { volume:snapshot.config.volume }),
+        ...(typeof lane.muted === 'boolean' && { muted:lane.muted }),
+        ...(Array.isArray(lane.channels) && { channels:lane.channels }),
+      },
+    };
+    const contexts = [{schema:'outputs',version:1,payload:{
+      kind:'audio',deviceId,...(linked && {available:lane.bt_connected}),
+    }}];
+    if ((lane.moveId || lane.dispatchId) && (!lane.dispatchPhase || lane.dispatchPhase === 'started')) {
+      contexts.push({schema:'origin',version:1,payload:{
+        kind:lane.moveId ? 'inherited' : 'remote',
+        ...(lane.moveId && {moveId:lane.moveId}),
+        ...(lane.dispatchId && {dispatchId:lane.dispatchId}),
+      }});
+    }
+    publisher.replace(snapshot.currentItem ? [{
+      schema:'media.playback',version:1,id:snapshot.sessionId,primary:false,
+      label:snapshot.currentItem.title || lane.label || deviceId, payload:snapshot,contexts,
+    }] : [], status, observedAt);
   }
 
   // One lookup per current track. A slow catalog must not hold up transport
@@ -482,6 +539,7 @@ export class HubFleetBridge {
 
   /** The entry's lane again, as last polled, with what has been read of its track since. */
   #republish(entry) {
+    if (!entry.lane) return; // its speaker left the hub
     this.#handleLane(entry.lane, entry.at, new Date(entry.at).toISOString());
   }
 

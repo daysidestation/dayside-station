@@ -182,3 +182,12 @@ test('public product entries cannot hide owner cycles; diagnostics include every
   f.stage('__app_modules/learning/piano/browser/cycle.mjs');
   green(f.run(true));
 });
+
+test('media and dispatch consumers can use the reviewed invitation, timeline and share entries', async () => {
+  const { PUBLIC_OWNER_ENTRIES } = await import('../../../tools/scripts/owner-entry-policy.mjs');
+  for (const entry of [
+    '__capabilities/device-dispatch/shared/zoomInvite.mjs',
+    '__capabilities/playback/browser/timeline.mjs',
+    '__app_modules/media/media/browser/share/SharePage.jsx',
+  ]) assert.ok(PUBLIC_OWNER_ENTRIES.has(entry), entry);
+});

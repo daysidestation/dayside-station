@@ -1,3 +1,4 @@
+import { ActivityParent, mountId, useDeviceActivity } from '../../../../../__capabilities/screen-host/browser/publishers.mjs';
 import React, { useCallback, useEffect, Suspense, lazy } from 'react';
 import { useMenuNavigationContext } from "../../../../../__capabilities/screen-host/browser/menu-navigation.mjs";
 import { useScreenOverlay } from "../../../../../__capabilities/screen-host/browser/overlays.mjs";
@@ -54,7 +55,30 @@ function threadShaderIntoContent(selection) {
  * @param {Object|string} props.rootMenu - The root menu configuration (list name or menu object)
  * @param {React.RefObject} [props.playerRef] - Optional ref forwarded to Player for playback broadcast
  */
-export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT = 0, participantClient, participantRegistry = participantBrowserRegistry, onActivityReturn, onHostErrorBack, onActivityStart, onReturnTarget, getReturnMenuId, loadContentMenu, resolveMenuSource, onNavigationCancel, refreshParticipant, refreshToken = 0, reloadPendingRoot, hostError = null, pendingListRetryMs = PENDING_LIST_RETRY_MS }) {
+export function MenuStack(props) {
+  const { stack, currentContent } = useMenuNavigationContext();
+  const source = [...stack].reverse().find(row => row.type === 'menu' && row.props.sourceController);
+  const menu = source?.props.list ?? props.rootMenu;
+  const agendaId = props.agendaId ?? (menu?.id?.startsWith?.('agenda:') ? menu.id : null);
+  const id = React.useMemo(mountId,[agendaId]);
+  const selection = currentContent?.props?.selection ?? currentContent?.props;
+  const label = currentContent?.type !== 'menu' && (selection?.label || selection?.title);
+  const focused = !currentContent || currentContent.type === 'menu';
+  const plex = currentContent?.type === 'plex-menu' && currentContent.props?.list;
+  const collection = plex?.contentId ?? (plex?.plex != null ? 'plex:'+plex.plex : null);
+  useDeviceActivity(currentContent?.type === 'plex-menu' ? {
+    schema:'navigation.browse',focused:true,payload:{collectionId:/^plex:[\w-]+$/.test(collection) ? collection : 'plex',depth:stack.length+1},
+  } : null);
+  const step = typeof label === 'string' && label.trim();
+  useDeviceActivity(React.useMemo(() => agendaId ? {
+    id, schema:'agenda.session', focused, label:menu?.title || 'Agenda',
+    payload:{agendaId,...(step && {step})},
+    activityPlayerRef:props.playerRef,
+  } : null,[agendaId,id,menu?.title,focused,step,props.playerRef]));
+  return <ActivityParent.Provider value={agendaId ? id : null}><MenuContents {...props}/></ActivityParent.Provider>;
+}
+
+function MenuContents({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT = 0, participantClient, participantRegistry = participantBrowserRegistry, onActivityReturn, onHostErrorBack, onActivityStart, onReturnTarget, getReturnMenuId, loadContentMenu, resolveMenuSource, onNavigationCancel, refreshParticipant, refreshToken = 0, reloadPendingRoot, hostError = null, pendingListRetryMs = PENDING_LIST_RETRY_MS }) {
   const { stack, currentContent, depth, push, pop, reset, replace, getSelection, setSelectionAtDepth, registerMenuBackHandler, unregisterMenuBackHandler, notifyNavigationIntent, subscribeNavigationIntent } = useMenuNavigationContext();
   const currentContentRef = React.useRef(currentContent);
   currentContentRef.current = currentContent;
@@ -369,7 +393,7 @@ export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT =
           }
           const Adapter = participantRegistry.resolvePassthrough(consumer);
           if (!Adapter || result.action !== props.action) throw new Error('This activity is unavailable on this device');
-          replace({type:'participant-passthrough', props:{Adapter, action:result.action, target:result.target}});
+          replace({type:'participant-passthrough', props:{Adapter, label:props.selection?.label || props.selection?.title, action:result.action, target:result.target}});
         }}
         onReady={result => {
           const mount = participantRegistry.resolve(result);
@@ -383,7 +407,7 @@ export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT =
             setSelectionAtDepth(parentDepth, getSelection(parentDepth).index, returnTo.item_uid);
           }
           if(sourceController) sourceController.returnTarget(returnTo); else onReturnTarget?.(returnTo);
-          replace({type:'participant-result', props:{mount, result:{...result, return_to:returnTo ?? undefined}}});
+          replace({type:'participant-result', props:{mount, label:props.selection?.label || props.selection?.title, result:{...result, return_to:returnTo ?? undefined}}});
         }} />;
 
     case 'participant-passthrough': {
@@ -410,6 +434,7 @@ export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT =
       // PlexMenuRouter fetches data, detects type, and renders appropriate view
       return (
         <PlexMenuRouter
+          stackReportsBrowse
           plexId={props.list?.plex}
           contentId={props.list?.contentId}
           list={props}

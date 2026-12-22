@@ -179,6 +179,15 @@ describe('LocalSessionController — transport', () => {
     expect(handle.seek).toHaveBeenLastCalledWith(25);
   });
 
+  it('steps from recording time when the local renderer starts at zero', () => {
+    const c = makeController();
+    c.store.dispatch({type:'LOAD_ITEM',item:{contentId:'p:1',format:'video',segment:{start:2665,end:2915}}});
+    const handle = {seek:vi.fn(),getMediaElement:()=>({currentTime:102}),getContentTime:()=>2767};
+    c.setPlayerHandle(handle);
+    c.transport.seekRel(10);
+    expect(handle.seek).toHaveBeenCalledWith(2777);
+  });
+
   it('seek position changes only after real Player evidence; seekRel resolves from the hot tier', () => {
     const c = makeController();
     const handle = { play: vi.fn(), pause: vi.fn(), seek: vi.fn() };

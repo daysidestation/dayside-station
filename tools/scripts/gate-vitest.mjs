@@ -120,7 +120,7 @@ async function writeCoverageAreas() {
   return out;
 }
 
-const ROOTS = ['tests', '__backend', 'frontend', 'shared', '__app_modules', '__capabilities', 'tools/cli', 'tools/scripts'];
+const ROOTS = ['tests', '__backend', 'frontend', 'shared', '__app_modules', '__capabilities', '__platforms', 'tools/cli', 'tools/scripts'];
 const EXCLUDE = [
   /\/node_modules\//, /\/\.claude\//, /\/\.worktrees\//, /\/_deleteme\//,
   // Stray root-owned copies in the main checkout (byte-identical duplicates
@@ -153,7 +153,7 @@ function walk(dir, out = []) {
     // directory, not the link. `lstat` semantics (withFileTypes) keep the
     // population to real files reached by their real path.
     if (entry.isSymbolicLink()) continue;
-    if (entry.isDirectory()) walk(full, out);
+    if (entry.isDirectory() && !['node_modules', '.pio', '.gradle', '.cxx'].includes(entry.name)) walk(full, out);
     else if (entry.isFile() && /\.test\.(js|jsx|mjs)$/.test(entry.name)) out.push(full);
   }
   return out;

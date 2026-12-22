@@ -8,7 +8,7 @@
 **Vitest is the only unit and integration runner.** Jest was retired on 2026-11-28
 (its suites converted), and so were the orphaned `node:test` files, which no runner
 had been executing. Playwright runs browser flows. Self-contained packages with their
-own `package.json` (`_extensions/*`, the fitness controller satellite) keep their own
+own `package.json` (`__platforms/*`, the fitness controller satellite) keep their own
 `npm test`; the nightly gate runs those.
 
 Which runner owns a file is decided by its imports: `from 'vitest'`, or bare
@@ -96,8 +96,7 @@ fresh worktree, and warns only if generation fails.
 
 Tests import through the `package.json` `imports` map (`#system/`, `#adapters/`,
 `#domains/`, `#apps/`, `#api/`, `#composition/`, `#backend/`, `#frontend/`,
-`#shared/`, `#fixtures/` → `tests/_fixtures/`, `#testlib/` → `tests/_lib/`,
-`#extensions/`), which vitest and Node both resolve. Use them rather than long
+`#shared/`, `#fixtures/` → `tests/_fixtures/`, `#testlib/` → `tests/_lib/`), which vitest and Node both resolve. Use them rather than long
 relative paths: a moved test file then keeps working.
 
 ## Test Categories

@@ -370,7 +370,7 @@ reader in sim mode. See `__docs/runbooks/fingerprint-unlock-simulation.md`.
   `frontend/src/modules/Fitness/player/` (show + player).
 - Frontend manager: `frontend/src/modules/Fitness/widgets/FingerprintManager/`.
 - On-box (all in the `dayside-fitness` container — host keeps no fingerprint stack):
-  `_extensions/fitness/src/` — the WS server (subscribes to the request topics), the
+  `__app_modules/wellness/fitness/services/fitness-controller/src/` — the WS server (subscribes to the request topics), the
   libfprint enroll/identify helper, the continuous scan loop, the single-reader arbiter, and
   the hardware-free sim. The image carries the libfprint runtime + fprint GI binding +
   python3-gi; compose bind-mounts the template store.

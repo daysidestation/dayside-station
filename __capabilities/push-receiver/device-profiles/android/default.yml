@@ -1,0 +1,4 @@
+schema: 1
+id: default
+module: push-receiver
+depends: [capability/notifications/default]

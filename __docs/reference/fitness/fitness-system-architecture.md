@@ -635,7 +635,7 @@ WebSocketService.connect()
      └──▶ ws.onerror → log, attempt reconnect
 ```
 
-**Sensor bridge → backend (`_extensions/fitness/src/server.mjs`).** The garage
+**Sensor bridge → backend (`__app_modules/wellness/fitness/services/fitness-controller/src/server.mjs`).** The garage
 bridge is a Node `ws` client, so it must detect a black-holed socket itself — a
 lossy link can leave the socket OPEN with no FIN/RST while `send()` buffers into
 nothing. It pings every 5s and terminates the socket when nothing (pong or

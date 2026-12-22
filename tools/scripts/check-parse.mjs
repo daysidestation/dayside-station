@@ -38,7 +38,7 @@ const SKIP_DIRS = new Set([
   '.claude', '.claire', '.worktrees', '.superpowers', 'playwright-report',
   'test-results', '.vite', '.cache', 'venv', '__pycache__',
   // Firmware build output. `pio run` drops a vendored Arduino/ESP-IDF tree in
-  // here, so a host that has ever built an `_extensions/*/firmware` target
+  // here, so a host that has ever built an `__platforms/*/firmware` target
   // would otherwise have this gate grading Espressif's C — code we neither own
   // nor can fix, and whose failure would say nothing about this repo.
   '.pio',

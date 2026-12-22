@@ -99,7 +99,9 @@ export function toQueueItem(item) {
   // Slideshow config (stamped by QueryAdapter on image items)
   if (item.slideshow) qi.slideshow = item.slideshow;
   if (item.titlecard) qi.titlecard = item.titlecard;
+  if (item.queueRole === 'break') qi.queueRole = 'break';
   if (item.segment) qi.segment = item.segment;
+  if (item.clipSource) qi.clipSource = item.clipSource;
   // A clip's playback timeline (origins + catalog end), so the player can map
   // the window's end without a `/play` round trip.
   if (item.contentTimeline) qi.contentTimeline = item.contentTimeline;

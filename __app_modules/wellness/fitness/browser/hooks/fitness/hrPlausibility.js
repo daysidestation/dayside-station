@@ -5,7 +5,7 @@
  * Background: the garage ANT+ bridge pairs to ANY device broadcasting an HR page
  * (wildcard scan), so dying straps and bike sensors can leak a junk reading
  * (e.g. 10/11 BPM from a strap in a drawer) into a session. The bridge now gates
- * 50–230 BPM at ingestion (_extensions/fitness/src/ant.mjs), but the recorders
+ * 50–230 BPM at ingestion (__app_modules/wellness/fitness/services/fitness-controller/src/ant.mjs), but the recorders
  * apply their own floor as defense-in-depth for the simulation/BLE paths and in
  * case the bridge regresses.
  *
@@ -54,7 +54,7 @@ export function sanitizeHeartRate(value) {
  * accepting the 204s and holding the real readings (2026-10-24 audit) — a
  * Fire stint built entirely from corrupt packets.
  *
- * The garage bridge runs the same rule (satellites/fitness-controller/src/
+ * The garage bridge runs the same rule (services/fitness-controller/src/
  * hrSpikeGate.mjs) so the bad value is stopped at the source too; this copy is
  * the browser's own guard for BLE, simulation and a bridge that regresses.
  */

@@ -1,3 +1,4 @@
+import { useDeviceActivity } from '../../../../../__capabilities/screen-host/browser/activity.mjs';
 import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
@@ -58,6 +59,7 @@ import { scoreViewPath } from './modes/SheetMusic/sheetMusicModel.js';
  * its own route would silently break that.
  */
 export function PianoMenu() {
+  useDeviceActivity({schema:'navigation.browse',focused:true,payload:{collectionId:'piano'}});
   const navigate = useNavigate();
   const { pianoId, basePath, config } = usePianoKioskConfig();
   const { pressNote, releaseNote } = usePianoMidi();

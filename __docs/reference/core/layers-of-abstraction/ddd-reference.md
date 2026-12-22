@@ -68,7 +68,7 @@ Owner CLIs (`__app_modules/*/*/cli/`, `__capabilities/*/cli/`) operate on the li
 data tree and are held to the same rule. CLIs that predate the gate are frozen in
 `tools/scripts/audit-direct-fs-cli-baseline.json`: a listed file may keep its import,
 nothing new may join the list, and a listed file that no longer imports `fs` must
-be removed from it. `satellites/` and `scripts/` are standalone programs and are
+be removed from it. `services/` and `scripts/` are standalone programs and are
 not scanned.
 
 The gateway exists so that path containment, `EACCES` diagnostics, atomic

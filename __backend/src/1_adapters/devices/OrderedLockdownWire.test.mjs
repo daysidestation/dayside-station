@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { createPortalInputLock } from '../../5_composition/modules/supervision.mjs';
 
-const fixture = new URL('../../../../_extensions/dayside-android/capabilities/lockdown/payload/src/test/resources/ordered-lockdown.json', import.meta.url);
+const fixture = new URL('../../../../__platforms/android/capabilities/lockdown/payload/src/test/resources/ordered-lockdown.json', import.meta.url);
 const commands = JSON.parse(readFileSync(fixture, 'utf8'));
 
 it('round trips ordered stop and release on the Dayside Station Android wire', async () => {

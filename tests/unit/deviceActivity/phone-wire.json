@@ -1,0 +1,60 @@
+[
+  {
+    "protocol": "device-activities.v1",
+    "instanceId": "generation",
+    "action": "open",
+    "slot": "native"
+  },
+  {
+    "protocol": "device-activities.v1",
+    "report": {
+      "mode": "full",
+      "observedAt": 200020,
+      "activities": [{
+        "schema": "media.playback",
+        "payload": {
+          "meta": {
+            "ownerId": "mobile",
+            "updatedAt": "1970-01-01T00:03:20.020Z"
+          },
+          "sessionId": "music",
+          "state": "playing",
+          "position": 0,
+          "currentItem": {
+            "contentId": "song",
+            "format": "audio"
+          },
+          "config": {
+            "volume": 0,
+            "shader": null,
+            "repeat": "off",
+            "shuffle": false
+          },
+          "queue": {
+            "upNextCount": 0,
+            "items": [],
+            "currentIndex": -1
+          }
+        },
+        "id": "music",
+        "label": "Playback",
+        "version": 1,
+        "primary": true
+      }]
+    },
+    "action": "replace",
+    "lease": "test",
+    "revision": 1
+  },
+  {
+    "protocol": "device-activities.v1",
+    "report": {
+      "mode": "full",
+      "observedAt": 200060,
+      "activities": []
+    },
+    "action": "replace",
+    "lease": "test",
+    "revision": 2
+  }
+]

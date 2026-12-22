@@ -3,7 +3,7 @@
 **Created:** 2026-06-18
 **Class:** `epaper` (hardware e-ink) — distinct from the browser-based kiosk screens (`office.yml`, `living-room.yml`)
 **Reference device:** Seeed reTerminal **E1003** (10.3" mono, 16-gray, IT8951 controller, ESP32-S3)
-**Extension:** `_extensions/eink-panel/` (firmware + build/porting docs)
+**Extension:** `__platforms/esp32/targets/eink-panel/` (firmware + build/porting docs)
 
 ---
 
@@ -41,7 +41,7 @@ E-ink refresh is ~1–3 s with the characteristic flash — great for discrete m
 
 > **This runbook covers operating and extending the *server* side** (configs, views,
 > widgets, verification). For building/flashing/porting *firmware*, see
-> `_extensions/eink-panel/BUILD.md` and `README.md`.
+> `__platforms/esp32/targets/eink-panel/BUILD.md` and `README.md`.
 
 ---
 
@@ -112,7 +112,7 @@ router; `__backend/src/4_api/v1/routers/api.mjs` (~line 101) maps `/eink → ein
 
 **Config SSOT (household data, private):** `data/household/screens/<panelId>.yml`
 
-**Firmware extension:** `_extensions/eink-panel/` (`firmware/`, `README.md`, `BUILD.md`).
+**Firmware extension:** `__platforms/esp32/targets/eink-panel/` (`firmware/`, `README.md`, `BUILD.md`).
 
 ---
 
@@ -334,7 +334,7 @@ Widgets are pure draw functions — `(ctx, box, data, theme) => void` — regist
    height` to the device's native resolution and `rotation`).
 2. Preview server-side immediately (`/api/v1/eink/<newid>/panel`) — the server side is fully
    device-agnostic and needs no firmware to render.
-3. Provision/flash the firmware per `_extensions/eink-panel/BUILD.md` (§5 "Porting recipe"
+3. Provision/flash the firmware per `__platforms/esp32/targets/eink-panel/BUILD.md` (§5 "Porting recipe"
    covers non-E1003 devices).
 
 ### Reload / redeploy after **code** changes
@@ -429,8 +429,8 @@ hot (no rebuild), widgets are code (rebuild), and the device is a thin PNG clien
 
 ## References
 
-- `_extensions/eink-panel/README.md` — extension overview, devices, firmware build/flash
-- `_extensions/eink-panel/BUILD.md` — reproducible build, hard-won gotchas, **porting recipe** for new devices
+- `__platforms/esp32/targets/eink-panel/README.md` — extension overview, devices, firmware build/flash
+- `__platforms/esp32/targets/eink-panel/BUILD.md` — reproducible build, hard-won gotchas, **porting recipe** for new devices
 - `data/household/screens/kitchen-eink.yml` — reference SSOT
 - `frontend/src/screen-framework/` — the browser-screen framework this server framework parallels
 - `ops:docs/runbooks/kiosk-monitoring.md` — the *browser* kiosk class (different system; for contrast)

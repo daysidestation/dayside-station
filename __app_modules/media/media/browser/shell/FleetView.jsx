@@ -1,3 +1,4 @@
+import { ActivityView } from '../fleet/ActivityView.jsx';
 // frontend/src/modules/Media/shell/FleetView.jsx
 // Every configured playback surface, live: state dot (the one stateColor
 // source — status can't lie), current item, progress, stale/offline badges.
@@ -52,8 +53,9 @@ const isOnNow = (device) => !OFF_STATES.has(device?.displayState ?? device?.stat
 const MOVE_HERE_UNAVAILABLE = "This screen's playback can't be moved here.";
 const ACTIVE_STATES = new Set(['playing', 'paused', 'buffering', 'stalled']);
 
-function FleetCard({ deviceId, startStatus, startedBy }) {
-  const { device, entry } = useDevice(deviceId);
+function FleetCard({ device, activity, match, startStatus, startedBy }) {
+  const { id: deviceId, sourceId = deviceId } = device;
+  const { entry } = useDevice(sourceId);
   const localId = useFleetContext()?.identity?.deviceId ?? null;
   const { push } = useNav();
   const { getController } = usePeek();
@@ -70,21 +72,25 @@ function FleetCard({ deviceId, startStatus, startedBy }) {
   // snapshot. The offline label still wins below.
   const reportedState = device?.state ?? snap?.state ?? 'unknown';
   // The asked play state while its intent is open (every surface shows it).
-  const playIntent = useIntent(deviceId, 'playState');
-  const stopIntent = useIntent(deviceId, 'stop');
+  const playIntent = useIntent(sourceId, 'playState');
+  const stopIntent = useIntent(sourceId, 'stop');
   const stopping = stopIntent?.showIntent === true;
   const devState = playIntent?.showIntent && ACTIVE_STATES.has(reportedState) ? playIntent.value : reportedState;
   // A line surface: it shows the pending cue and the words alike, a stop first.
   const lineWords = intentWords(stopIntent) ?? intentCue(stopIntent)
     ?? intentWords(playIntent) ?? intentCue(playIntent);
   const item = snap?.currentItem;
+  // A filtered activity set can look empty too. Only use the separately
+  // delivered legacy item before the first authoritative report.
+  const useLegacyItem = !!item && ACTIVE_STATES.has(snap.state) && !activity?.activities.length
+    && (!activity || activity.revision === 0 || activity.contactOnly === true);
   const duration = item?.duration ?? 0;
   // The screen's clock (the one its Remote draws), re-read once a second
   // while it plays (peek/useDevicePosition.js).
   // This device's own card (as fleet/usePlayingOn.js decides) never asks
   // for a remote controller; an idle or offline card asks for nothing.
   const isThisDevice = device?.isLocal === true || (localId != null && deviceId === localId);
-  const position = useDevicePosition(item && !offline ? deviceId : null, {
+  const position = useDevicePosition(item && !offline ? sourceId : null, {
     entry, playing: !offline && !entry?.isStale && snap?.state === 'playing', remote: !isThisDevice,
   }) ?? snap?.position ?? 0;
   const isActive = !offline && !stopping && ACTIVE_STATES.has(devState);
@@ -98,12 +104,12 @@ function FleetCard({ deviceId, startStatus, startedBy }) {
   const canMoveHere = !!snap?.meta?.playbackOwner;
   // Stopping a slideshow with music behind asks "Keep the music?" here too,
   // and the answer rides the stop command (never inferred from who sent it).
-  const [guardStop, stopGuardDialog] = useSlideshowStopGuard({ deviceId }, snap ?? null, { available: isActive });
+  const [guardStop, stopGuardDialog] = useSlideshowStopGuard({ deviceId: sourceId }, snap ?? null, { available: isActive });
   // A failure is the intent's to say (Contradicted / Lost words below); the
   // rejection is logged here, never swallowed silently.
   const sendTransport = (action, opts) => {
     let result;
-    try { result = getController(deviceId)?.transport?.[action]?.(opts); } catch (error) { result = Promise.reject(error); }
+    try { result = getController(sourceId)?.transport?.[action]?.(opts); } catch (error) { result = Promise.reject(error); }
     result?.catch?.((error) => mediaLog.fleetCommandFailed({ deviceId, action, error: error?.message ?? String(error) }));
   };
 
@@ -140,7 +146,8 @@ function FleetCard({ deviceId, startStatus, startedBy }) {
         </Text>
       )}
       <StartStatusLine deviceId={deviceId} status={startStatus} kind={deviceKind(device)} />
-      {item ? (
+      {match && <strong>Shared match</strong>}
+      {activity && !useLegacyItem ? <ActivityView snapshot={activity}/> : item ? (
         <div className="fleet-card-item">
           {item.thumbnail && <img className="fleet-card-thumb" src={item.thumbnail} alt="" loading="lazy" />}
           <div className="fleet-card-item-meta">
@@ -159,7 +166,7 @@ function FleetCard({ deviceId, startStatus, startedBy }) {
         // that has not reported yet explains itself.
         <Text size="xs" c="dimmed" className="fleet-card-hint">This device hasn't reported yet</Text>
       ) : null}
-      <AudienceRow audience={snap?.audience} deviceId={deviceId} />
+      {!activity && <AudienceRow audience={snap?.audience} deviceId={deviceId} />}
       {isActive && <StartedByLine deviceId={deviceId} info={startedBy ?? null} />}
       <AddOnlyNotice deviceId={deviceId} name={name} controls={controls} />
       {!canShowNotes(device) && <RowNotes deviceId={deviceId} name={name} controls={controls} />}
@@ -179,7 +186,7 @@ function FleetCard({ deviceId, startStatus, startedBy }) {
           size="compact-sm"
           variant="default"
           leftSection={<IconDeviceRemote size={16} />}
-          onClick={() => push('peek', { deviceId })}
+          onClick={() => push('peek', { deviceId: sourceId })}
         >
           Remote
         </Button>
@@ -217,7 +224,7 @@ function FleetCard({ deviceId, startStatus, startedBy }) {
                 leftSection={<IconArrowBarToDown size={16} aria-hidden />}
                 disabled={!canMoveHere}
                 title={canMoveHere ? undefined : MOVE_HERE_UNAVAILABLE}
-                onClick={() => moveHere(deviceId, { contentId: item?.contentId ?? null, title: item?.title ?? null })}
+                onClick={() => moveHere(sourceId, { contentId: item?.contentId ?? null, title: item?.title ?? null })}
               >
                 Move here
               </Button>
@@ -230,19 +237,19 @@ function FleetCard({ deviceId, startStatus, startedBy }) {
           </>
         )}
       </Group>
-      {playOpen && <FleetPlayPicker deviceId={deviceId} onClose={closePlay} openerRef={playOpenerRef} />}
+      {playOpen && <FleetPlayPicker deviceId={deviceId} sourceId={sourceId} displayName={name} onClose={closePlay} openerRef={playOpenerRef} />}
     </li>
   );
 }
 
 export function FleetView() {
-  const { devices, loading, error, connected, store, refresh } = useFleetContext();
+  const { devices, activities, loading, error, connected, store, refresh } = useFleetContext();
   const { push } = useNav();
   const deviceIds = useMemo(() => devices.map((d) => d.id), [devices]);
   const startStatuses = useStartStatuses(deviceIds);
   // What plays where: a change re-reads "Started by" for every row.
   const playingKey = devices.map((d) => {
-    const item = store?.getEntry?.(d.id)?.snapshot?.currentItem;
+    const item = store?.getEntry?.(d.sourceId ?? d.id)?.snapshot?.currentItem;
     return `${d.id}:${d.state ?? ''}:${item?.contentId ?? ''}`;
   }).join('|');
   const startedBy = useStartedByAll(playingKey);
@@ -271,6 +278,18 @@ export function FleetView() {
     return <Text data-testid="fleet-empty" c="dimmed">No devices set up yet.</Text>;
   }
 
+  const groups = new Map();
+  for (const device of devices) {
+    const frame = activities?.get(device.id);
+    const shared = frame?.activities.flatMap(e => e.contexts ?? [])
+      .find(c => c.schema === 'sharedSession' && c.version === 1)?.payload;
+    const key = shared ? shared.id ?? shared.sessionId : device;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(device);
+  }
+  const rows = [...groups.values()].flatMap(group => group.map((device, i) => ({
+    ...device, match: group.length > 1 && i === 0,
+  })));
   return (
     <div data-testid="fleet-view" className="fleet-view">
       <Group justify="space-between" align="center" mb="sm" wrap="wrap" gap="xs">
@@ -292,15 +311,15 @@ export function FleetView() {
       )}
       <ul className="fleet-cards">
         <TopMoreList
-          items={devices}
+          items={rows}
           n={Infinity}
-          canTop={isOnNow}
+          canTop={d => isOnNow(d) || !!activities?.get(d.id)?.activities.length}
           moreAs="li"
           testId="fleet"
           moreLabel={(count) => `Off or not heard from (${count})`}
           onExpand={(counts) => mediaLog.listMoreExpanded({ surface: 'devices', ...counts })}
           renderItem={(d) => (
-            <FleetCard key={d.id} deviceId={d.id} startStatus={startStatuses.get(d.id) ?? null} startedBy={startedBy.get(d.id) ?? null} />
+            <FleetCard key={d.id} device={d} activity={activities?.get(d.id)} match={d.match} startStatus={startStatuses.get(d.id) ?? null} startedBy={startedBy.get(d.id) ?? null} />
           )}
         />
       </ul>

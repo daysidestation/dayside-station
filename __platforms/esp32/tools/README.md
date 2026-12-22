@@ -1,0 +1,16 @@
+# Building a replacement board
+
+Discover contributions with `node tools/cli/device.cli.mjs profiles --platform esp32`. Use the same inventory record for inspect, validate and build. Supply an explicit variant for panels, OBD and calculators. Use the board identifier from the corresponding PlatformIO environment. OBD `native` is a host test and has no board. Existing scale records can use `m5-atom-lite`, `atom` or `m5-atom`. The chosen scale and barcode bindings select the drivers independently.
+
+The adapter uses Homebrew PlatformIO 6.1.19 and an isolated private cache under the ignored `.superpowers/esp32-build` directory. It needs access to the registry and public vendor repositories on first use. Keep build outputs private. The hardware artifact is the application image. The matching bootloader, partitions, ELF and map stay in its generated project. Check the board, flash layout, project options, provisioning plan and signing evidence before using any board-specific recovery procedure. This adapter does not perform a flash. Existing direct project workflows are for private recovery and may still generate credential-bearing files.
+
+## Offline bootstrap
+
+Prepare fresh ESP-IDF NVS data separately in the authorized private provisioning workspace. Use the board's actual NVS partition and the `dayside` namespace. Derive the values from the same device record, including the exact paired peripherals. The generated `include/config.h` shows the required keys for that image in `provisioned()`. The boot wrapper waits before owner setup until all required values are present. Reboot with the provisioned partition in place. No network, serial or BLE enrollment service is enabled by the wrapper.
+
+* Use NVS strings for `WIFI_SSID`, `WIFI_PASSWORD` and any listed `WS_HOST`, `DS_HOST`, `BACKEND_HOST`, `OTA_PASSWORD` or `API_TOKEN`. Use nonempty values of at most 127 bytes. The calculator token needs at least 32 bytes. OBD also uses NVS for its network and host.
+* Store the verified BLE match name in `SCALE_NAME` (the firmware reads it into `SCALE_MATCH_NAME`). Copy the selected barcode address (`BARCODE_MAC` or `SCANNER_MAC`, lowercase colon-separated) from the verified peripheral bindings. A name-only scanner selection still requires a confirmed address at provisioning.
+* For a kitchen scanner, also provision `BARCODE_ID` from `barcode.id` and `BARCODE_ROUTE` from `barcode.route` in that scale record. For example, a nutrition scanner might use `nutribot-upc` and `nutribot`. Confirm these values alongside the MAC. Missing or empty values block startup.
+* For IR and RF, supply `count` as a nonzero unsigned byte. For each zero-based index N, supply `nameN` as a string and `dataN` as a blob of little-endian unsigned 16-bit pulse durations in microseconds. Use 2 to 256 nonzero durations for IR or 2 to 400 for RF. Optional RF `repeatsN` and `gapN` are unsigned 16-bit values defaulting to 8 and 10000.
+
+Review the public generator defaults against the actual hardware before qualification. They assume port 3111, the standard KitchenIQ service and characteristic, and the ATOM OMR UART pins 22 and 19. Private tuning, optional peripherals, hardware identity, pairing, authenticated updates, and reconnect and concurrent operation require private acceptance. A compiled image alone does not establish readiness to deploy.

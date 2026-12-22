@@ -42,7 +42,7 @@ import { initialLinkEpisode, decideLink, linkPublicState } from './PianoLinkReco
 /** After restoring the link's settings, how long the reconnect gets before it is judged. */
 const CONFIG_RESTORE_CHECK_MS = 45_000;
 
-const DEFAULT_INTERVAL_MS = 30_000;
+export const DEFAULT_INTERVAL_MS = 30_000;
 const DEFAULT_DOWN_CONFIRM_CHECKS = 2;
 const DEFAULT_ALERT_AFTER_MS = 5 * 60_000;
 const DEFAULT_ONE_WAY_ALERT_AFTER_MS = 10 * 60_000;

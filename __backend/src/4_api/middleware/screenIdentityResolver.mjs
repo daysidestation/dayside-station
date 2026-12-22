@@ -65,6 +65,13 @@ export function admittedStationRequest(req) {
     && admission.target === req.baseUrl + req.url;
 }
 
+// Return a verifier only for the exact admitted activity route. The device
+// dispatcher still checks the credential, resource, policy and projection.
+export function stationActivityVerifier(req, action) {
+  const admission = stationRequests.get(req);
+  return admittedStationRequest(req) && admission.action === action ? admission.verifyActivity : null;
+}
+
 // A station cookie may be revoked between ingress and a mounted handler.
 // Check the exact action and effective path, including rewrites where Express
 // retains originalUrl, then read the current grant before dispatch.
@@ -89,7 +96,7 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
       .filter(s => s.startsWith('__Host-dayside_station='));
     const dedicated = origin && req.get('Host')?.toLowerCase() === origin.host;
     let station;
-    const admit = (action = null) => {
+    const admit = (action = null, verifyActivity = null) => {
       if (dedicated && req.screen) {
         const screen = Object.freeze(req.screen);
         const { id, credentialId, version } = station;
@@ -103,7 +110,7 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
           return latest.grants.some(g => g.action === 'room.view' && g.scope === 'resource'
             && g.effect !== 'deny' && g.resource.type === type && g.resource.id === target);
         };
-        stationRequests.set(req, { screen, action, method: req.method, url: req.originalUrl,
+        stationRequests.set(req, { screen, action, verifyActivity, method: req.method, url: req.originalUrl,
           householdId, current, target: req.baseUrl + req.url });
       }
       admitScopedApplication(req, resolveRouteApp(req.path, appRoutes));
@@ -153,6 +160,26 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
         return admit();
       }
       if (householdId === installationHousehold) {
+        const activities = /^\/device(?:\/([A-Za-z0-9][A-Za-z0-9_.-]{0,127}))?\/activities$/.exec(req.path);
+        if (activities && ['GET','POST'].includes(req.method)) {
+          const write = req.method === 'POST';
+          const targetId = activities[1];
+          if (req.get('Authorization') !== undefined || !station.credentialId ||
+              (write && (targetId !== station.id || req.get('Origin') !== stationOrigin))) return res.sendStatus(403);
+          const action = write ? 'device.write' : 'device.read';
+          const credential = cookies[0].slice('__Host-dayside_station='.length);
+          req.screen = { id:station.id, householdId };
+          return admit(action, async (operation,target) => {
+            if (operation !== action || target?.householdId !== householdId || req.user || req.authIdentity
+                || !admittedStationRequest(req) || !scopedAuth.routes.enabledFor(req)) return null;
+            if (targetId ? target.type !== 'device' || target.id !== targetId
+              : target.type !== 'device' && !(target.type === 'fleet' && target.id === householdId)) return null;
+            const proof = await registry.verifyWorkload({credential,operation,target});
+            return proof?.credentialId === station.credentialId && proof.version === station.version
+              && proof.bindingRevision === station.bindingRevision && proof.id === station.id
+              && admittedStationRequest(req) ? proof : null;
+          });
+        }
         const effect = /^\/emulator\/effects\/([A-Za-z0-9._-]+)$/.exec(req.path)?.[1];
         if (effect && req.method === 'POST') {
           const authorized = principal => principal?.kind === 'device' && principal.id === station.id

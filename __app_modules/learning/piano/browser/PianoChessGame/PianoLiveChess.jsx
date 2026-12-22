@@ -5,6 +5,7 @@ import { mayEnd, partnerOf, seatOf, useLiveChessGames, useLivePresence } from '.
 import { GameButton } from '../game-platform/chrome/index.js';
 import { readKioskDeviceId } from '../PianoKiosk/kioskDeviceIdentity.js';
 import MatchGateContext from '../PianoKiosk/modes/Games/MatchGateContext.js';
+import { LiveMatch, PianoGameContext } from '../PianoActivity.jsx';
 import { PianoChessGame } from './PianoChessGame.jsx';
 import './PianoLiveChess.scss';
 
@@ -181,12 +182,14 @@ export function PianoLiveChess(props) {
 
   if (liveProps) {
     return (
+      <LiveMatch.Provider value={game}><PianoGameContext.Provider value="chess-live">
       <PianoChessGame
         {...props}
         key={game.id}
         live={liveProps}
         playerColor={seatOf(game, hostId).color}
       />
+      </PianoGameContext.Provider></LiveMatch.Provider>
     );
   }
 

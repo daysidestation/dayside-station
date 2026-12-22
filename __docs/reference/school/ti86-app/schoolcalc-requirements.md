@@ -670,7 +670,7 @@ cable upload must resolve as one record with two arrival observations.
 
 ## 11. Relay and cable synchronization
 
-`_extensions/ticalc-relay` is the physical/network bridge. It speaks the TI
+`__platforms/esp32/targets/ticalc-relay` is the physical/network bridge. It speaks the TI
 link protocol over the 2.5 mm cable, holds the backend relay credential, calls
 the SchoolCalc HTTP API, and exposes local recovery/diagnostic status.
 
@@ -775,8 +775,8 @@ repository's dependency rule.
 | `__backend/src/1_adapters/school/catalog` | Mounted YAML Catalog/content implementations |
 | `__backend/src/1_adapters/schoolcalc/persistence` | Device, artifact, progress, and result-ledger persistence implementations |
 | `__backend/src/4_api/v1/routers/school.mjs` | Mount the thin `/api/v1/school/calc` HTTP surface and map requests/responses only |
-| `_extensions/ti86-app` | TI-86 shell, reusable device design system, build/render tools, hardware fixtures, and protocol-facing client code |
-| `_extensions/ticalc-relay` | ESP firmware, TI link transport, School API client, relay diagnostics |
+| `__app_modules/learning/school/services/ti86-app` | TI-86 shell, reusable device design system, build/render tools, hardware fixtures, and protocol-facing client code |
+| `__platforms/esp32/targets/ticalc-relay` | ESP firmware, TI link transport, School API client, relay diagnostics |
 | configured `data/content` mounts | Authored School catalogs, lessons, documents, banks, and assets |
 
 No `ti86`, `ti89`, LCD, graph-memory, TI variable, link packet, QR encoding, or
@@ -1006,5 +1006,5 @@ hardware:
 - [Native-tool handoff](./native-tool-handoff.md)
 - [Relay/backend handoff](../ticalc-relay/backend-handoff.md)
 - [Relay v1 protocol](../ticalc-relay/v1-protocol.md)
-- [Content barcode relay](../../../../_extensions/content-barcode-relay/README.md)
-- [Kitchen scanner relay](../../../../_extensions/kitchen-relay/README.md)
+- [Content barcode relay](../../../../__platforms/esp32/targets/content-barcode-relay/README.md)
+- [Kitchen scanner relay](../../../../__platforms/esp32/targets/kitchen-relay/README.md)

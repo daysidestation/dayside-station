@@ -29,10 +29,13 @@ function logger() {
 export function createPlayerSessionRegistry() {
   let current = null; // { player, queueController, item, token }
   let tokenCounter = 0;
+  // Activity observers see every mounted player. Controls still follow getCurrent only.
+  const mounted = new Map();
+  const observers = new Set();
   const listeners = new Set();
 
-  const notify = () => {
-    for (const fn of [...listeners]) {
+  const notify = (subscribers = listeners) => {
+    for (const fn of [...subscribers]) {
       try {
         fn(current);
       } catch (err) {
@@ -56,19 +59,32 @@ export function createPlayerSessionRegistry() {
         player: entry.player ?? null,
         queueController: entry.queueController ?? null,
         item: entry.item ?? null,
+        get foreground() { return entry.isForeground?.() ?? (entry.foreground !== false); },
         token,
       };
+      mounted.set(token, current);
+      notify(observers);
       logger().info('registered', { token });
       notify();
       return () => {
-        if (current?.token !== token) return; // superseded — no-op
+        if (!mounted.delete(token)) return;
+        if (current?.token !== token) {
+          notify(observers);
+          return;
+        }
         current = null;
+        notify(observers);
         logger().info('unregistered', { token });
         notify();
       };
     },
 
     getCurrent: () => current,
+    getMounted: () => [...mounted.values()],
+    observeMounted(fn) {
+      observers.add(fn);
+      return () => observers.delete(fn);
+    },
 
     subscribe(fn) {
       if (typeof fn !== 'function') return () => {};

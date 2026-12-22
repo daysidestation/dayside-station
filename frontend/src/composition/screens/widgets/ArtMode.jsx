@@ -8,6 +8,7 @@ import { VIEW_MODES, modeIndexByName, nextMode, prevMode, objectFitWindows, fill
 import { layoutTitle } from './titleLayout.js';
 import { useWebSocketSubscription } from '../../../hooks/useWebSocket.js';
 import { luxToDim } from './luxToDim.js';
+import { useDeviceActivity } from '../../../../../__capabilities/screen-host/browser/publishers.mjs';
 import { useScreenAmbient } from "../../../../../__capabilities/screen-host/browser/ambient.mjs";
 import { resolveAmbient } from './resolveAmbient.js';
 import { useScreenAction } from "../../../../../__capabilities/screen-host/browser/input.mjs";
@@ -647,6 +648,25 @@ function ArtMode({
   const cropV = fillOn ? (Number(fillCropTopBottom) || 0) / 100 : 0;
   const cropH = fillOn ? (Number(fillCropSides) || 0) / 100 : 0;
   const activeArt = isCrossfade ? topArt : art;
+  // topArt can include a hidden first layer. Curtains can also commit the
+  // next panel before it is revealed. Keep the last painted frame until then.
+  const [painted, setPainted] = useState(null);
+  useEffect(() => {
+    if (isCrossfade ? visibleKeys.size : revealed && imagesReady) setPainted(activeArt);
+    else if (isCrossfade || failed || art?.mode === 'neutral') setPainted(null);
+  }, [isCrossfade, visibleKeys, revealed, imagesReady, activeArt, art, failed]);
+  useDeviceActivity(painted ? {schema:'scene.display',
+    payload:{sceneId:typeof sceneRef === 'string' && sceneRef || sceneVisitId,rotation:effectiveAdvance,paused}} : null);
+  useDeviceActivity(useMemo(() => {
+    if (!painted) return null;
+    const panel = painted.panels?.[0];
+    const payload = { viewMode: mode.name };
+    const artworkId = painted.match?.artId ?? panel?.id ?? panel?.meta?.id;
+    for (const [key, value] of Object.entries({ artworkId, title: panel?.meta?.title, artist: panel?.meta?.artist })) {
+      if (typeof value === 'string' && value.trim()) payload[key] = value;
+    }
+    return { schema: 'art.display', label: 'Art Mode', focused: true, payload };
+  }, [painted, mode.name]));
   useEffect(() => {
     const ps = activeArt?.panels;
     if (!ps?.length) return;

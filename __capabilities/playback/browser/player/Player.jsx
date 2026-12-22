@@ -1,3 +1,4 @@
+import { itemWindow, rendererSeek } from '../../../../shared/contracts/media/effectiveSession.mjs';
 import { useClipDetails } from './hooks/useClipDetails.js';
 import { createClipPrebuffer } from './lib/clipPrebuffer.js';
 import { fetchMediaInfo } from './lib/api.js';
@@ -214,7 +215,7 @@ const createDefaultPlaybackMetrics = () => ({
  * Handles both single media playback and queue/playlist management
  * Supports composite overlays (video with audio background)
  */
-const Player = forwardRef(function Player(props, ref) {
+const Player = forwardRef(function PlayerImpl(props, ref) {
   const noop = useMemo(() => () => {}, []);
   const ownRecoveryIdentityRef = useRef(null);
   if (!ownRecoveryIdentityRef.current && !props.recoveryIdentity) {
@@ -342,6 +343,7 @@ const Player = forwardRef(function Player(props, ref) {
     playbackRate: queuePlaybackRate,
     playQueue,
     advance: rawAdvance,
+    queueSource,
     queueAudio,
     queueSessionId,
     queueSourceSignature,
@@ -892,6 +894,7 @@ const Player = forwardRef(function Player(props, ref) {
   const nowPlayingRef = useRef(null);
   nowPlayingRef.current = {
     item: effectiveMeta,
+    queueSource,
     isQueue,
     queuePosition: Number.isInteger(queuePosition) ? queuePosition : null,
     queueLength: isQueue ? (playQueue?.length ?? 0) : (effectiveMeta ? 1 : 0),
@@ -1183,6 +1186,7 @@ const Player = forwardRef(function Player(props, ref) {
 
   const handleRegisterMediaAccess = useCallback((access = {}, registrationToken) => {
     const newMediaAccess = {
+      getSlideClock: typeof access.getSlideClock === 'function' ? access.getSlideClock : null,
       getMediaEl: typeof access.getMediaEl === 'function' ? access.getMediaEl : null,
       hardReset: typeof access.hardReset === 'function' ? access.hardReset : null,
       fetchVideoInfo: typeof access.fetchVideoInfo === 'function' ? access.fetchVideoInfo : null,
@@ -2770,10 +2774,16 @@ const Player = forwardRef(function Player(props, ref) {
     acceptRecoveryIntent('seek');
     // Seeking away from a completed end makes the next end a new completion.
     completedMediaKeyRef.current = null;
-    if (ownerStoppedRef.current) stoppedSeekRef.current = seconds;
+    // Both the imperative bridge and remote seek-abs supply recording seconds.
+    // Keep restart on that clock and apply the renderer origin only at delivery.
+    const item = nowPlayingRef.current?.item;
+    const bounds = itemWindow(item);
+    const recording = bounds ? Math.min(bounds.end, Math.max(bounds.start, seconds)) : seconds;
+    if (ownerStoppedRef.current) stoppedSeekRef.current = recording;
+    const native = bounds ? rendererSeek(item, recording - bounds.start) : recording;
     withTransport(
-      (api) => api.seek?.(seconds),
-      () => { const el = _getMediaElFallback(); if (el) el.currentTime = seconds; },
+      (api) => api.seek?.(native),
+      () => { const el = _getMediaElFallback(); if (el) el.currentTime = native; },
     );
     return true;
   }, [withTransport, acceptRecoveryIntent]);
@@ -2851,7 +2861,9 @@ const Player = forwardRef(function Player(props, ref) {
     }
     if (!adoptedCurrent) stopOwner();
     else ownerStoppedRef.current = false;
-    adoptQueueSnapshot(adopted);
+    adoptQueueSnapshot(adopted, {
+      preserveSource: options.preserveQueueSource || ['manual-quality', 'recovery-quality'].includes(options.reason),
+    });
     setQueueHasAdvanced(true);
     setTargetTimeSeconds(adoptsLive ? null : adopted.position);
     if (adoptsLive) playbackLog('adopt-live-edge', { contentId: adoptedCurrent?.contentId ?? null }, { level: 'info' });
@@ -3060,6 +3072,7 @@ const Player = forwardRef(function Player(props, ref) {
       return Number.isFinite(actual) && actual > 0 ? actual : effectivePlaybackRate;
     },
     getMediaElement: _getMediaElFallback,
+    getSlideClock: () => mediaAccessRef.current?.getSlideClock?.(),
     // What the installed intro holds this title's play request for, or null.
     getRequestHold: readRequestHold,
     // What the installed intro's frame says is provisional ({ contentId, progress }), or null.
@@ -3085,6 +3098,7 @@ const Player = forwardRef(function Player(props, ref) {
     beginRendererBoundary,
     // Read-only now-playing metadata (current item meta + queue coordinates)
     // for external session bridges. Reads a render-mirrored ref — always fresh.
+    isAuxiliary: () => auxiliary,
     getNowPlaying: () => (ownerStoppedRef.current
       ? { ...nowPlayingRef.current, item: null, queuePosition: null, stopped: true }
       : nowPlayingRef.current),
@@ -3287,7 +3301,11 @@ const Player = forwardRef(function Player(props, ref) {
       return;
     }
     if (op === 'seek-rel') {
-      seekOwnerRelative(payload.value);
+      const item = nowPlayingRef.current?.item;
+      const current = _getMediaElFallback()?.currentTime;
+      if (itemWindow(item) && Number.isFinite(current)) {
+        seekOwner((toContentSeconds(current, item.contentTimeline) ?? current) + payload.value);
+      } else seekOwnerRelative(payload.value);
       return;
     }
     if (op === 'go-live') {
@@ -3395,7 +3413,7 @@ const Player = forwardRef(function Player(props, ref) {
       setQueueHasAdvanced(true);
       const startIndex = resolvedQueue.startIndex ?? 0;
       const items = withLoadStart(resolvedQueue.items, startIndex, { startItem: payload.startItem ?? null, ...loadStart });
-      replaceQueue(withItemShares(items, share, payload.origin ?? null), { audio: resolvedQueue.audio, startIndex: resolvedQueue.startIndex });
+      replaceQueue(withItemShares(items, share, payload.origin ?? null), { audio: resolvedQueue.audio, startIndex: resolvedQueue.startIndex, contentId, title: payload.title });
       applyExternalLoadShader(requestedShader);
       return;
     }
@@ -3707,6 +3725,7 @@ const Player = forwardRef(function Player(props, ref) {
       <AmbientLayer ambientUrl={ambientUrl} ambientVolume={ambientVolumeFromMeta} />
       {audioConfig && (
         <AudioLayer
+          ownerId={playerInstanceId}
           contentId={audioConfig.contentId}
           behavior={audioConfig.behavior || 'pause'}
           mode={audioConfig.mode || 'hidden'}

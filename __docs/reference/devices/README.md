@@ -1,9 +1,12 @@
 # Devices
 
+See [DeviceSnapshot v1](device-snapshot.md) for concurrent activities, access,
+reporting, discovery, clip clocks and the complete schema catalog.
+
 ## How Devices knows what's playing
 
 The screen owns its playback session. The Dayside player reports what it is
-playing under its configured `deviceId`. MediaApp and the Android remote read
+playing under its transport `deviceId`. MediaApp and the Android remote read
 that report. ADB screenshots can help verify the display, but playback reporting
 works without ADB, screen recognition or an Android media session.
 
@@ -45,7 +48,7 @@ returns directly.
    subscribes to the `device-state` topic family and updates its store by
    `deviceId`. It handles offline events and uses `ageMs` on replay so an old
    snapshot retains its age. The store marks reports stale after 15 seconds.
-4. Android's [ScreenRemote](../../../_extensions/dayside-android/capabilities/media-service/payload/src/main/java/dev/daysidestation/dayside/cap/mediaservice/ScreenRemote.java)
+4. Android's [ScreenRemote](../../../__platforms/android/capabilities/media-service/payload/src/main/java/dev/daysidestation/dayside/cap/mediaservice/ScreenRemote.java)
    reads the backend cache over HTTP. The Devices badge and individual screen
    details use separate reads, so they can briefly disagree during transitions.
 
@@ -58,7 +61,7 @@ All paths below use `GET` under `/api/v1/device`. See the
 | Path | What it tells the client |
 | --- | --- |
 | `/config` | Which devices are configured. A roster entry alone says nothing about current playback. |
-| `/playing` | `{ "ok": true, "count": 1, "devices": ["livingroom-tv"] }` for one active screen. Counts online sessions in `playing` or `buffering`. Paused sessions can still have a current item. |
+| `/playing` | `{ "ok": true, "count": 1, "devices": ["demo"] }` for one active screen. Counts online sessions in `playing` or `buffering`. Paused sessions can still have a current item. |
 | `/:deviceId/session?view=remote` | The phone's session view. Removes `surround` from the current item and each queue item. Older clients sending `X-Dayside-Device: fleet:phone` get the same view. |
 | `/:deviceId/session` | Full session by default, including any per-item TV presentation data. |
 
@@ -72,33 +75,14 @@ Interpret the session response before displaying a title.
 | 503 with `offline: true` | The screen is offline. Treat `lastKnown` and `lastSeenAt` as historical. |
 | Other 5xx or failed request | Status unavailable. The request failure alone cannot establish that the screen is off. |
 
-### Concert clips
+### Playback identity and clocks
 
-Use `currentItem.title` when present. A clip can have a song title while its
-thumbnail and duration belong to the full concert. Preserve the complete
-`contentId`, including the clip suffix. For example, the TV displayed
-“Believe, from The Polar Express” under *Hope of the Season* (2024). The queue
-retained that song title under `plex:671918#12`.
+Keep the original transport ID for session reads, replay and commands. Multiple
+transports can resolve to one canonical device for activity reads and the
+playing count. A canonical activity grant alone cannot authorize a command
+to an alias. A fleet header identifies a caller and grants no access.
 
-A later report from the same screen contained these fields.
-
-```json
-{
-  "state": "playing",
-  "currentItem": {
-    "contentId": "plex:615687#19",
-    "title": "Still, Still, Still",
-    "duration": 5116,
-    "contentTimeline": {
-      "clipStartSeconds": 4298,
-      "clipEndSeconds": 4525.6
-    }
-  },
-  "position": 4304.720222
-}
-```
-
-Here the player is 6.72 seconds into a 227.6-second clip. The reported
-position is on the concert timeline. For clip-relative progress on this
-timeline, subtract the clip start from the position and use the difference
-between the clip boundaries as the duration.
+Keep the full `contentId`, including any clip suffix. Legacy live and replayed
+`device-state`, HTTP sessions and `seekAbs` use recording seconds. See the
+[Surround Shuffle example](device-snapshot.md#surround-shuffle) for the
+conversion to elapsed clip time and back.

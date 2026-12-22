@@ -1,9 +1,22 @@
+import { useDeviceActivity } from '../../../../../__capabilities/screen-host/browser/publishers.mjs';
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { callReducer, initialCallState, isAttemptActive } from "./callMachine.js";
 import { useCallSignaling } from "./useCallSignaling.js";
 import { useMediaHealth } from "../../../../../frontend/src/modules/Input/hooks/useMediaHealth.js";
+
+export function useCallActivity({value,media}) {
+  const phase = ({
+    reserving:'ringing', probing:'ringing', waking:'ringing', waiting_tv:'ringing',
+    negotiating:'negotiating', verifying_media:'negotiating', connected:'connected',
+    degraded:'degraded', reconnecting:'reconnecting', recovery_prompt:'reconnecting',
+    ending:'ended',
+  })[value];
+  const available = phase === 'connected' || phase === 'degraded';
+  useDeviceActivity(phase ? {schema:'call.session',focused:true,payload:{phase,
+    ...(available && {audio:media.audio,video:media.video})}} : null);
+}
 
 const randomId = prefix => `${prefix}-${crypto.randomUUID()}`;
 
@@ -16,6 +29,7 @@ const FINISH_TIMEOUT_MS = 5_000;
 
 export function useCallController({ peer, mediaStatus, retryLocalMedia, remoteVideoRef }) {
   const [state, dispatch] = useReducer(callReducer, initialCallState);
+  useCallActivity(state);
   const stateRef = useRef(state); stateRef.current = state;
   const abortRef = useRef(null);
   const reservationRef = useRef(null);

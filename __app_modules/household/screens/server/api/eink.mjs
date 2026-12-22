@@ -2,7 +2,7 @@
  * Eink Router — serves rendered panels to hardware e-paper displays.
  * @module api/v1/routers/eink
  *
- * Consumed by Seeed reTerminal panels (firmware in _extensions/eink-panel).
+ * Consumed by Seeed reTerminal panels (firmware in __platforms/esp32/targets/eink-panel).
  * Panel id is a PATH segment (matches the rest of the v1 API — /sessions/:id,
  * /budgets/:id, /info/plex/:id; query strings are reserved for filters/options):
  *   GET /api/v1/eink/:id/config         -> text/plain key=value snapshot

@@ -1,0 +1,4 @@
+schema: 1
+id: default
+module: lockdown
+depends: [capability/screen-host/terminal, capability/accessibility/default, capability/device-owner/default]

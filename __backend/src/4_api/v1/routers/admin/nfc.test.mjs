@@ -18,7 +18,10 @@ it('requires a household session and refuses supplied identities', async () => {
   const anonymous = await request(app).post('/').send({ op: 'read' });
   const send = (body) => request(app).post('/').set('Cookie', 'sid=x').send(body);
   const foreignHousehold = await send({ op: 'read', householdId: 'other' });
-  await send({ op: 'read', deviceId: 'phone' }).expect(403);
+  for (const key of ['deviceId', 'userId', 'hid', 'homeId', 'household']) {
+    await send({ op: 'read', [key]: null }).expect(403);
+  }
+  await send({ op: 'read', unknown: 'value' }).expect(400);
   await send({ op: 'read' }).set('X-Dayside-Device', 'fleet:phone').expect(403);
   const stale = await send({ op: 'map', revision: 'old', uid: '04aa', contentId: 'plex:1' });
   expect([anonymous.status, foreignHousehold.status, stale.status]).toEqual([401, 403, 409]);

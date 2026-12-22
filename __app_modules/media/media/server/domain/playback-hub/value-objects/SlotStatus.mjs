@@ -34,6 +34,7 @@
  * validates the semantic status snapshot.
  */
 
+import { isMixChannel } from '#shared/contracts/audio-mix/channels.mjs';
 import { ValidationError } from '#domains/core/errors/index.mjs';
 
 const REQUIRED_KEYS = Object.freeze([
@@ -84,6 +85,10 @@ const nonEmptyString = (v) => (typeof v === 'string' && v.trim().length > 0 ? v 
 
 /** Optional fields: sanitized, never thrown on. */
 const OPTIONAL = Object.freeze({
+  muted: (v) => typeof v === 'boolean' ? v : null,
+  channels: (v) => Array.isArray(v) ? Object.freeze(v.filter(isMixChannel)) : null,
+  browserId: nonEmptyString,
+  moveId: nonEmptyString,
   playing: (v) => (typeof v === 'boolean' ? v : null),
   title: nonEmptyString,
   label: nonEmptyString,
@@ -258,6 +263,10 @@ export class SlotStatus {
   get playbackRate() { return this.#optional.playbackRate; }
   /** @returns {string|null} the current track's Plex id */
   get trackId() { return this.#optional.trackId; }
+  get muted() { return this.#optional.muted; }
+  get channels() { return this.#optional.channels; }
+  get browserId() { return this.#optional.browserId; }
+  get moveId() { return this.#optional.moveId; }
   get dispatchId() { return this.#optional.dispatchId; }
   get dispatchPhase() { return this.#optional.dispatchPhase; }
 

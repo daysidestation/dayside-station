@@ -17,7 +17,19 @@ import { createRegistrySessionSource } from "../../../playback/browser/sessions.
 import { getPlayerSessionRegistry } from "../../../playback/browser/sessions.mjs";
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 
-export function DeviceStatePublisher({ deviceId }) {
+import { getDeviceId } from '../../../../frontend/src/lib/deviceIdentity.js';
+import { useDeviceActivity } from "../../../../frontend/src/lib/deviceActivity/useDeviceActivity.js";
+import { useActivityPublisher } from "./activityStore.js";
+
+// Only mount after a route has passed its access and loading boundaries.
+// Embedded apps contribute to their surrounding screen's transport.
+export function RouteActivity({ appId, embedded = false, children, local, deviceId }) {
+  useDeviceActivity({schema:'app.running',foreground:true,label:appId,payload:{appId}});
+  useActivityPublisher(embedded ? null : deviceId ?? getDeviceId(),null,local);
+  return children ?? null;
+}
+
+export function DeviceStatePublisher({ deviceId, appId }) {
   const source = useMemo(() => {
     if (!deviceId) return null;
     try {
@@ -34,6 +46,8 @@ export function DeviceStatePublisher({ deviceId }) {
     }
   }, [deviceId]);
 
+  useDeviceActivity(appId ? {schema:"app.running", foreground:true, label:appId, payload:{appId}} : null);
+  useActivityPublisher(deviceId ?? (appId ? getDeviceId() : null),source);
   if (!deviceId || !source) return null;
   return <SessionStatePublisher deviceId={deviceId} source={source} />;
 }

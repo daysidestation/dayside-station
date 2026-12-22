@@ -35,7 +35,7 @@ Open `/admin/playback-hub` in the browser.
       "Couldn't reach the speaker (…) — switch it on …" in the card's detail line
 - [ ] Fix on a slot that is playing returns "Playing: <title>"
 - [ ] The slot's `events.jsonl` on the hub shows `fix.start` → `bt.reconnect`
-      (`attempt=fix`) → `fix.result`. See `_extensions/playback-hub/README.md`
+      (`attempt=fix`) → `fix.result`. See `__capabilities/playback/services/playback-hub/README.md`
       ("Just works").
 
 ### 2. Transport buttons dispatch commands

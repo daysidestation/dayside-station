@@ -94,6 +94,14 @@ jobs:
           ref: ${{ steps.rel.outputs.ref }}
           persist-credentials: false
 
+      - name: Reject retired device roots before packaging
+        run: |
+          git ls-files -z > "$RUNNER_TEMP/image-index"
+          if grep -zE '^_extensions(/|$)|/satellites(/|$)' "$RUNNER_TEMP/image-index"; then
+            echo "::error::Retired device sources in the release index"
+            exit 1
+          fi
+
       - name: Skip a nightly when main has not moved
         id: fresh
         env:

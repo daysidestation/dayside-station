@@ -1,3 +1,4 @@
+import { usePartyActivity } from '../experiences/usePartyActivity.js';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { fetchSession, sendRuleCommand } from "../../../../../__capabilities/gaming/browser/platform/api/sessionClient.js";
@@ -14,6 +15,9 @@ export default function PartyGamesVerifier() {
     setPending(true);
     sendRuleCommand(sessionId, { type: 'outcome.confirm', accepted }, { actorId }).then(() => setComplete(true)).catch((cause) => { setError(cause.message); setPending(false); });
   }, [pending, session, sessionId]);
+  usePartyActivity(session?.header?.experience?.id,sessionId,
+    !error && !complete && session?.interaction?.can_verify && session?.header?.session_id === sessionId && session.state,
+    session?.header?.seats,'verifier');
   if (error) return <main className="gp-host gp-host--error"><h1>Verification unavailable</h1><p>{error}</p><div className="gp-host__row"><GameButton tone="primary" onClick={refresh}>Retry</GameButton><GameButton tone="quiet" onClick={() => window.history.back()}>Go back</GameButton></div></main>;
   if (!session) return <main className="gp-host gp-host--loading" role="status">Loading verification…</main>;
   if (complete) return <main className="gp-host gp-host--loading"><h1>Outcome recorded</h1><p>The TV can continue to the next round.</p></main>;

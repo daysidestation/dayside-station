@@ -1,8 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { wsService } from '../../../../frontend/src/services/WebSocketService.js';
-import { buildCommandAck } from '@shared-contracts/media/envelopes.mjs';
-import { COMMAND_HANDLER_PRESENCE_TOPIC } from '@shared-contracts/media/topics.mjs';
 import { SCREEN_COMMAND_CAPABILITIES } from '../commands/screenCapabilities.js';
+import { createAckSender, announcePresence } from '../commands/DeviceCommandReceiver.jsx';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 
 let _logger;
@@ -41,8 +39,6 @@ const OUTCOME_ACKED_QUEUE_OPS = new Set(['add', 'item-action', 'undo', 'reorder'
 
 const ERROR_EVENT = 'command-handler-error';
 
-const DEDUPE_TTL_MS = 60_000;
-const PRESENCE_INTERVAL_MS = 10_000;
 
 /**
  * useCommandAckPublisher - emits CommandAck (§6.3) for every dispatched
@@ -79,46 +75,10 @@ export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = 
     const bus = busRef.current;
     if (!bus || typeof bus.subscribe !== 'function') return undefined;
 
-    // commandId -> timestamp of last ack. Used for the 60s dedupe window.
-    const recent = new Map();
-
-    const isStillRecent = (ts) => (Date.now() - ts) < DEDUPE_TTL_MS;
-
-    const pruneExpired = () => {
-      for (const [cid, ts] of recent) {
-        if (!isStillRecent(ts)) recent.delete(cid);
-      }
-    };
-
+    // The receiver's own ack sender: one answer per commandId in a 60 s window, the frame built by the contract.
+    const sender = createAckSender({ deviceId: deviceIdRef.current });
     const publishAck = ({ commandId, ok, error, code, handoff, appliedAs, requestedOp }) => {
-      if (typeof commandId !== 'string' || commandId.length === 0) {
-        logger().debug('ack-skipped-no-commandId', { ok });
-        return;
-      }
-      pruneExpired();
-      if (recent.has(commandId)) {
-        logger().debug('ack-deduped', { commandId });
-        return;
-      }
-      recent.set(commandId, Date.now());
-
-      try {
-        const ack = buildCommandAck({
-          deviceId: deviceIdRef.current,
-          commandId,
-          ok,
-          error,
-          code,
-          handoff,
-          appliedAs,
-          requestedOp,
-          appliedAt: new Date().toISOString(),
-        });
-        wsService.send(ack);
-        logger().debug('ack-sent', { commandId, ok, ...(appliedAs ? { appliedAs } : {}) });
-      } catch (err) {
-        logger().warn('ack-build-failed', { commandId, error: String(err?.message ?? err) });
-      }
+      sender.ack(commandId, { ok, error, code, handoff, appliedAs, requestedOp });
     };
 
     const successHandler = (payload) => {
@@ -209,37 +169,20 @@ export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = 
     unsubs.push(bus.subscribe('media:handoff', handoffUnsupportedHandler));
     unsubs.push(bus.subscribe(ERROR_EVENT, errorHandler));
 
-    const presenceTopic = COMMAND_HANDLER_PRESENCE_TOPIC(deviceId);
-    const sendPresence = (online) => {
-      try {
-        wsService.send({
-          topic: presenceTopic,
-          deviceId,
-          online,
-          ts: new Date().toISOString(),
-          // What this handler takes (the server refuses the rest at once, a phone draws only these). Said while
-          // online; the offline frame names nothing.
-          ...(online && capabilities ? { capabilities } : {}),
-        });
-      } catch (err) {
-        logger().warn('presence-send-failed', { error: String(err?.message ?? err) });
-      }
-    };
-
-    sendPresence(true);
-    const presenceTimer = setInterval(() => sendPresence(true), PRESENCE_INTERVAL_MS);
+    // Says a handler is here, with what it takes (the server refuses the rest at once, a phone draws only these);
+    // the offline frame names nothing.
+    const stopPresence = announcePresence({ deviceId, getCapabilities: () => capabilities ?? null });
 
     logger().info('mounted', { deviceId });
 
     return () => {
-      clearInterval(presenceTimer);
-      sendPresence(false);
+      stopPresence();
       for (const u of unsubs) {
         try { u?.(); } catch (err) {
           logger().warn('unsubscribe-failed', { error: String(err?.message ?? err) });
         }
       }
-      recent.clear();
+      sender.clear();
       logger().info('unmounted', { deviceId });
     };
   }, [deviceId, handoffExecutor, capabilities]);

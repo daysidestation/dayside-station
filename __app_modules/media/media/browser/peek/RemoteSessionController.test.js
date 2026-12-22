@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
+import { buildDeviceStateBroadcast } from '../../../../../shared/contracts/media/envelopes.mjs';
+import { sessionTimeline } from '../controller/sessionTimeline.js';
 import { createFleetStore } from "../fleet/fleetStore.js";
 import { createAckRouter } from "./ackRouter.js";
 import { createRemoteSessionController } from "./RemoteSessionController.js";
@@ -684,6 +686,38 @@ describe('RemoteSessionController', () => {
     const playing = (position, stampOffsetMs = 0) => ({
       deviceId: 'tv', ts: screenAt(stampOffsetMs),
       snapshot: { state: 'playing', position, currentItem: item, config: { playbackRate: 1 } },
+    });
+
+    it.each([
+      ['restartCurrent', [], 0, 2665],
+      ['seekAbs', [30], 30, 2695],
+      ['seekRel', [10], 112, 2777],
+      ['seekRel', [200], 250, 2915],
+    ])('keeps %s %j in recording seconds for a legacy screen', async (action, args, elapsed, recording) => {
+      vi.useFakeTimers();
+      const { fleetStore, ackRouter, http, ctl } = setup();
+      const unsub = ctl.position.subscribe(() => {});
+      try {
+        const report = playing(2767);
+        const clip = { ...item, duration: 5138, segment: { start: 2665, end: 2915 } };
+        report.snapshot.currentItem = clip;
+        fleetStore.receive(buildDeviceStateBroadcast(report));
+        const timeline = sessionTimeline(ctl.getSnapshot());
+        const position = ctl.position.get().seconds;
+        expect(position).toBe(2767);
+        expect([timeline.elapsed(position),timeline.duration,timeline.remaining(position)]).toEqual([102,250,148]);
+        const requested = action === 'seekAbs' ? [timeline.recordingTime(args[0])] : args;
+        const pending = ctl.transport[action](...requested);
+        const command = http.mock.calls[0][1];
+        ackRouter.resolve({ commandId: command.commandId, ok: true, appliedAt: screenAt(0) });
+        await pending;
+        expect(command).toMatchObject({ action: 'seekAbs', value: recording });
+        expect(timeline.elapsed(command.value)).toBe(elapsed);
+      } finally {
+        unsub();
+        ctl.destroy();
+        vi.useRealTimers();
+      }
     });
 
     it('bounds a step to the cut and names its elapsed time while waiting', async () => {

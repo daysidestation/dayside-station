@@ -3,14 +3,14 @@
 One Android codebase builds a separate app for each household device from a device
 file, `<id>.yml`. Device files describe one household, so they are kept with its data,
 in `$DAYSIDE_BASE_PATH/data/household/android/` (or `$DAYSIDE_ANDROID_DEVICES`), not in
-the repo; the repo holds the template, `_extensions/dayside-android/devices/_example.yml`.
+the repo; the repo holds the template, `__platforms/android/devices/_example.yml`.
 The build, `tools/verify-build.mjs` and the device CLI read that folder
 (`tools/devices-dir.mjs`). In these pages `devices/<id>.yml` means that file. This page describes how a
 built app behaves and how to operate it. The kiosk capabilities have their own page, `__docs/reference/android/kiosk.md`. The native
 screens' tokens and components (window classes, navigation rail, grids, shelves, sheets)
 are in [the design system](design-system.md), and the bar a screen must clear before it ships (style rules, exit criteria, common mistakes) is the [UX standard](ux-standard.md). Building,
 adding a device and adding a capability are covered in
-`_extensions/dayside-android/README.md`.
+`__platforms/android/README.md`.
 
 ## Status
 
@@ -18,7 +18,7 @@ Since 2026-12-08 every Android kiosk in the household runs this app: the piano
 tablet, the Portal and the living-room Shield. Fully Kiosk Browser and the old
 helper apps (the piano bridge and portal-keys) are retired, and the backend has
 no adapter for them. The
-[build README](../../../_extensions/dayside-android/README.md#build-and-commissioning-status)
+[build README](../../../__platforms/android/README.md#build-and-commissioning-status)
 identifies the build. The phone build is covered by
 [phone acceptance](../../runbooks/android/phone-acceptance.md) and
 [the phone reference](phone.md).
@@ -50,8 +50,8 @@ device files or backend references.
 
 | Where | Why it stays |
 |---|---|
-| `_extensions/audio-bridge` (`net.kckern.audiobridge`) | A separate helper APK with its own id. Changing an installed APK's id is a reinstall on the device, so it keeps its id until it is retired or replaced. |
-| `_extensions/supervision-guard` (`net.kckern.supervisionguard`) | Source preparation only. It is not installed, and its README requires explicit commissioning first. |
+| `__platforms/android/audio-bridge` (`net.kckern.audiobridge`) | A separate helper APK with its own id. Changing an installed APK's id is a reinstall on the device, so it keeps its id until it is retired or replaced. |
+| `__platforms/android/supervision-guard` (`net.kckern.supervisionguard`) | Source preparation only. It is not installed, and its README requires explicit commissioning first. |
 | Tests and history | The owner-transfer tests use the retired helper ids (`net.kckern.portalkeys`, `net.kckern.pianobridge`) as the "previous owner", and the piano docs describe that old bridge. |
 
 New code and new devices use `dev.daysidestation.dayside` only.
@@ -189,7 +189,7 @@ verify that the loopback forward terminates on the intended device before
 sending any secrets. Port 18781 assumes the ADB forward above.
 
 ```sh
-CLI=_extensions/dayside-android/cli/trust.mjs
+CLI=__platforms/android/cli/trust.mjs
 node "$CLI" generate "$DEVICE" "$PAIR"
 # First enrollment uses the printed hashes with the local broadcast above.
 # For rotation only, stage with the existing recovery authority instead.
@@ -225,7 +225,7 @@ build; an update installs only when it is signed with that same key.
   `getHouseholdAuth('dayside-android')`; see "Secrets from Infisical" in
   `__docs/reference/core/configuration.md`.
 - A build or CLI run on a laptop goes through
-  `_extensions/dayside-android/tools/private-from-infisical.sh <command>`, which
+  `__platforms/android/tools/private-from-infisical.sh <command>`, which
   uses the developer's `infisical login`, writes the file to a 0600 temp file for
   that one command, exports `$DAYSIDE_ANDROID_TOKENS`, restores
   `~/.android/debug.keystore` when it is missing or different (backing up the old
@@ -740,7 +740,7 @@ The phone's capabilities are described in `__docs/reference/android/phone.md`.
 A capability that needs a grant given in Settings (notifications, full-screen alerts,
 the battery exemption, location all the time, NFC on) declares it under
 `specialPermissions:` in its `capability.yml` (keys in
-`_extensions/dayside-android/README.md`). There is one checker, shell-kit
+`__platforms/android/README.md`). There is one checker, shell-kit
 `SpecialPermissionChecks`; the notifications capability turns each missing grant into
 one notice whose tap opens its Settings screen.
 
@@ -1705,7 +1705,7 @@ Try these in order. `dd` is the fleet CLI for the device (next section).
 address and token from `{private-tokens-file}` (`$DAYSIDE_ANDROID_TOKENS`, or
 the legacy `$DAYSIDE_BASE_PATH/data/household/auth/dayside-android.yml`) and the
 ports from the device file. To read it from Infisical, run it through the wrapper:
-`_extensions/dayside-android/tools/private-from-infisical.sh node tools/cli/dayside-device.cli.mjs <device> ...`
+`__platforms/android/tools/private-from-infisical.sh node tools/cli/dayside-device.cli.mjs <device> ...`
 (with `DAYSIDE_SKIP_KEYSTORE=1` when no build follows).
 
 `node tools/cli/dayside-device.cli.mjs help` prints every command. `dd` below stands
@@ -1819,11 +1819,11 @@ lists `synth`, NDK 26.1.10909125, CMake 3.22.1 and the vendored sfizz tree. The 
 the Android Gradle Plugin 8.7.3 on Gradle 8.9, compileSdk 35, Java 11 bytecode. Each device's
 `minSdk` and `targetSdk` stay in its device file. Kotlin and Jetpack Compose are only in
 the modules that have a Compose screen, so the kiosk APKs carry neither. Commands and
-versions are in the [build README](../../../_extensions/dayside-android/README.md#build).
+versions are in the [build README](../../../__platforms/android/README.md#build).
 
 ## Checking a build
 
-`node _extensions/dayside-android/tools/verify-build.mjs <device>` compares a built
+`node __platforms/android/tools/verify-build.mjs <device>` compares a built
 APK with its device file: package, SDK levels, version code, the exact permission
 set (a permission declared as `uses-permission-sdk-23` or with a `maxSdkVersion`
 must be stated that way in the capability's file), the declared activities,
@@ -1856,7 +1856,7 @@ but on a disabled alias declared after its target.
 
 With `--legacy` it also compares the APK's permissions with what the old helper
 app for that device declared, using
-`_extensions/dayside-android/tools/legacy-permissions.yml`: every addition and
+`__platforms/android/tools/legacy-permissions.yml`: every addition and
 removal must be recorded there with its reason. That file is the permission
 ledger: per device, the old app's list, `added` (permission and reason) and
 `dropped`. The check is new = old + added - dropped, and it passes for all three

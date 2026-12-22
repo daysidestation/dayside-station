@@ -1,6 +1,6 @@
 /**
  * YtDlpFetchServiceAdapter — the client of the ytdlp-fetch service
- * (`_extensions/ytdlp-fetch/server.mjs`): yt-dlp in its own container, over the
+ * (`__app_modules/media/media/services/ytdlp-fetch/server.mjs`): yt-dlp in its own container, over the
  * VPN, with PO tokens. The video stays in the service's storage; the app
  * streams it from there (`media.open({ start, end })`), so nothing large lands
  * in the app's (synced) media folder.

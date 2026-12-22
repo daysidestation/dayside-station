@@ -1,7 +1,7 @@
 /**
  * Simulates real-time fitness data (HR, cadence) for testing
  *
- * Based on pattern from _extensions/fitness/simulation.mjs
+ * Based on pattern from __app_modules/wellness/fitness/services/fitness-controller/simulation.mjs
  */
 
 import WebSocket from 'ws';
@@ -23,7 +23,7 @@ export class FitnessSimulator {
 
   start(devices = []) {
     this.running = true;
-    // Implementation based on _extensions/fitness/simulation.mjs
+    // Implementation based on __app_modules/wellness/fitness/services/fitness-controller/simulation.mjs
   }
 
   stop() {

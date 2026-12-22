@@ -2,7 +2,7 @@
 
 **Status:** implemented two-lane emulator/semantic acceptance harness.  
 **Updated:** 2026-08-03  
-**Applies to:** [`../firmware`](../../../../__app_modules/learning/school/satellites/ticalc-relay/firmware), [`../../ti86-app`](../../../../__app_modules/learning/school/satellites/ti86-app),
+**Applies to:** [`../firmware`](../../../../__platforms/esp32/targets/ticalc-relay/firmware), [`../../ti86-app`](../../../../__app_modules/learning/school/services/ti86-app),
 and the SchoolCalc backend API.
 
 Normative companion documents are the [relay v1 protocol](./v1-protocol.md),
@@ -152,8 +152,8 @@ These invariants are mandatory:
 
 | Concern | Authority | Requirement for this harness |
 | --- | --- | --- |
-| Relay session | `firmware/src/SchoolCalcRelaySession.{h,cpp}` | Execute it unmodified in both levels. |
-| Relay record validation | `firmware/src/SchoolCalcWire.*` and `__docs/v1-protocol.md` | Preserve names, bounds, envelope validation, and declared error states. |
+| Relay session | `__app_modules/learning/school/esp32/ticalc/SchoolCalcRelaySession.{h,cpp}` | Execute it unmodified in both levels. |
+| Relay record validation | `__app_modules/learning/school/esp32/ticalc/SchoolCalcWire.*` and `__docs/v1-protocol.md` | Preserve names, bounds, envelope validation, and declared error states. |
 | TI link transport | `firmware/src/TiLinkTransport.*` | Level 1 uses its variable-port boundary; Level 2 compiles this exact source with a host GPIO shim. |
 | API contract | `ISchoolCalcApi`, `SchoolCalcHttpApi`, backend router/use cases | Use fixture adapters in hermetic tests and real router responses in API-backed tests. Do not create another API shape. |
 | TI records | `__backend/src/1_adapters/schoolcalc/ti86/Ti86SchoolCalcCodec.mjs` | Generate `SCI1`, `SCC1`, `SCP1`, `SCQ1`, `SCR1`, `SCU1`, `SCG1`, `SCA1`, and `SCM1` bytes. |
@@ -177,7 +177,7 @@ new shared production code extracted to make the HTTP translator and TI-link
 adapter testable without changing their firmware behavior:
 
 ```text
-_extensions/ticalc-relay/
+__platforms/esp32/targets/ticalc-relay/
 ├── __docs/virtual-relay.md
 └── firmware/
     ├── test/
@@ -209,7 +209,7 @@ _extensions/ticalc-relay/
 Default deterministic run:
 
 ```sh
-node _extensions/ticalc-relay/firmware/tools/test-virtual-relay.mjs
+node __platforms/esp32/targets/ticalc-relay/firmware/tools/test-virtual-relay.mjs
 ```
 
 Current implementation: this command is a hermetic composite happy-path lane.
@@ -230,9 +230,9 @@ configuration.
 MAME keyboard-input run (not a wire test with stock MAME):
 
 ```sh
-node _extensions/ti86-app/tools/ti86-mame-input-gate.mjs \
+node __app_modules/learning/school/services/ti86-app/tools/ti86-mame-input-gate.mjs \
   --rom /secure/path/owned-ti86.rom \
-  --program _extensions/ti86-app/dist/SCINFO.86p
+  --program __app_modules/learning/school/services/ti86-app/dist/SCINFO.86p
 ```
 
 The MAME input gate applies the existing ROM length/SHA-1 verification and
@@ -245,7 +245,7 @@ TilEm wire run (the required exact-data emulator lane):
 ```sh
 TI86_ROM=/tmp/schoolcalc-ti86a.rom \
 TILEM_SOURCE=/secure/path/tilem-2-source \
-node _extensions/ticalc-relay/firmware/tools/test-tilem-wire-relay.mjs
+node __platforms/esp32/targets/ticalc-relay/firmware/tools/test-tilem-wire-relay.mjs
 ```
 
 The runner compiles the GPLv3-licensed TilEm core, pinned to Debian Salsa

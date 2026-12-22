@@ -6,7 +6,7 @@ Fitness connects exercise equipment and media to the screen where you train. Hea
 | --- | --- |
 | Train with video | A screen running Fitness and a library of workout videos or shows you’ve sourced and organized. [Content modes](../reference/fitness/content-modes.md) |
 | Record heart rate or cycling cadence | A compatible sensor and receiver or relay. [Fitness hardware](../reference/fitness/fitness-system-architecture.md) · [BLE heart rate](../reference/fitness/ble-heart-rate.md) |
-| Log meals | Health’s manual, voice, photo, or barcode capture. A compatible scale, scanner, and ESP32 can add weighed portions. [Health](../reference/health/README.md) · [Kitchen relay](../../_extensions/kitchen-relay/README.md) |
+| Log meals | Health’s manual, voice, photo, or barcode capture. A compatible scale, scanner, and ESP32 can add weighed portions. [Health](../reference/health/README.md) · [Kitchen relay](../../__platforms/esp32/targets/kitchen-relay/README.md) |
 | Bring in existing history | Connect activity or measurement sources such as Strava or Withings. [Health architecture](../reference/health/health-system-architecture.md) |
 
 ## Verify a workout end to end

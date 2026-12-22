@@ -1,5 +1,11 @@
 /** Reviewed build-time visibility and executable server layer; no discovery. */
 export const OWNER_ENTRY_POLICY = Object.freeze({
+  '__app_modules/learning/school/services/ti86-app/ti86.cli.mjs': 'cli',
+  '__app_modules/learning/piano/services/piano/simulation.mjs': 'cli',
+  '__platforms/esp32/boards/recipes.mjs': null,
+  '__platforms/esp32/tools/config.mjs': null,
+  '__platforms/android/cli/dayside-device.mjs': 'cli',
+  '__platforms/android/cli/acceptance.mjs': 'cli',
   '__capabilities/learning/portable/participantConsumer.mjs': null,
   '__capabilities/learning/browser/public.mjs': null,
   '__capabilities/learning/server/composition.mjs': 'composition',
@@ -33,6 +39,9 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/learning/school/browser/subject-identity.mjs': null,
   '__app_modules/learning/piano/browser/teacher-programs.mjs': null,
   '__capabilities/playback/server/domain/streamUrlCodec.mjs': 'domain',
+  '__capabilities/device-dispatch/shared/zoomInvite.mjs': null,
+  '__capabilities/playback/browser/timeline.mjs': null,
+  '__app_modules/media/media/browser/share/SharePage.jsx': null,
   '__app_modules/media/media/browser/playback.mjs': null,
   '__app_modules/media/media/browser/debug.mjs': null,
   '__capabilities/playback/browser/presentation.mjs': null,
@@ -91,6 +100,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/games/party-games/browser/host.mjs': null,
   '__app_modules/games/party-games/browser/verifier.mjs': null,
   '__app_modules/games/party-games/browser/presenter-card-battle.mjs': null,
+  '__app_modules/games/party-games/browser/activity.mjs': null,
   '__capabilities/gaming/browser/identiconModel.js': null,
   '__app_modules/games/party-games/cli/charades-history.cli.mjs': null,
   '__app_modules/games/party-games/cli/gaming-artifacts.cli.mjs': null,
@@ -827,6 +837,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/screen-host/browser/ambient.mjs': null,
   '__capabilities/screen-host/browser/lifecycle.mjs': null,
   '__capabilities/screen-host/browser/publishers.mjs': null,
+  '__capabilities/screen-host/browser/activity.mjs': null,
   '__capabilities/screen-host/browser/actions.mjs': null,
   '__capabilities/screen-host/browser/commands.mjs': null,
   '__capabilities/screen-host/browser/subscriptions.mjs': null,
@@ -874,3 +885,9 @@ export function declaredServerEntry(file) {
   const layer = match && OWNER_ENTRY_POLICY[match[1]];
   return layer ? { tree: match[2], owner: match[3], layer, suffix: match[4], entry: true } : null;
 }
+
+// Additional same-owner contracts consumed across a device package boundary.
+export const DEVICE_CONTRACTS = new Set([
+  '__app_modules/wellness/fitness/portable/contracts/bleTypes.mjs',
+  '__app_modules/wellness/fitness/portable/contracts/strapColors.mjs',
+]);

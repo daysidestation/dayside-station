@@ -79,8 +79,18 @@ import { makeDeviceColorResolver } from "../domain/strapColors.mjs";
 import { createTimelapseFrameRenderer } from "../rendering/TimelapseFrameRenderer.mjs";
 import { HttpClient } from '#system/services/HttpClient.mjs';
 import path from 'path';
+import { fileURLToPath } from 'node:url';
 import { runtimeLogDirectory } from '#system/boot/runtimePaths.mjs';
 import { createFitnessServices } from "#composition/bootstrap.mjs";
+
+export function createFitnessSimulationService({ fitnessConfig, logger }) {
+  return new FitnessSimulationService({
+    logger,
+    scriptPath: fileURLToPath(new URL('../../services/fitness-controller/simulation.mjs', import.meta.url)),
+    devices: fitnessConfig?.devices,
+    antDevices: fitnessConfig?.ant_devices,
+  });
+}
 
 /**
  * Create fitness API router
@@ -279,7 +289,7 @@ export function createFitnessApiRouter(config) {
   // module-scope shared state inside the router.
   const sessionLockService = new SessionLockService();
   const liveSessionAuthority = new FitnessLiveSessionAuthority();
-  const simulationService = new FitnessSimulationService({ logger });
+  const simulationService = createFitnessSimulationService({ fitnessConfig, logger });
   const querySessions = new QuerySessions({
     sessionService: fitnessServices.sessionService,
     sessionGroupingService: fitnessServices.sessionGroupingService,
@@ -480,6 +490,7 @@ export function createFitnessApiRouter(config) {
     presenceGate: new PresenceGateService({ gateway: garageHumanActivityGateway, loadConfig: () => fitnessConfig || {}, logger }),
     garageSpeakerHealth: new GarageSpeakerHealthService({
       logger: garageSpeakerLogger,
+      observeSpeaker: config.observeSpeaker,
       liveSessionAuthority,
       // Head of household, through NotificationService (the Android app, else HA).
       sendPush: makePushSender

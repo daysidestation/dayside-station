@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256Text } from '#system/utils/sha256.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseZoomUrl } from '../../../../../__capabilities/device-dispatch/shared/zoomInvite.mjs';
 
@@ -22,7 +22,7 @@ export class JoinMeetingService {
     if (!parseZoomUrl(url)) return receipt('invalid');
     if (!principalId || !deviceId || await authorize() !== true) return receipt('forbidden');
     const key = JSON.stringify([principalId, deviceId, dispatchId]);
-    const fingerprint = createHash('sha256').update(new URL(url).href).digest('hex');
+    const fingerprint = sha256Text(new URL(url).href);
     const prior = this.#pending.get(key);
     if (prior) return prior.fingerprint === fingerprint ? prior.promise : receipt('conflict');
     const promise = this.idempotency.runWithIdempotency(key, { fingerprint }, async () => {

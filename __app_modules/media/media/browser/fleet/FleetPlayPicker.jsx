@@ -49,8 +49,8 @@ function sentenceCase(phrase) {
 
 const OUTSIDE_EVENTS = ['pointerdown'];
 
-export function FleetPlayPicker({ deviceId, onClose, openerRef }) {
-  const { device, entry } = useDevice(deviceId);
+export function FleetPlayPicker({ deviceId, sourceId = deviceId, displayName, onClose, openerRef }) {
+  const { device, entry } = useDevice(sourceId);
   const { dispatchToTarget } = useDispatch();
   const liveSearch = useLiveSearch();
   const { results: rawResults, error, sourceErrors, setQuery, retry } = liveSearch;
@@ -76,7 +76,7 @@ export function FleetPlayPicker({ deviceId, onClose, openerRef }) {
   });
   useClickOutside(onClose, OUTSIDE_EVENTS, inside);
 
-  const name = deviceName(device, deviceId);
+  const name = displayName ?? deviceName(device, deviceId);
   const busy = describeBusy(entry);
   const state = liveSearch.state ?? {
     query: text, scope: '',
@@ -106,10 +106,10 @@ export function FleetPlayPicker({ deviceId, onClose, openerRef }) {
     if (!id) return;
     recordPick(text, { ...row, id }, 'fleet-play');
     // fork: never touches the local session — see header comment.
-    dispatchToTarget({ targetIds: [deviceId], play: id, title: displayTitle(row), mode: 'fork',
+    dispatchToTarget({ targetIds: [sourceId], play: id, title: displayTitle(row), mode: 'fork',
       itemAction: { kind: 'playNow', item: { ...row, contentId: id }, clearRest: isContainer(row) } });
     closeFromKeyboard();
-  }, [dispatchToTarget, deviceId, closeFromKeyboard, recordPick, text]);
+  }, [dispatchToTarget, sourceId, closeFromKeyboard, recordPick, text]);
 
   return (
     <div ref={setPanel} data-testid={`fleet-play-panel-${deviceId}`} className="fleet-play-panel">

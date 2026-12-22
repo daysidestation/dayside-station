@@ -1,0 +1,45 @@
+rootProject.name = 'DaysideAndroid'
+include ':shell-api', ':shell-kit', ':shell-kit-compose', ':core', ':core-testing', ':payload', ':shell'
+
+// A directory under capabilities/ with a capability.yml is a capability.
+// Its payload/ (logic) and shell/ (Android declarations) halves are optional modules.
+// During parity builds the generated registration selects projects in root order.
+// The ordinary operator CLI continues discovering locally available modules.
+def composed = providers.gradleProperty('deviceRegistration').orNull
+def registration = composed ?: providers.gradleProperty('fixedRegistration').orNull
+if (registration) {
+    def data = new groovy.json.JsonSlurper().parse(file(registration))
+    if (data.schema != 1 || data.target.platform != 'android') throw new GradleException('Invalid Android registration')
+    def prefix = "__platforms/android/"
+    if (composed) {
+        def stage = file(composed).parentFile
+        gradle.ext.deviceStage = stage
+        gradle.beforeProject { project ->
+            project.layout.buildDirectory.set(new File(stage, "build/" + project.path.substring(1).replace(':', '/')))
+        }
+    }
+    def entries = composed ? data.projects : data.roots.collect { id ->
+        def profile = data.profiles.find { it.id == id }
+        def entry = data.modules.find { it.id == profile?.module }?.entry
+        if (!entry?.startsWith(prefix)) throw new GradleException("Invalid Android entry for $id")
+        entry.substring(prefix.length())
+    }
+    if (!entries.containsAll(['shell/build.gradle', 'payload/build.gradle'])) throw new GradleException('Incomplete Android base')
+    def names = []
+    entries.each { entry ->
+        if (entry in ['shell/build.gradle', 'payload/build.gradle']) return
+        def match = entry =~ /^capabilities\/([a-z0-9-]+)\/(payload|shell)\/build\.gradle$/
+        if (!match.matches() || !file(entry).isFile()) throw new GradleException("Invalid Android module $entry")
+        def name = match.group(1)
+        names.add(name)
+        include ":capabilities:${name}:${match.group(2)}"
+    }
+    gradle.ext.fixedAndroid = [variant: composed ? data.target.id : data.target.variant, names: names.unique(), entries: entries]
+    return
+}
+def capRoot = new File(rootDir, 'capabilities')
+(capRoot.listFiles() ?: [] as File[]).findAll { new File(it, 'capability.yml').exists() }.sort { it.name }.each { dir ->
+    ['payload', 'shell'].each { half ->
+        if (new File(dir, "${half}/build.gradle").exists()) include ":capabilities:${dir.name}:${half}"
+    }
+}

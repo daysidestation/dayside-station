@@ -58,10 +58,10 @@ JamCorder's `midiMsgCounts` show `usb.out` rising while `usb.in` stays at 0. Tha
 silent piano (§7e), and only the piano's power cures it.
 
 `dd` needs the household `dayside-android` credential. On a laptop, run it through
-`_extensions/dayside-android/tools/private-from-infisical.sh` (set
+`__platforms/android/tools/private-from-infisical.sh` (set
 `DAYSIDE_SKIP_KEYSTORE=1` when you only need the CLI), for example
 `DAYSIDE_SKIP_KEYSTORE=1 tools/private-from-infisical.sh node ../../tools/cli/dayside-device.cli.mjs piano post /loopback`
-from `_extensions/dayside-android`. The backend container does not ship the CLI.
+from `__platforms/android`. The backend container does not ship the CLI.
 
 ---
 

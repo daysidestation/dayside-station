@@ -1,4 +1,4 @@
-import { useMemo, useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import { useMemo, useState, useRef, useEffect, useLayoutEffect, useCallback, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import sha256 from 'crypto-js/sha256.js';
 import { parseMusicXml } from "../../../../../../../__capabilities/music-notation/browser/parseMusicXml.js";
@@ -6,6 +6,7 @@ import { MusicXmlRenderer } from "../../../../../../../__capabilities/music-nota
 import LiveKeyboard from '../../LiveKeyboard.jsx';
 import { usePianoKioskConfig } from '../../PianoConfig.jsx';
 import { usePianoPreferences } from '../../usePianoPreferences.js';
+import { ScoreRunContext, usePianoPractice } from '../../../PianoActivity.jsx';
 import { usePianoMidi } from '../../PianoMidiContext.jsx';
 import { usePianoPlayback } from '../../usePianoPlayback.js';
 import { usePianoBreadcrumb } from '../../PianoBreadcrumbContext.jsx';
@@ -199,10 +200,19 @@ const attemptId = () => `attempt-${globalThis.crypto?.randomUUID?.() || `${Date.
  * over the cursor overlay; logs-only timing telemetry flows through
  * {@link useScoreTelemetry}.
  */
-export default function ScorePlayer({ score: scoreMeta }) {
+export default function ScorePlayer({ score }) {
+  const [drillRunning, setDrillRunning] = useState(false);
+  return <ScoreRunContext.Provider value={setDrillRunning}>
+    <OpenScore score={score} drillRunning={drillRunning} />
+  </ScoreRunContext.Provider>;
+}
+
+const noSubscription = () => () => {};
+
+function OpenScore({ score: scoreMeta, drillRunning }) {
   // Present on the office screen only: no touch, so Learn opens on its own and its buttons become keys.
   const keyOnly = useKeyboardOnly();
-  const { subscribe, subscribeRaw, releaseNote, sendNoteAt, sendNoteOffAt, sendPanic } = usePianoMidi();
+  const { notes: noteStore, subscribe, subscribeRaw, releaseNote, sendNoteAt, sendNoteOffAt, sendPanic } = usePianoMidi();
   const { setPlaying: setGlobalPlaying } = usePianoPlayback();
   const { config } = usePianoKioskConfig();
   const kb = config?.keyboard || { startNote: 21, endNote: 108 };
@@ -872,6 +882,20 @@ export default function ScorePlayer({ score: scoreMeta }) {
   // The run button reads "playing" during the count-in too, so a second tap can
   // abort it (via onScoreClick) and the bar shows ⏸ rather than a dead ▶.
   const running = transport.playing || countIn.active;
+  // The cursor matcher arms before any note is played. A hit starts the
+  // performance and a new lap clears it. Only timed Polish uses the run clock.
+  const [following, setFollowing] = useState(false);
+  // Unguided Perform has no matcher. Subscribe only to changes in whether
+  // any keys are held, so the full score needn't render for each MIDI event.
+  const manual = mode === 'perform' && !performGuided;
+  const isPlaying = useSyncExternalStore(
+    manual && noteStore ? noteStore.subscribe : noSubscription,
+    () => manual && Boolean(noteStore?.getSnapshot().isPlaying),
+  );
+  const performing = followGate ? following
+    : manual ? isPlaying
+    : mode === 'polish' && runActive;
+  usePianoPractice(scoreMeta.id, drillRunning || performing);
 
   // A move between rows of the Learn matrix (wave-3 §B) is never a play request:
   // stop whatever was running, kill any pending count-in/rebuild-resume, and
@@ -1201,6 +1225,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
     [parts, activeParts],
   );
   const beginLearnLap = useCallback(() => {
+    setFollowing(false);
     const previous = learnRuntimeRef.current;
     if (previous?.getSnapshot().status === 'running') previous.abort();
     previous?.dispose();
@@ -1486,7 +1511,11 @@ export default function ScorePlayer({ score: scoreMeta }) {
     step,
     subscribe,
     onStep: onFollowStep,
-    onHit: polishGuided ? onGuidedPolishHit : performGuided ? onGuidedHit : onFollowHit,
+    onHit: note => {
+      setFollowing(true);
+      const hit = polishGuided ? onGuidedPolishHit : performGuided ? onGuidedHit : onFollowHit;
+      hit(note);
+    },
     onWrong: polishGuided ? onGuidedPolishWrong : performGuided ? undefined : onFollowWrong,
     onComplete: polishGuided ? onGuidedPolishComplete : performGuided ? onGuidedComplete : onFollowComplete,
     onWrap: onFollowWrap,

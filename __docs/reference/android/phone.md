@@ -61,7 +61,7 @@ a supported service or capture action there when assigning a gesture.
 
 Use **Play on demand → Playlists** to stage a playlist, then use **Staged**
 or the launcher's **Dayside playlist** widget picker to place its 1×1 widget.
-See the [phone experience guide](../../../_extensions/dayside-android/PHONE-EXPERIENCE.md)
+See the [phone experience guide](../../../__platforms/android/PHONE-EXPERIENCE.md)
 for catalog selection, search and recents in the picker, Drive staples, and
 Driving Radio.
 
@@ -698,7 +698,7 @@ listed). With no speaker in the list the chip is not drawn and the row is as bef
   widget sends it any more.
 - **Placing one.** See "Playlist widgets on Apex" in the phone experience guide.
 
-The [phone experience guide](../../../_extensions/dayside-android/PHONE-EXPERIENCE.md)
+The [phone experience guide](../../../__platforms/android/PHONE-EXPERIENCE.md)
 covers the playlist visual states, the Apex chooser, and the distinction between
 staging and placement.
 

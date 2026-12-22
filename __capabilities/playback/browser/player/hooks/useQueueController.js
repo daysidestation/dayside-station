@@ -13,6 +13,17 @@ import { shareFromParams, withItemShares } from '@shared-contracts/media/shareRe
 // Same remount-survival pattern as the recovery ledger (lib/recoveryLedger.js).
 const _signatureCache = new Map();
 
+// A committed launch owns the source even if queue edits remove its first row.
+function launchSource(items, id, title) {
+  const first = items[0];
+  const source = first?.relations?.source;
+  return {
+    launchId: guid(),
+    id: id || source?.id || first?.containerContentId || first?.contentId,
+    title: title || source?.title || first?.containerTitle,
+  };
+}
+
 const classes = ['default', 'focused', 'night', 'blackout'];
 
 function withTimeout(promise, timeoutMs, kind, ctx) {
@@ -78,6 +89,7 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
   // adopted snapshot), the launch's own play.shader / queue.shader no longer
   // describes the content on screen and must not win again.
   const [launchShaderRetired, setLaunchShaderRetired] = useState(false);
+  const [queueSource, setQueueSource] = useState(null);
   const [queueAudio, setQueueAudio] = useState(null);
   const [onDeck, setOnDeckState] = useState(null);
   const [onDeckFlashKey, setOnDeckFlashKey] = useState(0);
@@ -129,10 +141,11 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
   // auxiliary audio. In-session playNow intentionally replaces only the head.
   // `startIndex`: an ordered work (a book) keeps its order and starts there; the
   // parts before it stay in originalQueue, so Previous reaches them.
-  const replaceQueue = useCallback((items, { audio = null, startIndex = 0 } = {}) => {
+  const replaceQueue = useCallback((items, { audio = null, startIndex = 0, contentId, title } = {}) => {
     const ownedItems = items.map((item) => ({ ...item, guid: guid() }));
     const startAt = queueStartIndex({ startIndex }, ownedItems.length);
     issueOwnerRevision({ playback: true, queue: true });
+    setQueueSource(launchSource(ownedItems, contentId, title));
     setOriginalQueue(ownedItems);
     setQueue(startAt > 0 ? ownedItems.slice(startAt) : ownedItems);
     setQueueAudio(audio);
@@ -155,7 +168,7 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
     return ownedItem.guid;
   }, [issueOwnerRevision]);
 
-  const adoptQueueSnapshot = useCallback((snapshot) => {
+  const adoptQueueSnapshot = useCallback((snapshot, { preserveSource = false } = {}) => {
     // Revoke an already-running source resolve synchronously. Its effect may
     // not clean up when the caller's play/queue references stay unchanged.
     queueInitEpochRef.current += 1;
@@ -173,6 +186,7 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
       ? orderedVisits.filter((_item, index) => index !== onDeckIndex)
       : orderedVisits;
     issueOwnerRevision({ playback: true, queue: true });
+    if (!preserveSource) setQueueSource(launchSource(detachedItems));
     setOriginalQueue(detachedItems);
     setQueue(nextPlayQueue);
     setOnDeckState(nextOnDeck);
@@ -458,6 +472,7 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
         const launchedQueue = launchShader ? validQueue.map((item) => ({ ...item, shader: launchShader })) : validQueue;
         const startAt = startGuid ? launchedQueue.findIndex((item) => item.guid === startGuid) : -1;
         setQueue(startAt > 0 ? launchedQueue.slice(startAt) : launchedQueue);
+        setQueueSource(launchSource(launchedQueue, contentRef, sourceObj.title));
         setOriginalQueue(launchedQueue);
         setQueueAudio(fetchedAudio);
         isCompleted = true;
@@ -718,6 +733,7 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
     advance,
     jumpTo,
     queuePosition,
+    queueSource,
     queueAudio,
     // Stable identity for the whole queue (volume/rate/etc. persist across item swaps).
     // Null for inline-array inputs that have no canonical id.

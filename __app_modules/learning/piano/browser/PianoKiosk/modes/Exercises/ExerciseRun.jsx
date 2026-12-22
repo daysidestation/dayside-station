@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useContext, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { PianoKeyboard } from '../../../components/PianoKeyboard.jsx';
 import { resolveBoardRange, getNoteName } from '../../../noteUtils.js';
+import { ScoreRunContext, usePianoPractice } from '../../../PianoActivity.jsx';
 import { usePianoMidi, usePianoMidiNotes } from '../../PianoMidiContext.jsx';
 import { usePianoUser } from '../../PianoUserContext.jsx';
 import PianoEmpty from '../../PianoEmpty.jsx';
@@ -2103,6 +2104,14 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   // The host also hears a missed cue's hold before its count restarts ('cue-restart'): the run reads
   // ready meanwhile, but keys are ignored, so a host must not say "press a key".
   const hostPhase = runPhase === 'ready' && cueRestart ? 'cue-restart' : runPhase;
+  const setScoreRun = useContext(ScoreRunContext);
+  const performing = runPhase === 'running' && !demonstration && !unavailableReason;
+  useEffect(() => {
+    if (!setScoreRun || !performing) return;
+    setScoreRun(true);
+    return () => setScoreRun(false);
+  }, [setScoreRun, performing]);
+  usePianoPractice(setScoreRun || unavailableReason || challenge ? null : instance?.id, performing);
   const onPhaseRef = useRef(onPhase); onPhaseRef.current = onPhase;
   useEffect(() => { onPhaseRef.current?.(hostPhase); }, [hostPhase]);
 

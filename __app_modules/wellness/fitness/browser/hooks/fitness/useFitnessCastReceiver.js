@@ -1,7 +1,6 @@
-import { useEffect, useRef } from 'react';
-import { wsService } from '../../../../../../frontend/src/services/WebSocketService.js';
-import { buildCommandAck, validateCommandEnvelope } from '@shared-contracts/media/envelopes.mjs';
-import { HOMELINE_TOPIC, SCREEN_COMMAND_TOPIC, COMMAND_HANDLER_PRESENCE_TOPIC } from '@shared-contracts/media/topics.mjs';
+import { useEffect, useMemo, useRef } from 'react';
+import { validateCommandEnvelope } from '@shared-contracts/media/envelopes.mjs';
+import { HOMELINE_TOPIC } from '@shared-contracts/media/topics.mjs';
 import getLogger from '../../../../../../frontend/src/lib/logging/Logger.js';
 import { getPlayerQueueOpRegistry } from '../../../../../../__capabilities/playback/browser/contracts.mjs';
 import { setPlaybackFit, isFitMode, requestPlaybackFullscreen } from '../../../../../../__capabilities/playback/browser/playback-fit.mjs';
@@ -10,14 +9,13 @@ import { getPlaybackTarget } from '../../lib/remoteButtons/remotePlaybackTarget.
 import { pickMoveParams } from '@shared-contracts/media/move.mjs';
 import { beginReceiving, beginSending } from '../../../../../../frontend/src/composition/screens/move/moveProgress.js';
 import { handleMixConfig } from '../../../../../../__capabilities/audio-mix/browser/public.js';
+import { useDeviceCommandReceiver, deriveCapabilities, handlerFor } from '../../../../../../__capabilities/screen-host/browser/commands.mjs';
 
 let _logger;
 function logger() {
   if (!_logger) _logger = getLogger().child({ component: 'fitness-cast-receiver' });
   return _logger;
 }
-
-const PRESENCE_INTERVAL_MS = 10_000;
 
 const TRANSPORT_OPS = Object.freeze({
   play: 'play', pause: 'pause', stop: 'stop', seekAbs: 'seek-abs', seekRel: 'seek-rel', rate: 'set-rate',
@@ -31,20 +29,6 @@ const DPAD_KEYS = Object.freeze({
   right: { op: 'seek-rel', value: DPAD_SEEK_SECONDS },
   up: { op: 'volume-up' },
   down: { op: 'volume-down' },
-});
-
-/**
- * What this receiver takes, announced on its presence frame (the phone draws only these, the server refuses the
- * rest at once). It must match interpretCastCommand: useFitnessCastReceiver.test.js checks every word of the
- * contract against it. The kiosk plays one Plex item (`play-now`) and edits no queue; its D-pad is OK
- * (play/pause), the arrows (seek and the screen's Master), Back and Home.
- */
-export const FITNESS_CAST_CAPABILITIES = Object.freeze({
-  transport: Object.freeze(['play', 'pause', 'stop', 'seekAbs', 'seekRel', 'rate']),
-  queue: Object.freeze([]),
-  config: Object.freeze(['volume', 'fit', 'fullscreen', 'mix']),
-  input: Object.freeze(['navigate', 'select', 'escape', 'home']),
-  load: Object.freeze(['play-now']),
 });
 
 const PLAY_PAUSE_DONE = new Set(['play', 'pause', 'toggle']);
@@ -126,251 +110,260 @@ export function interpretCastCommand(msg, deviceId) {
   };
 }
 
+
 /**
- * useFitnessCastReceiver — makes the fitness kiosk a Media-app cast target.
+ * The kiosk's handler table (what DeviceCommandReceiver runs and advertises): its words are the table's keys, so
+ * the list the phone draws and the server enforces is derived from the handlers, never kept beside them.
+ * useFitnessCastReceiver.test.js still pins every word of the contract against interpretCastCommand, both ways.
+ * The kiosk plays one Plex item (`play-now`) and edits no queue; its D-pad is OK (play/pause), the arrows (seek and
+ * the screen's Master), Back and Home.
  *
- * Screen-framework screens get this from useScreenCommands +
- * CommandAckPublisher; the fitness app is not a screen-framework screen, so
- * without this the backend's homeline command reached nobody and every
- * "Play on garage" timed out. It:
- *   - announces a live command handler (command-handler-presence) so
- *     WakeAndLoad takes the WS-first path,
- *   - acks each command on receipt (device-ack),
- *   - hands a Plex id to `onPlay`, which runs the normal /fitness/play path
- *     (governance, presence gate and unlock still apply), with where the item
- *     was when another screen handed it over,
- *   - runs transport (play, pause, stop, seek, speed) on the foreground Player,
- *     the same registry a screen-framework screen uses,
- *   - takes Home through `onHome`, and Back as the open video's own Back (its
- *     close) or, with no video up, through `onHome` too,
- *   - takes the D-pad on the open video through FitnessPlayer's own controls
- *     (registerPlaybackTarget, the ones a Bluetooth remote's buttons use), and
- *     refuses it at once when no video is up,
- *   - takes the screen's sound (`mix`, and the legacy single `volume` as
- *     Master) through the audio mix, with or without a video, and its fit,
- *   - shows the move card while an item arrives or leaves (see moveProgress.js).
- * "Now playing" is confirmed by the existing DeviceStatePublisher +
- * FitnessPlayer's usePlayerSessionBinding.
- *
- * @param {object} opts
- * @param {string|null} opts.deviceId — explicit kiosk identity; inert when falsy.
- * @param {function} opts.onPlay — (plexId, { commandId, start, move }) => void
- * @param {function} [opts.onHome] — (action: 'home'|'escape') => void
+ * @param {{ deviceId: string|null, onPlay: () => (function|undefined), onHome: () => (function|undefined) }} deps
+ *   `onPlay` / `onHome` read the latest callbacks at command time.
  */
-export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
+export function createCastHandlers({ deviceId, onPlay = () => undefined, onHome = () => undefined } = {}) {
+  // Every command comes through here: what interpretCastCommand makes of it, run, and answered by its own rule.
+  const run = (msg, ctx) => {
+    const decision = interpretCastCommand(msg, deviceId);
+    if (!decision) return;
+    const { commandId } = msg;
+    const ack = (fields) => ctx.ack(fields);
+    if (decision.reject) {
+      logger().warn('fitness.cast.rejected', { commandId, command: msg.command, op: msg.params?.op ?? null, ...decision.reject });
+      ack({ ok: false, ...decision.reject });
+      return;
+    }
+
+    // The screen's sound mix (spec §6b): screen-scoped, so it needs no video. Acks by
+    // its outcome (what it applied, or the refusal's code).
+    const applyMix = (setting, value) => (
+      handleMixConfig({ setting, value, commandId }).then((res) => {
+        if (!res.ok) logger().info('fitness.cast.mix_refused', { commandId, setting, code: res.code });
+        ack(res.ok ? { ok: true, appliedAs: res.appliedAs } : { ok: false, code: res.code, error: res.error });
+      }).catch((err) => {
+        logger().warn('fitness.cast.mix_failed', { commandId, error: String(err?.message ?? err) });
+        ack({ ok: false, code: 'COMMAND_FAILED', error: `The screen could not change its sound: ${String(err?.message ?? err)}` });
+      })
+    );
+
+    if (decision.play) {
+      const { start, move } = decision;
+      logger().info('fitness.cast.received', {
+        commandId, plexId: decision.play, origin: msg.origin ?? null,
+        ...(start?.startSeconds != null ? { startSeconds: start.startSeconds } : {}),
+        ...(move?.moveId ? { moveId: move.moveId } : {}),
+      });
+      if (move?.moveId) {
+        beginReceiving({ ...move, op: 'play-now', commandId, origin: msg.origin, contentId: `plex:${decision.play}` });
+      }
+      if (start?.fit) setPlaybackFit(start.fit);
+      ack({ ok: true });
+      try {
+        onPlay()?.(decision.play, { commandId, start, move });
+      } catch (err) {
+        logger().error('fitness.cast.play_failed', { commandId, error: String(err?.message ?? err) });
+      }
+      // The level it was heard at (start.masterVolume: the source screen's
+      // Master LEVEL, ScreenRemote/ScreenCommands.carried) is a one-video
+      // setting: it rides with the item to the player, which plays that
+      // video alone at it (audio/handoffLevel.js). Nothing goes to the
+      // screen's mix and no toast shows; the next video is at the Video level.
+      return;
+    }
+    if (decision.transport) {
+      const { op, value, move, override } = decision.transport;
+      // Play is the one transport that can undo the workout's lock: refuse it the
+      // way the D-pad's OK is refused. Pause, stop and seek leave the lock alone.
+      if (op === 'play' && getPlaybackTarget()?.playIsGoverned?.() === true) {
+        // Play anyway: the phone's word lifts nothing. The player asks for a fingerprint at this
+        // screen's own reader, from a person the household authorised for governance_bypass; only
+        // that match lifts the lock, for this video, and the play follows it. The ack says the
+        // question was asked (the answer can take a minute: the person is at the reader, not the phone).
+        if (override === 'governance') {
+          const target = getPlaybackTarget();
+          logger().info('fitness.cast.override', { commandId, requested: typeof target?.requestGovernanceOverride === 'function' });
+          if (typeof target?.requestGovernanceOverride !== 'function') { ack(OVERRIDE_UNAVAILABLE); return; }
+          ack({ ok: true, appliedAs: 'fingerprint-requested' });
+          Promise.resolve(target.requestGovernanceOverride({ commandId })).then((verdict) => {
+            logger().info('fitness.cast.override_result', { commandId, granted: verdict?.granted === true, reason: verdict?.reason ?? null, userId: verdict?.userId ?? null });
+            if (verdict?.granted === true) getPlayerQueueOpRegistry().dispatch({ op: 'play', commandId });
+          }).catch((err) => logger().warn('fitness.cast.override_failed', { commandId, error: String(err?.message ?? err) }));
+          return;
+        }
+        logger().info('fitness.cast.transport', { commandId, op, dispatched: false, governed: true });
+        ack(GOVERNED);
+        return;
+      }
+      const dispatched = getPlayerQueueOpRegistry().dispatch({ op, ...(value !== undefined ? { value } : {}), commandId });
+      logger().info('fitness.cast.transport', { commandId, op, dispatched, ...(move?.moveId ? { moveId: move.moveId } : {}) });
+      if (!dispatched) {
+        ack({ ok: false, code: 'PLAYBACK_OWNER_UNAVAILABLE', error: 'Nothing is playing on the garage screen' });
+        return;
+      }
+      // A move's pause: "Playing on <target>" over the paused frame, then Home once the target starts.
+      if (op === 'pause' && move?.moveId) beginSending({ ...move, commandId }, { contentId: null });
+      ack({ ok: true });
+      return;
+    }
+    if (decision.key) {
+      const { op, value } = decision.key;
+      const target = getPlaybackTarget();
+      logger().info('fitness.cast.key', { commandId, op, ...(value !== undefined ? { value } : {}), player: Boolean(target) });
+      // Up/down are the screen's Master, video or not (origin remote: the toast shows it).
+      if (op === 'volume-up' || op === 'volume-down') {
+        void applyMix('mix', { channel: 'master', step: op === 'volume-up' ? 1 : -1 });
+        return;
+      }
+      if (!target) { ack(NOTHING_PLAYING); return; }
+      if (op === 'seek-rel') {
+        const dispatched = getPlayerQueueOpRegistry().dispatch({ op, value, commandId });
+        ack(dispatched ? { ok: true } : NOTHING_PLAYING);
+        return;
+      }
+      if (op === 'play-pause') {
+        const result = target.playPause?.();
+        if (result === 'governed') { ack(GOVERNED); return; }
+        // Only a press that played or paused something is done.
+        ack(PLAY_PAUSE_DONE.has(result) ? { ok: true } : NOTHING_PLAYING);
+        return;
+      }
+      ack({ ok: false, code: 'UNSUPPORTED', error: `This screen does not take "${op}"` });
+      return;
+    }
+    if (decision.input) {
+      logger().info('fitness.cast.input', { commandId, action: decision.input });
+      ack({ ok: true });
+      // Back on an open video is the video's own Back (FitnessPlayer's close).
+      const target = decision.input === 'escape' ? getPlaybackTarget() : null;
+      if (typeof target?.close === 'function') {
+        try { target.close(); } catch (err) {
+          logger().error('fitness.cast.back_failed', { commandId, error: String(err?.message ?? err) });
+        }
+        return;
+      }
+      try { onHome()?.(decision.input); } catch (err) {
+        logger().error('fitness.cast.home_failed', { commandId, error: String(err?.message ?? err) });
+      }
+      return;
+    }
+    if (decision.config) {
+      const { setting, value } = decision.config;
+      logger().info('fitness.cast.config', { commandId, setting, value });
+      if (setting === 'fit') {
+        if (!setPlaybackFit(value)) { ack({ ok: false, code: 'INVALID_VALUE', error: 'fit requires fit|zoom|fill' }); return; }
+        ack({ ok: true });
+        return;
+      }
+      if (setting === 'fullscreen') {
+        // The player offers its fullscreen while it is open (FitnessPlayer) and answers
+        // what it did; with no offer, say so at once.
+        const result = requestPlaybackFullscreen(value);
+        if (result === false) ack(NOTHING_PLAYING);
+        else if (result === 'layout') ack({ ok: false, code: 'LAYOUT_FULLSCREEN', error: 'The garage screen is too short for the sidebar layout, so it stays fullscreen' });
+        else if (result === 'study') ack({ ok: false, code: 'UNSUPPORTED', error: 'The garage player keeps its layout for this video' });
+        else if (result === 'applied' || result === true) ack({ ok: true });
+        else ack({ ok: false, code: 'UNSUPPORTED', error: `The garage player did not change its layout (${String(result)})` });
+        return;
+      }
+      if (setting === 'mix' || setting === 'volume') {
+        // A legacy single `volume` is Master (the phone's one control).
+        void applyMix(setting, value);
+        return;
+      }
+      ack({ ok: false, code: 'UNSUPPORTED', error: `This screen does not take the "${setting}" setting` });
+    }
+  };
+
+  return {
+    transport: handlerFor(['play', 'pause', 'stop', 'seekAbs', 'seekRel', 'rate'], run),
+    queue: {},
+    config: handlerFor(['volume', 'fit', 'fullscreen', 'mix'], run),
+    input: handlerFor(['navigate', 'select', 'escape', 'home'], run),
+    load: handlerFor(['play-now'], run),
+  };
+}
+
+/**
+ * What this receiver takes, announced on its presence frame (the phone draws only these, the server refuses the
+ * rest at once): the words of its handler table, not a second list.
+ */
+export const FITNESS_CAST_CAPABILITIES = Object.freeze(Object.fromEntries(
+  Object.entries(deriveCapabilities(createCastHandlers())).map(([group, words]) => [group, Object.freeze(words)]),
+));
+
+/**
+ * What a kiosk surface hands DeviceCommandReceiver: its handler table, the topics it still hears besides
+ * screen:<id> (a load from wake-and-load comes on homeline:<id> until protocol step 6), its own words for a
+ * refusal and for a failure, and the move card's Home.
+ */
+export function useFitnessCastReceiverOptions({ deviceId, onPlay, onHome } = {}) {
   const onPlayRef = useRef(onPlay);
   onPlayRef.current = onPlay;
   const onHomeRef = useRef(onHome);
   onHomeRef.current = onHome;
 
+  const handlers = useMemo(
+    () => createCastHandlers({ deviceId, onPlay: () => onPlayRef.current, onHome: () => onHomeRef.current }),
+    [deviceId],
+  );
+
+  // The move card says Home once the target has started: the same Home as a press.
   useEffect(() => {
     if (!deviceId) return undefined;
-    const seen = new Set();
-
-    const acked = new Set();
-    const ack = (commandId, fields) => {
-      acked.add(commandId);
-      try {
-        wsService.send(buildCommandAck({ deviceId, commandId, appliedAt: new Date().toISOString(), ...fields }));
-      } catch (err) {
-        logger().warn('fitness.cast.ack_failed', { commandId, error: String(err?.message ?? err) });
-      }
-    };
-
-    // The screen's sound mix (spec §6b): screen-scoped, so it needs no video. Acks by
-    // its outcome (what it applied, or the refusal's code).
-    const applyMix = (commandId, setting, value) => (
-      handleMixConfig({ setting, value, commandId }).then((res) => {
-        if (!res.ok) logger().info('fitness.cast.mix_refused', { commandId, setting, code: res.code });
-        ack(commandId, res.ok ? { ok: true, appliedAs: res.appliedAs } : { ok: false, code: res.code, error: res.error });
-      }).catch((err) => {
-        logger().warn('fitness.cast.mix_failed', { commandId, error: String(err?.message ?? err) });
-        ack(commandId, { ok: false, code: 'COMMAND_FAILED', error: `The screen could not change its sound: ${String(err?.message ?? err)}` });
-      })
-    );
-
-    const run = (decision, msg) => {
-      const { commandId } = msg;
-      if (decision.play) {
-        const { start, move } = decision;
-        logger().info('fitness.cast.received', {
-          commandId, plexId: decision.play, origin: msg.origin ?? null,
-          ...(start?.startSeconds != null ? { startSeconds: start.startSeconds } : {}),
-          ...(move?.moveId ? { moveId: move.moveId } : {}),
-        });
-        if (move?.moveId) {
-          beginReceiving({ ...move, op: 'play-now', commandId, origin: msg.origin, contentId: `plex:${decision.play}` });
-        }
-        if (start?.fit) setPlaybackFit(start.fit);
-        ack(commandId, { ok: true });
-        try {
-          onPlayRef.current?.(decision.play, { commandId, start, move });
-        } catch (err) {
-          logger().error('fitness.cast.play_failed', { commandId, error: String(err?.message ?? err) });
-        }
-        // The level it was heard at (start.masterVolume: the source screen's
-        // Master LEVEL, ScreenRemote/ScreenCommands.carried) is a one-video
-        // setting: it rides with the item to the player, which plays that
-        // video alone at it (audio/handoffLevel.js). Nothing goes to the
-        // screen's mix and no toast shows; the next video is at the Video level.
-        return;
-      }
-      if (decision.transport) {
-        const { op, value, move, override } = decision.transport;
-        // Play is the one transport that can undo the workout's lock: refuse it the
-        // way the D-pad's OK is refused. Pause, stop and seek leave the lock alone.
-        if (op === 'play' && getPlaybackTarget()?.playIsGoverned?.() === true) {
-          // Play anyway: the phone's word lifts nothing. The player asks for a fingerprint at this
-          // screen's own reader, from a person the household authorised for governance_bypass; only
-          // that match lifts the lock, for this video, and the play follows it. The ack says the
-          // question was asked (the answer can take a minute: the person is at the reader, not the phone).
-          if (override === 'governance') {
-            const target = getPlaybackTarget();
-            logger().info('fitness.cast.override', { commandId, requested: typeof target?.requestGovernanceOverride === 'function' });
-            if (typeof target?.requestGovernanceOverride !== 'function') { ack(commandId, OVERRIDE_UNAVAILABLE); return; }
-            ack(commandId, { ok: true, appliedAs: 'fingerprint-requested' });
-            Promise.resolve(target.requestGovernanceOverride({ commandId })).then((verdict) => {
-              logger().info('fitness.cast.override_result', { commandId, granted: verdict?.granted === true, reason: verdict?.reason ?? null, userId: verdict?.userId ?? null });
-              if (verdict?.granted === true) getPlayerQueueOpRegistry().dispatch({ op: 'play', commandId });
-            }).catch((err) => logger().warn('fitness.cast.override_failed', { commandId, error: String(err?.message ?? err) }));
-            return;
-          }
-          logger().info('fitness.cast.transport', { commandId, op, dispatched: false, governed: true });
-          ack(commandId, GOVERNED);
-          return;
-        }
-        const dispatched = getPlayerQueueOpRegistry().dispatch({ op, ...(value !== undefined ? { value } : {}), commandId });
-        logger().info('fitness.cast.transport', { commandId, op, dispatched, ...(move?.moveId ? { moveId: move.moveId } : {}) });
-        if (!dispatched) {
-          ack(commandId, { ok: false, code: 'PLAYBACK_OWNER_UNAVAILABLE', error: 'Nothing is playing on the garage screen' });
-          return;
-        }
-        // A move's pause: "Playing on <target>" over the paused frame, then Home once the target starts.
-        if (op === 'pause' && move?.moveId) beginSending({ ...move, commandId }, { contentId: null });
-        ack(commandId, { ok: true });
-        return;
-      }
-      if (decision.key) {
-        const { op, value } = decision.key;
-        const target = getPlaybackTarget();
-        logger().info('fitness.cast.key', { commandId, op, ...(value !== undefined ? { value } : {}), player: Boolean(target) });
-        // Up/down are the screen's Master, video or not (origin remote: the toast shows it).
-        if (op === 'volume-up' || op === 'volume-down') {
-          void applyMix(commandId, 'mix', { channel: 'master', step: op === 'volume-up' ? 1 : -1 });
-          return;
-        }
-        if (!target) { ack(commandId, NOTHING_PLAYING); return; }
-        if (op === 'seek-rel') {
-          const dispatched = getPlayerQueueOpRegistry().dispatch({ op, value, commandId });
-          ack(commandId, dispatched ? { ok: true } : NOTHING_PLAYING);
-          return;
-        }
-        if (op === 'play-pause') {
-          const result = target.playPause?.();
-          if (result === 'governed') { ack(commandId, GOVERNED); return; }
-          // Only a press that played or paused something is done.
-          ack(commandId, PLAY_PAUSE_DONE.has(result) ? { ok: true } : NOTHING_PLAYING);
-          return;
-        }
-        ack(commandId, { ok: false, code: 'UNSUPPORTED', error: `This screen does not take "${op}"` });
-        return;
-      }
-      if (decision.input) {
-        logger().info('fitness.cast.input', { commandId, action: decision.input });
-        ack(commandId, { ok: true });
-        // Back on an open video is the video's own Back (FitnessPlayer's close).
-        const target = decision.input === 'escape' ? getPlaybackTarget() : null;
-        if (typeof target?.close === 'function') {
-          try { target.close(); } catch (err) {
-            logger().error('fitness.cast.back_failed', { commandId, error: String(err?.message ?? err) });
-          }
-          return;
-        }
-        try { onHomeRef.current?.(decision.input); } catch (err) {
-          logger().error('fitness.cast.home_failed', { commandId, error: String(err?.message ?? err) });
-        }
-        return;
-      }
-      if (decision.config) {
-        const { setting, value } = decision.config;
-        logger().info('fitness.cast.config', { commandId, setting, value });
-        if (setting === 'fit') {
-          if (!setPlaybackFit(value)) { ack(commandId, { ok: false, code: 'INVALID_VALUE', error: 'fit requires fit|zoom|fill' }); return; }
-          ack(commandId, { ok: true });
-          return;
-        }
-        if (setting === 'fullscreen') {
-          // The player offers its fullscreen while it is open (FitnessPlayer) and answers
-          // what it did; with no offer, say so at once.
-          const result = requestPlaybackFullscreen(value);
-          if (result === false) ack(commandId, NOTHING_PLAYING);
-          else if (result === 'layout') ack(commandId, { ok: false, code: 'LAYOUT_FULLSCREEN', error: 'The garage screen is too short for the sidebar layout, so it stays fullscreen' });
-          else if (result === 'study') ack(commandId, { ok: false, code: 'UNSUPPORTED', error: 'The garage player keeps its layout for this video' });
-          else if (result === 'applied' || result === true) ack(commandId, { ok: true });
-          else ack(commandId, { ok: false, code: 'UNSUPPORTED', error: `The garage player did not change its layout (${String(result)})` });
-          return;
-        }
-        if (setting === 'mix' || setting === 'volume') {
-          // A legacy single `volume` is Master (the phone's one control).
-          void applyMix(commandId, setting, value);
-          return;
-        }
-        ack(commandId, { ok: false, code: 'UNSUPPORTED', error: `This screen does not take the "${setting}" setting` });
-      }
-    };
-
-    // Commands come on two topics: a load (wake-and-load) on homeline:<id>, and
-    // transport, volume, fit, the D-pad (SessionControlService) on screen:<id>.
-    // Listening on homeline alone left every seek, play and volume unheard: the
-    // phone waited out the 5 s ack and got a 502. One command seen on both runs once.
-    const unsubscribe = wsService.subscribe([HOMELINE_TOPIC(deviceId), SCREEN_COMMAND_TOPIC(deviceId)], (msg) => {
-      const decision = interpretCastCommand(msg, deviceId);
-      if (!decision) return;
-      const { commandId } = msg;
-      if (seen.has(commandId)) return;
-      seen.add(commandId);
-      if (decision.reject) {
-        logger().warn('fitness.cast.rejected', { commandId, command: msg.command, op: msg.params?.op ?? null, ...decision.reject });
-        ack(commandId, { ok: false, ...decision.reject });
-        return;
-      }
-      // A command that throws still answers, so the phone never waits out its timeout.
-      try {
-        run(decision, msg);
-      } catch (err) {
-        const error = String(err?.message ?? err);
-        logger().error('fitness.cast.command_failed', { commandId, command: msg.command, error });
-        if (!acked.has(commandId)) ack(commandId, { ok: false, code: 'COMMAND_FAILED', error: `The garage screen could not run the command: ${error}` });
-      }
-    });
-
-    // The move card says Home once the target has started: the same Home as a press.
     const unsubscribeHome = getActionBus().subscribe('home', () => {
       try { onHomeRef.current?.('home'); } catch (err) {
         logger().error('fitness.cast.home_failed', { error: String(err?.message ?? err) });
       }
     });
-
-    const presenceTopic = COMMAND_HANDLER_PRESENCE_TOPIC(deviceId);
-    const sendPresence = (online) => {
-      try {
-        wsService.send({ topic: presenceTopic, deviceId, online, ts: new Date().toISOString(), ...(online ? { capabilities: FITNESS_CAST_CAPABILITIES } : {}) });
-      } catch (err) {
-        logger().warn('fitness.cast.presence_failed', { error: String(err?.message ?? err) });
-      }
-    };
-    sendPresence(true);
-    const timer = setInterval(() => sendPresence(true), PRESENCE_INTERVAL_MS);
     logger().info('fitness.cast.receiver_mounted', { deviceId });
-
     return () => {
-      clearInterval(timer);
-      sendPresence(false);
-      unsubscribe?.();
       unsubscribeHome?.();
       logger().info('fitness.cast.receiver_unmounted', { deviceId });
     };
   }, [deviceId]);
+
+  return useMemo(() => ({
+    deviceId,
+    handlers,
+    topics: deviceId ? [HOMELINE_TOPIC(deviceId)] : [],
+    // A command outside the table is refused in the words interpretCastCommand has for it.
+    refusal: (envelope) => interpretCastCommand(envelope, deviceId)?.reject
+      ?? { code: 'UNSUPPORTED', error: 'This screen does not take that command' },
+    onRefused: (envelope, refused) => logger().warn('fitness.cast.rejected', {
+      commandId: envelope.commandId, command: envelope.command, op: envelope.params?.op ?? null, ...refused,
+    }),
+    onFailed: (envelope, error) => logger().error('fitness.cast.command_failed', { commandId: envelope.commandId, command: envelope.command, error }),
+    failureMessage: (error) => `The garage screen could not run the command: ${error}`,
+  }), [deviceId, handlers]);
+}
+
+/**
+ * useFitnessCastReceiver: makes the fitness kiosk a Media-app cast target, on the shared DeviceCommandReceiver.
+ * The fitness app mounts <FitnessCastReceiver> (this plus the state publisher, one mount); the bare hook stays for
+ * specs and for anything that publishes state itself.
+ *
+ *   - announces a live command handler (command-handler-presence) with the words of its table,
+ *   - hears screen:<id> (transport, volume, fit, the D-pad) and homeline:<id> (a load), a command once,
+ *   - hands a Plex id to `onPlay`, which runs the normal /fitness/play path (governance, presence gate and unlock
+ *     still apply), with where the item was when another screen handed it over,
+ *   - runs transport (play, pause, stop, seek, speed) on the foreground Player, the same registry a
+ *     screen-framework screen uses,
+ *   - takes Home through `onHome`, and Back as the open video's own Back (its close) or, with no video up,
+ *     through `onHome` too,
+ *   - takes the D-pad on the open video through FitnessPlayer's own controls (registerPlaybackTarget, the ones a
+ *     Bluetooth remote's buttons use), and refuses it at once when no video is up,
+ *   - takes the screen's sound (`mix`, and the legacy single `volume` as Master) through the audio mix, with or
+ *     without a video, and its fit,
+ *   - shows the move card while an item arrives or leaves (see moveProgress.js).
+ * "Now playing" is confirmed by the state publisher + FitnessPlayer's usePlayerSessionBinding.
+ *
+ * @param {object} opts
+ * @param {string|null} opts.deviceId  explicit kiosk identity; inert when falsy.
+ * @param {function} opts.onPlay       (plexId, { commandId, start, move }) => void
+ * @param {function} [opts.onHome]     (action: 'home'|'escape') => void
+ */
+export function useFitnessCastReceiver(props = {}) {
+  useDeviceCommandReceiver(useFitnessCastReceiverOptions(props));
 }
 
 export default useFitnessCastReceiver;

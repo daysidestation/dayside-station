@@ -71,6 +71,19 @@ COPY --chown=node:node frontend/ ./frontend/
 COPY --chown=node:node __app_modules/ ./__app_modules/
 COPY --chown=node:node __capabilities/ ./__capabilities/
 COPY --chown=node:node tools/cli/ ./tools/cli/
+# Verify the copied image filesystem, including paths nested in an owner.
+RUN set -eu; \
+    simulation=__app_modules/wellness/fitness/services/fitness-controller/simulation.mjs; \
+    test -f "$simulation"; \
+    node --check "$simulation"; \
+    for owner in __app_modules/*/* __capabilities/*; do \
+      if test -e "$owner/services"; then \
+        test "$(find "$owner/services" ! -type d)" = "$simulation" || { echo "Unexpected service in $owner"; exit 1; }; \
+      fi; \
+      for folder in android macos esp32 chromium integrations device-profiles tools/emulator-checkpoint; do \
+        test ! -e "$owner/$folder" || { echo "Unexpected device input $owner/$folder"; exit 1; }; \
+      done; \
+    done
 COPY --chown=node:node package*.json ./
 COPY tools/scripts/install-git-hooks.mjs ./tools/scripts/install-git-hooks.mjs
 COPY tools/scripts/setup-owner-dependencies.mjs ./tools/scripts/setup-owner-dependencies.mjs

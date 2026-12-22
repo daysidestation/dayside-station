@@ -1,3 +1,4 @@
+import { usePartyActivity } from '../usePartyActivity.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchDrawingCheckpoint, saveDrawingCheckpoint, sendRuleCommand } from "../../../../../../__capabilities/gaming/browser/platform/api/sessionClient.js";
 import { useGamingSession } from "../../../../../../__capabilities/gaming/browser/session-projection.mjs";
@@ -26,6 +27,7 @@ export default function ActivityParty({ seats = [], sessionId, onComplete, gamin
   const audio = gamingServices?.audio;
   const { session, error: readError, acceptSession } = useGamingSession(sessionId, reconciledSession);
   const state = session?.state;
+  usePartyActivity('activity-party',sessionId,state,seats);
   const definition = session?.definition;
   const completion = session?.result || null;
   const [error, setError] = useState(null);

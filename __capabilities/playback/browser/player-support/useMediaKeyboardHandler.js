@@ -14,7 +14,8 @@ import { resolveContentId } from "../surround-segments.mjs";
 // lives in segmentNav now, as the one rule it always was — `previousSegmentAction`
 // applies it, so there is nothing left to compare against here.
 import { nextSegmentAction, previousSegmentAction } from "../surround-segment-nav.mjs";
-import { clipWindow, bumpIncrement, bumpTarget } from "./clipSeek.js";
+import { bumpIncrement } from "./clipSeek.js";
+import { itemWindow, rendererSeek } from '../../../../shared/contracts/media/effectiveSession.mjs';
 import { episodePlaceToOpen, openEpisodePlace } from "../player/lib/episodePlace.js";
 import { SURROUND_NAV_EVENT, SURROUND_NAV_STATE_EVENT, NAV_IDLE_MS } from "../surround-nav-mode.mjs";
 
@@ -124,13 +125,13 @@ export function useMediaKeyboardHandler(config) {
 
   // A clip item (one song cut from a longer recording) scopes the bump to its
   // own window: sized to the clip, never seeking out of it (clipSeek.js).
-  const resolveSeekIncrement = () => bumpIncrement(mediaController.getDuration?.(), clipWindow(meta));
+  const resolveSeekIncrement = () => bumpIncrement(mediaController.getDuration?.(), itemWindow(meta));
 
   const applySeekDelta = (deltaSeconds) => {
     if (!Number.isFinite(deltaSeconds)) return;
-    const window = clipWindow(meta);
+    const window = itemWindow(meta);
     if (window) {
-      const target = bumpTarget(mediaController.getCurrentTime?.(), deltaSeconds, window, mediaController.getDuration?.());
+      const target = rendererSeek(meta, deltaSeconds, mediaController.getCurrentTime?.() ?? 0);
       const landed = mediaController.seek?.(target);
       setCurrentTime && setCurrentTime(Number.isFinite(landed) ? landed : target);
       return;

@@ -65,10 +65,10 @@ vi.mock('../../../../__capabilities/screen-host/browser/overlays/ScreenOverlayPr
   useScreenOverlay: () => ({ registerEscapeInterceptor, unregisterEscapeInterceptor }),
 }));
 
-const stubLogger = {
+const stubLogger = vi.hoisted(() => ({
   debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), sampled: vi.fn(),
   child: () => stubLogger,
-};
+}));
 vi.mock('../../../../frontend/src/lib/logging/Logger.js', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, getLogger: () => stubLogger, default: () => stubLogger };

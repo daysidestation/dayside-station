@@ -20,6 +20,7 @@ const AGENT_SCRATCH = /^(\.superpowers|\.claire|\.playwright-mcp|_deleteme)\//;
 const PRIVATE_LOG_PROXY_CONFIG = /^tools\/docker\/nginx\/logs\.[^/]+\.conf$/;
 
 export const PATH_RULES = [
+  { id: 'retired-device-root', test: (p) => /^_extensions(?:\/|$)|\/satellites\//.test(p), why: 'device sources belong to platforms and owners' },
   { id: 'internal-docs', test: (p) => INTERNAL_DOCS.test(p), why: 'internal docs live in DaysideStation-ops' },
   { id: 'build-junk', test: (p) => BUILD_JUNK.test(p), why: 'build output is not source' },
   { id: 'scratch-file', test: (p) => SCRATCH.test(p), why: '_tmp_/_proto- files are scratch' },

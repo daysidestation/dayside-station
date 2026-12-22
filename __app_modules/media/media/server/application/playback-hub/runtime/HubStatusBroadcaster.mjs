@@ -38,6 +38,10 @@ function projectSlotStatus(slot) {
     positionSec: slot.positionSec ?? null, durationSec: slot.durationSec ?? null,
     playbackRate: slot.playbackRate ?? null,
     trackId: slot.trackId ?? null,
+    ...(slot.muted != null && { muted: slot.muted }),
+    ...(slot.channels && { channels: slot.channels }),
+    ...(slot.browserId && { browserId: slot.browserId }),
+    ...(slot.moveId && { moveId: slot.moveId }),
     dispatchId: slot.dispatchId ?? null, dispatchPhase: slot.dispatchPhase ?? null,
   };
 }

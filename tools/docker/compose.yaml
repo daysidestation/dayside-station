@@ -15,6 +15,8 @@
 #
 #   docker build -f tools/docker/Dockerfile -t ghcr.io/daysidestation/dayside-station:beta .
 
+# This image contains Station only. Build independent services with their
+# own contexts. See __docs/runbooks/dayside-browser.md for browser automation.
 name: dayside-station
 
 services:

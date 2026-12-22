@@ -1,9 +1,10 @@
+import { InheritedLaunch } from '../experiences/usePartyActivity.js';
 // Shell root: outer flow (loading → set-picker → team-setup → buzzer-bind →
 // playing → results). Mounts the selected game from the registry
 // during 'playing'. Game-agnostic — knows nothing of any game's own content or rules.
 import {contentReturnUrl} from '../../../../../__capabilities/screen-host/browser/return-navigation.mjs';
 import {participantSessionAttachment} from '../participants/participantSessionAttachment.js';
-import React, { useReducer, useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef } from 'react';
+import React, { useContext, useReducer, useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useWebSocketStatus, useWebSocketSubscription } from '@/hooks/useWebSocket.js';
 import { flowReducer, initialFlowState } from "./flowReducer.js";
 import { fetchSession } from "../../../../../__capabilities/gaming/browser/platform/api/sessionClient.js";
@@ -94,6 +95,7 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
   const [sourceAttachment, setSourceAttachment] = useState(null);
   // List item params (see itemParams.js). A launch brings its own people and
   // settings, so item params never apply to it.
+  const inheritedLaunch = useContext(InheritedLaunch);
   const itemParams = useRef(itemLaunch ? null : params || null);
   const [launch] = useState(() => {
     const raw = definitionId || param || appPath || '';
@@ -456,7 +458,7 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
       {flow.phase === 'playing' && Game && flow.sessionId && (
         <>
           <div className="party-games__play" aria-hidden={confirmExit || confirmReset || undefined}>
-            <div className="party-games__play-stage"><PartyGamesExperience
+            <div className="party-games__play-stage"><InheritedLaunch.Provider value={Boolean(inheritedLaunch || sourceAttachment || itemLaunch)}><PartyGamesExperience
               key={flow.sessionId}
               component={Game}
               setId={flow.setId}
@@ -471,7 +473,7 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
               registerForwardAction={registerForwardAction}
               registerRemoteAction={registerRemoteAction}
               onComplete={onComplete}
-            /></div>
+            /></InheritedLaunch.Provider></div>
             {flow.competition !== false && !isBoard && <div className="party-games__companion-rail"><HostQr sessionId={flow.sessionId} /></div>}
           </div>
           {flow.competition !== false && <EffectOverlay sessionId={flow.sessionId} />}

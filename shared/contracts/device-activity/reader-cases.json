@@ -1,0 +1,375 @@
+[
+  {
+    "name": "invalid progress cannot claim the game ID",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"game","schema":"game.session","version":1,"label":"Session","primary":true,"payload":{"gameId":"chess","title":"Chess","phase":"playing"},"progress":[{"preferred":true,"current":9,"total":2,"unit":"rounds"}]},
+        {"id":"app","schema":"app.running","version":1,"label":"Running","primary":false,"payload":{"appId":"piano"},"foreground":true},
+        {"id":"game","schema":"game.session","version":1,"label":"Session","primary":false,"payload":{"gameId":"chess","title":"Chess","phase":"playing"}}
+      ]
+    },
+    "expectedIds": [
+      "app",
+      "game"
+    ],
+    "expectedPrimaryId": "app",
+    "labels": {}
+  },
+  {
+    "name": "reject invalid metadata before deduplication",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"invalid0","schema":"game.session","version":1,"label":"Session","primary":true,"payload":{"gameId":"chess","title":"Chess","phase":"playing"},"progress":[{"preferred":true,"current":9,"total":2,"unit":"rounds"}]},
+        {"id":"invalid1","schema":"game.session","version":1,"label":"Session","primary":true,"payload":{"gameId":"chess","title":"Chess","phase":"playing"},"progress":[{"preferred":true,"current":9,"total":2,"unit":"rounds","kind":"rounds","key":"round","direction":"up","rate":0,"advancing":false}]},
+        {"id":"invalid2","schema":"game.session","version":1,"label":"Session","primary":true,"payload":{"gameId":"chess","title":"Chess","phase":"playing"},"progress":[{"preferred":true,"current":1,"total":2,"unit":"rounds","kind":"rounds","key":"round","direction":"up","rate":0,"advancing":false},{"preferred":true,"current":1,"total":2,"unit":"rounds","kind":"rounds","key":"round","direction":"up","rate":0,"advancing":false}]},
+        {"id":"invalid3","schema":"game.session","version":1,"label":"Session","primary":true,"payload":{"gameId":"chess","title":"Chess","phase":"playing"},"audience":{"people":[{"id":"guest","role":"player","guest":true,"name":"Hidden"}]}},
+        {"id":"invalid4","schema":"game.session","version":1,"label":"Session","primary":true,"payload":{"gameId":"chess","title":"Chess","phase":"playing"},"links":[{"kind":"interrupts","deviceId":"device","sessionId":"game"}]},
+        {"id":"invalid5","schema":"game.session","version":1,"label":"Session","primary":true,"payload":{"gameId":"chess","title":"Chess","phase":"playing"},"contexts":[{"schema":"party","version":1,"payload":{"sessionId":"party"}},{"schema":"party","version":1,"payload":{"sessionId":"party"}}]},
+        {"id":"invalid6","schema":"game.session","version":1,"label":"Session","primary":true,"payload":{"gameId":"chess","title":"Chess","phase":"playing"},"contexts":[{"schema":"segment","version":1,"payload":{"startSeconds":0,"endSeconds":1}}]},
+        {"id":"invalid7","schema":"game.session","version":1,"label":"Session","primary":true,"payload":{"gameId":"chess","title":"Chess","phase":"playing"},"contexts":[{"schema":"party","version":1,"payload":{}}]},
+        {"id":"invalid8","schema":"game.session","version":1,"label":"Session","primary":true,"payload":{"gameId":"chess","title":"Chess","phase":"playing"},"contexts":null},
+        {"id":"app","schema":"app.running","version":1,"label":"Running","primary":false,"payload":{"appId":"piano"},"foreground":true}
+      ]
+    },
+    "expectedIds": [
+      "app"
+    ],
+    "expectedPrimaryId": "app",
+    "labels": {}
+  },
+  {
+    "name": "accept valid metadata and omit unsupported contexts",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"game","schema":"game.session","version":1,"label":"Session","primary":false,"payload":{"gameId":"chess","title":"Chess","phase":"playing"},"contexts":[{"schema":"party","version":1,"payload":{"sessionId":"party"}},{"schema":"party","version":2,"payload":{}}],"links":[{"kind":"controls","deviceId":"device","sessionId":"game"}],"progress":[{"preferred":true,"current":1,"total":2,"unit":"rounds","kind":"rounds","key":"round","direction":"up","rate":0,"advancing":false}],"audience":{"people":[{"id":"guest","role":"player","guest":true}]}}
+      ]
+    },
+    "expectedIds": [
+      "game"
+    ],
+    "expectedPrimaryId": "game",
+    "labels": {}
+  },
+  {
+    "name": "reject malformed known siblings",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"scene","schema":"scene.display","version":1,"label":"Scene","primary":false,"payload":{"sceneId":"wall","paused":"yes"}},
+        {"id":"game","schema":"game.session","version":1,"label":"Session","primary":false,"payload":{"gameId":"chess","title":"Chess","phase":"playing","scores":["bad"]}},
+        {"id":"song","schema":"media.playback","version":1,"label":"Playback","primary":false,"payload":{"sessionId":"music","state":"playing","currentItem":{"contentId":"song","format":"audio","duration":"bad"},"position":0,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":0},"meta":{"ownerId":"player","updatedAt":"2026-01-01T00:00:00Z"}}},
+        {"id":"app","schema":"app.running","version":1,"label":"Running","primary":false,"payload":{"appId":"piano"},"foreground":true}
+      ]
+    },
+    "expectedIds": [
+      "app"
+    ],
+    "expectedPrimaryId": "app",
+    "labels": {}
+  },
+  {
+    "name": "invalid duplicate cannot reserve ID or primary",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"scene","schema":"scene.display","version":1,"label":"Scene","primary":true,"payload":{"sceneId":"wall","paused":null}},
+        {"id":"app","schema":"app.running","version":1,"label":"Running","primary":false,"payload":{"appId":"piano"},"foreground":true},
+        {"id":"scene","schema":"scene.display","version":1,"label":"Scene","primary":false,"payload":{"sceneId":"wall","paused":false}}
+      ]
+    },
+    "expectedIds": [
+      "app",
+      "scene"
+    ],
+    "expectedPrimaryId": "app",
+    "labels": {}
+  },
+  {
+    "name": "allow zero and negative finite scores",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"game","schema":"game.session","version":1,"label":"Session","primary":false,"payload":{"gameId":"chess","title":"Chess","phase":"playing","scores":[0,-2.5],"timerSeconds":0}},
+        {"id":"scene","schema":"scene.display","version":1,"label":"Scene","primary":false,"payload":{"sceneId":"wall","paused":false}},
+        {"id":"song","schema":"media.playback","version":1,"label":"Playback","primary":false,"payload":{"sessionId":"music","state":"playing","currentItem":{"contentId":"song","format":"audio","duration":0},"position":0,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":0},"meta":{"ownerId":"player","updatedAt":"2026-01-01T00:00:00Z"}}}
+      ]
+    },
+    "expectedIds": [
+      "game",
+      "scene",
+      "song"
+    ],
+    "expectedPrimaryId": "game",
+    "labels": {}
+  },
+  {
+    "name": "only duration allows null among these fields",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"game","schema":"game.session","version":1,"label":"Session","primary":false,"payload":{"gameId":"chess","title":"Chess","phase":"playing","scores":null}},
+        {"id":"scene","schema":"scene.display","version":1,"label":"Scene","primary":false,"payload":{"sceneId":"wall","paused":null}},
+        {"id":"song","schema":"media.playback","version":1,"label":"Playback","primary":false,"payload":{"sessionId":"music","state":"playing","currentItem":{"contentId":"song","format":"audio","duration":null},"position":0,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":0},"meta":{"ownerId":"player","updatedAt":"2026-01-01T00:00:00Z"}}}
+      ]
+    },
+    "expectedIds": [
+      "song"
+    ],
+    "expectedPrimaryId": "song",
+    "labels": {}
+  },
+  {
+    "name": "check optional text and participants",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"scene","schema":"scene.display","version":1,"label":"Scene","primary":false,"payload":{"sceneId":"wall","rotation":1}},
+        {"id":"game","schema":"game.session","version":1,"label":"Session","primary":false,"payload":{"gameId":"chess","title":"Chess","phase":"playing","participants":[1]}},
+        {"id":"lesson","schema":"learning.session","version":1,"label":"Learning","primary":false,"payload":{"courseId":"math","phase":"quiz","waitingReason":false}},
+        {"id":"book","schema":"reading.session","version":1,"label":"Reading","primary":false,"payload":{"workId":"book","page":1,"narrator":null}},
+        {"id":"app","schema":"app.running","version":1,"label":"Running","primary":false,"payload":{"appId":"piano"},"foreground":true}
+      ]
+    },
+    "expectedIds": [
+      "app"
+    ],
+    "expectedPrimaryId": "app",
+    "labels": {}
+  },
+  {
+    "name": "unknown focus cannot beat foreground app",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"unknown","schema":"extra","version":1,"label":"Unknown","primary":false,"payload":{"sceneId":"wall","paused":false},"focused":true,"activatedAt":100,"parentId":"app"},
+        {"id":"app","schema":"app.running","version":1,"label":"Running","primary":false,"payload":{"appId":"piano"},"foreground":true},
+        {"id":"future","schema":"game.session","version":2,"label":"Future","primary":false,"payload":{"gameId":"chess","title":"Chess","phase":"playing","scores":[0,-2.5],"timerSeconds":0},"focused":true,"activatedAt":100}
+      ]
+    },
+    "expectedIds": [
+      "unknown",
+      "app",
+      "future"
+    ],
+    "expectedPrimaryId": "app",
+    "labels": {
+      "unknown": "Unknown",
+      "future": "Future"
+    }
+  },
+  {
+    "name": "unknown activation cannot beat known activation",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"unknown","schema":"extra","version":1,"label":"Unknown","primary":false,"payload":{"sceneId":"wall","paused":false},"focused":true,"activatedAt":100,"parentId":"app"},
+        {"id":"future","schema":"game.session","version":2,"label":"Future","primary":false,"payload":{"gameId":"chess","title":"Chess","phase":"playing","scores":[0,-2.5],"timerSeconds":0},"focused":true,"activatedAt":100},
+        {"id":"scene","schema":"scene.display","version":1,"label":"Scene","primary":false,"payload":{"sceneId":"wall","paused":false},"activatedAt":0}
+      ]
+    },
+    "expectedIds": [
+      "unknown",
+      "future",
+      "scene"
+    ],
+    "expectedPrimaryId": "scene",
+    "labels": {
+      "unknown": "Unknown",
+      "future": "Future"
+    }
+  },
+  {
+    "name": "single claim survives fallback",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"future","schema":"game.session","version":2,"label":"Future","primary":true,"payload":{"gameId":"chess","title":"Chess","phase":"playing","scores":[0,-2.5],"timerSeconds":0},"focused":true,"activatedAt":100},
+        {"id":"app","schema":"app.running","version":1,"label":"Running","primary":false,"payload":{"appId":"piano"},"foreground":true}
+      ]
+    },
+    "expectedIds": [
+      "future",
+      "app"
+    ],
+    "expectedPrimaryId": "future",
+    "labels": {
+      "future": "Future"
+    }
+  },
+  {
+    "name": "conflicting claims use focus",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"app","schema":"app.running","version":1,"label":"Running","primary":true,"payload":{"appId":"piano"},"foreground":true,"activatedAt":4},
+        {"id":"scene","schema":"scene.display","version":1,"label":"Scene","primary":true,"payload":{"sceneId":"wall","paused":false},"focused":true}
+      ]
+    },
+    "expectedIds": [
+      "app",
+      "scene"
+    ],
+    "expectedPrimaryId": "scene",
+    "labels": {}
+  },
+  {
+    "name": "equal priority prefers recent activation",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"game","schema":"game.session","version":1,"label":"Session","primary":false,"payload":{"gameId":"chess","title":"Chess","phase":"playing","scores":[0,-2.5],"timerSeconds":0},"activatedAt":1},
+        {"id":"scene","schema":"scene.display","version":1,"label":"Scene","primary":false,"payload":{"sceneId":"wall","paused":false},"activatedAt":2}
+      ]
+    },
+    "expectedIds": [
+      "game",
+      "scene"
+    ],
+    "expectedPrimaryId": "scene",
+    "labels": {}
+  },
+  {
+    "name": "equal activation prefers stable ID",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"scene","schema":"scene.display","version":1,"label":"Scene","primary":false,"payload":{"sceneId":"wall","paused":false},"activatedAt":0},
+        {"id":"game","schema":"game.session","version":1,"label":"Session","primary":false,"payload":{"gameId":"chess","title":"Chess","phase":"playing","scores":[0,-2.5],"timerSeconds":0},"activatedAt":0}
+      ]
+    },
+    "expectedIds": [
+      "scene",
+      "game"
+    ],
+    "expectedPrimaryId": "game",
+    "labels": {}
+  },
+  {
+    "name": "empty",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": []
+    },
+    "expectedIds": [],
+    "expectedPrimaryId": null,
+    "labels": {}
+  },
+  {
+    "name": "reject self-parent before deduplication only for known schemas",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"scene","schema":"scene.display","version":1,"label":"Scene","primary":true,"payload":{"sceneId":"wall"},"parentId":"scene"},
+        {"id":"app","schema":"app.running","version":1,"label":"Running","primary":false,"payload":{"appId":"piano"},"foreground":true},
+        {"id":"scene","schema":"scene.display","version":1,"label":"Scene","primary":false,"payload":{"sceneId":"wall"}},
+        {"id":"extra","schema":"extra","version":1,"label":"Scene","primary":false,"payload":{"sceneId":"wall"},"parentId":"extra"}
+      ]
+    },
+    "expectedIds": [
+      "app",
+      "scene",
+      "extra"
+    ],
+    "expectedPrimaryId": "app",
+    "labels": {
+      "extra": "Scene"
+    }
+  },
+  {
+    "name": "malformed playback mix cannot claim replacement ID",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"song","schema":"media.playback","version":1,"label":"Playback","primary":true,"payload":{"sessionId":"music","state":"playing","currentItem":{"contentId":"song","format":"audio"},"position":0,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":0},"meta":{"ownerId":"player","updatedAt":"2026-01-01T00:00:00Z"},"muted":"yes"}},
+        {"id":"song","schema":"media.playback","version":1,"label":"Playback","primary":true,"payload":{"sessionId":"music","state":"playing","currentItem":{"contentId":"song","format":"audio"},"position":0,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":0},"meta":{"ownerId":"player","updatedAt":"2026-01-01T00:00:00Z"},"volumePercent":101}},
+        {"id":"song","schema":"media.playback","version":1,"label":"Playback","primary":true,"payload":{"sessionId":"music","state":"playing","currentItem":{"contentId":"song","format":"audio"},"position":0,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":0},"meta":{"ownerId":"player","updatedAt":"2026-01-01T00:00:00Z"},"ducked":null}},
+        {"id":"song","schema":"media.playback","version":1,"label":"Playback","primary":true,"payload":{"sessionId":"music","state":"playing","currentItem":{"contentId":"song","format":"audio"},"position":0,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":0},"meta":{"ownerId":"player","updatedAt":"2026-01-01T00:00:00Z"},"hiddenControls":0}},
+        {"id":"app","schema":"app.running","version":1,"label":"Running","primary":false,"payload":{"appId":"piano"},"foreground":true},
+        {"id":"song","schema":"media.playback","version":1,"label":"Playback","primary":false,"payload":{"sessionId":"music","state":"playing","currentItem":{"contentId":"song","format":"audio"},"position":0,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":0,"fullscreen":false,"playbackRate":null,"fit":"fill","locked":["rate"]},"meta":{"ownerId":"player","updatedAt":"2026-01-01T00:00:00Z"},"muted":false,"volumePercent":100,"ducked":true,"hiddenControls":false}}
+      ]
+    },
+    "expectedIds": [
+      "app",
+      "song"
+    ],
+    "expectedPrimaryId": "app",
+    "labels": {}
+  },
+  {
+    "name": "malformed playback config cannot claim replacement ID",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"song","schema":"media.playback","version":1,"label":"Playback","primary":true,"payload":{"sessionId":"music","state":"playing","currentItem":{"contentId":"song","format":"audio"},"position":0,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":0,"fullscreen":"yes"},"meta":{"ownerId":"player","updatedAt":"2026-01-01T00:00:00Z"}}},
+        {"id":"song","schema":"media.playback","version":1,"label":"Playback","primary":true,"payload":{"sessionId":"music","state":"playing","currentItem":{"contentId":"song","format":"audio"},"position":0,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":0,"playbackRate":"1"},"meta":{"ownerId":"player","updatedAt":"2026-01-01T00:00:00Z"}}},
+        {"id":"song","schema":"media.playback","version":1,"label":"Playback","primary":true,"payload":{"sessionId":"music","state":"playing","currentItem":{"contentId":"song","format":"audio"},"position":0,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":0,"fit":"crop"},"meta":{"ownerId":"player","updatedAt":"2026-01-01T00:00:00Z"}}},
+        {"id":"song","schema":"media.playback","version":1,"label":"Playback","primary":true,"payload":{"sessionId":"music","state":"playing","currentItem":{"contentId":"song","format":"audio"},"position":0,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":0,"locked":["unknown"]},"meta":{"ownerId":"player","updatedAt":"2026-01-01T00:00:00Z"}}},
+        {"id":"app","schema":"app.running","version":1,"label":"Running","primary":false,"payload":{"appId":"piano"},"foreground":true},
+        {"id":"song","schema":"media.playback","version":1,"label":"Playback","primary":false,"payload":{"sessionId":"music","state":"playing","currentItem":{"contentId":"song","format":"audio"},"position":0,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":0,"fullscreen":false,"playbackRate":null,"fit":"fill","locked":["rate"]},"meta":{"ownerId":"player","updatedAt":"2026-01-01T00:00:00Z"},"muted":false,"volumePercent":100,"ducked":true,"hiddenControls":false}}
+      ]
+    },
+    "expectedIds": [
+      "app",
+      "song"
+    ],
+    "expectedPrimaryId": "app",
+    "labels": {}
+  }
+]

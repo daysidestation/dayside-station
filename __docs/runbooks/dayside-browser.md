@@ -1,7 +1,7 @@
 # DaysideBrowser
 
 DaysideBrowser is an independently deployed browser extension under
-`_extensions/dayside-browser`. Its shared browser pool and exact operation
+`__capabilities/content-catalog/services/dayside-browser`. Its shared browser pool and exact operation
 registry are provider-neutral. **No operation is registered today**: the server
 answers `/health` and refuses every operation as unknown (HTTP 404), and no backend
 code calls it, so a deployment does not need it. A provider that needs a browser adds its own typed
@@ -15,9 +15,9 @@ Build the pinned Playwright image and package together: both currently use
 configuration before deployment:
 
 ```sh
-npm test --prefix _extensions/dayside-browser
-docker compose -f _extensions/dayside-browser/docker-compose.yaml config --quiet
-docker compose -f _extensions/dayside-browser/docker-compose.yaml build
+npm test --prefix __capabilities/content-catalog/services/dayside-browser
+docker compose -f __capabilities/content-catalog/services/dayside-browser/docker-compose.yaml config --quiet
+docker compose -f __capabilities/content-catalog/services/dayside-browser/docker-compose.yaml build
 ```
 
 Production wiring is checked in at `tools/docker/dayside-browser.compose.yaml`. It
@@ -31,7 +31,7 @@ both services to `dayside-private` and injects
 `DAYSIDE_BROWSER_URL=http://dayside-browser:3000` into the backend:
 
 ```sh
-docker build -t dayside-browser:1.63.0 _extensions/dayside-browser
+docker build -t dayside-browser:1.63.0 __capabilities/content-catalog/services/dayside-browser
 docker compose -f '<production-base-compose.yml>' \
   -f tools/docker/dayside-browser.compose.yaml config --quiet
 docker compose -f '<production-base-compose.yml>' \

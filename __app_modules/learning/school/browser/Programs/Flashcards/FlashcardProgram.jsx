@@ -1,3 +1,4 @@
+import { useLearningActivity } from '../../useLearningActivity.js';
 import { SchoolActivityFrame } from '../../portal/SchoolActivityFrame.jsx';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -40,6 +41,7 @@ function FlashcardStudy({ descriptor, onEvent = async () => ({ ok: true }), stud
   const [sessionScope, setSessionScope] = useState(scopeKey);
   const [openStatus, setOpenStatus] = useState(tracked ? 'opening' : 'ready');
   const [recordError, setRecordError] = useState(null);
+  const [ratings, setRatings] = useState({ count: 0, recalled: 0 });
   const [ratingPending, setRatingPending] = useState(false);
   useEffect(() => { liveRef.current = true; return () => { liveRef.current = false; epochRef.current += 1; }; }, []);
 
@@ -55,6 +57,7 @@ function FlashcardStudy({ descriptor, onEvent = async () => ({ ok: true }), stud
     ratingRef.current = false;
     setRatingPending(false); setRecordError(null); setSessionId(null);
     setSessionScope(scopeKey); setOpenStatus(tracked ? 'opening' : 'ready');
+    setRatings({ count: 0, recalled: 0, start: activeSeconds });
     setQueue(deck?.cards ?? []); setReviews(0);
     if (!tracked || !deck?.id) return () => { live = false; };
     Promise.resolve().then(() => studyApi.open({ userId: descriptor.userId, deckId: deck.id, learning: descriptor.learning ?? null }))
@@ -102,6 +105,18 @@ function FlashcardStudy({ descriptor, onEvent = async () => ({ ok: true }), stud
     return () => window.clearTimeout(timer);
   }, [autoplay, mode, card, revealed, ratingPending]);
 
+  const sessionSeconds = activeSeconds - (ratings.start ?? 0);
+  useLearningActivity({
+    run: deck?.cards?.length && sessionScope === scopeKey && openStatus === 'ready' && (sessionId || scopeKey),
+    courseId: descriptor?.learning?.courseId ?? descriptor?.courseId ?? deck?.id,
+    contentId: deck?.id, learnerId: descriptor?.userId,
+    phase: queue.length ? 'flashcards' : 'complete', current: reviews,
+    metrics: {
+      ...(sessionSeconds > 0 && { cardsPerMinute: ratings.count * 60 / sessionSeconds }),
+      ...(ratings.count > 0 && { accuracyPercent: ratings.recalled * 100 / ratings.count }),
+    },
+  });
+
   if (!deck || !Array.isArray(deck.cards) || deck.cards.length === 0) return <section className="flashcard-program flashcard-program--error"><p>This deck has no cards yet.</p><SchoolButton variant="secondary" type="button" onClick={onExit}>Back</SchoolButton></section>;
   if (tracked && (sessionScope !== scopeKey || openStatus !== 'ready')) return (
     <section className="flashcard-program" aria-busy={openStatus === 'opening'}>
@@ -127,6 +142,7 @@ function FlashcardStudy({ descriptor, onEvent = async () => ({ ok: true }), stud
         : await onEvent({ type: 'review', deckId: deck.id, cardId: card.cardId, rating, mode, direction });
       if (!liveRef.current || epoch !== epochRef.current || scope !== scopeRef.current) return;
       if (result?.ok !== true) throw new Error('unrecorded');
+      setRatings(previous => ({ ...previous, count: previous.count + 1, recalled: previous.recalled + Number(rating !== 'again') }));
       setReviews(value => value + 1); setRevealed(false); setAnswer(null);
       setQueue(cards => {
         const rated = cards.find(candidate => candidate.cardId === ratedCardId);

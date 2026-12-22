@@ -1,0 +1,6 @@
+schema: 1
+id: barcode
+module: barcode
+constraints:
+  target: content-barcode-relay
+  ble: 1

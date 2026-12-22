@@ -21,7 +21,7 @@ code.
 > First shipped 2026-07-09 in the old piano-bridge APK and verified on the live
 > SM-T590; the measurements below are from that hardware. `AudioGuardPolicy`,
 > `AudioRouteGuard` and `HeadsetGuard` moved into the `audio-guard` capability
-> unchanged (`_extensions/dayside-android/tools/port-map.tsv`).
+> unchanged (`__platforms/android/tools/port-map.tsv`).
 
 ### Invariant
 

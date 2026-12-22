@@ -1,3 +1,4 @@
+import { importHostModule } from '#system/modules/importHostModule.mjs';
 import path from 'node:path';
 import { readDirectoryAsync } from '../utils/FileIO.mjs';
 
@@ -17,6 +18,6 @@ export class FileModuleManifestDiscovery {
   }
 
   load(modulePath) {
-    return import(modulePath);
+    return importHostModule(import.meta.resolve(modulePath));
   }
 }
