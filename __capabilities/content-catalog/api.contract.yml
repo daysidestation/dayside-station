@@ -1,0 +1,1468 @@
+# Reviewed mounted HTTP handlers and inherited dispatch bindings.
+version: 1
+owner: __capabilities/content-catalog
+permissions:
+- {"id": "admin.content.read", "scope": "household", "authority": "admin", "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "serviceId": "content", "resourceType": "router", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "execute", "write"], "sharedWith": ["__app_modules/household/agenda"]}
+- {"id": "admin.content.write", "scope": "household", "authority": "admin", "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "serviceId": "content", "resourceType": "router", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "sharedWith": ["__app_modules/household/agenda"]}
+- {"id": "catalog.read", "scope": "household", "authority": null, "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "serviceId": "catalog", "resourceType": "router", "defaultRoles": [], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "execute"]}
+- {"id": "content.read", "scope": "household", "authority": null, "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "serviceId": "content", "resourceType": "router", "defaultRoles": [], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "execute"]}
+- {"id": "content.write", "scope": "household", "authority": null, "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "serviceId": "content", "resourceType": "router", "defaultRoles": [], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"]}
+- {"id": "display.read", "scope": "household", "authority": null, "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "serviceId": "display", "resourceType": "router", "defaultRoles": [], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "execute"]}
+- {"id": "info.read", "scope": "household", "authority": null, "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "serviceId": "info", "resourceType": "router", "defaultRoles": [], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"]}
+- {"id": "library.read", "scope": "household", "authority": null, "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "serviceId": "library", "resourceType": "router", "defaultRoles": [], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"]}
+- {"id": "list.read", "scope": "household", "authority": null, "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "serviceId": "list", "resourceType": "router", "defaultRoles": [], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"]}
+- {"id": "list.write", "scope": "household", "authority": null, "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "serviceId": "list", "resourceType": "router", "defaultRoles": [], "sensitive": false, "resolver": "registered.dispatch", "effects": ["write"]}
+- {"id": "local-content.read", "scope": "household", "authority": null, "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "serviceId": "local-content", "resourceType": "router", "defaultRoles": [], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "execute"]}
+- {"id": "participant-launches.write", "scope": "household", "authority": null, "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "serviceId": "participant-launches", "resourceType": "router", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"]}
+- {"id": "siblings.read", "scope": "household", "authority": null, "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "serviceId": "siblings", "resourceType": "router", "defaultRoles": [], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"]}
+- {"id": "stream.read", "scope": "household", "authority": null, "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "serviceId": "stream", "resourceType": "router", "defaultRoles": [], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "execute", "write"]}
+- {"id": "stream.write", "scope": "household", "authority": null, "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "serviceId": "stream", "resourceType": "router", "defaultRoles": [], "sensitive": false, "resolver": "registered.dispatch", "effects": ["write", "execute"]}
+- {"id": "text.read", "scope": "household", "authority": null, "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "serviceId": "text", "resourceType": "router", "defaultRoles": [], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"]}
+- {"id": "text.write", "scope": "household", "authority": null, "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "serviceId": "text", "resourceType": "router", "defaultRoles": [], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write"]}
+operations: []
+operationGroups:
+- defaults: &route23
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    http: &http23
+      description: "Delete the selected list."
+      responses: {"200": {"description": "Delete the selected list.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "deleted": {"type": "object", "properties": {"type": {"type": "string"}, "list": {"type": "string"}}, "required": ["type", "list"]}}, "required": ["ok", "deleted"]}, "examples": {"sample": {"value": {"ok": true, "deleted": {"type": "menus", "list": "fixture"}}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "type", "in": "path", "required": true, "schema": {"type": "string", "enum": ["menus", "watchlists", "programs"]}, "example": "menus"}, {"name": "name", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}, {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [DELETE]
+  paths: &paths23
+  - {"path": "/api/v1/admin/content/lists/:type/:name", "id": "content-catalog.admin.content.lists.type.name"}
+- defaults: &route38
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    http: &http38
+      description: "Remove one item from a section."
+      responses: {"200": {"description": "Remove one item from a section.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "deleted": {"type": "object", "properties": {"index": {"type": "integer"}, "label": {"type": "string"}}, "required": ["index", "label"]}}, "required": ["ok", "deleted"]}, "examples": {"sample": {"value": {"ok": true, "deleted": {"index": 0, "label": "Fixture item"}}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "type", "in": "path", "required": true, "schema": {"type": "string", "enum": ["menus", "watchlists", "programs"]}, "example": "menus"}, {"name": "name", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}, {"name": "index", "in": "path", "required": true, "schema": {"type": "integer"}, "example": 0}, {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "section", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 0}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [DELETE]
+  paths: &paths38
+  - {"path": "/api/v1/admin/content/lists/:type/:name/items/:index", "id": "content-catalog.admin.content.lists.type.name.items.index"}
+- defaults: &route53
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    http: &http53
+      description: "Remove a list section."
+      responses: {"200": {"description": "Remove a list section.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "type", "in": "path", "required": true, "schema": {"type": "string", "enum": ["menus", "watchlists", "programs"]}, "example": "menus"}, {"name": "name", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}, {"name": "sectionIndex", "in": "path", "required": true, "schema": {"type": "integer"}, "example": 0}, {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [DELETE]
+  paths: &paths53
+  - {"path": "/api/v1/admin/content/lists/:type/:name/sections/:sectionIndex", "id": "content-catalog.admin.content.lists.type.name.sections.sectionIndex"}
+- defaults: &route68
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+    http: &http68
+      description: "List configured content types and counts."
+      responses: {"200": {"description": "List configured content types and counts.", "content": {"application/json": {"schema": {"type": "object", "properties": {"types": {"type": "array", "items": {"type": "object", "properties": {"type": {"type": "string"}, "count": {"type": "integer"}, "path": {"type": "string"}}, "required": ["type", "count", "path"]}}, "total": {"type": "integer"}, "household": {"type": "string"}}, "required": ["types", "total", "household"]}, "examples": {"sample": {"value": {"types": [{"type": "menus", "count": 1, "path": "content/lists/menus"}], "total": 1, "household": "home"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths: &paths68
+  - {"path": "/api/v1/admin/content/lists", "id": "content-catalog.admin.content.lists"}
+- defaults:
+    <<: *route68
+    http:
+      <<: *http68
+      responses: {"200": {"description": "List configured content types and counts."}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths68
+- defaults: &route90
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+    http: &http90
+      description: "List named content lists of one type."
+      responses: {"200": {"description": "List named content lists of one type.", "content": {"application/json": {"schema": {"type": "object", "properties": {"type": {"type": "string"}, "lists": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}}, "household": {"type": "string"}}, "required": ["type", "lists", "household"]}, "examples": {"sample": {"value": {"type": "menus", "lists": [{"name": "fixture"}], "household": "home"}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "type", "in": "path", "required": true, "schema": {"type": "string", "enum": ["menus", "watchlists", "programs"]}, "example": "menus"}, {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths: &paths90
+  - {"path": "/api/v1/admin/content/lists/:type", "id": "content-catalog.admin.content.lists.type"}
+- defaults:
+    <<: *route90
+    http:
+      <<: *http90
+      responses: {"200": {"description": "List named content lists of one type."}, "400": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths90
+- defaults: &route112
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+    http: &http112
+      description: "Read a list and its ordered sections and items."
+      responses: {"200": {"description": "Read a list and its ordered sections and items.", "content": {"application/json": {"schema": {"type": "object", "properties": {"type": {"type": "string"}, "name": {"type": "string"}, "sections": {"type": "array", "items": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"label": {"type": "string"}, "input": {"type": "string"}, "sectionIndex": {"type": "integer"}, "itemIndex": {"type": "integer"}}, "required": ["label", "input", "sectionIndex", "itemIndex"]}}}, "required": ["items"]}}, "household": {"type": "string"}}, "required": ["type", "name", "sections", "household"]}, "examples": {"sample": {"value": {"type": "menus", "name": "fixture", "sections": [{"items": [{"label": "Fixture item", "input": "plex:123", "sectionIndex": 0, "itemIndex": 0}]}], "household": "home"}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "type", "in": "path", "required": true, "schema": {"type": "string", "enum": ["menus", "watchlists", "programs"]}, "example": "menus"}, {"name": "name", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}, {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths: &paths112
+  - {"path": "/api/v1/admin/content/lists/:type/:name", "id": "content-catalog.admin.content.lists.type.name"}
+- defaults:
+    <<: *route112
+    http:
+      <<: *http112
+      responses: {"200": {"description": "Read a list and its ordered sections and items."}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths112
+- defaults: &route134
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+    http: &http134
+      description: "List folders and recordings available to the segment editor."
+      responses: {"200": {"description": "List folders and recordings available to the segment editor.", "content": {"application/json": {"schema": {"type": "object", "properties": {"folders": {"type": "array", "items": {"type": "object", "properties": {"folder": {"type": "string"}, "recordings": {"type": "array", "items": {"type": "object"}}}, "required": ["folder", "recordings"]}}}, "required": ["folders"]}, "examples": {"sample": {"value": {"folders": [{"folder": "music/x", "recordings": []}]}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}]
+      parameters: []
+  methods: [GET]
+  paths: &paths134
+  - {"path": "/api/v1/admin/content/segments/folders", "id": "content-catalog.admin.content.segments.folders"}
+- defaults:
+    <<: *route134
+    http:
+      <<: *http134
+      responses: {"200": {"description": "List folders and recordings available to the segment editor."}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths134
+- defaults: &route156
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+    http: &http156
+      description: "Read or generate waveform peaks for a time window."
+      responses: {"200": {"description": "Read or generate waveform peaks for a time window.", "content": {"application/json": {"schema": {"type": "object", "properties": {"v": {"type": "integer"}, "start": {"type": "number"}, "end": {"type": "number"}, "rate": {"type": "integer"}, "peaks": {"type": "string"}}, "required": ["v", "start", "end", "rate", "peaks"]}, "examples": {"sample": {"value": {"v": 1, "start": 0.0, "end": 0.01, "rate": 200, "peaks": "AAA="}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "202": {"description": "Peaks pending", "content": {"application/json": {"schema": {"type": "object", "properties": {"state": {"type": "string"}}, "required": ["state"]}, "examples": {"sample": {"value": {"state": "pending"}}}}}}, "422": {"description": "Peaks unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"reason": {"type": "string"}}, "required": ["reason"]}, "examples": {"sample": {"value": {"reason": "peaks unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "contentId", "in": "query", "required": true, "schema": {"type": "string"}, "example": "plex:123"}, {"name": "from", "in": "query", "required": true, "schema": {"type": "number"}, "example": 0.0}, {"name": "to", "in": "query", "required": true, "schema": {"type": "number"}, "example": 0.01}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths: &paths156
+  - {"path": "/api/v1/admin/content/segments/peaks", "id": "content-catalog.admin.content.segments.peaks"}
+- defaults:
+    <<: *route156
+    http:
+      <<: *http156
+      responses: {"200": {"description": "Read or generate waveform peaks for a time window."}, "400": {"description": "Request refused or resource unavailable"}, "202": {"description": "Peaks pending"}, "422": {"description": "Peaks unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths156
+- defaults: &route178
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+    http: &http178
+      description: "Read the recording model, versions and chapter context."
+      responses: {"200": {"description": "Read the recording model, versions and chapter context.", "content": {"application/json": {"schema": {"type": "object", "properties": {"model": {"type": "object", "properties": {"root": {"type": "array", "items": {"type": "object"}}}, "required": ["root"]}, "contentId": {"type": "string"}, "title": {"type": "string"}, "kinds": {"type": "array", "items": {"type": "string"}}, "versions": {"type": "object", "properties": {"sidecar": {"type": "string"}, "work": {"type": "string"}}, "required": ["sidecar", "work"]}, "sharedBy": {"type": "array", "items": {}}, "chapters": {"type": "array", "items": {"type": "object"}}, "duration": {"type": ["number", "null"]}}, "required": ["model", "contentId", "title", "kinds", "versions", "sharedBy", "chapters", "duration"]}, "examples": {"sample": {"value": {"model": {"root": []}, "contentId": "plex:123", "title": "T", "kinds": ["song"], "versions": {"sidecar": "a", "work": "b"}, "sharedBy": [], "chapters": [], "duration": null}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "folder", "in": "query", "required": true, "schema": {"type": "string"}, "example": "music/x"}, {"name": "file", "in": "query", "required": true, "schema": {"type": "string"}, "example": "a.yml"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths: &paths178
+  - {"path": "/api/v1/admin/content/segments/recording", "id": "content-catalog.admin.content.segments.recording"}
+- defaults:
+    <<: *route178
+    http:
+      <<: *http178
+      responses: {"200": {"description": "Read the recording model, versions and chapter context."}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths178
+- defaults: &route200
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
+    http: &http200
+      description: "Read saved recording versions."
+      responses: {"200": {"description": "Read saved recording versions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"versions": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "at": {"type": "string"}, "segments": {"type": "integer"}}, "required": ["id", "at", "segments"]}}}, "required": ["versions"]}, "examples": {"sample": {"value": {"versions": [{"id": "2026-12-07/120000-000", "at": "2026-12-07T12:00:00", "segments": 11}]}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "folder", "in": "query", "required": true, "schema": {"type": "string"}, "example": "music/x"}, {"name": "file", "in": "query", "required": true, "schema": {"type": "string"}, "example": "a.yml"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths: &paths200
+  - {"path": "/api/v1/admin/content/segments/versions", "id": "content-catalog.admin.content.segments.versions"}
+- defaults:
+    <<: *route200
+    http:
+      <<: *http200
+      responses: {"200": {"description": "Read saved recording versions."}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths200
+- defaults: &route222
+    surfaceId: "http.catalog"
+    channel: "http"
+    variant: ""
+    action: "catalog.read"
+    access: "protected"
+    registeredDispatch: {"owner": "catalog", "kind": "data", "projectionId": "catalog.read.response"}
+    http: &http222
+      description: "Generate a PDF catalog of content."
+      responses: {"200": {"description": "PDF catalog", "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}]
+  methods: [GET]
+  paths: &paths222
+  - {"path": "/api/v1/catalog/:source/:id", "id": "content-catalog.catalog.source.id"}
+- defaults:
+    <<: *route222
+    http:
+      <<: *http222
+      responses: {"200": {"description": "PDF catalog"}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths222
+- defaults: &route244
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    http: &http244
+      description: "Redirect deprecated image URL to display."
+      responses: {"301": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/display/plex/123"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}]
+  methods: [GET]
+  paths: &paths244
+  - {"path": "/api/v1/content/:source/image/:id", "id": "content-catalog.content.source.image.id"}
+- defaults:
+    <<: *route244
+    http:
+      <<: *http244
+      responses: {"301": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/display/plex/123"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths244
+- defaults: &route266
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    http: &http266
+      description: "Redirect deprecated metadata URL to info."
+      responses: {"301": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/info/plex/123"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}, {"name": "modifiers", "in": "path", "required": true, "schema": {"type": "string"}, "example": "duration"}]
+      optionalPath: {"operationId": "content-catalog.content.source.info.id.modifiers.get.empty", "description": "Redirect deprecated metadata URL to info. (without the optional trailing path).", "responses": {"301": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/info/plex/123"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [GET]
+  paths: &paths266
+  - {"path": "/api/v1/content/:source/info/:id{/:modifiers}", "id": "content-catalog.content.source.info.id.modifiers"}
+- defaults:
+    <<: *route266
+    http:
+      <<: *http266
+      responses: {"301": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/info/plex/123"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      optionalPath: {"operationId": "content-catalog.content.source.info.id.modifiers.head.empty", "description": "Redirect deprecated metadata URL to info. (without the optional trailing path).", "responses": {"301": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/info/plex/123"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [HEAD]
+  paths: *paths266
+- defaults: &route290
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    http: &http290
+      description: "Read built-in and user-defined aliases and categories."
+      responses: {"200": {"description": "Read built-in and user-defined aliases and categories.", "content": {"application/json": {"schema": {"type": "object", "properties": {"builtIn": {"type": "array", "items": {"type": "string"}}, "userDefined": {"type": "array", "items": {"type": "string"}}, "categories": {"type": "array", "items": {"type": "string"}}}, "required": ["builtIn", "userDefined", "categories"]}, "examples": {"sample": {"value": {"builtIn": ["photos"], "userDefined": [], "categories": ["media"]}}}}}}, "501": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: []
+  methods: [GET]
+  paths: &paths290
+  - {"path": "/api/v1/content/aliases", "id": "content-catalog.content.aliases"}
+- defaults:
+    <<: *route290
+    http:
+      <<: *http290
+      responses: {"200": {"description": "Read built-in and user-defined aliases and categories."}, "501": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths290
+- defaults: &route312
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    http: &http312
+      description: "Read alternate versions of a content item."
+      responses: {"200": {"description": "Read alternate versions of a content item.", "content": {"application/json": {"schema": {"type": "object", "properties": {"contentId": {"type": "string"}, "alternates": {"type": "array", "items": {"type": "object"}}}, "required": ["contentId", "alternates"]}, "examples": {"sample": {"value": {"contentId": "plex:123", "alternates": []}}}}}}, "501": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}, {"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}]
+      optionalPath: {"operationId": "content-catalog.content.alternates.source.splat.get.empty", "description": "Read alternate versions of a content item. (without the optional trailing path).", "responses": {"200": {"description": "Read alternate versions of a content item.", "content": {"application/json": {"schema": {"type": "object", "properties": {"contentId": {"type": "string"}, "alternates": {"type": "array", "items": {"type": "object"}}}, "required": ["contentId", "alternates"]}, "examples": {"sample": {"value": {"contentId": "plex:123", "alternates": []}}}}}}, "501": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [GET]
+  paths: &paths312
+  - {"path": "/api/v1/content/alternates/:source{/*splat}", "id": "content-catalog.content.alternates.source.splat"}
+- defaults:
+    <<: *route312
+    http:
+      <<: *http312
+      responses: {"200": {"description": "Read alternate versions of a content item."}, "501": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      optionalPath: {"operationId": "content-catalog.content.alternates.source.splat.head.empty", "description": "Read alternate versions of a content item. (without the optional trailing path).", "responses": {"200": {"description": "Read alternate versions of a content item."}, "501": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [HEAD]
+  paths: *paths312
+- defaults: &route336
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    http: &http336
+      description: "Read item metadata and public resource references."
+      responses: {"200": {"description": "Read item metadata and public resource references.", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "itemType": {"type": "string"}}, "required": ["id", "title"]}, "examples": {"sample": {"value": {"id": "plex:123", "title": "Fixture film", "itemType": "playable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}, {"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}]
+      optionalPath: {"operationId": "content-catalog.content.item.source.splat.get.empty", "description": "Read item metadata and public resource references. (without the optional trailing path).", "responses": {"200": {"description": "Read item metadata and public resource references.", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "itemType": {"type": "string"}}, "required": ["id", "title"]}, "examples": {"sample": {"value": {"id": "plex:123", "title": "Fixture film", "itemType": "playable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [GET]
+  paths: &paths336
+  - {"path": "/api/v1/content/item/:source{/*splat}", "id": "content-catalog.content.item.source.splat"}
+- defaults:
+    <<: *route336
+    http:
+      <<: *http336
+      responses: {"200": {"description": "Read item metadata and public resource references."}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      optionalPath: {"operationId": "content-catalog.content.item.source.splat.head.empty", "description": "Read item metadata and public resource references. (without the optional trailing path).", "responses": {"200": {"description": "Read item metadata and public resource references."}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [HEAD]
+  paths: *paths336
+- defaults: &route360
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    http: &http360
+      description: "Read supported participant launch targets."
+      responses: {"200": {"description": "Read supported participant launch targets.", "content": {"application/json": {"schema": {"type": "object", "properties": {"targets": {"type": "array", "items": {"type": "object"}}}, "required": ["targets"]}, "examples": {"sample": {"value": {"targets": []}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}]
+  methods: [GET]
+  paths: &paths360
+  - {"path": "/api/v1/content/launch-targets/:source", "id": "content-catalog.content.launch.targets.source"}
+- defaults:
+    <<: *route360
+    http:
+      <<: *http360
+      responses: {"200": {"description": "Read supported participant launch targets."}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths360
+- defaults: &route382
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    http: &http382
+      description: "Redirect deprecated playable resolution to the queue."
+      responses: {"307": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/queue/plex/123"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}, {"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}]
+      optionalPath: {"operationId": "content-catalog.content.playables.source.splat.get.empty", "description": "Redirect deprecated playable resolution to the queue. (without the optional trailing path).", "responses": {"307": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/queue/plex/123"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [GET]
+  paths: &paths382
+  - {"path": "/api/v1/content/playables/:source{/*splat}", "id": "content-catalog.content.playables.source.splat"}
+- defaults:
+    <<: *route382
+    http:
+      <<: *http382
+      responses: {"307": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/queue/plex/123"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      optionalPath: {"operationId": "content-catalog.content.playables.source.splat.head.empty", "description": "Redirect deprecated playable resolution to the queue. (without the optional trailing path).", "responses": {"307": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/queue/plex/123"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [HEAD]
+  paths: *paths382
+- defaults: &route406
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    http: &http406
+      description: "List content from an explicit source expression."
+      responses: {"200": {"description": "List content from an explicit source expression.", "content": {"application/json": {"schema": {"type": "object", "properties": {"from": {"type": "string"}, "items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "itemType": {"type": "string"}}, "required": ["id", "title", "itemType"]}}}, "required": ["from", "items"]}, "examples": {"sample": {"value": {"from": "plex:123", "items": [{"id": "plex:123", "title": "Fixture film", "itemType": "playable"}]}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "501": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "from", "in": "query", "required": true, "schema": {"type": "string"}, "example": "plex:123"}, {"name": "source", "in": "query", "required": false, "schema": {"type": "string"}, "example": "plex"}, {"name": "text", "in": "query", "required": false, "schema": {"type": "string"}, "example": "film"}, {"name": "sort", "in": "query", "required": false, "schema": {"type": "string"}, "example": "title"}, {"name": "take", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 20}, {"name": "skip", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 0}, {"name": "mediaType", "in": "query", "required": false, "schema": {"type": "string"}, "example": "video"}, {"name": "person", "in": "query", "required": false, "schema": {"type": "string"}, "example": "Reader"}, {"name": "creator", "in": "query", "required": false, "schema": {"type": "string"}, "example": "Artist"}, {"name": "tags", "in": "query", "required": false, "schema": {"type": "string"}, "example": "favorite"}, {"name": "timeFrom", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01-01"}, {"name": "timeTo", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01-02"}, {"name": "favorites", "in": "query", "required": false, "schema": {"type": "string"}, "example": "true"}, {"name": "pick", "in": "query", "required": false, "schema": {"type": "string"}, "example": "random"}, {"name": "duration", "in": "query", "required": false, "schema": {"type": "string"}, "example": "5m"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths: &paths406
+  - {"path": "/api/v1/content/query/list", "id": "content-catalog.content.query.list"}
+- defaults:
+    <<: *route406
+    http:
+      <<: *http406
+      responses: {"200": {"description": "List content from an explicit source expression."}, "400": {"description": "Request refused or resource unavailable"}, "501": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths406
+- defaults: &route428
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    http: &http428
+      description: "Search registered sources with normalized content filters."
+      responses: {"200": {"description": "Search registered sources with normalized content filters.", "content": {"application/json": {"schema": {"type": "object", "properties": {"query": {"type": "object", "properties": {"source": {"type": "string"}, "text": {"type": "string"}}, "required": ["source", "text"]}, "items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "itemType": {"type": "string"}}, "required": ["id", "title", "itemType"]}}, "_perf": {"type": "object", "properties": {"requestMs": {"type": "integer"}}, "required": ["requestMs"]}}, "required": ["query", "items", "_perf"]}, "examples": {"sample": {"value": {"query": {"source": "plex", "text": "film"}, "items": [{"id": "plex:123", "title": "Fixture film", "itemType": "playable"}], "_perf": {"requestMs": 2}}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "501": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "source", "in": "query", "required": false, "schema": {"type": "string"}, "example": "plex"}, {"name": "text", "in": "query", "required": false, "schema": {"type": "string"}, "example": "film"}, {"name": "sort", "in": "query", "required": false, "schema": {"type": "string"}, "example": "title"}, {"name": "take", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 20}, {"name": "skip", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 0}, {"name": "mediaType", "in": "query", "required": false, "schema": {"type": "string"}, "example": "video"}, {"name": "person", "in": "query", "required": false, "schema": {"type": "string"}, "example": "Reader"}, {"name": "creator", "in": "query", "required": false, "schema": {"type": "string"}, "example": "Artist"}, {"name": "tags", "in": "query", "required": false, "schema": {"type": "string"}, "example": "favorite"}, {"name": "timeFrom", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01-01"}, {"name": "timeTo", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01-02"}, {"name": "favorites", "in": "query", "required": false, "schema": {"type": "string"}, "example": "true"}, {"name": "pick", "in": "query", "required": false, "schema": {"type": "string"}, "example": "random"}, {"name": "duration", "in": "query", "required": false, "schema": {"type": "string"}, "example": "5m"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths: &paths428
+  - {"path": "/api/v1/content/query/search", "id": "content-catalog.content.query.search"}
+- defaults:
+    <<: *route428
+    http:
+      <<: *http428
+      responses: {"200": {"description": "Search registered sources with normalized content filters."}, "400": {"description": "Request refused or resource unavailable"}, "501": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths428
+- defaults: &route450
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    http: &http450
+      description: "Stream pending sources, adapter results and completion as SSE."
+      responses: {"200": {"description": "Server-sent search events", "content": {"text/event-stream": {"schema": {"type": "string"}, "examples": {"sample": {"value": "data: {\"event\":\"pending\",\"sources\":[\"plex\"],\"intent\":null}\n\n"}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "501": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "source", "in": "query", "required": false, "schema": {"type": "string"}, "example": "plex"}, {"name": "text", "in": "query", "required": false, "schema": {"type": "string"}, "example": "film"}, {"name": "sort", "in": "query", "required": false, "schema": {"type": "string"}, "example": "title"}, {"name": "take", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 20}, {"name": "skip", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 0}, {"name": "mediaType", "in": "query", "required": false, "schema": {"type": "string"}, "example": "video"}, {"name": "person", "in": "query", "required": false, "schema": {"type": "string"}, "example": "Reader"}, {"name": "creator", "in": "query", "required": false, "schema": {"type": "string"}, "example": "Artist"}, {"name": "tags", "in": "query", "required": false, "schema": {"type": "string"}, "example": "favorite"}, {"name": "timeFrom", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01-01"}, {"name": "timeTo", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01-02"}, {"name": "favorites", "in": "query", "required": false, "schema": {"type": "string"}, "example": "true"}, {"name": "pick", "in": "query", "required": false, "schema": {"type": "string"}, "example": "random"}, {"name": "duration", "in": "query", "required": false, "schema": {"type": "string"}, "example": "5m"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths: &paths450
+  - {"path": "/api/v1/content/query/search/stream", "id": "content-catalog.content.query.search.stream"}
+- defaults:
+    <<: *route450
+    http:
+      <<: *http450
+      responses: {"200": {"description": "Server-sent search events"}, "400": {"description": "Request refused or resource unavailable"}, "501": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths450
+- defaults: &route472
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    http: &http472
+      description: "Read counts of unwatched items by content ID."
+      responses: {"200": {"description": "Read counts of unwatched items by content ID.", "content": {"application/json": {"schema": {"type": "object", "required": ["counts"], "properties": {"counts": {"type": "object", "additionalProperties": {"type": "integer"}}}}, "examples": {"sample": {"value": {"counts": {"plex:123": 2}}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "501": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "ids", "in": "query", "required": true, "schema": {"type": "string"}, "example": "plex:123"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths: &paths472
+  - {"path": "/api/v1/content/query/unwatched", "id": "content-catalog.content.query.unwatched"}
+- defaults:
+    <<: *route472
+    http:
+      <<: *http472
+      responses: {"200": {"description": "Read counts of unwatched items by content ID."}, "400": {"description": "Request refused or resource unavailable"}, "501": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths472
+- defaults: &route494
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    http: &http494
+      description: "Read current content access window."
+      responses: {"200": {"description": "Read current content access window.", "content": {"application/json": {"schema": {"type": "object", "properties": {"available": {"type": "boolean"}, "nextWindow": {"type": ["object", "string", "null"]}, "schedule": {"type": ["object", "array", "null"]}}, "required": ["available", "nextWindow", "schedule"]}, "examples": {"sample": {"value": {"available": true, "nextWindow": null, "schedule": null}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}]
+  methods: [GET]
+  paths: &paths494
+  - {"path": "/api/v1/content/schedule/:source", "id": "content-catalog.content.schedule.source"}
+- defaults:
+    <<: *route494
+    http:
+      <<: *http494
+      responses: {"200": {"description": "Read current content access window."}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths494
+- defaults: &route516
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    http: &http516
+      description: "Search legacy searchable content adapters."
+      responses: {"200": {"description": "Search legacy searchable content adapters.", "content": {"application/json": {"schema": {"type": "object", "properties": {"query": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}, "sources": {"type": "array", "items": {"type": "string"}}, "total": {"type": "integer"}, "items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "itemType": {"type": "string"}}, "required": ["id", "title", "itemType"]}}}, "required": ["query", "sources", "total", "items"]}, "examples": {"sample": {"value": {"query": {"text": "film"}, "sources": ["plex"], "total": 1, "items": [{"id": "plex:123", "title": "Fixture film", "itemType": "playable"}]}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "sources", "in": "query", "required": false, "schema": {"type": "string"}, "example": "plex"}, {"name": "text", "in": "query", "required": false, "schema": {"type": "string"}, "example": "film"}, {"name": "people", "in": "query", "required": false, "schema": {"type": "string"}, "example": "Reader"}, {"name": "dateFrom", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01-01"}, {"name": "dateTo", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01-02"}, {"name": "location", "in": "query", "required": false, "schema": {"type": "string"}, "example": "Home"}, {"name": "mediaType", "in": "query", "required": false, "schema": {"type": "string"}, "example": "video"}, {"name": "favorites", "in": "query", "required": false, "schema": {"type": "string"}, "example": "true"}, {"name": "take", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 20}, {"name": "skip", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 0}, {"name": "sort", "in": "query", "required": false, "schema": {"type": "string"}, "example": "title"}, {"name": "tags", "in": "query", "required": false, "schema": {"type": "string"}, "example": "favorite"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths: &paths516
+  - {"path": "/api/v1/content/search", "id": "content-catalog.content.search"}
+- defaults:
+    <<: *route516
+    http:
+      <<: *http516
+      responses: {"200": {"description": "Search legacy searchable content adapters."}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths516
+- defaults: &route538
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    http: &http538
+      description: "Read registered content source names, categories and providers."
+      responses: {"200": {"description": "Read registered content source names, categories and providers.", "content": {"application/json": {"schema": {"type": "object", "properties": {"sources": {"type": "array", "items": {"type": "string"}}, "categories": {"type": "array", "items": {"type": "string"}}, "providers": {"type": "array", "items": {"type": "string"}}}, "required": ["sources", "categories", "providers"]}, "examples": {"sample": {"value": {"sources": ["plex"], "categories": ["media"], "providers": ["plex"]}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: []
+  methods: [GET]
+  paths: &paths538
+  - {"path": "/api/v1/content/sources", "id": "content-catalog.content.sources"}
+- defaults:
+    <<: *route538
+    http:
+      <<: *http538
+      responses: {"200": {"description": "Read registered content source names, categories and providers."}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths538
+- defaults: &route560
+    surfaceId: "http.display"
+    channel: "http"
+    variant: ""
+    action: "display.read"
+    access: "protected"
+    registeredDispatch: {"owner": "display", "kind": "data", "projectionId": "display.read.response"}
+    http: &http560
+      description: "Resolve artwork and return a proxy redirect or generated SVG."
+      responses: {"302": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/proxy/plex/123"}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "200": {"description": "Generated image", "content": {"image/svg+xml": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}, {"name": "w", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 300}, {"name": "h", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 300}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths: &paths560
+  - {"path": "/api/v1/display/:source", "id": "content-catalog.display.source"}
+- defaults:
+    <<: *route560
+    http:
+      <<: *http560
+      responses: {"302": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/proxy/plex/123"}}}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "200": {"description": "Generated image"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths560
+- defaults: &route582
+    surfaceId: "http.display"
+    channel: "http"
+    variant: ""
+    action: "display.read"
+    access: "protected"
+    registeredDispatch: {"owner": "display", "kind": "data", "projectionId": "display.read.response"}
+    http: &http582
+      description: "Resolve artwork and return a proxy redirect or generated SVG."
+      responses: {"302": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/proxy/plex/123"}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "200": {"description": "Generated image", "content": {"image/svg+xml": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}, {"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}, {"name": "w", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 300}, {"name": "h", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 300}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths: &paths582
+  - {"path": "/api/v1/display/:source/*splat", "id": "content-catalog.display.source.splat"}
+- defaults:
+    <<: *route582
+    http:
+      <<: *http582
+      responses: {"302": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/proxy/plex/123"}}}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "200": {"description": "Generated image"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths582
+- defaults: &route604
+    surfaceId: "http.info"
+    channel: "http"
+    variant: ""
+    action: "info.read"
+    access: "protected"
+    registeredDispatch: {"owner": "info", "kind": "data", "projectionId": "info.read.response"}
+    http: &http604
+      description: "Read item metadata and resolved capabilities."
+      responses: {"200": {"description": "Read item metadata and resolved capabilities.", "content": {"application/json": {"schema": {"type": "object", "properties": {"contentId": {"type": "string"}, "id": {"type": "string"}, "source": {"type": "string"}, "title": {"type": "string"}, "format": {"type": "string"}, "capabilities": {"type": "array", "items": {"type": "string"}}, "metadata": {"type": "object"}}, "required": ["id", "contentId", "source"]}, "examples": {"sample": {"value": {"contentId": "plex:123", "id": "plex:123", "source": "plex", "title": "Fixture film", "format": "video", "capabilities": ["play"], "metadata": {}}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "503": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}]
+  methods: [GET]
+  paths: &paths604
+  - {"path": "/api/v1/info/:source", "id": "content-catalog.info.source"}
+- defaults:
+    <<: *route604
+    http:
+      <<: *http604
+      responses: {"200": {"description": "Read item metadata and resolved capabilities."}, "404": {"description": "Request refused or resource unavailable"}, "503": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths604
+- defaults: &route626
+    surfaceId: "http.info"
+    channel: "http"
+    variant: ""
+    action: "info.read"
+    access: "protected"
+    registeredDispatch: {"owner": "info", "kind": "data", "projectionId": "info.read.response"}
+    http: &http626
+      description: "Read item metadata and resolved capabilities."
+      responses: {"200": {"description": "Read item metadata and resolved capabilities.", "content": {"application/json": {"schema": {"type": "object", "properties": {"contentId": {"type": "string"}, "id": {"type": "string"}, "source": {"type": "string"}, "title": {"type": "string"}, "format": {"type": "string"}, "capabilities": {"type": "array", "items": {"type": "string"}}, "metadata": {"type": "object"}}, "required": ["id", "contentId", "source"]}, "examples": {"sample": {"value": {"contentId": "plex:123", "id": "plex:123", "source": "plex", "title": "Fixture film", "format": "video", "capabilities": ["play"], "metadata": {}}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "503": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}, {"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}]
+  methods: [GET]
+  paths: &paths626
+  - {"path": "/api/v1/info/:source/*splat", "id": "content-catalog.info.source.splat"}
+- defaults:
+    <<: *route626
+    http:
+      <<: *http626
+      responses: {"200": {"description": "Read item metadata and resolved capabilities."}, "404": {"description": "Request refused or resource unavailable"}, "503": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths626
+- defaults: &route648
+    surfaceId: "http.library"
+    channel: "http"
+    variant: ""
+    action: "library.read"
+    access: "protected"
+    registeredDispatch: {"owner": "library", "kind": "data", "projectionId": "library.read.response"}
+    http: &http648
+      description: "Read configured library shelf groups."
+      responses: {"200": {"description": "Read configured library shelf groups.", "content": {"application/json": {"schema": {"type": "object", "properties": {"groups": {"type": "array", "items": {"type": "object"}}}, "required": ["groups"]}, "examples": {"sample": {"value": {"groups": []}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "surface", "in": "query", "required": false, "schema": {"type": "string"}, "example": "phone"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths: &paths648
+  - {"path": "/api/v1/library", "id": "content-catalog.library"}
+- defaults:
+    <<: *route648
+    http:
+      <<: *http648
+      responses: {"200": {"description": "Read configured library shelf groups."}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths648
+- defaults: &route670
+    surfaceId: "http.library"
+    channel: "http"
+    variant: ""
+    action: "library.read"
+    access: "protected"
+    registeredDispatch: {"owner": "library", "kind": "data", "projectionId": "library.read.response"}
+    http: &http670
+      description: "Read and page the contents of a shelf or panel."
+      responses: {"200": {"description": "Read and page the contents of a shelf or panel.", "content": {"application/json": {"schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}}}}, "title": {"type": "string"}, "total": {"type": "integer"}, "page": {"type": "integer"}, "take": {"type": "integer"}}, "required": ["items"]}, "examples": {"sample": {"value": {"items": [{"id": "plex:123", "title": "Fixture film", "itemType": "playable"}], "title": "Fixture shelf", "total": 1, "page": 1, "take": 20}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "key", "in": "path", "required": true, "schema": {"type": "string"}, "example": "songbook"}, {"name": "panel", "in": "query", "required": false, "schema": {"type": "string"}, "example": "collections"}, {"name": "page", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 1}, {"name": "take", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 20}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths: &paths670
+  - {"path": "/api/v1/library/shelf/:key", "id": "content-catalog.library.shelf.key"}
+- defaults:
+    <<: *route670
+    http:
+      <<: *http670
+      responses: {"200": {"description": "Read and page the contents of a shelf or panel."}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths670
+- defaults: &route692
+    surfaceId: "http.list"
+    channel: "http"
+    variant: ""
+    action: "list.read"
+    access: "protected"
+    registeredDispatch: {"owner": "list", "kind": "data", "projectionId": "list.read.response"}
+    http: &http692
+      description: "Read the root browse catalog."
+      responses: {"200": {"description": "Read the root browse catalog.", "content": {"application/json": {"schema": {"type": "object", "properties": {"assetId": {"type": "string"}, "source": {"type": "string"}, "path": {"type": "string"}, "title": {"type": "string"}, "label": {"type": "string"}, "info": {"type": ["object", "null"]}, "parents": {"type": ["array", "object", "null"]}, "items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}}}}}, "required": ["items"]}, "examples": {"sample": {"value": {"assetId": "", "source": "", "path": "", "title": "Browse", "label": "Browse", "info": null, "parents": null, "items": []}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: []
+  methods: [GET]
+  paths: &paths692
+  - {"path": "/api/v1/list", "id": "content-catalog.list"}
+- defaults:
+    <<: *route692
+    http:
+      <<: *http692
+      responses: {"200": {"description": "Read the root browse catalog."}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths692
+- defaults: &route714
+    surfaceId: "http.list"
+    channel: "http"
+    variant: ""
+    action: "list.read"
+    access: "protected"
+    registeredDispatch: {"owner": "list", "kind": "data", "projectionId": "list.read.response"}
+    http: &http714
+      description: "Read the ownership alias for a content list."
+      responses: {"200": {"description": "Read the ownership alias for a content list.", "content": {"application/json": {"schema": {"type": "object", "properties": {"alias": {"type": "null"}}, "required": ["alias"]}, "examples": {"sample": {"value": {"alias": null}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "kind", "in": "path", "required": true, "schema": {"type": "string"}, "example": "menu"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}]
+  methods: [GET]
+  paths: &paths714
+  - {"path": "/api/v1/list/_ownership/:kind/:id", "id": "content-catalog.list.ownership.kind.id"}
+- defaults:
+    <<: *route714
+    http:
+      <<: *http714
+      responses: {"200": {"description": "Read the ownership alias for a content list."}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths714
+- defaults: &route736
+    surfaceId: "http.list"
+    channel: "http"
+    variant: ""
+    action: "list.read"
+    access: "protected"
+    registeredDispatch: {"owner": "list", "kind": "data", "projectionId": "list.read.response"}
+    http: &http736
+      description: "Browse content with viewer and pagination context."
+      responses: {"200": {"description": "Browse content with viewer and pagination context.", "content": {"application/json": {"schema": {"type": "object", "properties": {"assetId": {"type": "string"}, "source": {"type": "string"}, "path": {"type": "string"}, "title": {"type": "string"}, "label": {"type": "string"}, "info": {"type": ["object", "null"]}, "parents": {"type": ["array", "object", "null"]}, "items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}}}}}, "required": ["items"]}, "examples": {"sample": {"value": {"assetId": "", "source": "plex", "path": "", "title": "Fixture shelf", "label": "Browse", "info": null, "parents": null, "items": [{"id": "plex:123", "title": "Fixture film", "itemType": "playable"}]}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}, {"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}, {"name": "skip", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 0}, {"name": "take", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 20}, {"name": "sort", "in": "query", "required": false, "schema": {"type": "string"}, "example": "title"}, {"name": "X-Dayside-Participant-Launch-Version", "in": "header", "required": false, "schema": {"type": "string"}, "example": "1"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      optionalPath: {"operationId": "content-catalog.list.source.splat.get.empty", "description": "Browse content with viewer and pagination context. (without the optional trailing path).", "responses": {"200": {"description": "Browse content with viewer and pagination context.", "content": {"application/json": {"schema": {"type": "object", "properties": {"assetId": {"type": "string"}, "source": {"type": "string"}, "path": {"type": "string"}, "title": {"type": "string"}, "label": {"type": "string"}, "info": {"type": ["object", "null"]}, "parents": {"type": ["array", "object", "null"]}, "items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}}}}}, "required": ["items"]}, "examples": {"sample": {"value": {"assetId": "", "source": "plex", "path": "", "title": "Fixture shelf", "label": "Browse", "info": null, "parents": null, "items": [{"id": "plex:123", "title": "Fixture film", "itemType": "playable"}]}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [GET]
+  paths: &paths736
+  - {"path": "/api/v1/list/:source{/*splat}", "id": "content-catalog.list.source.splat"}
+- defaults:
+    <<: *route736
+    http:
+      <<: *http736
+      responses: {"200": {"description": "Browse content with viewer and pagination context."}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      optionalPath: {"operationId": "content-catalog.list.source.splat.head.empty", "description": "Browse content with viewer and pagination context. (without the optional trailing path).", "responses": {"200": {"description": "Browse content with viewer and pagination context."}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [HEAD]
+  paths: *paths736
+- defaults: &route760
+    surfaceId: "http.local-content"
+    channel: "http"
+    variant: ""
+    action: "local-content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "local-content", "kind": "data", "projectionId": "local-content.read.response"}
+    http: &http760
+      description: "Read image bytes for content or collection artwork."
+      responses: {"200": {"description": "Image bytes", "content": {"image/*": {"schema": {"type": "string", "format": "binary"}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "adapter", "in": "path", "required": true, "schema": {"type": "string"}, "example": "singalong"}, {"name": "collection", "in": "path", "required": true, "schema": {"type": "string"}, "example": "rounds"}]
+  methods: [GET]
+  paths: &paths760
+  - {"path": "/api/v1/local-content/collection-cover/:adapter/:collection", "id": "content-catalog.local.content.collection.cover.adapter.collection"}
+- defaults:
+    <<: *route760
+    http:
+      <<: *http760
+      responses: {"200": {"description": "Image bytes"}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths760
+- defaults: &route782
+    surfaceId: "http.local-content"
+    channel: "http"
+    variant: ""
+    action: "local-content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "local-content", "kind": "data", "projectionId": "local-content.read.response"}
+    http: &http782
+      description: "Read image bytes for content or collection artwork."
+      responses: {"200": {"description": "Image bytes", "content": {"image/*": {"schema": {"type": "string", "format": "binary"}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "adapter", "in": "path", "required": true, "schema": {"type": "string"}, "example": "singalong"}, {"name": "collection", "in": "path", "required": true, "schema": {"type": "string"}, "example": "rounds"}, {"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}]
+  methods: [GET]
+  paths: &paths782
+  - {"path": "/api/v1/local-content/collection-cover/:adapter/:collection/*splat", "id": "content-catalog.local.content.collection.cover.adapter.collection.splat"}
+- defaults:
+    <<: *route782
+    http:
+      <<: *http782
+      responses: {"200": {"description": "Image bytes"}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths782
+- defaults: &route804
+    surfaceId: "http.local-content"
+    channel: "http"
+    variant: ""
+    action: "local-content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "local-content", "kind": "data", "projectionId": "local-content.read.response"}
+    http: &http804
+      description: "Read image bytes for content or collection artwork."
+      responses: {"200": {"description": "Image bytes", "content": {"image/*": {"schema": {"type": "string", "format": "binary"}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "adapter", "in": "path", "required": true, "schema": {"type": "string"}, "example": "singalong"}, {"name": "collection", "in": "path", "required": true, "schema": {"type": "string"}, "example": "rounds"}]
+  methods: [GET]
+  paths: &paths804
+  - {"path": "/api/v1/local-content/collection-icon/:adapter/:collection", "id": "content-catalog.local.content.collection.icon.adapter.collection"}
+- defaults:
+    <<: *route804
+    http:
+      <<: *http804
+      responses: {"200": {"description": "Image bytes"}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths804
+- defaults: &route826
+    surfaceId: "http.local-content"
+    channel: "http"
+    variant: ""
+    action: "local-content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "local-content", "kind": "data", "projectionId": "local-content.read.response"}
+    http: &http826
+      description: "Read a named local content collection."
+      responses: {"200": {"description": "Read a named local content collection.", "content": {"application/json": {"schema": {"type": "object", "properties": {"collection": {"type": "string"}, "items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "source": {"type": "string"}, "localId": {"type": "string"}, "title": {"type": "string"}, "type": {"type": ["string", "null"]}, "thumbnail": {"type": ["string", "null"]}}}}}, "required": ["collection", "items"]}, "examples": {"sample": {"value": {"collection": "fixture", "items": [{"id": "singalong:rounds/2", "source": "rounds", "localId": "2", "title": "Fixture song", "type": "playable", "thumbnail": null}]}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "name", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}]
+  methods: [GET]
+  paths: &paths826
+  - {"path": "/api/v1/local-content/collection/:name", "id": "content-catalog.local.content.collection.name"}
+- defaults:
+    <<: *route826
+    http:
+      <<: *http826
+      responses: {"200": {"description": "Read a named local content collection."}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths826
+- defaults: &route848
+    surfaceId: "http.local-content"
+    channel: "http"
+    variant: ""
+    action: "local-content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "local-content", "kind": "data", "projectionId": "local-content.read.response"}
+    http: &http848
+      description: "Read image bytes for content or collection artwork."
+      responses: {"200": {"description": "Image bytes", "content": {"image/*": {"schema": {"type": "string", "format": "binary"}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}]
+      optionalPath: {"operationId": "content-catalog.local.content.cover.splat.get.empty", "description": "Read image bytes for content or collection artwork. (without the optional trailing path).", "responses": {"400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [GET]
+  paths: &paths848
+  - {"path": "/api/v1/local-content/cover{/*splat}", "id": "content-catalog.local.content.cover.splat"}
+- defaults:
+    <<: *route848
+    http:
+      <<: *http848
+      responses: {"200": {"description": "Image bytes"}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      optionalPath: {"operationId": "content-catalog.local.content.cover.splat.head.empty", "description": "Read image bytes for content or collection artwork. (without the optional trailing path).", "responses": {"400": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [HEAD]
+  paths: *paths848
+- defaults: &route872
+    surfaceId: "http.local-content"
+    channel: "http"
+    variant: ""
+    action: "local-content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "local-content", "kind": "data", "projectionId": "local-content.read.response"}
+    http: &http872
+      description: "Read song verses and recording metadata."
+      responses: {"200": {"description": "Read song verses and recording metadata.", "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string"}, "number": {"type": "integer"}, "hymn_num": {"type": "integer"}, "verses": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}, "mediaUrl": {"type": "string"}, "duration": {"type": "integer"}, "assetId": {"type": "string"}}, "required": ["title", "verses", "mediaUrl"]}, "examples": {"sample": {"value": {"title": "Fixture song", "number": 1, "hymn_num": 1, "verses": [{"text": "Fixture verse"}], "mediaUrl": "/api/v1/proxy/local-content/stream/hymn/1", "duration": 60, "assetId": "1"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "number", "in": "path", "required": true, "schema": {"type": "integer"}, "example": 1}]
+  methods: [GET]
+  paths: &paths872
+  - {"path": "/api/v1/local-content/hymn/:number", "id": "content-catalog.local.content.hymn.number"}
+- defaults:
+    <<: *route872
+    http:
+      <<: *http872
+      responses: {"200": {"description": "Read song verses and recording metadata."}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths872
+- defaults: &route894
+    surfaceId: "http.local-content"
+    channel: "http"
+    variant: ""
+    action: "local-content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "local-content", "kind": "data", "projectionId": "local-content.read.response"}
+    http: &http894
+      description: "Read poem text and recording metadata."
+      responses: {"200": {"description": "Read poem text and recording metadata.", "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string"}, "author": {"type": "string"}, "poem_id": {"type": "string"}, "assetId": {"type": "string"}, "mediaUrl": {"type": "string"}, "duration": {"type": "integer"}, "verses": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}}, "required": ["title", "verses"]}, "examples": {"sample": {"value": {"title": "Fixture poem", "author": "Fixture author", "condition": "", "also_suitable_for": [], "poem_id": "fixture", "assetId": "fixture", "mediaUrl": "/api/v1/proxy/local-content/stream/poem/fixture", "duration": 60, "verses": [{"text": "Fixture verse"}]}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}]
+  methods: [GET]
+  paths: &paths894
+  - {"path": "/api/v1/local-content/poem/*splat", "id": "content-catalog.local.content.poem.splat"}
+- defaults:
+    <<: *route894
+    http:
+      <<: *http894
+      responses: {"200": {"description": "Read poem text and recording metadata."}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths894
+- defaults: &route916
+    surfaceId: "http.local-content"
+    channel: "http"
+    variant: ""
+    action: "local-content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "local-content", "kind": "data", "projectionId": "local-content.read.response"}
+    http: &http916
+      description: "Read song verses and recording metadata."
+      responses: {"200": {"description": "Read song verses and recording metadata.", "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string"}, "number": {"type": "integer"}, "song_number": {"type": "integer"}, "verses": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}, "mediaUrl": {"type": "string"}, "duration": {"type": "integer"}}, "required": ["title", "verses", "mediaUrl"]}, "examples": {"sample": {"value": {"title": "Fixture song", "number": 1, "song_number": 1, "verses": [{"text": "Fixture verse"}], "mediaUrl": "/api/v1/proxy/local-content/stream/primary/1", "duration": 60}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "number", "in": "path", "required": true, "schema": {"type": "integer"}, "example": 1}]
+  methods: [GET]
+  paths: &paths916
+  - {"path": "/api/v1/local-content/primary/:number", "id": "content-catalog.local.content.primary.number"}
+- defaults:
+    <<: *route916
+    http:
+      <<: *http916
+      responses: {"200": {"description": "Read song verses and recording metadata."}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths916
+- defaults: &route938
+    surfaceId: "http.local-content"
+    channel: "http"
+    variant: ""
+    action: "local-content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "local-content", "kind": "data", "projectionId": "local-content.read.response"}
+    http: &http938
+      description: "Read scripture text and the associated recording."
+      responses: {"200": {"description": "Read scripture text and the associated recording.", "content": {"application/json": {"schema": {"type": "object", "properties": {"input": {"type": "string"}, "reference": {"type": "string"}, "volume": {"type": "string"}, "version": {"type": "string"}, "verse_id": {"type": "string"}, "assetId": {"type": "string"}, "mediaUrl": {"type": "string"}, "duration": {"type": "integer"}, "verses": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}}, "required": ["reference", "verses"]}, "examples": {"sample": {"value": {"input": "John 1", "reference": "John 1", "volume": "new-testament", "version": "kjv", "verse_id": "john/1", "assetId": "john/1", "mediaUrl": "/api/v1/proxy/local-content/stream/scripture/john/1", "duration": 60, "verses": [{"text": "Fixture verse"}]}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}]
+  methods: [GET]
+  paths: &paths938
+  - {"path": "/api/v1/local-content/scripture/*splat", "id": "content-catalog.local.content.scripture.splat"}
+- defaults:
+    <<: *route938
+    http:
+      <<: *http938
+      responses: {"200": {"description": "Read scripture text and the associated recording."}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths938
+- defaults: &route960
+    surfaceId: "http.local-content"
+    channel: "http"
+    variant: ""
+    action: "local-content.read"
+    access: "protected"
+    registeredDispatch: {"owner": "local-content", "kind": "data", "projectionId": "local-content.read.response"}
+    http: &http960
+      description: "Read a talk or conference content."
+      responses: {"200": {"description": "Read a talk or conference content.", "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string"}, "speaker": {"type": "string"}, "assetId": {"type": "string"}, "mediaUrl": {"type": "string"}, "duration": {"type": "number"}, "content": {"type": "array", "items": {"type": "object"}}}, "required": ["title", "assetId", "mediaUrl", "duration", "content"]}, "examples": {"sample": {"value": {"title": "Fixture talk", "speaker": "Fixture speaker", "assetId": "talk:fixture", "mediaUrl": "/api/v1/proxy/local-content/stream/talk/fixture", "duration": 60.0, "content": []}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}]
+  methods: [GET]
+  paths: &paths960
+  - {"path": "/api/v1/local-content/talk/*splat", "id": "content-catalog.local.content.talk.splat"}
+- defaults:
+    <<: *route960
+    http:
+      <<: *http960
+      responses: {"200": {"description": "Read a talk or conference content."}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths960
+- defaults: &route982
+    surfaceId: "http.siblings"
+    channel: "http"
+    variant: ""
+    action: "siblings.read"
+    access: "protected"
+    registeredDispatch: {"owner": "siblings", "kind": "data", "projectionId": "siblings.read.response"}
+    http: &http982
+      description: "Read sibling items and their parent."
+      responses: {"200": {"description": "Read sibling items and their parent.", "content": {"application/json": {"schema": {"type": "object", "properties": {"parent": {"type": ["object", "null"]}, "items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "itemType": {"type": "string"}}, "required": ["id", "title", "itemType"]}}, "referenceIndex": {"type": "integer"}}, "required": ["parent", "items"]}, "examples": {"sample": {"value": {"parent": {"id": "plex:1", "title": "Fixture collection"}, "items": [{"id": "plex:123", "title": "Fixture film", "itemType": "playable"}], "referenceIndex": 0}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}, {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 0}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 20}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths: &paths982
+  - {"path": "/api/v1/siblings/:source", "id": "content-catalog.siblings.source"}
+- defaults:
+    <<: *route982
+    http:
+      <<: *http982
+      responses: {"200": {"description": "Read sibling items and their parent."}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths982
+- defaults: &route1004
+    surfaceId: "http.siblings"
+    channel: "http"
+    variant: ""
+    action: "siblings.read"
+    access: "protected"
+    registeredDispatch: {"owner": "siblings", "kind": "data", "projectionId": "siblings.read.response"}
+    http: &http1004
+      description: "Read sibling items and their parent."
+      responses: {"200": {"description": "Read sibling items and their parent.", "content": {"application/json": {"schema": {"type": "object", "properties": {"parent": {"type": ["object", "null"]}, "items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "itemType": {"type": "string"}}, "required": ["id", "title", "itemType"]}}, "referenceIndex": {"type": "integer"}}, "required": ["parent", "items"]}, "examples": {"sample": {"value": {"parent": {"id": "plex:1", "title": "Fixture collection"}, "items": [{"id": "plex:123", "title": "Fixture film", "itemType": "playable"}], "referenceIndex": 0}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}, {"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}, {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 0}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 20}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths: &paths1004
+  - {"path": "/api/v1/siblings/:source/*splat", "id": "content-catalog.siblings.source.splat"}
+- defaults:
+    <<: *route1004
+    http:
+      <<: *http1004
+      responses: {"200": {"description": "Read sibling items and their parent."}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths1004
+- defaults: &route1026
+    surfaceId: "http.stream"
+    channel: "http"
+    variant: ""
+    action: "stream.read"
+    access: "protected"
+    registeredDispatch: {"owner": "stream", "kind": "data", "projectionId": "stream.read.response"}
+    http: &http1026
+      description: "Mint or resume a playback stream and return a redirect or manifest."
+      responses: {"302": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/proxy/plex/123"}, "X-Delivered-Quality": {"schema": {"type": "string"}, "example": "720"}, "X-Stream-Session": {"schema": {"type": "string"}, "example": "abcd-1234-efgh"}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "410": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "503": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "200": {"description": "Stream manifest", "content": {"application/dash+xml": {"schema": {"type": "string", "format": "binary"}}}, "headers": {"X-Delivered-Quality": {"schema": {"type": "string"}, "example": "720"}, "X-Stream-Session": {"schema": {"type": "string"}, "example": "abcd-1234-efgh"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "contentId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex:123"}, {"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}, {"name": "quality", "in": "query", "required": false, "schema": {"type": "string"}, "example": "720"}, {"name": "rate", "in": "query", "required": false, "schema": {"type": "string"}, "example": "1"}, {"name": "start", "in": "query", "required": false, "schema": {"type": "string"}, "example": "0"}, {"name": "transport", "in": "query", "required": false, "schema": {"type": "string"}, "example": "dash"}, {"name": "streamSession", "in": "query", "required": false, "schema": {"type": "string"}, "example": "abcd-1234-efgh"}, {"name": "session", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}, {"name": "maxResolution", "in": "query", "required": false, "schema": {"type": "string"}, "example": "720"}, {"name": "maxVideoBitrate", "in": "query", "required": false, "schema": {"type": "string"}, "example": "4000"}, {"name": "adaptive", "in": "query", "required": false, "schema": {"type": "string"}, "example": "false"}, {"name": "transcode", "in": "query", "required": false, "schema": {"type": "string"}, "example": "true"}, {"name": "audioStreamID", "in": "query", "required": false, "schema": {"type": "string"}, "example": "1278356"}, {"name": "subtitleStreamID", "in": "query", "required": false, "schema": {"type": "string"}, "example": "1278358"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      optionalPath: {"operationId": "content-catalog.stream.contentId.splat.get.empty", "description": "Mint or resume a playback stream and return a redirect or manifest. (without the optional trailing path).", "responses": {"302": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/proxy/plex/123"}, "X-Delivered-Quality": {"schema": {"type": "string"}, "example": "720"}, "X-Stream-Session": {"schema": {"type": "string"}, "example": "abcd-1234-efgh"}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "410": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "503": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "200": {"description": "Stream manifest", "content": {"application/dash+xml": {"schema": {"type": "string", "format": "binary"}}}, "headers": {"X-Delivered-Quality": {"schema": {"type": "string"}, "example": "720"}, "X-Stream-Session": {"schema": {"type": "string"}, "example": "abcd-1234-efgh"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [GET]
+  paths: &paths1026
+  - {"path": "/api/v1/stream/:contentId{/*splat}", "id": "content-catalog.stream.contentId.splat"}
+- defaults:
+    <<: *route1026
+    http:
+      <<: *http1026
+      responses: {"302": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/proxy/plex/123"}, "X-Delivered-Quality": {"schema": {"type": "string"}, "example": "720"}, "X-Stream-Session": {"schema": {"type": "string"}, "example": "abcd-1234-efgh"}}}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "410": {"description": "Request refused or resource unavailable"}, "503": {"description": "Request refused or resource unavailable"}, "200": {"description": "Stream manifest", "headers": {"X-Delivered-Quality": {"schema": {"type": "string"}, "example": "720"}, "X-Stream-Session": {"schema": {"type": "string"}, "example": "abcd-1234-efgh"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      optionalPath: {"operationId": "content-catalog.stream.contentId.splat.head.empty", "description": "Mint or resume a playback stream and return a redirect or manifest. (without the optional trailing path).", "responses": {"302": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/proxy/plex/123"}, "X-Delivered-Quality": {"schema": {"type": "string"}, "example": "720"}, "X-Stream-Session": {"schema": {"type": "string"}, "example": "abcd-1234-efgh"}}}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "410": {"description": "Request refused or resource unavailable"}, "503": {"description": "Request refused or resource unavailable"}, "200": {"description": "Stream manifest", "headers": {"X-Delivered-Quality": {"schema": {"type": "string"}, "example": "720"}, "X-Stream-Session": {"schema": {"type": "string"}, "example": "abcd-1234-efgh"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [HEAD]
+  paths: *paths1026
+- defaults: &route1050
+    surfaceId: "http.text"
+    channel: "http"
+    variant: ""
+    action: "text.read"
+    access: "protected"
+    registeredDispatch: {"owner": "text", "kind": "data", "projectionId": "text.read.response"}
+    http: &http1050
+      description: "Read one level of the readalong library."
+      responses: {"200": {"description": "Read one level of the readalong library.", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "kind": {"type": "string"}, "parents": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}}, "required": ["id", "title"]}}, "items": {"type": "array", "items": {"type": "object"}}, "total": {"type": "integer"}}, "required": ["id", "title", "kind", "parents", "items", "total"]}, "examples": {"sample": {"value": {"id": "text:talk", "title": "Talks", "kind": "talk", "parents": [{"id": "text:", "title": "Read along"}], "items": [], "total": 0}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "502": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}]
+      optionalPath: {"operationId": "content-catalog.text.browse.splat.get.empty", "description": "Read one level of the readalong library. (without the optional trailing path).", "responses": {"404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [GET]
+  paths: &paths1050
+  - {"path": "/api/v1/text/browse{/*splat}", "id": "content-catalog.text.browse.splat"}
+- defaults:
+    <<: *route1050
+    http:
+      <<: *http1050
+      responses: {"200": {"description": "Read one level of the readalong library."}, "404": {"description": "Request refused or resource unavailable"}, "502": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      optionalPath: {"operationId": "content-catalog.text.browse.splat.head.empty", "description": "Read one level of the readalong library. (without the optional trailing path).", "responses": {"404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [HEAD]
+  paths: *paths1050
+- defaults: &route1074
+    surfaceId: "http.text"
+    channel: "http"
+    variant: ""
+    action: "text.read"
+    access: "protected"
+    registeredDispatch: {"owner": "text", "kind": "data", "projectionId": "text.read.response"}
+    http: &http1074
+      description: "Read readalong text and timing using a conditional ETag."
+      responses: {"200": {"description": "Read readalong text and timing using a conditional ETag.", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"type": "string"}, "title": {"type": "string"}, "byline": {"type": "string"}, "context": {"type": "object"}, "blocks": {"type": "array", "items": {"type": "object"}}, "timing": {"type": "object", "properties": {"source": {"type": "string"}}}, "rev": {"type": "string"}}, "required": ["id", "kind", "title", "byline", "context", "blocks", "timing", "rev"]}, "examples": {"sample": {"value": {"id": "talk:fixture", "kind": "talk", "title": "Fixture talk", "byline": "Fixture speaker", "context": {}, "blocks": [{"t": "para", "lines": [{"text": "x"}], "chars": 1}], "timing": {"source": "estimated", "leadInMs": 0, "tailMs": 0}, "rev": "abcdefabcdef"}}}}}, "headers": {"ETag": {"schema": {"type": "string"}, "example": "\"0123456789abcdef\""}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "502": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "204": {"description": "Item exists without text"}, "304": {"description": "Unchanged text", "headers": {"ETag": {"schema": {"type": "string"}, "example": "\"0123456789abcdef\""}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}, {"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}, {"name": "If-None-Match", "in": "header", "required": false, "schema": {"type": "string"}, "example": "\"0123456789abcdef\""}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      optionalPath: {"operationId": "content-catalog.text.item.source.splat.get.empty", "description": "Read readalong text and timing using a conditional ETag. (without the optional trailing path).", "responses": {"400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [GET]
+  paths: &paths1074
+  - {"path": "/api/v1/text/item/:source{/*splat}", "id": "content-catalog.text.item.source.splat"}
+- defaults:
+    <<: *route1074
+    http:
+      <<: *http1074
+      responses: {"200": {"description": "Read readalong text and timing using a conditional ETag.", "headers": {"ETag": {"schema": {"type": "string"}, "example": "\"0123456789abcdef\""}}}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "502": {"description": "Request refused or resource unavailable"}, "204": {"description": "Item exists without text"}, "304": {"description": "Unchanged text", "headers": {"ETag": {"schema": {"type": "string"}, "example": "\"0123456789abcdef\""}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      optionalPath: {"operationId": "content-catalog.text.item.source.splat.head.empty", "description": "Read readalong text and timing using a conditional ETag. (without the optional trailing path).", "responses": {"400": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [HEAD]
+  paths: *paths1074
+- defaults: &route1098
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    http: &http1098
+      description: "Create a household content list."
+      responses: {"201": {"description": "Create a household content list.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "type": {"type": "string"}, "list": {"type": "string"}, "path": {"type": "string"}}, "required": ["ok", "type", "list", "path"]}, "examples": {"sample": {"value": {"ok": true, "type": "menus", "list": "fixture", "path": "content/lists/menus/fixture.yml"}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "409": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "type", "in": "path", "required": true, "schema": {"type": "string", "enum": ["menus", "watchlists", "programs"]}, "example": "menus"}, {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}, "examples": {"sample": {"value": {"name": "fixture"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths: &paths1098
+  - {"path": "/api/v1/admin/content/lists/:type", "id": "content-catalog.admin.content.lists.type"}
+- defaults: &route1114
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    http: &http1114
+      description: "Append an item to a section."
+      responses: {"201": {"description": "Append an item to a section.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "type": {"type": "string"}, "list": {"type": "string"}, "index": {"type": "integer"}}, "required": ["ok", "type", "list", "index"]}, "examples": {"sample": {"value": {"ok": true, "type": "menus", "list": "fixture", "index": 0}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "type", "in": "path", "required": true, "schema": {"type": "string", "enum": ["menus", "watchlists", "programs"]}, "example": "menus"}, {"name": "name", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}, {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "section", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 0}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"label": {"type": "string"}, "input": {"type": "string"}, "action": {"type": "string"}, "params": {"type": "object", "properties": {"autostart": {"type": "boolean"}}, "required": ["autostart"]}}, "required": ["label", "input"]}, "examples": {"sample": {"value": {"label": "Fixture item", "input": "plex:123", "action": "Play", "params": {"autostart": true}}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths: &paths1114
+  - {"path": "/api/v1/admin/content/lists/:type/:name/items", "id": "content-catalog.admin.content.lists.type.name.items"}
+- defaults: &route1130
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    http: &http1130
+      description: "Append an empty section."
+      responses: {"201": {"description": "Append an empty section.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "sectionIndex": {"type": "integer"}}, "required": ["ok", "sectionIndex"]}, "examples": {"sample": {"value": {"ok": true, "sectionIndex": 1}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "type", "in": "path", "required": true, "schema": {"type": "string", "enum": ["menus", "watchlists", "programs"]}, "example": "menus"}, {"name": "name", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}, {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"title": "Next"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths: &paths1130
+  - {"path": "/api/v1/admin/content/lists/:type/:name/sections", "id": "content-catalog.admin.content.lists.type.name.sections"}
+- defaults: &route1146
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    http: &http1146
+      description: "Split a section after an item."
+      responses: {"201": {"description": "Split a section after an item.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "newSectionIndex": {"type": "integer"}, "movedCount": {"type": "integer"}}, "required": ["ok", "newSectionIndex", "movedCount"]}, "examples": {"sample": {"value": {"ok": true, "newSectionIndex": 1, "movedCount": 1}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "type", "in": "path", "required": true, "schema": {"type": "string", "enum": ["menus", "watchlists", "programs"]}, "example": "menus"}, {"name": "name", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}, {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"sectionIndex": {"type": "integer"}, "afterItemIndex": {"type": "integer"}, "title": {"type": "string"}}, "required": ["afterItemIndex"]}, "examples": {"sample": {"value": {"sectionIndex": 0, "afterItemIndex": 0, "title": "Next"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths: &paths1146
+  - {"path": "/api/v1/admin/content/lists/:type/:name/sections/split", "id": "content-catalog.admin.content.lists.type.name.sections.split"}
+- defaults: &route1162
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    http: &http1162
+      description: "Restore a recorded segment version."
+      responses: {"200": {"description": "Restore a recorded segment version.", "content": {"application/json": {"schema": {"type": "object", "properties": {"model": {"type": "object", "properties": {"root": {"type": "array", "items": {"type": "object"}}}, "required": ["root"]}, "contentId": {"type": "string"}, "title": {"type": "string"}, "kinds": {"type": "array", "items": {"type": "string"}}, "versions": {"type": "object", "properties": {"sidecar": {"type": "string"}, "work": {"type": "string"}}, "required": ["sidecar", "work"]}, "sharedBy": {"type": "array", "items": {}}, "chapters": {"type": "array", "items": {"type": "object"}}, "duration": {"type": ["number", "null"]}}, "required": ["model", "contentId", "title", "kinds", "versions", "sharedBy", "chapters", "duration"]}, "examples": {"sample": {"value": {"model": {"root": []}, "contentId": "plex:123", "title": "T", "kinds": ["song"], "versions": {"sidecar": "a", "work": "b"}, "sharedBy": [], "chapters": [], "duration": null}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "409": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "folder", "in": "query", "required": true, "schema": {"type": "string"}, "example": "music/x"}, {"name": "file", "in": "query", "required": true, "schema": {"type": "string"}, "example": "a.yml"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "versions": {"type": "object", "properties": {"sidecar": {"type": "string"}, "work": {"type": "string"}}, "required": ["sidecar", "work"]}}, "required": ["id", "versions"]}, "examples": {"sample": {"value": {"id": "2026-12-07/120000-000", "versions": {"sidecar": "a", "work": "b"}}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths: &paths1162
+  - {"path": "/api/v1/admin/content/segments/restore", "id": "content-catalog.admin.content.segments.restore"}
+- defaults: &route1178
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "content.write"}
+    http: &http1178
+      description: "Compose visual and audio presentation tracks."
+      responses: {"200": {"description": "Compose visual and audio presentation tracks.", "content": {"application/json": {"schema": {"type": "object", "properties": {"layout": {"type": "string"}, "visual": {"type": "object"}, "audio": {"type": ["object", "null"]}, "modifiers": {"type": "object"}}, "required": ["layout"]}, "examples": {"sample": {"value": {"layout": "fullscreen", "visual": {"items": []}, "audio": null}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "501": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"sources": {"type": "array", "minItems": 1, "items": {"type": "string"}}, "config": {"type": "object", "properties": {"layout": {"type": "string"}}, "required": ["layout"]}}, "required": ["sources"]}, "examples": {"sample": {"value": {"sources": ["plex:123"], "config": {"layout": "fullscreen"}}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: []
+  methods: [POST]
+  paths: &paths1178
+  - {"path": "/api/v1/content/compose", "id": "content-catalog.content.compose"}
+- defaults: &route1194
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "content.write"}
+    http: &http1194
+      description: "Save playback position and return current watch progress."
+      responses: {"200": {"description": "Save playback position and return current watch progress.", "content": {"application/json": {"schema": {"type": "object", "properties": {"contentId": {"type": "string"}, "playhead": {"type": "number"}, "duration": {"type": "number"}, "percent": {"type": "integer"}, "watched": {"type": "boolean"}}, "required": ["contentId", "playhead", "duration", "percent", "watched"]}, "examples": {"sample": {"value": {"contentId": "plex:123", "playhead": 10.0, "duration": 60.0, "percent": 17, "watched": false}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "501": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"seconds": {"type": "number"}, "duration": {"type": "number"}}, "required": ["seconds", "duration"]}, "examples": {"sample": {"value": {"seconds": 10.0, "duration": 60.0}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}, {"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}]
+      optionalPath: {"operationId": "content-catalog.content.progress.source.splat.post.empty", "description": "Save playback position and return current watch progress. (without the optional trailing path).", "responses": {"200": {"description": "Save playback position and return current watch progress.", "content": {"application/json": {"schema": {"type": "object", "properties": {"contentId": {"type": "string"}, "playhead": {"type": "number"}, "duration": {"type": "number"}, "percent": {"type": "integer"}, "watched": {"type": "boolean"}}, "required": ["contentId", "playhead", "duration", "percent", "watched"]}, "examples": {"sample": {"value": {"contentId": "plex:123", "playhead": 10.0, "duration": 60.0, "percent": 17, "watched": false}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "501": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [POST]
+  paths: &paths1194
+  - {"path": "/api/v1/content/progress/:source{/*splat}", "id": "content-catalog.content.progress.source.splat"}
+- defaults: &route1211
+    surfaceId: "http.list"
+    channel: "http"
+    variant: ""
+    action: "list.write"
+    access: "protected"
+    registeredDispatch: {"owner": "list", "kind": "command", "effectTarget": "list.write"}
+    http: &http1211
+      description: "Record menu selection for recent ordering."
+      responses: {"200": {"description": "Record menu selection for recent ordering.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": {"type": "integer"}}, "examples": {"sample": {"value": {"plex:123": 1763294400}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"assetId": {"type": "string"}}, "required": ["assetId"]}, "examples": {"sample": {"value": {"assetId": "plex:123"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: []
+  methods: [POST]
+  paths: &paths1211
+  - {"path": "/api/v1/list/menu-log", "id": "content-catalog.list.menu.log"}
+- defaults: &route1227
+    surfaceId: "http.participant-launches"
+    channel: "http"
+    variant: ""
+    action: "participant-launches.write"
+    access: "protected"
+    registeredDispatch: {"owner": "participant-launches", "kind": "command", "effectTarget": "participant-launches.write"}
+    http: &http1227
+      description: "Begin or replay a participant launch after consumer authorization."
+      responses: {"200": {"description": "Begin or replay a participant launch after consumer authorization.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "kind": {"type": "string"}, "action": {"type": "string"}, "target": {"type": "object", "properties": {"kind": {"type": "string"}, "source": {"type": "string"}, "id": {"type": "string"}}, "required": ["kind", "source", "id"]}}, "required": ["schema", "kind"]}, "examples": {"sample": {"value": {"schema": "participant-launch-result/v1", "kind": "passthrough", "action": "play", "target": {"kind": "content", "source": "hymns", "id": "hymn:1"}}}}}}}, "404": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "409": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "422": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "503": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"ref": {"type": "object", "properties": {"provider": {"type": "string"}, "ref": {"type": "string"}}, "required": ["provider", "ref"]}, "action": {"type": "string"}, "target": {"type": "object", "properties": {"kind": {"type": "string"}, "source": {"type": "string"}, "id": {"type": "string"}}, "required": ["kind", "source", "id"]}, "requestId": {"type": "string"}, "expectedSetupHash": {"type": "string"}, "intent": {"type": "string"}}, "required": ["action", "requestId", "intent"], "additionalProperties": false}, "examples": {"sample": {"value": {"target": {"kind": "content", "source": "hymns", "id": "hymn:1"}, "action": "play", "requestId": "r1", "intent": "new"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: []
+  methods: [POST]
+  paths: &paths1227
+  - {"path": "/api/v1/participant-launches/begin", "id": "content-catalog.participant.launches.begin"}
+- defaults: &route1243
+    surfaceId: "http.participant-launches"
+    channel: "http"
+    variant: ""
+    action: "participant-launches.write"
+    access: "protected"
+    registeredDispatch: {"owner": "participant-launches", "kind": "command", "effectTarget": "participant-launches.write"}
+    http: &http1243
+      description: "Record completion of a participant launch."
+      responses: {"202": {"description": "Record completion of a participant launch.", "content": {"application/json": {"schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}, "completed": {"type": "boolean"}}, "required": ["accepted"]}, "examples": {"sample": {"value": {"accepted": true, "completed": true}}}}}}, "404": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "422": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "503": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"launch_id": {"type": "string", "pattern": "^[A-Za-z0-9_:.-]{1,128}$"}, "result": {}}, "required": ["launch_id"], "additionalProperties": false}, "examples": {"sample": {"value": {"launch_id": "pl_1", "result": null}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: []
+  methods: [POST]
+  paths: &paths1243
+  - {"path": "/api/v1/participant-launches/complete", "id": "content-catalog.participant.launches.complete"}
+- defaults: &route1259
+    surfaceId: "http.participant-launches"
+    channel: "http"
+    variant: ""
+    action: "participant-launches.write"
+    access: "protected"
+    registeredDispatch: {"owner": "participant-launches", "kind": "command", "effectTarget": "participant-launches.write"}
+    http: &http1259
+      description: "Describe a launch consumer and its configuration."
+      responses: {"200": {"description": "Describe a launch consumer and its configuration.", "content": {"application/json": {"schema": {"type": ["object", "null"], "properties": {"participantRequirement": {"type": "string"}, "minParticipants": {"type": "integer"}, "maxParticipants": {"type": "integer"}, "selectorSupport": {"type": "array", "items": {"type": "string"}}, "consumer": {"type": "object"}}}, "examples": {"sample": {"value": {"participantRequirement": "required", "minParticipants": 1, "maxParticipants": 5, "selectorSupport": ["all"], "consumer": {"id": "fake", "version": 1}}}}}}}, "404": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "422": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "503": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"target": {"type": "object", "properties": {"kind": {"type": "string"}, "source": {"type": "string"}, "id": {"type": "string"}}, "required": ["kind", "source", "id"]}, "action": {"type": "string"}}, "required": ["target", "action"], "additionalProperties": false}, "examples": {"sample": {"value": {"target": {"kind": "content", "source": "hymns", "id": "hymn:1"}, "action": "play"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: []
+  methods: [POST]
+  paths: &paths1259
+  - {"path": "/api/v1/participant-launches/describe", "id": "content-catalog.participant.launches.describe"}
+- defaults: &route1275
+    surfaceId: "http.participant-launches"
+    channel: "http"
+    variant: ""
+    action: "participant-launches.write"
+    access: "protected"
+    registeredDispatch: {"owner": "participant-launches", "kind": "command", "effectTarget": "participant-launches.write"}
+    http: &http1275
+      description: "Inspect participant launch options without beginning a launch."
+      responses: {"200": {"description": "Inspect participant launch options without beginning a launch.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "consumer": {"type": ["object", "null"]}, "ready": {"type": "boolean"}, "confirmation": {"type": "string"}, "passthrough": {"type": "boolean"}, "choices": {"type": "array", "items": {"type": "object"}}, "participant_summary": {"type": "array", "items": {"type": "object"}}, "consumer_summary": {"type": "object"}, "setup_hash": {"type": "string"}}, "required": ["schema", "ready", "confirmation", "choices"]}, "examples": {"sample": {"value": {"schema": "participant-launch-options/v1", "consumer": null, "ready": true, "confirmation": "none", "passthrough": true, "choices": []}}}}}}, "404": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "409": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "422": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "503": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"ref": {"type": "object", "properties": {"provider": {"type": "string"}, "ref": {"type": "string"}}, "required": ["provider", "ref"]}, "action": {"type": "string"}, "target": {"type": "object", "properties": {"kind": {"type": "string"}, "source": {"type": "string"}, "id": {"type": "string"}}, "required": ["kind", "source", "id"]}}, "required": ["action"], "additionalProperties": false}, "examples": {"sample": {"value": {"target": {"kind": "content", "source": "hymns", "id": "hymn:1"}, "action": "play"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: []
+  methods: [POST]
+  paths: &paths1275
+  - {"path": "/api/v1/participant-launches/inspect", "id": "content-catalog.participant.launches.inspect"}
+- defaults: &route1291
+    surfaceId: "http.participant-launches"
+    channel: "http"
+    variant: ""
+    action: "participant-launches.write"
+    access: "protected"
+    registeredDispatch: {"owner": "participant-launches", "kind": "command", "effectTarget": "participant-launches.write"}
+    http: &http1291
+      description: "Resume a previously authorized participant launch."
+      responses: {"200": {"description": "Resume a previously authorized participant launch.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "kind": {"type": "string"}, "launch_id": {"type": "string"}, "consumer": {"type": "object", "properties": {"id": {"type": "string"}, "version": {"type": "integer"}}, "required": ["id", "version"]}, "snapshot_hash": {"type": "string"}, "participant_context": {"type": ["object", "null"]}, "output": {"type": "object", "properties": {"schema": {"type": "string"}, "data": {"type": "object"}}, "required": ["schema", "data"]}}, "required": ["schema", "kind", "launch_id", "consumer", "snapshot_hash", "participant_context", "output"]}, "examples": {"sample": {"value": {"schema": "participant-launch-result/v1", "kind": "ready", "launch_id": "pl_1", "consumer": {"id": "fixture", "version": 1}, "snapshot_hash": "hash", "participant_context": null, "output": {"schema": "fixture/v1", "data": {}}}}}}}}, "404": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "409": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "422": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "503": {"description": "Agenda request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}, "examples": {"sample": {"value": {"code": "invalid_request", "message": "Request refused"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"ref": {"type": "object", "properties": {"provider": {"type": "string"}, "ref": {"type": "string"}}, "required": ["provider", "ref"]}, "action": {"type": "string"}, "target": {"type": "object", "properties": {"kind": {"type": "string"}, "source": {"type": "string"}, "id": {"type": "string"}}, "required": ["kind", "source", "id"]}, "launchId": {"type": "string"}}, "required": ["action", "launchId"], "additionalProperties": false}, "examples": {"sample": {"value": {"ref": {"provider": "agenda", "ref": "opaque"}, "action": "open", "launchId": "pl_1"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: []
+  methods: [POST]
+  paths: &paths1291
+  - {"path": "/api/v1/participant-launches/resume", "id": "content-catalog.participant.launches.resume"}
+- defaults: &route1307
+    surfaceId: "http.stream"
+    channel: "http"
+    variant: ""
+    action: "stream.write"
+    access: "protected"
+    registeredDispatch: {"owner": "stream", "kind": "command", "effectTarget": "stream.write"}
+    http: &http1307
+      description: "Release an allocated playback stream."
+      responses: {"200": {"description": "Release an allocated playback stream.", "content": {"application/json": {"schema": {"type": "object", "properties": {"streamSessionId": {"type": "string"}, "released": {"type": "boolean"}, "alreadyReleased": {"type": "boolean"}}, "required": ["streamSessionId", "released", "alreadyReleased"]}, "examples": {"sample": {"value": {"streamSessionId": "abcd-1234-efgh", "released": true, "alreadyReleased": false}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"streamSessionId": {"type": "string", "minLength": 8, "maxLength": 64}, "contentId": {"type": "string", "pattern": "^[a-z][a-z0-9-]*:.+$"}}, "required": ["streamSessionId"]}, "examples": {"sample": {"value": {"streamSessionId": "abcd-1234-efgh", "contentId": "plex:123"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: []
+  methods: [POST]
+  paths: &paths1307
+  - {"path": "/api/v1/stream/release", "id": "content-catalog.stream.release"}
+- defaults: &route1323
+    surfaceId: "http.text"
+    channel: "http"
+    variant: ""
+    action: "text.write"
+    access: "protected"
+    registeredDispatch: {"owner": "text", "kind": "command", "effectTarget": "text.write"}
+    http: &http1323
+      description: "Save a readalong timing anchor for the specified text revision."
+      responses: {"200": {"description": "Save a readalong timing anchor for the specified text revision.", "content": {"application/json": {"schema": {"type": "object", "properties": {"timing": {"type": "object", "properties": {"source": {"type": "string"}, "leadInMs": {"type": "integer"}, "tailMs": {"type": "integer"}}, "required": ["source", "leadInMs", "tailMs"]}}, "required": ["timing"]}, "examples": {"sample": {"value": {"timing": {"source": "anchored", "leadInMs": 0, "tailMs": 0}}}}}}, "headers": {"ETag": {"schema": {"type": "string"}, "example": "\"0123456789abcdef\""}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "502": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "409": {"description": "Anchor rejected", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "why": {"type": "string"}}, "required": ["error", "why"]}, "examples": {"sample": {"value": {"error": "refused", "why": "order"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"block": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "string", "pattern": "^[0-9]+$"}]}, "positionMs": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "string", "pattern": "^[0-9]+$"}]}, "rev": {"type": "string"}}, "required": ["block", "positionMs", "rev"]}, "examples": {"sample": {"value": {"block": 0, "positionMs": 1000, "rev": "abcdefabcdef"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}, {"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "123"}]
+      optionalPath: {"operationId": "content-catalog.text.anchors.source.splat.post.empty", "description": "Save a readalong timing anchor for the specified text revision. (without the optional trailing path).", "responses": {"400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}}
+  methods: [POST]
+  paths: &paths1323
+  - {"path": "/api/v1/text/anchors/:source{/*splat}", "id": "content-catalog.text.anchors.source.splat"}
+- defaults: &route1340
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    http: &http1340
+      description: "Replace the items in one section."
+      responses: {"200": {"description": "Replace the items in one section.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "type": {"type": "string"}, "list": {"type": "string"}, "count": {"type": "integer"}}, "required": ["ok", "type", "list", "count"]}, "examples": {"sample": {"value": {"ok": true, "type": "menus", "list": "fixture", "count": 1}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "type", "in": "path", "required": true, "schema": {"type": "string", "enum": ["menus", "watchlists", "programs"]}, "example": "menus"}, {"name": "name", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}, {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "section", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 0}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"label": {"type": "string"}, "input": {"type": "string"}, "action": {"type": "string"}, "params": {"type": "object", "properties": {"autostart": {"type": "boolean"}}, "required": ["autostart"]}}, "required": ["label", "input", "action", "params"]}}}, "required": ["items"]}, "examples": {"sample": {"value": {"items": [{"label": "Fixture item", "input": "plex:123", "action": "Play", "params": {"autostart": true}}]}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [PUT]
+  paths: &paths1340
+  - {"path": "/api/v1/admin/content/lists/:type/:name", "id": "content-catalog.admin.content.lists.type.name"}
+- defaults: &route1356
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    http: &http1356
+      description: "Update an existing list item."
+      responses: {"200": {"description": "Update an existing list item.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "type": {"type": "string"}, "list": {"type": "string"}, "index": {"type": "integer"}}, "required": ["ok", "type", "list", "index"]}, "examples": {"sample": {"value": {"ok": true, "type": "menus", "list": "fixture", "index": 0}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "type", "in": "path", "required": true, "schema": {"type": "string", "enum": ["menus", "watchlists", "programs"]}, "example": "menus"}, {"name": "name", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}, {"name": "index", "in": "path", "required": true, "schema": {"type": "integer"}, "example": 0}, {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "section", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 0}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"label": {"type": "string"}, "input": {"type": "string"}, "action": {"type": "string"}, "params": {"type": ["object", "null"]}}, "required": []}, "examples": {"sample": {"value": {"label": "New label", "params": null}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [PUT]
+  paths: &paths1356
+  - {"path": "/api/v1/admin/content/lists/:type/:name/items/:index", "id": "content-catalog.admin.content.lists.type.name.items.index"}
+- defaults: &route1372
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    http: &http1372
+      description: "Move an item between sections."
+      responses: {"200": {"description": "Move an item between sections.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "type", "in": "path", "required": true, "schema": {"type": "string", "enum": ["menus", "watchlists", "programs"]}, "example": "menus"}, {"name": "name", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}, {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"from": {"type": "object", "properties": {"section": {"type": "integer"}, "index": {"type": "integer"}}, "required": ["section", "index"]}, "to": {"type": "object", "properties": {"section": {"type": "integer"}, "index": {"type": "integer"}}, "required": ["section", "index"]}}, "required": ["from", "to"]}, "examples": {"sample": {"value": {"from": {"section": 0, "index": 0}, "to": {"section": 1, "index": 0}}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [PUT]
+  paths: &paths1372
+  - {"path": "/api/v1/admin/content/lists/:type/:name/items/move", "id": "content-catalog.admin.content.lists.type.name.items.move"}
+- defaults: &route1388
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    http: &http1388
+      description: "Swap playable content while preserving row identity."
+      responses: {"200": {"description": "Swap playable content while preserving row identity.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "type": {"type": "string"}, "list": {"type": "string"}}, "required": ["ok", "type", "list"]}, "examples": {"sample": {"value": {"ok": true, "type": "menus", "list": "fixture"}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "type", "in": "path", "required": true, "schema": {"type": "string", "enum": ["menus", "watchlists", "programs"]}, "example": "menus"}, {"name": "name", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}, {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"a": {"type": "object", "properties": {"section": {"type": "integer"}, "index": {"type": "integer"}}, "required": ["section", "index"]}, "b": {"type": "object", "properties": {"section": {"type": "integer"}, "index": {"type": "integer"}}, "required": ["section", "index"]}}, "required": ["a", "b"]}, "examples": {"sample": {"value": {"a": {"section": 0, "index": 0}, "b": {"section": 0, "index": 1}}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [PUT]
+  paths: &paths1388
+  - {"path": "/api/v1/admin/content/lists/:type/:name/items/swap", "id": "content-catalog.admin.content.lists.type.name.items.swap"}
+- defaults: &route1404
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    http: &http1404
+      description: "Update section metadata."
+      responses: {"200": {"description": "Update section metadata.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "sectionIndex": {"type": "integer"}}, "required": ["ok", "sectionIndex"]}, "examples": {"sample": {"value": {"ok": true, "sectionIndex": 0}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "type", "in": "path", "required": true, "schema": {"type": "string", "enum": ["menus", "watchlists", "programs"]}, "example": "menus"}, {"name": "name", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}, {"name": "sectionIndex", "in": "path", "required": true, "schema": {"type": "integer"}, "example": 0}, {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"title": "Next"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [PUT]
+  paths: &paths1404
+  - {"path": "/api/v1/admin/content/lists/:type/:name/sections/:sectionIndex", "id": "content-catalog.admin.content.lists.type.name.sections.sectionIndex"}
+- defaults: &route1420
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    http: &http1420
+      description: "Reorder sections by index."
+      responses: {"200": {"description": "Reorder sections by index.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "type", "in": "path", "required": true, "schema": {"type": "string", "enum": ["menus", "watchlists", "programs"]}, "example": "menus"}, {"name": "name", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}, {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"order": {"type": "array", "items": {"type": "integer"}}}, "required": ["order"]}, "examples": {"sample": {"value": {"order": [1, 0]}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [PUT]
+  paths: &paths1420
+  - {"path": "/api/v1/admin/content/lists/:type/:name/sections/reorder", "id": "content-catalog.admin.content.lists.type.name.sections.reorder"}
+- defaults: &route1436
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    http: &http1436
+      description: "Update list metadata."
+      responses: {"200": {"description": "Update list metadata.", "content": {"application/json": {"schema": {"type": "object", "properties": {"type": {"type": "string"}, "name": {"type": "string"}, "sections": {"type": "array", "items": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"label": {"type": "string"}, "input": {"type": "string"}, "sectionIndex": {"type": "integer"}, "itemIndex": {"type": "integer"}}, "required": ["label", "input", "sectionIndex", "itemIndex"]}}}, "required": ["items"]}}, "household": {"type": "string"}}, "required": ["type", "name", "sections", "household"]}, "examples": {"sample": {"value": {"type": "menus", "name": "fixture", "sections": [{"items": [{"label": "Fixture item", "input": "plex:123", "sectionIndex": 0, "itemIndex": 0}]}], "household": "home"}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "type", "in": "path", "required": true, "schema": {"type": "string", "enum": ["menus", "watchlists", "programs"]}, "example": "menus"}, {"name": "name", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fixture"}, {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string"}, "description": {"type": "string"}, "image": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"title": "Family list", "description": "Evening reading", "image": "/media/img/lists/art.jpg"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [PUT]
+  paths: &paths1436
+  - {"path": "/api/v1/admin/content/lists/:type/:name/settings", "id": "content-catalog.admin.content.lists.type.name.settings"}
+- defaults: &route1452
+    surfaceId: "http.content"
+    channel: "http"
+    variant: ""
+    action: "admin.content.write"
+    access: "protected"
+    registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
+    http: &http1452
+      description: "Save a segment model with optimistic version checks."
+      responses: {"200": {"description": "Save a segment model with optimistic version checks.", "content": {"application/json": {"schema": {"type": "object", "properties": {"model": {"type": "object", "properties": {"root": {"type": "array", "items": {"type": "object"}}}, "required": ["root"]}, "contentId": {"type": "string"}, "title": {"type": "string"}, "kinds": {"type": "array", "items": {"type": "string"}}, "versions": {"type": "object", "properties": {"sidecar": {"type": "string"}, "work": {"type": "string"}}, "required": ["sidecar", "work"]}, "sharedBy": {"type": "array", "items": {}}, "chapters": {"type": "array", "items": {"type": "object"}}, "duration": {"type": ["number", "null"]}}, "required": ["model", "contentId", "title", "kinds", "versions", "sharedBy", "chapters", "duration"]}, "examples": {"sample": {"value": {"model": {"root": []}, "contentId": "plex:123", "title": "T", "kinds": ["song"], "versions": {"sidecar": "a", "work": "b"}, "sharedBy": [], "chapters": [], "duration": null}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "409": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "422": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      parameters: [{"name": "folder", "in": "query", "required": true, "schema": {"type": "string"}, "example": "music/x"}, {"name": "file", "in": "query", "required": true, "schema": {"type": "string"}, "example": "a.yml"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"versions": {"type": "object", "properties": {"sidecar": {"type": "string"}, "work": {"type": "string"}}, "required": ["sidecar", "work"]}, "model": {"type": "object", "properties": {"root": {"type": "array", "items": {"type": "object"}}}, "required": ["root"]}}, "required": ["versions", "model"]}, "examples": {"sample": {"value": {"versions": {"sidecar": "a", "work": "b"}, "model": {"root": []}}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [PUT]
+  paths: &paths1452
+  - {"path": "/api/v1/admin/content/segments/recording", "id": "content-catalog.admin.content.segments.recording"}

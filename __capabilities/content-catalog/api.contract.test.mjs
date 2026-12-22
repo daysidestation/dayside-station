@@ -1,0 +1,35 @@
+import request from 'supertest';
+import { expect, it } from 'vitest';
+import { contentAgendaFixture, contentOwner } from '../../tests/_lib/api-contract/contentAgendaFixture.mjs';
+
+it('reconciles content mounts and only persists authorized list changes', async () => {
+  const { app, lists, progress, member, session, compiled, validate } = await contentAgendaFixture();
+  const call = request(app);
+  const auth = req => req.set('Authorization', 'Bearer verified');
+  const route = 'admin/content/lists/menus';
+  const created = await auth(call.post('/api/v1/' + route)).send({ name: 'fixture' }).expect(201);
+  validate('post', 'admin/content/lists/{type}', { name: 'fixture' }, created);
+  const added = { input: 'plex:123', label: 'Fixture item' };
+  const result = await auth(call.post('/api/v1/' + route + '/fixture/items')).send(added).expect(201);
+  validate('post', 'admin/content/lists/{type}/{name}/items', added, result);
+  expect(lists['home/menus/fixture'].sections[0].items).toHaveLength(1);
+  const before = structuredClone(lists);
+  await call.post('/api/v1/' + route + '/fixture/items').send(added).expect(401);
+  await auth(call.post('/api/v1/' + route + '/fixture/items?household=foreign')).send(added).expect(403);
+  member.roles = ['member'];
+  await auth(call.post('/api/v1/' + route + '/fixture/items')).send(added).expect(403);
+  const progressRoute = '/api/v1/content/progress/plex/123';
+  const played = { seconds: 10, duration: 60 };
+  const saved = await auth(call.post(progressRoute)).send(played).expect(200);
+  validate('post', 'content/progress/{source}/{splat}', played, saved);
+  expect(progress['plex:123']).toMatchObject({ playhead: 10, duration: 60 });
+  const beforeProgress = structuredClone(progress);
+  await call.post(progressRoute).send({ ...played, seconds: 20 }).expect(401);
+  await auth(call.post(progressRoute + '?household=foreign')).send({ ...played, seconds: 20 }).expect(403);
+  expect(progress).toEqual(beforeProgress);
+  member.roles = ['admin'];
+  session.live = false;
+  await auth(call.post('/api/v1/' + route + '/fixture/items')).send(added).expect(403);
+  expect(lists).toEqual(before);
+  expect(compiled.permissions.find(p => p.id === 'admin.content.write').owner).toBe(contentOwner);
+}, 90000);

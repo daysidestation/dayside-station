@@ -286,6 +286,13 @@ it('requires distinct documentation for both URL shapes of an optional trailing 
   expect(result.openApi.paths['/fixture'].get.parameters).toEqual([]);
   expect(result.openApi.paths['/fixture/{splat}'].get.parameters).toContainEqual(
     { name: 'splat', in: 'path', required: true, schema: { type: 'string' } });
+  const named = structuredClone(source);
+  named.operations[0].operation = 'GET /fixture/:id{/:modifiers}';
+  const namedResult = compileContracts({ catalog: new ActionCatalog(), manifests: [named], rows: mountedRows(named.operations) });
+  expect(namedResult.issues).toEqual([]);
+  expect(namedResult.operations).toHaveLength(1);
+  expect(namedResult.openApi.paths['/fixture/{id}'].get.parameters.map(p => p.name)).toEqual(['id']);
+  expect(namedResult.openApi.paths['/fixture/{id}/{modifiers}'].get.parameters.map(p => p.name)).toEqual(['id', 'modifiers']);
   const missing = structuredClone(source);
   delete missing.operations[0].http.optionalPath;
   expect(compile(missing).issues.map(issue => issue.code)).toContain('invalid_optional_path');

@@ -259,8 +259,6 @@
     {"key":["missing-declaration","canvas","http.canvas","http","POST /api/v1/canvas/next","","canvas.write","__app_modules/media/art/server/api/canvas.mjs",null],"count":1},
     {"key":["missing-declaration","canvas","http.canvas","http","POST /api/v1/canvas/rotation/start","","canvas.write","__app_modules/media/art/server/api/canvas.mjs",null],"count":1},
     {"key":["missing-declaration","canvas","http.canvas","http","POST /api/v1/canvas/rotation/stop","","canvas.write","__app_modules/media/art/server/api/canvas.mjs",null],"count":1},
-    {"key":["missing-declaration","catalog","http.catalog","http","GET /api/v1/catalog/:source/:id","","catalog.read","__capabilities/content-catalog/server/api/catalog.mjs",null],"count":1},
-    {"key":["missing-declaration","catalog","http.catalog","http","HEAD /api/v1/catalog/:source/:id","","catalog.read","__capabilities/content-catalog/server/api/catalog.mjs",null],"count":1},
     {"key":["missing-declaration","client-log","http.client-log","http","POST /api/v1/client-log","","client-log.write","__backend/src/4_api/v1/routers/clientLog.mjs",null],"count":1},
     {"key":["missing-declaration","concierge","local-operator-cli","cli","dscli concierge satellites","","cli.concierge.satellites",null,null],"count":1},
     {"key":["missing-declaration","concierge","local-operator-cli","cli","dscli concierge transcript","","cli.concierge.transcript",null,null],"count":1},
@@ -326,85 +324,6 @@
     {"key":["missing-declaration","content-filter","http.content-filter","http","PUT /api/v1/content-filter/:ratingKey/settings","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
     {"key":["missing-declaration","content-filter","http.content-filter","http","PUT /api/v1/content-filter/:ratingKey/words/:word","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
     {"key":["missing-declaration","content-filter","http.content-filter","http","PUT /api/v1/content-filter/profiles/:name/settings","","content-filter.write","__app_modules/media/media/server/api/contentFilter.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","DELETE /api/v1/admin/content/agendas/:seriesId","","admin.content.write","__app_modules/household/agenda/server/api/adminAgendas.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","DELETE /api/v1/admin/content/lists/:type/:name","","admin.content.write","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","DELETE /api/v1/admin/content/lists/:type/:name/items/:index","","admin.content.write","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","DELETE /api/v1/admin/content/lists/:type/:name/sections/:sectionIndex","","admin.content.write","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/admin/content/agendas","","admin.content.read","__app_modules/household/agenda/server/api/adminAgendas.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/admin/content/agendas/_environment","","admin.content.read","__app_modules/household/agenda/server/api/adminAgendas.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/admin/content/agendas/:seriesId","","admin.content.read","__app_modules/household/agenda/server/api/adminAgendas.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/admin/content/agendas/:seriesId/journal","","admin.content.read","__app_modules/household/agenda/server/api/adminAgendas.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/admin/content/agendas/:seriesId/table","","admin.content.read","__app_modules/household/agenda/server/api/adminAgendas.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/admin/content/lists","","admin.content.read","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/admin/content/lists/:type","","admin.content.read","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/admin/content/lists/:type/:name","","admin.content.read","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/admin/content/segments/folders","","admin.content.read","__capabilities/content-catalog/server/api/admin/contentSegments.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/admin/content/segments/peaks","","admin.content.read","__capabilities/content-catalog/server/api/admin/contentSegments.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/admin/content/segments/recording","","admin.content.read","__capabilities/content-catalog/server/api/admin/contentSegments.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/admin/content/segments/versions","","admin.content.read","__capabilities/content-catalog/server/api/admin/contentSegments.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/content/:source/image/:id","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/content/:source/info/:id{/:modifiers}","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/content/aliases","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/content/alternates/:source{/*splat}","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/content/item/:source{/*splat}","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/content/launch-targets/:source","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/content/playables/:source{/*splat}","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/content/query/list","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/content/query/search","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/content/query/search/stream","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/content/query/unwatched","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/content/schedule/:source","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/content/search","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","GET /api/v1/content/sources","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/admin/content/agendas","","admin.content.read","__app_modules/household/agenda/server/api/adminAgendas.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/admin/content/agendas/_environment","","admin.content.read","__app_modules/household/agenda/server/api/adminAgendas.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/admin/content/agendas/:seriesId","","admin.content.read","__app_modules/household/agenda/server/api/adminAgendas.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/admin/content/agendas/:seriesId/journal","","admin.content.read","__app_modules/household/agenda/server/api/adminAgendas.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/admin/content/agendas/:seriesId/table","","admin.content.read","__app_modules/household/agenda/server/api/adminAgendas.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/admin/content/lists","","admin.content.read","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/admin/content/lists/:type","","admin.content.read","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/admin/content/lists/:type/:name","","admin.content.read","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/admin/content/segments/folders","","admin.content.read","__capabilities/content-catalog/server/api/admin/contentSegments.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/admin/content/segments/peaks","","admin.content.read","__capabilities/content-catalog/server/api/admin/contentSegments.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/admin/content/segments/recording","","admin.content.read","__capabilities/content-catalog/server/api/admin/contentSegments.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/admin/content/segments/versions","","admin.content.read","__capabilities/content-catalog/server/api/admin/contentSegments.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/content/:source/image/:id","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/content/:source/info/:id{/:modifiers}","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/content/aliases","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/content/alternates/:source{/*splat}","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/content/item/:source{/*splat}","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/content/launch-targets/:source","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/content/playables/:source{/*splat}","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/content/query/list","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/content/query/search","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/content/query/search/stream","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/content/query/unwatched","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/content/schedule/:source","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/content/search","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","HEAD /api/v1/content/sources","","content.read","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","POST /api/v1/admin/content/agendas","","admin.content.write","__app_modules/household/agenda/server/api/adminAgendas.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","POST /api/v1/admin/content/agendas/:seriesId/archive","","admin.content.write","__app_modules/household/agenda/server/api/adminAgendas.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","POST /api/v1/admin/content/agendas/:seriesId/commands","","admin.content.write","__app_modules/household/agenda/server/api/seriesCommands.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","POST /api/v1/admin/content/agendas/:seriesId/commands/:opId/undo","","admin.content.write","__app_modules/household/agenda/server/api/seriesCommands.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","POST /api/v1/admin/content/agendas/:seriesId/occurrences","","admin.content.write","__app_modules/household/agenda/server/api/seriesCommands.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","POST /api/v1/admin/content/agendas/:seriesId/rules/check","","admin.content.write","__app_modules/household/agenda/server/api/adminAgendas.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","POST /api/v1/admin/content/lists/:type","","admin.content.write","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","POST /api/v1/admin/content/lists/:type/:name/items","","admin.content.write","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","POST /api/v1/admin/content/lists/:type/:name/sections","","admin.content.write","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","POST /api/v1/admin/content/lists/:type/:name/sections/split","","admin.content.write","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","POST /api/v1/admin/content/segments/restore","","admin.content.write","__capabilities/content-catalog/server/api/admin/contentSegments.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","POST /api/v1/content/compose","","content.write","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","POST /api/v1/content/progress/:source{/*splat}","","content.write","__capabilities/content-catalog/server/api/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","PUT /api/v1/admin/content/agendas/:seriesId/calendar","","admin.content.write","__app_modules/household/agenda/server/api/adminAgendas.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","PUT /api/v1/admin/content/agendas/:seriesId/image","","admin.content.write","__app_modules/household/agenda/server/api/adminAgendas.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","PUT /api/v1/admin/content/lists/:type/:name","","admin.content.write","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","PUT /api/v1/admin/content/lists/:type/:name/items/:index","","admin.content.write","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","PUT /api/v1/admin/content/lists/:type/:name/items/move","","admin.content.write","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","PUT /api/v1/admin/content/lists/:type/:name/items/swap","","admin.content.write","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","PUT /api/v1/admin/content/lists/:type/:name/sections/:sectionIndex","","admin.content.write","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","PUT /api/v1/admin/content/lists/:type/:name/sections/reorder","","admin.content.write","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","PUT /api/v1/admin/content/lists/:type/:name/settings","","admin.content.write","__capabilities/content-catalog/server/api/admin/content.mjs",null],"count":1},
-    {"key":["missing-declaration","content","http.content","http","PUT /api/v1/admin/content/segments/recording","","admin.content.write","__capabilities/content-catalog/server/api/admin/contentSegments.mjs",null],"count":1},
     {"key":["missing-declaration","content","local-operator-cli","cli","dscli content list-libraries","","cli.content.list-libraries",null,null],"count":1},
     {"key":["missing-declaration","content","local-operator-cli","cli","dscli content play","","cli.content.play",null,null],"count":1},
     {"key":["missing-declaration","content","local-operator-cli","cli","dscli content resolve","","cli.content.resolve",null,null],"count":1},
@@ -517,10 +436,6 @@
     {"key":["missing-declaration","device","http.device","http","PUT /api/v1/device/:deviceId/session/shuffle","","device.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","PUT /api/v1/device/:deviceId/session/stop-after-current","","device.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
     {"key":["missing-declaration","device","http.device","http","PUT /api/v1/device/:deviceId/session/volume","","device.write","__backend/src/4_api/v1/routers/device.mjs",null],"count":1},
-    {"key":["missing-declaration","display","http.display","http","GET /api/v1/display/:source","","display.read","__capabilities/content-catalog/server/api/display.mjs",null],"count":1},
-    {"key":["missing-declaration","display","http.display","http","GET /api/v1/display/:source/*splat","","display.read","__capabilities/content-catalog/server/api/display.mjs",null],"count":1},
-    {"key":["missing-declaration","display","http.display","http","HEAD /api/v1/display/:source","","display.read","__capabilities/content-catalog/server/api/display.mjs",null],"count":1},
-    {"key":["missing-declaration","display","http.display","http","HEAD /api/v1/display/:source/*splat","","display.read","__capabilities/content-catalog/server/api/display.mjs",null],"count":1},
     {"key":["missing-declaration","donow","http.donow","http","GET /api/v1/donow/approvals","","donow.read","__app_modules/household/donow/server/api/donow.mjs",null],"count":1},
     {"key":["missing-declaration","donow","http.donow","http","GET /api/v1/donow/portal/pending-launch","","donow.read","__app_modules/household/donow/server/api/donow.mjs",null],"count":1},
     {"key":["missing-declaration","donow","http.donow","http","GET /api/v1/donow/surfaces","","donow.read","__app_modules/household/donow/server/api/donow.mjs",null],"count":1},
@@ -1212,10 +1127,6 @@
     {"key":["missing-declaration","images","http.images","http","HEAD /api/v1/admin/images/list","","admin.images.read","__backend/src/4_api/v1/routers/admin/images.mjs",null],"count":1},
     {"key":["missing-declaration","images","http.images","http","POST /api/v1/admin/images/upload-url","","admin.images.write","__backend/src/4_api/v1/routers/admin/images.mjs",null],"count":1},
     {"key":["missing-declaration","images","http.images","http","POST /api/v1/admin/images/upload","","admin.images.write","__backend/src/4_api/v1/routers/admin/images.mjs",null],"count":1},
-    {"key":["missing-declaration","info","http.info","http","GET /api/v1/info/:source","","info.read","__capabilities/content-catalog/server/api/info.mjs",null],"count":1},
-    {"key":["missing-declaration","info","http.info","http","GET /api/v1/info/:source/*splat","","info.read","__capabilities/content-catalog/server/api/info.mjs",null],"count":1},
-    {"key":["missing-declaration","info","http.info","http","HEAD /api/v1/info/:source","","info.read","__capabilities/content-catalog/server/api/info.mjs",null],"count":1},
-    {"key":["missing-declaration","info","http.info","http","HEAD /api/v1/info/:source/*splat","","info.read","__capabilities/content-catalog/server/api/info.mjs",null],"count":1},
     {"key":["missing-declaration","integrations","http.integrations","http","GET /api/v1/admin/integrations","","installation.integrations.read","__backend/src/4_api/v1/routers/admin/integrations.mjs",null],"count":1},
     {"key":["missing-declaration","integrations","http.integrations","http","GET /api/v1/admin/integrations/:provider","","installation.integrations.read","__backend/src/4_api/v1/routers/admin/integrations.mjs",null],"count":1},
     {"key":["missing-declaration","integrations","http.integrations","http","HEAD /api/v1/admin/integrations","","installation.integrations.read","__backend/src/4_api/v1/routers/admin/integrations.mjs",null],"count":1},
@@ -1238,10 +1149,6 @@
     {"key":["missing-declaration","launch","http.launch","http","GET /api/v1/launch/intent{/*splat}","","launch.read","__backend/src/4_api/v1/routers/launch.mjs",null],"count":1},
     {"key":["missing-declaration","launch","http.launch","http","HEAD /api/v1/launch/intent{/*splat}","","launch.read","__backend/src/4_api/v1/routers/launch.mjs",null],"count":1},
     {"key":["missing-declaration","launch","http.launch","http","POST /api/v1/launch","","launch.write","__backend/src/4_api/v1/routers/launch.mjs",null],"count":1},
-    {"key":["missing-declaration","library","http.library","http","GET /api/v1/library","","library.read","__capabilities/content-catalog/server/api/library.mjs",null],"count":1},
-    {"key":["missing-declaration","library","http.library","http","GET /api/v1/library/shelf/:key","","library.read","__capabilities/content-catalog/server/api/library.mjs",null],"count":1},
-    {"key":["missing-declaration","library","http.library","http","HEAD /api/v1/library","","library.read","__capabilities/content-catalog/server/api/library.mjs",null],"count":1},
-    {"key":["missing-declaration","library","http.library","http","HEAD /api/v1/library/shelf/:key","","library.read","__capabilities/content-catalog/server/api/library.mjs",null],"count":1},
     {"key":["missing-declaration","life","http.life","http","GET /api/v1/life/health","","life.history","__app_modules/personal/life/server/api/life.mjs",null],"count":1},
     {"key":["missing-declaration","life","http.life","http","GET /api/v1/life/log/:username/:date","","life.history","__app_modules/personal/life/server/api/life/log.mjs",null],"count":1},
     {"key":["missing-declaration","life","http.life","http","GET /api/v1/life/log/:username/:date/location","","life.history","__app_modules/personal/life/server/api/life/log.mjs",null],"count":1},
@@ -1307,13 +1214,6 @@
     {"key":["missing-declaration","lifeplan-guide","delegated-job","job","lifeplan-guide:cadence-check","","job.run",null,null],"count":1},
     {"key":["missing-declaration","lifeplan","delegated-job","job","lifeplan:ceremony-check","","job.run",null,null],"count":1},
     {"key":["missing-declaration","lifeplan","delegated-job","job","lifeplan:drift-refresh","","job.run",null,null],"count":1},
-    {"key":["missing-declaration","list","http.list","http","GET /api/v1/list","","list.read","__capabilities/content-catalog/server/api/list.mjs",null],"count":1},
-    {"key":["missing-declaration","list","http.list","http","GET /api/v1/list/_ownership/:kind/:id","","list.read","__capabilities/content-catalog/server/api/list.mjs",null],"count":1},
-    {"key":["missing-declaration","list","http.list","http","GET /api/v1/list/:source{/*splat}","","list.read","__capabilities/content-catalog/server/api/list.mjs",null],"count":1},
-    {"key":["missing-declaration","list","http.list","http","HEAD /api/v1/list","","list.read","__capabilities/content-catalog/server/api/list.mjs",null],"count":1},
-    {"key":["missing-declaration","list","http.list","http","HEAD /api/v1/list/_ownership/:kind/:id","","list.read","__capabilities/content-catalog/server/api/list.mjs",null],"count":1},
-    {"key":["missing-declaration","list","http.list","http","HEAD /api/v1/list/:source{/*splat}","","list.read","__capabilities/content-catalog/server/api/list.mjs",null],"count":1},
-    {"key":["missing-declaration","list","http.list","http","POST /api/v1/list/menu-log","","list.write","__capabilities/content-catalog/server/api/list.mjs",null],"count":1},
     {"key":["missing-declaration","livestream","http.livestream","http","DELETE /api/v1/livestream/:channel","","livestream.write","__app_modules/media/livestream/server/api/livestream.mjs",null],"count":1},
     {"key":["missing-declaration","livestream","http.livestream","http","DELETE /api/v1/livestream/:channel/queue/:index","","livestream.write","__app_modules/media/livestream/server/api/livestream.mjs",null],"count":1},
     {"key":["missing-declaration","livestream","http.livestream","http","GET /api/v1/livestream/:channel","","livestream.read","__app_modules/media/livestream/server/api/livestream.mjs",null],"count":1},
@@ -1331,26 +1231,6 @@
     {"key":["missing-declaration","livestream","http.livestream","http","POST /api/v1/livestream/:channel/stop","","livestream.write","__app_modules/media/livestream/server/api/livestream.mjs",null],"count":1},
     {"key":["missing-declaration","livestream","http.livestream","http","POST /api/v1/livestream/channels","","livestream.write","__app_modules/media/livestream/server/api/livestream.mjs",null],"count":1},
     {"key":["missing-declaration","livestream","http.livestream","http","PUT /api/v1/livestream/:channel","","livestream.write","__app_modules/media/livestream/server/api/livestream.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","GET /api/v1/local-content/collection-cover/:adapter/:collection","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","GET /api/v1/local-content/collection-cover/:adapter/:collection/*splat","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","GET /api/v1/local-content/collection-icon/:adapter/:collection","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","GET /api/v1/local-content/collection/:name","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","GET /api/v1/local-content/cover{/*splat}","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","GET /api/v1/local-content/hymn/:number","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","GET /api/v1/local-content/poem/*splat","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","GET /api/v1/local-content/primary/:number","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","GET /api/v1/local-content/scripture/*splat","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","GET /api/v1/local-content/talk/*splat","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","HEAD /api/v1/local-content/collection-cover/:adapter/:collection","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","HEAD /api/v1/local-content/collection-cover/:adapter/:collection/*splat","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","HEAD /api/v1/local-content/collection-icon/:adapter/:collection","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","HEAD /api/v1/local-content/collection/:name","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","HEAD /api/v1/local-content/cover{/*splat}","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","HEAD /api/v1/local-content/hymn/:number","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","HEAD /api/v1/local-content/poem/*splat","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","HEAD /api/v1/local-content/primary/:number","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","HEAD /api/v1/local-content/scripture/*splat","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
-    {"key":["missing-declaration","local-content","http.local-content","http","HEAD /api/v1/local-content/talk/*splat","","local-content.read","__capabilities/content-catalog/server/api/localContent.mjs",null],"count":1},
     {"key":["missing-declaration","local","http.local","http","GET /api/v1/local/browse{/*splat}","","local.read","__app_modules/media/media/server/api/local.mjs",null],"count":1},
     {"key":["missing-declaration","local","http.local","http","GET /api/v1/local/roots","","local.read","__app_modules/media/media/server/api/local.mjs",null],"count":1},
     {"key":["missing-declaration","local","http.local","http","GET /api/v1/local/search","","local.read","__app_modules/media/media/server/api/local.mjs",null],"count":1},
@@ -1494,11 +1374,6 @@
     {"key":["missing-declaration","nutrition","http.nutrition","http","POST /api/v1/nutribot/upc","","nutrition.intake.write","__app_modules/wellness/nutribot/server/api/routers/nutribot.mjs",null],"count":1},
     {"key":["missing-declaration","nutrition","http.nutrition","http","POST /api/v1/nutribot/voice","","nutrition.intake.write","__app_modules/wellness/nutribot/server/api/routers/nutribot.mjs",null],"count":1},
     {"key":["missing-declaration","nutrition","http.nutrition","http","POST /api/v1/nutribot/webhook","","nutrition.telegram.write","__app_modules/wellness/nutribot/server/api/routers/nutribot.mjs",null],"count":1},
-    {"key":["missing-declaration","participant-launches","http.participant-launches","http","POST /api/v1/participant-launches/begin","","participant-launches.write","__capabilities/content-catalog/server/api/participantLaunches.mjs",null],"count":1},
-    {"key":["missing-declaration","participant-launches","http.participant-launches","http","POST /api/v1/participant-launches/complete","","participant-launches.write","__capabilities/content-catalog/server/api/participantLaunches.mjs",null],"count":1},
-    {"key":["missing-declaration","participant-launches","http.participant-launches","http","POST /api/v1/participant-launches/describe","","participant-launches.write","__capabilities/content-catalog/server/api/participantLaunches.mjs",null],"count":1},
-    {"key":["missing-declaration","participant-launches","http.participant-launches","http","POST /api/v1/participant-launches/inspect","","participant-launches.write","__capabilities/content-catalog/server/api/participantLaunches.mjs",null],"count":1},
-    {"key":["missing-declaration","participant-launches","http.participant-launches","http","POST /api/v1/participant-launches/resume","","participant-launches.write","__capabilities/content-catalog/server/api/participantLaunches.mjs",null],"count":1},
     {"key":["missing-declaration","people","http.people","http","DELETE /api/v1/admin/people/guests/:id","","admin.people.write","__capabilities/household-identity/server/api/people.mjs",null],"count":1},
     {"key":["missing-declaration","people","http.people","http","GET /api/v1/admin/people","","admin.people.read","__capabilities/household-identity/server/api/people.mjs",null],"count":1},
     {"key":["missing-declaration","people","http.people","http","HEAD /api/v1/admin/people","","admin.people.read","__capabilities/household-identity/server/api/people.mjs",null],"count":1},
@@ -1832,10 +1707,6 @@
     {"key":["missing-declaration","sheets","http.sheets","http","HEAD /api/v1/sheets/:id.pdf","","sheets.read","__capabilities/printable-sheets/server/api/sheets.mjs",null],"count":1},
     {"key":["missing-declaration","shutdown","http.shutdown","http","GET /api/v1/shutdown/status","","installation.shutdown.read","__backend/src/4_api/v1/routers/shutdown.mjs",null],"count":1},
     {"key":["missing-declaration","shutdown","http.shutdown","http","HEAD /api/v1/shutdown/status","","installation.shutdown.read","__backend/src/4_api/v1/routers/shutdown.mjs",null],"count":1},
-    {"key":["missing-declaration","siblings","http.siblings","http","GET /api/v1/siblings/:source","","siblings.read","__capabilities/content-catalog/server/api/siblings.mjs",null],"count":1},
-    {"key":["missing-declaration","siblings","http.siblings","http","GET /api/v1/siblings/:source/*splat","","siblings.read","__capabilities/content-catalog/server/api/siblings.mjs",null],"count":1},
-    {"key":["missing-declaration","siblings","http.siblings","http","HEAD /api/v1/siblings/:source","","siblings.read","__capabilities/content-catalog/server/api/siblings.mjs",null],"count":1},
-    {"key":["missing-declaration","siblings","http.siblings","http","HEAD /api/v1/siblings/:source/*splat","","siblings.read","__capabilities/content-catalog/server/api/siblings.mjs",null],"count":1},
     {"key":["missing-declaration","speech","http.speech","http","GET /api/v1/speech/clip","","speech.read","__capabilities/speech/server/api/speechRouter.mjs",null],"count":1},
     {"key":["missing-declaration","speech","http.speech","http","HEAD /api/v1/speech/clip","","speech.read","__capabilities/speech/server/api/speechRouter.mjs",null],"count":1},
     {"key":["missing-declaration","state-gates","http.state-gates","http","DELETE /api/v1/state-gates/attestations/:assertionId","","state-gates.write","__capabilities/state-gates/server/api/state-gates.mjs",null],"count":1},
@@ -1871,15 +1742,12 @@
     {"key":["missing-declaration","static","http.static","http","HEAD /api/v1/static/users/:id","","static.read","__backend/src/4_api/v1/routers/static.mjs",null],"count":1},
     {"key":["missing-declaration","status","http.status","http","GET /api/v1/status","","status.read","__backend/src/4_api/v1/routers/api.mjs",null],"count":1},
     {"key":["missing-declaration","status","http.status","http","HEAD /api/v1/status","","status.read","__backend/src/4_api/v1/routers/api.mjs",null],"count":1},
-    {"key":["missing-declaration","stream","http.stream","http","GET /api/v1/stream/:contentId{/*splat}","","stream.read","__capabilities/content-catalog/server/api/stream.mjs",null],"count":1},
     {"key":["missing-declaration","stream","http.stream","http","GET /api/v1/stream/ambient/:id","","stream.read","__app_modules/media/media/server/api/stream.mjs",null],"count":1},
     {"key":["missing-declaration","stream","http.stream","http","GET /api/v1/stream/readalong/:collection{/*splat}","","stream.read","__app_modules/media/media/server/api/stream.mjs",null],"count":1},
     {"key":["missing-declaration","stream","http.stream","http","GET /api/v1/stream/singalong/:collection/:id","","stream.read","__app_modules/media/media/server/api/stream.mjs",null],"count":1},
-    {"key":["missing-declaration","stream","http.stream","http","HEAD /api/v1/stream/:contentId{/*splat}","","stream.read","__capabilities/content-catalog/server/api/stream.mjs",null],"count":1},
     {"key":["missing-declaration","stream","http.stream","http","HEAD /api/v1/stream/ambient/:id","","stream.read","__app_modules/media/media/server/api/stream.mjs",null],"count":1},
     {"key":["missing-declaration","stream","http.stream","http","HEAD /api/v1/stream/readalong/:collection{/*splat}","","stream.read","__app_modules/media/media/server/api/stream.mjs",null],"count":1},
     {"key":["missing-declaration","stream","http.stream","http","HEAD /api/v1/stream/singalong/:collection/:id","","stream.read","__app_modules/media/media/server/api/stream.mjs",null],"count":1},
-    {"key":["missing-declaration","stream","http.stream","http","POST /api/v1/stream/release","","stream.write","__capabilities/content-catalog/server/api/stream.mjs",null],"count":1},
     {"key":["missing-declaration","supervision","http.supervision","http","GET /api/v1/supervision/bootstrap","","supervision.read","__app_modules/household/supervision/server/api/supervision.mjs",null],"count":1},
     {"key":["missing-declaration","supervision","http.supervision","http","HEAD /api/v1/supervision/bootstrap","","supervision.read","__app_modules/household/supervision/server/api/supervision.mjs",null],"count":1},
     {"key":["missing-declaration","sync","http.sync","http","GET /api/v1/sync/:source/status","","installation.sync.read","__backend/src/4_api/v1/routers/sync.mjs",null],"count":1},
@@ -1890,11 +1758,6 @@
     {"key":["missing-declaration","system","local-operator-cli","cli","dscli system config","","cli.system.config",null,null],"count":1},
     {"key":["missing-declaration","system","local-operator-cli","cli","dscli system health","","cli.system.health",null,null],"count":1},
     {"key":["missing-declaration","system","local-operator-cli","cli","dscli system reload","","cli.system.reload",null,null],"count":1},
-    {"key":["missing-declaration","text","http.text","http","GET /api/v1/text/browse{/*splat}","","text.read","__capabilities/content-catalog/server/api/text.mjs",null],"count":1},
-    {"key":["missing-declaration","text","http.text","http","GET /api/v1/text/item/:source{/*splat}","","text.read","__capabilities/content-catalog/server/api/text.mjs",null],"count":1},
-    {"key":["missing-declaration","text","http.text","http","HEAD /api/v1/text/browse{/*splat}","","text.read","__capabilities/content-catalog/server/api/text.mjs",null],"count":1},
-    {"key":["missing-declaration","text","http.text","http","HEAD /api/v1/text/item/:source{/*splat}","","text.read","__capabilities/content-catalog/server/api/text.mjs",null],"count":1},
-    {"key":["missing-declaration","text","http.text","http","POST /api/v1/text/anchors/:source{/*splat}","","text.write","__capabilities/content-catalog/server/api/text.mjs",null],"count":1},
     {"key":["missing-declaration","track","http.track","http","GET /api/v1/track/chapters/:source{/*splat}","","track.read","__app_modules/media/media/server/api/track.mjs",null],"count":1},
     {"key":["missing-declaration","track","http.track","http","GET /api/v1/track/levels/:source{/*splat}","","track.read","__app_modules/media/media/server/api/track.mjs",null],"count":1},
     {"key":["missing-declaration","track","http.track","http","GET /api/v1/track/lyrics/:source{/*splat}","","track.read","__app_modules/media/media/server/api/track.mjs",null],"count":1},
@@ -6782,6 +6645,1276 @@
         "execute"
       ],
       "serviceId": "nutrition",
+      "authority": null
+    },
+    {
+      "id": "admin.content.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "owner": "__app_modules/household/agenda",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/content/agendas",
+          "variant": "",
+          "operationId": "agenda.admin.content.agendas.get"
+        },
+        {
+          "owner": "__app_modules/household/agenda",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/content/agendas/_environment",
+          "variant": "",
+          "operationId": "agenda.admin.content.agendas.environment.get"
+        },
+        {
+          "owner": "__app_modules/household/agenda",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/content/agendas/:seriesId",
+          "variant": "",
+          "operationId": "agenda.admin.content.agendas.seriesId.get"
+        },
+        {
+          "owner": "__app_modules/household/agenda",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/content/agendas/:seriesId/journal",
+          "variant": "",
+          "operationId": "agenda.admin.content.agendas.seriesId.journal.get"
+        },
+        {
+          "owner": "__app_modules/household/agenda",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/content/agendas/:seriesId/table",
+          "variant": "",
+          "operationId": "agenda.admin.content.agendas.seriesId.table.get"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/content/lists",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.get"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/content/lists/:type",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.type.get"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/content/lists/:type/:name",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.type.name.get"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/content/segments/folders",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.segments.folders.get"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/content/segments/peaks",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.segments.peaks.get"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/content/segments/recording",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.segments.recording.get"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/admin/content/segments/versions",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.segments.versions.get"
+        },
+        {
+          "owner": "__app_modules/household/agenda",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/content/agendas",
+          "variant": "",
+          "operationId": "agenda.admin.content.agendas.head"
+        },
+        {
+          "owner": "__app_modules/household/agenda",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/content/agendas/_environment",
+          "variant": "",
+          "operationId": "agenda.admin.content.agendas.environment.head"
+        },
+        {
+          "owner": "__app_modules/household/agenda",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/content/agendas/:seriesId",
+          "variant": "",
+          "operationId": "agenda.admin.content.agendas.seriesId.head"
+        },
+        {
+          "owner": "__app_modules/household/agenda",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/content/agendas/:seriesId/journal",
+          "variant": "",
+          "operationId": "agenda.admin.content.agendas.seriesId.journal.head"
+        },
+        {
+          "owner": "__app_modules/household/agenda",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/content/agendas/:seriesId/table",
+          "variant": "",
+          "operationId": "agenda.admin.content.agendas.seriesId.table.head"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/content/lists",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.head"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/content/lists/:type",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.type.head"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/content/lists/:type/:name",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.type.name.head"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/content/segments/folders",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.segments.folders.head"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/content/segments/peaks",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.segments.peaks.head"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/content/segments/recording",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.segments.recording.head"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/admin/content/segments/versions",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.segments.versions.head"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "execute",
+        "write"
+      ],
+      "serviceId": "content",
+      "authority": "admin",
+      "owner": "__capabilities/content-catalog",
+      "sharedWith": [
+        "__app_modules/household/agenda"
+      ]
+    },
+    {
+      "id": "admin.content.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "owner": "__app_modules/household/agenda",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "DELETE /api/v1/admin/content/agendas/:seriesId",
+          "variant": "",
+          "operationId": "agenda.admin.content.agendas.seriesId.delete"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "DELETE /api/v1/admin/content/lists/:type/:name",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.type.name.delete"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "DELETE /api/v1/admin/content/lists/:type/:name/items/:index",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.type.name.items.index.delete"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "DELETE /api/v1/admin/content/lists/:type/:name/sections/:sectionIndex",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.type.name.sections.sectionIndex.delete"
+        },
+        {
+          "owner": "__app_modules/household/agenda",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/content/agendas",
+          "variant": "",
+          "operationId": "agenda.admin.content.agendas.post"
+        },
+        {
+          "owner": "__app_modules/household/agenda",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/content/agendas/:seriesId/archive",
+          "variant": "",
+          "operationId": "agenda.admin.content.agendas.seriesId.archive.post"
+        },
+        {
+          "owner": "__app_modules/household/agenda",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/content/agendas/:seriesId/commands",
+          "variant": "",
+          "operationId": "agenda.admin.content.agendas.seriesId.commands.post"
+        },
+        {
+          "owner": "__app_modules/household/agenda",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/content/agendas/:seriesId/commands/:opId/undo",
+          "variant": "",
+          "operationId": "agenda.admin.content.agendas.seriesId.commands.opId.undo.post"
+        },
+        {
+          "owner": "__app_modules/household/agenda",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/content/agendas/:seriesId/occurrences",
+          "variant": "",
+          "operationId": "agenda.admin.content.agendas.seriesId.occurrences.post"
+        },
+        {
+          "owner": "__app_modules/household/agenda",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/content/agendas/:seriesId/rules/check",
+          "variant": "",
+          "operationId": "agenda.admin.content.agendas.seriesId.rules.check.post"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/content/lists/:type",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.type.post"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/content/lists/:type/:name/items",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.type.name.items.post"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/content/lists/:type/:name/sections",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.type.name.sections.post"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/content/lists/:type/:name/sections/split",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.type.name.sections.split.post"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "POST /api/v1/admin/content/segments/restore",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.segments.restore.post"
+        },
+        {
+          "owner": "__app_modules/household/agenda",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "PUT /api/v1/admin/content/agendas/:seriesId/calendar",
+          "variant": "",
+          "operationId": "agenda.admin.content.agendas.seriesId.calendar.put"
+        },
+        {
+          "owner": "__app_modules/household/agenda",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "PUT /api/v1/admin/content/agendas/:seriesId/image",
+          "variant": "",
+          "operationId": "agenda.admin.content.agendas.seriesId.image.put"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "PUT /api/v1/admin/content/lists/:type/:name",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.type.name.put"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "PUT /api/v1/admin/content/lists/:type/:name/items/:index",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.type.name.items.index.put"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "PUT /api/v1/admin/content/lists/:type/:name/items/move",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.type.name.items.move.put"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "PUT /api/v1/admin/content/lists/:type/:name/items/swap",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.type.name.items.swap.put"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "PUT /api/v1/admin/content/lists/:type/:name/sections/:sectionIndex",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.type.name.sections.sectionIndex.put"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "PUT /api/v1/admin/content/lists/:type/:name/sections/reorder",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.type.name.sections.reorder.put"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "PUT /api/v1/admin/content/lists/:type/:name/settings",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.lists.type.name.settings.put"
+        },
+        {
+          "owner": "__capabilities/content-catalog",
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "PUT /api/v1/admin/content/segments/recording",
+          "variant": "",
+          "operationId": "content-catalog.admin.content.segments.recording.put"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "content",
+      "authority": "admin",
+      "owner": "__capabilities/content-catalog",
+      "sharedWith": [
+        "__app_modules/household/agenda"
+      ]
+    },
+    {
+      "id": "catalog.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.catalog",
+          "channel": "http",
+          "operation": "GET /api/v1/catalog/:source/:id",
+          "variant": "",
+          "operationId": "content-catalog.catalog.source.id.get"
+        },
+        {
+          "surfaceId": "http.catalog",
+          "channel": "http",
+          "operation": "HEAD /api/v1/catalog/:source/:id",
+          "variant": "",
+          "operationId": "content-catalog.catalog.source.id.head"
+        }
+      ],
+      "sensitive": false,
+      "effects": [
+        "read",
+        "execute"
+      ],
+      "serviceId": "catalog",
+      "authority": null
+    },
+    {
+      "id": "content.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/content/:source/image/:id",
+          "variant": "",
+          "operationId": "content-catalog.content.source.image.id.get"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content/:source/image/:id",
+          "variant": "",
+          "operationId": "content-catalog.content.source.image.id.head"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/content/:source/info/:id{/:modifiers}",
+          "variant": "",
+          "operationId": "content-catalog.content.source.info.id.modifiers.get"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content/:source/info/:id{/:modifiers}",
+          "variant": "",
+          "operationId": "content-catalog.content.source.info.id.modifiers.head"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/content/aliases",
+          "variant": "",
+          "operationId": "content-catalog.content.aliases.get"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content/aliases",
+          "variant": "",
+          "operationId": "content-catalog.content.aliases.head"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/content/alternates/:source{/*splat}",
+          "variant": "",
+          "operationId": "content-catalog.content.alternates.source.splat.get"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content/alternates/:source{/*splat}",
+          "variant": "",
+          "operationId": "content-catalog.content.alternates.source.splat.head"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/content/item/:source{/*splat}",
+          "variant": "",
+          "operationId": "content-catalog.content.item.source.splat.get"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content/item/:source{/*splat}",
+          "variant": "",
+          "operationId": "content-catalog.content.item.source.splat.head"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/content/launch-targets/:source",
+          "variant": "",
+          "operationId": "content-catalog.content.launch.targets.source.get"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content/launch-targets/:source",
+          "variant": "",
+          "operationId": "content-catalog.content.launch.targets.source.head"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/content/playables/:source{/*splat}",
+          "variant": "",
+          "operationId": "content-catalog.content.playables.source.splat.get"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content/playables/:source{/*splat}",
+          "variant": "",
+          "operationId": "content-catalog.content.playables.source.splat.head"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/content/query/list",
+          "variant": "",
+          "operationId": "content-catalog.content.query.list.get"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content/query/list",
+          "variant": "",
+          "operationId": "content-catalog.content.query.list.head"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/content/query/search",
+          "variant": "",
+          "operationId": "content-catalog.content.query.search.get"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content/query/search",
+          "variant": "",
+          "operationId": "content-catalog.content.query.search.head"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/content/query/search/stream",
+          "variant": "",
+          "operationId": "content-catalog.content.query.search.stream.get"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content/query/search/stream",
+          "variant": "",
+          "operationId": "content-catalog.content.query.search.stream.head"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/content/query/unwatched",
+          "variant": "",
+          "operationId": "content-catalog.content.query.unwatched.get"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content/query/unwatched",
+          "variant": "",
+          "operationId": "content-catalog.content.query.unwatched.head"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/content/schedule/:source",
+          "variant": "",
+          "operationId": "content-catalog.content.schedule.source.get"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content/schedule/:source",
+          "variant": "",
+          "operationId": "content-catalog.content.schedule.source.head"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/content/search",
+          "variant": "",
+          "operationId": "content-catalog.content.search.get"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content/search",
+          "variant": "",
+          "operationId": "content-catalog.content.search.head"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "GET /api/v1/content/sources",
+          "variant": "",
+          "operationId": "content-catalog.content.sources.get"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/content/sources",
+          "variant": "",
+          "operationId": "content-catalog.content.sources.head"
+        }
+      ],
+      "sensitive": false,
+      "effects": [
+        "read",
+        "execute"
+      ],
+      "serviceId": "content",
+      "authority": null
+    },
+    {
+      "id": "content.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "POST /api/v1/content/compose",
+          "variant": "",
+          "operationId": "content-catalog.content.compose.post"
+        },
+        {
+          "surfaceId": "http.content",
+          "channel": "http",
+          "operation": "POST /api/v1/content/progress/:source{/*splat}",
+          "variant": "",
+          "operationId": "content-catalog.content.progress.source.splat.post"
+        }
+      ],
+      "sensitive": false,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "content",
+      "authority": null
+    },
+    {
+      "id": "display.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.display",
+          "channel": "http",
+          "operation": "GET /api/v1/display/:source",
+          "variant": "",
+          "operationId": "content-catalog.display.source.get"
+        },
+        {
+          "surfaceId": "http.display",
+          "channel": "http",
+          "operation": "HEAD /api/v1/display/:source",
+          "variant": "",
+          "operationId": "content-catalog.display.source.head"
+        },
+        {
+          "surfaceId": "http.display",
+          "channel": "http",
+          "operation": "GET /api/v1/display/:source/*splat",
+          "variant": "",
+          "operationId": "content-catalog.display.source.splat.get"
+        },
+        {
+          "surfaceId": "http.display",
+          "channel": "http",
+          "operation": "HEAD /api/v1/display/:source/*splat",
+          "variant": "",
+          "operationId": "content-catalog.display.source.splat.head"
+        }
+      ],
+      "sensitive": false,
+      "effects": [
+        "read",
+        "execute"
+      ],
+      "serviceId": "display",
+      "authority": null
+    },
+    {
+      "id": "info.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.info",
+          "channel": "http",
+          "operation": "GET /api/v1/info/:source",
+          "variant": "",
+          "operationId": "content-catalog.info.source.get"
+        },
+        {
+          "surfaceId": "http.info",
+          "channel": "http",
+          "operation": "HEAD /api/v1/info/:source",
+          "variant": "",
+          "operationId": "content-catalog.info.source.head"
+        },
+        {
+          "surfaceId": "http.info",
+          "channel": "http",
+          "operation": "GET /api/v1/info/:source/*splat",
+          "variant": "",
+          "operationId": "content-catalog.info.source.splat.get"
+        },
+        {
+          "surfaceId": "http.info",
+          "channel": "http",
+          "operation": "HEAD /api/v1/info/:source/*splat",
+          "variant": "",
+          "operationId": "content-catalog.info.source.splat.head"
+        }
+      ],
+      "sensitive": false,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "info",
+      "authority": null
+    },
+    {
+      "id": "library.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.library",
+          "channel": "http",
+          "operation": "GET /api/v1/library",
+          "variant": "",
+          "operationId": "content-catalog.library.get"
+        },
+        {
+          "surfaceId": "http.library",
+          "channel": "http",
+          "operation": "HEAD /api/v1/library",
+          "variant": "",
+          "operationId": "content-catalog.library.head"
+        },
+        {
+          "surfaceId": "http.library",
+          "channel": "http",
+          "operation": "GET /api/v1/library/shelf/:key",
+          "variant": "",
+          "operationId": "content-catalog.library.shelf.key.get"
+        },
+        {
+          "surfaceId": "http.library",
+          "channel": "http",
+          "operation": "HEAD /api/v1/library/shelf/:key",
+          "variant": "",
+          "operationId": "content-catalog.library.shelf.key.head"
+        }
+      ],
+      "sensitive": false,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "library",
+      "authority": null
+    },
+    {
+      "id": "list.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.list",
+          "channel": "http",
+          "operation": "GET /api/v1/list",
+          "variant": "",
+          "operationId": "content-catalog.list.get"
+        },
+        {
+          "surfaceId": "http.list",
+          "channel": "http",
+          "operation": "HEAD /api/v1/list",
+          "variant": "",
+          "operationId": "content-catalog.list.head"
+        },
+        {
+          "surfaceId": "http.list",
+          "channel": "http",
+          "operation": "GET /api/v1/list/_ownership/:kind/:id",
+          "variant": "",
+          "operationId": "content-catalog.list.ownership.kind.id.get"
+        },
+        {
+          "surfaceId": "http.list",
+          "channel": "http",
+          "operation": "HEAD /api/v1/list/_ownership/:kind/:id",
+          "variant": "",
+          "operationId": "content-catalog.list.ownership.kind.id.head"
+        },
+        {
+          "surfaceId": "http.list",
+          "channel": "http",
+          "operation": "GET /api/v1/list/:source{/*splat}",
+          "variant": "",
+          "operationId": "content-catalog.list.source.splat.get"
+        },
+        {
+          "surfaceId": "http.list",
+          "channel": "http",
+          "operation": "HEAD /api/v1/list/:source{/*splat}",
+          "variant": "",
+          "operationId": "content-catalog.list.source.splat.head"
+        }
+      ],
+      "sensitive": false,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "list",
+      "authority": null
+    },
+    {
+      "id": "list.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.list",
+          "channel": "http",
+          "operation": "POST /api/v1/list/menu-log",
+          "variant": "",
+          "operationId": "content-catalog.list.menu.log.post"
+        }
+      ],
+      "sensitive": false,
+      "effects": [
+        "write"
+      ],
+      "serviceId": "list",
+      "authority": null
+    },
+    {
+      "id": "local-content.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "GET /api/v1/local-content/collection-cover/:adapter/:collection",
+          "variant": "",
+          "operationId": "content-catalog.local.content.collection.cover.adapter.collection.get"
+        },
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/local-content/collection-cover/:adapter/:collection",
+          "variant": "",
+          "operationId": "content-catalog.local.content.collection.cover.adapter.collection.head"
+        },
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "GET /api/v1/local-content/collection-cover/:adapter/:collection/*splat",
+          "variant": "",
+          "operationId": "content-catalog.local.content.collection.cover.adapter.collection.splat.get"
+        },
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/local-content/collection-cover/:adapter/:collection/*splat",
+          "variant": "",
+          "operationId": "content-catalog.local.content.collection.cover.adapter.collection.splat.head"
+        },
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "GET /api/v1/local-content/collection-icon/:adapter/:collection",
+          "variant": "",
+          "operationId": "content-catalog.local.content.collection.icon.adapter.collection.get"
+        },
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/local-content/collection-icon/:adapter/:collection",
+          "variant": "",
+          "operationId": "content-catalog.local.content.collection.icon.adapter.collection.head"
+        },
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "GET /api/v1/local-content/collection/:name",
+          "variant": "",
+          "operationId": "content-catalog.local.content.collection.name.get"
+        },
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/local-content/collection/:name",
+          "variant": "",
+          "operationId": "content-catalog.local.content.collection.name.head"
+        },
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "GET /api/v1/local-content/cover{/*splat}",
+          "variant": "",
+          "operationId": "content-catalog.local.content.cover.splat.get"
+        },
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/local-content/cover{/*splat}",
+          "variant": "",
+          "operationId": "content-catalog.local.content.cover.splat.head"
+        },
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "GET /api/v1/local-content/hymn/:number",
+          "variant": "",
+          "operationId": "content-catalog.local.content.hymn.number.get"
+        },
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/local-content/hymn/:number",
+          "variant": "",
+          "operationId": "content-catalog.local.content.hymn.number.head"
+        },
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "GET /api/v1/local-content/poem/*splat",
+          "variant": "",
+          "operationId": "content-catalog.local.content.poem.splat.get"
+        },
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/local-content/poem/*splat",
+          "variant": "",
+          "operationId": "content-catalog.local.content.poem.splat.head"
+        },
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "GET /api/v1/local-content/primary/:number",
+          "variant": "",
+          "operationId": "content-catalog.local.content.primary.number.get"
+        },
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/local-content/primary/:number",
+          "variant": "",
+          "operationId": "content-catalog.local.content.primary.number.head"
+        },
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "GET /api/v1/local-content/scripture/*splat",
+          "variant": "",
+          "operationId": "content-catalog.local.content.scripture.splat.get"
+        },
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/local-content/scripture/*splat",
+          "variant": "",
+          "operationId": "content-catalog.local.content.scripture.splat.head"
+        },
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "GET /api/v1/local-content/talk/*splat",
+          "variant": "",
+          "operationId": "content-catalog.local.content.talk.splat.get"
+        },
+        {
+          "surfaceId": "http.local-content",
+          "channel": "http",
+          "operation": "HEAD /api/v1/local-content/talk/*splat",
+          "variant": "",
+          "operationId": "content-catalog.local.content.talk.splat.head"
+        }
+      ],
+      "sensitive": false,
+      "effects": [
+        "read",
+        "execute"
+      ],
+      "serviceId": "local-content",
+      "authority": null
+    },
+    {
+      "id": "participant-launches.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.participant-launches",
+          "channel": "http",
+          "operation": "POST /api/v1/participant-launches/begin",
+          "variant": "",
+          "operationId": "content-catalog.participant.launches.begin.post"
+        },
+        {
+          "surfaceId": "http.participant-launches",
+          "channel": "http",
+          "operation": "POST /api/v1/participant-launches/complete",
+          "variant": "",
+          "operationId": "content-catalog.participant.launches.complete.post"
+        },
+        {
+          "surfaceId": "http.participant-launches",
+          "channel": "http",
+          "operation": "POST /api/v1/participant-launches/describe",
+          "variant": "",
+          "operationId": "content-catalog.participant.launches.describe.post"
+        },
+        {
+          "surfaceId": "http.participant-launches",
+          "channel": "http",
+          "operation": "POST /api/v1/participant-launches/inspect",
+          "variant": "",
+          "operationId": "content-catalog.participant.launches.inspect.post"
+        },
+        {
+          "surfaceId": "http.participant-launches",
+          "channel": "http",
+          "operation": "POST /api/v1/participant-launches/resume",
+          "variant": "",
+          "operationId": "content-catalog.participant.launches.resume.post"
+        }
+      ],
+      "sensitive": true,
+      "effects": [
+        "read",
+        "write",
+        "execute"
+      ],
+      "serviceId": "participant-launches",
+      "authority": null
+    },
+    {
+      "id": "siblings.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.siblings",
+          "channel": "http",
+          "operation": "GET /api/v1/siblings/:source",
+          "variant": "",
+          "operationId": "content-catalog.siblings.source.get"
+        },
+        {
+          "surfaceId": "http.siblings",
+          "channel": "http",
+          "operation": "HEAD /api/v1/siblings/:source",
+          "variant": "",
+          "operationId": "content-catalog.siblings.source.head"
+        },
+        {
+          "surfaceId": "http.siblings",
+          "channel": "http",
+          "operation": "GET /api/v1/siblings/:source/*splat",
+          "variant": "",
+          "operationId": "content-catalog.siblings.source.splat.get"
+        },
+        {
+          "surfaceId": "http.siblings",
+          "channel": "http",
+          "operation": "HEAD /api/v1/siblings/:source/*splat",
+          "variant": "",
+          "operationId": "content-catalog.siblings.source.splat.head"
+        }
+      ],
+      "sensitive": false,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "siblings",
+      "authority": null
+    },
+    {
+      "id": "stream.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.stream",
+          "channel": "http",
+          "operation": "GET /api/v1/stream/:contentId{/*splat}",
+          "variant": "",
+          "operationId": "content-catalog.stream.contentId.splat.get"
+        },
+        {
+          "surfaceId": "http.stream",
+          "channel": "http",
+          "operation": "HEAD /api/v1/stream/:contentId{/*splat}",
+          "variant": "",
+          "operationId": "content-catalog.stream.contentId.splat.head"
+        }
+      ],
+      "sensitive": false,
+      "effects": [
+        "read",
+        "execute",
+        "write"
+      ],
+      "serviceId": "stream",
+      "authority": null
+    },
+    {
+      "id": "stream.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.stream",
+          "channel": "http",
+          "operation": "POST /api/v1/stream/release",
+          "variant": "",
+          "operationId": "content-catalog.stream.release.post"
+        }
+      ],
+      "sensitive": false,
+      "effects": [
+        "write",
+        "execute"
+      ],
+      "serviceId": "stream",
+      "authority": null
+    },
+    {
+      "id": "text.read",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.text",
+          "channel": "http",
+          "operation": "GET /api/v1/text/browse{/*splat}",
+          "variant": "",
+          "operationId": "content-catalog.text.browse.splat.get"
+        },
+        {
+          "surfaceId": "http.text",
+          "channel": "http",
+          "operation": "HEAD /api/v1/text/browse{/*splat}",
+          "variant": "",
+          "operationId": "content-catalog.text.browse.splat.head"
+        },
+        {
+          "surfaceId": "http.text",
+          "channel": "http",
+          "operation": "GET /api/v1/text/item/:source{/*splat}",
+          "variant": "",
+          "operationId": "content-catalog.text.item.source.splat.get"
+        },
+        {
+          "surfaceId": "http.text",
+          "channel": "http",
+          "operation": "HEAD /api/v1/text/item/:source{/*splat}",
+          "variant": "",
+          "operationId": "content-catalog.text.item.source.splat.head"
+        }
+      ],
+      "sensitive": false,
+      "effects": [
+        "read"
+      ],
+      "serviceId": "text",
+      "authority": null
+    },
+    {
+      "id": "text.write",
+      "resourceType": "router",
+      "scope": "household",
+      "defaultRoles": [],
+      "operations": [
+        {
+          "surfaceId": "http.text",
+          "channel": "http",
+          "operation": "POST /api/v1/text/anchors/:source{/*splat}",
+          "variant": "",
+          "operationId": "content-catalog.text.anchors.source.splat.post"
+        }
+      ],
+      "sensitive": false,
+      "effects": [
+        "read",
+        "write"
+      ],
+      "serviceId": "text",
       "authority": null
     }
   ]

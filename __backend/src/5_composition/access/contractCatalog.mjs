@@ -151,8 +151,8 @@ const standardHttpMethods = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DEL
 function httpPath(operation, refused) {
   const match = /^([A-Z][A-Z0-9-]*) (\/[^\s?]+|\/)$/.exec(operation);
   if (!match || !standardHttpMethods.has(match[1]) && !refused) return null;
-  const optional = /\{\/\*([A-Za-z_][\w]*)\}$/.exec(match[2]);
-  const path = match[2].replace(/\{\/\*([A-Za-z_][\w]*)\}$/, '/{$1}').replace(/\/\*([A-Za-z_][\w]*)$/, '/{$1}').replace(/:([A-Za-z_][\w]*)/g, '{$1}');
+  const optional = /\{\/[:*]([A-Za-z_][\w]*)\}$/.exec(match[2]);
+  const path = match[2].replace(/\{\/[:*]([A-Za-z_][\w]*)\}$/, '/{$1}').replace(/\/\*([A-Za-z_][\w]*)$/, '/{$1}').replace(/:([A-Za-z_][\w]*)/g, '{$1}');
   // Unsupported Express path syntax has to be resolved by the owner.
   if (/[:*()[\]{}]/.test(path.replace(/\{[A-Za-z_][\w.-]*\}/g, ''))) return null;
   return { method: match[1], path, ...(optional ? { optionalParameter: optional[1] } : {}) };
@@ -387,7 +387,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
       ...http, operationId: first.operationId, 'x-dayside-iam': { variants: extension },
     };
     if (optionalPath && optionalParameter) {
-      // A trailing optional Express splat represents two URL shapes but one
+      // A trailing optional Express parameter represents two URL shapes but one
       // mounted selector. The empty URL needs its own OpenAPI operation ID
       // and response contract. It cannot create another permission binding.
       const basePath = path.slice(0, -optionalParameter.length - 3) || '/';
