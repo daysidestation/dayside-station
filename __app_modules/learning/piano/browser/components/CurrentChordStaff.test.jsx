@@ -83,7 +83,7 @@ it('feeds adaptive parts and octave registers into the live renderer',()=>{
  for(let i=0;i<9;i++)act(()=>{const t=10000+i*500;vi.setSystemTime(t);rerender(<CurrentChordStaff activeNotes={surface(...[60,67,84,88,91].map(m=>[m,t]))} detectedKey="C"/>);});
  const last=renderChordStaff.mock.calls.at(-1)[1].columns.at(-1);
  expect(last.staffPlan.parts.treble.octave).toBe(1);
- expect(last.staffPlan.parts.bass.octave).toBe(1);
+ expect(last.staffPlan.parts.bass.octave).toBe(0); // bass never moves up
  expect(last.staffPlan.parts.bass.midis).toEqual([60,67]);
  const before=renderChordStaff.mock.calls.length;
  act(()=>vi.advanceTimersByTime(80));

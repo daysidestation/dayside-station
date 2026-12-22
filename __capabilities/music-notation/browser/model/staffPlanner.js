@@ -23,6 +23,7 @@ export const emptyStaffPlan = () => ({
   lastOriginId: -1
 });
 const pairEqual = (a, b) => a.treble === b.treble && a.bass === b.bass;
+const cancelsClef = part => !!part?.midis.length && part.octave !== 0 && part.octave + part.residualOctave === 0;
 // A temporarily silent part retains its last observed range. Recovering this from
 // the bounded column history avoids storing a second, unbounded voice history.
 const contextOf = columns => {
@@ -93,7 +94,7 @@ export function advanceStaffPlan(previous, flow, {
     const incumbent = ranked.find(c => pairEqual(c.octaves, current)),
       best = ranked[0];
     const improvement = incumbent.cost - best.cost;
-    if (!pairEqual(best.octaves, current) && improvement >= Math.max(1, incumbent.cost * 0.20)) {
+    if (!pairEqual(best.octaves, current) && improvement >= Math.max(1, incumbent.cost * 0.10)) {
       challenger = {
         ...best.octaves,
         votes: pairEqual(challenger ?? {}, best.octaves) ? challenger.votes + 1 : 1
@@ -121,6 +122,28 @@ export function advanceStaffPlan(previous, flow, {
         });
       }
     } else challenger = null;
+
+    // A second gesture in a row whose local mark only cancels the clef (8 below
+    // under an 8-above clef) means the music is back on the plain staff. Waiting
+    // for a vote there would keep printing marks on ordinary notes.
+    const ahead = rankStaffCandidates({
+      columns: [last],
+      previousParts: contextOf(previous.columns),
+      octaves: current,
+      keySignature
+    }).find(c => pairEqual(c.octaves, current));
+    const before = { treble: current.treble, bass: current.bass };
+    const after = { ...before };
+    for (const staff of ['treble', 'bass']) {
+      if (cancelsClef(previous.columns.at(-1)?.parts[staff]) && cancelsClef(fitStaffPart(ahead.parts[staff], staff))) after[staff] = 0;
+    }
+    if (!pairEqual(before, after)) {
+      current = { id: nextEpoch++, ...after };
+      activeEpoch = current.id;
+      epochs.push(current);
+      challenger = null;
+      events.push({ type: 'register-changed', columnId: last.id, before, after, origins: evidence.length, improvement: 0 });
+    }
   }
   const oldById = new Map(previous.columns.map(c => [c.id, c]));
   const originPlan = new Map(previous.columns.map(c => [c.originId, c]));

@@ -273,7 +273,15 @@ with roll strokes, measurement, the VexFlow renderer and corpus replay. Stable f
 column IDs distinguish equal timestamps; origin IDs keep a delayed legato split from
 becoming new register evidence.
 
-The planner ranks lower/upper partitions and octave pairs -2..2 using staff-center
+**Octave clefs are directional.** Treble only moves up (8 or 15 above, for high
+notes) and bass only moves down (8 or 15 below, for low notes); local ottava marks
+follow the same rule. A shift must also be earned by notes at least two ledger lines
+beyond the plain staff. A column at or above middle C with nothing below it goes on
+treble, so middle C is one ledger line under a plain treble staff. After a high or low
+passage, the second consecutive column that reads normally on the plain staff
+restores the plain clef without waiting for a vote.
+
+The planner ranks lower/upper partitions and octave pairs (treble 0..2, bass -2..0) using staff-center
 and ledger burden, continuity, reach and predicted clearance. Compact groups may
 contain both parts. It considers local whole-chord octave fitting before choosing
 membership, so acquisition does not flatten two remote ranges onto one staff.
@@ -282,11 +290,11 @@ when a compact chord still spans their learned boundary carries a continuity cos
 
 At most eight distinct origins contribute evidence; plans retain at most sixteen
 columns. Acquisition needs four origins, three consecutive challenger votes, and
-an improvement of at least `max(1, 20% of incumbent cost)`. A change takes effect at
+an improvement of at least `max(1, 10% of incumbent cost)`. A change takes effect at
 a new column on a breath or four-eighth-unit group boundary. No-op ticks, key changes,
 releases, growing rolls and hold promotions do not add votes. Ties favor the current
-reading. A paired shift is preferred for a whole passage played lower/higher;
-independent changes are allowed when one part moves.
+reading. Each staff shifts on its own evidence; the two never shift
+together, since they can only move in opposite directions.
 
 The clef carries a small 8 or 15 above/below it. Positive register means sounding
 above the written notes; negative means sounding below them:

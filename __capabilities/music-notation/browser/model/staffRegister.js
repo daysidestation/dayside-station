@@ -1,5 +1,6 @@
 import { STAFF_GEOMETRY, staffYForPosition } from './staffGeometry.js';
 import { getStaffPositionOnClef } from './pitch.js';
+import { HAND_PIVOT } from './handSplit.js';
 export const STAFF_REGISTER_COSTS = Object.freeze({
   center: 0.08,
   ledger: 0.8,
@@ -9,15 +10,25 @@ export const STAFF_REGISTER_COSTS = Object.freeze({
   changedPart: 6,
   missingPart: 12,
   registerChange: 0.8,
-  independentChange: 3,
   residual: 8,
   collision: 0.3,
+  wrongSide: 500,
+  unearnedShift: 100,
   outsideFrame: 1000
 });
-const OCTAVES = [-2, -1, 0, 1, 2];
+// An octave clef (or local ottava) only relieves ledger lines on a staff's OUTER
+// side: high notes on treble (8 above), low notes on bass (8 below). Bass never
+// moves up and treble never moves down; the other staff is right there.
+const OCTAVES = Object.freeze({ treble: [0, 1, 2], bass: [-2, -1, 0] });
+// Two ledger lines beyond the plain staff: the least that justifies a shift.
+const LEDGER_REACH = 4;
 const mean = xs => xs.reduce((a, b) => a + b, 0) / xs.length;
 const position = (m, staff) => getStaffPositionOnClef(m, staff).position;
 export const displayStaffMidi = (midi, part) => midi - 12 * (part.octave + part.residualOctave);
+const earnsShift = (midis, staff) => midis.some(m => {
+  const p = position(m, staff);
+  return staff === 'treble' ? p >= 8 + LEDGER_REACH : p <= -LEDGER_REACH;
+});
 function rawPartCost(midis, staff, octave, previous, cache) {
   if (!midis.length) return 0;
   const continuity = previous?.length ? STAFF_REGISTER_COSTS.continuity * (mean(midis) - mean(previous)) ** 2 : 0;
@@ -39,7 +50,7 @@ function partChoice(midis, staff, octave, previous, cache) {
     residualOctave: 0
   };
   let best = null;
-  for (const totalOctave of OCTAVES) {
+  for (const totalOctave of OCTAVES[staff]) {
     const residualOctave = totalOctave-octave;
     const cost = rawPartCost(midis, staff, totalOctave, previous, cache) + STAFF_REGISTER_COSTS.residual * Math.abs(residualOctave);
     if (!best || cost < best.cost || cost === best.cost && Math.abs(residualOctave) < Math.abs(best.residualOctave)) best = {
@@ -58,6 +69,9 @@ function assign(midis, octaves, previous = {}, cache) {
     const bp = partChoice(bass, 'bass', octaves.bass, previous.bass, cache),
       tp = partChoice(treble, 'treble', octaves.treble, previous.treble, cache);
     let cost = bp.cost + tp.cost;
+    // Middle C and up, with nothing below it, is treble even when the last bass
+    // note was nearer. The bass staff is for a column that reaches below middle C.
+    if (!treble.length && bass[0] >= HAND_PIVOT) cost += STAFF_REGISTER_COSTS.wrongSide;
     // Silence alone is not evidence of a lost part. When notes still straddle
     // the established ranges, collapsing both parts must pay continuity too.
     if (previous.bass?.length && previous.treble?.length && (!bass.length || !treble.length)) {
@@ -96,7 +110,7 @@ export function rankStaffCandidates({
 }) {
   const ranked = [];
   const geometryCache = new Map();
-  for (const treble of OCTAVES) for (const bass of OCTAVES) {
+  for (const treble of OCTAVES.treble) for (const bass of OCTAVES.bass) {
     const pair = {
       treble,
       bass
@@ -109,9 +123,14 @@ export function rankStaffCandidates({
     };
     let sawBass = false,
       sawTreble = false;
+    const earned = { treble: 0, bass: 0 }, played = { treble: 0, bass: 0 };
     for (const column of columns) {
       last = assign(column.midis, pair, prior, geometryCache);
       cost += last.cost;
+      for (const staff of ['treble', 'bass']) if (last[staff].length) {
+        played[staff]++;
+        if (earnsShift(last[staff], staff)) earned[staff]++;
+      }
       if (last.bass.length) {
         sawBass = true;
         prior = {
@@ -128,10 +147,15 @@ export function rankStaffCandidates({
       }
     }
     cost /= Math.max(1, columns.length);
+    // Entering a shift takes a part that mostly sits off the plain staff; keeping
+    // one takes at least one such column still in evidence.
+    for (const staff of ['treble', 'bass']) if (pair[staff] && played[staff]) {
+      const holds = pair[staff] === octaves[staff] ? earned[staff] > 0 : earned[staff] * 2 >= played[staff];
+      if (!holds) cost += STAFF_REGISTER_COSTS.unearnedShift;
+    }
     const dt = treble - octaves.treble,
       db = bass - octaves.bass;
     cost += STAFF_REGISTER_COSTS.registerChange * (Math.abs(dt) + Math.abs(db));
-    cost += STAFF_REGISTER_COSTS.independentChange * Math.abs(dt - db);
     if (!sawBass && db || !sawTreble && dt) cost += STAFF_REGISTER_COSTS.outsideFrame;
     ranked.push({
       octaves: pair,

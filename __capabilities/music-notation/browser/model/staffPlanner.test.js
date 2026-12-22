@@ -4,10 +4,10 @@ import {displayStaffMidi} from './staffRegister.js';
 import {makeStaffFixture,runStaffFixture,staffPlanFailures} from '../../../../tests/_fixtures/piano/staffRegisterFixtures.mjs';
 const epoch=state=>state.epochs.find(e=>e.id===state.activeEpoch);
 describe('adaptive staff planner',()=>{
-  it.each([-12,0,12])('acquires paired register for transposition %s',transpose=>{
+  it.each([-12,0,12])('shifts only the staff whose notes leave it, transposition %s',transpose=>{
     const fixture=makeStaffFixture('paired',{transpose});
     const out=runStaffFixture(fixture);
-    expect(epoch(out.state)).toMatchObject({treble:transpose/12,bass:transpose/12});
+    expect(epoch(out.state)).toMatchObject({treble:Math.max(0,transpose/12),bass:Math.min(0,transpose/12)});
     expect(out.history.slice(0,3).every(r=>r.state.activeEpoch===0)).toBe(true);
     for(const c of out.state.columns){
       const expected=fixture.expected[c.id];
@@ -69,13 +69,13 @@ describe('adaptive staff planner',()=>{
     }
   });
   it('requires several origins and an eligible boundary to change register',()=>{
-    const fixture=makeStaffFixture('paired',{transpose:12});
+    const fixture=makeStaffFixture('paired',{transpose:-12});
     const frames=fixture.frames.map(f=>({...f,flow:{...f.flow,columns:f.flow.columns.map(c=>({...c,unitStart:1,breathBefore:false}))}}));
     let s=emptyStaffPlan();for(const f of frames)s=advanceStaffPlan(s,f.flow).state;
     expect(s.activeEpoch).toBe(0);
     const c={...frames.at(-1).flow.columns.at(-1),id:99,originId:99,unitStart:0,breathBefore:true};
     s=advanceStaffPlan(s,{...frames.at(-1).flow,columns:[...frames.at(-1).flow.columns,c]}).state;
-    expect(epoch(s)).toMatchObject({treble:1,bass:1});
+    expect(epoch(s)).toMatchObject({treble:0,bass:-1});
   });
 });
 
@@ -89,12 +89,11 @@ it('replay invariants reject dropped pitches and incorrect epoch signs',()=>{
 });
 
 
-it('keeps the two ranges distinct during double-octave acquisition',()=>{
+it('reads two very low hands on the bass staff, never on a lowered treble',()=>{
  const frame=makeStaffFixture('paired',{transpose:-24}).frames[0];
- const out=advanceStaffPlan(emptyStaffPlan(),frame.flow);
- expect(out.state.activeEpoch).toBe(0);
- expect(out.state.columns[0].parts.bass.midis).toEqual([24,31]);
- expect(out.state.columns[0].parts.treble.midis).toEqual([48,52,55]);
+ const {treble,bass}=advanceStaffPlan(emptyStaffPlan(),frame.flow).state.columns[0].parts;
+ expect(treble.midis).toEqual([]);
+ expect(bass).toEqual({midis:[24,31,48,52,55],octave:0,residualOctave:-1});
 });
 
 
@@ -119,19 +118,75 @@ it.each(['alternating','sustained-bass','equal-timestamps','upper-only-shift','l
 });
 
 
-it.each([-12,12])('retains close parts after acquiring octave %s',transpose=>{
- const fixture=makeStaffFixture('paired',{transpose,count:40});
- for(const frame of fixture.frames)frame.flow.columns=frame.flow.columns.map(c=>c.id<8?c:{
-   ...c,midis:[55,59,62,65].map(m=>m+transpose),
-   arrivals:[55,59,62,65].map(m=>({midi:m+transpose,at:c.startedAt}))
+it('returns to plain clefs when a low passage moves back onto the staff',()=>{
+ const fixture=makeStaffFixture('paired',{transpose:-12,count:40});
+ for(const frame of fixture.frames)frame.flow.columns=frame.flow.columns.map(c=>c.id<12?c:{
+   ...c,midis:[43,47,50,53],arrivals:[43,47,50,53].map(midi=>({midi,at:c.startedAt}))
  });
  const out=runStaffFixture(fixture);
- for(const {state} of out.history.slice(8)){
-   expect(epoch(state)).toMatchObject({treble:transpose/12,bass:transpose/12});
-   for(const column of state.columns.filter(c=>c.id>=8)){
-     expect(column.parts.bass.midis).toEqual([55,59].map(m=>m+transpose));
-     expect(column.parts.treble.midis).toEqual([62,65].map(m=>m+transpose));
+ expect(epoch(out.history[11].state)).toMatchObject({treble:0,bass:-1});
+ expect(epoch(out.state)).toMatchObject({treble:0,bass:0});
+ expect(out.state.columns.at(-1).parts.bass.midis).toEqual([43,47,50,53]);
+});
+
+it('never raises bass or lowers treble, for any pitch or random passage',()=>{
+ let seed=7;const rand=n=>(seed=(seed*48271)%2147483647)%n;
+ const passages=[...Array.from({length:44},(_,i)=>repeat([21+i*2],5)),
+   ...Array.from({length:12},()=>Array.from({length:16},()=>[...new Set(Array.from({length:1+rand(5)},()=>21+rand(88)))].sort((a,b)=>a-b)))];
+ for(const passage of passages)for(const state of playColumns(passage)){
+   for(const e of state.epochs){expect(e.treble).toBeGreaterThanOrEqual(0);expect(e.bass).toBeLessThanOrEqual(0);}
+   for(const {parts:{treble,bass}} of state.columns){
+     if(treble.midis.length)expect(treble.octave+treble.residualOctave).toBeGreaterThanOrEqual(0);
+     if(bass.midis.length)expect(bass.octave+bass.residualOctave).toBeLessThanOrEqual(0);
    }
  }
- expect(out.events.every(e=>e.columnId<8)).toBe(true);
+});
+
+
+// Middle C is one ledger line from either plain staff, so it never earns an octave clef.
+const playColumns=(columns,state=emptyStaffPlan(),from=0)=>{
+ const all=[],states=[];
+ columns.forEach((midis,i)=>{
+   const id=from+i;
+   all.push({id,originId:id,midis,arrivals:midis.map(midi=>({midi,at:id*500})),unitStart:i*2,breathBefore:false});
+   state=advanceStaffPlan(state,{columns:all.slice(-16)}).state;states.push(state);
+ });
+ return states;
+};
+const repeat=(midis,n=16)=>Array.from({length:n},()=>midis);
+describe('middle C reads on a plain treble staff',()=>{
+ it.each([
+   ['from an empty staff',[]],
+   ['after left-hand notes',[[43],[48],[52],[55],[59]]],
+   ['after two-handed chords',repeat([48,52,72,76],5)],
+   ['when the left hand was nearer',repeat([52,55,76,79],5)],
+ ])('%s',(_,before)=>{
+   for(const state of playColumns([...before,...repeat([60])])){
+     expect(epoch(state)).toMatchObject({treble:0,bass:0});
+     for(const c of state.columns.filter(c=>c.id>=before.length)){
+       expect(c.parts.treble).toEqual({midis:[60],octave:0,residualOctave:0});
+       expect(c.parts.bass.midis).toEqual([]);
+     }
+   }
+ });
+ it.each([57,58,59,61,62,64])('its neighbour %s keeps plain clefs too',midi=>{
+   for(const state of playColumns(repeat([midi])))expect(epoch(state)).toMatchObject({treble:0,bass:0});
+ });
+ it('drops an octave clef that middle C no longer justifies',()=>{
+   const states=playColumns([...repeat([88],12),...repeat([60],16)]);
+   expect(epoch(states[11])).toMatchObject({treble:1,bass:0});
+   expect(epoch(states.at(-1))).toMatchObject({treble:0,bass:0});
+   expect(states.at(-1).columns.at(-1).parts.treble).toEqual({midis:[60],octave:0,residualOctave:0});
+ });
+ it.each([84,88,96])('is plain treble by the second middle C after %s',high=>{
+   const states=playColumns([...repeat([high],12),...repeat([60],6)]);
+   for(const state of states.slice(13)){
+     expect(epoch(state)).toMatchObject({treble:0,bass:0});
+     expect(state.columns.at(-1).parts.treble).toEqual({midis:[60],octave:0,residualOctave:0});
+   }
+ });
+ it('still uses an octave clef for notes far off the staff',()=>{
+   expect(epoch(playColumns(repeat([96])).at(-1)).treble).toBeGreaterThan(0);
+   expect(epoch(playColumns(repeat([28])).at(-1)).bass).toBeLessThan(0);
+ });
 });
