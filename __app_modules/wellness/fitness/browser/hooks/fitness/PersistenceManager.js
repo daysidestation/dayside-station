@@ -651,6 +651,7 @@ const _consolidateEvents = (events, { sessionEndMs = null } = {}) => {
       type: 'voice_memo',
       data: {
         memoId: id,
+        ...(c.reviewPending || s.reviewPending ? { reviewPending: true } : {}),
         reviewReason: c.reviewReason ?? s.reviewReason ?? null,
         transcript: c.transcript || s.transcriptPreview || null,
         duration_seconds: c.duration_seconds ?? s.durationSeconds ?? null,
@@ -1257,6 +1258,8 @@ export class PersistenceManager {
         if (evt?.type === 'voice_memo' && evt.data?.memoId) {
           const current = memoLookup.get(String(evt.data.memoId));
           if (current) {
+            if (current.reviewPending) evt.data.reviewPending = true;
+            else delete evt.data.reviewPending;
             evt.data.reviewReason = current.reviewReason ?? null;
             evt.data.transcript = current.transcriptClean ?? current.transcript ?? evt.data.transcript;
             if (Number.isFinite(current.durationSeconds)) {
@@ -1276,6 +1279,7 @@ export class PersistenceManager {
           data: {
             memoId: memoId ?? null,
             duration_seconds: Number.isFinite(memo.durationSeconds) ? memo.durationSeconds : null,
+            ...(memo.reviewPending ? { reviewPending: true } : {}),
             reviewReason: memo.reviewReason ?? null,
             transcript: memo.transcriptClean ?? memo.transcript ?? null
           }

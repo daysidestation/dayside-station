@@ -684,7 +684,7 @@ export class FitnessActivityEnrichmentService {
    * @param {number} [newMemo.durationSeconds] - Memo duration
    */
   async reEnrichDescription(sessionId, newMemo) {
-    if (!sessionId || !newMemo?.transcriptClean || newMemo.reviewReason) return;
+    if (!sessionId || !newMemo?.transcriptClean || newMemo.reviewPending || newMemo.reviewReason) return;
 
     // Derive date directory from sessionId (first 8 chars = YYYYMMDD)
     const session = this.#historyRepository.find(sessionId)?.data;
@@ -713,7 +713,7 @@ export class FitnessActivityEnrichmentService {
     const latest = this.#historyRepository.find(sessionId)?.data;
     if (!latest || this.#extractActivityId(latest) !== activityId) return;
     if (newMemo.memoId && !latest.timeline?.events?.some(e =>
-      e.type === 'voice_memo' && e.data?.memoId === newMemo.memoId && !e.data.reviewReason)) return;
+      e.type === 'voice_memo' && e.data?.memoId === newMemo.memoId && !e.data.reviewPending && !e.data.reviewReason)) return;
     const description = currentActivity?.description;
     if (description?.trim() && description !== latest.strava?.pushed?.description) return;
     const enrichment = buildActivityDescription(latest, {}, selectionConfig, {

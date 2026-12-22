@@ -13,6 +13,7 @@ import { resolveCurrentMemo } from "./resolveCurrentMemo.js";
 
 // Auto-accept countdown for review mode
 const VOICE_MEMO_AUTO_ACCEPT_MS = 8000;
+const REVIEW_TIMEOUT_MS = 8000;
 // Review transcripts longer than this switch to the left-aligned scrolling layout.
 const LONG_TRANSCRIPT_CHARS = 200;
 
@@ -105,12 +106,9 @@ const VoiceMemoOverlay = ({
   onAddMemo = null,
   onReplaceMemo = null,
   sessionId = null,
-  playerRef = null,
   preferredMicrophoneId = ''
 }) => {
   const fitnessCtx = useFitnessContext();
-  const pauseMusicPlayer = fitnessCtx?.pauseMusicPlayer;
-  const resumeMusicPlayer = fitnessCtx?.resumeMusicPlayer;
 
   // If the overlay was opened for a historical session (retroactive memo from
   // FitnessSessionDetailWidget), overlayState.sessionId overrides the default
@@ -195,7 +193,10 @@ const VoiceMemoOverlay = ({
     setDecision(null);
     setRetrying(false);
     setAutoAcceptCancelled(false);
-    return () => { active.current = null; };
+    return () => {
+      active.current = null;
+      pending.current?.cancel?.();
+    };
   }, [token]);
 
   const decide = useCallback(async (action, memo, apply, replacement) => {
@@ -210,11 +211,19 @@ const VoiceMemoOverlay = ({
     const input = { sessionId: effectiveSessionId, action, ref, ...(nextRef ? { nextRef } : {}) };
     const attempt = async () => {
       if (active.current !== token || pending.current?.busy) return;
-      pending.current = { busy: true };
+      const controller = new AbortController();
+      let timeout;
+      const deadline = new Promise((_, reject) => {
+        timeout = setTimeout(() => {
+          controller.abort();
+          reject(Error('Review timed out'));
+        }, REVIEW_TIMEOUT_MS);
+      });
+      pending.current = { busy: true, cancel: () => { clearTimeout(timeout); controller.abort(); } };
       setDecision(pending.current);
       setAutoAcceptCancelled(true);
       try {
-        const response = await submitReview(input);
+        const response = await Promise.race([submitReview(input, { signal: controller.signal }), deadline]);
         const expected = action === 'delete' ? null : nextRef || ref;
         if (response?.ok !== true || response.activeRef !== expected) {
           throw Object.assign(Error('Unconfirmed review'), { status: response?.status });
@@ -227,19 +236,26 @@ const VoiceMemoOverlay = ({
         pending.current = rejected ? { rejected: true, action } : { retry: attempt };
         setDecision(pending.current);
         return;
+      } finally {
+        clearTimeout(timeout);
       }
       if (active.current !== token) return;
       pending.current = null;
       setDecision(null);
-      apply();
+      apply(true);
     };
     return attempt();
   }, [effectiveSessionId, logVoiceMemo, submitReview, token]);
 
   const handleAccept = useCallback(() => {
     logVoiceMemo('overlay-accept', { memoId: overlayState?.memoId || null });
-    return decide('keep', currentMemo, () => onClose?.());
-  }, [logVoiceMemo, onClose, overlayState?.memoId, decide, currentMemo]);
+    return decide('keep', currentMemo, confirmed => {
+      if (confirmed && (currentMemo?.reviewReason || currentMemo?.reviewPending) && effectiveSessionId === sessionId) {
+        onReplaceMemo?.(currentMemo.memoId, { ...currentMemo, reviewPending: false, reviewReason: null, reviewUntil: null });
+      }
+      onClose?.();
+    });
+  }, [logVoiceMemo, onClose, overlayState?.memoId, decide, currentMemo, effectiveSessionId, sessionId, onReplaceMemo]);
 
   // Fix 6 (bugbash 4C.5): Cancel auto-accept countdown on any user interaction
   const handleUserInteraction = useCallback(() => {
@@ -348,8 +364,9 @@ const VoiceMemoOverlay = ({
     hasAudioBlob,
     savedArtifact
   } = useVoiceMemoRecorder({
+    // FitnessPlayer and FitnessMusicPlayer own the overlay hold across
+    // recording, review and redo. The recorder must not take a second pause.
     sessionId: effectiveSessionId,
-    playerRef,
     preferredMicrophoneId,
     onMemoCaptured: handleRedoCaptured,
     onStateChange: setRecorderState,
@@ -360,9 +377,7 @@ const VoiceMemoOverlay = ({
       micLevelRafRef.current = requestAnimationFrame(() => {
         setMicLevel(Number.isFinite(level) ? level : 0);
       });
-    }, []),
-    onPauseMusic: pauseMusicPlayer,
-    onResumeMusic: resumeMusicPlayer
+    }, [])
   });
 
   const isProcessing = uploading || recorderState === 'processing';
@@ -402,7 +417,7 @@ const VoiceMemoOverlay = ({
   }, [token, retryTranscription, hasAudioBlob, currentMemo?.memoId, overlayState?.memoId, logVoiceMemo, handleRedoCaptured, setRecorderError]);
 
   const handleClose = useCallback(() => {
-    if (pending.current?.rejected) {
+    if (pending.current?.rejected || pending.current?.retry) {
       onClose?.({ completed: false });
       return;
     }
@@ -434,12 +449,10 @@ const VoiceMemoOverlay = ({
     // Force reset recorder state to idle
     setRecorderState('idle');
 
-    if (overlayState?.mode === 'review' && overlayState?.memoId && !overlayState?.sessionId) {
-      return handleDelete();
-    }
+    if (overlayState?.mode === 'review') return onClose?.({ completed: false });
     if (overlayState?.mode === 'redo') return cancelTake();
     onClose?.();
-  }, [cancelUpload, isProcessing, isRecording, logReviewAction, logVoiceMemo, onClose, handleDelete,
+  }, [cancelUpload, isProcessing, isRecording, logReviewAction, logVoiceMemo, onClose,
     cancelTake, overlayState?.mode, overlayState?.memoId, overlayState?.sessionId, recorderState, stopRecording]);
 
   const handleStartRedoRecording = useCallback(() => {
@@ -757,7 +770,7 @@ const VoiceMemoOverlay = ({
       <div ref={panelRef} className={`voice-memo-overlay__panel${showReview ? ' voice-memo-overlay__panel--review' : ''}`}>
         <div className="voice-memo-overlay__header">
           <div className="voice-memo-overlay__title">{titleText}</div>
-          <button type="button" className="voice-memo-overlay__close" disabled={Boolean(decision && !decision.rejected)} onClick={handleClose} aria-label="Close voice memo overlay" ref={closeButtonRef}>
+          <button type="button" className="voice-memo-overlay__close" disabled={Boolean(decision?.busy)} onClick={handleClose} aria-label="Close voice memo overlay" ref={closeButtonRef}>
             <Icons.Close />
           </button>
         </div>
@@ -773,7 +786,7 @@ const VoiceMemoOverlay = ({
               </>
             ) : (
               <>
-                Server confirmation unavailable.
+                Server confirmation unavailable. Close to leave without confirming.
                 <button type="button" className="voice-memo-overlay__btn" onClick={decision.retry}>Retry decision</button>
               </>
             )}
@@ -795,7 +808,7 @@ const VoiceMemoOverlay = ({
                     <li className="voice-memo-overlay__list-item" key={memoId}>
                       <div className="voice-memo-overlay__list-body">
                         <div className="voice-memo-overlay__meta">{timeLabel || 'Recorded memo'}</div>
-                        {memo.reviewReason && <span>Check the transcript</span>}
+                        {(memo.reviewReason || memo.reviewPending) && <span>Check the transcript</span>}
                         {(!submitReview || !effectiveSessionId || !durableRef(memo)) && (
                           <span>Local review only. Server confirmation unavailable.</span>
                         )}
@@ -998,9 +1011,6 @@ VoiceMemoOverlay.propTypes = {
   onAddMemo: PropTypes.func,
   onReplaceMemo: PropTypes.func,
   sessionId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-  playerRef: PropTypes.shape({
-    current: PropTypes.any
-  }),
   preferredMicrophoneId: PropTypes.string
 };
 

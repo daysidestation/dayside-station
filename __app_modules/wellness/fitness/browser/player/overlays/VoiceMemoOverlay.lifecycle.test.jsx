@@ -124,7 +124,7 @@ it('redo and delete', async () => {
   const nextRef = await take(6951);
   expect(manager.summary[0].memoId).toBe(nextRef);
   await click('Delete');
-  expect(ctx.submitReview.mock.calls).toEqual([[{ sessionId, ref, action: 'replace', nextRef }],
+  expect(ctx.submitReview.mock.calls.map(([body]) => [body])).toEqual([[{ sessionId, ref, action: 'replace', nextRef }],
     [{ sessionId, ref: nextRef, action: 'delete' }]]);
   await save([]);
 });
@@ -133,6 +133,8 @@ it('keep', async () => {
   await click('Redo');
   const b = await take(6951);
   await click('Keep');
+  expect(manager.summary[0].reviewReason).toBeFalsy();
+  expect(manager.summary[0].reviewPending).toBeFalsy();
   expect(await save([b])).toMatchObject([{ durationSeconds: 7 }]);
 });
 it.each([true, false])('stop after two seconds with cancel=%s', async cancel => {
@@ -211,7 +213,7 @@ it('failed redo', async () => {
   const retry = view.getByText('Retry decision');
   fireEvent.click(retry);
   fireEvent.click(retry);
-  expect(ctx.submitReview.mock.calls).toEqual([[{ sessionId, ref: a, action: 'replace', nextRef: b }],
+  expect(ctx.submitReview.mock.calls.map(([body]) => [body])).toEqual([[{ sessionId, ref: a, action: 'replace', nextRef: b }],
     [{ sessionId, ref: a, action: 'replace', nextRef: b }]]);
   view.rerender(<Harness id="20261221110000" />);
   await act(async () => waiting.resolve({ ok: true, activeRef: b }));
@@ -220,11 +222,13 @@ it('failed redo', async () => {
 });
 it('auto-accept retries lost acknowledgement', async () => {
   const ref = await take(9455, false);
+  expect(manager.summary[0].reviewPending).toBe(true);
   ctx.submitReview.mockImplementationOnce(async input => { await service.review(input, 'test'); throw Error('lost'); });
   await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
   expect(complete).not.toHaveBeenCalled();
   await act(async () => { fireEvent.click(view.getByText('Retry decision')); });
-  expect(ctx.submitReview.mock.calls).toEqual(Array(2).fill([{ sessionId, ref, action: 'keep' }]));
+  expect(ctx.submitReview.mock.calls.map(([body]) => [body])).toEqual(Array(2).fill([{ sessionId, ref, action: 'keep' }]));
+  expect(manager.summary[0].reviewPending).toBeFalsy();
   await save([ref]);
 });
 
@@ -260,6 +264,43 @@ it('transcription retry keeps the original until replace is confirmed', async ()
   await act(async () => { fireEvent.click(view.getByText('Retry')); });
   const nextRef = manager.summary[0].memoId;
   expect(nextRef).not.toBe(ref);
-  expect(ctx.submitReview).toHaveBeenCalledWith({ sessionId, ref, action: 'replace', nextRef });
+  expect(ctx.submitReview).toHaveBeenCalledWith({ sessionId, ref, action: 'replace', nextRef }, expect.objectContaining({ signal: expect.anything() }));
+  expect(complete).not.toHaveBeenCalled();
+});
+
+it.each(['Close', 'Escape', 'backdrop', 'canceled redo'])('dismissal by %s preserves the original', async via => {
+  const ref = await take(9455);
+  const close = () => fireEvent.click(view.getByLabelText('Close voice memo overlay'));
+  if (via === 'canceled redo') {
+    await click('Redo');
+    close();
+  }
+  await act(async () => {
+    if (via === 'Escape') fireEvent.keyDown(window, { key: 'Escape' });
+    else if (via === 'backdrop') {
+      const backdrop = document.querySelector('.voice-memo-overlay');
+      fireEvent.pointerDown(backdrop);
+      fireEvent.click(backdrop);
+    } else close();
+  });
+  expect(view.queryByLabelText('Close voice memo overlay')).toBeNull();
+  expect(ctx.submitReview).not.toHaveBeenCalled();
+  expect(manager.summary[0].memoId).toBe(ref);
+  expect(complete).not.toHaveBeenCalled();
+});
+
+it('exits unconfirmed after a hung review and a repeated outage, ignoring late success', async () => {
+  const ref = await take(9455);
+  const hung = Promise.withResolvers();
+  ctx.submitReview.mockReturnValueOnce(hung.promise).mockRejectedValueOnce(Object.assign(Error(), { status: 503 }));
+  await click('Delete');
+  await act(async () => vi.advanceTimersByTimeAsync(8000));
+  expect(ctx.submitReview.mock.calls[0][1].signal.aborted).toBe(true);
+  await act(async () => { fireEvent.click(view.getByText('Retry decision')); });
+  expect(ctx.submitReview.mock.calls[1][0]).toBe(ctx.submitReview.mock.calls[0][0]);
+  fireEvent.click(view.getByLabelText('Close voice memo overlay'));
+  await act(async () => hung.resolve({ ok: true, activeRef: null }));
+  expect(view.queryByLabelText('Close voice memo overlay')).toBeNull();
+  expect(manager.summary[0].memoId).toBe(ref);
   expect(complete).not.toHaveBeenCalled();
 });

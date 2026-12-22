@@ -341,6 +341,43 @@ describe('useVoiceMemoRecorder cancel flow (race with overlay unmount)', () => {
     expect(DaysideAPI).toHaveBeenCalledTimes(1);
   });
 
+  it('stamps the stop before delayed recorder events and blob conversion, redacts both 500 logs', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    const { DaysideAPI } = await import('@/lib/api.mjs');
+    const { playbackLog } = await import("../../../../../../../__capabilities/playback/browser/player/lib/playbackLogger.js");
+    playbackLog.mockClear();
+    const failure = Object.assign(new Error('HTTP 500 - {"memo":{"transcriptClean":"private-fixture"}}'), { status: 500 });
+    DaysideAPI.mockReset().mockRejectedValue(failure);
+    let finish;
+    global.FileReader = class {
+      readAsDataURL() { finish = () => { this.result = 'synthetic'; this.onloadend(); }; }
+    };
+    const apiRef = { current: null };
+    const { unmount } = render(React.createElement(Host, { apiRef }));
+    try {
+      await act(async () => apiRef.current.startRecording());
+      vi.setSystemTime(300999);
+      act(() => apiRef.current.stopRecording());
+      vi.setSystemTime(301123);
+      act(() => MockMediaRecorder.instances[0].fireStop());
+      vi.setSystemTime(302000);
+      await act(async () => finish());
+      await act(async () => { await expect(apiRef.current.retryTranscription()).rejects.toThrow(); });
+      const logs = playbackLog.mock.calls.map(([, p]) => p);
+      expect(JSON.stringify(logs)).not.toContain('private-fixture');
+      for (const event of ['recording-upload-error', 'retry-transcription-error']) {
+        expect(logs.find(p => p.event === event)).toEqual({ event, status: 500, code: 'upload_failed', artifactRef: null });
+      }
+      expect(DaysideAPI.mock.calls[0][1]).toMatchObject({ startedAt: 1000, endedAt: 300999 });
+      expect(DaysideAPI.mock.calls[1][1]).toEqual(DaysideAPI.mock.calls[0][1]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
   it('reports a fixed acquisition error without logging the browser message', async () => {
     const { playbackLog } = await import("../../../../../../../__capabilities/playback/browser/player/lib/playbackLogger.js");
     playbackLog.mockClear();

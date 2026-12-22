@@ -20,7 +20,7 @@ import FitnessChartBackButton from "./FitnessChartBackButton.jsx";
 import { resolvePostEpisodeRedirect } from "./postEpisodeRedirect.js";
 import { makeCloseGuard } from "./closeGuard.js";
 import { useGovernanceProgressEnforcer } from "./governanceProgressEnforcer.js";
-import { decideVoiceMemoPause } from "./voiceMemoPauseDecision.js";
+import { useVoiceMemoPause } from "./useVoiceMemoPause.js";
 import { useCloseWatchdog } from "../../../../../__capabilities/playback/browser/lifecycle.mjs";
 import { offerPlaybackFullscreen, reportPlaybackFullscreen } from "../../../../../__capabilities/playback/browser/playback-fit.mjs";
 import { useMediaAmplifier } from "../components/useMediaAmplifier.js";
@@ -202,6 +202,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     setFitnessPlayQueue,
     sidebarSizeMode,
     videoPlayerPaused,
+    emergencyPlaybackHold,
     setVideoPlayerPaused,
     setVideoLoading,
     setGovernanceMedia,
@@ -739,48 +740,12 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     };
   }, [governancePaused]);
   
-  // Handled manual pause/resume for voice memos (BUG-08), emergency, and module
-  // pause requests. videoPlayerPaused is also a mirror of element state (the
-  // enforcer writes it every tick), so only a false -> true TRANSITION pauses;
-  // a new element or a governance change while it is already true does nothing.
-  // See voiceMemoPauseDecision.js.
-  const wasPlayingBeforeVoiceMemoRef = useRef(false);
-  const prevVideoPlayerPausedRef = useRef(false);
-  useEffect(() => {
-    const requested = Boolean(videoPlayerPaused);
-    const { action, wePausedIt, nextPrev } = decideVoiceMemoPause({
-      prevRequested: prevVideoPlayerPausedRef.current,
-      requested,
-      hasElement: Boolean(mediaElement),
-      elementPaused: Boolean(mediaElement?.paused),
-      wePausedIt: wasPlayingBeforeVoiceMemoRef.current,
-      // If governance is locked, the governance unlock effect will handle resume.
-      governanceLocked: governancePaused || externalHold,
-    });
-
-    if (action === 'pause') {
-      const elapsed = Date.now() - lastPauseToggleRef.current;
-      // Debounced: leave the request unconsumed (prev stays false) so the next
-      // run can still honour it, as the original effect did.
-      if (elapsed < PAUSE_DEBOUNCE_MS) return;
-      prevVideoPlayerPausedRef.current = nextPrev;
-      lastPauseToggleRef.current = Date.now();
-      wasPlayingBeforeVoiceMemoRef.current = wePausedIt;
-      mediaElement.pause();
-      return;
-    }
-
-    prevVideoPlayerPausedRef.current = nextPrev;
-    wasPlayingBeforeVoiceMemoRef.current = wePausedIt;
-    if (action === 'resume') {
-      const elapsed = Date.now() - lastPauseToggleRef.current;
-      if (elapsed < PAUSE_DEBOUNCE_MS) return;
-      lastPauseToggleRef.current = Date.now();
-      mediaElement.play().catch(() => {
-        // Ignore play errors (e.g. user gesture requirements which should already be met)
-      });
-    }
-  }, [videoPlayerPaused, mediaElement, governancePaused, externalHold]);
+  useVoiceMemoPause({
+    mediaElement, contentId: currentItem?.contentId ?? currentItemId,
+    memoOpen: Boolean(voiceMemoOverlayState?.open), videoPlayerPaused,
+    locked: governancePaused || externalHold || emergencyPlaybackHold,
+    lastPauseToggleRef, debounceMs: PAUSE_DEBOUNCE_MS,
+  });
 
   // What the lost feed paused, its return plays again.
   const resumeAfterFeedRef = useRef(false);

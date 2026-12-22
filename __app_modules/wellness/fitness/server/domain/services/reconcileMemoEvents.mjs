@@ -8,7 +8,7 @@ export function discarded(decision) {
 
 function reviewed(data, decision) {
   if (!decision?.kept) return data;
-  const { reviewReason, reviewUntil, ...kept } = data;
+  const { reviewReason, reviewUntil, reviewPending, ...kept } = data;
   return kept;
 }
 
@@ -40,6 +40,18 @@ export function reconcileMemoEvents(session, decisions = {}, previous = {}) {
   const summaries = originalSummaries(session);
   const key = e => e.data?.memoId || legacyKey({ ...e.data, timestamp: e.timestamp });
   const stored = (previous.timeline?.events || []).filter(isMemo);
+  // An older browser may omit the pending marker or the reason. Preserve
+  // both for this ref until the server has committed an explicit decision.
+  const pending = new Map();
+  for (const memo of [...stored.map(e => e.data), ...originalSummaries(previous)]) {
+    if (!memo?.memoId || (!memo.reviewReason && !memo.reviewPending)) continue;
+    pending.set(memo.memoId, {
+      ...pending.get(memo.memoId),
+      ...(memo.reviewReason ? { reviewReason: memo.reviewReason } : {}),
+      ...(memo.reviewPending ? { reviewPending: true } : {}),
+    });
+  }
+  const resolve = (data, id) => reviewed({ ...data, ...pending.get(id) }, decisions[id]);
   for (const e of missingRecords(events.filter(isMemo), stored, item => key(item) && item.type + key(item))) {
     const index = events.findIndex(other => other?.timestamp > e.timestamp);
     events.splice(index < 0 ? events.length : index, 0, e);
@@ -62,7 +74,7 @@ export function reconcileMemoEvents(session, decisions = {}, previous = {}) {
     const id = identify(m);
     if (id && (discarded(decisions[id]) || seen.has(id))) continue;
     if (id) seen.add(id);
-    voiceMemos.push(id ? reviewed({ ...m, memoId: id }, decisions[id]) : m);
+    voiceMemos.push(id ? resolve({ ...m, memoId: id }, id) : m);
   }
   // An append creates a summary and turns off history's timeline fallback.
   // Carry forward even captures predating IDs. Count equal legacy entries
@@ -85,12 +97,13 @@ export function reconcileMemoEvents(session, decisions = {}, previous = {}) {
         continue;
       }
     }
-    const memo = reviewed({
+    const memo = resolve({
       ...(!memoId && e.timestamp == null ? { derivedFromTimeline: true } : {}),
       ...(memoId ? { memoId } : {}), timestamp: e.timestamp, transcript: text(e.data),
       durationSeconds: e.data.durationSeconds ?? e.data.duration_seconds ?? 0,
+      ...(e.data.reviewPending ? { reviewPending: true } : {}),
       ...(e.data.reviewReason ? { reviewReason: e.data.reviewReason } : {}),
-    }, decisions[memoId]);
+    }, memoId);
     const index = voiceMemos.findIndex(other => (other.timestamp ?? other.createdAt) > e.timestamp);
     voiceMemos.splice(index < 0 ? voiceMemos.length : index, 0, memo);
   }
@@ -102,7 +115,7 @@ export function reconcileMemoEvents(session, decisions = {}, previous = {}) {
       if (!isMemo(e) || !id) return [e];
       if (discarded(decisions[id]) || used.has(e.type + id)) return [];
       used.add(e.type + id);
-      return [{ ...e, data: reviewed(e.data, decisions[id]) }];
+      return [{ ...e, data: resolve(e.data, id) }];
     });
   }
   const result = { ...session };

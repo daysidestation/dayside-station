@@ -151,6 +151,9 @@ it.each([3411, 3309, 5483, 4036])('short waits %i', ms => {
 it.each(['manual', 'governance', 'memo', 'near-end', 'renderer'])('intent %s', kind => {
   const { identity, el, hook, snapshot } = replay(kind === 'near-end' ? 19999.8 : 10, kind === 'near-end');
   advance(2000);
+  // At this layer manual pause and memo capture both arrive as a native
+  // pause. The fitness player retains the ownership needed on review close.
+  // Governance can hold recovery before a native pause event arrives.
   if (kind === 'manual' || kind === 'memo') el.paused = true;
   if (kind === 'governance') hook.rerender({ held: true });
   if (kind === 'renderer') identity.invalidateRenderer();

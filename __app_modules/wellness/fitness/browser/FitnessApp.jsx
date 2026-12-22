@@ -2082,7 +2082,6 @@ const GlobalOverlays = ({ moduleLive = false }) => {
         onAddMemo={fitnessCtx.addVoiceMemoToSession}
         onReplaceMemo={fitnessCtx.replaceVoiceMemoInSession}
         sessionId={fitnessCtx.fitnessSession?.sessionId || fitnessCtx.fitnessSessionInstance?.sessionId}
-        playerRef={fitnessCtx.videoPlayerRef}
         preferredMicrophoneId={fitnessCtx.preferredMicrophoneId}
       />
       <FitnessToast toast={fitnessCtx.fitnessToast} onDone={fitnessCtx.dismissFitnessToast} />

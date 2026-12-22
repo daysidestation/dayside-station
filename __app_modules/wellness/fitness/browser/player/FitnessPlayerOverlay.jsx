@@ -58,7 +58,6 @@ const FitnessPlayerOverlay = ({ playerRef, showFullscreenVitals, onGovernanceUnl
     || governanceDisplay?.obligations?.some((obligation) => obligation.source === 'requirement'));
   const lockScreen = resolveLockScreen({ activeChallenge: challengeBackgrounded ? null : activeChallenge, governanceDisplay });
   const challengeEventRef = useRef({ id: null, status: null });
-  const wasPlayingBeforeOverlayRef = useRef(false);
 
   // Task 26: Local swap modal open state + engine-backed confirm handler.
   // Engine is reached via fitnessSessionInstance (session).governanceEngine —
@@ -104,20 +103,6 @@ const FitnessPlayerOverlay = ({ playerRef, showFullscreenVitals, onGovernanceUnl
       setSwapModalOpen(false);
     }
   }, [isSwapModalOpen, isCycleChallenge, activeChallenge?.swapAllowed]);
-
-  // Pause video when voice memo overlay opens
-  useEffect(() => {
-    if (voiceMemoOverlayOpen && playerRef?.current) {
-      const video = playerRef.current.getMediaElement?.() || playerRef.current;
-      if (video && typeof video.pause === 'function') {
-        wasPlayingBeforeOverlayRef.current = !video.paused;
-        if (!video.paused) {
-          video.pause();
-        }
-      }
-      fitnessCtx?.pauseMusicPlayer?.();
-    }
-  }, [voiceMemoOverlayOpen, playerRef, fitnessCtx]);
 
   useEffect(() => {
     if (!sessionInstance || typeof sessionInstance.logEvent !== 'function') {

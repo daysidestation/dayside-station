@@ -82,6 +82,7 @@ export class VoiceMemoManager {
         const transcriptPreview = newMemo.transcriptClean || newMemo.transcriptRaw || null;
         session.logEvent('voice_memo_start', {
           memoId: newMemo.memoId,
+          ...(newMemo.reviewPending ? { reviewPending: true } : {}),
           reviewReason: newMemo.reviewReason ?? null,
           elapsedSeconds: newMemo.sessionElapsedSeconds ?? null,
           videoTimeSeconds: newMemo.videoTimeSeconds ?? null,

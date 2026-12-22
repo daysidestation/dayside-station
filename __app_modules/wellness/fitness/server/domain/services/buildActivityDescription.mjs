@@ -47,7 +47,7 @@ export function buildActivityDescription(session, currentActivity = {}, warmupCo
   // Extract voice memos
   const voiceMemos = events
     .filter(e => {
-      if (e?.type !== 'voice_memo' || !e.data?.transcript || e.data.reviewReason) return false;
+      if (e?.type !== 'voice_memo' || !e.data?.transcript || e.data.reviewPending || e.data.reviewReason) return false;
       return !discarded(session.metadata?.memoDecisions?.[e.data.memoId]);
     })
     .map(e => e.data);

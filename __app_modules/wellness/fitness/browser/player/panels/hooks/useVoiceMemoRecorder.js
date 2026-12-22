@@ -139,6 +139,13 @@ const artifactMessage = (artifact) => {
 // Maximum recording duration: 5 minutes
 const MAX_RECORDING_MS = 5 * 60 * 1000;
 
+// API errors can include a response body containing the entire memo.
+const failureFields = (err, code, artifact) => ({
+  status: Number.isInteger(err?.status) && err.status >= 400 && err.status <= 599 ? err.status : null,
+  code,
+  artifactRef: typeof artifact?.ref === 'string' && /^vm_[a-zA-Z0-9]{16}$/.test(artifact.ref) ? artifact.ref : null,
+});
+
 /**
  * Pause media player if it's currently playing.
  * Handles multiple API shapes: direct pause(), getMediaController().pause().
@@ -246,6 +253,7 @@ const useVoiceMemoRecorder = ({
   const lastLevelAtRef = useRef(0);
   const signalRef = useRef(null);
   const recordingStartTimeRef = useRef(null);
+  const recordingEndTimeRef = useRef(null);
   const wasPlayingBeforeRecordingRef = useRef(false);
   const durationIntervalRef = useRef(null);
   const lastStateRef = useRef(null);
@@ -271,7 +279,7 @@ const useVoiceMemoRecorder = ({
       }
     }
     if (lastStateRef.current !== state) {
-      logVoiceMemo('recorder-state', { state, detail }, { level: 'debug' });
+      logVoiceMemo('recorder-state', { state }, { level: 'debug' });
       lastStateRef.current = state;
     }
   }, [logVoiceMemo, onStateChange]);
@@ -290,13 +298,7 @@ const useVoiceMemoRecorder = ({
     const normalized = normalizeRecorderError(err, fallbackMessage, code, retryable, artifact);
     setError(normalized);
     emitState('error', normalized);
-    logVoiceMemo('recorder-error', {
-      code: normalized.code,
-      message: normalized.message,
-      retryable: normalized.retryable,
-      artifactRef: artifact?.ref || null,
-      artifactState: artifact?.state || null
-    }, { level: 'warn' });
+    logVoiceMemo('recorder-error', failureFields(err, code, artifact), { level: 'warn' });
     if (typeof onError === 'function') {
       try {
         onError(normalized);
@@ -437,6 +439,8 @@ const useVoiceMemoRecorder = ({
     const signalQuality = signalRef.current?.quality || 'unknown';
     logVoiceMemo('recording-stop', { chunks: chunksRef.current.length });
 
+    const startedAt = recordingStartTimeRef.current ?? Date.now();
+    const endedAt = Math.min(recordingEndTimeRef.current ?? Date.now(), startedAt + MAX_RECORDING_MS);
     const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
     chunksRef.current = [];
 
@@ -469,8 +473,7 @@ const useVoiceMemoRecorder = ({
         signalQuality,
         mimeType: blob.type,
         sessionId: sessionId || null,
-        startedAt: recordingStartTimeRef.current || Date.now(),
-        endedAt: Date.now(),
+        startedAt, endedAt,
         context: {
           currentShow: fitnessCtx?.currentMedia?.showName || fitnessCtx?.currentMedia?.grandparentTitle,
           currentEpisode: fitnessCtx?.currentMedia?.title,
@@ -555,13 +558,8 @@ const useVoiceMemoRecorder = ({
         true,
         artifact
       );
-      logVoiceMemo('recording-upload-error', {
-        error: err?.message || String(err),
-        status: err?.status ?? null,
-        artifactRef: artifact?.ref || null,
-        artifactState: artifact?.state || null,
-        timedOut
-      }, { level: 'warn' });
+      logVoiceMemo('recording-upload-error', failureFields(err,
+        timedOut ? 'processing_timeout' : failure.code, artifact), { level: 'warn' });
     } finally {
       clearTimeout(timeoutId);
       setUploading(false);
@@ -632,6 +630,7 @@ const useVoiceMemoRecorder = ({
         handleRecordingStop();
       };
       recordingStartTimeRef.current = Date.now();
+      recordingEndTimeRef.current = null;
       setRecordingDuration(0);
       recorder.start();
       setIsRecording(true);
@@ -642,12 +641,13 @@ const useVoiceMemoRecorder = ({
       });
       clearDurationTimer();
       durationIntervalRef.current = setInterval(() => {
-        if (!recordingStartTimeRef.current) return;
+        if (recordingStartTimeRef.current == null) return;
         const elapsed = Date.now() - recordingStartTimeRef.current;
         setRecordingDuration(elapsed);
         // Auto-stop at max duration (5 minutes)
         if (elapsed >= MAX_RECORDING_MS) {
           logVoiceMemo('recording-max-duration-reached', { elapsed, maxMs: MAX_RECORDING_MS });
+          recordingEndTimeRef.current = recordingStartTimeRef.current + MAX_RECORDING_MS;
           try {
             mediaRecorderRef.current?.stop();
           } catch (_) { /* ignore */ }
@@ -678,6 +678,7 @@ const useVoiceMemoRecorder = ({
 
   const stopRecording = useCallback(() => {
     acquisitionRef.current = null;
+    recordingEndTimeRef.current ??= Date.now();
     logVoiceMemo('recording-stop-request');
     try {
       mediaRecorderRef.current?.stop();
@@ -734,6 +735,7 @@ const useVoiceMemoRecorder = ({
     if (!payload) throw new Error('No audio available for retry');
 
     retryAbortRef.current = new AbortController();
+    let timeoutId;
 
     try {
       setUploading(true);
@@ -741,7 +743,9 @@ const useVoiceMemoRecorder = ({
 
       const resp = await Promise.race([
         DaysideAPI('api/v1/fitness/voice_memo', payload, 'POST'),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Processing timed out')), UPLOAD_TIMEOUT_MS))
+        new Promise((_, reject) => {
+          timeoutId = setTimeout(() => reject(new Error('Processing timed out')), UPLOAD_TIMEOUT_MS);
+        })
       ]);
 
       if (retryAbortRef.current?.signal.aborted) {
@@ -770,13 +774,11 @@ const useVoiceMemoRecorder = ({
         savedArtifactRef.current = artifact;
         setSavedArtifact(artifact);
       }
-      logVoiceMemo('retry-transcription-error', {
-        error: err?.message || String(err),
-        artifactRef: artifact?.ref || null,
-        artifactState: artifact?.state || null
-      }, { level: 'warn' });
-      throw artifact ? Object.assign(new Error(artifactMessage(artifact)), { artifact }) : err;
+      const failure = uploadFailureCopy(err);
+      logVoiceMemo('retry-transcription-error', failureFields(err, failure.code, artifact), { level: 'warn' });
+      throw artifact ? Object.assign(new Error(artifactMessage(artifact)), { artifact }) : new Error(failure.message);
     } finally {
+      clearTimeout(timeoutId);
       setUploading(false);
       retryAbortRef.current = null;
     }

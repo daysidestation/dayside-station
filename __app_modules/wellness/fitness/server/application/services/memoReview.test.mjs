@@ -8,6 +8,9 @@ import { createFitnessRouter } from '../../api/fitness.mjs';
 import { SessionService } from './SessionService.mjs';
 import { FilesystemVoiceMemoArtifactStore } from '../../adapters/FilesystemVoiceMemoArtifactStore.mjs';
 import { YamlSessionDatastore } from '../../adapters/persistence/YamlSessionDatastore.mjs';
+import { FitnessActivityEnrichmentService } from '../FitnessActivityEnrichmentService.mjs';
+import { YamlFitnessHistoryRepository } from '../../adapters/YamlFitnessHistoryRepository.mjs';
+import { buildActivityDescription } from '../../domain/services/buildActivityDescription.mjs';
 
 const sessionId = '20261221100000';
 const hid = 'test';
@@ -173,10 +176,6 @@ it('keeps unmatched summaries and timeline entries without timestamps across rep
   }
 });
 
-import { FitnessActivityEnrichmentService } from '../FitnessActivityEnrichmentService.mjs';
-import { YamlFitnessHistoryRepository } from '../../adapters/YamlFitnessHistoryRepository.mjs';
-import { buildActivityDescription } from '../../domain/services/buildActivityDescription.mjs';
-
 it.each(['delete', 'replace'])('preserves %s and current session fields across a delayed provider update', async action => {
   await store.save({ ...base, strava: { activityId: 'fixture-id' } }, hid);
   const a = await append(1);
@@ -205,15 +204,17 @@ it.each(['delete', 'replace'])('preserves %s and current session fields across a
   expect(buildActivityDescription(saved)).toBeNull();
 });
 
-it('defers flagged historical enrichment until confirmed Keep and deduplicates replay', async () => {
+it.each(['quiet', 'present'])('defers %s historical enrichment until confirmed Keep and deduplicates replay', async signalQuality => {
   await store.save({ ...base, endTime: 2 }, hid);
   const reEnrichDescription = vi.fn(async () => {});
   memos.enrichment = { reEnrichDescription };
-  const { memo } = await upload(1);
+  const { memo } = await memos.transcribe({ sessionId, context: { signalQuality },
+    audioBuffer: Buffer.from([1]), mimeType: 'audio/webm' }, hid);
   expect(reEnrichDescription).not.toHaveBeenCalled();
   expect(buildActivityDescription(await read())).toBeNull();
   await review(memo.memoId, 'keep');
   await review(memo.memoId, 'keep');
+  expect(buildActivityDescription(await read()).description).toContain('fixture');
   expect(reEnrichDescription).toHaveBeenCalledTimes(1);
   expect(reEnrichDescription).toHaveBeenCalledWith(sessionId, expect.objectContaining({ memoId: memo.memoId, reviewReason: null }));
 });
@@ -245,4 +246,61 @@ it('commits owned decisions at 20 seconds before autosave and blocks later retri
   expect(artifacts.get(hid, a).discarded).toBe(true);
   expect(artifacts.get(hid, b).discarded).toBe(true);
   expect(provider).toHaveBeenCalledTimes(3);
+});
+
+it('filters pending takes when stale autosaves omit review fields', async () => {
+  const a = await append(1);
+  const stale = await read();
+  for (const evt of stale.timeline.events) {
+    if (evt.type !== 'voice_memo') continue;
+    delete evt.data.reviewReason;
+    delete evt.data.reviewPending;
+  }
+  await store.save(stale, hid);
+  expect(buildActivityDescription(await read())).toBeNull();
+  await review(a, 'keep');
+  expect(buildActivityDescription(await read()).description).toContain('fixture');
+});
+
+it('keeps clean provider recovery eligible without a listening reviewer', async () => {
+  await store.save({ ...base, endTime: 2 }, hid);
+  const reEnrichDescription = vi.fn(async () => {});
+  memos.enrichment = { reEnrichDescription };
+  provider.mockRejectedValueOnce(Object.assign(Error(), { status: 503 }));
+  const failed = await memos.transcribe({ sessionId, audioBuffer: Buffer.from([1]), mimeType: 'audio/webm' }, hid);
+  await memos.retryArtifact(hid, failed.artifact.ref);
+  expect(reEnrichDescription).toHaveBeenCalledOnce();
+  expect(buildActivityDescription(await read()).description).toContain('fixture');
+});
+
+it('skips the provider write when the confirmed memo is deleted during activity lookup', async () => {
+  await store.save({ ...base, strava: { activityId: 'fixture-id' } }, hid);
+  const ref = await append(1);
+  await review(ref, 'keep');
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const historyRepository = new YamlFitnessHistoryRepository({ root: path.join(dir, hid, 'fitness/log') });
+  const activityGateway = {
+    getActivity: async () => { entered.resolve(); return release.promise; },
+    updateActivity: vi.fn(),
+  };
+  const enrichment = new FitnessActivityEnrichmentService({ historyRepository, activityGateway, logger });
+  const task = enrichment.reEnrichDescription(sessionId, { memoId: ref, transcriptClean: 'fixture' });
+  await entered.promise;
+  await review(ref, 'delete');
+  release.resolve({});
+  await task;
+  expect(activityGateway.updateActivity).not.toHaveBeenCalled();
+});
+
+it('never publishes an interactive fallback that lacks an artifact for durable review', async () => {
+  await store.save({ ...base, endTime: 2 }, hid);
+  const reEnrichDescription = vi.fn(async () => {});
+  const fallback = new FitnessVoiceMemoService({
+    sessions, logger, transcription: { transcribeVoiceMemo: provider }, enrichment: { reEnrichDescription },
+  });
+  const result = await fallback.transcribe({ sessionId, audioBuffer: Buffer.from([1]) }, hid);
+  expect(result.kind).toBe('transcribed');
+  expect(reEnrichDescription).not.toHaveBeenCalled();
+  expect(buildActivityDescription(await read())).toBeNull();
 });

@@ -93,8 +93,8 @@ export class FitnessVoiceMemoService {
       this.applyMemoDecision(householdId, record);
       // Only the historical append path was eligible for backfill. Live
       // workouts flow through normal activity enrichment when they end.
-      if (action === 'keep' && record.reviewReason && record.persistedToSession && !record.kept) {
-        this.#enrich(id, { ...memo, reviewReason: null, reviewUntil: null });
+      if (action === 'keep' && (record.reviewReason || record.reviewPending) && record.persistedToSession && !record.kept) {
+        this.#enrich(id, { ...memo, reviewPending: false, reviewReason: null, reviewUntil: null });
       }
     }
     return result;
@@ -113,7 +113,7 @@ export class FitnessVoiceMemoService {
     const now = this.clock.now();
     if (current.audioPurgedAt == null) this.artifacts.purgeAudio(householdId, record.ref, now);
     this.artifacts.update(householdId, record.ref, {
-      reviewReason: null, reviewUntil: null, attemptStartedAt: null, nextAttemptAt: null, updatedAt: now,
+      reviewPending: false, reviewReason: null, reviewUntil: null, attemptStartedAt: null, nextAttemptAt: null, updatedAt: now,
       ...(removed
         ? { discarded: true, transcript: null, context: null, lastFailure: null, state: ARTIFACT_STATES.EXPIRED }
         : { kept: true, persistedToSession: true, state: ARTIFACT_STATES.TRANSCRIBED }),
@@ -380,7 +380,9 @@ export class FitnessVoiceMemoService {
     transcript.clean = reviewTranscript(reason, transcript.raw, transcript.clean);
     const reviewUntil = retain ? now + 900_000 : null;
     const updated = this.artifacts.update(householdId, record.ref, {
-      reviewReason: reason, reviewUntil,
+      // Interactive takes can still be dismissed or redone. A clean
+      // background recovery has no reviewer waiting and remains eligible.
+      reviewPending: trigger === 'interactive', reviewReason: reason, reviewUntil,
       transcript, transcribedAt: now, attempts: (record.attempts || 0) + 1,
       lastFailure: null, nextAttemptAt: null, updatedAt: now,
     });
@@ -530,7 +532,7 @@ export class FitnessVoiceMemoService {
       context: this.#withHouseholdMembers(sessionContext, householdId),
     });
     const memo = {
-      ...providerMemo, durationSeconds: memoDuration(input.startedAt, input.endedAt),
+      ...providerMemo, reviewPending: true, durationSeconds: memoDuration(input.startedAt, input.endedAt),
       reviewReason: reviewReason(sessionContext, { raw: providerMemo.transcriptRaw, clean: providerMemo.transcriptClean }),
       reviewUntil: null,
     };
@@ -543,7 +545,7 @@ export class FitnessVoiceMemoService {
         const endMs = existing?.endTime || (existing?.session?.end ? Date.parse(existing.session.end) : null);
         if (Boolean(endMs) && endMs < this.clock.now()) {
           const appended = await this.sessions.appendVoiceMemo(sessionId, householdId, {
-            reviewReason: memo.reviewReason,
+            reviewPending: true, reviewReason: memo.reviewReason,
             transcriptClean: memo.transcriptClean, transcriptRaw: memo.transcriptRaw,
             durationSeconds: memo.durationSeconds, createdAt: memo.createdAt, memoId: memo.memoId,
           });
@@ -559,12 +561,12 @@ export class FitnessVoiceMemoService {
       }
     }
 
-    if (meaningful) this.#enrich(sessionId, memo);
+    // A local-only review cannot authorize a provider backfill.
     return { kind: 'transcribed', memo };
   }
 
   #enrich(sessionId, memo) {
-    if (!this.enrichment || memo.reviewReason) return;
+    if (!this.enrichment || memo.reviewPending || memo.reviewReason) return;
     this.enrichment.reEnrichDescription(sessionKey(sessionId) || sessionId, memo).catch(error => {
       this.logger.warn?.('strava.voice_memo_backfill.failed', { sessionId, code: error?.code });
     });
@@ -582,6 +584,7 @@ function memoFromRecord(record) {
   return {
     memoId: record.ref,
     artifactRef: record.ref,
+    ...(record.reviewPending ? { reviewPending: true } : {}),
     reviewReason: record.reviewReason ?? null,
     reviewUntil: record.reviewUntil ?? null,
     sessionId: record.sessionId || null,

@@ -49,7 +49,7 @@ const INDEX_DIR_NAME = '_index';
 // v7: each participant carries isGuest (the show screen's per-rider episode badge).
 // v8: junk sessions (shared/junkSession.mjs) are left out of the list.
 // v9: media.items lists every video played (episode history credits each).
-const INDEX_VERSION = 10; // Include memo IDs in history.
+const INDEX_VERSION = 11; // Include pending review state in history.
 
 /**
  * Derive session date from sessionId
@@ -349,6 +349,7 @@ export class YamlSessionDatastore extends ISessionDatastore {
     if (!transcript) return null;
 
     const canonicalMemo = {
+      ...(memo.reviewPending ? { reviewPending: true } : {}),
       ...(memo.reviewReason ? { reviewReason: memo.reviewReason } : {}),
       transcript,
       durationSeconds: Number.isFinite(memo?.durationSeconds) ? memo.durationSeconds : 0,
@@ -380,6 +381,7 @@ export class YamlSessionDatastore extends ISessionDatastore {
       type: 'voice_memo',
       timestamp: Date.now(),
       data: {
+        ...(canonicalMemo.reviewPending ? { reviewPending: true } : {}),
         ...(canonicalMemo.reviewReason ? { reviewReason: canonicalMemo.reviewReason } : {}),
         transcript: canonicalMemo.transcript,
         durationSeconds: canonicalMemo.durationSeconds,
@@ -707,6 +709,7 @@ export class YamlSessionDatastore extends ISessionDatastore {
           .filter(e => e.type === 'voice_memo' && e.data)
           .map(e => ({
             memoId: e.data.memoId,
+            reviewPending: e.data.reviewPending,
             reviewReason: e.data.reviewReason,
             transcript: e.data.transcript || e.data.transcriptPreview || '',
             durationSeconds: e.data.durationSeconds ?? e.data.duration_seconds ?? 0,
@@ -717,6 +720,7 @@ export class YamlSessionDatastore extends ISessionDatastore {
         .filter(m => m.transcript)
         .map(m => ({
           ...(m.memoId ? { memoId: m.memoId } : {}),
+          ...(m.reviewPending ? { reviewPending: true } : {}),
           ...(m.reviewReason ? { reviewReason: m.reviewReason } : {}),
           transcript: typeof m.transcript === 'string' ? m.transcript.slice(0, 300) : '',
           durationSeconds: m.durationSeconds ?? 0,
