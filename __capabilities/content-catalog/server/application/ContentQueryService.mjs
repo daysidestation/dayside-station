@@ -2,6 +2,7 @@
 
 import { ItemSelectionService } from "../domain/services/ItemSelectionService.mjs";
 import { RelevanceScoringService } from "../domain/services/RelevanceScoringService.mjs";
+import { applyFits, describe, groupOrder, rankByIntent, topOf } from "../domain/services/SearchIntentRanking.mjs";
 import { IContentQueryPort } from "./ports/IContentQueryPort.mjs";
 
 /**
@@ -11,6 +12,10 @@ import { IContentQueryPort } from "./ports/IContentQueryPort.mjs";
  */
 /** Sources that hold the household's own hand-made content (served from memory). */
 const DEFAULT_PRIORITY_SOURCES = ['list', 'query'];
+
+/** The source most named things live in: the top results wait for it, up to the limit below. */
+const LIBRARY_SOURCE = 'plex';
+const TOP_WAIT_MS = 3000;
 
 /**
  * Application service for orchestrating content queries across multiple sources.
@@ -25,6 +30,8 @@ export class ContentQueryService extends IContentQueryPort {
   #sourceTimeoutsMs;
   #deadline;
   #prioritySources;
+  #intentJudge;
+  #topWaitMs;
 
   /**
    * @param {Object} deps
@@ -41,11 +48,13 @@ export class ContentQueryService extends IContentQueryPort {
   /** (id) → the text: container a text item plays in, or null (TextCollectionAdapter.containerOf). */
   #textContainerOf = null;
 
-  constructor({ contentCatalog, mediaProgressMemory = null, prefixAliases = {}, logger = console, aliasResolver = null, adapterTimeoutMs = 3000, sourceTimeoutsMs = {}, deadline = { run: work => work }, clock = () => Date.now(), textContainerOf = null, prioritySources = DEFAULT_PRIORITY_SOURCES }) {
+  constructor({ contentCatalog, mediaProgressMemory = null, prefixAliases = {}, logger = console, aliasResolver = null, adapterTimeoutMs = 3000, sourceTimeoutsMs = {}, deadline = { run: work => work }, clock = () => Date.now(), textContainerOf = null, prioritySources = DEFAULT_PRIORITY_SOURCES, intentJudge = null, topWaitMs = TOP_WAIT_MS }) {
     super();
     // The household's own hand-made content (watchlists, programs, menus, saved queries):
     // searched and streamed ahead of every other source, tagged `tier: 'own'`.
     this.#prioritySources = new Set(prioritySources);
+    this.#intentJudge = intentJudge;
+    this.#topWaitMs = topWaitMs;
     this.#clock = clock;
     this.#textContainerOf = typeof textContainerOf === 'function' ? textContainerOf : null;
     if (!contentCatalog?.search) throw new Error('ContentQueryService requires contentCatalog');
@@ -441,6 +450,18 @@ export class ContentQueryService extends IContentQueryPort {
     const streamContext = { gatekeeper, query, idTargets, emittedIds };
     let completed = false;
 
+    // The leading rows, chosen once and sent once (`top`): a row drawn never moves.
+    const found = [];
+    let topSent = !query.text;
+    let topDue = false;
+    let topTimer = null;
+    const topWait = topSent ? null : new Promise((resolve) => {
+      topTimer = setTimeout(() => { topDue = true; resolve(); }, this.#topWaitMs);
+      topTimer.unref?.();
+    });
+    const topReady = () => !topSent && found.length > 0
+      && (topDue || (sources.includes(LIBRARY_SOURCE) && !pending.has(LIBRARY_SOURCE) && partials.length === 0));
+
     try {
       // Yield initial pending state
       yield { event: 'pending', sources: [...pending], intent: resolvedIntent };
@@ -493,10 +514,19 @@ export class ContentQueryService extends IContentQueryPort {
       while (remaining.length > 0 || partials.length > 0) {
         if (searchController.signal.aborted) break;
 
+        if (topReady()) {
+          topSent = true;
+          const top = await this.#topEvent(found, query.text);
+          if (searchController.signal.aborted) break;
+          yield top;
+          continue;
+        }
+
         if (partials.length > 0) {
           const { source, items: raw } = partials.shift();
           if (!pending.has(source)) continue;
           const items = this.#streamItems(source, raw, streamContext);
+          found.push(...items);
           if (items.length > 0) yield { event: 'results', source, items, tier: tierOf(source), pending: [...pending] };
           continue;
         }
@@ -505,6 +535,7 @@ export class ContentQueryService extends IContentQueryPort {
         const winner = await Promise.race([
           ...remaining.map((p, i) => p.then(result => ({ result, index: i }))),
           partialArrived.then(() => ({ partial: true })),
+          ...(!topSent && !topDue ? [topWait.then(() => ({ partial: true }))] : []),
         ]);
         wakeForPartial = null;
         if (winner.partial) continue;
@@ -524,10 +555,12 @@ export class ContentQueryService extends IContentQueryPort {
             if (emittedIds.has(key)) continue;
             emittedIds.add(key);
             const { _idMatch, ...visible } = item;
+            const scored = { ...visible, score: RelevanceScoringService.score(item, query.text) };
+            found.push(scored);
             yield {
               event: 'results',
               source: itemSource,
-              items: [{ ...visible, score: RelevanceScoringService.score(item, query.text) }],
+              items: [scored],
               pending: [...pending]
             };
           }
@@ -546,14 +579,20 @@ export class ContentQueryService extends IContentQueryPort {
         // already sent). Otherwise the client cannot distinguish this answered
         // source from a genuinely hanging sibling at its bounded deadline.
         const items = skipped || !result?.items?.length ? [] : this.#streamItems(source, result.items, streamContext);
+        found.push(...items);
         yield { event: 'results', source, items, tier: tierOf(source), pending: [...pending] };
       }
 
       if (searchController.signal.aborted) return;
+      if (!topSent && found.length > 0) {
+        topSent = true;
+        yield await this.#topEvent(found, query.text);
+      }
 
       completed = true;
       yield { event: 'complete', totalMs: Math.round(performance.now() - searchStart), warnings: warnings.length > 0 ? warnings : undefined };
     } finally {
+      clearTimeout(topTimer);
       signal?.removeEventListener?.('abort', abortFromCaller);
       // A consumer that stopped early (the route's iterator.return()) leaves
       // sources running; cancel them.
@@ -568,6 +607,25 @@ export class ContentQueryService extends IContentQueryPort {
       };
       this.#logger.info?.('content-query.searchStream.complete', logData);
     }
+  }
+
+  /**
+   * The leading rows by what the words mean, each with the words for what it is, and the order
+   * of the groups below. The judge, when there is one, may reorder inside a step only.
+   */
+  async #topEvent(found, text) {
+    const { broad, ranked } = rankByIntent(found, text);
+    const verdict = await (this.#intentJudge?.judge(text, ranked) ?? null);
+    const ordered = applyFits(ranked, verdict?.fits);
+    const top = topOf(ordered);
+    this.#logger.info?.('content-query.top', {
+      broad, judged: Boolean(verdict), considered: found.length, kinds: top.map(({ kind }) => kind),
+    });
+    return {
+      event: 'top',
+      items: top.map(({ item, kind }) => ({ ...item, intentKind: kind, line: describe(item, kind) })),
+      groups: groupOrder(ordered, verdict?.domains),
+    };
   }
 
   /**

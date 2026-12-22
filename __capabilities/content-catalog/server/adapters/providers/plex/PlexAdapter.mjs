@@ -6,6 +6,8 @@ import { libraryKindsMap, configuredLibraryKind, kindFromLabels, kindLabelIn } f
 import { ListableItem } from "../../../domain/capabilities/Listable.mjs";
 import { PlayableItem } from "../../../domain/capabilities/Playable.mjs";
 import { ContentCategory } from "../../../domain/value-objects/ContentCategory.mjs";
+import { PlexGenreSearch } from "./PlexGenreSearch.mjs";
+import { singularize } from "../../../domain/services/RelevanceScoringService.mjs";
 import { PlexClient } from "./PlexClient.mjs";
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { subtitleKind } from '#shared/contracts/media/subtitles.mjs';
@@ -420,6 +422,7 @@ export class PlexAdapter {
   #storagePathCache = new Map();
   // Section → its genres' names by tag key (a genre filter's title), kept ten minutes.
   #genreNames = new Map();
+  #genreSearch;
   #curriculumEnrichment;
   #libraryKinds;
   #clock;
@@ -468,6 +471,12 @@ export class PlexAdapter {
     this.#clock = typeof deps.clock === 'function' ? deps.clock : () => Date.now();
     this.#httpClient = deps.httpClient;
     this.client = new PlexClient(config, { httpClient: deps.httpClient, logger: config.logger || deps.logger });
+    this.#genreSearch = new PlexGenreSearch({
+      client: { getContainer: (...args) => this.client.getContainer(...args) },
+      sections: () => this.#knownSections(),
+      clock: this.#clock,
+      logger: config.logger || deps.logger,
+    });
     this.host = config.host.replace(/\/$/, '');
     this.token = config.token || '';
     this.protocol = config.protocol || 'hls';
@@ -3423,8 +3432,18 @@ export class PlexAdapter {
         ? Promise.resolve(this.client.searchSeasons?.(query.text, { limit, ...withSignal })).catch(() => [])
         : Promise.resolve([]);
 
-      const [hub, playlists, seasons] = await Promise.all([hubSearch, playlistSearch, seasonSearch]);
+      // A whole genre is something to open, for a caller with no narrower surface.
+      const genreSearch = tier === 1 && !query.mediaType && !query.tier1AllowedTypes?.length
+        ? this.#genreSearch.find(query.text, { signal, libraryIds })
+        : Promise.resolve([]);
+
+      let [hub, playlists, seasons, genres] = await Promise.all([hubSearch, playlistSearch, seasonSearch, genreSearch]);
       if (signal?.aborted) throw searchAbortError(signal);
+      // Plex matches words as typed: "silly symphonies" finds nothing, "silly symphony" the show.
+      const singular = singularize(query.text.trim().toLowerCase());
+      if (!hub?.results?.length && !hub?.collectionTags?.length && singular !== query.text.trim().toLowerCase()) {
+        hub = await this.client.hubSearch(singular, { limit, ...withSignal });
+      }
       let items = hub?.results || [];
       const knownKeys = new Set(items.map(i => String(i.ratingKey)));
       items = [...(seasons || []).filter(s => !knownKeys.has(String(s.ratingKey))), ...items];
@@ -3486,7 +3505,7 @@ export class PlexAdapter {
         });
 
         // Playlists first — they're curated content the user actively wants
-        const combined = [...playlists, ...converted];
+        const combined = [...playlists, ...genres.map((genre) => this.#genreItem(genre)), ...converted];
         return { items: combined, total: combined.length };
       }
 
@@ -3594,7 +3613,7 @@ export class PlexAdapter {
         .then(() => this.client.getContainer('/library/sections', { deadline: { timeoutMs: SEARCH_SECTION_TYPES_FETCH_DEADLINE_MS } }))
         .then((data) => {
           const types = new Map((data?.MediaContainer?.Directory || []).map((d) => [String(d.key), d.type]));
-          this.#sectionTypeCache = { fetchedAt: now, types };
+          this.#sectionTypeCache = { fetchedAt: now, types, sections: data?.MediaContainer?.Directory || [] };
           this.#sectionTypeFailedAt = null;
         })
         .catch((error) => {
@@ -3604,6 +3623,12 @@ export class PlexAdapter {
         .finally(() => { this.#sectionTypeFetch = null; });
     }
     return this.#sectionTypeCache?.types ?? null;
+  }
+
+  /** The library list from the same cache, waited for when it is being read; [] while unavailable. */
+  async #knownSections() {
+    if (!this.#knownSectionTypes()) await this.#sectionTypeFetch;
+    return this.#sectionTypeCache?.sections ?? [];
   }
 
   /** What was kept of a series: `{count, labels}` (both null for a show's failed read), or null. */
@@ -3768,8 +3793,36 @@ export class PlexAdapter {
         category: this.#mapTypeToCategory(item.type),
         year: item.year || null,
         librarySectionTitle: item.librarySectionTitle || null,
+        ...(item.type === 'collection' && this.#knownSectionTypes()?.get(String(item.librarySectionID))
+          ? { librarySectionType: this.#knownSectionTypes().get(String(item.librarySectionID)) } : {}),
         childCount: item.leafCount || item.childCount || 0
       }
+    });
+  }
+
+  /** Reads what a search looks in memory for (genre names), so the first search has it. */
+  prepareSearch() {
+    return this.#genreSearch.prepare();
+  }
+
+  #genreItem({ localId, title, size, section }) {
+    return new ListableItem({
+      id: `plex:${localId}`,
+      source: 'plex',
+      localId,
+      title,
+      itemType: 'container',
+      childCount: size,
+      thumbnail: null,
+      metadata: {
+        type: 'genre',
+        category: ContentCategory.CONTAINER,
+        sourceType: 'plexFilter',
+        librarySectionID: section.id,
+        librarySectionTitle: section.title,
+        librarySectionType: section.type,
+        childCount: size,
+      },
     });
   }
 
