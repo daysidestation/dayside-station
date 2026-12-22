@@ -304,79 +304,79 @@ export function createPianoAchievementProvider({
   /** A player's piece log. Throws while a level they earned is not in it: the award is then unknown, never missed. */
   const wholeLog = (id) => { pieceLog.checkComplete?.(id); return pieceLog.list(id); };
 
-  function piecesFinished({ learnerIds, week, studyDay }) {
+  /**
+   * Each player's milestones from their own piece log. A log that cannot be read says nothing about the other players,
+   * so it is unknown for its owner alone; no piece log at all is unknown for everybody.
+   */
+  const fromPieceLogs = (read, milestonesOf) => (ctx) => {
     if (!pieceLog) throw new Error('piece log unavailable');
     const out = {};
-    for (const id of learnerIds) {
-      const first = new Map(); // key -> the earliest dated finish, which is the only one that counts
-      for (const entry of wholeLog(id)) {
-        const atMs = Date.parse(entry?.at ?? '');
-        if (!Number.isFinite(atMs) || !entry.scoreId || !PIECE_LEVEL_LABELS[entry.level]) continue;
-        const key = `${entry.level}:${entry.scoreId}`;
-        const candidate = { day: studyDay(atMs), atMs, key, scoreId: entry.scoreId, level: entry.level };
-        if (earlier(candidate, first.get(key))) first.set(key, candidate);
-      }
-      out[id] = [...first.values()]
-        .filter((piece) => inWeek(piece.day, week))
-        .sort((a, b) => a.day.localeCompare(b.day) || a.atMs - b.atMs || a.key.localeCompare(b.key))
-        .map((piece) => ({ key: piece.key, day: piece.day, label: `${pieceTitle(piece.scoreId)} all ${PIECE_LEVEL_LABELS[piece.level]}` }));
-    }
-    return out;
-  }
-
-  /** One piece-log level as a milestone keyed by the piece: Polish gem or diamond. */
-  const polishAwards = (level, noun) => ({ learnerIds, week, studyDay }) => {
-    if (!pieceLog) throw new Error('piece log unavailable');
-    const out = {};
-    for (const id of learnerIds) {
-      const first = new Map();
-      for (const entry of pieceLog.list(id)) {
-        const atMs = Date.parse(entry?.at ?? '');
-        if (!Number.isFinite(atMs) || !entry.scoreId || entry.level !== level) continue;
-        const candidate = { day: studyDay(atMs), atMs, key: entry.scoreId };
-        if (earlier(candidate, first.get(candidate.key))) first.set(candidate.key, candidate);
-      }
-      out[id] = [...first.values()]
-        .filter((award) => inWeek(award.day, week))
-        .sort((a, b) => a.day.localeCompare(b.day) || a.atMs - b.atMs || a.key.localeCompare(b.key))
-        .map((award) => ({ key: award.key, day: award.day, label: `${pieceTitle(award.key)} Polish ${noun}` }));
+    for (const id of ctx.learnerIds) {
+      let entries;
+      try { entries = read(id); } catch (error) { ctx.unknownFor(id, error); continue; }
+      out[id] = milestonesOf(entries, ctx);
     }
     return out;
   };
 
-  /** Each piece's first time at each level, with the level. How many of them pay is the rule's cap. */
-  function wholePieces({ learnerIds, week, studyDay }) {
-    if (!pieceLog) throw new Error('piece log unavailable');
-    const out = {};
-    for (const id of learnerIds) {
-      const first = new Map();
-      for (const entry of wholeLog(id)) {
-        const atMs = Date.parse(entry?.at ?? '');
-        if (!Number.isFinite(atMs) || !entry.scoreId || !Object.hasOwn(WHOLE_PIECE_LEVELS, entry.level)) continue;
-        const { level, words } = WHOLE_PIECE_LEVELS[entry.level];
-        const candidate = { day: studyDay(atMs), atMs, key: `${level}:${entry.scoreId}`, scoreId: entry.scoreId, level, words };
-        if (earlier(candidate, first.get(candidate.key))) first.set(candidate.key, candidate);
-      }
-      // A piece all Gold before is not newly all Bronze: its passages were cut again and replayed. Silver says nothing:
-      // the final join can be played before every passage has its coin.
-      const replayed = (piece) => piece.level === 'bronze'
-        && [...first.values()].some((other) => other.scoreId === piece.scoreId && (other.level === 'gold' || other.level === 'diamond') && other.atMs < piece.atMs);
-      out[id] = [...first.values()]
-        .filter((piece) => inWeek(piece.day, week) && !replayed(piece))
-        .sort((a, b) => a.day.localeCompare(b.day) || a.atMs - b.atMs || a.key.localeCompare(b.key))
-        .map((piece) => ({ key: piece.key, day: piece.day, label: `${pieceTitle(piece.scoreId)} ${piece.words}`, level: piece.level }));
+  function piecesFinished(entries, { week, studyDay }) {
+    const first = new Map(); // key -> the earliest dated finish, which is the only one that counts
+    for (const entry of entries) {
+      const atMs = Date.parse(entry?.at ?? '');
+      if (!Number.isFinite(atMs) || !entry.scoreId || !PIECE_LEVEL_LABELS[entry.level]) continue;
+      const key = `${entry.level}:${entry.scoreId}`;
+      const candidate = { day: studyDay(atMs), atMs, key, scoreId: entry.scoreId, level: entry.level };
+      if (earlier(candidate, first.get(key))) first.set(key, candidate);
     }
-    return out;
+    return [...first.values()]
+      .filter((piece) => inWeek(piece.day, week))
+      .sort((a, b) => a.day.localeCompare(b.day) || a.atMs - b.atMs || a.key.localeCompare(b.key))
+      .map((piece) => ({ key: piece.key, day: piece.day, label: `${pieceTitle(piece.scoreId)} all ${PIECE_LEVEL_LABELS[piece.level]}` }));
+  }
+
+  /** One piece-log level as a milestone keyed by the piece: Polish gem or diamond. */
+  const polishAwards = (level, noun) => (entries, { week, studyDay }) => {
+    const first = new Map();
+    for (const entry of entries) {
+      const atMs = Date.parse(entry?.at ?? '');
+      if (!Number.isFinite(atMs) || !entry.scoreId || entry.level !== level) continue;
+      const candidate = { day: studyDay(atMs), atMs, key: entry.scoreId };
+      if (earlier(candidate, first.get(candidate.key))) first.set(candidate.key, candidate);
+    }
+    return [...first.values()]
+      .filter((award) => inWeek(award.day, week))
+      .sort((a, b) => a.day.localeCompare(b.day) || a.atMs - b.atMs || a.key.localeCompare(b.key))
+      .map((award) => ({ key: award.key, day: award.day, label: `${pieceTitle(award.key)} Polish ${noun}` }));
+  };
+
+  /** Each piece's first time at each level, with the level. How many of them pay is the rule's cap. */
+  function wholePieces(entries, { week, studyDay }) {
+    const first = new Map();
+    for (const entry of entries) {
+      const atMs = Date.parse(entry?.at ?? '');
+      if (!Number.isFinite(atMs) || !entry.scoreId || !Object.hasOwn(WHOLE_PIECE_LEVELS, entry.level)) continue;
+      const { level, words } = WHOLE_PIECE_LEVELS[entry.level];
+      const candidate = { day: studyDay(atMs), atMs, key: `${level}:${entry.scoreId}`, scoreId: entry.scoreId, level, words };
+      if (earlier(candidate, first.get(candidate.key))) first.set(candidate.key, candidate);
+    }
+    // A piece all Gold before is not newly all Bronze: its passages were cut again and replayed. Silver says nothing:
+    // the final join can be played before every passage has its coin.
+    const replayed = (piece) => piece.level === 'bronze'
+      && [...first.values()].some((other) => other.scoreId === piece.scoreId && (other.level === 'gold' || other.level === 'diamond') && other.atMs < piece.atMs);
+    return [...first.values()]
+      .filter((piece) => inWeek(piece.day, week) && !replayed(piece))
+      .sort((a, b) => a.day.localeCompare(b.day) || a.atMs - b.atMs || a.key.localeCompare(b.key))
+      .map((piece) => ({ key: piece.key, day: piece.day, label: `${pieceTitle(piece.scoreId)} ${piece.words}`, level: piece.level }));
   }
 
   const sources = [
     { activity: 'board-game-level', part: 'milestones', read: boardGameLevels },
     { activity: 'piano-practice', part: 'days', read: practiceDays },
     { activity: 'piano-rung', part: 'milestones', read: rungsReached },
-    { activity: 'piano-piece', part: 'milestones', read: piecesFinished },
-    { activity: 'piano-polish-gem', part: 'milestones', read: polishAwards('polish-gem', 'gem') },
-    { activity: 'piano-polish-diamond', part: 'milestones', read: polishAwards('polish-diamond', 'diamond') },
-    { activity: 'piano-whole-piece', part: 'milestones', read: wholePieces },
+    { activity: 'piano-piece', part: 'milestones', read: fromPieceLogs(wholeLog, piecesFinished) },
+    { activity: 'piano-polish-gem', part: 'milestones', read: fromPieceLogs((id) => pieceLog.list(id), polishAwards('polish-gem', 'gem')) },
+    { activity: 'piano-polish-diamond', part: 'milestones', read: fromPieceLogs((id) => pieceLog.list(id), polishAwards('polish-diamond', 'diamond')) },
+    { activity: 'piano-whole-piece', part: 'milestones', read: fromPieceLogs(wholeLog, wholePieces) },
     ...Object.entries(COIN_CONTESTS).map(([metal, activity]) => ({ activity, part: 'contest', read: coinsOf(metal) })),
     ...Object.entries(LEVEL_CONTESTS).map(([game, { activity, lift }]) => ({
       activity, part: 'contest', read: weeklyBest({ game, unit: 'level', counts: (g) => isRankedLevelWin(game, g), valueOf: (g) => g.level, lift }),
@@ -396,22 +396,29 @@ export function createPianoAchievementProvider({
       const contests = {};
       const unavailable = [];
       const ctx = { ...args, learnerIds, readGame: gameReader({ ...args, learnerIds }), readCoins: coinReader({ ...args, learnerIds }) };
+      const warn = (activity, error, who = {}) => logger?.warn?.('piano.achievements.source-unavailable', {
+        activity, ...who, week: args.week?.from ?? null, error: error?.message ?? String(error),
+      });
       const t0 = Date.now();
       for (const source of sources) {
+        const unknown = new Set(); // the players this source could not be read for
+        const unknownFor = (id, error) => { unknown.add(id); warn(source.activity, error, { userId: id }); };
         try {
-          const got = await source.read(ctx);
+          const got = await source.read({ ...ctx, unknownFor });
           if (source.part === 'contest') {
             contests[source.activity] = got;
           } else if (source.part === 'played') {
             for (const id of learnerIds) learners[id].played = got.played[id];
             if (got.partial) unavailable.push(source.activity);
           } else {
-            for (const id of learnerIds) learners[id][source.part][source.activity] = got[id] ?? [];
+            for (const id of learnerIds) {
+              // Left out rather than empty: an empty list would say they earned nothing.
+              if (unknown.has(id)) (learners[id].unavailable ??= []).push(source.activity);
+              else learners[id][source.part][source.activity] = got[id] ?? [];
+            }
           }
         } catch (error) {
-          logger?.warn?.('piano.achievements.source-unavailable', {
-            activity: source.activity, week: args.week?.from ?? null, error: error?.message ?? String(error),
-          });
+          warn(source.activity, error);
           unavailable.push(source.activity);
         }
       }

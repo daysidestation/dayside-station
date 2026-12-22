@@ -134,31 +134,34 @@ export class PianoLearnCoachService {
   }
   /**
    * Finds what saves from before a restart still owe, once per player: at their next event, or when a week is judged
-   * before that. Looked for again while a file could not be read. Never throws.
+   * before that. Looked for again while a file could not be read, and a save that will not open counts as owing both
+   * until then: a contest decided without its coin could not be put right. Never throws.
    */
   #lookForOwed(userId) {
     if (this.#owedRead.has(userId)) return;
     let sure = true;
-    const guard = (work) => {
+    const guard = (work, unread) => {
       try { work(); } catch (error) {
-        if (!/^YAML/.test(error?.name ?? '')) sure = false; // a damaged file will not read later either
+        if (!/^YAML/.test(error?.name ?? '')) { sure = false; unread?.(); } // a damaged file will not read later either
         this.logger?.warn?.('piano.learn.owed-unreadable', { userId, error: error?.message ?? String(error) });
       }
     };
     guard(() => {
-      for (const key of this.receiptStore.listPending?.(userId) ?? []) guard(() => {
+      const keys = this.receiptStore.listPending?.(userId) ?? [];
+      if (this.#owed.get(userId)?.has(null)) this.#setOwed(userId, null); // they could not be listed last time
+      for (const key of keys) guard(() => {
         const missing = (this.receiptStore.loadPending(userId, key)?.earned ?? []).map((take) => this.#missing(userId, take));
         if (missing.some((take) => !take.sure)) sure = false;
         this.#setOwed(userId, key, { coins: missing.some((take) => take.coins), levels: missing.some((take) => take.levels) });
-      });
-    });
+      }, () => this.#setOwed(userId, key, { coins: true, levels: true }));
+    }, () => this.#setOwed(userId, null, { coins: true, levels: true }));
     if (sure) this.#owedRead.add(userId);
   }
   /** Notes what the player's other pieces are owed. None of it may cost the take at hand. */
   #noteOwed(userId, scoreKey) {
     this.#lookForOwed(userId);
     for (const other of [...(this.#owed.get(userId)?.keys() ?? [])]) {
-      if (other === scoreKey) continue;
+      if (other === scoreKey || other === null) continue; // null: the saves could not be listed
       try { this.#recover(userId, other); } catch (error) {
         this.logger?.warn?.('piano.learn.coins-not-noted', { userId, error: error?.message ?? String(error) });
       }

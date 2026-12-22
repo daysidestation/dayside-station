@@ -339,7 +339,9 @@ The achievement kinds read the **achievement evidence** port
 (`IAchievementEvidence`): each module hands `createEconomyEarningsRuntime` a
 provider `{name, activities, week(args)}` and `CompositeAchievementEvidence`
 merges them; a provider that throws makes only its activities
-`indeterminate` (`economy.gems.evidence-unavailable`). The preview reads it once
+`indeterminate` (`economy.gems.evidence-unavailable`). What could not be read
+for one learner alone goes in that learner's own `unavailable` list and is
+`indeterminate` for them only. The preview reads it once
 per week per minute and only when a rule of those kinds exists; every evidence
 fact on the bus drops that shared copy early (see
 [Kept boards](#kept-boards-and-what-drops-them)).
@@ -938,8 +940,9 @@ is the preview's current study day, `currentStudyDay()`).
   stays `settled: false` too: a folder missing in that hour is not yet known to
   be missing. That hour is always waited out, however late the first read is: a
   server first started on the Wednesday decides the week an hour later. A coin contest waits in the same way for a child's coin log that
-  cannot be read, is cut short or has gone, or lacks a coin that could not be written (a damaged
-  piece log holds no coin contest: it makes the Whole Piece award unavailable); the first hour holds it only while a
+  cannot be read, is cut short or has gone, or lacks a coin that could not be written, or for an
+  unfinished save that cannot be opened after a restart (a damaged
+  piece log holds no coin contest: it makes the Whole Piece award `indeterminate` for that child alone); the first hour holds it only while a
   child has no log at all, a log started in the judged week or later counts as
   unreadable, and after the wait the children whose logs read are
   judged. The wait for a record is bounded: 6 hours after the start for a session that
