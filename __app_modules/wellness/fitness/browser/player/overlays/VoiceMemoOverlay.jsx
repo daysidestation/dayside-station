@@ -216,11 +216,15 @@ const VoiceMemoOverlay = ({
       try {
         const response = await submitReview(input);
         const expected = action === 'delete' ? null : nextRef || ref;
-        if (response?.ok !== true || response.activeRef !== expected) throw Error('Unconfirmed review');
-      } catch {
+        if (response?.ok !== true || response.activeRef !== expected) {
+          throw Object.assign(Error('Unconfirmed review'), { status: response?.status });
+        }
+      } catch (error) {
         if (active.current !== token) return;
-        logVoiceMemo('review-unconfirmed', { action, ref }, { level: 'warn' });
-        pending.current = { retry: attempt };
+        const status = error?.status;
+        const rejected = status >= 400 && status < 500 && ![408, 425, 429].includes(status);
+        logVoiceMemo('review-unconfirmed', { action, ref, status }, { level: 'warn' });
+        pending.current = rejected ? { rejected: true, action } : { retry: attempt };
         setDecision(pending.current);
         return;
       }
@@ -398,6 +402,10 @@ const VoiceMemoOverlay = ({
   }, [token, retryTranscription, hasAudioBlob, currentMemo?.memoId, overlayState?.memoId, logVoiceMemo, handleRedoCaptured, setRecorderError]);
 
   const handleClose = useCallback(() => {
+    if (pending.current?.rejected) {
+      onClose?.({ completed: false });
+      return;
+    }
     if (pending.current) return;
     const wasRecording = isRecording;
     const wasProcessing = isProcessing || recorderState === 'processing';
@@ -656,6 +664,7 @@ const VoiceMemoOverlay = ({
     }
     // Only close if clicking directly on backdrop, not on panel or its children
     if (e.target === overlayRef.current) {
+      if (pending.current) return handleClose();
       const action = resolveDismissAction('backdrop', recorderState);
       if (action === 'stop_and_transcribe') {
         logVoiceMemo('backdrop-stop-and-transcribe', { recorderState });
@@ -672,6 +681,7 @@ const VoiceMemoOverlay = ({
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        if (pending.current) return handleClose();
         const action = resolveDismissAction('escape', recorderState);
         if (action === 'stop_and_transcribe') {
           logVoiceMemo('escape-stop-and-transcribe', { recorderState });
@@ -747,14 +757,21 @@ const VoiceMemoOverlay = ({
       <div ref={panelRef} className={`voice-memo-overlay__panel${showReview ? ' voice-memo-overlay__panel--review' : ''}`}>
         <div className="voice-memo-overlay__header">
           <div className="voice-memo-overlay__title">{titleText}</div>
-          <button type="button" className="voice-memo-overlay__close" disabled={Boolean(decision)} onClick={handleClose} aria-label="Close voice memo overlay" ref={closeButtonRef}>
+          <button type="button" className="voice-memo-overlay__close" disabled={Boolean(decision && !decision.rejected)} onClick={handleClose} aria-label="Close voice memo overlay" ref={closeButtonRef}>
             <Icons.Close />
           </button>
         </div>
 
         {decision ? (
           <div role="status" className="voice-memo-overlay__content">
-            {decision.busy ? 'Saving decision…' : (
+            {decision.busy ? 'Saving decision…' : decision.rejected ? (
+              <>
+                The server rejected this decision. Close to leave without confirming.
+                {decision.action === 'replace' && (
+                  <button type="button" className="voice-memo-overlay__btn" onClick={cancelTake}>Return to original</button>
+                )}
+              </>
+            ) : (
               <>
                 Server confirmation unavailable.
                 <button type="button" className="voice-memo-overlay__btn" onClick={decision.retry}>Retry decision</button>

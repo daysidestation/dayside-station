@@ -14,16 +14,20 @@ vi.mock('../../../../../../__capabilities/playback/browser/contracts.mjs', async
   const actual = await importOriginal();
   return { ...actual, playbackLog: (...args) => logs.playbackLog(...args) };
 });
-vi.mock('../../context/FitnessContext.jsx', () => ({ useFitnessContext: () => ctx }));
-vi.mock('../panels/hooks/useVoiceMemoRecorder.js', () => ({
-  default: opts => {
+vi.mock('../../context/FitnessContext.jsx', () => ({ useFitnessContext: () => ctx, useFitness: () => ctx }));
+vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
+import { DaysideAPI } from '@/lib/api.mjs';
+vi.mock('../panels/hooks/useVoiceMemoRecorder.js', async importOriginal => {
+  const { default: useRecorder } = await importOriginal();
+  return { default: opts => {
+    if (recorder.real) return useRecorder(opts);
     recorder.capture = opts.onMemoCaptured;
     recorder.change = opts.onStateChange;
     return { isRecording: opts.sessionId && recorder.recording, error: recorder.error,
       retryTranscription: recorder.retry, hasAudioBlob: Boolean(recorder.retry),
       startRecording: noop, stopRecording: noop, cancelUpload: recorder.cancel, setError: noop };
-  }
-}));
+  }};
+});
 vi.mock('../../shared/index.js', () => ({ MicLevelIndicator: () => null }));
 import VoiceMemoOverlay from './VoiceMemoOverlay.jsx';
 import { buildReviewOverlayState } from './voiceMemoReviewState.js';
@@ -47,7 +51,7 @@ function Harness({ id }) {
     onOpenRedo={(memoId, options) => set({ open: true, mode: 'redo', memoId, ...options })}
     onAddMemo={m => manager.addMemo(m)} onReplaceMemo={(a,b) => manager.replaceMemo(a,b)}
     onRemoveMemo={a => manager.removeMemo(a)}
-    onClose={() => { set({ open: false }); state.onComplete?.(); ctx.resumeMusicPlayer(); }} />;
+    onClose={({ completed = true } = {}) => { set({ open: false }); if (completed) state.onComplete?.(); ctx.resumeMusicPlayer(); }} />;
 }
 beforeEach(async () => {
   vi.useFakeTimers();
@@ -56,7 +60,7 @@ beforeEach(async () => {
   logs.playbackLog = vi.fn();
   complete = vi.fn();
   ctx.resumeMusicPlayer = vi.fn();
-  Object.assign(recorder, { recording: false, error: null, retry: null, cancel: vi.fn() });
+  Object.assign(recorder, { real: false, recording: false, error: null, retry: null, cancel: vi.fn() });
   events = [];
   manager = new VoiceMemoManager();
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'memo-ui-'));
@@ -131,14 +135,63 @@ it('keep', async () => {
   await click('Keep');
   expect(await save([b])).toMatchObject([{ durationSeconds: 7 }]);
 });
-it('cancel after two seconds', () => {
-  recorder.recording = true;
-  view.rerender(<Harness id={sessionId} />);
+it.each([true, false])('stop after two seconds with cancel=%s', async cancel => {
+  cleanup();
+  recorder.real = true;
+  const stop = vi.fn();
+  const track = { stop: vi.fn() };
+  const getUserMedia = vi.fn(async () => ({ getTracks: () => [track] }));
+  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+  vi.stubGlobal('AudioContext', undefined);
+  vi.stubGlobal('webkitAudioContext', undefined);
+  vi.stubGlobal('FileReader', class {
+    readAsDataURL() {
+      this.result = 'data:audio/webm;base64,AQ==';
+      this.onloadend();
+    }
+  });
+  vi.stubGlobal('MediaRecorder', class {
+    start() {}
+    stop() {
+      stop();
+      queueMicrotask(() => {
+        this.ondataavailable({ data: new Blob([Uint8Array.of(1)]) });
+        this.onstop();
+      });
+    }
+  });
+  DaysideAPI.mockReset().mockResolvedValue({ ok: true, memo: { memoId: 'local' } });
+  await act(async () => { view = render(<Harness id={sessionId} />); });
+  expect(getUserMedia).toHaveBeenCalledOnce();
   act(() => vi.advanceTimersByTime(2000));
-  fireEvent.click(view.getByLabelText('Close voice memo overlay'));
-  expect(recorder.cancel).toHaveBeenCalledOnce();
-  expect(provider).not.toHaveBeenCalled();
+  await act(async () => {
+    fireEvent.click(view.getByLabelText(cancel ? 'Close voice memo overlay' : 'Stop recording'));
+  });
+  expect(stop).toHaveBeenCalledOnce();
+  expect(track.stop).toHaveBeenCalled();
+  expect(DaysideAPI).toHaveBeenCalledTimes(cancel ? 0 : 1);
+  if (!cancel) expect(DaysideAPI.mock.calls[0][0]).toBe('api/v1/fitness/voice_memo');
 });
+
+it('rejected replacement returns to A and an expired Keep can exit without completion', async () => {
+  const a = await take(9455);
+  await click('Redo');
+  ctx.submitReview.mockRejectedValueOnce(Object.assign(Error('conflict'), { status: 409 }));
+  await take(6951);
+  expect(view.queryByText('Retry decision')).toBeNull();
+  fireEvent.click(view.getByText('Return to original'));
+  expect(manager.summary[0].memoId).toBe(a);
+  ctx.submitReview.mockRejectedValueOnce(Object.assign(Error('expired'), { status: 404 }));
+  await click('Keep');
+  expect(view.getByLabelText('Close voice memo overlay').disabled).toBe(false);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(view.queryByLabelText('Close voice memo overlay')).toBeNull();
+  expect(ctx.resumeMusicPlayer).toHaveBeenCalledOnce();
+  expect(complete).not.toHaveBeenCalled();
+  expect(ctx.submitReview).toHaveBeenCalledTimes(2);
+  expect(manager.summary[0].memoId).toBe(a);
+});
+
 it('failed redo', async () => {
   const a = await take(9455);
   await click('Redo');

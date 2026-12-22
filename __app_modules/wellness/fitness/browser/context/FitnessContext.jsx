@@ -1203,7 +1203,7 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
     return stored;
   }, [emitVoiceMemoTelemetry, logVoiceMemo]);
 
-  const closeVoiceMemoOverlay = React.useCallback(() => {
+  const closeVoiceMemoOverlay = React.useCallback(({ completed = true } = {}) => {
     // Fix 5 (bugbash 4B): Capture onComplete before resetting state
     const { onComplete } = voiceMemoOverlayState;
     emitVoiceMemoTelemetry('voice_memo_overlay_close', {
@@ -1226,7 +1226,7 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
 
     setVoiceMemoOverlayStateGuarded(VOICE_MEMO_OVERLAY_INITIAL);
     // Fire onComplete callback after state reset
-    if (typeof onComplete === 'function') {
+    if (completed && typeof onComplete === 'function') {
       try {
         onComplete();
       } catch (_) {
