@@ -1,3 +1,4 @@
+import { memoDuration } from '../../domain/services/memoDuration.mjs';
 import { sha256Bytes } from '#system/utils/sha256.mjs';
 import {
   ARTIFACT_STATES, classifyTranscriptionFailure, applyFailure, MAX_ATTEMPTS,
@@ -274,7 +275,7 @@ export class FitnessVoiceMemoService {
     const transcript = {
       raw: memo?.transcriptRaw ?? null,
       clean: memo?.transcriptClean ?? memo?.transcriptRaw ?? null,
-      durationSeconds: memo?.durationSeconds ?? null,
+      durationSeconds: memoDuration(record.startedAt, record.endedAt),
     };
     const updated = this.artifacts.update(householdId, record.ref, {
       transcript, transcribedAt: now, attempts: (record.attempts || 0) + 1,
@@ -428,10 +429,11 @@ export class FitnessVoiceMemoService {
    */
   async #transcribeWithoutArtifact(input, householdId) {
     const { sessionId, context: sessionContext = {} } = input;
-    const memo = await this.transcription.transcribeVoiceMemo({
+    const providerMemo = await this.transcription.transcribeVoiceMemo({
       ...input,
       context: this.#withHouseholdMembers(sessionContext, householdId),
     });
+    const memo = { ...providerMemo, durationSeconds: memoDuration(input.startedAt, input.endedAt) };
     const meaningful = sessionId && memo?.transcriptClean && memo.transcriptClean !== NO_MEMO;
 
     if (meaningful && this.sessions?.appendVoiceMemo) {
@@ -477,7 +479,7 @@ function memoFromRecord(record) {
     sessionId: record.sessionId || null,
     transcriptRaw: record.transcript?.raw ?? null,
     transcriptClean: record.transcript?.clean ?? null,
-    durationSeconds: record.transcript?.durationSeconds ?? null,
+    durationSeconds: memoDuration(record.startedAt, record.endedAt),
     createdAt: record.transcribedAt || record.capturedAt,
     startedAt: record.startedAt || null,
     endedAt: record.endedAt || null,
