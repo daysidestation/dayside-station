@@ -3501,6 +3501,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: 'command-handler-liveness' }),
   });
   commandHandlerLivenessService.start();
+  sessionControlService.setHandlerLiveness(commandHandlerLivenessService);
 
   const { wakeAndLoadService } = createWakeAndLoadService({
     deviceService: deviceServices.deviceService,

@@ -4417,6 +4417,7 @@ All 4xx/5xx JSON responses from the APIs defined in §2 and §4 MUST use:
 | `SEARCH_TEXT_TOO_SHORT` | 400 | Search query < 2 chars. |
 | `DEVICE_NOT_FOUND` | 404 | Unknown device ID. |
 | `DEVICE_OFFLINE` | 503 / 409 | Device unreachable; last-known snapshot included. |
+| `NO_RECEIVER` | 409 | The device publishes state but no command handler is mounted on it (no `command-handler-presence` heartbeat or ack for 30 s, once the backend has been up that long). Answered at once instead of after the ack timeout; not sent. Applies to screens; a playback-hub speaker is served by the hub. |
 | `DEVICE_REFUSED` | 502 | Device reached, command rejected/errored. |
 | `DEVICE_BUSY` | 409 | Device in a state that cannot accept the command. |
 | `WAKE_FAILED` | 502 | Dispatch failed at a step; `failedStep` identifies which. |

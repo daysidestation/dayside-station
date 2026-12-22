@@ -54,6 +54,7 @@ const DEFAULT_IDEMPOTENCY_TTL_MS   = 60000;
 export class SessionControlService extends ISessionControl {
   #transport;
   #livenessService;
+  #handlerLiveness = null;
   #logger;
   #clock;
   #ackTimeoutMs;
@@ -100,6 +101,14 @@ export class SessionControlService extends ISessionControl {
    * @param {Object} envelope - Structured command envelope (per §6.2).
    * @returns {Promise<AckResult>}
    */
+  /**
+   * Hand over the command-handler tracker (built after this service). With it, a device that publishes state
+   * but has no live command handler is refused at once (`NO_RECEIVER`) rather than after the ack timeout.
+   */
+  setHandlerLiveness(handlerLiveness) {
+    this.#handlerLiveness = handlerLiveness ?? null;
+  }
+
   async sendCommand(envelope) {
     // 1. Validate envelope shape.
     const validation = this.#transport.validateCommand(envelope);
@@ -151,6 +160,20 @@ export class SessionControlService extends ISessionControl {
         ok: false,
         code: ERROR_CODES.DEVICE_OFFLINE,
         error: 'Device offline',
+        lastKnown: cached.snapshot,
+      };
+    }
+
+    // 4b. Receiver gate. The device is online (it publishes state) but no command handler heartbeat or ack has
+    // been heard from it for a full freshness window: nothing would ack this command, so answer now, not after
+    // the ack timeout. Only once the tracker is warm (a restart empties it) and the device has a snapshot.
+    const handlers = this.#handlerLiveness;
+    if (cached && handlers?.isWarm?.() && !handlers.isFresh(targetDevice)) {
+      this.#logger.warn?.('session-control.no_receiver', { targetDevice, commandId, command: envelope.command });
+      return {
+        ok: false,
+        code: ERROR_CODES.NO_RECEIVER,
+        error: 'No command handler is mounted on this device',
         lastKnown: cached.snapshot,
       };
     }

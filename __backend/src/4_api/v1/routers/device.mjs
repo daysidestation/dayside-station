@@ -118,6 +118,8 @@ function mapCommand(result, res) {
     if (result.lastKnown !== undefined) body.lastKnown = result.lastKnown;
     return res.status(409).json(body);
   }
+  // Online, but no command handler is mounted to hear it: answered at once instead of after the ack timeout.
+  if (code === ERROR_CODES.NO_RECEIVER) return res.status(409).json(buildErrorBody({ error, code }));
   if (code === ERROR_CODES.IDEMPOTENCY_CONFLICT) return res.status(409).json(buildErrorBody({ error, code }));
   // The device cannot do this at all (a playback-hub speaker asked to shuffle,
   // change speed, take a D-pad press, …): retrying will not help.
