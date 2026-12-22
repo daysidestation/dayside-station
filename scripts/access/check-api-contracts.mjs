@@ -55,7 +55,7 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
   if (!rows.length) throw new Error('No mounted operations in API inventory');
   const observed = new Map(rows.map(row => [operationKey(row), row]));
   const declarations = new Map((compiled.operations ?? compiled.declarations ?? []).map(row => [operationKey(row), row]));
-  const bindings = new Map((inventory.bindings ?? []).map(row => [operationKey(row), row]));
+  const bindings = new Map();
   const bindingFields = ['action', 'owner', 'access', 'operationId', 'selector', 'registeredDispatch'];
   const registered = new Map();
   for (const surface of inventory.registeredSurfaces ?? []) {
@@ -80,6 +80,11 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
         : code === 'baseline-retired' ? `Remove or reduce the resolved allowance in ${location}; npm run api:contracts:check`
           : `Review ${location}; npm run api:contracts:check` });
   }
+  for (const binding of inventory.bindings ?? []) {
+    const id = operationKey(binding);
+    if (bindings.has(id)) report('duplicate', { ...binding, source: observed.get(id)?.source });
+    else bindings.set(id, binding);
+  }
   for (const row of rows) {
     const id = operationKey(row);
     const declaration = declarations.get(id);
@@ -90,7 +95,8 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
       report('missing-binding', { ...declaration, source: row.source });
     }
     if (declaration.registeredDispatch && (!matchesRegisteredDispatch(declaration, registered.get(id))
-        || !isDeepStrictEqual(row.registeredBinding, registered.get(id)))) {
+        || !isDeepStrictEqual(row.registeredBinding, registered.get(id))
+        || !isDeepStrictEqual(row.mountedBinding, registered.get(id)))) {
       report('invalid_registered_dispatch', { ...declaration, source: row.source });
     }
     if (!['protected', 'public', 'refused'].includes(declaration.access)) report('unresolved', { ...declaration, source: row.source });

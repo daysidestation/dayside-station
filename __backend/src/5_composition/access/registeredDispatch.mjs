@@ -28,13 +28,13 @@ export function reviewedRegistration(operation, permission, observation, binding
   if (!matchesRegisteredDispatch(operation, binding) || !observation?.observed || observation.ambiguous
       || observation.unboundTerminal || observation.legacyOperation
       || !isDeepStrictEqual(observation.registeredBinding, registeredBindingDTO(binding))
+      || !isDeepStrictEqual(observation.mountedBinding, registeredBindingDTO(binding))
       || observation.action !== operation.action || !permission || !action
       || permission.resolver !== registeredResolver || permission.defaultRoles.length
       || permission.scope !== action.scope || !permission.proof || !permission.callerKinds || !permission.surfaces) return false;
-  // The declaration belongs to the mounted source's owner, or an explicitly
-  // registered canonical owner. Require positive evidence of that ownership.
-  if (operation.owner !== binding.owner && (operation.owner !== observation.sourceOwner
-      || !observation.source?.startsWith(operation.owner + '/'))) return false;
+  // Ownership comes from the mounted source. A registration label cannot
+  // override that source's owner or replace missing ownership evidence.
+  if (operation.owner !== observation.sourceOwner || !observation.source?.startsWith(operation.owner + '/')) return false;
   return binding.kind === 'data' ? permission.effects.includes('read')
     : permission.effects.some(effect => effect !== 'read');
 }

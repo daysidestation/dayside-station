@@ -227,5 +227,15 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
       };
     }
   }
-  return { classify, install };
+  // Only an installed, non-conflicting rule for this exact mounted selector
+  // can attest that the inherited dispatcher wraps the layer.
+  function registeredBinding(layer, selector) {
+    if (!enforce) return null;
+    const method = selector.operation.split(' ', 1)[0];
+    const rule = layers.get(layer)?.get(method);
+    if (!rule?.keys.some(key => key.surfaceId === selector.surfaceId && key.operation === selector.operation)) return null;
+    const entry = catalog.surface(selector);
+    return entry?.action === rule.action && entry.kind === rule.policy.kind && entry.owner === rule.policy.owner ? entry : null;
+  }
+  return { classify, install, registeredBinding };
 }

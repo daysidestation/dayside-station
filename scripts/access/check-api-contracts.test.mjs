@@ -265,7 +265,7 @@ it('checks reviewed registered dispatch independently of the installed contract 
   const policy = { scope: 'household', callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
   const catalog = new ActionCatalog([{ id: 'fixture.write', ...policy }]);
   catalog.registerSurface({ ...key, owner: 'fixture', action: 'fixture.write', kind: 'command', effectTarget: 'fixture.target' });
-  const mounted = [{ ...key, source: '__backend/fixture.mjs', sourceOwner: '__backend' }];
+  const mounted = [{ ...key, source: '__backend/fixture.mjs', sourceOwner: '__backend', mountedBinding: catalog.inventory().surfaces[0] }];
   const rows = normalizeInventory({ mounted, registrations: catalog.inventory() }).rows;
   const manifest = { version: 1, owner: '__backend', permissions: [{ id: 'fixture.write', ...policy,
     resolver: 'registered.dispatch', resourceType: 'fixture', serviceId: 'fixture', effects: ['write'], defaultRoles: [], sensitive: false }],
@@ -279,6 +279,13 @@ it('checks reviewed registered dispatch independently of the installed contract 
   const input = { inventory: { ...normalized, bindings: capture.registrations.contracts,
     registeredSurfaces: capture.registrations.surfaces }, compiled, baseline: { permissions: compiled.permissions }, mode: 'ci' };
   expect(checkApiContracts(input).exitCode).toBe(0);
+  const duplicate = structuredClone(capture);
+  duplicate.registrations.contracts.push(duplicate.registrations.contracts[0]);
+  expect(normalizeInventory(duplicate).issues).toContainEqual(expect.objectContaining({ code: 'duplicate', operation: key.operation }));
+  const repeated = structuredClone(input.inventory);
+  repeated.bindings.push(repeated.bindings[0]);
+  expect(checkApiContracts({ ...input, inventory: repeated }).issues)
+    .toContainEqual(expect.objectContaining({ code: 'duplicate', severity: 'error', operation: key.operation }));
   for (const tamper of [
     inventory => { inventory.registeredSurfaces = []; },
     inventory => { inventory.registeredSurfaces.push(inventory.registeredSurfaces[0]); },
@@ -286,6 +293,7 @@ it('checks reviewed registered dispatch independently of the installed contract 
     inventory => { inventory.registeredSurfaces[0].action = 'fixture.other'; },
     inventory => { inventory.registeredSurfaces[0].owner = 'other'; },
     inventory => { inventory.rows[0].registeredBinding = undefined; },
+    inventory => { inventory.rows[0].mountedBinding = undefined; },
   ]) {
     const damaged = structuredClone(input.inventory);
     tamper(damaged);

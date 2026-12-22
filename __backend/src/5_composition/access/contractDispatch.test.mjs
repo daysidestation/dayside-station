@@ -326,7 +326,8 @@ it('keeps the actual guard, projection and command target for reviewed mounted d
   const ctx = { actor, householdId: 'home', surface: 'service', credentialGrants: grants,
     evidence: [{ kind: 'service', expiresAt: Date.now() + 60000 }] };
   const executed = vi.fn((req, res) => res.json({ projection: req.accessData?.projectionId ?? null }));
-  const guard = createAccessGuard({ catalog, accessService, modeFor: () => 'enforce',
+  let mode = 'enforce';
+  const guard = createAccessGuard({ catalog, accessService, modeFor: () => mode,
     authorization: ports => createAuthorization({ catalog, accessService, ...ports }),
     resolveContext: req => req.get('Authorization') === 'Bearer verified' ? ctx : null });
   const resource = req => ({ type: 'fixture', id: req.query.target ?? 'allowed', householdId: 'home' });
@@ -341,6 +342,15 @@ it('keeps the actual guard, projection and command target for reviewed mounted d
     operations: keys.map((key, index) => ({ ...key, action: original[index].action, access: 'protected', operationId: original[index].action,
       registeredDispatch: { owner: 'fixture', ...(index ? { kind: 'command', effectTarget: 'fixture.command' } : { kind: 'data', projectionId: 'fixture.response' }) },
       http: { security: [{ service: [] }], responses: { 200: { description: 'OK' } } } })) };
+  const bare = await captureExpressAssembly({ Router: express.Router, catalog,
+    policyRuntime: () => ({ runtime: { catalog, accessService }, enforce: false }), assemble: () => express()
+      .post('/fixture/read', executed, guard.forSurface(keys[0], resource)).post('/fixture/write', executed) });
+  const bareRows = inventory(bare).rows;
+  expect(compileContracts({ catalog, manifests: [manifest], rows: bareRows }).issues)
+    .toEqual(expect.arrayContaining(keys.map(key => expect.objectContaining({ code: 'invalid_registered_dispatch', operation: key.operation }))));
+  const wrongOwner = { ...manifest, owner: 'fixture' };
+  expect(compileContracts({ catalog, manifests: [wrongOwner], rows }).issues)
+    .toEqual(expect.arrayContaining([expect.objectContaining({ code: 'invalid_registered_dispatch', operation: keys[1].operation })]));
   expect(compileContracts({ catalog, manifests: [manifest], rows }).issues).toEqual([]);
   for (const [index, key] of keys.entries()) expect(catalog.surface(key)).toBe(original[index]);
   expect(catalog.contractResolver('registered.dispatch')(ctx, {})).toBeNull();
@@ -349,6 +359,9 @@ it('keeps the actual guard, projection and command target for reviewed mounted d
   await request(capture.result).post('/fixture/read?target=foreign').set('Authorization', 'Bearer verified').expect(403);
   await request(capture.result).post('/fixture/write').expect(401);
   await request(capture.result).post('/alias/write').set('Authorization', 'Bearer verified').expect(403);
+  mode = 'observe';
+  await request(capture.result).post('/fixture/read').set('Authorization', 'Bearer verified').expect(503);
+  mode = 'enforce';
   await expect(dispatchContract({ key: keys[1], ctx, catalog, accessService, input: {}, invoke: executed })).rejects.toMatchObject({ accessDecision: { effect: 'deny' } });
   expect(executed).toHaveBeenCalledTimes(2);
   const serialized = JSON.parse(JSON.stringify({ ...capture, result: undefined, registrations: catalog.inventory() }));
@@ -362,4 +375,40 @@ it('keeps the actual guard, projection and command target for reviewed mounted d
   expect(catalog.surface(keys[1])).toBeNull();
   await request(capture.result).post('/fixture/write').set('Authorization', 'Bearer verified').expect(403);
   expect(executed).toHaveBeenCalledTimes(2);
+});
+
+it('attests an installed inherited dispatcher and retains its request-local checks', async () => {
+  const catalog = new ActionCatalog();
+  const member = { householdId: 'home', personId: 'p', accountId: 'a', roles: ['member'], active: true };
+  const grants = [{ id: 'art.write', action: 'art.write', scope: 'household', effect: 'allow', grantee: { kind: 'account', id: 'a' } }];
+  let live = true;
+  const runtime = { catalog, routes: { enabledFor: () => true, isCurrent: () => true }, sessionStore: { resolve: () => live },
+    accessService: new AccessService({ catalog, memberships: { forAccount: () => member }, clock: () => 1,
+      policies: { read: () => ({ householdId: 'home', revision: 1, grants }) } }) };
+  const effect = vi.fn((_req, res) => res.sendStatus(204));
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog,
+    policyRuntime: () => ({ runtime, primary: 'home', enforce: true }), assemble: () => express()
+      .use((req, _res, next) => {
+        req.householdId = 'home';
+        if (req.get('Authorization') === 'Bearer verified') req.authIdentity = { householdId: 'home', actor: { kind: 'account', id: 'a' },
+          session: { id: 's' }, evidence: [{ kind: 'session', ref: 's', expiresAt: 100 }] };
+        next();
+      }).post('/api/v1/art/:householdId/images', effect) });
+  const row = inventory(capture).rows[0];
+  expect(row.mountedBinding).toEqual(row.registeredBinding);
+  const { surfaceId, channel, operation, variant, action } = row;
+  const { scope, callerKinds, surfaces, proof } = catalog.action(action);
+  const manifest = { version: 1, owner: '__backend', permissions: [{ id: action, scope, callerKinds, surfaces, proof,
+    resolver: 'registered.dispatch', resourceType: 'router', serviceId: 'art', effects: ['write'], defaultRoles: [], sensitive: false }],
+  operations: [{ surfaceId, channel, operation, variant, action, access: 'protected', operationId: 'fixture.art',
+    registeredDispatch: { owner: 'art', kind: 'command', effectTarget: action },
+    http: { security: [{ session: [] }], responses: { 204: { description: 'OK' } } } }] };
+  expect(compileContracts({ catalog, manifests: [manifest], rows: [row] }).issues).toEqual([]);
+  const send = id => request(capture.result).post(`/api/v1/art/${id}/images`);
+  await send('home').expect(401);
+  await send('other').set('Authorization', 'Bearer verified').expect(403);
+  await send('home').set('Authorization', 'Bearer verified').expect(204);
+  live = false;
+  await send('home').set('Authorization', 'Bearer verified').expect(403);
+  expect(effect).toHaveBeenCalledTimes(1);
 });

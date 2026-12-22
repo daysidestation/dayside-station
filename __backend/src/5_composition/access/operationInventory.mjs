@@ -21,9 +21,15 @@ export function inventory(capture) {
       surfaces.set(key(row), row);
     }
   }
+  const contracts = new Set();
+  const duplicates = new Set();
   for (const row of capture.registrations.contracts ?? []) {
-    if (registered.has(key(row)) && !matchesRegisteredDispatch(row, surfaces.get(key(row)))) report('duplicate', row);
-    else registered.set(key(row), row);
+    const identity = key(row);
+    if (contracts.has(identity) || registered.has(identity) && !matchesRegisteredDispatch(row, surfaces.get(identity))) {
+      report('duplicate', row);
+      duplicates.add(identity);
+    } else registered.set(identity, row);
+    contracts.add(identity);
   }
   const observed = new Map();
   const matched = new Set();
@@ -51,7 +57,7 @@ export function inventory(capture) {
       if (!owner) report('missing-owner', row);
       const registeredBinding = surfaces.get(identity);
       const observation = { owner, surfaceId: row.surfaceId, channel: row.channel, operation: row.mountedOperation ?? row.operation,
-        variant, action: entry?.action ?? null, ...(row.status ? { status: row.status } : {}), ...(alias ? { legacyOperation: alias.operation, legacyAction: alias.action ?? null } : {}), source: row.source ?? entry?.source ?? null, observed: true, ...(row.sourceOwner ? { sourceOwner: row.sourceOwner } : {}), ...(registeredBinding ? { registeredBinding } : {}), ...(row.unboundTerminal ? { unboundTerminal: true } : {}) };
+        variant, action: entry?.action ?? null, ...(row.status ? { status: row.status } : {}), ...(alias ? { legacyOperation: alias.operation, legacyAction: alias.action ?? null } : {}), source: row.source ?? entry?.source ?? null, observed: true, ...(row.sourceOwner ? { sourceOwner: row.sourceOwner } : {}), ...(registeredBinding ? { registeredBinding } : {}), ...(row.mountedBinding ? { mountedBinding: row.mountedBinding } : {}), ...(duplicates.has(identity) ? { ambiguous: true } : {}), ...(row.unboundTerminal ? { unboundTerminal: true } : {}) };
       rows.push(observation);
       observed.set(identity, observation);
     }

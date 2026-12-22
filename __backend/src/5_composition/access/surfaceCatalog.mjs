@@ -1,4 +1,5 @@
-import { matchesRegisteredDispatch } from './registeredDispatch.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { matchesRegisteredDispatch, registeredBindingDTO } from './registeredDispatch.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { registerWorkloadPolicies } from './workloadPolicies.mjs';
 
@@ -68,7 +69,8 @@ export function checkSurfaceCoverage({ catalog, mounted, opaque = [] }) {
 
     if (row.unboundTerminal) { unboundTerminal.push(row); continue; }
     const contract = catalog.contractOperation?.(row);
-    if (contract?.registeredDispatch && !matchesRegisteredDispatch(contract, catalog.surface(row))) {
+    if (contract?.registeredDispatch && (!matchesRegisteredDispatch(contract, catalog.surface(row))
+        || !isDeepStrictEqual(row.mountedBinding, registeredBindingDTO(catalog.surface(row))))) {
       unclassified.push(row);
       continue;
     }

@@ -7,11 +7,13 @@ import { requestContextTarget } from '#system/http/middleware/requestContext.mjs
 import { inspectableRouterMountPath, httpSelectorRegistry } from '#system/http/inspectableRouterMount.mjs';
 import { httpMiddlewareOperations, isTerminalHttpMount, requestHttpMethods } from '#system/http/terminalHttpMount.mjs';
 
+import { registeredBindingDTO } from './registeredDispatch.mjs';
 import { inheritHttp } from './inheritedHttp.mjs';
 import { contractParentKey, dispatchContract, supportsExplorerAssumption } from './contractDispatch.mjs';
 import { selectHttpContract } from './routerPolicies.mjs';
 import { refusalForStatus } from '#apps/auth/AccessTelemetry.mjs';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
+import { httpRouteGuardBinding } from '#api/middleware/accessGuard.mjs';
 
 const capturing = new WeakSet();
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -165,6 +167,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
 
   const headPaths = new Set();
   const contractLayers = new Map();
+  const observedRouteLayers = new Map();
   // Use Express's matcher with the original owning router's settings. Mount
   // prefixes use middleware matching (non-strict and non-ending), while the
   // leaf uses its router's route matching. Replay each captured prefix, since
@@ -216,6 +219,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       contractLayers.set(layer, methods);
     }
     for (const row of rows) {
+      if (layer?.route) observedRouteLayers.set(row, layer);
       if (source) row.source = source;
       if (owner) row.sourceOwner = owner;
       const operation = `${method} ${path}`;
@@ -267,7 +271,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
             }
             const source = sources.get(layer) ?? null;
             mounted.push({ channel: 'http', surfaceId: registered.surfaceId, operation, source, sourceOwner: sourceOwner(source),
-              ...(refusal ? { unavailable: true } : {}) });
+              ...(refusal ? { unavailable: true } : { mountedBinding: registeredBindingDTO(registered) }) });
           }
         }
         continue;
@@ -303,6 +307,23 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
   visit(root);
   for (const { method, path } of edgeOperations) register(method, path);
   inherited?.install();
+  function mountedGuard(row, layer) {
+    if (row.mountedOperation || row.variant || row.variants) return null;
+    const method = row.operation.split(' ', 1)[0].toLowerCase();
+    // A preceding route handler could terminate the request before a later
+    // guard runs. Only the first effective handler is independent evidence.
+    const first = layer.route.stack.find(handler => !handler.method || handler.method === method
+      || method === 'head' && handler.method === 'get' && !layer.route.methods.head);
+    const guarded = httpRouteGuardBinding(first?.handle);
+    const registered = liveCatalog.surface?.(row);
+    if (!registered) return null;
+    if (guarded === registered || inherited?.registeredBinding(layer, row) === registered) return registered;
+    return null;
+  }
+  for (const [row, layer] of observedRouteLayers) {
+    const guarded = mountedGuard(row, layer);
+    if (guarded) row.mountedBinding = registeredBindingDTO(guarded);
+  }
   if (binding) for (const [layer, { original, methods }] of contractLayers) {
     const legacy = layer.handle;
     const { runtime } = binding;
@@ -330,7 +351,8 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       }
       const joined = runtime.catalog.registeredDispatchSurface(parent);
       if (joined) {
-        if (runtime.catalog.legacySurface(legacyKey) !== joined || req.headers['x-explorer-assumption'] !== undefined) return res.sendStatus(403);
+        if (runtime.catalog.legacySurface(legacyKey) !== joined || mountedGuard(legacyKey, layer) !== joined
+            || req.headers['x-explorer-assumption'] !== undefined) return res.sendStatus(403);
         return legacy.call(this, req, res, next);
       }
       const selectKey = () => selectHttpContract(runtime.catalog, parent, req);
