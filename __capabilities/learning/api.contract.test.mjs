@@ -33,6 +33,27 @@ it('reconciles learning mounts, preserves person scope and rechecks asset visibi
   const refusedPublish = await auth(call.post(admin + '/unfinished/publish')).send({ expectedRevision: 1 }).expect(422);
   validate('post', 'admin/content/lessons/{id}/publish', { expectedRevision: 1 }, refusedPublish);
   await auth(call.get(admin + '/unfinished/published')).expect(404);
+  // A shared draft may still contain an unrecognized module until it is repaired.
+  const sharedDraft = { ...draft, id: 'shared-unfinished', beats: [{ id: 'unfinished-slide', use: 'unrecognized-module', with: {} }] };
+  const sharedInput = { draft: sharedDraft, expectedRevision: 0 };
+  const sharedSaved = await auth(call.put(admin + '/shared-unfinished/draft')).send(sharedInput).expect(200);
+  validate('put', 'admin/content/lessons/{id}/draft', sharedInput, sharedSaved);
+  member.roles = ['member'];
+  const sharedOpen = await auth(call.get('/api/v1/learning/preparation/shared-unfinished')).expect(200);
+  expect(sharedOpen.body.beats).toEqual(sharedDraft.beats);
+  validate('get', 'learning/preparation/{id}', null, sharedOpen);
+  await auth(call.post('/api/v1/learning/preparation/shared-unfinished/submit')).send({ expectedRevision: 1 }).expect(422);
+  expect(await learning.lessons.getDraft('shared-unfinished')).toMatchObject({ beats: sharedDraft.beats, revision: 1 });
+  member.roles = ['admin'];
+
+  // A retained pending scan can precede transcription and card identification.
+  const pendingScan = await createArtwork(join(learning.rootDir, '.scans')).store(Buffer.from('raw scan'));
+  const pendingInput = { draft: { ...draft, id: 'pending-scan', assignment: { student: 'p', shared: false }, pendingCards: [{ scan: pendingScan }] }, expectedRevision: 0 };
+  const pendingSaved = await auth(call.put(admin + '/pending-scan/draft')).send(pendingInput).expect(200);
+  validate('put', 'admin/content/lessons/{id}/draft', pendingInput, pendingSaved);
+  const pendingRead = await auth(call.get(admin + '/pending-scan/draft')).expect(200);
+  expect(pendingRead.body.pendingCards).toEqual(pendingInput.draft.pendingCards);
+  validate('get', 'admin/content/lessons/{id}/draft', null, pendingRead);
   const print = { size: '3x5', style: 'lined', labels: false };
   validate('post', 'admin/content/lessons/cards/print', print, await auth(call.post(admin + '/cards/print')).send(print).expect(200));
   member.roles = ['member'];
