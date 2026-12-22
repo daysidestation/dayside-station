@@ -1,0 +1,33 @@
+[
+  {
+    "id": "installation.harvest.read",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.harvest","channel":"http","operation":"GET /api/v1/harvest","variant":"","operationId":"harvest.list.get"},
+      {"surfaceId":"http.harvest","channel":"http","operation":"HEAD /api/v1/harvest","variant":"","operationId":"harvest.list.head"},
+      {"surfaceId":"http.harvest","channel":"http","operation":"GET /api/v1/harvest/status/:serviceId","variant":"","operationId":"harvest.status.get"},
+      {"surfaceId":"http.harvest","channel":"http","operation":"HEAD /api/v1/harvest/status/:serviceId","variant":"","operationId":"harvest.status.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "harvest",
+    "authority": null
+  },
+  {
+    "id": "installation.harvest.write",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.harvest","channel":"http","operation":"GET /api/v1/harvest/:serviceId","variant":"","operationId":"harvest.run.get"},
+      {"surfaceId":"http.harvest","channel":"http","operation":"HEAD /api/v1/harvest/:serviceId","variant":"","operationId":"harvest.run.head"},
+      {"surfaceId":"http.harvest","channel":"http","operation":"POST /api/v1/harvest/:serviceId","variant":"","operationId":"harvest.run.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "harvest",
+    "authority": null
+  }
+]

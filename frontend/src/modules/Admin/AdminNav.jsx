@@ -6,6 +6,7 @@ import { shouldGuardNavigation } from './shared/GuardedLink.jsx';
 import { useDismissLayer } from '../../lib/ui/dismiss/useDismissLayer.js';
 import { useExplorerCatalog } from './Explorer/useExplorerCatalog.js';
 import { PublicAuthContext } from '../Auth/PublicAuthContext.jsx';
+import { isUnder } from '../Features/FeatureOff.jsx';
 import { agendaPages } from '../../../../__app_modules/household/agenda/portable/agendaRoutes.mjs';
 import {
   IconMenu2, IconPlayerRecord, IconCalendarEvent,
@@ -15,7 +16,7 @@ import {
   IconRobot, IconDeviceGamepad2, IconBroadcast, IconPhoto, IconBell, IconPrinter,
   IconChecklist, IconHistory, IconBooks, IconShieldHalf, IconMusic,
   IconBuildingBank, IconMoodKid, IconHourglass, IconListDetails, IconAdjustmentsHorizontal,
-  IconArrowBackUp, IconHelpCircle, IconRocket, IconTimeline
+  IconArrowBackUp, IconHelpCircle, IconRocket, IconTimeline, IconToggleRight
 } from '@tabler/icons-react';
 
 /** A section's overview (`exact`) is active only on its own path, not under its children. */
@@ -88,6 +89,7 @@ export const navSections = [
   {
     label: 'HOUSEHOLD',
     items: [
+      { label: 'Features', icon: IconToggleRight, to: '/admin/household/features' },
       { label: 'App setup', icon: IconAdjustmentsHorizontal, to: '/admin/household/setup' },
       { label: 'Starter Library', icon: IconBooks, to: '/admin/household/starter-library' },
       { label: 'Members', icon: IconUsers, to: '/admin/household/members' },
@@ -113,7 +115,10 @@ export const navSections = [
 ];
 
 function AdminNav({ opened, onDismiss }) {
-  const scoped = React.useContext(PublicAuthContext)?.data?.sessionMode === 'scoped';
+  const auth = React.useContext(PublicAuthContext);
+  const scoped = auth?.data?.sessionMode === 'scoped';
+  const hidden = item => (item.explorer && !explorerCatalog) || (item.to === '/admin/household/access' && !scoped)
+    || (auth?.featuresOff ?? []).some(feature => feature.admin.some(path => isUnder(item.to, path)));
   const { catalog: explorerCatalog } = useExplorerCatalog();
   const list = useRef(null);
   const location = useLocation();
@@ -151,7 +156,7 @@ function AdminNav({ opened, onDismiss }) {
         </Text>
       </Box>
 
-      {navSections.filter(section => section.items.some(item => !item.explorer || explorerCatalog)).map((section) => (
+      {navSections.filter(section => section.items.some(item => !hidden(item))).map((section) => (
         <Box key={section.label} mb="md">
           <Text
             className="ds-nav-section-label"
@@ -167,8 +172,7 @@ function AdminNav({ opened, onDismiss }) {
             {section.label}
           </Text>
           {section.items.map(item => {
-            if (item.explorer && !explorerCatalog) return null;
-            if (item.to === '/admin/household/access' && !scoped) return null;
+            if (hidden(item)) return null;
             const isActive = isNavItemActive(item, location.pathname);
             return (
               <NavLink

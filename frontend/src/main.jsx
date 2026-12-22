@@ -16,6 +16,7 @@ import { OfficeRedirect, TVRedirect, SchoolDeepLinkRedirect, TeacherNextRedirect
 import { WebSocketProvider } from './contexts/WebSocketContext.jsx';
 import { useViewportContent } from './lib/hooks/useViewportContent.js';
 import { SetupCheck } from './modules/Auth/PublicAuthContext.jsx';
+import { FeaturePages } from './modules/Features/FeatureOff.jsx';
 import AuthGate from './modules/Auth/AuthGate.jsx';
 import { BootSurface } from './lib/ui/BootSurface.jsx';
 import { prefetchScreenConfig, screenIdFromPath } from './composition/screens/screenConfigPrefetch.js';
@@ -214,6 +215,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <SetupCheck fallback={<RouteBootSurface />}>
       <React.Suspense fallback={<RouteBootSurface />}>
       <SupervisedRoutes>
+      <FeaturePages>
       <Routes>
         <Route element={<BrowserAppViewport />}>
           <Route path="/" element={<Navigate to="/admin" replace />} />
@@ -233,6 +235,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="/media" element={<PhoneServiceAuth><MediaApp /></PhoneServiceAuth>} />
           <Route path="/budget" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><RouteActivity appId="finance"><FinanceApp /></RouteActivity></AuthGate>} />
           <Route path="/finances" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><RouteActivity appId="finance"><FinanceApp /></RouteActivity></AuthGate>} />
+          <Route path="/finance" element={<Navigate to="/finances" replace />} />
         </Route>
         <Route path="/office" element={<OfficeRedirect />} />
         <Route path="/office/*" element={<OfficeRedirect />} />
@@ -281,6 +284,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         <Route path="/call" element={<RouteActivity appId="call"><CallApp /></RouteActivity>} />
         <Route path="*" element={<Blank />} />
       </Routes>
+      </FeaturePages>
       </SupervisedRoutes>
       </React.Suspense>
     </SetupCheck>

@@ -1,9 +1,0 @@
-# Daisy: Niece, 4, Demi's twin: preschool apps.
-# Demo persona from Little Women (Louisa May Alcott, 1868), a public-domain work.
-version: '1.0'
-username: daisy
-household_id: default
-display_name: Daisy
-type: child
-group: family
-birthyear: 2022

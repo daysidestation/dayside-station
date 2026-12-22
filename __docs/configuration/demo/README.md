@@ -1,18 +1,16 @@
 # Demo household
 
-A complete household of fictional people, so Dayside Station can be shown, tested and demonstrated without anyone's real data. The people are the March family from *Little Women* (Louisa May Alcott, 1868), a public-domain work.
+A complete household of fictional people, so Dayside Station can be shown, tested and demonstrated without anyone's real data. The people are characters from old stories, comic strips and cartoons, all in the public domain in the United States. Use only these early versions: later designs, and names used as logos, can still be protected.
 
 | Username | Name | Who | Type | Group |
 |---|---|---|---|---|
-| `marmee` | Marmee | Mother, runs the household (administrator) | owner | primary |
-| `father` | Father | Father | adult | primary |
-| `meg` | Meg | Eldest daughter, 16 | child | primary |
-| `jo` | Jo | Second daughter, 15: writer, bike workouts | child | primary |
-| `beth` | Beth | Third daughter, 13: piano | child | primary |
-| `amy` | Amy | Youngest daughter, 12: drawing, saves her coins | child | primary |
-| `demi` | Demi | Nephew, 4: preschool apps | child | family |
-| `daisy` | Daisy | Niece, 4, Demi's twin: preschool apps | child | family |
-| `aunt-march` | Aunt March | Great-aunt: visits, watches media | adult | family |
+| `olive` | Olive Oyl | Runs the household; the administrator. Teaches, plans, pays the bills. | owner | primary |
+| `popeye` | Popeye | Rides the bike; one ride short of the weekly goal. Eats his spinach. | adult | primary |
+| `robin-hood` | Robin Hood | 13: the main School learner; archery, workouts, and gives his coins away. | child | primary |
+| `mickey` | Mickey Mouse | 10: whistles, plays piano and games, and saves his coins. | child | primary |
+| `winnie` | Winnie the Pooh | 4: preschool apps, humming, and a great deal of honey. | child | primary |
+| `sherlock` | Sherlock Holmes | A guest: chess, puzzles, and very thorough notes. | adult | family |
+| `dorothy` | Dorothy Gale | A guest, 12: visits for films, games and singalongs. | child | family |
 
 Ages are set relative to 2026 so every feature has someone to use it.
 
@@ -22,7 +20,7 @@ Ages are set relative to 2026 so every feature has someone to use it.
 
 | Variable | Used in | Example |
 |---|---|---|
-| `HOUSEHOLD_NAME` | `household/household.yml` | `The March Family` |
+| `HOUSEHOLD_NAME` | `household/household.yml` | `The Oyl House` |
 | `TIMEZONE` | `system/config/system.yml` | `America/New_York` |
 | `PUBLIC_HOST` | `system/config/domains.yml`, `household/hardware/devices.yml` | `dayside.example.com` (the name people open in a browser) |
 | `LAN_HOST` | `system/config/domains.yml` | `192.0.2.20:3111` (host and port on the LAN; use your server's own address) |
@@ -33,7 +31,7 @@ Also included: a kitchen display at `/screen/kitchen` (`household/screens/kitche
 
 ```bash
 cat > demo.values <<'EOF'
-HOUSEHOLD_NAME=The March Family
+HOUSEHOLD_NAME=The Oyl House
 TIMEZONE=America/New_York
 EOF
 
@@ -48,7 +46,7 @@ node tools/config/seed-demo-activity.mjs --data-dir ./data
 
 The seeder uses a fixed bank of written entries and covers 14 days either side of the household's current date. Run it again on a later day to move the activity forward: it replaces only the entries it wrote. It refuses to run unless the data folder holds the demo's `demo-seed.marker`, so it cannot write into an ordinary household. `--seed` and `--today` make a run repeatable, and `--dry-run` prints counts without writing.
 
-Then start the container and sign in as `marmee` after setting her password (see [Starter configuration, step 3](../starter/README.md#3-set-the-administrators-password)).
+Then start the container and sign in as `olive` after setting a password for that account (see [Starter configuration, step 3](../starter/README.md#3-set-the-administrators-password)).
 
 ## Adding to it
 

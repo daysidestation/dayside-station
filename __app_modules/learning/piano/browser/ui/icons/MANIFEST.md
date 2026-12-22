@@ -1,6 +1,6 @@
 # Piano UI Icons — Solar (Bold) via Iconify
 
-Source: [Solar icon set](https://icon-sets.iconify.design/solar/) (MIT, by 480 Design) via Iconify API.
+Source: [Solar icon set](https://icon-sets.iconify.design/solar/) by 480 Design, licensed CC BY 4.0 via Iconify API. The pinned `@iconify-json/solar` 1.2.13 metadata records the SPDX id `CC-BY-4.0` and the [license text](https://creativecommons.org/licenses/by/4.0/). Generated uses must retain creator, source and license attribution, and identify any modifications.
 All SVGs use `fill="currentColor"` — set color via CSS `color:`.
 
 ## Where the files come from

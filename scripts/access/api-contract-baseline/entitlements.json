@@ -1,0 +1,18 @@
+[
+  {
+    "id": "entitlements.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.entitlements","channel":"http","operation":"GET /api/v1/entitlements","variant":"","operationId":"entitlements.list.get"},
+      {"surfaceId":"http.entitlements","channel":"http","operation":"HEAD /api/v1/entitlements","variant":"","operationId":"entitlements.list.head"},
+      {"surfaceId":"http.entitlements","channel":"http","operation":"GET /api/v1/entitlements/:capabilityId","variant":"","operationId":"entitlements.item.get"},
+      {"surfaceId":"http.entitlements","channel":"http","operation":"HEAD /api/v1/entitlements/:capabilityId","variant":"","operationId":"entitlements.item.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "entitlements",
+    "authority": null
+  }
+]

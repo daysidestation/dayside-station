@@ -1,0 +1,29 @@
+[
+  {
+    "id": "health-coach.read",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.health-coach","channel":"http","operation":"GET /api/v1/admin/health-coach/members/:username/config/:document","variant":"","operationId":"admin.health-coach.members.username.config.document.get"},
+      {"surfaceId":"http.health-coach","channel":"http","operation":"HEAD /api/v1/admin/health-coach/members/:username/config/:document","variant":"","operationId":"admin.health-coach.members.username.config.document.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "health-coach",
+    "authority": "admin"
+  },
+  {
+    "id": "health-coach.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.health-coach","channel":"http","operation":"PUT /api/v1/admin/health-coach/members/:username/config/:document","variant":"","operationId":"admin.health-coach.members.username.config.document.put"}
+    ],
+    "sensitive": true,
+    "effects": ["write"],
+    "serviceId": "health-coach",
+    "authority": "admin"
+  }
+]

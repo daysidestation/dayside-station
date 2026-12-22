@@ -3,6 +3,23 @@
 See [DeviceSnapshot v1](device-snapshot.md) for concurrent activities, access,
 reporting, discovery, clip clocks and the complete schema catalog.
 
+## Device software
+
+A device record in the installation inventory names a platform and the features
+it gets. Apps and capabilities own those features in `device-profiles/<platform>/`.
+The platform package supplies the shell and the build.
+
+| To | Read |
+| --- | --- |
+| Find where device code belongs, or build a target | [Device platforms](../core/device-platforms.md) |
+| Inspect a selection before building | [Platform commands](../../../__platforms/README.md#inspect-a-selection) |
+| Work on Dayside Dispatch, the one browser extension | [Extension shell](../../../__platforms/chromium/shell/README.md) |
+| Build the Mac menu bar app | [Mac app](../../../__platforms/macos/README.md) |
+| See how its journal and food commands save | [Capture page](../core/quick-input.md#the-capture-page) |
+
+The extension is a personal client. It never reports playback and is not listed
+in Devices.
+
 ## How Devices knows what's playing
 
 The screen owns its playback session. The Dayside player reports what it is

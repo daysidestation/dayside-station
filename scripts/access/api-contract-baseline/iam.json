@@ -1,0 +1,358 @@
+[
+  {
+    "id": "access.policy.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.access","channel":"http","operation":"GET /api/v1/admin/access","variant":"","operationId":"iam.policy.inspect"},
+      {"surfaceId":"http.access","channel":"http","operation":"HEAD /api/v1/admin/access","variant":"","operationId":"iam.policy.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "iam",
+    "authority": "admin"
+  },
+  {
+    "id": "access.policy.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/access/preview","variant":"","operationId":"iam.policy.preview"},
+      {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/access/activate","variant":"","operationId":"iam.policy.activate"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "iam",
+    "authority": "admin"
+  },
+  {
+    "id": "access.sessions.self",
+    "resourceType": "sessions",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"browser-socket","channel":"ws","operation":"upgrade /ws","variant":"","operationId":"socket.upgrade.ws"},
+      {"surfaceId":"browser-socket","channel":"ws","operation":"subscribe gaming","variant":"","operationId":"socket.subscribe.gaming"},
+      {"surfaceId":"browser-socket","channel":"ws","operation":"subscribe media:queue","variant":"","operationId":"socket.subscribe.media.queue"},
+      {"surfaceId":"browser-socket","channel":"ws","operation":"subscribe rider_select","variant":"","operationId":"socket.subscribe.rider.select"},
+      {"surfaceId":"browser-socket","channel":"ws","operation":"subscribe vibration","variant":"","operationId":"socket.subscribe.vibration"},
+      {"owner":"frontend","surfaceId":"personal-settings","channel":"spa","operation":"/settings/sessions","variant":"","operationId":"browser.settings.sessions"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "iam",
+    "authority": null,
+    "owner": "__backend",
+    "browserEntryOwners": ["frontend"]
+  },
+  {
+    "id": "admin.enter",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": ["admin","owner"],
+    "operations": [
+      {"surfaceId":"http.access","channel":"http","operation":"GET /api/v1/admin/access/catalog","variant":"","operationId":"iam.catalog.list"},
+      {"surfaceId":"http.access","channel":"http","operation":"HEAD /api/v1/admin/access/catalog","variant":"","operationId":"iam.catalog.head"},
+      {"surfaceId":"http.access","channel":"http","operation":"GET /api/v1/admin/access/targets","variant":"","operationId":"iam.targets.list"},
+      {"surfaceId":"http.access","channel":"http","operation":"HEAD /api/v1/admin/access/targets","variant":"","operationId":"iam.targets.head"},
+      {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/access/effective","variant":"","operationId":"iam.effective.explain"},
+      {"surfaceId":"admin","channel":"spa","operation":"/admin/household/access/:section","variant":"","operationId":"iam.access.section"},
+      {"surfaceId":"admin","channel":"spa","operation":"/admin/household/nfc","variant":"","operationId":"iam.household.nfc.page"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/*","variant":"","operationId":"browser.admin.splat"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/agents","variant":"","operationId":"browser.admin.agents"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/agents/:agentId","variant":"","operationId":"browser.admin.agents.agentId"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/agents/health-coach","variant":"","operationId":"browser.admin.agents.health.coach"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/apps/:appId","variant":"","operationId":"browser.admin.apps.appId"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/content/agendas","variant":"","operationId":"browser.admin.content.agendas"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/content/agendas/:seriesId","variant":"","operationId":"browser.admin.content.agendas.seriesId"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/content/agendas/:seriesId/plans/:planId","variant":"","operationId":"browser.admin.content.agendas.seriesId.plans.planId"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/content/agendas/:seriesId/weeks/:weekOf","variant":"","operationId":"browser.admin.content.agendas.seriesId.weeks.weekOf"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/content/art","variant":"","operationId":"browser.admin.content.art"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/content/filter","variant":"","operationId":"browser.admin.content.filter"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/content/filter/:ratingKey/:rowId?","variant":"","operationId":"browser.admin.content.filter.ratingKey.rowId"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/content/games","variant":"","operationId":"browser.admin.content.games"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/content/games/:consoleId","variant":"","operationId":"browser.admin.content.games.consoleId"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/content/lessons","variant":"","operationId":"browser.admin.content.lessons"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/content/lists/:type","variant":"","operationId":"browser.admin.content.lists.type"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/content/lists/:type/:name","variant":"","operationId":"browser.admin.content.lists.type.name"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/content/segments","variant":"","operationId":"browser.admin.content.segments"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/content/segments/edit","variant":"","operationId":"browser.admin.content.segments.edit"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/content/sheet-music","variant":"","operationId":"browser.admin.content.sheet.music"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/content/sheet-music/view/*","variant":"","operationId":"browser.admin.content.sheet.music.view.splat"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/director/audio","variant":"","operationId":"browser.admin.director.audio"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/economy","variant":"","operationId":"browser.admin.economy"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/economy/corrections","variant":"","operationId":"browser.admin.economy.corrections"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/economy/kids","variant":"","operationId":"browser.admin.economy.kids"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/economy/kids/:id","variant":"","operationId":"browser.admin.economy.kids.id"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/economy/ledger","variant":"","operationId":"browser.admin.economy.ledger"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/economy/rollout","variant":"","operationId":"browser.admin.economy.rollout"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/economy/settings","variant":"","operationId":"browser.admin.economy.settings"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/economy/settings/:area","variant":"","operationId":"browser.admin.economy.settings.area"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/economy/waiting","variant":"","operationId":"browser.admin.economy.waiting"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/economy/why","variant":"","operationId":"browser.admin.economy.why"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/access","variant":"","operationId":"browser.admin.household.access"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/devices","variant":"","operationId":"browser.admin.household.devices"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/features","variant":"","operationId":"browser.admin.household.features"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/devices/:deviceId","variant":"","operationId":"browser.admin.household.devices.deviceId"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/devices/:deviceId/console","variant":"","operationId":"browser.admin.household.devices.deviceId.console"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/members","variant":"","operationId":"browser.admin.household.members"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/members/:username","variant":"","operationId":"browser.admin.household.members.username"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/sessions","variant":"","operationId":"browser.admin.household.sessions"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/setup","variant":"","operationId":"browser.admin.household.setup"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/starter-library","variant":"","operationId":"browser.admin.household.starter.library"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/playback-hub","variant":"","operationId":"browser.admin.playback.hub"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/school/planning","variant":"","operationId":"browser.admin.school.planning"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/school/review","variant":"","operationId":"browser.admin.school.review"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/school/sessions","variant":"","operationId":"browser.admin.school.sessions"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/school/virtual-console","variant":"","operationId":"browser.admin.school.virtual.console"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/system/config","variant":"","operationId":"browser.admin.system.config"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/system/config/*","variant":"","operationId":"browser.admin.system.config.splat"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/system/integrations","variant":"","operationId":"browser.admin.system.integrations"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/system/integrations/:provider","variant":"","operationId":"browser.admin.system.integrations.provider"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/system/integrations/homeassistant/bridge","variant":"","operationId":"browser.admin.system.integrations.homeassistant.bridge"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/system/notifications","variant":"","operationId":"browser.admin.system.notifications"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/system/scheduler","variant":"","operationId":"browser.admin.system.scheduler"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/system/scheduler/:jobId","variant":"","operationId":"browser.admin.system.scheduler.jobId"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/test/combobox","variant":"","operationId":"browser.admin.test.combobox"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/auto","variant":"","operationId":"browser.auto"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/auto/*","variant":"","operationId":"browser.auto.splat"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"nested:/admin/*","variant":"","operationId":"browser.admin.nested-fallback"}
+    ],
+    "sensitive": false,
+    "effects": ["read"],
+    "serviceId": "iam",
+    "authority": "admin",
+    "owner": "__capabilities/iam",
+    "browserEntryOwners": ["frontend"]
+  },
+  {
+    "id": "explorer.assume",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/api-explorer/assumption","variant":"","operationId":"explorer.assumption.issue"},
+      {"surfaceId":"http.access","channel":"http","operation":"DELETE /api/v1/admin/api-explorer/assumption","variant":"","operationId":"explorer.assumption.revoke"}
+    ],
+    "sensitive": true,
+    "effects": ["write"],
+    "serviceId": "iam",
+    "authority": null
+  },
+  {
+    "id": "explorer.simulate",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": ["admin","owner"],
+    "operations": [
+      {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/api-explorer/explain","variant":"","operationId":"explorer.operation.explain"}
+    ],
+    "sensitive": false,
+    "effects": ["read"],
+    "serviceId": "iam",
+    "authority": null
+  },
+  {
+    "id": "explorer.view",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": ["admin","owner"],
+    "operations": [
+      {"surfaceId":"http.access","channel":"http","operation":"GET /api/v1/admin/api-explorer/catalog","variant":"","operationId":"explorer.catalog.list"},
+      {"surfaceId":"http.access","channel":"http","operation":"HEAD /api/v1/admin/api-explorer/catalog","variant":"","operationId":"explorer.catalog.head"},
+      {"surfaceId":"admin","channel":"spa","operation":"/admin/developer/api-explorer","variant":"","operationId":"explorer.page"}
+    ],
+    "sensitive": false,
+    "effects": ["read"],
+    "serviceId": "iam",
+    "authority": null
+  },
+  {
+    "id": "installation.workloads.write",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/access/workloads/issue","variant":"","operationId":"installation.workloads.issue"},
+      {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/access/workloads/rotate","variant":"","operationId":"installation.workloads.rotate"},
+      {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/access/workloads/revoke","variant":"","operationId":"installation.workloads.revoke"},
+      {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/access/workloads/metadata","variant":"","operationId":"installation.workloads.metadata"},
+      {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/access/workloads/bindOwner","variant":"","operationId":"installation.workloads.bindOwner"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","provision"],
+    "serviceId": "iam",
+    "authority": null
+  },
+  {
+    "id": "operator.activate",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"identity-access activate","variant":"","operationId":"operator.activate"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "iam",
+    "authority": null
+  },
+  {
+    "id": "operator.bootstrap-installation-owner",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"identity-access bootstrap-installation-owner","variant":"","operationId":"operator.bootstrap-installation-owner"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "iam",
+    "authority": null
+  },
+  {
+    "id": "operator.bootstrap-owner",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"identity-access bootstrap-owner","variant":"","operationId":"operator.bootstrap-owner"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "iam",
+    "authority": null
+  },
+  {
+    "id": "operator.confirm-adult",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"identity-access confirm-adult","variant":"","operationId":"operator.confirm-adult"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "iam",
+    "authority": null
+  },
+  {
+    "id": "operator.factor-enrollment",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"identity-access factor-enrollment","variant":"","operationId":"operator.factor-enrollment"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "iam",
+    "authority": null
+  },
+  {
+    "id": "operator.import-memberships",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"identity-access import-memberships","variant":"","operationId":"operator.import-memberships"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "iam",
+    "authority": null
+  },
+  {
+    "id": "operator.inventory",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"identity-access inventory","variant":"","operationId":"operator.inventory"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "iam",
+    "authority": null
+  },
+  {
+    "id": "operator.preflight",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"identity-access preflight","variant":"","operationId":"operator.preflight"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "iam",
+    "authority": null
+  },
+  {
+    "id": "operator.preview",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"identity-access preview","variant":"","operationId":"operator.preview"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "iam",
+    "authority": null
+  },
+  {
+    "id": "operator.recover-factor",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"identity-access recover-factor","variant":"","operationId":"operator.recover-factor"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "iam",
+    "authority": null
+  },
+  {
+    "id": "operator.recover-owner",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"identity-access recover-owner","variant":"","operationId":"operator.recover-owner"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "iam",
+    "authority": null
+  },
+  {
+    "id": "operator.rollback",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"identity-access rollback","variant":"","operationId":"operator.rollback"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "iam",
+    "authority": null
+  },
+  {
+    "id": "operator.surface-inventory",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"identity-access surface-inventory","variant":"","operationId":"operator.surface-inventory"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "iam",
+    "authority": null
+  }
+]

@@ -1,0 +1,22 @@
+[
+  {"name":"before lunch","now":"2026-12-02T20:59:00Z","entries":0,"calories":0,"age":0,"nextBoundary":"2026-12-02T21:00:00Z"},
+  {"name":"at lunch","now":"2026-12-02T21:00:00Z","entries":0,"calories":0,"age":0,"expected":"lunch","notify":true,"nextBoundary":"2026-12-03T04:00:00Z"},
+  {"name":"fasted at lunch","now":"2026-12-02T21:00:00Z","entries":0,"calories":0,"age":0,"status":"fasting","notify":false},
+  {"name":"done at lunch","now":"2026-12-02T21:00:00Z","entries":0,"calories":0,"age":0,"status":"done","notify":false},
+  {"name":"intake clears lunch but not tracker","now":"2026-12-02T21:00:00Z","entries":1,"calories":420,"age":0,"notify":false,"redTrackerCount":1,"trackers":[{"id":"a","label":"A","status":"red"}]},
+  {"name":"zero calorie item counts as food","now":"2026-12-02T21:00:00Z","entries":1,"calories":0,"age":0},
+  {"name":"partial dinner","now":"2026-12-03T04:00:00Z","entries":1,"calories":900,"age":0,"expected":"evening","notify":true,"nextBoundary":"2026-12-03T08:00:00Z"},
+  {"name":"at floor","now":"2026-12-03T04:00:00Z","entries":1,"calories":1200,"age":0},
+  {"name":"confirmed total clears evening but not tracker","now":"2026-12-03T04:00:00Z","entries":2,"calories":1400,"age":0,"notify":false,"redTrackerCount":1,"trackers":[{"id":"a","label":"A","status":"red"}]},
+  {"name":"closed incomplete","now":"2026-12-03T04:00:00Z","entries":1,"calories":900,"age":0,"status":"done"},
+  {"name":"fasting","now":"2026-12-03T04:00:00Z","entries":0,"calories":0,"age":0,"status":"fasting"},
+  {"name":"stale after wake","now":"2026-12-03T04:00:00Z","entries":0,"calories":0,"age":301,"expectedUnavailable":true,"trackers":[{"id":"stale","label":"Stale","status":"red"}]},
+  {"name":"already notified","now":"2026-12-03T04:00:00Z","entries":1,"calories":900,"age":0,"expected":"evening","notify":false,"history":{"notified":true}},
+  {"name":"snoozed","now":"2026-12-03T04:00:00Z","entries":1,"calories":900,"age":0,"notify":false,"history":{"notified":true,"snoozedUntil":818568000}},
+  {"name":"snooze expired","now":"2026-12-03T04:00:00Z","entries":1,"calories":900,"age":0,"expected":"evening","notify":true,"history":{"notified":true,"snoozedUntil":0}},
+  {"name":"rollover","now":"2026-12-04T04:00:00Z","entries":0,"calories":0,"age":0,"expectedUnavailable":true},
+  {"name":"evening with two red trackers","now":"2026-12-03T04:00:00Z","entries":1,"calories":900,"age":0,"expected":"evening","notify":true,"redTrackerCount":2,"trackers":[{"id":"a","label":"A","status":"red"},{"id":"b","label":"B","status":"green"},{"id":"c","label":"C","status":"red"}]},
+  {"name":"done with unrelated red tracker","now":"2026-12-03T04:00:00Z","entries":1,"calories":900,"age":0,"status":"done","redTrackerCount":1,"trackers":[{"id":"a","label":"A","status":"red"}]},
+  {"name":"fasted with unrelated red tracker","now":"2026-12-03T04:00:00Z","entries":0,"calories":0,"age":0,"status":"fasting","redTrackerCount":1,"trackers":[{"id":"a","label":"A","status":"red"}]},
+  {"name":"snapshot unavailable","now":"2026-12-03T04:00:00Z","entries":0,"calories":0,"age":0,"unavailable":true,"expectedUnavailable":true}
+]

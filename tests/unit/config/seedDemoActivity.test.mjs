@@ -22,7 +22,7 @@ beforeEach(() => {
   dataDir = path.join(work, 'data');
   const values = path.join(work, 'demo.values');
   fs.writeFileSync(values, [
-    'HOUSEHOLD_NAME=The March Family', 'TIMEZONE=America/New_York',
+    'HOUSEHOLD_NAME=The Oyl House', 'TIMEZONE=America/New_York',
     'PUBLIC_HOST=dayside.example.com', 'LAN_HOST=192.0.2.20:3111', '',
   ].join('\n'));
   const rendered = spawnSync('bash', [path.join(ROOT, 'tools/config/render-examples.sh'), TEMPLATE, dataDir, values], { encoding: 'utf8' });
@@ -36,6 +36,20 @@ describe('seed-demo-activity', () => {
     expect(run.stderr).toBe('');
     expect(run.status).toBe(0);
     expect(readCalendar().length).toBeGreaterThanOrEqual(29);
+  });
+
+  it('fills Finance with two years the app can compile', () => {
+    seed('--data-dir=' + dataDir, '--today=2026-12-22');
+    const finance = (file) => parse(fs.readFileSync(path.join(dataDir, 'household/finance', file), 'utf8'));
+    const { budgets, mortgage } = finance('finances.yml');
+    expect(Object.keys(budgets).sort()).toEqual(['2025-01-01', '2026-01-01']);
+    for (const month of Object.values(budgets['2025-01-01'].monthlyBudget)) {
+      expect(month.income).toBeGreaterThan(5000);
+      expect(month.dayToDaySpending).toBeGreaterThan(1000);
+      expect(month.monthlyCategories.Unbudgeted).toBeUndefined();
+    }
+    expect(mortgage.balance).toBeGreaterThan(0);
+    expect(finance('2026-01-01/transactions.yml').transactions.every((row) => row.date <= '2026-12-22')).toBe(true);
   });
 
   it('gives identical files for the same date and seed', () => {

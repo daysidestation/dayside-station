@@ -1,0 +1,100 @@
+[
+  {
+    "id": "earnings.history",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.earnings","channel":"http","operation":"GET /api/v1/earnings/preview/:learnerId","variant":"","operationId":"earnings.preview.by-learnerid.get"},
+      {"surfaceId":"http.earnings","channel":"http","operation":"HEAD /api/v1/earnings/preview/:learnerId","variant":"","operationId":"earnings.preview.by-learnerid.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "earnings",
+    "authority": null
+  },
+  {
+    "id": "earnings.paid.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.earnings","channel":"http","operation":"GET /api/v1/earnings/workout/:sessionId/paid","variant":"","operationId":"earnings.workout.by-sessionid.paid.get"},
+      {"surfaceId":"http.earnings","channel":"http","operation":"HEAD /api/v1/earnings/workout/:sessionId/paid","variant":"","operationId":"earnings.workout.by-sessionid.paid.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "earnings",
+    "authority": "admin"
+  },
+  {
+    "id": "earnings.roster.gems.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.earnings","channel":"http","operation":"GET /api/v1/earnings/gems","variant":"","operationId":"earnings.gems.get"},
+      {"surfaceId":"http.earnings","channel":"http","operation":"HEAD /api/v1/earnings/gems","variant":"","operationId":"earnings.gems.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "earnings",
+    "authority": "admin"
+  },
+  {
+    "id": "earnings.roster.preview.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.earnings","channel":"http","operation":"GET /api/v1/earnings/preview","variant":"","operationId":"earnings.preview.get"},
+      {"surfaceId":"http.earnings","channel":"http","operation":"HEAD /api/v1/earnings/preview","variant":"","operationId":"earnings.preview.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "earnings",
+    "authority": "admin"
+  },
+  {
+    "id": "earnings.roster.standings.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.earnings","channel":"http","operation":"GET /api/v1/earnings/standings","variant":"","operationId":"earnings.standings.get"},
+      {"surfaceId":"http.earnings","channel":"http","operation":"HEAD /api/v1/earnings/standings","variant":"","operationId":"earnings.standings.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "earnings",
+    "authority": "admin"
+  },
+  {
+    "id": "earnings.rules.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.earnings","channel":"http","operation":"GET /api/v1/earnings/rules","variant":"","operationId":"earnings.rules.get"},
+      {"surfaceId":"http.earnings","channel":"http","operation":"HEAD /api/v1/earnings/rules","variant":"","operationId":"earnings.rules.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "earnings",
+    "authority": null
+  },
+  {
+    "id": "earnings.workout.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.earnings","channel":"http","operation":"GET /api/v1/earnings/workout/:sessionId","variant":"","operationId":"earnings.workout.by-sessionid.get"},
+      {"surfaceId":"http.earnings","channel":"http","operation":"HEAD /api/v1/earnings/workout/:sessionId","variant":"","operationId":"earnings.workout.by-sessionid.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "earnings",
+    "authority": "admin"
+  }
+]

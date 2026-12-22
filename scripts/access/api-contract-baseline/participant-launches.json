@@ -1,0 +1,38 @@
+[
+  {
+    "id": "participant-launches.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.participant-launches","channel":"http","operation":"GET /api/v1/participant-launches/rooms/:id","variant":"","operationId":"learning.participant-launches.rooms.id.get"},
+      {"surfaceId":"http.participant-launches","channel":"http","operation":"HEAD /api/v1/participant-launches/rooms/:id","variant":"","operationId":"learning.participant-launches.rooms.id.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "participant-launches",
+    "authority": null
+  },
+  {
+    "id": "participant-launches.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"owner":"__capabilities/content-catalog","surfaceId":"http.participant-launches","channel":"http","operation":"POST /api/v1/participant-launches/begin","variant":"","operationId":"content-catalog.participant.launches.begin.post"},
+      {"owner":"__capabilities/content-catalog","surfaceId":"http.participant-launches","channel":"http","operation":"POST /api/v1/participant-launches/complete","variant":"","operationId":"content-catalog.participant.launches.complete.post"},
+      {"owner":"__capabilities/content-catalog","surfaceId":"http.participant-launches","channel":"http","operation":"POST /api/v1/participant-launches/describe","variant":"","operationId":"content-catalog.participant.launches.describe.post"},
+      {"owner":"__capabilities/content-catalog","surfaceId":"http.participant-launches","channel":"http","operation":"POST /api/v1/participant-launches/inspect","variant":"","operationId":"content-catalog.participant.launches.inspect.post"},
+      {"owner":"__capabilities/content-catalog","surfaceId":"http.participant-launches","channel":"http","operation":"POST /api/v1/participant-launches/resume","variant":"","operationId":"content-catalog.participant.launches.resume.post"},
+      {"owner":"__capabilities/learning","surfaceId":"http.participant-launches","channel":"http","operation":"POST /api/v1/participant-launches/rooms/:id","variant":"","operationId":"learning.participant-launches.rooms.id.post"},
+      {"owner":"__capabilities/learning","surfaceId":"http.participant-launches","channel":"http","operation":"POST /api/v1/participant-launches/rooms/:id/disconnect","variant":"","operationId":"learning.participant-launches.rooms.id.disconnect.post"},
+      {"owner":"__capabilities/learning","surfaceId":"http.participant-launches","channel":"http","operation":"POST /api/v1/participant-launches/rooms/:id/pair","variant":"","operationId":"learning.participant-launches.rooms.id.pair.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "participant-launches",
+    "authority": null,
+    "owner": "__capabilities/content-catalog",
+    "sharedWith": ["__capabilities/learning"]
+  }
+]

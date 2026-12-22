@@ -1,0 +1,10 @@
+# Popeye: Rides the bike; one ride short of the weekly goal. Eats his spinach.
+# Demo persona from Thimble Theatre (E. C. Segar, 1929), in the public domain in the United States.
+version: '1.0'
+username: popeye
+household_id: default
+display_name: Popeye
+type: adult
+group: primary
+group_label: Father
+birthyear: 1985

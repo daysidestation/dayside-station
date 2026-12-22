@@ -1,0 +1,39 @@
+[
+  {
+    "id": "triage.history",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.triage","channel":"http","operation":"GET /api/v1/triage/status","variant":"","operationId":"triage.status.get"},
+      {"surfaceId":"http.triage","channel":"http","operation":"HEAD /api/v1/triage/status","variant":"","operationId":"triage.status.head"},
+      {"surfaceId":"http.triage","channel":"http","operation":"GET /api/v1/triage/summary","variant":"","operationId":"triage.summary.get"},
+      {"surfaceId":"http.triage","channel":"http","operation":"HEAD /api/v1/triage/summary","variant":"","operationId":"triage.summary.head"},
+      {"surfaceId":"http.triage","channel":"http","operation":"GET /api/v1/triage/session","variant":"","operationId":"triage.session.get"},
+      {"surfaceId":"http.triage","channel":"http","operation":"HEAD /api/v1/triage/session","variant":"","operationId":"triage.session.head"},
+      {"surfaceId":"http.triage","channel":"http","operation":"GET /api/v1/triage/log","variant":"","operationId":"triage.log.get"},
+      {"surfaceId":"http.triage","channel":"http","operation":"HEAD /api/v1/triage/log","variant":"","operationId":"triage.log.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "triage",
+    "authority": null
+  },
+  {
+    "id": "triage.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.triage","channel":"http","operation":"POST /api/v1/triage/run","variant":"","operationId":"triage.run.post"},
+      {"surfaceId":"http.triage","channel":"http","operation":"POST /api/v1/triage/cards/:cardId/answer","variant":"","operationId":"triage.card.answer"},
+      {"surfaceId":"http.triage","channel":"http","operation":"POST /api/v1/triage/cards/:cardId/resolve","variant":"","operationId":"triage.card.resolve"},
+      {"surfaceId":"http.triage","channel":"http","operation":"POST /api/v1/triage/cards/:cardId/skip","variant":"","operationId":"triage.card.skip"},
+      {"surfaceId":"http.triage","channel":"http","operation":"POST /api/v1/triage/log/:entryId/undo","variant":"","operationId":"triage.log.undo"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "triage",
+    "authority": null
+  }
+]

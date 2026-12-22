@@ -5,6 +5,7 @@
  * Routes all requests to the DDD backend (in src/).
  */
 
+import path from 'node:path';
 import { createServer } from 'http';
 import dotenv from 'dotenv';
 import { isEmptyInstall, serveSetup } from './setupBoot.mjs';
@@ -40,7 +41,11 @@ const { envFile, repoRoot } = backendModulePaths(import.meta.url);
 // Load repo-root .env deterministically (nodemon/working-dir can vary)
 dotenv.config({ path: envFile });
 // Read once, here at boot: config init later sets DAYSIDE_DATA_PATH itself.
-const pathInputs = { basePath: process.env.DAYSIDE_BASE_PATH, dataPath: process.env.DAYSIDE_DATA_PATH };
+const pathInputs = {
+  basePath: process.env.DAYSIDE_BASE_PATH,
+  dataPath: process.env.DAYSIDE_DATA_PATH,
+  shadowMode: process.env.DAYSIDE_SHADOW_MODE === 'true',
+};
 let runtimePaths = resolveRuntimeDataPaths(pathInputs);
 const { isDocker } = runtimePaths;
 
@@ -102,7 +107,7 @@ export async function main() {
   // Logging
   // ==========================================================================
 
-  const loggingConfig = loadLoggingConfig();
+  const loggingConfig = loadLoggingConfig(path.dirname(configDir));
   const dispatcher = initializeLogging({
     defaultLevel: resolveLoggerLevel('backend', loggingConfig),
     componentLevels: loggingConfig.loggers || {},

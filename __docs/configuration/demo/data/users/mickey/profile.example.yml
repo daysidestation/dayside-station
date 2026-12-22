@@ -1,0 +1,9 @@
+# Mickey Mouse: 10: whistles, plays piano and games, and saves his coins.
+# Demo persona from Steamboat Willie (1928 version), in the public domain in the United States.
+version: '1.0'
+username: mickey
+household_id: default
+display_name: Mickey Mouse
+type: child
+group: primary
+birthyear: 2016

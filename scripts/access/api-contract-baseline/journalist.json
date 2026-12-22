@@ -1,0 +1,61 @@
+[
+  {
+    "id": "journalist.history",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.journalist","channel":"http","operation":"GET /api/v1/journalist/health","variant":"","operationId":"journalist.health.get"},
+      {"surfaceId":"http.journalist","channel":"http","operation":"HEAD /api/v1/journalist/health","variant":"","operationId":"journalist.health.head"},
+      {"surfaceId":"http.journalist","channel":"http","operation":"GET /api/v1/journalist/journal","variant":"","operationId":"journalist.journal.get"},
+      {"surfaceId":"http.journalist","channel":"http","operation":"HEAD /api/v1/journalist/journal","variant":"","operationId":"journalist.journal.head"},
+      {"surfaceId":"http.journalist","channel":"http","operation":"GET /api/v1/journalist/morning","variant":"","operationId":"journalist.morning.get"},
+      {"surfaceId":"http.journalist","channel":"http","operation":"HEAD /api/v1/journalist/morning","variant":"","operationId":"journalist.morning.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "journalist",
+    "authority": null
+  },
+  {
+    "id": "journalist.intake.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.journalist","channel":"http","operation":"POST /api/v1/journalist/voice","variant":"","operationId":"journalist.voice.post"},
+      {"surfaceId":"http.journalist","channel":"http","operation":"POST /api/v1/journalist/memo","variant":"","operationId":"journalist.memo.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "journalist",
+    "authority": null
+  },
+  {
+    "id": "journalist.quick.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.journalist","channel":"http","operation":"POST /api/v1/journalist/text","variant":"","operationId":"journalist.text.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "journalist",
+    "authority": null
+  },
+  {
+    "id": "journalist.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.journalist","channel":"http","operation":"GET /api/v1/journalist/trigger","variant":"","operationId":"journalist.trigger.get"},
+      {"surfaceId":"http.journalist","channel":"http","operation":"HEAD /api/v1/journalist/trigger","variant":"","operationId":"journalist.trigger.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "journalist",
+    "authority": null
+  }
+]

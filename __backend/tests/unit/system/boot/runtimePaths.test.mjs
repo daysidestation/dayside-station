@@ -46,9 +46,30 @@ describe('resolveRuntimeDataPaths dataRoot', () => {
       .toMatchObject({ dataDir: unmarked, dataRoot: 'household' });
   });
 
-  it('the container always reads its own tree as the household', () => {
-    const paths = resolveRuntimeDataPaths({ isDocker: true, dataPath: marked });
+  it('the container stays household by default, even when its data mount is marked', () => {
+    const markerPath = path.join('/usr/src/app/data', SHADOW_MARKER);
+    const paths = resolveRuntimeDataPaths({
+      isDocker: true,
+      dataPath: marked,
+      fileExistsFn: (candidate) => candidate === markerPath,
+    });
     expect(paths).toMatchObject({ baseDir: '/usr/src/app', dataRoot: 'household' });
+    expect(paths.dataDir).toBe('/usr/src/app/data');
+  });
+
+  it('an explicitly configured container shadow requires its marker', () => {
+    const paths = resolveRuntimeDataPaths({
+      isDocker: true,
+      shadowMode: true,
+      fileExistsFn: (candidate) => candidate === path.join('/usr/src/app/data', SHADOW_MARKER),
+    });
+    expect(paths).toMatchObject({ baseDir: '/usr/src/app', dataDir: '/usr/src/app/data', dataRoot: 'shadow' });
+    expect(paths.configPaths).toMatchObject({ dataDir: '/usr/src/app/data', dataRoot: 'shadow', source: 'docker' });
+  });
+
+  it('fails startup when container shadow mode is requested without its marker', () => {
+    expect(() => resolveRuntimeDataPaths({ isDocker: true, shadowMode: true, fileExistsFn: () => false }))
+      .toThrow('DAYSIDE_SHADOW_MODE requires /usr/src/app/data/system/config/shadow.yml');
   });
 
   it('neither path set: nothing to start from', () => {

@@ -1,0 +1,15 @@
+[
+  {
+    "id": "client-log.write",
+    "resourceType": "log-sink",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.client-log","channel":"http","operation":"POST /api/v1/client-log","variant":"","operationId":"client_log.write.post"}
+    ],
+    "sensitive": true,
+    "effects": ["write"],
+    "serviceId": "client-log",
+    "authority": null
+  }
+]
