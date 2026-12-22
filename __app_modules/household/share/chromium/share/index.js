@@ -1,21 +1,21 @@
-import { shareAddress, stationOrigin } from './destination.js';
-
-chrome.runtime.onInstalled.addListener(({ reason }) => {
-  chrome.contextMenus.create({
-    id: 'dayside', title: 'Share to Dayside', contexts: ['link', 'page', 'selection'],
-    documentUrlPatterns: ['https://*/*', 'http://*/*']
-  });
-  if (reason === 'install') chrome.runtime.openOptionsPage();
-});
-
-export async function openShare(input) {
-  const { station } = await chrome.storage.local.get('station');
-  if (!stationOrigin(station)) return chrome.runtime.openOptionsPage();
-  const url = shareAddress(station, input);
-  if (url) await chrome.tabs.create({ url });
+// The fragment never reaches a server log. The web app removes it before startup.
+export function sharePath({ url, text }) {
+  const value = text || url;
+  if (!value?.trim() || value.length > 16384) return null;
+  if (!text && !/^https?:\/\//i.test(url)) return null;
+  return '/share#' + new URLSearchParams(text ? { text } : { url });
 }
 
-chrome.action.onClicked.addListener(tab => openShare({ url: tab.url }));
-chrome.contextMenus.onClicked.addListener(info => {
-  if (info.menuItemId === 'dayside') openShare({ text: info.selectionText, url: info.linkUrl || info.pageUrl });
-});
+export async function openShare(input, context) {
+  const path = sharePath(input);
+  if (path) await context.open(path);
+}
+
+export default {
+  id: 'share',
+  actions: [{ label: 'Share this page', run: (tab, context) => openShare({ url: tab.url }, context) }],
+  menus: [{
+    id: 'send', label: 'Share to Dayside', contexts: ['link', 'page', 'selection'],
+    run: ({ selection, link, url }, context) => openShare({ text: selection, url: link || url }, context),
+  }],
+};

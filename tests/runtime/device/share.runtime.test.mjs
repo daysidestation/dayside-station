@@ -108,11 +108,11 @@ for (const name of ['share', 'youtube']) test('fresh ' + name + ' extension', as
     // registered event objects in the real extension service worker.
     const opened = context.waitForEvent('page')
     await worker.evaluate(() => chrome.contextMenus.onClicked.dispatch({
-      menuItemId: 'dayside', selectionText: 'Selected + café', pageUrl: 'https://example.org'
+      menuItemId: 'share/send', selectionText: 'Selected + café', pageUrl: 'https://example.org'
     }))
     await expect((await opened).getByText('Selected + café')).toBeVisible()
     const routed = context.waitForEvent('page')
-    await worker.evaluate(url => chrome.action.onClicked.dispatch({ url }), video)
+    await worker.evaluate(url => chrome.contextMenus.onClicked.dispatch({ menuItemId: 'share/send', linkUrl: url, pageUrl: 'https://example.org' }), video)
     const page = await routed
     await page.getByText('Library', { exact: true }).click({ timeout: 8000 })
     expect(sent).toEqual([])
@@ -130,6 +130,47 @@ for (const name of ['share', 'youtube']) test('fresh ' + name + ' extension', as
         await expect((await shared).getByText('Overture')).toBeVisible()
       }
     }
+  } finally {
+    await context.close()
+  }
+})
+
+test('one extension carries every feature, and the build decides which', async ({}, info) => {
+  const m = resolve({ id: 'browser', platform: 'chromium', variant: 'extension', buildable: true,
+    profiles: ['share/youtube', 'notes/capture', 'journalist/entry', 'nutribot/food-log', 'computer-activity/browser'],
+    include: [], exclude: [], settings: {} }, discover('.', 'chromium'), new Map(), [])
+  const artifact = await build(m, registry.get('chromium').adapter, info.outputPath('out'))
+  const folder = info.outputPath('unpacked')
+  execFileSync('unzip', ['-q', artifact.path, '-d', folder])
+  const context = await chromium.launchPersistentContext('', {
+    channel: 'chromium', ignoreHTTPSErrors: true, args: ['--allow-insecure-localhost', '--disable-extensions-except=' + folder, '--load-extension=' + folder],
+  })
+  try {
+    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')
+    const errors = []
+    context.on('weberror', e => errors.push(e.error().message))
+    const page = await context.newPage()
+    await page.goto(new URL('options.html', worker.url()).href)
+    await expect(page.locator('#commands li')).toHaveText(['ds jJournal entry (not available yet)', 'ds nNew note', 'ds fFood log (not available yet)'])
+    await expect(page.getByText('Not available yet', { exact: true })).toHaveCount(3)
+    await page.getByLabel('Station address').fill(origin)
+    await page.getByText('Save station').click()
+    await expect(page.getByRole('status')).toHaveText('Saved.')
+    await page.screenshot({ path: info.outputPath('settings.png'), fullPage: true })
+    const type = text => worker.evaluate(value => chrome.omnibox.onInputEntered.dispatch(value, 'currentTab'), text)
+    let opened = context.waitForEvent('page')
+    await type('n Fix the sprinkler')
+    await expect.poll(async () => (await opened).url()).toBe(origin + '/notes?new=Fix+the+sprinkler')
+    opened = context.waitForEvent('page')
+    await type('j Great dinner')
+    const kept = await opened
+    await expect(kept.getByLabel('Capture')).toHaveValue('j Great dinner')
+    await expect(kept.getByRole('status')).toHaveText('Journal entry (not available yet): Great dinner')
+    await kept.setViewportSize({ width: 340, height: 330 })
+    await kept.screenshot({ path: info.outputPath('popup.png') })
+    expect(await worker.evaluate(() => chrome.permissions.getAll())).toEqual({ origins: ['https://music.youtube.com/*', 'https://www.youtube.com/*'],
+      permissions: ['activeTab', 'contextMenus', 'storage'] })
+    expect(errors).toEqual([])
   } finally {
     await context.close()
   }

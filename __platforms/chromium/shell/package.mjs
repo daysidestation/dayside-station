@@ -1,53 +1,69 @@
 import { dirname, join } from 'node:path/posix'
-import { workerRegistration } from './worker.js'
+import { featureList } from './worker.js'
 
-// The resolver has already expanded dependencies. A dependency can supply
-// the options page and action even when it is absent from the roots.
+const home = '__platforms/chromium/shell/'
+const shellFiles = ['commands.js', 'options.html', 'options.js', 'popup.html', 'popup.js', 'shell-worker.js', 'shell.css', 'station.js']
+const reserved = new Set([...shellFiles, 'features.js', 'manifest.json'])
+
+// The shell owns the extension's identity and every surface. A feature may add
+// only access and page scripts, so any selection composes.
+const shell = () => ({
+  manifest_version: 3,
+  name: 'Dayside Dispatch',
+  version: '2.0.0',
+  description: 'Capture and send to your Dayside Station from any page.',
+  permissions: ['activeTab', 'contextMenus', 'storage'],
+  incognito: 'not_allowed',
+  action: { default_title: 'Dayside Dispatch', default_popup: 'popup.html' },
+  omnibox: { keyword: 'ds' },
+  background: { service_worker: 'shell-worker.js', type: 'module' },
+  options_page: 'options.html',
+})
+const additions = new Set(['permissions', 'optional_permissions', 'content_scripts'])
+
 export function chromiumPackage(registration, read) {
   if (registration.schema !== 1 || registration.target.platform !== 'chromium')
     throw new Error('Invalid Chromium registration')
-  const manifest = { manifest_version: 3 }
-  const result = new Map()
-  const workers = []
+  const manifest = shell()
+  const result = new Map(shellFiles.map(path => [path, read(home + path)]))
+  const features = []
   const entries = new Map()
   for (const { entry } of registration.modules) {
     if (!entry.endsWith('/index.js')) throw new Error('Invalid Chromium entry')
     const base = entry.slice(0, -'index.js'.length)
     const part = JSON.parse(read(base + 'index.json'))
-    const names = [part.entry, ...(part.files ?? [])]
-    if (part.worker) {
-      workers.push({ entry, path: part.worker })
-      if (part.worker !== part.entry) names.push(part.worker)
-    }
+    // The entry describes the feature, unless it is a page script beside a worker that does.
+    const feature = part.worker ?? part.entry
     entries.set(entry, part.entry)
-    for (const path of names) {
-      if (!/^[a-z0-9-]+\.(js|html)$/.test(path) || result.has(path) || path === 'worker.js')
+    for (const path of new Set([part.entry, feature, ...(part.files ?? [])])) {
+      if (!/^[a-z0-9-]+\.js$/.test(path) || result.has(path) || reserved.has(path))
         throw new Error('Invalid or duplicate Chromium input')
       const bytes = read(path === part.entry ? entry : base + path)
       if (!bytes) throw new Error('Missing Chromium input')
       result.set(path, bytes)
     }
-    for (const [key, value] of Object.entries(part.manifest)) {
-      if (Object.hasOwn(manifest, key) || key === 'background') throw new Error('Duplicate manifest key ' + key)
-      manifest[key] = value
+    features.push({ entry, path: feature })
+    for (const [key, value] of Object.entries(part.manifest ?? {})) {
+      if (!additions.has(key)) throw new Error('A feature cannot set ' + key)
+      manifest[key] = [...(manifest[key] ?? []), ...value]
     }
   }
-  if (!workers.length || !manifest.name || !manifest.version || !result.has(manifest.options_page)
-      || manifest.content_scripts?.some(script => script.js.some(file => !result.has(file))))
+  if (!features.length || manifest.content_scripts?.some(script => script.js.some(file => !result.has(file))))
     throw new Error('Incomplete Chromium package')
-  manifest.background = { service_worker: 'worker.js', type: 'module' }
+  manifest.permissions = [...new Set(manifest.permissions)].sort()
+  if (manifest.optional_permissions) manifest.optional_permissions =
+    [...new Set(manifest.optional_permissions)].filter(p => !manifest.permissions.includes(p)).sort()
   // The archive is flat. Resolve sibling entry imports only against
   // selected modules, without reading any additional sources.
-  for (const { entry, path } of workers) {
-    const source = result.get(path).toString()
-    const linked = source.replace(/from (['"])(\.\.\/[\w-]+\/index\.js)\1/g, (_, quote, spec) => {
+  for (const { entry, path } of features) {
+    const linked = result.get(path).toString().replace(/from (['"])(\.\.\/[\w-]+\/index\.js)\1/g, (_, quote, spec) => {
       const name = entries.get(join(dirname(entry), spec))
       if (!name) throw new Error('Unselected Chromium dependency')
       return 'from ' + quote + './' + name + quote
     })
     result.set(path, Buffer.from(linked))
   }
-  result.set('worker.js', workerRegistration(workers.map(w => w.path)))
+  result.set('features.js', featureList(features.map(f => f.path)))
   result.set('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2) + '\n'))
   return result
 }

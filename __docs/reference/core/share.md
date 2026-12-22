@@ -9,10 +9,10 @@ locally to the same chooser. A web app manifest cannot change a site's own
 sharing menu.
 
 For Chromium, select `platform: chromium` and `variant: extension` in the existing device record.
-Omitting the variant also selects the extension. Use `profiles: [share/share]` for toolbar
-and context menus only, or `profiles: [share/youtube]` to include those features and
-the YouTube panel on www.youtube.com and music.youtube.com. The base extension needs
-activeTab for the current page, contextMenus for right-click sharing and storage for the origin.
+Omitting the variant also selects the extension. Sharing is one feature of the
+[Dayside Dispatch extension](../../../__platforms/chromium/shell/README.md). Use `share/share` for the toolbar
+and context menus only, or `share/youtube` to include those and the YouTube panel on
+www.youtube.com and music.youtube.com. Add other features to the same `profiles` list.
 
 Run from the repository root with Node, zip and unzip installed. Set ID to the device ID,
 DEVICES to the private inventory directory and OUT to a private output directory outside Git.
@@ -25,7 +25,7 @@ Use the target's `current.json` under OUT to locate the verified `extension.zip`
 Compare its SHA-256 with the printed digest. Extract it to an empty folder.
 Open `chrome://extensions`, enable Developer mode, choose
 **Load unpacked**, and select that folder. Enter the HTTPS origin of your station
-in the extension options. Reload any already-open YouTube tab. The toolbar shares
+in the extension options. Reload any already-open YouTube tab. **Share this page** in the toolbar popup shares
 the current URL. The context menu shares a link, selected text or the page.
 YouTube's custom menu button reads the copy field when clicked, including a
 checked **Start at**. If YouTube changes its markup, use the toolbar or context
