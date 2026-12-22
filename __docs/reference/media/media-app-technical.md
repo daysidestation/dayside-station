@@ -3114,6 +3114,12 @@ Device routes to the active renderer via the ActionBus. Seek values in seconds.
 }
 ```
 
+A screen applies every op above and acks it on the outcome. `reorder`, `remove`, `clear`, `jump` and `add-up-next` go
+through the screen's item-action owner (one undoable queue operation, acked once the new queue is readable); `play-now`,
+`play-next` and `add` go to the Player. `jump` starts the chosen row even on a stopped screen, and refuses a row that is
+gone (`QUEUE_ITEM_NOT_FOUND`). `remove`, `clear` and undo on a stopped screen never start playback. An op the screen has
+no handler for is answered `QUEUE_OP_UNSUPPORTED`, never acked.
+
 #### 6.2.3 `command: "config"`
 ```json
 { "setting": "shuffle" | "repeat" | "shader" | "volume" | "addOnly" | "endOfQueue" | "stopAfterCurrent",

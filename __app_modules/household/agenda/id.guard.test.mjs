@@ -47,6 +47,10 @@ const PATTERNS = Object.freeze({
  * `AgendaContentId`.
  */
 const AGENDA_PATTERNS = Object.freeze({
+  // The canonical occurrence id assembled by hand: `${series}/${date}` (the second part named for a date, day,
+  // target or key). It comes from `OccurrenceId.of(series, date)`. A file path such as `${series}/${name}` and a
+  // whole id written out ('series-a/2030-01-06') pass.
+  'series-dated occurrence id template': /\$\{[A-Za-z_.]*[sS]eries[A-Za-z_.]*\}\/\$\{[A-Za-z_.]*(?:[dD]ate|[dD]ay|[tT]arget|[kK]ey)[A-Za-z_.]*\}/,
   'content id picked apart into a route': /\.replace\(\s*(['"]):\1\s*,\s*(['"])\/\2\s*\)/,
 });
 const isAgendaOwned = (file) => file.startsWith('__app_modules/household/agenda/') || /^tests\/(?:.*\/)?agenda\//.test(file);
@@ -123,6 +127,12 @@ describe('the id patterns', () => {
     expect(matches('/^occ-(\\d{4})$/')).toEqual(['occurrence id regex']);
     expect(matches('/^(.+)\\.occ-(\\d)$/')).toEqual(['occurrence id regex']);
     expect(matches('`${seriesId}.occ-${date}`')).toEqual(['series-qualified occurrence id']);
+    const agendaFile = '__app_modules/household/agenda/server/x.mjs';
+    expect(matches('`${seriesId}/${date}`', agendaFile)).toEqual(['series-dated occurrence id template']);
+    expect(matches('`${command.seriesId}/${target}`', agendaFile)).toEqual(['series-dated occurrence id template']);
+    expect(matches('`${seriesId}/${name}`', agendaFile)).toEqual([]);
+    expect(matches("'series-a/2030-01-06'", agendaFile)).toEqual([]);
+    expect(matches('`${series}/${date}`')).toEqual([]);
     expect(matches(`seriesId + ${q}.occ-${q} + date`)).toEqual(['series-qualified occurrence id']);
     expect(matches('`${seriesId}.${planId}`')).toEqual([]);
   });

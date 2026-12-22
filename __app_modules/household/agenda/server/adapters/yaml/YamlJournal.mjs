@@ -16,7 +16,7 @@
  */
 import path from 'node:path';
 import { appendTextFile, readDirectory, readTextFromPath, truncateFile } from '#system/utils/FileIO.mjs';
-import { isSeriesId } from '../../domain/ids.mjs';
+import { isSeriesId, OccurrenceId } from '../../domain/ids.mjs';
 import { OP_ID_RETENTION_DAYS } from '../../domain/agendaPolicy.mjs';
 
 const MONTH_FILE = /^(\d{4})-(\d\d)\.ndjson$/;
@@ -116,7 +116,7 @@ export class YamlJournal {
    * listed whole, its series commands included. Inside the op-id window only.
    */
   async dateChanges({ seriesId, date }) {
-    const day = `${seriesId}/${date}`;
+    const day = OccurrenceId.of(seriesId, date).toString();
     const onDay = (aggregate) => aggregate === day || (typeof aggregate === 'string' && aggregate.startsWith(`${day}-`) && /^[1-9]\d*$/.test(aggregate.slice(day.length + 1)));
     const ofDay = (aggregate, record) => onDay(aggregate) || record?.said?.date === date;
     const records = this.readAll().filter((record) => record.seriesId === seriesId);

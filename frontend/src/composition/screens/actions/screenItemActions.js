@@ -20,7 +20,7 @@ export function createScreenItemActions({ source, targetId }) {
       const identity = source.getActionOwner?.() ?? source.capture()?.identity;
       return { ownerInstanceId: identity?.ownerInstanceId, queueRevision: identity?.queueRevision, stopRevision: identity?.stopRevision };
     },
-    apply: (snapshot, { playbackChanged, replacesPlayback, restore, operationId } = {}) => {
+    apply: (snapshot, { playbackChanged, replacesPlayback, startsPlayback, restore, operationId } = {}) => {
       // A prior capture's playback identity describes the OLD visit. The
       // owner must mint the next identity; never present old proof as if it
       // described the newly constructed queue.
@@ -48,7 +48,8 @@ export function createScreenItemActions({ source, targetId }) {
       // would start the next item, or the restored one, on a screen somebody
       // stopped. Removing the stopped item leaves no current item (index -1), so
       // nothing is lined up to play. Play now / Shuffle still start playback.
-      const stopped = (playbackChanged || restore) && !replacesPlayback && isStoppedOwner(source.capture()?.snapshot);
+      // A Jump is a person choosing a row to hear, so it starts playback even on a stopped screen.
+      const stopped = (playbackChanged || restore) && !replacesPlayback && !startsPlayback && isStoppedOwner(source.capture()?.snapshot);
       if (stopped && !restore) snapshot.queue = { ...snapshot.queue, currentIndex: -1 };
       const result = stopped
         ? source.applyQueue(snapshot.queue)
