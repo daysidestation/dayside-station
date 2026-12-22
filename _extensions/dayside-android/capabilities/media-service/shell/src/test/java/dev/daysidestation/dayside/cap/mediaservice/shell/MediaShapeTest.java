@@ -2,6 +2,9 @@ package dev.daysidestation.dayside.cap.mediaservice.shell;
 
 import static org.junit.Assert.*;
 
+import dev.daysidestation.dayside.shellkit.MediaFacts;
+
+import org.json.JSONObject;
 import org.junit.Test;
 
 /** The media box's shape comes from what is shown, never from the layout mode (phone 371). */
@@ -56,6 +59,83 @@ public class MediaShapeTest {
         assertTrue("a square cover in a landscape box", MediaShape.fitWithFill(16f / 9f, 1f));
         assertTrue("a tall cover in a square box", MediaShape.fitWithFill(1f, 2f / 3f));
         assertFalse("unknown: nothing to fill", MediaShape.fitWithFill(1f, 0f));
+    }
+
+    @Test public void homesShapeIsReadByName() {
+        assertEquals(MediaShape.Shape.TALL, MediaShape.named("tall"));
+        assertEquals(MediaShape.Shape.VERTICAL, MediaShape.named("vertical"));
+        assertEquals(MediaShape.Shape.LANDSCAPE, MediaShape.named("landscape"));
+        assertEquals(MediaShape.Shape.SQUARE, MediaShape.named("square"));
+        assertEquals(MediaShape.Shape.NONE, MediaShape.named(""));
+        assertEquals(MediaShape.Shape.NONE, MediaShape.named("round"));
+        assertEquals(MediaShape.Shape.NONE, MediaShape.named(null));
+        assertEquals("a JSON null, however it is read", MediaShape.Shape.NONE, MediaShape.named("null"));
+        assertEquals(MediaShape.Shape.NONE, MediaShape.named(MediaFacts.decode("{\"terms\":{},\"shape\":null}").shape()));
+    }
+
+    private static MediaFacts facts(String kind, String shape) throws Exception {
+        return MediaFacts.of(new JSONObject().put("terms", new JSONObject().put("kind", kind)).put("shape", shape));
+    }
+
+    private static MediaShape.Shape home(String kind, String shape) throws Exception { return MediaShape.ofHome(facts(kind, shape), true, false); }
+
+    /** Each kind's picture as home describes it, before it loads. */
+    @Test public void aVideosBoxIsHomes() throws Exception {
+        assertEquals("an episode's still", MediaShape.Shape.LANDSCAPE, home("show", "landscape"));
+        assertEquals("an episode with no still shows its season's poster", MediaShape.Shape.TALL, home("show", "tall"));
+        assertEquals("a lesson", MediaShape.Shape.LANDSCAPE, home("course", "landscape"));
+        assertEquals("a session", MediaShape.Shape.LANDSCAPE, home("sessions", "landscape"));
+        assertEquals("a clip held upright", MediaShape.Shape.VERTICAL, home("clip", "vertical"));
+        assertEquals("a square clip", MediaShape.Shape.SQUARE, home("clip", "square"));
+    }
+
+    /** What home says for a whole kind without looking at the picture is not the picture's shape. */
+    @Test public void aKindsGuessIsNotAShape() throws Exception {
+        assertEquals("a film may have a frame of itself for a poster", MediaShape.Shape.NONE, home("film", "tall"));
+        assertEquals("a film whose picture was measured", MediaShape.Shape.LANDSCAPE, home("film", "landscape"));
+        assertEquals("a kind home does not know", MediaShape.Shape.NONE, home("unknown", "square"));
+        assertEquals(MediaShape.Shape.LANDSCAPE, home("unknown", "landscape"));
+        assertEquals(MediaShape.Shape.NONE, MediaShape.ofHome(MediaFacts.NONE, true, false));
+    }
+
+    @Test public void aBackdropIsLandscapeAndAudioIsNeverShapedByHome() throws Exception {
+        assertEquals(MediaShape.Shape.LANDSCAPE, MediaShape.ofHome(facts("film", "tall"), true, true));
+        assertEquals(MediaShape.Shape.LANDSCAPE, MediaShape.ofHome(MediaFacts.NONE, true, true));
+        for (String shape : new String[] { "tall", "landscape", "square" }) {
+            assertEquals(MediaShape.Shape.NONE, MediaShape.ofHome(facts("book", shape), false, false));
+        }
+    }
+
+    /** Facts that come late shape the box only while no picture is in it. */
+    @Test public void lateFactsNeverReshapeAPicture() {
+        MediaShape.Shape none = MediaShape.Shape.NONE, tall = MediaShape.Shape.TALL, wide = MediaShape.Shape.LANDSCAPE;
+        assertEquals("the glyph is up: the box is right before the picture lands", wide, MediaShape.held(none, wide, false));
+        assertEquals("a picture is up: the box stays its own", none, MediaShape.held(none, wide, true));
+        assertEquals(tall, MediaShape.held(tall, wide, true));
+        assertEquals("facts that say nothing take nothing away", tall, MediaShape.held(tall, none, false));
+    }
+
+    /** A picture of another shape than home said is shown whole in home's box; one of the same shape fills it. */
+    @Test public void aPictureThatDisagreesIsFitted() {
+        assertTrue("a poster where home said a still", MediaShape.disagrees(MediaShape.Shape.LANDSCAPE, 2f / 3f));
+        assertTrue("a still where home said a poster", MediaShape.disagrees(MediaShape.Shape.TALL, 16f / 9f));
+        assertFalse("an older still, cropped as ever", MediaShape.disagrees(MediaShape.Shape.LANDSCAPE, 4f / 3f));
+        assertFalse(MediaShape.disagrees(MediaShape.Shape.TALL, 0.7f));
+        assertFalse(MediaShape.disagrees(MediaShape.Shape.VERTICAL, 9f / 16f));
+        assertFalse("home said nothing: the box is the picture's", MediaShape.disagrees(MediaShape.Shape.NONE, 2f / 3f));
+        assertFalse("not measured", MediaShape.disagrees(MediaShape.Shape.TALL, 0f));
+    }
+
+    /** Now playing asks these, and a picture never changes a box home shaped, by its bucket or by its ratio. */
+    @Test public void nowPlayingHoldsHomesShape() throws Exception {
+        String np = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/NowPlayingActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(np.contains("return homeShape != MediaShape.Shape.NONE ? homeShape : MediaShape.bucket(remoteArtWh, false);"));
+        assertTrue(np.contains("homeShape = MediaShape.held(homeShape, says, !glyphShown);"));
+        assertTrue(np.contains("private float boxArtWh() { return homeShape != MediaShape.Shape.NONE ? 0f : remoteArtWh; }"));
+        assertFalse("the box's ratio is never the picture's own", np.contains("boxRatio(remoteArtWh)"));
+        int late = np.indexOf("homeShape = MediaShape.held("), first = np.indexOf("homeShape = says;"), drawn = np.indexOf("if (seen != null) showArtwork(seen);");
+        assertTrue("decided before a picture in memory is drawn", late > 0 && late < first && first < drawn);
     }
 
     /** The transport is symmetric: skips on both sides or neither; Next always has its place (dimmed when none). */

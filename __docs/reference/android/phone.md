@@ -1608,7 +1608,22 @@ run full bleed with square corners.
 | none | | the kind's default shape with its glyph |
 
 A loaded picture whose shape is not its box's (more than 5 % off) is fitted inside it with a blurred fill
-(itself shrunk to 8 px and stretched, at 55 %). The box never reshapes after the first frame. The square's
+(itself shrunk to 8 px and stretched, at 55 %).
+
+**Home's shape (`MediaShape.ofHome`).** Home sends the shape of an item's picture with its words (`MediaFacts.shape`),
+so a video's art on a screen's view, or at Audio only here, has its box on the first frame: an episode's still is
+landscape, one with no still is its season's poster, a clip held upright is vertical. The box is then that shape's
+own whatever the picture measures; one of another shape (a poster set as an episode's still) is shown whole in it
+over the fill (`MediaShape.disagrees`). Not taken from home:
+
+- a moving picture on this phone keeps its own shape;
+- a landscape `backdrop` makes a landscape box, since home describes the cover;
+- audio is always the square;
+- a film's "tall" and an unknown kind's "square": home says these for the kind without looking at the picture, and
+  the poster of a home film is often a frame of it. The box is the kind's own, then the measured picture's.
+
+Facts that come after the item shape the box only while the glyph is in it (`MediaShape.held`): once a picture shows,
+its box stays until the art changes. Without home's shape the measured picture still decides. The square's
 side is decided in the measure pass: `AspectFrame` measures the deck under it at its least (its leftover
 none) and takes what is left, so a short screen never pushes the bar off and nothing moves after layout.
 
@@ -3543,9 +3558,9 @@ One screen, `BrowseActivity` (not exported), in three modes:
   and is otherwise greyed with TalkBack "Speed, not available on this screen".
 - **Art frame (`ArtFrame`).** A video's art is never cropped: a landscape `backdrop` (the snapshot's optional
   `backdrop` field, carried as the item extra `backdrop`) is preferred for the 16:9 frame; otherwise the art is
-  shown whole in a frame of its own measured shape, limited to 16:9 and 2:3, with the blurred page behind. Before the
-  bitmap is measured the frame is a placeholder of the expected shape (portrait for a film without a backdrop, 16:9 for
-  an episode or a share), so nothing jumps. Square art stays square. The screen note for a pause says nothing when this
+  shown in the shape home gave it ("Home's shape" above), else whole in a frame of its own measured shape, limited to
+  16:9 and 2:3, with the blurred page behind. Before the bitmap is measured the frame is a placeholder of the expected
+  shape (portrait for a film without a backdrop, 16:9 for a share). Square art stays square. The screen note for a pause says nothing when this
   phone paused it (the play button shows the pause; a screen's view never says "this phone", phone 369) and names
   the screen with PlaceLabel otherwise ("Paused in office": the screens list's short name and preposition,
   `ScreenSnapshot.pausedWords`, `ScreenPlayer.setPlace`).

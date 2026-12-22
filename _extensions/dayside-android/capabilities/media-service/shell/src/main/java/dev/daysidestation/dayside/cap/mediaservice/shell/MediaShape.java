@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.MediaFacts;
+
 /**
  * The shape of Now playing's media box (phone 371, the owner's media analysis): it comes from what is shown and the
  * kind of item, never from the layout mode, and it is fixed before the picture loads. Which layout a shape gets (full
@@ -33,6 +35,43 @@ final class MediaShape {
         if (r <= 0.85f) return Shape.TALL;
         if (r < 1.2f) return Shape.SQUARE;
         return Shape.LANDSCAPE;
+    }
+
+    /** Home's word for a picture's shape; NONE for one it did not say or this phone does not know. */
+    static Shape named(String shape) {
+        if (shape == null) return Shape.NONE;
+        switch (shape) {
+            case "landscape": return Shape.LANDSCAPE;
+            case "square": return Shape.SQUARE;
+            case "tall": return Shape.TALL;
+            case "vertical": return Shape.VERTICAL;
+            default: return Shape.NONE;
+        }
+    }
+
+    /**
+     * The box home gives a video's art before it loads; NONE where the kind's own shape and the picture decide.
+     * Audio is the square whatever its cover. {@code backdrop}: the box shows the item's landscape backdrop, which is
+     * not the picture home described. Two answers are said of a whole kind, not of the picture, and are not taken: a
+     * film's "tall" (many a home film's poster is a frame of it) and the "square" of a kind home does not know.
+     */
+    static Shape ofHome(MediaFacts facts, boolean video, boolean backdrop) {
+        if (!video) return Shape.NONE;
+        if (backdrop) return Shape.LANDSCAPE;
+        Shape s = named(facts.shape());
+        String kind = facts.words().kind;
+        if (s == Shape.TALL && "film".equals(kind) || s == Shape.SQUARE && "unknown".equals(kind)) return Shape.NONE;
+        return s;
+    }
+
+    /** The shape held for a box when home's facts come again for the same art: with a picture in the box, none is taken up. */
+    static Shape held(Shape held, Shape says, boolean pictureShown) {
+        return pictureShown || says == Shape.NONE ? held : says;
+    }
+
+    /** A picture of another shape than the one home gave its box: shown whole in it over a fill, where one of its shape fills it. */
+    static boolean disagrees(Shape home, float widthOverHeight) {
+        return home != Shape.NONE && widthOverHeight > 0 && bucket(widthOverHeight, true) != home;
     }
 
     /** Inset by the page margins with rounded corners: everything but a landscape picture. */

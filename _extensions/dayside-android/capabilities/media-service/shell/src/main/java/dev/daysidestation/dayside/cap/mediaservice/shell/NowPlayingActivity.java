@@ -2206,6 +2206,21 @@ public class NowPlayingActivity extends Activity {
     /** A video's art once its bitmap is measured (width over height, raw); 0 until then: the resolver's art shape. */
     private float remoteArtWh;
     private boolean remoteArtBackdrop;
+    /**
+     * What home says of the art in the box ({@link MediaShape#ofHome}), NONE when it does not. Decided when the art
+     * is asked for and held for as long as its picture shows: neither the picture nor facts that come later change it.
+     */
+    private MediaShape.Shape homeShape = MediaShape.Shape.NONE;
+
+    /** {@link #homeShape} for the item whose art is drawn now; NONE while a start is shown (the player still holds the item before it). */
+    private MediaShape.Shape homeShapeNow(boolean hasItem) {
+        MediaController c = controller;
+        if (!hasItem || starting != null || c == null || c.getMediaItemCount() == 0) return MediaShape.Shape.NONE;
+        return MediaShape.ofHome(mediaNow(), isVideo(), remoteArtBackdrop);
+    }
+
+    /** The picture's width over height for its box; 0 where home gave the shape: the box is then that shape's own. */
+    private float boxArtWh() { return homeShape != MediaShape.Shape.NONE ? 0f : remoteArtWh; }
 
     /** The item's art: a video's landscape backdrop when it has one (ArtFrame.pick), else its cover. */
     private Uri pickArt(androidx.media3.common.MediaMetadata meta) {
@@ -2218,7 +2233,7 @@ public class NowPlayingActivity extends Activity {
     /**
      * The presentation (Presentation, the owner's MECE table): every layout path asks this and nothing else for
      * what the stage is. Idle: the start panel is up. The art's shape: a moving picture here its own; this phone's
-     * video before it plays the landscape box its picture will fill; else the art's measured shape.
+     * video before it plays the landscape box its picture will fill; else the shape home gave the art, else its measured one.
      */
     private Presentation presentation() {
         boolean idle = !startShownFor.isEmpty() && stage == Stage.ART;
@@ -2235,12 +2250,14 @@ public class NowPlayingActivity extends Activity {
             return wh > 0 && wh < 1f ? MediaShape.Shape.VERTICAL : MediaShape.Shape.LANDSCAPE;
         }
         if (!remote() && !audioOnlyHere()) return MediaShape.Shape.LANDSCAPE;
-        return remoteArtWh > 0 ? MediaShape.bucket(remoteArtWh, false) : MediaShape.Shape.NONE;
+        if (!(remoteArtWh > 0)) return MediaShape.Shape.NONE;
+        return homeShape != MediaShape.Shape.NONE ? homeShape : MediaShape.bucket(remoteArtWh, false);
     }
 
-    /** The item's own shape before its art is known: a film with no backdrop is its poster; other video landscape. */
+    /** The item's own shape before its art is known: home's word for it; without one, a film with no backdrop is its poster; other video landscape. */
     private MediaShape.Shape kindShape() {
         if (!isVideo()) return MediaShape.Shape.SQUARE;
+        if (homeShape != MediaShape.Shape.NONE) return homeShape;
         MediaController c = controller;
         MediaItem item = c == null ? null : c.getCurrentMediaItem();
         boolean film = item != null && item.mediaId != null && shareOf(item) == null;
@@ -2264,7 +2281,7 @@ public class NowPlayingActivity extends Activity {
         boolean artOnly = !video && audioOnlyHere();
         // The box's shape is the presentation's; a live picture keeps its own.
         artFrame.setRatio(video && !remoteVideo ? VideoStage.frameRatio(size.width, size.height, size.pixelWidthHeightRatio)
-                : presentation().boxRatio(remoteArtWh));
+                : presentation().boxRatio(boxArtWh()));
         // A live picture keeps its shape; a drawn one (cover, still, poster) is cropped to the full-bleed box.
         artFrame.setLive(state != VideoStage.State.HIDDEN && !remoteVideo);
         placeMedia();
@@ -3636,7 +3653,7 @@ public class NowPlayingActivity extends Activity {
         int top = dp(NowPlayingFrame.GAP_UNDER_MEDIA_DP);
         // The box's height: what the deck leaves, at the presentation's shape (Presentation.stackHeight).
         int sideNow = Presentation.stackHeight(width + col.getPaddingLeft() + col.getPaddingRight(), dp(MediaShape.INSET_DP), height, deckH, top,
-                presentation().boxRatio(remoteArtWh));
+                presentation().boxRatio(boxArtWh()));
         artFrame.setSideQuiet(Math.max(1, sideNow));
         if (stageLp != null) stageLp.height = Math.max(0, sideNow) + top;
     }
@@ -5406,8 +5423,13 @@ public class NowPlayingActivity extends Activity {
         // A text item with no cover shows the open book (its glyph), not a music note.
         boolean textItem = hasItem && !NodeItems.textKind(controller == null ? null : controller.getCurrentMediaItem()).isEmpty();
         String key = (uri == null ? "" : uri.toString()) + "|" + hasItem + "|" + target + "|" + video + "|" + textItem;
-        if (key.equals(shownArtwork)) return;
+        MediaShape.Shape says = homeShapeNow(hasItem);
+        if (key.equals(shownArtwork)) {
+            homeShape = MediaShape.held(homeShape, says, !glyphShown);
+            return;
+        }
         shownArtwork = key;
+        homeShape = says;
         MediaItem now = controller == null ? null : controller.getCurrentMediaItem();
         resetTrim(now == null ? "" : now.mediaId);
         String url = uri == null ? "" : uri.toString();
@@ -5443,15 +5465,18 @@ public class NowPlayingActivity extends Activity {
         // The box has the media's own shape (a cover square from the first draw, a video's art measured: ArtFrame)
         // and the picture fills it, cropped to it, so nothing letterboxes; no card or fill behind it (full bleed).
         boolean pictureArt = isVideo();
-        // A video's still fills its box (it is the box's shape); a cover is fitted inside its square, never cropped,
-        // and one that is not square has a blurred fill beside it (MediaShape.fitWithFill, phone 371).
-        art.setScaleType(pictureArt ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
-        boolean fill = !pictureArt && MediaShape.fitWithFill(1f, bitmap.getHeight() > 0 ? bitmap.getWidth() / (float) bitmap.getHeight() : 0f);
+        // A video's still fills its box (it is the box's shape) unless home gave the box another; a cover is fitted
+        // inside its square, never cropped. What is fitted and leaves room has a blurred fill beside it (phone 371).
+        float wh = bitmap.getHeight() > 0 ? bitmap.getWidth() / (float) bitmap.getHeight() : 0f;
+        boolean artBox = pictureArt && (remote() || audioOnlyHere());
+        boolean other = artBox && MediaShape.disagrees(homeShape, wh);
+        art.setScaleType(pictureArt && !other ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
+        boolean fill = pictureArt ? other : MediaShape.fitWithFill(1f, wh);
         artFill.setImageBitmap(fill ? android.graphics.Bitmap.createScaledBitmap(bitmap, 8, 8, true) : null);
         artFill.setVisibility(fill ? View.VISIBLE : View.GONE);
-        if (pictureArt && (remote() || audioOnlyHere()) && bitmap.getHeight() > 0) {
-            remoteArtWh = bitmap.getWidth() / (float) bitmap.getHeight();
-            artFrame.setRatio(presentation().boxRatio(remoteArtWh));
+        if (artBox && wh > 0) {
+            remoteArtWh = wh;
+            artFrame.setRatio(presentation().boxRatio(boxArtWh()));
             placeLeftover();
         }
         // A course's still with a baked-in border: the poster drawn as its window, and the surface cropped to match.
@@ -5473,7 +5498,7 @@ public class NowPlayingActivity extends Activity {
         artFrame.setRatio(presentation().boxRatio(0f));
     }
 
-    /** The blurred fill behind a cover that is not square (MediaShape.fitWithFill). */
+    /** The blurred fill behind a cover that is not square (MediaShape.fitWithFill) or a still of another shape than its box (disagrees). */
     private ImageView artFill;
 
     /** A stand-in glyph is in the box (not a picture): it is sized to the box, see {@link #padGlyph}. */

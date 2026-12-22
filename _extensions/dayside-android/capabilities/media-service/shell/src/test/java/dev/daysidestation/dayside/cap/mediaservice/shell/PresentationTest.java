@@ -42,6 +42,18 @@ public class PresentationTest {
         assertFalse(Presentation.of(MediaShape.Shape.SQUARE, MediaShape.Shape.SQUARE, Presentation.Place.PHONE, false).glyph);
     }
 
+    /** The box before the picture and with it: home's shape is the kind's shape first, then the art's, so nothing moves. */
+    @Test public void homesShapeIsTheSameBoxBeforeAndAfterThePicture() {
+        for (MediaShape.Shape s : new MediaShape.Shape[] { MediaShape.Shape.LANDSCAPE, MediaShape.Shape.TALL, MediaShape.Shape.VERTICAL }) {
+            Presentation before = Presentation.of(MediaShape.Shape.NONE, s, Presentation.Place.SCREEN, false);
+            Presentation after = Presentation.of(s, s, Presentation.Place.SCREEN, false);
+            assertTrue(before.glyph);
+            assertFalse(after.glyph);
+            assertEquals(before.layout, after.layout);
+            assertArrayEquals(before.box(1080, 48, 1900, 900, 36, 0f, 3f), after.box(1080, 48, 1900, 900, 36, 0f, 3f));
+        }
+    }
+
     /** Only landscape runs full bleed; the leftover under the block is landscape's alone; the stacked three centre. */
     @Test public void bleedAndStackFollowTheLayout() {
         for (Presentation.Layout l : Presentation.Layout.values()) {
