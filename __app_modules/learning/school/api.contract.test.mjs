@@ -13,7 +13,7 @@ import { SchoolApiSessionService } from './server/application/services/SchoolApi
 import { FlashcardStudyService } from './server/application/FlashcardStudyService.mjs';
 import { FlashcardSchedulerPolicyResolver } from './server/application/FlashcardSchedulerPolicyResolver.mjs';
 import { TsFsrsEngine } from './server/adapters/flashcards/TsFsrsEngine.mjs';
-import { GuestForbiddenError, SessionGoneError } from './server/domain/index.mjs';
+import { bankContentRev, GuestForbiddenError, SessionGoneError } from './server/domain/index.mjs';
 import { ValidationError, EntityNotFoundError, DomainInvariantError } from '#domains/core/errors/index.mjs';
 import { RecordTeacherNote } from './server/application/usecases/RecordTeacherNote.mjs';
 import { createSchoolRouter } from './server/api/school.mjs';
@@ -34,7 +34,14 @@ it('reconciles mounted School handlers and preserves registered subject and teac
     { id: 'multiple', type: 'multi_select', prompt: 'Even numbers?', choices: ['2', '3', '4'], answers: ['2', '4'] },
     { id: 'boolean', type: 'true_false', prompt: '2+2=4', answer: true },
   ] };
+  const sittings = new Map();
+  const sittingStore = {
+    read: (learnerId, bankId) => sittings.get(`${learnerId}:${bankId}`),
+    upsert: (learnerId, bankId, sitting) => sittings.set(`${learnerId}:${bankId}`, structuredClone(sitting)),
+    remove: (learnerId, bankId) => sittings.delete(`${learnerId}:${bankId}`),
+  };
   const schoolService = new SchoolService({
+    sittings: sittingStore,
     datastore: { readBankRaw: () => null, readAllBankRaws: async () => [], readAllAttempts: () => attempts,
       appendAttempt: (_user, attempt) => { attempts.push(attempt); return true; } },
     userService: { getProfile: id => ['learner', 'other'].includes(id) ? { id } : null, getHouseholdRoster: () => [{ id: 'learner' }, { id: 'other' }] },
@@ -163,6 +170,19 @@ it('reconciles mounted School handlers and preserves registered subject and teac
   await app.post(prefix + '/sessions/' + quiz + '/answer').send(input[0]).expect(401);
   await auth(app.post(prefix + '/sessions/' + flash + '/answer')).send({ ...self, given: '4' }).expect(400);
   expect(attempts).toEqual(before);
+
+  // A legacy persisted sitting may have an unknown verdict. SchoolService
+  // keeps its position in the ordered prefix and returns null, not a miss.
+  sittingStore.upsert('learner', bank.id, {
+    mode: 'quiz', sessionId: 'legacy-session',
+    startedAt: '2026-12-14T11:00:00Z', bankRev: bankContentRev(schoolService.getBank(bank.id)),
+    answers: [{ itemId: 'number', correct: true }, { itemId: 'matching' }, { itemId: 'multiple', correct: false }],
+  });
+  const resumed = await post('/sessions', '/sessions', { userId: 'learner', bankId: bank.id, mode: 'quiz' });
+  expect(resumed).toEqual({ sessionId: 'legacy-session',
+    resume: { answeredItemIds: ['number', 'matching', 'multiple'], score: 1, outcomes: [true, null, false] } });
+  expect(attempts).toEqual(before);
+
   const results = document.paths[prefix + '/users/{userId}/results'].get.responses['200'].content['application/json'].schema;
   for (const query of [{}, { bankId: bank.id }]) {
     const response = await auth(app.get(prefix + '/users/learner/results')).query(query).expect(200);
