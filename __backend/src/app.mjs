@@ -4887,6 +4887,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // Agents services — build orchestrator + services without constructing a router
   const agentsServices = await createAgentsServices({
     jobDispatch: dispatchForScheduler(jobDispatch, 'agent_scheduler'),
+    allowsJob: jobKey => features.allowsJob(jobKey),
     logger: rootLogger.child({ module: 'agents-api' }),
     agentUsageRecorder,
     healthStore: healthServices.healthStore,

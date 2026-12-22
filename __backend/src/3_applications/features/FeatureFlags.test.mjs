@@ -33,6 +33,8 @@ describe('FeatureFlags', () => {
     expect(flags.blockedApi('/Economy/wallet')?.id).toBe('economy');
     expect(flags.blockedApi('/economy-other')).toBeNull();
     expect(flags.allowsJob('payday')).toBe(false);
+    expect(flags.allowsJob('payday:2')).toBe(false);
+    expect(flags.allowsJob('payday-other')).toBe(true);
     expect(flags.allowsJob('other')).toBe(true);
   });
 

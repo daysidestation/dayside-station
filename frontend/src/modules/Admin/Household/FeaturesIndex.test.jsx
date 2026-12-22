@@ -15,7 +15,7 @@ const feature = (id, title, extra) => ({ id, title, group: 'Media', description:
   screenApps: [], admin: [], jobs: [], permissions: [`${id}.read`], usedBy: [], ...extra });
 let features;
 beforeEach(() => {
-  features = [feature('feed', 'Feed', { usedBy: ['News reports'] }), feature('art', 'Art', { on: false, since: '2026-01-02T12:00:00Z' })];
+  features = [feature('feed', 'Feed', { usedBy: ['News reports'], note: 'Payouts keep running.' }), feature('art', 'Art', { on: false, since: '2026-01-02T12:00:00Z' })];
   api.mockReset().mockImplementation(async (path, data, method) => {
     if (method !== 'PUT') return { features };
     const id = path.split('/').pop();
@@ -32,6 +32,8 @@ it('asks before turning an app off, then saves and rereads', async () => {
   fireEvent.click(await screen.findByRole('switch', { name: 'Feed' }));
   const dialog = await screen.findByRole('dialog', { name: 'Turn off Feed?' });
   expect(dialog.textContent).toContain('Also affects: News reports.');
+  expect(dialog.textContent).toContain('Payouts keep running.');
+  expect(dialog.textContent).not.toContain('scheduled jobs stop');
   expect(api).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), 'PUT');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Turn off' }));
   await waitFor(() => expect(screen.getByRole('switch', { name: 'Feed' }).checked).toBe(false));

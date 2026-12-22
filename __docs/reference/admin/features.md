@@ -11,10 +11,10 @@ A switch and a permission answer different questions. The switch says whether th
 | API | Every call under the app's paths gets `404 {"code": "feature_off"}`, after sign-in and permission checks |
 | Pages | The page shows "Turned off" and comes back by itself within a minute of being turned on |
 | Screens | The app does not open from a menu or a launch |
-| Scheduled jobs | They do not start. A job that came due meanwhile runs once when the app is back on. **Run now** in the Scheduler still works |
+| Scheduled jobs | The jobs listed on the page do not start. A `jobs.yml` job that came due meanwhile runs once when the app is back on; missed reminders and digests are skipped. **Run now** in the Scheduler still works |
 | Admin menu | The app's own Admin pages are hidden |
 
-An open page notices at its next API call or page change. Data is never deleted. Work inside the server that does not use the HTTP API, such as MQTT and WebSocket input, continues.
+An open page notices at its next API call or page change. Data is never deleted. Work inside the server that does not use the HTTP API, such as MQTT and WebSocket input, continues. So does upkeep that protects saved data: retention sweeps, workout sync and Economy's weekly payouts.
 
 ## Where it lives
 
