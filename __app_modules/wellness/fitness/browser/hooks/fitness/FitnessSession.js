@@ -1,3 +1,4 @@
+import { classifyGap } from './transportRecovery.js';
 import { SESSION_RESUME_MERGE_WINDOW_MS } from '../../../shared/sessionResumePolicy.mjs';
 import { formatSessionId, ensureSeriesCapacity, deepClone } from "./types.js";
 import { DeviceManager } from "./DeviceManager.js";
@@ -357,7 +358,7 @@ export class FitnessSession {
     };
 
     // Ghost session detection - now also in SessionLifecycle but keeping for compatibility
-    this._emptyRosterStartTime = null;
+    this._resetEmptyRoster();
     this._lastKnownGoodRoster = null;
     this._lastKnownGoodDeviceAssignments = null;
     this._isEndingSession = false; // Re-entrancy guard for endSession()
@@ -693,18 +694,21 @@ export class FitnessSession {
       return false;
     }
     if (state === 'healthy' && reason === 'sample-delivered') {
-      const recoveredGap = !!this._transportGap;
       if (this._transportGap) {
         this._padTransportGap(at);
         this._resetTransportEarningInterval();
-        this.transportGaps = [...(this.transportGaps || []), { ...this._transportGap, endedAt: at }];
-        this._transportGap = null;
+        this._closeTransportGap(at, false);
       }
       const wasPaused = !!this.transportPause;
       this.transportPause = null;
       this._transportSilenceSince = null;
       this._transportResumeDeadline = null;
-      if (recoveredGap || wasPaused) this._emptyRosterStartTime = null;
+      if (wasPaused && this._emptyEpisode) {
+        // The lost-state deadline owns the paused interval.
+        this._emptyRosterStartTime += at - this._emptyEpisode.checkedAt;
+        this._emptyEpisode.checkedAt = at;
+      }
+      if (this._emptyEpisode && this.roster.length) this._resetEmptyRoster();
       if (wasPaused) {
         this.logEvent('transport_resumed', { incidentId }, at);
         this._startAutosaveTimer();
@@ -722,6 +726,7 @@ export class FitnessSession {
       // the window measured from the last observed/saved timeline end.
       const observedEnd = this.summary?.endTime ?? at;
       const resumeUntil = Math.min(at, observedEnd) + SESSION_RESUME_MERGE_WINDOW_MS;
+      if (!this.roster.length) this._updateEmptyRoster(at);
       this.transportPause = { startedAt: at, incidentId, resumeUntil };
       this._transportResumeDeadline = mono + Math.max(0, resumeUntil - at);
       this.logEvent('transport_paused', { ...this.transportPause }, at);
@@ -735,9 +740,19 @@ export class FitnessSession {
   _holdTransportCollection(at = Date.now(), incidentId = null) {
     if (!this._transportGap) {
       this._transportHeldDeviceIds = [...this.activeDeviceIds];
-      this._transportGap = { startedAt: this.deviceManager?.lastPacketAt || at, incidentId, endedAt: null };
+      this._transportGap = {
+        startedAt: this.deviceManager?.lastPacketAt || at,
+        incidentId, endedAt: null, hadRiders: this.roster.length > 0
+      };
       this._resetTransportEarningInterval();
     } else if (incidentId) this._transportGap.incidentId = incidentId;
+  }
+
+  _closeTransportGap(endedAt, endedEmpty) {
+    const gap = this._transportGap;
+    const classification = classifyGap({ ...gap, endedEmpty });
+    this.transportGaps = [...(this.transportGaps || []), { ...gap, endedAt, classification }];
+    this._transportGap = null;
   }
 
   _resetTransportEarningInterval() {
@@ -2252,16 +2267,24 @@ export class FitnessSession {
 
     this._sessionMetadata = { ...(sessionData.metadata || {}) };
     this.transportPause = savedTransportPause;
+    this._resetEmptyRoster();
+    const empty = this._sessionMetadata.emptyRoster;
+    if (empty) {
+      this._emptyEpisode = { startedAt: empty.startedAt, heldMs: empty.heldMs, checkedAt: now };
+      this._emptyRosterStartTime = now - empty.countedMs;
+    }
     this.transportGaps = sessionData.transportGaps ?? this._sessionMetadata.transportGaps ?? [];
     this.endReason = sessionData.endReason ?? this._sessionMetadata.endReason ?? null;
+    // Autosaves can also contain an open gap before the lost-state checkpoint.
+    this._transportGap = this.transportGaps.find(gap => gap.endedAt == null) ?? null;
+    this.transportGaps = this.transportGaps.filter(gap => gap.endedAt != null);
     if (this.transportPause) {
       this.timeline.timebase.lastTickTimestamp = previousEndTime;
       const remaining = Math.max(0, this.transportPause.resumeUntil - now);
       this._transportResumeDeadline = performance.now() + remaining;
-      this._transportGap = this.transportGaps.find(gap => gap.endedAt == null) || {
+      this._transportGap ??= {
         startedAt: this.transportPause.startedAt, incidentId: this.transportPause.incidentId, endedAt: null
       };
-      this.transportGaps = this.transportGaps.filter(gap => gap.endedAt != null);
     }
     this._timelineRecorder?.setTimeline(this.timeline);
     this._restorePressureMats(sessionData);
@@ -2731,7 +2754,7 @@ export class FitnessSession {
     this._startTickTimer();
     this._cumulativeBeats = new Map();
     this._cumulativeRotations = new Map();
-    this._emptyRosterStartTime = null; // 6A: Reset empty roster tracking on session start
+    this._resetEmptyRoster();
     this._lastKnownGoodRoster = null;
     // Preserve active guest assignments across session start: re-seed the
     // durability snapshot from the LIVE ledger instead of discarding it, so an
@@ -3205,9 +3228,14 @@ export class FitnessSession {
     // Mark as finalized when user explicitly ends (not timeout/empty_roster)
     this._finalized = ['manual', 'user_initiated', 'force_break', 'transport_lost'].includes(reason);
     this.endReason = reason;
-    if (this._transportGap) {
-      this.transportGaps = [...(this.transportGaps || []), { ...this._transportGap, endedAt: now }];
-      this._transportGap = null;
+    if (this._transportGap) this._closeTransportGap(now, !this.roster.length);
+    let rawGapMs = 0;
+    let confirmedOutageMs = 0;
+    for (const gap of this.transportGaps || []) {
+      if (gap.endedAt == null) continue;
+      const ms = Math.max(0, gap.endedAt - gap.startedAt);
+      rawGapMs += ms;
+      if (gap.classification === 'incident') confirmedOutageMs += ms;
     }
 
     const durationMs = this.endTime - this.startTime;
@@ -3239,6 +3267,7 @@ export class FitnessSession {
       sessionId: this.sessionId,
       durationMs,
       reason,
+      rawGapMs, confirmedOutageMs,
       transportSilenceMs: this.deviceManager?.lastPacketAt ? now - this.deviceManager.lastPacketAt : null
     });
 
@@ -3425,54 +3454,56 @@ export class FitnessSession {
       this.setTransportState({ state: 'lost', incidentId: this._transportGap?.incidentId });
       if (this.transportPause) return;
     }
-    const roster = this.roster;
-    const now = Date.now();
-    const { emptySession, transportStallMs = 1200, emptySessionTransportHold = 180000 } = this._getTimeouts();
-    
-    if (!roster || roster.length === 0) {
-      // A starved sensor pipeline is not an empty room. When NO device at all
-      // is delivering, every participant drops off the roster at once even
-      // though their straps are still broadcasting at the bridge (garage,
-      // 2026-10-02: a black-holed socket emptied the roster for 2m15s and ended
-      // the workout 4 minutes before the video did). Hold the clock while the
-      // link is silent, up to a cap so a dead bridge still lets the session end.
-      const lastPacketAt = this.deviceManager?.lastPacketAt || 0;
-      const silenceMs = lastPacketAt ? now - lastPacketAt : 0;
-      if (silenceMs > transportStallMs && silenceMs < emptySessionTransportHold) {
-        if (!this._emptyRosterHeldForStall) {
-          this._emptyRosterHeldForStall = true;
-          getLogger().warn('fitness.session.empty_roster_held_transport_stall', {
-            sessionId: this.sessionId, silenceMs, holdCapMs: emptySessionTransportHold
-          });
-        }
-        this._emptyRosterStartTime = null;
-        return;
-      }
-      if (this._emptyRosterHeldForStall) {
-        this._emptyRosterHeldForStall = false;
-        getLogger().info('fitness.session.empty_roster_hold_released', {
-          sessionId: this.sessionId, silenceMs, capped: silenceMs >= emptySessionTransportHold
-        });
-      }
-      // Roster is empty - start or check timer
-      if (!this._emptyRosterStartTime) {
-        this._emptyRosterStartTime = now;
-        this._log('empty_roster_detected', { sessionId: this.sessionId });
-      } else if (now - this._emptyRosterStartTime > emptySession) {
-        // Roster has been empty too long - end session
-        this._log('empty_roster_timeout', { 
-          sessionId: this.sessionId,
-          emptyDurationMs: now - this._emptyRosterStartTime
-        });
-        this.endSession('empty_roster');
-      }
+    if (this.roster.length) {
+      if (this._emptyEpisode) this._log('roster_recovered', { sessionId: this.sessionId });
+      this._resetEmptyRoster();
+      return;
+    }
+    this._updateEmptyRoster(Date.now());
+    const emptyDurationMs = this._emptyEpisode.checkedAt - this._emptyRosterStartTime;
+    if (emptyDurationMs > this._getTimeouts().emptySession) {
+      this._log('empty_roster_timeout', { sessionId: this.sessionId, emptyDurationMs });
+      this.endSession('empty_roster');
+    }
+  }
+
+  _resetEmptyRoster() {
+    this._emptyEpisode = null;
+    this._emptyRosterStartTime = null;
+    this._emptyRosterHeldForStall = false;
+  }
+
+  _updateEmptyRoster(now) {
+    const { transportStallMs = 1200, emptySessionTransportHold: cap = 180000 } = this._getTimeouts();
+    const silenceMs = this.deviceManager.transportSilenceMs(now);
+    const stalled = silenceMs > transportStallMs;
+    if (!this._emptyEpisode) {
+      // Silence can predate pruning. Charge that time against the hold budget,
+      // but only start counting actual emptiness at the first empty check.
+      this._emptyRosterStartTime = now;
+      this._emptyEpisode = { startedAt: now, checkedAt: now,
+        heldMs: stalled ? Math.min(cap, silenceMs) : 0 };
+      this._log('empty_roster_detected', { sessionId: this.sessionId });
+    }
+    const episode = this._emptyEpisode;
+    const delta = Math.max(0, now - episode.checkedAt);
+    const held = this._emptyRosterHeldForStall || stalled
+      ? Math.min(delta, Math.max(0, cap - episode.heldMs)) : 0;
+    episode.heldMs += held;
+    this._emptyRosterStartTime += held;
+    episode.checkedAt = now;
+
+    const holding = stalled && episode.heldMs < cap;
+    if (holding === this._emptyRosterHeldForStall) return;
+    this._emptyRosterHeldForStall = holding;
+    if (holding) {
+      getLogger().warn('fitness.session.empty_roster_held_transport_stall', {
+        sessionId: this.sessionId, silenceMs, holdCapMs: cap
+      });
     } else {
-      this._emptyRosterHeldForStall = false;
-      // Roster has users - reset the empty timer
-      if (this._emptyRosterStartTime) {
-        this._log('roster_recovered', { sessionId: this.sessionId });
-      }
-      this._emptyRosterStartTime = null;
+      getLogger().info('fitness.session.empty_roster_hold_released', {
+        sessionId: this.sessionId, silenceMs, capped: episode.heldMs >= cap
+      });
     }
   }
 
@@ -3506,8 +3537,7 @@ export class FitnessSession {
     this._stopAutosaveTimer();
     this._stopTickTimer(); // 6A: Also stop tick timer on reset
     this._lastAutosaveAt = 0;
-    this._emptyRosterStartTime = null; // 6A: Reset empty roster tracking
-    this._emptyRosterHeldForStall = false;
+    this._resetEmptyRoster();
     this._isEndingSession = false; // Clear re-entrancy guard
     // Note: Don't clear _sessionEndedCallbacks - they persist across sessions
     this.governanceEngine.reset();
@@ -4212,6 +4242,11 @@ export class FitnessSession {
           entities,
           metadata: {
             ...this._sessionMetadata,
+            emptyRoster: this._emptyEpisode && !this.endTime ? {
+              startedAt: this._emptyEpisode.startedAt,
+              heldMs: this._emptyEpisode.heldMs,
+              countedMs: this._emptyEpisode.checkedAt - this._emptyRosterStartTime
+            } : null,
             transportPause: this.transportPause || null,
             transportGaps: [...(this.transportGaps || []), ...(this._transportGap ? [{ ...this._transportGap }] : [])],
             endReason: this.endReason || null,

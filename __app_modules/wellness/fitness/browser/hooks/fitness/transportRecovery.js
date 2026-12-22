@@ -1,3 +1,9 @@
+export function classifyGap({ incidentId, endedEmpty, hadRiders }) {
+  if (incidentId) return 'incident';
+  if (endedEmpty) return 'empty_tail';
+  return hadRiders ? 'sample_gap' : 'unknown';
+}
+
 /** Monotonic browser-delivery watchdog. Health is evidence, never a sample. */
 export function createTransportRecovery({
   now = () => performance.now(), refreshSubscription, reconnect, onState = () => {},
