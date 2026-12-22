@@ -2,6 +2,9 @@ import request from 'supertest';
 import { expect, it, vi } from 'vitest';
 import { financeFixture } from '../../../tests/_lib/api-contract/financeFixture.mjs';
 import { FinanceApiService } from './server/application/FinanceApiService.mjs';
+import { BudgetCompilationService } from './server/application/BudgetCompilationService.mjs';
+import { Transaction } from './server/domain/entities/Transaction.mjs';
+import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
 import { createStrongSignInCheck } from '#composition/access/strongSignIn.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
 
@@ -106,4 +109,117 @@ it('keeps independent current strong sign-in requirements after compilation', as
   sessionStore.resolve.mockReturnValue(null);
   await call.get('/api/v1/finance').expect(401);
   expect(overview).toHaveBeenCalledTimes(2);
+});
+
+it('documents actual compiled budgets containing anticipated and recorded transactions', async () => {
+  const config = { budget: [{
+    timeframe: { start: '2026-01-01', end: '2026-03-31' },
+    accounts: ['Checking'],
+    income: {
+      salary: { amount: 60000, payCheckCount: 24, payFrequencyInDays: 14, firstPaycheckDate: '2026-01-10' },
+      tags: ['Income'],
+      rsu: { withholdingRate: 0.2, vests: [{ date: '2026-02', shares: 10, price: 20 }] },
+      extra: [],
+    },
+    dayToDay: { amount: 800, tags: ['Groceries'] },
+    monthly: [{ label: 'Rent', amount: 1500, tags: ['Rent'] }],
+    shortTerm: [{ label: 'Travel', amount: 500, flex: 1, tags: ['Travel'] }],
+  }], mortgage: {
+    mortgageStartValue: 100000, accountId: 'fixture-mortgage', accounts: ['Mortgage'],
+    startDate: '2025-12-01', interestRate: 0.05, minimumPayment: 1250,
+    paymentPlans: [{ id: 'standard', title: 'Standard' }],
+  } };
+  const transactions = [
+    { id: '1', date: '2026-01-10', amount: 2500, expenseAmount: -2500, description: 'Paycheck', tagNames: ['Income'], type: 'income' },
+    { id: '2', date: '2026-01-12', amount: 50, expenseAmount: 50, description: 'Groceries', tagNames: ['Groceries'], type: 'expense' },
+  ];
+  let finances;
+  const store = {
+    getBudgetConfig: () => config, getTransactions: () => structuredClone(transactions),
+    getAccountBalances: () => [{ name: 'Mortgage', balance: -99000 }], getMortgageTransactions: () => [],
+    getMortgageStatements: () => ({ statements: { '2026-01': {
+      statementDate: '2026-01-05', principalBalance: 99000,
+      transactions: [{ date: '2026-01-01', principal: 1000, interest: 250, escrow: 0, total: 1250 }],
+    } } }),
+    getPairs: () => [], applyMemos: rows => rows, saveCompiledFinances: value => { finances = value; },
+    getCompiledFinances: () => finances,
+  };
+  const compiler = new BudgetCompilationService({ financeStore: store, logger: {} });
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date('2026-01-15T12:00:00Z'));
+    await compiler.compile('fixture');
+  } finally {
+    vi.useRealTimers();
+  }
+  const budget = finances.budgets['2026-01-01'];
+  expect(budget.monthlyBudget['2026-01'].incomeTransactions).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: '1' }),
+    expect.objectContaining({ description: 'Anticipated Paycheck' }),
+  ]));
+  expect(budget.monthlyBudget['2026-02'].incomeTransactions).toContainEqual(
+    expect.objectContaining({ description: 'Anticipated RSU Vesting' }));
+  const anticipatedDay = budget.dayToDayBudget['2026-01'].transactions.find(row => row.description === 'Anticipated Day-to-Day Spending');
+  expect(anticipatedDay).toBeDefined();
+  expect(anticipatedDay.id).toBeUndefined();
+  expect(finances.mortgage.transactions).toContainEqual(expect.objectContaining({ source: 'statement', principal: 1000 }));
+  expect(finances.mortgage.transactions[0].id).toBeUndefined();
+
+  const service = new FinanceApiService({ store, currentMonth: () => '2026-01' });
+  const { app, validate } = await financeFixture({ financeService: service });
+  const call = request(app);
+  validate('get', '/api/v1/finance/data', await call.get('/api/v1/finance/data').expect(200));
+  validate('get', '/api/v1/finance/budgets/{budgetId}', await call.get('/api/v1/finance/budgets/2026-01-01').expect(200));
+  validate('get', '/api/v1/finance/data/daytoday', await call.get('/api/v1/finance/data/daytoday').expect(200));
+  validate('get', '/api/v1/finance/mortgage', await call.get('/api/v1/finance/mortgage').expect(200));
+});
+
+it('documents provider transactions with no associated account', async () => {
+  const transaction = new Transaction({ id: 'fixture', date: '2026-01-15', amount: 1, description: 'Fixture purchase' });
+  const provider = { isConfigured: () => true, findInRange: () => [transaction] };
+  const service = new FinanceApiService({ provider });
+  const { app, validate, compiled } = await financeFixture({ financeService: service });
+  const response = await request(app).get('/api/v1/finance/transactions?startDate=2026-01-01').expect(200);
+  expect(response.body.transactions[0].accountId).toBeNull();
+  validate('get', '/api/v1/finance/transactions', response);
+  const missingId = structuredClone(response.body);
+  delete missingId.transactions[0].id;
+  const schema = compiled.openApi.paths['/api/v1/finance/transactions'].get.responses['200'].content['application/json'].schema;
+  expect(validateApiPayload(schema, missingId, compiled.openApi)).not.toEqual([]);
+});
+
+it('documents each explicit finance router failure with its established response', async () => {
+  const fail = () => { throw new Error('Fixture service failure'); };
+  const financeService = Object.fromEntries(['overview', 'compiled', 'dayToDay', 'budgets', 'budget', 'mortgage',
+    'saveMemo', 'memos', 'pairs', 'addPair', 'removePair'].map(name => [name, fail]));
+  const { app, compiled } = await financeFixture({ financeService });
+  const call = request(app);
+  const prefix = '/api/v1/finance';
+  for (const [path, route, message] of [
+    ['', '', 'Failed to load finance config'],
+    ['/data', '/data', 'Failed to load finances'],
+    ['/data/daytoday', '/data/daytoday', 'Failed to load day-to-day budget'],
+    ['/budgets', '/budgets', 'Failed to load budgets'],
+    ['/budgets/2026-01-01', '/budgets/{budgetId}', 'Failed to load budget detail'],
+    ['/mortgage', '/mortgage', 'Failed to load mortgage data'],
+    ['/memos', '/memos', 'Failed to load memos'],
+    ['/pairs', '/pairs', 'Failed to load pairs'],
+  ]) {
+    const result = await call.get(prefix + path).expect(500, { error: message });
+    const operation = compiled.openApi.paths[prefix + route];
+    expect(operation.get.responses['500']).toBeDefined();
+    expect(validateApiPayload(operation.get.responses['500'].content['application/json'].schema, result.body, compiled.openApi)).toEqual([]);
+    await call.head(prefix + path).expect(500);
+    expect(operation.head.responses['500']).toHaveProperty('description');
+  }
+  for (const [method, path, route, body, message] of [
+    ['post', '/memos/1', '/memos/{transactionId}', { memo: 'fixture' }, 'Failed to save memo'],
+    ['post', '/pairs', '/pairs', { debit: 1, credit: 2 }, 'Failed to create pair'],
+    ['delete', '/pairs', '/pairs', { debit: 1, credit: 2 }, 'Failed to delete pair'],
+  ]) {
+    const result = await call[method](prefix + path).send(body).expect(500, { error: message });
+    const response = compiled.openApi.paths[prefix + route][method].responses['500'];
+    expect(response).toBeDefined();
+    expect(validateApiPayload(response.content['application/json'].schema, result.body, compiled.openApi)).toEqual([]);
+  }
 });
