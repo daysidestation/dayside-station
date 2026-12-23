@@ -6,7 +6,6 @@ import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { CircuitBreaker } from '../CircuitBreaker.mjs';
 import { providerId, sourceInstant, historyRange, cursorPages, snapshotScope, activity, mergeTaskHistory, incompleteResult, observationError, saveSourceHealth } from './taskObservations.mjs';
 export class TodoistHarvester extends IHarvester {
-  static API_BASE = 'https://api.todoist.com/api/v1';
   #http;
   #lifelog;
   #current;
@@ -18,6 +17,7 @@ export class TodoistHarvester extends IHarvester {
   #clock;
   #scope;
   #breaker;
+  #api;
   constructor({
     httpClient,
     lifelogStore,
@@ -28,7 +28,8 @@ export class TodoistHarvester extends IHarvester {
     timezone = 'America/Los_Angeles',
     logger = createLogger({source:'backend',app:'harvest',context:{module:'todoist'}}),
     clock = Date.now,
-    workScopeForUser
+    workScopeForUser,
+    address = null
   } = {}) {
     super();
     if (!lifelogStore) throw new InfrastructureError('TodoistHarvester requires lifelogStore', {
@@ -45,6 +46,7 @@ export class TodoistHarvester extends IHarvester {
     this.#logger = logger;
     this.#clock = clock;
     this.#scope = workScopeForUser;
+    this.#api = `${(address || 'https://api.todoist.com').replace(/\/+$/, '')}/api/v1`;
     this.#breaker = new CircuitBreaker({
       maxFailures: 3,
       baseCooldownMs: 300000,
@@ -97,7 +99,7 @@ export class TodoistHarvester extends IHarvester {
         };
       const read = (suffix, field, params) => cursorPages({
         client: this.#http,
-        url: TodoistHarvester.API_BASE + suffix,
+        url: this.#api + suffix,
         headers,
         budget,
         field,
