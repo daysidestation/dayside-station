@@ -1,5 +1,5 @@
 /**
- * Four weeks of made-up workouts: heart rate sessions, bike races, and runs of
+ * Twelve weeks of made-up workouts: heart rate sessions, bike races, and runs of
  * the Fitness games. A workout is written once it has ended, so later runs only
  * add. The app's own services total and save everything, so the rings,
  * summaries, ladders and boards are real calculations.
@@ -32,11 +32,19 @@ import { isoWeekOf, resolveFeaturedCourse } from '../../../__app_modules/wellnes
 import { applyPunch, buildRunRecord, idleState, resolveReflexBallConfig, stopRun } from '../../../__app_modules/wellness/fitness/shared/reflexBall.mjs';
 import { openWindow } from './household/progress.mjs';
 import { between, makeRandom, pick, shiftDate } from './random.mjs';
-import { HISTORY_DAYS, dDay } from './script.mjs';
+import { YamlMediaProgressMemory } from '../../../__capabilities/playback/server/adapters/persistence/YamlMediaProgressMemory.mjs';
+import { MediaProgress } from '../../../__capabilities/content-catalog/server/progress.mjs';
+import { dDay } from './script.mjs';
 import { readContent } from './content.mjs';
-import { makeClips } from './fitnessClips.mjs';
+import { WORKOUT_SHOWS, makeClips } from './fitnessClips.mjs';
 
 const TICK_S = 5;
+// The home screen's calendar shows three months, longer than most apps look back.
+const WEEKS = 12;
+// A video watched longer ago than this counts as new again, so there is always a next one.
+const WATCHED_DAYS = 21;
+const DEVICE = 'demo-fitness';
+const LEFT_OFF_AT = 0.46; // how far into a Resumable show's latest video the family stopped
 const PEOPLE = readContent('fitness/people');
 const WEEK = readContent('fitness/week');
 const { zones: ZONES, courses: COURSES } = readContent('fitness/rules');
@@ -59,6 +67,14 @@ function heartRates(role, ticks, random) {
     const effort = Math.min(warmUp, 0.45 + coolDown * 0.55);
     return Math.round(resting + (target - resting) * effort + Math.sin(tick / wave * Math.PI) * 7 * effort + between(random, -2, 2));
   });
+}
+
+/** The video a planned workout follows along with: another show each week, and its next video each time round. */
+function videoFor(date, { videos }) {
+  if (!videos) return null;
+  const week = weekNumber(date);
+  const show = WORKOUT_SHOWS[videos[week % videos.length]];
+  return { show, video: show.videos[Math.floor(week / videos.length) % show.videos.length] };
 }
 
 /** One planned workout, in memory only. */
@@ -109,8 +125,23 @@ function planSession(date, slot, { seed, timeZone, names }) {
       data: { memoId: `demo-memo-${sessionId}`, transcript: pick(random, PEOPLE[speaker.role].memos), durationSeconds: 6 },
     });
   }
+  const watching = videoFor(date, slot);
+  if (watching) {
+    const { show, video } = watching;
+    const from = start.valueOf() + 30000;
+    events.unshift({
+      timestamp: from, type: 'media',
+      data: {
+        contentId: video.contentId, title: video.title, description: video.summary, contentType: 'episode',
+        grandparentId: show.contentId, grandparentTitle: show.title, labels: show.labels,
+        start: from, end: Math.min(end.valueOf(), from + video.minutes * 60000),
+      },
+    });
+  }
   const participants = Object.fromEntries(riders.map((rider, index) => [rider.id, {
     display_name: names.get(rider.id) || rider.id, hr_device: PEOPLE[rider.role].heartSensor, is_primary: index === 0,
+    // The hardest workouts come back as "Top effort". The number follows the rings.
+    strava: { sufferScore: Math.round(series[`${rider.id}:rings`].at(-1) / 90) },
   }]));
   const treasureBox = { ringTimeUnitMs: TICK_S * 1000, totalRings: everyone.at(-1), buckets };
   const mean = riders.reduce((sum, rider) => sum + rider.hr.reduce((a, b) => a + b, 0) / ticks, 0) / riders.length;
@@ -232,6 +263,35 @@ function planBallRun({ date, start, payload, random }) {
   });
 }
 
+/** What has been watched lately, in the app's own progress store. A video somebody using the demo has played is theirs. */
+async function writeWatched(dataDir, { today, now, timeZone }) {
+  const memory = new YamlMediaProgressMemory({ basePath: path.join(dataDir, 'household/media/memory') });
+  const latest = new Map();
+  for (let date = dDay(today, WEEKS * 7); date <= today; date = shiftDate(date, 1)) {
+    for (const slot of WEEK[WEEKDAYS[weekday(date)]]) {
+      const watching = videoFor(date, slot);
+      const ended = moment.tz(`${date} ${slot.at}`, 'YYYY-MM-DD HH:mm', timeZone).add(slot.minutes, 'minutes');
+      if (watching && ended.valueOf() < now) latest.set(watching.video.contentId, { ...watching, date, ended });
+    }
+  }
+  for (const [contentId, { show, video, date, ended }] of latest) {
+    const held = await memory.findProgress(contentId, 'files');
+    if (held && held.lastDevice !== DEVICE) continue;
+    const recent = date > dDay(today, WATCHED_DAYS);
+    if (!recent && !held) continue;
+    const newest = [...latest.values()].filter(each => each.show === show).every(each => each.date <= date);
+    const share = !recent ? 0 : show.labels.includes('Resumable') && newest ? LEFT_OFF_AT : 1;
+    const lastPlayed = ended.format('YYYY-MM-DD HH:mm:ss');
+    if (held && held.lastPlayed === lastPlayed && held.percent === share * 100) continue;
+    const duration = video.minutes * 60;
+    const playhead = Math.round(duration * share);
+    await memory.saveProgress(new MediaProgress({
+      contentId, playhead, duration, percent: share * 100, playCount: 1, lastPlayed, watchTime: playhead,
+      completedAt: share === 1 ? lastPlayed : null, lastDevice: DEVICE,
+    }), 'files');
+  }
+}
+
 /** A run already saved under this id stays as it is. */
 async function saveOnce(service, record) {
   try { await service.save(record); } catch (error) { if (error.code !== 'RUN_CONFLICT') throw error; }
@@ -243,7 +303,7 @@ export async function seedFitness({ dataDir, mediaDir, today, now, seed, timeZon
   const logger = { debug() {}, info() {}, warn: console.warn, error: console.error };
   const context = { seed, timeZone, names };
   // Whole weeks, because the week charts start on Mondays.
-  const days = HISTORY_DAYS + (weekday(today) + 6) % 7;
+  const days = WEEKS * 7 + (weekday(today) + 6) % 7;
   const open = openWindow('fitness', { dataDir, today, now, timeZone, days });
 
   const sessions = [];
@@ -309,6 +369,7 @@ export async function seedFitness({ dataDir, mediaDir, today, now, seed, timeZon
     const workouts = new YamlWorkoutRepository({ configService, logger, clock: () => new Date(`${open.startDay}T12:00:00.000Z`) });
     for (const workout of WORKOUTS) if (!workouts.exists(workout.id)) workouts.save(workout);
   }
+  await writeWatched(dataDir, { today: open.today, now: Number(now ?? new Date()), timeZone });
   open.close();
   return counts;
 }

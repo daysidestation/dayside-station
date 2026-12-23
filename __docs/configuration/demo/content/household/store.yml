@@ -4,7 +4,7 @@
 
 settings:
   ledger: journal
-  mode: "off" # no automatic payouts: the demo's earnings are written by its generator
+  mode: dry-run # shows what everyone holds but pays nothing itself: the demo's earnings are written by its generator
   week_close:
     convert:
       - { from: silver, to: gold, rate: 0.1 } # the same rate as silver-to-gold below
@@ -127,10 +127,32 @@ earning_rules:
   - id: full-week
     label: Every school day done this week
     kind: week-met
-    reward: { silver: 5 }
+    reward: { silver: 5, gems: 1 }
+    gem: { label: Full week, group: school }
   - id: rings
     label: Workout rings
     kind: ring-threshold
     rate: { rings: 100, silver: 1 }
     thresholds:
       - { at: 500, reward: { silver: 2 } }
+  # A gem is a prize for the week's best: one for moving, one for games.
+  - id: ring-contest
+    label: Most rings this week
+    kind: ring-contest
+    tie: all
+    reward: { silver: 5, gems: 1 }
+    gem: { label: Most rings, group: move }
+  - id: glider-contest
+    label: Best glider run this week
+    kind: activity-contest
+    match: { activity: glider-score }
+    tie: all
+    reward: { silver: 2, gems: 1 }
+    gem: { label: Glider ace, group: games }
+  - id: invaders-contest
+    label: Best invaders score this week
+    kind: activity-contest
+    match: { activity: invaders-score }
+    tie: all
+    reward: { silver: 2, gems: 1 }
+    gem: { label: Invaders ace, group: games }

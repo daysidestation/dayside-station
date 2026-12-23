@@ -58,62 +58,72 @@ equipment:
 # is a show. The demo seeder makes a few short ones when ffmpeg is installed.
 content_source: files
 
-# The demo clips are a minute long; a real household leaves this at ten minutes.
 suggestions:
-  grid_size: 4
-  discovery_min_duration_seconds: 10
+  grid_size: 8
+  lookback_days: 7 # one week of shows leaves room for something new
 
 content:
   library: video/workouts
   # A video watched for this long ends with an offer to record a voice memo.
   voice_memo_prompt_threshold_seconds: 480
   nav_items:
-    - { name: Home, type: screen, icon: home, order: 1, target: { screen_id: home } }
-    - { name: Live session, type: view_direct, icon: heart, order: 2, target: { view: users } }
-    - { name: Videos, type: collection, icon: movie, order: 3, target: { collection_id: video/workouts } }
-    - { name: Games, type: module_menu, icon: target, order: 4, target: { menu_id: games } }
-    - { name: Workouts, type: module_direct, icon: timeline, order: 5, target: { module_id: fitness_instruction } }
-    - { name: History, type: module_direct, icon: calendar, order: 6, target: { module_id: session-browser } }
+    - { name: Home, type: screen, icon: home, order: 0, target: { screen_id: home } }
+    - { name: All Shows, type: collection_group, icon: star, order: 10, target: { collection_ids: [video/workouts/strength, video/workouts/cardio, video/workouts/mma, video/workouts/short, video/workouts/cycling, video/workouts/conditioning, video/workouts/dance, video/workouts/stretch, video/workouts/easy, video/workouts/kids] } }
+    - { name: Strength, type: collection, icon: weights, order: 20, target: { collection_id: video/workouts/strength } }
+    - { name: Cardio, type: collection, icon: cardio, order: 30, target: { collection_id: video/workouts/cardio } }
+    - { name: MMA, type: collection, icon: mma, order: 40, target: { collection_id: video/workouts/mma } }
+    - { name: Short, type: collection, icon: short, order: 50, target: { collection_id: video/workouts/short } }
+    - { name: Cycling, type: collection, icon: cycle, order: 60, target: { collection_id: video/workouts/cycling } }
+    - { name: Conditioning, type: collection, icon: conditioning, order: 70, target: { collection_id: video/workouts/conditioning } }
+    - { name: Dance, type: collection, icon: dance, order: 80, target: { collection_id: video/workouts/dance } }
+    - { name: Stretch, type: collection, icon: stretch, order: 90, target: { collection_id: video/workouts/stretch } }
+    - { name: Easy, type: collection, icon: flower, order: 100, target: { collection_id: video/workouts/easy } }
+    - { name: Kids, type: collection, icon: kids, order: 110, target: { collection_id: video/workouts/kids } }
+    - { name: Cycle Game, type: module_direct, icon: flag, order: 125, target: { module_id: cycle_game } }
+    - { name: Exercise Library, type: module_direct, icon: weights, order: 127, target: { module_id: fitness_instruction } }
+    - { name: Bank, type: module_direct, icon: bank, order: 128, target: { module_id: bank } }
+    - { name: Fitness Apps, type: module_menu, icon: apps, order: 130, target: { menu_id: apps } }
   app_menus:
-    - id: games
-      name: Games
+    - id: apps
+      name: Fitness Apps
       items:
-        - { id: cycle_game, name: Bike Race }
+        - { id: session-browser, name: History }
         - { id: skyline_glider, name: Skyline Glider }
         - { id: skyline_invaders, name: Skyline Invaders }
         - { id: reflex_ball, name: Reflex Ball }
 
 screens:
   home:
+    theme:
+      panel-bg: rgba(255, 255, 255, 0.06)
+      panel-radius: 12px
+      panel-shadow: 0 4px 16px rgba(0, 0, 0, 0.3)
+      panel-border: 1px solid rgba(255, 255, 255, 0.12)
+      panel-blur: blur(12px)
+      panel-padding: 1rem
+      font-family: Roboto Condensed, sans-serif
+      font-color: '#e0e0e0'
     data:
-      sessions: { source: "/api/v1/fitness/sessions?since=60d&limit=120", refresh: 300 }
-      suggestions: { source: "/api/v1/fitness/suggestions?gridSize=4", refresh: 300 }
-      weight: { source: /api/v1/health/weight, refresh: 900 }
-      nutrition: { source: "/api/v1/health/daily?days=10", refresh: 900 }
+      sessions: { source: "/api/v1/fitness/sessions?since=95d&limit=500", refresh: 300 }
+      suggestions: { source: "/api/v1/fitness/suggestions?gridSize=8", refresh: 300 }
     layout:
       direction: row
       gap: 1rem
+      padding: 1rem
       children:
         - id: left-area
+          basis: "33%"
           direction: column
-          grow: 1
-          basis: "50%"
           children:
-            - { widget: "fitness:sessions", grow: 1 }
+            - { widget: "fitness:sessions", basis: "80%" }
+            - { widget: "fitness:calendar", basis: "20%" }
         - id: right-area
+          basis: "66%"
           direction: column
-          gap: 1rem
-          grow: 1
-          basis: "50%"
+          gap: 0.5rem
           children:
-            - { widget: "fitness:suggestions", grow: 2 }
-            - { widget: "fitness:momentum", grow: 2 }
-            - { widget: "fitness:calendar", grow: 1 }
-            - direction: row
-              gap: 1rem
-              children:
-                - { widget: "fitness:weight", grow: 1 }
-                - { widget: "fitness:nutrition", grow: 1 }
+            - { widget: "fitness:suggestions", shrink: 0 }
+            - { widget: "fitness:momentum", basis: "0%", grow: 1 }
 
 cycle_game:
   distance_goal_default_m: 3000

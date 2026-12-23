@@ -12,9 +12,9 @@ function loadCanvas() {
 }
 
 const CREAM = '#fff6e0';
-const WIDE = { M: 5, W: 6, I: 0 };
+const WIDE = { M: 5, W: 6, I: 0, 1: 1.4, "'": 0, ':': 0, ',': 0.6, '(': 1.4, ')': 1.4, '-': 2.6 };
 // Letters on a grid 4 wide and 6 tall: lines of x,y points. SHARP letters keep their corners.
-const SHARP = 'EFHIKLMNTVWXYZ';
+const SHARP = 'EFHIKLMNTVWXYZ1457';
 const LETTERS = {
   A: '0,6 0,0 4,0 4,6|0,3.6 4,3.6', B: '0,0 0,6|0,0 3.7,0 3.7,3 0,3|0,3 4,3 4,6 0,6', C: '4,1.6 4,0 0,0 0,6 4,6 4,4.4',
   D: '0,0 0,6|0,0 4,0 4,6 0,6', E: '4,0 0,0 0,6 4,6|0,3 3.2,3', F: '4,0 0,0 0,6|0,3 3.2,3', G: '4,1.6 4,0 0,0 0,6 4,6 4,3.2 2.4,3.2',
@@ -23,6 +23,10 @@ const LETTERS = {
   Q: '2,0 4,0 4,6 0,6 0,0 2,0|2.6,4.4 4.4,6.4', R: '0,0 0,6|0,0 4,0 4,3.3 0,3.3|2,3.3 4,6', S: '4,1.4 4,0 0,0 0,3 4,3 4,6 0,6 0,4.6',
   T: '0,0 4,0|2,0 2,6', U: '0,0 0,6 4,6 4,0', V: '0,0 2,6 4,0', W: '0,0 1.4,6 3,1.4 4.6,6 6,0', X: '0,0 4,6|4,0 0,6',
   Y: '0,0 2,3 4,0|2,3 2,6', Z: '0,0 4,0 0,6 4,6',
+  0: '2,0 4,0 4,6 0,6 0,0 2,0', 1: '0,1.2 1.4,0 1.4,6', 2: '0,1.4 0,0 4,0 4,3 0,3 0,6 4,6', 3: '0,0 4,0 4,6 0,6|1,3 4,3', 4: '3,6 3,0 0,4 4,4',
+  5: '4,0 0,0 0,2.7 4,2.7 4,6 0,6', 6: '4,0 0,0 0,6 4,6 4,3 0,3', 7: '0,0 4,0 1.4,6', 8: '2,3 0.3,3 0.3,0 3.7,0 3.7,3 0,3 0,6 4,6 4,3 2,3', 9: '4,3 0,3 0,0 4,0 4,6 0,6',
+  "'": '0,0 0,1.3', ':': '0,1.6 0,1.7|0,5 0,5.1', ',': '0.6,5.6 0,7', '-': '0,3 2.6,3', '(': '1.4,-0.4 0,1.6 0,4.4 1.4,6.4', ')': '0,-0.4 1.4,1.6 1.4,4.4 0,6.4',
+  '&': '4,6 0.8,1.6 0.8,0 3,0 3,1.8 0,3.6 0,6 2.6,6 4,3.8',
 };
 
 const pointsOf = line => line.split(' ').map(point => point.split(',').map(Number));
@@ -100,6 +104,97 @@ const FIGURES = {
     limbs(pen, ['76,-9 84,-9'], 17);
     limbs(pen, ['72,-19 88,-19'], 4);
   },
+  // A bee holding a barbell over its head.
+  bee(pen) {
+    limbs(pen, ['8,20 92,20'], 4);
+    limbs(pen, ['14,8 14,32', '86,8 86,32'], 9);
+    limbs(pen, ['38,50 26,38 28,22', '62,50 74,38 72,22'], 5);
+    limbs(pen, ['43,84 40,95', '57,84 60,95'], 5);
+    pen.save(); pen.globalAlpha *= 0.75;
+    for (const side of [-1, 1]) { pen.beginPath(); pen.ellipse(50 + side * 29, 60, 17, 9, side * -0.45, 0, Math.PI * 2); pen.fill(); }
+    pen.restore();
+    pen.beginPath(); pen.ellipse(50, 66, 17, 22, 0, 0, Math.PI * 2); pen.fill();
+    dot(pen, 50, 38, 11);
+    limbs(pen, ['46,29 41,23', '54,29 59,23'], 2.6);
+    pen.save(); pen.strokeStyle = 'rgba(0,0,0,.6)';
+    limbs(pen, ['36,59 64,59', '35,69 65,69', '39,79 61,79'], 5);
+    pen.fillStyle = 'rgba(0,0,0,.6)'; dot(pen, 46, 37, 1.8); dot(pen, 54, 37, 1.8);
+    pen.restore();
+  },
+  // Under a blanket, one leg up.
+  sleeper(pen) {
+    limbs(pen, ['6,52 6,96', '94,70 94,96', '6,84 94,84'], 6);
+    limbs(pen, ['16,72 28,72'], 13);
+    dot(pen, 29, 60, 9);
+    limbs(pen, ['40,74 88,74'], 15);
+    limbs(pen, ['64,70 68,46 66,24', '66,24 74,22'], 7);
+    limbs(pen, ['40,68 44,52 38,42'], 6);
+  },
+  // On a sofa, reaching for something on the floor.
+  sitter(pen) {
+    limbs(pen, ['12,46 12,84', '12,84 82,84', '82,64 82,84', '18,94 18,95', '76,94 76,95'], 11);
+    limbs(pen, ['34,70 38,42', '34,70 58,68 60,90 67,90', '38,46 54,54 70,48'], 7);
+    dot(pen, 41, 29, 9);
+    limbs(pen, ['90,94 97,94'], 5);
+  },
+  dancer(pen) {
+    limbs(pen, ['48,56 50,30', '50,32 66,26 74,8', '50,32 34,38 22,28', '48,56 62,68 58,92 66,94', '48,56 34,68 20,64 14,70'], 7.4);
+    dot(pen, 52, 17, 9);
+    limbs(pen, ['86,34 86,16 96,13 96,30'], 3);
+    dot(pen, 83, 35, 4); dot(pen, 93, 31, 4);
+  },
+  fighter(pen) {
+    limbs(pen, ['44,56 48,30', '48,33 62,44 72,30', '48,33 36,46 50,46', '44,56 60,68 64,92 72,94', '44,56 32,72 22,92 14,92'], 7.4);
+    dot(pen, 52, 17, 9);
+    dot(pen, 75, 27, 8); dot(pen, 54, 46, 7);
+  },
+  lifter(pen) {
+    limbs(pen, ['4,14 96,14'], 4);
+    limbs(pen, ['12,2 12,26', '88,2 88,26'], 10);
+    limbs(pen, ['50,60 50,38', '50,40 34,32 30,15', '50,40 66,32 70,15', '50,60 34,72 38,93 30,95', '50,60 66,72 62,93 70,95'], 7.4);
+    dot(pen, 50, 25, 8.5);
+  },
+  swimmer(pen) {
+    limbs(pen, ['30,56 60,60 92,52', '60,60 90,66', '32,56 46,36 62,44', '32,58 18,72 4,70'], 7.4);
+    dot(pen, 19, 52, 9);
+    limbs(pen, ['4,86 16,80 28,86 40,80 52,86 64,80 76,86 88,80 96,84'], 4);
+  },
+  sweeper(pen) {
+    limbs(pen, ['42,56 46,30', '46,33 60,42 70,40', '46,33 50,50 64,56', '42,56 54,72 52,93 60,95', '42,56 32,74 24,93 32,95'], 7.4);
+    dot(pen, 49, 16, 9);
+    limbs(pen, ['76,22 60,72'], 4);
+    limbs(pen, ['59,78 53,92', '59,78 60,93', '59,78 67,93'], 5);
+  },
+  hooper(pen) {
+    limbs(pen, ['50,58 50,32', '50,34 34,28 24,14', '50,34 66,28 76,14', '50,58 42,76 42,95', '50,58 60,76 58,95'], 7.4);
+    dot(pen, 50, 18, 9);
+    pen.lineWidth = 4; pen.beginPath(); pen.ellipse(50, 55, 40, 11, -0.12, 0, Math.PI * 2); pen.stroke();
+  },
+  climber(pen) {
+    limbs(pen, ['86,0 80,30 90,56 82,96'], 13);
+    limbs(pen, ['48,58 56,34', '56,36 66,22 76,14', '56,36 68,42 78,38', '48,58 64,60 76,66', '48,58 52,78 74,88'], 7.4);
+    dot(pen, 50, 20, 9);
+  },
+  sitting(pen) {
+    limbs(pen, ['50,68 50,40', '50,42 34,54 26,70', '50,42 66,54 74,70', '50,72 26,84 60,90', '50,72 74,84 40,90'], 7.4);
+    dot(pen, 50, 24, 9.5);
+  },
+  cat(pen) {
+    limbs(pen, ['28,58 46,42 70,56'], 19);
+    limbs(pen, ['26,62 24,94', '36,62 36,94', '66,62 66,94', '76,62 76,94'], 7);
+    limbs(pen, ['78,54 92,40 86,20'], 6);
+    dot(pen, 17, 48, 12);
+    limbs(pen, ['8,42 7,30 14,37', '20,37 27,30 27,42'], 5);
+    pen.save(); pen.fillStyle = 'rgba(0,0,0,.6)'; dot(pen, 12, 47, 1.9); dot(pen, 21, 47, 1.9); pen.restore();
+  },
+  strongman(pen) {
+    limbs(pen, ['50,60 50,36', '36,34 64,34'], 12);
+    limbs(pen, ['36,34 20,34', '64,34 80,34'], 6);
+    limbs(pen, ['19,32 19,14', '81,32 81,14'], 13);
+    dot(pen, 19, 7, 6); dot(pen, 81, 7, 6);
+    limbs(pen, ['48,60 40,78 40,93 33,95', '52,60 60,78 60,93 67,95'], 7);
+    dot(pen, 50, 17, 9);
+  },
 };
 
 const SCENERY = {
@@ -118,6 +213,16 @@ const SCENERY = {
       pen.beginPath(); pen.moveTo(x, top); pen.lineTo(x + unit * 15, ground); pen.lineTo(x - unit * 15, ground); pen.fill();
     }
     pen.fillRect(0, ground, width, height - ground);
+  },
+  honeycomb(pen, width, ground, height, unit) {
+    const side = unit * 11;
+    pen.strokeStyle = 'rgba(0,0,0,.2)'; pen.lineWidth = unit * 1.4;
+    for (let row = 0; row * side * 1.5 < height + side * 2; row += 1) {
+      for (let x = (row % 2) * side * 0.866; x < width + side; x += side * 1.732) {
+        stroke(pen, Array.from({ length: 7 }, (_, corner) => [x + side * Math.sin(corner * Math.PI / 3), row * side * 1.5 + side * Math.cos(corner * Math.PI / 3)]));
+      }
+    }
+    SCENERY.floor(pen, width, ground, height);
   },
   floor(pen, width, ground, height) { pen.fillStyle = 'rgba(0,0,0,.24)'; pen.fillRect(0, ground, width, height - ground); },
 };

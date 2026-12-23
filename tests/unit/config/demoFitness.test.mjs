@@ -36,6 +36,9 @@ import { FileAdapter } from '../../../__backend/src/1_adapters/content/media/fil
 import { FitnessConfigProjection } from '../../../__app_modules/wellness/fitness/server/adapters/FitnessConfigProjection.mjs';
 import { createFitnessPlayableModule } from '../../../__app_modules/wellness/fitness/server/composition/fitnessApi.mjs';
 import { FitnessContentService } from '../../../__app_modules/wellness/fitness/server/application/services/FitnessContentService.mjs';
+import { MemorableStrategy } from '../../../__app_modules/wellness/fitness/server/application/suggestions/MemorableStrategy.mjs';
+import { NextUpStrategy } from '../../../__app_modules/wellness/fitness/server/application/suggestions/NextUpStrategy.mjs';
+import { ResumeStrategy } from '../../../__app_modules/wellness/fitness/server/application/suggestions/ResumeStrategy.mjs';
 import { DiscoveryStrategy } from '../../../__app_modules/wellness/fitness/server/application/suggestions/DiscoveryStrategy.mjs';
 import { FitnessSuggestionService } from '../../../__app_modules/wellness/fitness/server/application/suggestions/FitnessSuggestionService.mjs';
 import { createFitnessRouter } from '../../../__app_modules/wellness/fitness/server/api/fitness.mjs';
@@ -45,6 +48,7 @@ const TODAY = '2026-12-22'; // a Tuesday
 const WEEKLY_RIDE_GOAL = 3; // the main rider's
 const PEOPLE = Object.fromEntries(Object.entries(readContent('fitness/people')).map(([role, { user }]) => [role, user]));
 const { zones: ZONES, courses: COURSES } = readContent('fitness/rules');
+const CLIPS = Object.values(readContent('fitness/videos')).flatMap((show) => Object.keys(show.videos)).length;
 const noLog = { debug() {}, info() {}, warn() {}, error() {} };
 
 let work;
@@ -119,7 +123,7 @@ describe('the workout history', () => {
     for (const session of sessions) {
       expect(session.totalRings).toBeGreaterThan(0);
       expect(resolveSessionTitle(session)).not.toBe('Workout');
-      expect(session.date >= '2026-11-23' && session.date <= TODAY).toBe(true);
+      expect(session.date >= '2026-09-28' && session.date <= TODAY).toBe(true);
     }
     const riders = Map.groupBy(sessions.flatMap((session) => Object.keys(session.participants)), (id) => id);
     expect([...riders.keys()].sort()).toEqual(Object.values(PEOPLE).sort());
@@ -127,6 +131,17 @@ describe('the workout history', () => {
 
     const momentum = computeMomentum(sessions, [{ id: PEOPLE.mainRider, name: 'x' }], { now: Date.parse(TODAY + 'T17:00:00Z') });
     expect(momentum.members[0].weeks.every((week) => week.rings > 0)).toBe(true);
+  });
+
+  it('shows the video each workout followed, with its poster', async () => {
+    const sessions = await sessionStore.findInRange('2026-12-14', TODAY);
+    const followed = sessions.filter((session) => session.media?.primary);
+    expect(followed.length).toBeGreaterThanOrEqual(5);
+    for (const { media } of followed) {
+      expect(media.primary.showTitle).toBeTruthy();
+      expect(media.primary.contentId.startsWith(`${media.primary.grandparentId}/`)).toBe(true);
+    }
+    expect(Math.max(...followed.map((session) => session.maxSufferScore))).toBeGreaterThan(5);
   });
 
   it('stores heart rates that agree with the totals', async () => {
@@ -201,7 +216,7 @@ describe('the workout history', () => {
     expect(await at('2026-12-22T13:00')).toMatchObject({ sessions: 0 });
     expect(snapshot(path.join(live, 'household/fitness'))).toEqual(morning);
     await at('2026-12-22T21:00');
-    expect(await titles('2026-12-22')).toEqual(['Archery Arms']);
+    expect(await titles('2026-12-22')).toEqual(['Ab Hiver X']);
     expect(snapshot(path.join(live, 'household/fitness/log'))).toEqual(snapshot(path.join(dataDir, 'household/fitness/log')));
 
     for (const day of ['22', '24', '25', '26', '27']) {
@@ -271,7 +286,7 @@ describe('a household with no Fitness settings', () => {
 
 describe('workout videos', () => {
   it('are skipped, and counted, without a media folder or ffmpeg', () => {
-    expect(counts).toMatchObject({ clips: 0, clipsSkipped: 6 });
+    expect(counts).toMatchObject({ clips: 0, clipsSkipped: CLIPS });
   });
 
   it('have a different poster for every title', () => {
@@ -285,20 +300,20 @@ describe('workout videos', () => {
   it('say so when ffmpeg is missing, and leave the media folder alone', async () => {
     const mediaDir = path.join(work, 'no-ffmpeg');
     const result = await seed(render('no-ffmpeg-data'), TODAY, { mediaDir, ffmpeg: path.join(work, 'not-here'), dryRun: true });
-    expect(result).toMatchObject({ clips: 0, clipsSkipped: 6 });
-    expect(makeClips({ mediaDir, ffmpeg: path.join(work, 'not-here') })).toEqual({ clips: 0, clipsSkipped: 6 });
+    expect(result).toMatchObject({ clips: 0, clipsSkipped: CLIPS });
+    expect(makeClips({ mediaDir, ffmpeg: path.join(work, 'not-here') })).toEqual({ clips: 0, clipsSkipped: CLIPS });
     expect(fs.existsSync(mediaDir)).toBe(false);
   });
 
   it.skipIf(spawnSync('ffmpeg', ['-version']).status !== 0)('fill the menu, open a show and play, all from local files', async () => {
     const mediaDir = path.join(work, 'clips');
-    expect(makeClips({ mediaDir })).toEqual({ clips: 6, clipsSkipped: 0 });
+    expect(makeClips({ mediaDir })).toEqual({ clips: CLIPS, clipsSkipped: 0 });
     // A folder from an earlier version gets the drawn posters; a picture somebody chose stays.
-    const cover = path.join(mediaDir, CLIP_LIBRARY, 'sea-legs-cycling/show.jpg');
-    const chosen = path.join(mediaDir, CLIP_LIBRARY, 'greenwood-circuit/show.jpg');
+    const cover = path.join(mediaDir, CLIP_LIBRARY, 'cycling/sea-legs-cycling/show.jpg');
+    const chosen = path.join(mediaDir, CLIP_LIBRARY, 'conditioning/greenwood-circuit/show.jpg');
     const drawn = fs.readFileSync(cover);
     fs.writeFileSync(cover, spawnSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=240x360', '-frames:v', '1', '-f', 'mjpeg', '-']).stdout);
-    fs.copyFileSync(path.join(mediaDir, CLIP_LIBRARY, 'honey-pot-stretches/show.jpg'), chosen);
+    fs.copyFileSync(path.join(mediaDir, CLIP_LIBRARY, 'stretch/honey-pot-stretches/show.jpg'), chosen);
     const theirs = fs.readFileSync(chosen);
     makeClips({ mediaDir });
     expect(fs.readFileSync(cover).equals(drawn)).toBe(true);
@@ -316,14 +331,21 @@ describe('workout videos', () => {
       fitnessContentService: new FitnessContentService({ fitnessConfigService, contentCatalog: fitnessContentCatalog, userHydrator: null }),
     }));
 
-    const target = settings.content.nav_items.find((item) => item.type === 'collection').target.collection_id;
-    expect(target).toBe(CLIP_LIBRARY);
-    const menu = await request(app).get(`/menu/${encodeURIComponent(target)}`);
-    expect(menu.status).toBe(200);
-    expect(menu.body.items.map((item) => item.label).sort()).toEqual(Object.values(readContent('fitness/videos')).map((show) => show.title).sort());
+    const everything = settings.content.nav_items.find((item) => item.type === 'collection_group').target.collection_ids;
+    const categories = settings.content.nav_items.filter((item) => item.type === 'collection').map((item) => item.target.collection_id);
+    expect(everything).toEqual(categories);
+    // The app opens a group by asking for each of its folders.
+    const cards = [];
+    for (const category of categories) {
+      const menu = await request(app).get(`/menu/${encodeURIComponent(category)}`);
+      expect(menu.status).toBe(200);
+      expect(menu.body.items.length, category).toBeGreaterThan(0);
+      cards.push(...menu.body.items);
+    }
+    expect(cards.map((item) => item.label).sort()).toEqual(Object.values(readContent('fitness/videos')).map((show) => show.title).sort());
 
     const mediaFile = (url) => path.join(mediaDir, decodeURIComponent(url.replace('/api/v1/proxy/media/stream/', '')));
-    for (const card of menu.body.items) {
+    for (const card of cards) {
       expect(card.type).toBe('show');
       expect(fs.existsSync(mediaFile(card.image)), card.image).toBe(true);
       const show = await request(app).get(`/show/${encodeURIComponent(card.id.replace('files:', ''))}/playable`);
@@ -331,7 +353,8 @@ describe('workout videos', () => {
       expect(show.body.info.type).toBe('show');
       expect(show.body.items.length).toBeGreaterThan(0);
       for (const episode of show.body.items) {
-        expect(episode.duration).toBe(60);
+        expect(episode.duration).toBeGreaterThanOrEqual(7 * 60);
+        expect(episode.duration).toBeLessThanOrEqual(36 * 60);
         expect(episode.grandparentTitle).toBe(card.label);
         expect(fs.existsSync(mediaFile(episode.image)), episode.image).toBe(true);
         const stream = await files.mintStream(episode.id.replace('files:', ''));
@@ -341,14 +364,19 @@ describe('workout videos', () => {
     }
     const outside = path.join(mediaDir, 'video/home-movies');
     fs.mkdirSync(outside, { recursive: true });
-    fs.copyFileSync(path.join(mediaDir, CLIP_LIBRARY, 'honey-pot-stretches/01-reach-for-the-shelf.mp4'), path.join(outside, 'birthday.mp4'));
+    fs.copyFileSync(path.join(mediaDir, CLIP_LIBRARY, 'stretch/honey-pot-stretches/01-reach-for-the-shelf.mp4'), path.join(outside, 'birthday.mp4'));
     expect((await request(app).get(`/show/${encodeURIComponent('video/home-movies')}/playable`)).status).toBe(403);
 
-    const suggestions = await new FitnessSuggestionService({
-      strategies: [new DiscoveryStrategy()], fitnessConfigService, fitnessPlayableService, contentCatalog: fitnessContentCatalog,
+    vi.useFakeTimers({ now: new Date(TODAY + 'T23:00:00Z'), toFake: ['Date'] });
+    const { suggestions } = await new FitnessSuggestionService({
+      strategies: [new ResumeStrategy(), new NextUpStrategy(), new MemorableStrategy(), new DiscoveryStrategy()],
+      fitnessConfigService, fitnessPlayableService, contentCatalog: fitnessContentCatalog,
       sessionService: new SessionService({ sessionStore, defaultHouseholdId: 'default', logger: noLog }), sessionDatastore: sessionStore, logger: noLog,
-    }).getSuggestions({ gridSize: 4 });
-    expect(suggestions.suggestions).toHaveLength(3);
-    expect(suggestions.suggestions[0].contentId).toMatch(/^files:video\/workouts\//);
+    }).getSuggestions({ gridSize: 8 });
+    vi.useRealTimers();
+    expect(suggestions).toHaveLength(8);
+    for (const { contentId } of suggestions) expect(contentId).toMatch(/^files:video\/workouts\//);
+    const kinds = new Set(suggestions.map((each) => each.type));
+    for (const kind of ['next_up', 'memorable', 'discovery']) expect([...kinds]).toContain(kind);
   }, 180000);
 });

@@ -2,6 +2,7 @@
 #
 # people: who takes part (the names in people.yml), and the chance that they do. 1 is always.
 # includes: a bike race, a run of the glider game, or a round with the reflex ball.
+# videos: shows followed along with, a different one each week, by their names in videos.yml.
 # appearsNextDay: the workout shows up only after midnight.
 #
 # The main rider's goal is three rides a week. Two are done by a quarter to nine on Monday morning
@@ -16,6 +17,7 @@ sunday:
   - at: '20:15'
     minutes: 34
     title: One More Before Monday
+    videos: [pelotonne]
     activity: Ride
     people: { mainRider: 1 }
     appearsNextDay: true
@@ -24,6 +26,7 @@ monday:
   - at: '07:05'
     minutes: 34
     title: Before-Breakfast Ride
+    videos: [sea-legs-cycling, soul-recycle]
     activity: Ride
     people: { mainRider: 1 }
   # More than a quarter of an hour after the first, or the app shows both as one ride.
@@ -38,6 +41,7 @@ tuesday:
   - at: '17:30'
     minutes: 22
     title: Archery Arms
+    videos: [b80x, tae-faux, spinach-body-fix, butter-lift]
     activity: Workout
     people: { secondRider: 0.95, gamer: 0.35 }
 
@@ -45,6 +49,7 @@ wednesday:
   - at: '10:30'
     minutes: 24
     title: Stretch and Step
+    videos: [namaste-in-bed, honey-pot-stretches, hot-yogurt, pilates-of-the-harbor]
     activity: Workout
     people: { walker: 0.9 }
 
@@ -60,6 +65,7 @@ friday:
   - at: '18:00'
     minutes: 26
     title: Family Circuit
+    videos: [inanity, sweatin-to-the-moldies, crossfitful, zoomba]
     activity: Workout
     people: { secondRider: 1, walker: 0.6, gamer: 0.6, guest: 0.4 }
     includes: ball

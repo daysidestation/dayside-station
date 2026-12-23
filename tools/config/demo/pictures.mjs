@@ -48,13 +48,25 @@ const LINES = {
   sword: 'M20 4l-1 4.5L9.5 18 6 14.5 15.5 5Z M4.5 13l6.5 6.5 M7 17l-3.5 3.5 M17 7l-8 8',
   waves: 'M3 8c3-3 6-3 9 0s6 3 9 0 M3 13c3-3 6-3 9 0s6 3 9 0 M3 18c3-3 6-3 9 0s6 3 9 0',
   stairs: `M3 20h4.5v-4H12v-4h4.5V8H21 M5 11l6-6 M7 5h4v4`,
+  weights: 'M8.5 15.5l7-7 M5 12l7 7 M3.5 15.5l5 5 M12 5l7 7 M15.5 3.5l5 5',
+  cardio: 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M3 12h5l2-3.5 3 7 2-3.5h6',
+  mma: 'M7 15V8a3 3 0 0 1 3-3h4a4 4 0 0 1 4 4v3l-1.5 3Z M7 10H6a2 2 0 0 0 0 4h1 M8 15v5h8v-5 M8 17.5h8 M10 9h5',
+  short: 'M13 3L5 13.5h6L10 21l8-10.5h-6Z',
+  cycle: `${ring(5.5, 16, 3.5)} ${ring(18.5, 16, 3.5)} M5.5 16l4-6 3 3v5 M9.5 10l4-2.5 2 3h3 ${ring(16, 4.5, 1.6)}`,
+  conditioning: `${ring(15, 4.5, 1.8)} M6 10l3.5-2.5L13 9l-2.5 5 3.5 2.5V21 M10.5 14L9 17.5H4.5 M13 9l2 3h3.5`,
+  dance: `${ring(12, 4.5, 1.8)} M12 8v6 M12 9L6.5 6 M12 9.5l5.5-4 M12 14l-4 2.5 1 4.5 M12 14l5 2-1.5 4.5`,
+  stretch: `${ring(8, 6.5, 1.8)} M8.5 10l1 6h9.5 M8.7 11.5L14 9l3-5 M9.5 16L4 20`,
+  kids: `${ring(12, 12, 7.5)} ${ring(3.7, 12, 1.4)} ${ring(20.3, 12, 1.4)} M9 10.5v.1 M15 10.5v.1 M8.5 14c2 2.5 5 2.5 7 0 M12 4.5c0-1.5 1-2 2-2`,
+  flag: 'M5 21V4 M5 4.5c3-1.5 5 1.5 8 0s4-1 6-.5v9.500c-2-.5-3-1-6 .5s-5-1.5-8 0 M9.5 4.300v9.5 M14.3 4v9.5 M5 9c3-1.5 5 1.5 8 0s4-1 6-.5',
+  bank: 'M3 9l9-5 9 5Z M5.5 9v8 M10 9v8 M14 9v8 M18.5 9v8 M3.5 17h17 M2.5 20h19',
+  apps: `M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z M5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z M15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z M17 4v6 M14 7h6`,
   cup: 'M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4Z M16 10.5h1.5a2.5 2.5 0 0 1 0 5H16 M8.5 3.5v2.5 M12.5 3.5v2.5',
 };
 
 const icon = (name) => `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${LINES[name]}"/></svg>`;
 
 // The fitness menu names these; it turns them white itself.
-const ICONS = ['home', 'heart', 'movie', 'target', 'timeline', 'calendar'];
+const ICONS = ['home', 'star', 'weights', 'cardio', 'mma', 'short', 'cycle', 'conditioning', 'dance', 'stretch', 'flower', 'kids', 'flag', 'bank', 'apps'];
 
 // Which drawing and color each menu entry has.
 const { colors: COLORS, tiles: TILES } = readContent('screens/tiles');
