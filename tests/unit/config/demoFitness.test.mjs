@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
 import { COURSES, PEOPLE, WEEKLY_RIDE_GOAL, ZONES, seedFitness } from '../../../tools/config/demo/fitness.mjs';
+import { drawPoster } from '../../../tools/config/demo/fitnessPosters.mjs';
 import { CLIP_LIBRARY, SHOWS, makeClips } from '../../../tools/config/demo/fitnessClips.mjs';
 import { shiftDate } from '../../../tools/config/demo/random.mjs';
 import { computeMomentum } from '../../../__app_modules/wellness/fitness/browser/widgets/FitnessMomentum/momentum.js';
@@ -204,7 +205,7 @@ describe('the workout history', () => {
       expect(await rides(live, '2026-12-21'), day).toBe(WEEKLY_RIDE_GOAL - 1);
     }
     expect(await titles('2026-12-24')).toEqual(['Glider Ride']);
-    await at('2026-12-28T08:30');
+    await at('2026-12-28T08:45');
     expect(await rides(live, '2026-12-21')).toBe(WEEKLY_RIDE_GOAL);
     expect(await rides(live, '2026-12-28')).toBe(WEEKLY_RIDE_GOAL - 1);
   }, 60000);
@@ -269,6 +270,14 @@ describe('workout videos', () => {
     expect(counts).toMatchObject({ clips: 0, clipsSkipped: 6 });
   });
 
+  it('have a different poster for every title', () => {
+    const look = { background: '#16425b', accent: '#f4d35e', figure: 'cyclist', scenery: 'waves' };
+    const [one, other, wide] = [{ title: 'Cast Off' }, { title: 'Full Steam' }, { title: 'Cast Off', wide: true }].map((more) => drawPoster({ ...look, ...more }));
+    for (const picture of [one, other, wide]) expect(picture.subarray(0, 2).toString('hex')).toBe('ffd8');
+    expect(one.equals(other)).toBe(false);
+    expect(one.equals(wide)).toBe(false);
+  });
+
   it('say so when ffmpeg is missing, and leave the media folder alone', async () => {
     const mediaDir = path.join(work, 'no-ffmpeg');
     const result = await seed(render('no-ffmpeg-data'), TODAY, { mediaDir, ffmpeg: path.join(work, 'not-here'), dryRun: true });
@@ -280,6 +289,16 @@ describe('workout videos', () => {
   it.skipIf(spawnSync('ffmpeg', ['-version']).status !== 0)('fill the menu, open a show and play, all from local files', async () => {
     const mediaDir = path.join(work, 'clips');
     expect(makeClips({ mediaDir })).toEqual({ clips: 6, clipsSkipped: 0 });
+    // A folder from an earlier version gets the drawn posters; a picture somebody chose stays.
+    const cover = path.join(mediaDir, CLIP_LIBRARY, 'sea-legs-cycling/show.jpg');
+    const chosen = path.join(mediaDir, CLIP_LIBRARY, 'greenwood-circuit/show.jpg');
+    const drawn = fs.readFileSync(cover);
+    fs.writeFileSync(cover, spawnSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=240x360', '-frames:v', '1', '-f', 'mjpeg', '-']).stdout);
+    fs.copyFileSync(path.join(mediaDir, CLIP_LIBRARY, 'honey-pot-stretches/show.jpg'), chosen);
+    const theirs = fs.readFileSync(chosen);
+    makeClips({ mediaDir });
+    expect(fs.readFileSync(cover).equals(drawn)).toBe(true);
+    expect(fs.readFileSync(chosen).equals(theirs)).toBe(true);
     const files = new FileAdapter({ mediaBasePath: mediaDir });
     const settings = config(dataDir);
     const householdConfig = { ...configService, getHouseholdAppConfig: (_id, app) => (app === 'fitness' ? settings : null) };

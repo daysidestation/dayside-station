@@ -6,4 +6,5 @@ household_id: default
 display_name: Mickey Mouse
 type: child
 group: primary
+group_label: Mickey
 birthyear: 2016

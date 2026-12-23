@@ -44,7 +44,7 @@ export const PEOPLE = {
   guest: 'dorothy',
 };
 /**
- * The main rider's weekly goal. Two rides are done by half past eight on Monday morning, and
+ * The main rider's weekly goal. Two rides are done by a quarter to nine on Monday morning, and
  * the last one is written only after its week is over, so the goal stays one ride away.
  */
 export const WEEKLY_RIDE_GOAL = 3;
@@ -90,7 +90,8 @@ const WEEK = {
   ],
   1: [
     ['07:05', 34, 'Before-Breakfast Ride', 'Ride', [['mainRider', 1]]],
-    ['07:50', 28, 'Race to the Breakfast Table', 'Ride', [['mainRider', 1], ['secondRider', 0.9]], 'race'],
+    // More than a quarter of an hour later, or the app shows both as one ride.
+    ['08:05', 28, 'Race to the Breakfast Table', 'Ride', [['mainRider', 1], ['secondRider', 0.9]], 'race'],
   ],
   2: [['17:30', 22, 'Archery Arms', 'Workout', [['secondRider', 0.95], ['gamer', 0.35]]]],
   3: [['10:30', 24, 'Stretch and Step', 'Workout', [['walker', 0.9]]]],

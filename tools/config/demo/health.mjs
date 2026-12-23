@@ -71,7 +71,7 @@ const MEALS = {
     night: ['20:40', 0.4, [['Pear'], ['Handful of almonds'], ['Honey cake']]],
   },
   rider: {
-    morning: ['08:35', 1, [['Spinach omelet', 'Toast and butter', 'Can of spinach'], ['Porridge with apple', 'Two boiled eggs', 'Can of spinach']]],
+    morning: ['08:50', 1, [['Spinach omelet', 'Toast and butter', 'Can of spinach'], ['Porridge with apple', 'Two boiled eggs', 'Can of spinach']]],
     afternoon: ['12:40', 1, [['Hamburger, paid for today', 'Can of spinach'], ['Cheese sandwich', 'Can of spinach', 'Pear'], ['Lentil stew', 'Can of spinach']]],
     evening: ['18:25', 1, [['Roast chicken', 'Baked potato', 'Can of spinach'], ['Grilled fish', 'Baked potato', 'Can of spinach', 'Second can of spinach'], ['Spinach pie', 'Can of spinach']]],
     night: ['20:30', 0.5, [['Second can of spinach'], ['Handful of almonds'], ['Glass of milk']]],
