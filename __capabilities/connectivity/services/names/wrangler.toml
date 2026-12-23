@@ -1,0 +1,28 @@
+# Staging first: replace DOMAIN and the routes with a test domain, and check it before any production DNS change.
+name = "dayside-names"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+routes = [
+  { pattern = "*.names.example.net/*", zone_name = "example.net" },
+]
+
+# The daily check of every registered address.
+[triggers]
+crons = ["17 9 * * *"]
+
+[vars]
+DOMAIN = "names.example.net"
+# OPERATOR_DIGEST is the SHA-256 of the operator token: `wrangler secret put OPERATOR_DIGEST`.
+
+[[durable_objects.bindings]]
+name = "NAMES"
+class_name = "NameRecord"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["NameRecord"]
+
+[observability]
+enabled = false

@@ -1,0 +1,42 @@
+/** Writes transcript.json: one example of every message, with real keys and signatures made for the purpose. */
+import { writeFileSync } from 'node:fs';
+import { VERSION, createSigner, proveSecret, randomId, secretKey, signed } from '../portable/relay-v1/protocol.mjs';
+
+const home = await createSigner(), next = await createSigner(), relayKey = await createSigner(), guest = await createSigner();
+const relay = 'relay.example', installation = 'home-one', time = 1893456000000, deadline = time + 30_000;
+const theirs = randomId(), nonce = randomId(), facts = { relay, installation, key: home.key, theirs, nonce };
+const rows = [], add = (from, note, message) => { rows.push({ from, note, message }); return message; };
+const ask = async (type, session, operation, resource, input, extra = {}) => {
+  const message = { type, id: randomId(), session, operation, resource, deadline, body: JSON.stringify(input), ...extra };
+  return { ...message, sig: await guest.sign(signed.ask(installation, message)) };
+};
+const answer = async (type, message) => ({ type, ...message, sig: await home.sign(signed[type](installation, message)) });
+add('installation', 'The household connects outward', { type: 'hello', versions: [VERSION], installation, key: home.key, nonce: theirs, features: [] });
+add('relay', 'The relay proves itself first', { type: 'challenge', version: VERSION, relay, nonce, sig: await relayKey.sign(signed.challenge(facts)) });
+add('installation', 'First connection only: `pairing`', { type: 'prove', sig: await home.sign(signed.prove(facts)), pairing: await proveSecret(await secretKey('example code'), signed.pairing(facts)) });
+add('relay', 'The connection is current', { type: 'ready', epoch: 1, time, frameBytes: 32768, heartbeatMs: 240000, features: [] });
+add('guest', 'A browser opens the invitation link', { type: 'join', versions: [VERSION], installation });
+add('relay', 'The household is reachable', { type: 'status', online: true, time, frameBytes: 32768 });
+const invitation = 'invitation-1', via = 'connection-7';
+const redeem = add('guest', 'The secret itself is never sent', await ask('request', 'none', 'session.open', '', { invitation, key: guest.key, proof: await proveSecret(await secretKey('example secret'), signed.redeem({ installation, invitation, key: guest.key })) }));
+add('installation', 'The household opens a session', { ...await answer('response', { id: redeem.id, ok: true, body: JSON.stringify({ session: 'session-1', expiresAt: time + 3_600_000 }) }), via });
+const view = add('guest', 'One permitted album', await ask('request', 'session-1', 'albums.view', 'lake', null));
+add('installation', 'Only the permitted fields', { ...await answer('response', { id: view.id, ok: true, body: JSON.stringify({ title: 'Lake', photos: 12 }) }), via });
+const other = await ask('request', 'session-1', 'albums.view', 'birthday', null);
+add('installation', 'Another album', { ...await answer('response', { id: other.id, ok: false, code: 'forbidden' }), via });
+const stream = add('guest', 'Live readings, room for 16', { ...await ask('subscribe', 'session-1', 'metrics.live', 'workout', null), credit: 16 });
+add('installation', 'The first event', { ...await answer('event', { id: stream.id, seq: 1, body: JSON.stringify({ heartRate: 120 }) }), via });
+add('guest', 'Room for 8 more', { type: 'credit', id: stream.id, add: 8 });
+add('installation', 'The owner ended the session', { ...await answer('close', { id: stream.id, code: 'session_invalid' }), via });
+add('guest', 'Stop a stream', { type: 'unsubscribe', id: stream.id });
+add('guest', 'Stop waiting', { type: 'cancel', id: view.id });
+add('relay', 'The guest closed the page', { type: 'gone', via });
+add('any', 'Still here', { type: 'ping', t: time });
+add('any', 'So am I', { type: 'pong', t: time });
+const turn = signed.rotate({ relay, installation, epoch: 1, key: next.key });
+add('installation', 'A new household key', { type: 'rotate', key: next.key, oldSig: await home.sign(turn), newSig: await next.sign(turn) });
+add('relay', 'In force', { type: 'rotated' });
+add('relay', 'The provider is about to close', { type: 'goaway', reason: 'expired', waitMs: 1000 });
+add('relay', 'Nobody to carry it to', { type: 'error', id: view.id, code: 'offline' });
+add('installation', 'The end of the pairing', { type: 'unpair' });
+writeFileSync(new URL('./transcript.json', import.meta.url), JSON.stringify(rows, null, 2) + '\n');

@@ -1,6 +1,6 @@
 # Identity and access management
 
-**December 20, 2026 — API contracts are off by default.** Existing access checks remain active. The merged build passed startup checks in a disposable installation. Its strict contract check reported 43 errors. Household rollout is still pending. See [deployment settings and evidence](api-contracts.md#deployment-settings) before changing access.
+**API contracts and enforcement are off by default.** Existing access checks remain active. Every operation is declared, and the strict contract check passes in CI. Turning enforcement on is a separate decision for each household. See [deployment settings](api-contracts.md#deployment-settings), and use [warning mode](warning-mode.md) first.
 
 ## Household model
 
@@ -38,6 +38,7 @@ A child visiting another home keeps their home membership. The design lets the h
 - [Household administration](administration.md) covers policy preview, activation and role assignment.
 - [Managing household access](household-guide.md) is the step-by-step guide for a household administrator.
 - [Content limits](content-limits.md) covers limits on which films, shows and photos a role's holders see.
+- [Sharing with people outside the household](../sharing/README.md) covers guests, relays and contributions.
 - [Warning mode](warning-mode.md) logs what enforcement would refuse, before turning it on.
 - [Decision observability](../../runbooks/iam-observability.md) traces a request from authorization to outcome.
 
