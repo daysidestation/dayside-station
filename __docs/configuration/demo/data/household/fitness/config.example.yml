@@ -60,7 +60,7 @@ content_source: files
 
 suggestions:
   grid_size: 8
-  lookback_days: 7 # one week of shows leaves room for something new
+  lookback_days: 6 # with today, one week of shows: leaves room for something new
 
 content:
   library: video/workouts
