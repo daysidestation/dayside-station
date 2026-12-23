@@ -26,6 +26,8 @@ __backend/node_modules
 !/__platforms/**/config.example.yml
 !/__capabilities/*/android/*/capability.yml
 !/__app_modules/*/*/android/*/capability.yml
+!/__capabilities/*/linux/*/module.yml
+!/__app_modules/*/*/linux/*/module.yml
 !/__platforms/android/devices/_example.yml
 !/__platforms/android/tools/legacy-permissions.yml
 # SchoolCalc GUI source assets are required to reproduce its native build.
@@ -77,6 +79,8 @@ node_modules/*
 !tools/config/render-examples.sh
 !tools/cli/scripts/*.sh
 !/__platforms/android/tools/*.sh
+!/__capabilities/*/linux/*/*.sh
+!/__app_modules/*/*/linux/*/*.sh
 !__app_modules/household/documents/services/document-processor/src/post-consume.sh
 !__app_modules/household/documents/services/document-processor/docker-compose.yml
 !__capabilities/playback/services/playback-hub/*.sh

@@ -1,0 +1,18 @@
+[Unit]
+Description=Dayside sensor bridge
+Wants=network-online.target bluetooth.service
+After=network-online.target bluetooth.service
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=@RELEASE@/sensor-bridge/app
+EnvironmentFile=/etc/dayside/sensor-bridge.env
+Environment=PYTHONPATH=@RELEASE@/sensor-bridge/python
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=BZ3_SCORER=@RELEASE@/sensor-bridge/libbz3score.so
+ExecStart=/usr/bin/node src/server.mjs
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

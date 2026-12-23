@@ -1,0 +1,4 @@
+schema: 1
+id: sensor-bridge
+module: sensor-bridge
+claims: [ant-radio, bluetooth-le, fingerprint-reader, tv-serial]

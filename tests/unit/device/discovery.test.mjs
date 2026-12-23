@@ -142,8 +142,8 @@ it('distinguishes absent, malformed and unreadable sources with sanitized errors
   expect(() => readDevice('../outside', { devicesDir: root })).toThrow(/invalid/i)
 })
 
-it.each(['android', 'macos', 'esp32', 'chromium'])('checks each native entry convention for %s', platform => {
-  const suffix = { android: 'build.gradle', macos: 'Module.swift', esp32: 'module.cpp', chromium: 'index.js' }
+it.each(['android', 'macos', 'esp32', 'chromium', 'linux'])('checks each native entry convention for %s', platform => {
+  const suffix = { android: 'build.gradle', macos: 'Module.swift', esp32: 'module.cpp', chromium: 'index.js', linux: 'module.yml' }
   const entry = owner + '/' + platform + '/ScreenHost/' + suffix[platform]
   write(root, entry, '// fixture')
   write(root, owner + '/device-profiles/' + platform + '/terminal.yml',

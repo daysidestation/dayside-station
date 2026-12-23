@@ -1,0 +1,4 @@
+# Turns keys on one USB keypad into system shortcuts or commands.
+packages: [python3-evdev, python3-yaml]
+units: [dayside-keypad.service]
+needs: [keypad.yml]

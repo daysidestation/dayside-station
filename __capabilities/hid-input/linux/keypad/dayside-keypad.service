@@ -1,0 +1,13 @@
+[Unit]
+Description=Dayside recovery keypad
+# Keys are sent through the kernel, so this works before anyone signs in and
+# while the display restarts.
+After=multi-user.target
+
+[Service]
+ExecStart=/usr/bin/python3 @RELEASE@/keypad/keypad.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

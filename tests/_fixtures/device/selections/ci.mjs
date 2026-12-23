@@ -38,6 +38,9 @@ function fixtures(mac) {
   for (const id of ['share', 'youtube']) add('chromium', id, ['share/' + id], { variant: 'extension' })
   for (const id of ['office', 'garage']) add('chromium', id, ['screen-host/' + id], { variant: 'terminal' })
 
+  add('linux', 'gym', ['fitness/sensor-bridge', 'screen-host/kiosk', 'hid-input/keypad'])
+  add('linux', 'keypad', ['hid-input/keypad'])
+
   const firmware = discover('.', 'esp32')
   indexes.set('esp32', firmware)
   for (const p of firmware.values()) {

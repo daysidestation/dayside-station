@@ -91,6 +91,7 @@ The shared `install`, `flash` and `logs` commands need a trusted host that suppl
 | Android | [Android build and install steps](../../../__platforms/android/README.md#build) |
 | Chromium | Load the built `extension` folder unpacked |
 | ESP32 | [Replacement board steps](../../../__platforms/esp32/tools/README.md), then the board's own README |
+| Linux | [Linux install steps](../../../__platforms/linux/README.md#install) |
 | macOS | [Mac app](../../../__platforms/macos/README.md#build), built with its own command |
 
 ## Commands
@@ -129,7 +130,7 @@ One YAML file per device, named `<id>.yml`.
 | --- | --- |
 | `schema` | `1` |
 | `id` | Must match the filename |
-| `platform` | `android`, `chromium`, `esp32` or `macos` |
+| `platform` | `android`, `chromium`, `esp32`, `linux` or `macos` |
 | `profiles` | Features to include |
 | `include` | Bundles to include |
 | `exclude` | Profiles to drop from a bundle. Excluding one you list directly, or one another selected profile needs, is an error |
@@ -191,6 +192,7 @@ The module folder must contain the platform's entry file:
 | Android | `build.gradle` |
 | Chromium | `index.js` |
 | ESP32 | `module.cpp` |
+| Linux | `module.yml` |
 | macOS | `Module.swift` |
 
 ## Add a feature to a device
@@ -208,6 +210,7 @@ Each platform has its own rules for the code itself:
 | Android | [Add a capability](../../../__platforms/android/README.md#add-a-capability) |
 | Chromium | [Extension shell](../../../__platforms/chromium/shell/README.md#add-a-feature) |
 | ESP32 | [ESP32 boards](../../../__platforms/esp32/README.md) |
+| Linux | [Linux devices](../../../__platforms/linux/README.md#add-a-feature) |
 | macOS | [Mac app](../../../__platforms/macos/README.md#add-a-feature) |
 
 ### Android
