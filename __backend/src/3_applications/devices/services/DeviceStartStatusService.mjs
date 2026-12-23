@@ -29,7 +29,7 @@ export class DeviceStartStatusService {
   /** @type {Map<string, object>} */
   #statuses = new Map();
   #unsubscribe = null;
-  /** @type {Map<string, {firstAt: number, steps: Map<string, {openedAt: number, ms: number|null}>, logged: boolean}>} */
+  /** @type {Map<string, {firstAt: number, steps: Map<string, {openedAt: number, ms: number|null, observedOpen: boolean}>, logged: boolean}>} */
   #timelines = new Map();
 
   /**
@@ -82,8 +82,8 @@ export class DeviceStartStatusService {
     if (!tl) { tl = { firstAt: now, steps: new Map(), logged: false }; this.#timelines.set(key, tl); }
     if (step) {
       let st = tl.steps.get(step);
-      if (!st) { st = { openedAt: now, ms: null }; tl.steps.set(step, st); }
-      if (st.ms === null && STEP_CLOSED.has(stepStatus)) st.ms = now - st.openedAt;
+      if (!st) { st = { openedAt: now, ms: null, observedOpen: !STEP_CLOSED.has(stepStatus) }; tl.steps.set(step, st); }
+      if (st.ms === null && st.observedOpen && STEP_CLOSED.has(stepStatus)) st.ms = now - st.openedAt;
     }
     if (tl.logged || (phase !== 'started' && phase !== 'failed')) return;
     tl.logged = true;

@@ -144,7 +144,7 @@ describe('DeviceStartStatusService', () => {
       const logged = timelines(logger);
       expect(logged).toHaveLength(1);
       expect(logged[0]).toMatchObject({ deviceId: 'speaker-test', dispatchId: 'd1', totalMs: 9800, outcome: 'started' });
-      expect(logged[0].stepsMs.load).toBe(1400);
+      expect(logged[0].stepsMs).toEqual({ load: 1400 });
       // A later event of the same dispatch does not log a second timeline.
       bus.emit('homeline:speaker-test', progress('d1', 'playback', 'timeout'));
       expect(timelines(logger)).toHaveLength(1);
@@ -164,6 +164,14 @@ describe('DeviceStartStatusService', () => {
       bus.emit('homeline:speaker-test', progress('d3', 'load', 'running'));
       bus.emit('homeline:speaker-test', progress('d3', 'playback', 'confirmed'));
       expect(timelines(logger).at(-1).stepsMs).not.toHaveProperty('load');
+    });
+
+    it('a dispatch seen only on its terminal event logs empty stepsMs', () => {
+      const { bus, logger } = setup();
+      bus.emit('homeline:speaker-test', progress('d5', 'playback', 'confirmed'));
+      expect(timelines(logger)).toEqual([
+        { deviceId: 'speaker-test', dispatchId: 'd5', totalMs: 0, stepsMs: {}, outcome: 'started' },
+      ]);
     });
 
     it('does not log while a dispatch is still in progress', () => {
