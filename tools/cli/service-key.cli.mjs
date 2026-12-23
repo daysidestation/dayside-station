@@ -90,9 +90,10 @@ export async function main(argv, { keys, output = process.stdout }) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const { resolveDataDir } = await import('./_bootstrap.mjs');
-    const { initConfigService } = await import('#system/config/index.mjs');
+    const { createConfigService } = await import('#system/config/index.mjs');
+    const { createSecretsProvider } = await import('#adapters/secrets/createSecretsProvider.mjs');
     const { DataService } = await import('#adapters/persistence/files/DataService.mjs');
-    const configService = await initConfigService(process.env.DAYSIDE_DATA_PATH || resolveDataDir());
+    const configService = await createConfigService(process.env.DAYSIDE_DATA_PATH || resolveDataDir(), { secretsProviderFactory: createSecretsProvider });
     const keys = createServiceKeys({ dataService: new DataService({ configService }), householdId: configService.getDefaultHouseholdId() });
     await main(process.argv.slice(2), { keys });
   } catch (error) {

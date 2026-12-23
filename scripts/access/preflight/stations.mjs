@@ -146,6 +146,7 @@ export async function prepareStations(env) {
       const report = { protocol: 'device-activities.v1', action: 'open', slot: 'browser', instanceId: 'fixture' };
       const own = await send('device/den/activities?version=1', report);
       const other = await send('device/other/activities?version=1', report);
+      const seen = { wall: wall.status, refusals: wallRefusals.map(answer => answer.status), own: own.status, other: other.status };
       const first = await send(piano);
       const visited = await visit(send, reader, delegation.snapshot().revision, data);
       const refreshed = await send(piano);
@@ -153,13 +154,15 @@ export async function prepareStations(env) {
       await registry.revoke({ ctx, householdId, credentialId, expectedVersion: version });
       const revoked = await send(piano);
       const blocked = await send(tv);
+      const shared = ![401, 403].includes(wall.status) && wallRefusals.every(answer => answer.status === 403)
+        && own.status === 200 && Boolean(own.value?.lease) && other.status === 403;
+      if (!shared) process.stderr.write('shared-screen ' + JSON.stringify(seen) + '\n');
       return {
         'shared-tv': anonymous.status === 401 && room.status === 200 && room.value?.stationId === stationId
           && room.value.householdId === householdId && room.value.appId === 'party-games'
           && wrong.status === 403 && admin.status === 403,
         // The weather itself is not configured here. Reaching the handler is what counts.
-        'shared-screen': ![401, 403].includes(wall.status) && wallRefusals.every(answer => answer.status === 403)
-          && own.status === 200 && Boolean(own.value?.lease) && other.status === 403,
+        'shared-screen': shared,
         'idle-piano': Boolean(displayed(first) && displayed(refreshed)),
         'visiting-child': visited && !directory.member(householdId, participantId),
         'station-revoked': Boolean(displayed(refreshed) && refreshed.socket === revoked.socket
