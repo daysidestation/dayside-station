@@ -2,8 +2,8 @@
 # becomes a State Gates claim. Olive Oyl and Popeye are the approvers. No request
 # types are set in the demo: each one names the kiosk that may ask, and the
 # household has no devices yet. A type also needs its entitlement and claim
-# type in state-gates/config.yml.
-schema: daylight.approvals/v1
+# type in a policy file of your own, state-gates/config.yml.
+schema: dayside.approvals/v1
 approver_groups:
   parents: [olive, popeye]
 request_types: {}

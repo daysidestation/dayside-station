@@ -1,5 +1,5 @@
 # Work: a person's to-do lists and projects (Todoist or ClickUp), read into
-# Daylight Station so reviews and the journal can mention them. Off in the demo:
+# Dayside Station so reviews and the journal can mention them. Off in the demo:
 # it needs a Todoist or ClickUp account. No credentials belong here; the
 # account token goes in the person's auth folder.
 work:

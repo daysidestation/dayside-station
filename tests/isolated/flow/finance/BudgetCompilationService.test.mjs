@@ -140,6 +140,20 @@ describe('BudgetCompilationService', () => {
       );
     });
 
+    it('counts the days left in the month in a time zone west of Greenwich', async () => {
+      const zone = process.env.TZ;
+      process.env.TZ = 'America/Los_Angeles';
+      vi.useFakeTimers({ now: new Date('2026-01-22T20:00:00Z'), toFake: ['Date'] });
+      try {
+        const { budgets } = await service.compile();
+        const month = Object.values(budgets)[0].dayToDayBudget['2026-01'];
+        expect(month.daysRemaining).toBe(9);
+      } finally {
+        vi.useRealTimers();
+        if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+      }
+    });
+
     it('applies memos to transactions', async () => {
       await service.compile();
 

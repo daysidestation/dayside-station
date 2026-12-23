@@ -4,13 +4,13 @@
 # and only one named server may write it.
 #
 # To turn it on: set enabled and write to true, set writer_env to the value
-# of DAYLIGHT_ENV on that server (docker in the container) and writer_host to
+# of DAYSIDE_ENV on that server (docker in the container) and writer_host to
 # the container's fixed hostname, then restart. Any setting that fails its
 # check leaves the knowledge base off and the rest of the app running.
 knowledge:
   enabled: false
   write: false
-  writer_env: null        # must equal DAYLIGHT_ENV on the writing server
+  writer_env: null        # must equal DAYSIDE_ENV on the writing server
   writer_host: null       # must equal that server's hostname
   timezone: null          # null = each user's own time zone
   max_runs_per_day: 4     # 1 to 4

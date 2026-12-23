@@ -1,5 +1,5 @@
 # Share router: anything shared from a phone (the Android share sheet, to
-# Daylight Station) plays on a screen, or goes to a destination when nothing
+# Dayside Station) plays on a screen, or goes to a destination when nothing
 # can cast it.
 # Target ids are screen device ids from hardware/devices.yml.
 # Reference: __docs/reference/core/share.md

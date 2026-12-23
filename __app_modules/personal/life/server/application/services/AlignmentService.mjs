@@ -36,7 +36,7 @@ export class AlignmentService {
     const plan = this.#lifePlanStore.load(username);
     if (!plan) return null;
 
-    const today = this.#clock ? this.#clock.today() : new Date().toISOString().slice(0, 10);
+    const today = this.#clock ? this.#clock.today() : this.#cadenceService.localDay(new Date());
     const cadence = this.#cadenceService.resolve(plan.cadence || {}, today);
     const snapshot = this.#metricsStore?.getLatest(username) || {};
 

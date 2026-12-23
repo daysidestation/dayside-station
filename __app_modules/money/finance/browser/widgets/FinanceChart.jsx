@@ -150,8 +150,9 @@ export function FinanceChart()
   const info = {
     budget: monthData.budget || 0,
     remaining: monthData.balance || 0,
-    spent: monthData.spending || monthData.spent || 0,
-    spentPercentage: (monthData.spending || monthData.spent || 0) / (monthData.budget || 1),
+    // `spending` also counts the rest of this month's budget as if it were used.
+    spent: monthData.spent ?? monthData.spending ?? 0,
+    spentPercentage: (monthData.spent ?? monthData.spending ?? 0) / (monthData.budget || 1),
     dailySpending: monthData.dailySpend || 0,
     daysRemaining: monthData.daysRemaining || moment().daysInMonth() - moment().date() + 1,
     dailyBudget: monthData.dailyBudget || 0,

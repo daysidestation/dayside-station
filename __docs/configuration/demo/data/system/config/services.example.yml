@@ -4,7 +4,7 @@
 # disabled and carries on.
 #
 # A service is listed by name, with one URL per environment. The server uses
-# the entry for its environment (DAYLIGHT_ENV, or `env:` in system.yml) and
+# the entry for its environment (DAYSIDE_ENV, or `env:` in system.yml) and
 # falls back to `default`:
 #
 #   plex:

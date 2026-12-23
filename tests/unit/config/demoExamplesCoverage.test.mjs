@@ -13,6 +13,7 @@ const DEMO = path.resolve(import.meta.dirname, '../../../__docs/configuration/de
 const WITHOUT_EXAMPLE = {
   economy: 'written by the demo generator (tools/config/demo/household/coins.mjs)',
   school: 'written by the demo generator (tools/config/demo/school.mjs)',
+  'state-gates': 'the built-in policy applies; a copy here would replace it and go stale',
   'audio-mix': 'optional; the code defaults apply',
   'text-editions': 'optional; chosen in Admin',
   'home-assistant-bridge': 'optional; needs Home Assistant',
