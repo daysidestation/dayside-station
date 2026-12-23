@@ -1,20 +1,24 @@
-import { Badge, Tooltip } from '@mantine/core';
+import { Badge, Group, Text, Tooltip } from '@mantine/core';
 import { beliefConfidenceColor } from "../theme/semantics.js";
 
 export function BeliefConfidenceChip({ belief }) {
-  const { id, confidence, effectiveConfidence, state, foundational } = belief;
+  const { id, if: condition, then: outcome, confidence, effectiveConfidence, state, foundational } = belief;
   const displayConf = effectiveConfidence ?? confidence;
   const pct = Math.round(displayConf * 100);
 
   return (
-    <Tooltip label={`${id}: ${state} (raw: ${Math.round(confidence * 100)}%)`}>
-      <Badge
-        color={beliefConfidenceColor(displayConf)}
-        variant={foundational ? 'filled' : 'light'}
-        size="lg"
-      >
-        {pct}%
-      </Badge>
-    </Tooltip>
+    <Group justify="space-between" wrap="nowrap" gap="md">
+      <Text size="sm">{condition ? `If ${condition}${outcome ? `, then ${outcome}` : ''}` : id}</Text>
+      <Tooltip label={`${state} (raw: ${Math.round(confidence * 100)}%)`}>
+        <Badge
+          color={beliefConfidenceColor(displayConf)}
+          variant={foundational ? 'filled' : 'light'}
+          size="lg"
+          style={{ flexShrink: 0 }}
+        >
+          {pct}%
+        </Badge>
+      </Tooltip>
+    </Group>
   );
 }

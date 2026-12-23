@@ -152,11 +152,11 @@ export function Dashboard() {
       {dashboard?.beliefConfidence?.length > 0 && (
         <Paper p="md" withBorder>
           <Title order={5} mb="sm">Beliefs</Title>
-          <Group gap="xs">
+          <Stack gap="xs">
             {dashboard.beliefConfidence.map(b => (
               <BeliefConfidenceChip key={b.id} belief={b} />
             ))}
-          </Group>
+          </Stack>
         </Paper>
       )}
     </Stack>
