@@ -55,7 +55,7 @@ export class ConfigDeviceBlueprintFactory extends IDeviceBlueprintFactory {
   async createBlueprint(deviceId, source = {}) {
     const capabilities = {
       deviceControl: source.device_control?.displays
-        ? this.#createDeviceControl(source.device_control)
+        ? this.#createDeviceControl(deviceId, source.device_control)
         : null,
       osControl: source.os_control ? this.#createOsControl(source.os_control) : null,
       contentControl: source.content_control
@@ -123,7 +123,7 @@ export class ConfigDeviceBlueprintFactory extends IDeviceBlueprintFactory {
     };
   }
 
-  #createDeviceControl(config) {
+  #createDeviceControl(deviceId, config) {
     if (!this.#haGateway) {
       this.#logger.warn?.('deviceFactory.noHaGateway');
       return null;
@@ -136,13 +136,21 @@ export class ConfigDeviceBlueprintFactory extends IDeviceBlueprintFactory {
         state_sensor: displayConfig.state_sensor,
         ...(displayConfig.powerOnRetries != null && { powerOnRetries: displayConfig.powerOnRetries }),
         ...(displayConfig.lit_check && { lit_check: displayConfig.lit_check }),
+        ...(displayConfig.provider === 'terminal' && {
+          provider: 'terminal',
+          blocked_by: displayConfig.blocked_by,
+          settle_ms: displayConfig.settle_ms,
+        }),
       };
     }
     const adapterConfig = { displays };
     if (config.powerOnWaitOptions) adapterConfig.powerOnWaitOptions = config.powerOnWaitOptions;
     if (config.waitOptions) adapterConfig.waitOptions = config.waitOptions;
+    const viaTerminal = Object.values(displays).some((display) => display.provider === 'terminal');
+    if (viaTerminal && !this.#wsBus) this.#logger.warn?.('deviceFactory.noWsBus');
     return this.#factories.deviceControl?.(adapterConfig, {
       gateway: this.#haGateway,
+      ...(viaTerminal && this.#wsBus && { terminal: this.#factories.terminalPower?.(deviceId, { eventBus: this.#wsBus }) }),
       logger: this.#logger,
     }) ?? null;
   }
