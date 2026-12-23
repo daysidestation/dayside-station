@@ -44,7 +44,6 @@ it('turns an app off through Admin, refuses its API, and turns it back on', asyn
   await request(app).get('/api/v1/feed/headlines').expect(200);
 });
 
-
 it('names real API paths and permission groups, each in one switch', () => {
   const { permissions } = readBaseline();
   const services = new Set(permissions.map(({ serviceId }) => serviceId));

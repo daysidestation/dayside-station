@@ -10,8 +10,8 @@ components:
     WeeklyReviewDraft: {"type":"object","properties":{"sessionId":{"type":"string"},"week":{"type":"string"},"seq":{"type":"integer"},"totalBytes":{"type":"integer"},"startedAt":{"type":"string"},"updatedAt":{"type":"string"}},"required":["sessionId","week","seq","totalBytes"]}
     WeeklyReviewTranscript: {"type":"object","properties":{"ok":{"const":true},"transcript":{"type":"object","properties":{"raw":{"type":"string"},"clean":{"type":"string"},"duration":{"type":"number"}},"required":["raw","clean"]}},"required":["ok","transcript"]}
 permissions:
-- {"id":"weekly-review.read","serviceId":"weekly-review","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
-- {"id":"weekly-review.write","serviceId":"weekly-review","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"weekly-review.read","serviceId":"weekly-review","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"weekly-review.write","serviceId":"weekly-review","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
 operations:
 - surfaceId: http.weekly-review
   channel: http
