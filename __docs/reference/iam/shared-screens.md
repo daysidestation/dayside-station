@@ -22,6 +22,9 @@ screen can also act there.
 The exact list is [`sharedScreen.mjs`](../../../__backend/src/3_applications/auth/sharedScreen.mjs).
 A route that is not listed is refused.
 
+Videos, artwork and photos also play for a screen with the `media` area. See
+[playback rules](content-limits.md#playback-rules).
+
 **Never listed:** money and wallets, health and weight, life history, messages,
 administration, and other devices. A person signs in for those.
 

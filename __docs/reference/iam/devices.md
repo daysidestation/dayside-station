@@ -25,6 +25,25 @@ The migrated Android shell and matching payload require a one-time installation.
 
 Follow the [Android authentication runbook](../android/README.md#authentication) for exact headers, recovery and verification. See the [lifeline handler](../../../__platforms/android/shell/src/main/java/dev/daysidestation/dayside/shell/ShellServer.java) and [controller tests](../../../__backend/src/1_adapters/devices/DaysideAndroidRestClient.test.mjs).
 
+## A person using a screen as a remote
+
+With enforcement on, someone signed in at `/media` can see the household's screens and
+speakers and control them. Their role needs:
+
+| Permission | Allows |
+| --- | --- |
+| `device.read` | The device list, what is playing, the activity feed |
+| `device.write` | Transport, queue, moving playback to another screen |
+| `device.control.read` | Volume, sound mix, screen state |
+| `device.control.write` | Power, volume, starting something on a screen |
+
+Owners and administrators hold these in the starter policy. Give them to others through
+a role. `device.read` includes the device configuration, with network addresses.
+
+What a phone keeps offline is visible and changeable only for an owner or administrator.
+A person can never send a device's own reports, such as its presence or activity. Those
+need the device's credential.
+
 ## The phone before it has a credential
 
 Before scoped phone UAT, replace older builds with a phone APK built with `phone.bindingRequired: true` under device `defaults`. An unpaired scoped phone blocks shared media, progress and screen commands on every cold start. Forgetting the credential closes the owner partition and leaves the phone blocked across restarts. A legacy build (setting absent or false) uses the shared store before pairing and returns to it after forgetting, including for progress and screen commands.

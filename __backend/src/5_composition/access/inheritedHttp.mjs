@@ -89,7 +89,9 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
       && path === '/api/v1/' + owner + '/activity';
     const isRoom = shared.test(path) && !policy.delegated;
     const mixed = policy.scope === 'household' && policy.callerKinds.includes('account')
-      && policy.callerKinds.includes('device') && !policy.authority;
+      && policy.callerKinds.includes('device') && !policy.authority
+      // A device route without a reviewed binding stays refused.
+      && owner !== 'device';
     const staff = policy.authority === 'admin' && policy.scope === 'household'
       && ['school', 'fitness', 'home-assistant', 'piano'].includes(owner);
     // The nested policy and credential handlers independently check
