@@ -10,3 +10,8 @@ group_label: Mother
 birthyear: 1988
 roles:
   - sysadmin
+identities:
+  # Made up: the demo's stand-in reader sends this ID instead of a real finger.
+  fingerprints:
+    - id: demo-finger-olive
+      finger: right-index

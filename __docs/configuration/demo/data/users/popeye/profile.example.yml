@@ -8,3 +8,8 @@ type: adult
 group: primary
 group_label: Father
 birthyear: 1985
+identities:
+  # Made up: the demo's stand-in reader sends this ID instead of a real finger.
+  fingerprints:
+    - id: demo-finger-popeye
+      finger: right-index

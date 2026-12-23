@@ -8,3 +8,8 @@ type: child
 group: primary
 group_label: Mickey
 birthyear: 2016
+identities:
+  # Made up: the demo's stand-in reader sends this ID instead of a real finger.
+  fingerprints:
+    - id: demo-finger-mickey
+      finger: right-index

@@ -7,3 +7,8 @@ display_name: Robin Hood
 type: child
 group: primary
 birthyear: 2013
+identities:
+  # Made up: the demo's stand-in reader sends this ID instead of a real finger.
+  fingerprints:
+    - id: demo-finger-robin-hood
+      finger: right-index

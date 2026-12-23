@@ -31,5 +31,10 @@ generate() {
 
 generate
 while sleep 900; do generate --server-running; done &
+# Visitors have no fingerprint reader, so this touches one for them at the bank.
+while true; do
+    su-exec node node --no-warnings tools/config/demo-finger-reader.mjs data || true
+    sleep 10
+done &
 
 exec /usr/src/app/entrypoint.sh

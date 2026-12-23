@@ -8,3 +8,8 @@ type: child
 group: primary
 group_label: Winnie
 birthyear: 2022
+identities:
+  # Made up: the demo's stand-in reader sends this ID instead of a real finger.
+  fingerprints:
+    - id: demo-finger-winnie
+      finger: right-index
