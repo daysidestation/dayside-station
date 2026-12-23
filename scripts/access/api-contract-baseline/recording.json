@@ -1,0 +1,37 @@
+[
+  {
+    "id": "admin.recording.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.recording","channel":"http","operation":"GET /api/v1/admin/recording/status","variant":"","operationId":"recording.status.get"},
+      {"surfaceId":"http.recording","channel":"http","operation":"HEAD /api/v1/admin/recording/status","variant":"","operationId":"recording.status.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "recording",
+    "authority": "admin"
+  },
+  {
+    "id": "admin.recording.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.recording","channel":"http","operation":"POST /api/v1/admin/recording/presentation","variant":"","operationId":"recording.presentation.post"},
+      {"surfaceId":"http.recording","channel":"http","operation":"POST /api/v1/admin/recording/takes","variant":"","operationId":"recording.takes.post"},
+      {"surfaceId":"http.recording","channel":"http","operation":"POST /api/v1/admin/recording/acquire","variant":"","operationId":"recording.acquire.post"},
+      {"surfaceId":"http.recording","channel":"http","operation":"POST /api/v1/admin/recording/display/bind","variant":"","operationId":"recording.display.bind.post"},
+      {"surfaceId":"http.recording","channel":"http","operation":"POST /api/v1/admin/recording/start","variant":"","operationId":"recording.start.post"},
+      {"surfaceId":"http.recording","channel":"http","operation":"POST /api/v1/admin/recording/renew","variant":"","operationId":"recording.renew.post"},
+      {"surfaceId":"http.recording","channel":"http","operation":"POST /api/v1/admin/recording/end","variant":"","operationId":"recording.end.post"},
+      {"surfaceId":"http.recording","channel":"http","operation":"POST /api/v1/admin/recording/handback","variant":"","operationId":"recording.handback.post"},
+      {"surfaceId":"http.recording","channel":"http","operation":"POST /api/v1/admin/recording/generation","variant":"","operationId":"recording.generation.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "recording",
+    "authority": "admin"
+  }
+]

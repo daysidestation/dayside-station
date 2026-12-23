@@ -16,14 +16,14 @@ function parseCatalog(text) {
  * and affirms the digest of that review. Any edit to the program, a new
  * generation or another take name needs a new review.
  */
-export function createRecordingPrograms({ readCatalog, digest, workspace }) {
+export function createRecordingPrograms({ readCatalog, digest, workspace, participantId }) {
   function find(programId) {
     const program = parseCatalog(readCatalog()).find(({ id }) => id === programId);
     return program?.approved ? program : null;
   }
 
   const reportDigest = (scope, takeId, program) => digest(JSON.stringify([
-    scope.instanceId, scope.generation, takeId, 'popeye', program.id, program.title, program.durationSeconds,
+    scope.instanceId, scope.generation, takeId, participantId, program.id, program.title, program.durationSeconds,
   ]));
 
   return Object.freeze({
@@ -35,7 +35,7 @@ export function createRecordingPrograms({ readCatalog, digest, workspace }) {
       if (!isRecordingId(takeId)) denyRecording('INVALID_RECORDING_SELECTION');
       const program = find(programId);
       if (!program) return { ready: false };
-      return { ready: true, participantId: 'popeye', generation, takeId, programId,
+      return { ready: true, participantId, generation, takeId, programId,
         program: { title: program.title, durationSeconds: program.durationSeconds },
         confirmation: { reportDigest: reportDigest(scope, takeId, program) } };
     },

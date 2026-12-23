@@ -83,7 +83,7 @@ const household = new Set([
 const installationAdmin = new Set(['config', 'integrations', 'scheduler', 'notifications']);
 const householdAdmin = new Set([
   'content', 'economy', 'people', 'household', 'apps', 'art', 'sheet-music', 'images', 'state-gates',
-  'starter-library',
+  'starter-library', 'recording',
 ]);
 const homeEffects = new Set(['tv', 'office_tv', 'vol', 'volume', 'audio', 'cmd', 'keyboard', 'ha/script']);
 const homeData = new Set(['entropy', 'weather', 'status', 'ha/state']);
@@ -164,6 +164,10 @@ export function policyForHttp(method, path) {
   // The calculator relay proves itself with its own token, and a supervised
   // screen with its own cookie. Their handlers check both.
   if ((family === 'school' && group === 'calc') || (family === 'supervision' && supervisionProof.has(path.replace('/api/v1/supervision/', '')))) {
+    return policy('platform', kind, { scope: 'system', credential: open, delegated: true });
+  }
+  // The one controller of a recording take proves itself with that take's token.
+  if (method === 'POST' && path === '/api/v1/recording/control') {
     return policy('platform', kind, { scope: 'system', credential: open, delegated: true });
   }
   if (family === 'supervision') return policy(family, kind, { action: 'supervision.parent' });

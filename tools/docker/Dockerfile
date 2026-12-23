@@ -74,12 +74,12 @@ COPY --chown=node:node tools/cli/ ./tools/cli/
 COPY --chown=node:node tools/api.contract.yml ./tools/api.contract.yml
 # Verify the copied image filesystem, including paths nested in an owner.
 RUN set -eu; \
-    simulation=__app_modules/wellness/fitness/services/fitness-controller/simulation.mjs; \
-    test -f "$simulation"; \
-    node --check "$simulation"; \
+    controller=__app_modules/wellness/fitness/services/fitness-controller; \
+    shipped="$(printf '%s\n' "$controller/simulation.mjs" "$controller/src/receiverControl.mjs" "$controller/src/receiverSocket.mjs" "$controller/src/recordingSampleProjection.mjs")"; \
+    for file in $shipped; do node --check "$file"; done; \
     for owner in __app_modules/*/* __capabilities/*; do \
       if test -e "$owner/services"; then \
-        test "$(find "$owner/services" ! -type d)" = "$simulation" || { echo "Unexpected service in $owner"; exit 1; }; \
+        test "$(find "$owner/services" ! -type d | sort)" = "$shipped" || { echo "Unexpected service in $owner"; exit 1; }; \
       fi; \
       for folder in android macos esp32 chromium integrations device-profiles tools/emulator-checkpoint; do \
         test ! -e "$owner/$folder" || { echo "Unexpected device input $owner/$folder"; exit 1; }; \
@@ -90,6 +90,8 @@ COPY --chown=node:node package*.json ./
 COPY tools/scripts/install-git-hooks.mjs ./tools/scripts/install-git-hooks.mjs
 COPY tools/scripts/setup-owner-dependencies.mjs ./tools/scripts/setup-owner-dependencies.mjs
 RUN node tools/scripts/setup-owner-dependencies.mjs && node tools/scripts/setup-owner-dependencies.mjs --check
+# The recording runtime reaches into the fitness controller's sources. Load it once, so a file missing here fails the build and not the station.
+RUN node --input-type=module -e "await import('./__app_modules/wellness/recording/server/composition-station.mjs')"
 
 # Layer 8: Build frontend
 #

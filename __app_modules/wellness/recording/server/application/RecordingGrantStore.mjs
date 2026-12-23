@@ -52,7 +52,7 @@ function validAcquisition(grant) {
 function validateGrant(grant) {
   if (!grant || ![grant.takeId, grant.roomId, grant.programId, grant.controllerId, grant.screenId].every(isRecordingId)
     || typeof grant.instanceId !== 'string' || !grant.instanceId || typeof grant.generation !== 'string' || !grant.generation
-    || grant.participantId !== 'popeye' || !states.has(grant.state) || !Number.isSafeInteger(grant.expiresAt)
+    || !isRecordingId(grant.participantId) || !states.has(grant.state) || !Number.isSafeInteger(grant.expiresAt)
     || !validRecordingIds(grant.sourceIds) || !validRecordingIds(grant.receiverIds) || !validRecordingRoutes(grant) || !validAcquisition(grant)) {
     denyRecording('INVALID_RECORDING_LEDGER');
   }

@@ -38,7 +38,7 @@ describe('recording screen controls', () => {
     },
   );
 
-  it.each([{ state: 'armed' }, { expiresAt: 0 }, { participantId: 'another-person' }])(
+  it.each([{ state: 'armed' }, { expiresAt: 0 }, { participantId: undefined }])(
     'rejects inactive grants %o', override => {
       expect(authorizeRecordingControl({
         grant: { ...grant, ...override }, screenId: 'garage-demo', action: 'play', clientGeneration: 'g4',

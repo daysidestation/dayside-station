@@ -431,8 +431,8 @@
   fixed:
     common: src/server.mjs
   baseline:
-    source: cb4a60ed3d68f2d634bf8ff443edf4617107f2ce00c2dc9daa6a88b3cddb0734
-    commands: 4abc272baaf69db3f7fc8b990e942325de4fd2acf4e641caa4cee6e91d0bc3c1
+    source: 9d5ec158967f75497a0d9852c612f67612451b77a325f04c65771d62b9b0f23e
+    commands: 9ab8d8fffd640dc6583110b0568b2ab0dc6501887c13e11d6128a835accfc89a
     recipe: ce28a9854bed25ab943b80e77ad34c8a55bc1a8831b91c40ceefa1520c11ac7a
     registration:
       controller: 790760481593f87b2add245a3ad6f8dc9c4f8be595c77132167261c8dc969a5d
