@@ -34,6 +34,13 @@ export class YamlNotesAdapter {
     return this.#load().notebooks.map(({ id, parent_id = '', title }) => ({ id, parent_id, title }));
   }
 
+  async createNotebook({ title }) {
+    const document = this.#load();
+    const notebook = { id: this.#nextId(), parent_id: '', title };
+    this.#save({ ...document, notebooks: [...document.notebooks, notebook] });
+    return notebook;
+  }
+
   async listNotes({ summary = false } = {}) {
     return this.#present(this.#load().notes, summary);
   }

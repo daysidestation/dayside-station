@@ -38,9 +38,12 @@ import { InfrastructureError } from '#system/utils/errors/index.mjs';
  */
 // How long search reuses the people, tags and albums lists (see #searchList).
 const SEARCH_LISTS_TTL_MS = 10 * 60 * 1000;
+// A newly tagged photo disappears for a limited caller within this time.
+const TAG_READS_TTL_MS = 60_000;
 
 export class ImmichAdapter {
   #client;
+  #tagReads = new Map();
   #source;
   #proxyPath;
   #claimsBareIds;
@@ -83,6 +86,41 @@ export class ImmichAdapter {
     this.slideDuration = config.slideDuration || 10;
     this.#peopleCache = null;
     this.#peopleCacheTime = 0;
+  }
+
+  /**
+   * Which of the named labels each item carries, for content limits. A label
+   * matches a tag by name or full path, and includes the tags beneath it. An
+   * album, person or tag row has no tags of its own; a tag row carries its name.
+   * Throws when Immich cannot answer, so the caller hides the items.
+   * @param {Array<{id: string}>} items
+   * @param {string[]} names
+   * @returns {Promise<Map<object, string[]>>}
+   */
+  async labelsForItems(items, names) {
+    const fold = value => String(value ?? '').toLowerCase();
+    const tags = await this.#cachedTagRead('tags', () => this.#client.getTags());
+    const found = new Map(items.map(item => [item, []]));
+    await Promise.all(names.map(async name => {
+      const wanted = fold(name);
+      const matching = tags.filter(tag => fold(tag.name) === wanted || fold(tag.value) === wanted
+        || fold(tag.value).startsWith(`${wanted}/`));
+      const members = await Promise.all(matching.map(tag => this.#cachedTagRead(tag.id, () => this.#client.getTaggedAssetIds(tag.id))));
+      for (const item of items) {
+        const id = this.#stripPrefix(item.id);
+        if (members.some(set => set.has(id)) || matching.some(tag => id === `tag:${tag.id}`)) found.get(item).push(name);
+      }
+    }));
+    return found;
+  }
+
+  #cachedTagRead(key, read) {
+    const kept = this.#tagReads.get(key);
+    if (kept && Date.now() - kept.at < TAG_READS_TTL_MS) return kept.value;
+    const value = Promise.resolve().then(read);
+    this.#tagReads.set(key, { at: Date.now(), value });
+    value.catch(() => { if (this.#tagReads.get(key)?.value === value) this.#tagReads.delete(key); });
+    return value;
   }
 
   /** Timeline origins: a video asset plays whole, so its native time is content time. */

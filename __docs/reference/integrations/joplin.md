@@ -8,14 +8,51 @@ served by a Joplin client with its clipper service enabled.
 Construct the adapter with `{ baseUrl, token }`. Use the private URL of the
 client's clipper service and its API token from secret configuration. The
 client profile determines which notebooks are visible. A caller can list
-notebooks and notes, search notes, fetch a note, or create a Markdown note
-using `createNote({ title, body, parent_id })`.
+notebooks and notes, search notes, fetch a note, create a Markdown note
+using `createNote({ title, body, parent_id })`, or create a top-level notebook
+(a Joplin folder) using `createNotebook({ title })`.
 
 ## Notes app
 
 Open Notes at `/notes`. It uses `/api/v1/notes` for
 search, listing notebooks, and creating, reading, updating, or trashing
 notes. The connected profile supplies all available notebooks. The page never shows a raw HTTP error: a 503 with `missing` is a calm "not connected yet" setup state, a 401 is the sign-in form, and network or 5xx failures show "Reconnecting…" over the last list while retrying at 2, 4, 8 then every 30 seconds (`notes.load.failed` / `notes.load.recovered` in the log).
+
+`POST /api/v1/notes/notebooks {title}` creates a top-level notebook, with the
+same sign-in and owner check as the other routes. When a top-level notebook
+with that title already exists the route answers it (200, `created: false`)
+instead of making a second; a new one answers 201 with `created: true`.
+
+First run and empty states: with no notebooks at all the page shows one
+centred "Start your notes" message whose **Create Inbox and write a note**
+button makes (or reuses) the Inbox and opens the editor in it
+(`notes.notebook.created` with `reused`). With notebooks but no notes the
+reader says "No notes yet" beside the list's **+ New note**. A disabled
+control always has a reason line: Save names what the draft still needs, and a
+capture opened with no notebooks offers **Create Inbox** without losing the
+draft. The notebook rail counts come from the whole list, so they do not
+shrink while a search narrows it.
+
+Layout: three panes from the tablet breakpoint up: the notebook rail, the
+note list (its header holds the notebook name, **+ New note** and a
+search-as-you-type field; `/` focuses it, Esc clears it, arrow keys move
+through the notes), and the reader, which fills the rest. The reader has a
+header bar over a body held to a reading measure. An open note's header shows
+its title, cut at two lines with the full title as a tooltip, and two quiet
+icon buttons, Edit and Move to Trash. A meta line under it shows the notebook
+and, for a web clip, a **Source** link. The editor's header carries **Cancel**
+and the primary **Save**; under it are the title field, the notebook select
+and a Markdown field in the monospace token that fills the pane. While the
+editor is open, Save is the page's one primary action and New note steps back
+to secondary. Every size, colour and control height comes from the design
+system's `--ds-*` tokens and the shared `Button`, `Select`, `.ds-input` and
+`UiIcon` (`edit`, `trash`, `external` were added for Notes).
+
+Phones (below the tablet breakpoint) show one pane at a time. The list comes
+first, with the rail turned into a **Show notebook** select (with counts) in
+its header, and it shows its own empty message. Opening a note replaces the
+list with the reader, whose header leads with a Back control
+(`notes.pane.back`). The editor returns to the list through Cancel.
 
 Configure Notes in the household auth file `data/household/auth/joplin.yml`
 (read through ConfigService, default household):

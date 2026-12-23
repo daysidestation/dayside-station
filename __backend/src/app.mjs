@@ -1,4 +1,5 @@
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
+import { contentAccessMiddleware } from '#composition/access/contentAccess.mjs';
 import { mountInspectableRouter } from '#system/http/inspectableRouterMount.mjs';
 import { ActivityPublisher } from './3_applications/devices/services/ActivityPublisher.mjs';
 import { createSavedWaypointsReader } from '../../__capabilities/lifelog/server/composition.mjs';
@@ -1022,6 +1023,13 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // 5. featureGate refuses calls for an app this household has switched off
   const features = createFeatures({ configService, logger: rootLogger.child({ module: 'features' }) });
   app.use('/api/v1', markHttpMiddleware(featureGate({ features })));
+
+  // 6. The caller's content limits: which items a permitted call may name or return.
+  if (scopedAuthRuntime) app.use('/api/v1', markHttpMiddleware(contentAccessMiddleware({
+    readPolicy: household => scopedAuthRuntime.policies.readForDecision(household),
+    enabledFor: req => scopedAuthRuntime.routes.enabledFor(req), catalog: scopedAuthRuntime.catalog,
+    itemFor: (source, id) => contentRegistry.get(source)?.getItem(`${source}:${id}`),
+  })));
 
   // ==========================================================================
   // Initialize Integration System (Config-Driven Adapter Loading)

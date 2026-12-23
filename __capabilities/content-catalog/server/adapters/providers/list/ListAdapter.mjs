@@ -432,7 +432,7 @@ export class ListAdapter {
    * @returns {boolean}
    */
   _matchesToday(item) {
-    return listItemMatchesDay(item, new Date().getDay());
+    return listItemMatchesDay(item, this.now().getDay());
   }
 
   /**
@@ -620,7 +620,7 @@ export class ListAdapter {
    * @returns {string} Priority: 'in_progress', 'urgent', 'high', 'medium', 'low'
    */
   _calculatePriority(item, watchState) {
-    return watchlistPriority(item, watchState, Date.now());
+    return watchlistPriority(item, watchState, this.now().getTime());
   }
 
   /**
@@ -631,7 +631,7 @@ export class ListAdapter {
    */
   _shouldSkipForPlayback(child) {
     const tz = this.configService?.getTimezone?.() || 'America/Los_Angeles';
-    return shouldSkipListPlayback(child.metadata, { today: getCurrentDate(tz), nowMs: Date.now() });
+    return shouldSkipListPlayback(child.metadata, { today: getCurrentDate(tz, this.now()), nowMs: this.now().getTime() });
   }
 
   /**
@@ -785,7 +785,7 @@ export class ListAdapter {
 
     return ItemSelectionService.select(
       enriched,
-      { now: new Date() },
+      { now: this.now() },
       { strategy: strategyName, allowFallback: true, random: Math.random }
     );
   }
@@ -1050,7 +1050,7 @@ export class ListAdapter {
       // Past items: reverse source order DESC (countdown from where current week starts)
       if (list?.children?.some(c => c.metadata?.versionState)) {
         const tz = this.configService?.getTimezone?.() || 'America/Los_Angeles';
-        const todayStr = getCurrentDate(tz);
+        const todayStr = getCurrentDate(tz, this.now());
         // Tag with source index for reverse ordering
         list.children.forEach((c, i) => { c._srcIdx = i; });
         list.children.sort((a, b) => {
@@ -1398,7 +1398,7 @@ export class ListAdapter {
     if (this._searchIndexBuild) return this._searchIndexBuild;
     this._searchIndexBuild = (async () => {
       const entries = [];
-      const today = getCurrentDate(this._visibilityCtx().timeZone);
+      const today = getCurrentDate(this._visibilityCtx().timeZone, this.now());
       for (const prefix of ['watchlist', 'program', 'menu']) {
         const listType = this._getListType(prefix);
         for (const name of this._getAllListNames(listType)) {

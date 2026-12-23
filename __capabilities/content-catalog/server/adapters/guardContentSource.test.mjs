@@ -1,0 +1,59 @@
+import { expect, it } from 'vitest';
+import { currentContentAccess, runWithContentAccess } from '#system/runtime/contentAccess.mjs';
+import { ContentSourceRegistry } from './ContentSourceRegistry.mjs';
+
+class Photos {
+  #assets = [
+    { id: 'photos:desk', metadata: { people: [{ name: 'Ada' }] } },
+    { id: 'photos:beach', metadata: { people: [{ name: 'Nora' }] } },
+  ];
+  source = 'photos'; prefixes = [{ prefix: 'photos' }];
+  failing = false;
+  async getItem(id) { return this.#assets.find(row => row.id === id) ?? null; }
+  async getList() { return this.#assets; }
+  async resolvePlayables() { return this.getList(); }
+  async search() { return { items: await this.getList(), total: 2 }; }
+  async resolveSiblings() { return { parent: null, items: this.#assets }; }
+  async labelsForItems(items, names) {
+    if (this.failing) throw new Error('unreachable');
+    return new Map(items.map(item => [item, item.id === 'photos:desk' && names.includes('work') ? ['work'] : []]));
+  }
+}
+const noWork = { labels: ['work'], decide: facts => ({ effect: !facts.labels || facts.labels.includes('work') ? 'deny' : 'allow' }) };
+const setup = () => {
+  const photos = new Photos(), registry = new ContentSourceRegistry({ currentAccess: currentContentAccess });
+  registry.register(photos, { category: 'gallery', provider: 'immich' });
+  return { photos, registry };
+};
+const ids = rows => rows.map(row => row.id);
+
+it('drops a tagged photo from every read, whichever way the source is found', async () => {
+  const { registry } = setup();
+  await runWithContentAccess(noWork, async () => {
+    for (const source of [registry.get('photos'), registry.getEntry('photos').adapter, registry.adapters.get('photos'),
+      registry.resolveSource('immich')[0], registry.resolveSource('gallery')[0], registry.resolve('photos:beach').adapter]) {
+      expect(ids(await source.getList(''))).toEqual(['photos:beach']);
+      expect(ids(await source.resolvePlayables(''))).toEqual(['photos:beach']);
+      expect(await source.search({})).toEqual({ items: [expect.objectContaining({ id: 'photos:beach' })], total: 1 });
+      expect(ids((await source.resolveSiblings('')).items)).toEqual(['photos:beach']);
+      expect(await source.getItem('photos:desk')).toBeNull();
+      expect(await source.getItem('photos:beach')).not.toBeNull();
+    }
+  });
+});
+
+it('changes nothing for a caller without limits and keeps two callers apart', async () => {
+  const { registry } = setup();
+  const source = registry.get('photos');
+  expect(await source.getList('')).toHaveLength(2);
+  const [limited, open] = await Promise.all([
+    runWithContentAccess(noWork, () => source.getList('')), runWithContentAccess(null, () => source.getList('')),
+  ]);
+  expect([limited.length, open.length]).toEqual([1, 2]);
+});
+
+it('hides photos whose tags cannot be read', async () => {
+  const { photos, registry } = setup();
+  photos.failing = true;
+  await runWithContentAccess(noWork, async () => expect(await registry.get('photos').getList('')).toEqual([]));
+});

@@ -28,6 +28,13 @@ describe('YamlNotesAdapter', () => {
     expect(files.sam.notes.find((row) => row.id === note.id)).not.toHaveProperty('imported_from');
   });
 
+  it('adds a notebook', async () => {
+    const { adapter } = setup({ notebooks: [], notes: [note] });
+    const made = await adapter.createNotebook({ title: 'Inbox' });
+    expect(await adapter.listNotebooks()).toEqual([{ id: made.id, parent_id: '', title: 'Inbox' }]);
+    expect(await adapter.listNotes()).toHaveLength(1);
+  });
+
   it('moves a deleted note to the trash', async () => {
     const { adapter, files } = setup({ notebooks: [], notes: [note] });
     await adapter.trashNote(note.id);
