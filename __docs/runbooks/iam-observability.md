@@ -19,7 +19,7 @@ Use the configured log store from [project context](../ai-context/project-contex
 
 ```bash
 curl -fsS {env.log_store_url}/select/logsql/query \
-  -d 'query=event:iam.outcome AND _time:15m' > /tmp/iam-window.jsonl
+  -d 'query=_msg:"iam.outcome" AND _time:15m' > /tmp/iam-window.jsonl
 ```
 
 Run from the checkout root. For a file containing the logger's nested `data` object, use it directly. For log-store JSONL with flattened data fields, project the required fields before counting.
