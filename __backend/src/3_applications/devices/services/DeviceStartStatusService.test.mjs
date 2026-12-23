@@ -25,11 +25,12 @@ const progress = (dispatchId, step, status, extra = {}) => ({ type: 'wake-progre
 function setup({ now = 1_000_000 } = {}) {
   const bus = makeBus();
   let clock = now;
+  const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn() };
   const service = new DeviceStartStatusService({
-    progressGateway: new EventBusDeviceTransportGateway({ eventBus: bus }), clock: { now: () => clock }, logger: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
+    progressGateway: new EventBusDeviceTransportGateway({ eventBus: bus }), clock: { now: () => clock }, logger,
   });
   service.start();
-  return { bus, service, advance: (ms) => { clock += ms; } };
+  return { bus, service, logger, advance: (ms) => { clock += ms; } };
 }
 
 describe('DeviceStartStatusService', () => {
@@ -127,5 +128,49 @@ describe('DeviceStartStatusService', () => {
     bus.emit('homeline:tv', progress('d1', 'playback', 'confirmed', { contentId: 'plex:1' }));
     bus.emit('homeline:tv', progress('d2', 'power', 'running'));
     expect(service.get('tv').contentId).toBeNull();
+  });
+
+  describe('per-dispatch timeline', () => {
+    const timelines = (logger) => [logger.info, logger.warn].flatMap(f => f.mock.calls)
+      .filter(([event]) => event === 'device-start-status.timeline').map(([, data]) => data);
+
+    it('logs one timeline when playback is confirmed, with per-step durations', () => {
+      const { bus, logger, advance } = setup();
+      bus.emit('homeline:speaker-test', progress('d1', 'load', 'running'));
+      advance(1400);
+      bus.emit('homeline:speaker-test', progress('d1', 'load', 'done'));
+      advance(8400);
+      bus.emit('homeline:speaker-test', progress('d1', 'playback', 'confirmed', { contentId: 'plex:1' }));
+      const logged = timelines(logger);
+      expect(logged).toHaveLength(1);
+      expect(logged[0]).toMatchObject({ deviceId: 'speaker-test', dispatchId: 'd1', totalMs: 9800, outcome: 'started' });
+      expect(logged[0].stepsMs.load).toBe(1400);
+      // A later event of the same dispatch does not log a second timeline.
+      bus.emit('homeline:speaker-test', progress('d1', 'playback', 'timeout'));
+      expect(timelines(logger)).toHaveLength(1);
+    });
+
+    it('logs a failed dispatch once and omits a step that never closed', () => {
+      const { bus, logger, advance } = setup();
+      bus.emit('homeline:speaker-test', progress('d2', 'power', 'running'));
+      advance(500);
+      bus.emit('homeline:speaker-test', progress('d2', 'power', 'done'));
+      bus.emit('homeline:speaker-test', progress('d2', 'load', 'running'));
+      advance(700);
+      bus.emit('homeline:speaker-test', progress('d2', 'load', 'failed', { error: 'boom' }));
+      const [entry, ...rest] = timelines(logger);
+      expect(rest).toHaveLength(0);
+      expect(entry).toMatchObject({ dispatchId: 'd2', totalMs: 1200, outcome: 'failed', stepsMs: { power: 500, load: 700 } });
+      bus.emit('homeline:speaker-test', progress('d3', 'load', 'running'));
+      bus.emit('homeline:speaker-test', progress('d3', 'playback', 'confirmed'));
+      expect(timelines(logger).at(-1).stepsMs).not.toHaveProperty('load');
+    });
+
+    it('does not log while a dispatch is still in progress', () => {
+      const { bus, logger } = setup();
+      bus.emit('homeline:speaker-test', progress('d4', 'load', 'running'));
+      bus.emit('homeline:speaker-test', progress('d4', 'load', 'done'));
+      expect(timelines(logger)).toHaveLength(0);
+    });
   });
 });

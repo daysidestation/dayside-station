@@ -20,6 +20,8 @@ import { isDeviceStartProgressGateway } from '../ports/IDeviceTransportGateway.m
 
 const DEFAULT_STALE_AFTER_MS = 120_000;
 const TERMINAL = new Set(['failed', 'timeout', 'confirmed']);
+const STEP_CLOSED = new Set(['done', 'confirmed', 'failed', 'skipped']);
+const TIMELINE_KEEP_MS = 600_000;
 
 export class DeviceStartStatusService {
   #activityService;
@@ -27,6 +29,8 @@ export class DeviceStartStatusService {
   /** @type {Map<string, object>} */
   #statuses = new Map();
   #unsubscribe = null;
+  /** @type {Map<string, {firstAt: number, steps: Map<string, {openedAt: number, ms: number|null}>, logged: boolean}>} */
+  #timelines = new Map();
 
   /**
    * @param {Object} deps
@@ -66,6 +70,28 @@ export class DeviceStartStatusService {
 
   knownDeviceIds() {
     return [...this.#statuses.keys()];
+  }
+
+  /** Fold step events per dispatch; log one timeline on its first terminal phase. */
+  #recordTimeline(deviceId, dispatchId, step, stepStatus, phase) {
+    if (!dispatchId) return;
+    const now = this.#clock.now();
+    for (const [k, t] of this.#timelines) if (now - t.firstAt > TIMELINE_KEEP_MS) this.#timelines.delete(k);
+    const key = `${deviceId}|${dispatchId}`;
+    let tl = this.#timelines.get(key);
+    if (!tl) { tl = { firstAt: now, steps: new Map(), logged: false }; this.#timelines.set(key, tl); }
+    if (step) {
+      let st = tl.steps.get(step);
+      if (!st) { st = { openedAt: now, ms: null }; tl.steps.set(step, st); }
+      if (st.ms === null && STEP_CLOSED.has(stepStatus)) st.ms = now - st.openedAt;
+    }
+    if (tl.logged || (phase !== 'started' && phase !== 'failed')) return;
+    tl.logged = true;
+    const stepsMs = {};
+    for (const [name, st] of tl.steps) if (st.ms !== null) stepsMs[name] = st.ms;
+    this.#logger.info?.('device-start-status.timeline', {
+      deviceId, dispatchId, totalMs: now - tl.firstAt, stepsMs, outcome: phase,
+    });
   }
 
   #handle(deviceId, payload) {
@@ -119,6 +145,7 @@ export class DeviceStartStatusService {
         deviceId, dispatchId, phase, step, stepStatus, ...(error ? { error } : {}),
       });
     }
+    this.#recordTimeline(deviceId, dispatchId, step, stepStatus, phase);
     try {
       this.#gateway.publishStartStatus(deviceId, status);
     } catch (err) {
