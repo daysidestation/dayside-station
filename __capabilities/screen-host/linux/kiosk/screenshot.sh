@@ -4,10 +4,10 @@
 set -u
 set -a; . /etc/dayside/device.env; . /etc/dayside/kiosk.env; set +a
 DIR=/var/tmp/kiosk-screenshots
-HOME_DIR=$(getent passwd "$DESKTOP_USER" | cut -d: -f6)
-install -d -m 0750 -o "$DESKTOP_USER" -g "$DESKTOP_USER" "$DIR"
+HOME_DIR=$(getent passwd "$DEVICE_USER" | cut -d: -f6)
+install -d -m 0750 -o "$DEVICE_USER" -g "$DEVICE_USER" "$DIR"
 FILE=$DIR/$(date +%Y%m%d-%H%M%S).jpg
-runuser -u "$DESKTOP_USER" -- env DISPLAY=:0 XAUTHORITY="$HOME_DIR/.Xauthority" \
+runuser -u "$DEVICE_USER" -- env DISPLAY=:0 XAUTHORITY="$HOME_DIR/.Xauthority" \
   scrot --overwrite --quality 85 "$FILE" || { echo "capture failed"; exit 1; }
 echo "captured $FILE"
 find "$DIR" -name '*.jpg' -mtime +14 -delete

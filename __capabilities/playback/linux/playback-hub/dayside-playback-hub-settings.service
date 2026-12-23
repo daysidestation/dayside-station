@@ -1,0 +1,9 @@
+[Unit]
+Description=Copy speaker settings from Dayside Station
+
+[Service]
+Type=oneshot
+Environment=PLAYBACK_HUB_DIR=@DEVICE_HOME@/playback-hub PLAYBACK_HUB_SERVICE=dayside-playback-hub.service PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/dayside/playback-hub.env
+ExecStart=/bin/bash @RELEASE@/playback-hub/sync_config.sh
+TimeoutStartSec=30

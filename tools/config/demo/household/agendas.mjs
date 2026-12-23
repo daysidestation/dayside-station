@@ -23,6 +23,9 @@ const plansFor = (users) => readContent('household/agendas').map((plan) => ({
   guest: plan.guests ? inGroup(plan.guests, users)[0] : undefined,
 }));
 
+/** An app opens, a picture is shown, and anything else plays. */
+const actionFor = (target) => (!target || target.startsWith('app:') ? 'Open' : target.startsWith('art:') ? 'Display' : 'Play');
+
 const refOf = (id) => `user:${id}`;
 
 function seriesOf(plan, timeZone) {
@@ -31,7 +34,7 @@ function seriesOf(plan, timeZone) {
     recurrence: { timezone: timeZone, rolloverTime: '03:00', rules: [{ frequency: 'weekly', day: dayName(plan.start) }] },
     sections: plan.sections.map((section) => ({ id: section.id, title: section.title, items: section.items.map((item) => item.id) })),
     items: plan.items.map(({ id, title, label, target, first_turn: firstTurn }) => ({
-      id, title, action: 'Open', ...(label ? { label } : {}), ...(target ? { target } : {}),
+      id, title, action: actionFor(target), ...(label ? { label } : {}), ...(target ? { target } : {}),
       rule: firstTurn ? { ...TURN } : { kind: 'repeat' },
       availability: { span: { from: plan.start } },
     })),

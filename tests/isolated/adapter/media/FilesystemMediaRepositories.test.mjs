@@ -155,6 +155,15 @@ describe('FilesystemContentMediaRepository', () => {
     expect((await readStream(ambient.resource.open())).toString()).toBe('rain');
   });
 
+  test('finds a readalong recording that has a name instead of a number', async () => {
+    fs.mkdirSync(path.join(readalongAudioPath, 'poetry', 'classics'), { recursive: true });
+    fs.writeFileSync(path.join(readalongAudioPath, 'poetry', 'classics', 'the-tyger.wav'), 'poem');
+    const poem = await repository.findReadalong('poetry', 'classics/the-tyger');
+    expect(poem.kind).toBe('found');
+    expect((await readStream(poem.resource.open())).toString()).toBe('poem');
+    expect(await repository.findReadalong('poetry', 'classics/the-tyg')).toEqual({ kind: 'not_found' });
+  });
+
   test('preserves invalid, missing, and traversal outcomes', async () => {
     expect(await repository.findReadalong('scripture', '')).toEqual({ kind: 'invalid_path' });
     expect(await repository.findReadalong('scripture', 'missing')).toEqual({ kind: 'not_found' });

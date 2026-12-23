@@ -2,10 +2,9 @@
 Description=Check playback hub LAN health every 30 seconds
 
 [Timer]
-OnBootSec=45s
+OnActiveSec=45s
 OnUnitInactiveSec=30s
 AccuracySec=1s
-Unit=playback-hub-network-guard.service
 
 [Install]
 WantedBy=timers.target

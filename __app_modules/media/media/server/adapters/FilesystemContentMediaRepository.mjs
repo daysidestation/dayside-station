@@ -116,7 +116,9 @@ export class FilesystemContentMediaRepository extends IContentMediaRepository {
       return { kind: 'forbidden' };
     }
 
-    return foundResource(findMediaFileByPrefix(fullSearchDir, fileName), readalongBasePath);
+    // Chapters are numbered; anything else goes by its own name.
+    const named = ['.mp3', '.m4a', '.wav', '.flac', '.ogg'].map((extension) => path.join(fullSearchDir, `${fileName}${extension}`)).find((file) => fileExists(file));
+    return foundResource(findMediaFileByPrefix(fullSearchDir, fileName) ?? named, readalongBasePath);
   }
 
   async findAmbient(id) {
