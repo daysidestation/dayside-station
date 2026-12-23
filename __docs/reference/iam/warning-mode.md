@@ -81,6 +81,9 @@ period. Then follow the [rollout runbook](../../runbooks/identity-access-rollout
   meeting and phone tag routes) count as `unchecked`.
 - Scheduled jobs, command-line tools and MQTT inputs are not judged.
 - Roles that limit photos and films are not applied, so hidden items are not listed.
+- Playback rules are not applied. Under enforcement each video, picture and queue item
+  from the media proxy also needs a matching rule in the household's `auth/media`, for
+  people and for screens. Without rules, nothing from the proxy is served.
 - A request already refused today is not logged.
 - Enforcement also asks for a secure connection, a recent sign-in for some changes
   and the right address. Warning mode does not report those.
