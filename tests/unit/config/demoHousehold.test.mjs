@@ -172,6 +172,12 @@ describe('the demo household apps', () => {
     expect(targets).toHaveLength(7);
     for (const target of targets) expect(evening).toContain(target);
 
+    // A film marked "Open" would look for an app of that name.
+    const { items } = load(path.join(dataDir, 'household/agendas/lantern-camp-awards.yml'));
+    expect(Object.fromEntries(items.map((item) => [item.id, item.action]))).toEqual({
+      welcome: 'Display', lakeside: 'Play', host: 'Open', song: 'Play', reading: 'Play', week: 'Open', ribbons: 'Open', 'lights-out': 'Play',
+    });
+
     const songs = readContent('media/songs').flatMap((set) => set.songs.map((song) => `singalong:${set.id}/${song.number}`));
     const poems = readContent('media/poems').flatMap((set) => set.poems.map((poem) => `readalong:poetry/${set.id}/${poem.file}`));
     const films = readContent('media/films').map((film) => `files:${film.file}`);
