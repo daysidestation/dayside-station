@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/27-adding-unlike-fractions-challenge/quiz
+title: Adding unlike fractions, challenge
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-27
+  title: Adding unlike fractions, challenge
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-3
+  sequence: 27
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Rewrite with a common denominator, then add
+  bank: math/fractions-step-by-step/27-adding-unlike-fractions-challenge/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: 1/13 + 1/14 = ?
+    answer: 27/182
+    decoys:
+      - 2/27
+      - 1/182
+      - 2/182
+      - 27/28
+    source:
+      page: Adding unlike fractions, challenge
+      zone: Adding unlike fractions, challenge
+    feedback:
+      explanation: 'Use 182 as the common denominator: 14/182 + 13/182.'
+  - id: q2
+    type: multiple_choice
+    prompt: 1/14 + 1/15 = ?
+    answer: 29/210
+    decoys:
+      - 2/29
+      - 1/210
+      - 2/210
+      - 29/30
+    source:
+      page: Adding unlike fractions, challenge
+      zone: Adding unlike fractions, challenge
+    feedback:
+      explanation: 'Use 210 as the common denominator: 15/210 + 14/210.'
+  - id: q3
+    type: multiple_choice
+    prompt: 1/15 + 1/16 = ?
+    answer: 31/240
+    decoys:
+      - 2/31
+      - 1/240
+      - 2/240
+      - 31/32
+    source:
+      page: Adding unlike fractions, challenge
+      zone: Adding unlike fractions, challenge
+    feedback:
+      explanation: 'Use 240 as the common denominator: 16/240 + 15/240.'
+  - id: q4
+    type: multiple_choice
+    prompt: 1/16 + 1/17 = ?
+    answer: 33/272
+    decoys:
+      - 2/33
+      - 1/272
+      - 2/272
+      - 33/34
+    source:
+      page: Adding unlike fractions, challenge
+      zone: Adding unlike fractions, challenge
+    feedback:
+      explanation: 'Use 272 as the common denominator: 17/272 + 16/272.'
+  - id: q5
+    type: multiple_choice
+    prompt: 1/17 + 1/18 = ?
+    answer: 35/306
+    decoys:
+      - 2/35
+      - 1/306
+      - 2/306
+      - 35/36
+    source:
+      page: Adding unlike fractions, challenge
+      zone: Adding unlike fractions, challenge
+    feedback:
+      explanation: 'Use 306 as the common denominator: 18/306 + 17/306.'

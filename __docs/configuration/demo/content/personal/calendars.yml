@@ -1,0 +1,114 @@
+# Each person's own calendars, by role (see people.yml). On a day when a calendar has something, one of its
+# events is picked. A chance is the share of days with an event, from 0 to 1.
+
+calendars:
+  organizer:
+    - calendar: Family
+      chance: 0.62
+      events:
+        - { summary: Supper together, time: 6:00 PM, hours: 1, place: Home }
+        - { summary: Reading aloud, time: 7:30 PM, hours: 0.5, place: Home }
+        - { summary: Family meeting, time: 5:00 PM, hours: 0.5, place: Kitchen table }
+        - { summary: Board game night, time: 7:00 PM, hours: 1.5, place: Home }
+
+    - calendar: Teaching
+      chance: 0.5
+      weekdays_only: true
+      events:
+        - { summary: Lesson planning, time: 8:30 AM, hours: 1, place: Desk }
+        - { summary: Fractions lesson, time: 10:00 AM, hours: 1, place: School table }
+        - { summary: Portfolio check, time: 2:00 PM, hours: 1, place: School table }
+
+    - calendar: Neighbors
+      chance: 0.2
+      events:
+        - { summary: Soup to a neighbor, time: 4:00 PM, hours: 1, place: Next door }
+        - { summary: Library volunteer hour, time: 3:00 PM, hours: 1, place: Village library }
+
+    - calendar: Health
+      chance: 0.3
+      events:
+        - { summary: Morning walk, time: 7:00 AM, hours: 0.75, place: Harbor path }
+        - { summary: Stretching, time: 6:45 AM, hours: 0.25, place: Home }
+
+    - calendar: Rest
+      chance: 0.12
+      events:
+        - { summary: An hour with a book, time: 8:30 PM, hours: 1, place: Home }
+        - { summary: Tea on the porch, time: 3:30 PM, hours: 0.5, place: Porch }
+  rider:
+    - calendar: Rides
+      chance: 0.45
+      events:
+        - { summary: Harbor loop, time: 6:15 AM, hours: 1, place: Harbor path }
+        - { summary: Hill repeats, time: 6:00 AM, hours: 1, place: Lighthouse hill }
+        - { summary: Easy spin, time: 6:30 AM, hours: 0.75, place: Garage }
+
+    - calendar: Family
+      chance: 0.4
+      events:
+        - { summary: Supper together, time: 6:00 PM, hours: 1, place: Home }
+        - { summary: Bike repair with the kids, time: 4:30 PM, hours: 1, place: Garage }
+        - { summary: Pancake duty, time: 7:30 AM, hours: 1, place: Kitchen }
+
+    - calendar: Boatyard
+      chance: 0.36
+      weekdays_only: true
+      events:
+        - { summary: Hull inspection, time: 9:00 AM, hours: 2, place: Boatyard }
+        - { summary: Crew meeting, time: 8:00 AM, hours: 0.5, place: Boatyard }
+        - { summary: Sail loft visit, time: 1:00 PM, hours: 1, place: Boatyard }
+
+    - calendar: Garden
+      chance: 0.16
+      events:
+        - { summary: Weed the spinach bed, time: 5:00 PM, hours: 0.5, place: Back garden }
+        - { summary: Water the greens, time: 7:00 AM, hours: 0.25, place: Back garden }
+  archer:
+    - calendar: Archery
+      chance: 0.45
+      events:
+        - { summary: Target practice, time: 4:00 PM, hours: 1, place: Far field }
+        - { summary: Fletching repairs, time: 4:30 PM, hours: 0.5, place: Garage }
+
+    - calendar: School
+      chance: 0.6
+      weekdays_only: true
+      events:
+        - { summary: History reading, time: 10:00 AM, hours: 1, place: School table }
+        - { summary: Geometry of an arc, time: 11:00 AM, hours: 1, place: School table }
+        - { summary: Essay draft, time: 1:00 PM, hours: 1, place: School table }
+
+    - calendar: Giving
+      chance: 0.16
+      events:
+        - { summary: Deliver coins to the food shelf, time: 3:00 PM, hours: 0.5, place: Village hall }
+        - { summary: Carry groceries for a neighbor, time: 3:30 PM, hours: 0.5, place: Next door }
+
+    - calendar: Family
+      chance: 0.3
+      events:
+        - { summary: Supper together, time: 6:00 PM, hours: 1, place: Home }
+        - { summary: Board game night, time: 7:00 PM, hours: 1.5, place: Home }
+  detective:
+    - calendar: Chess
+      chance: 0.35
+      events:
+        - { summary: Chess by the fire, time: 8:00 PM, hours: 1, place: Guest room }
+        - { summary: Endgame study, time: 9:00 AM, hours: 1, place: Guest room }
+
+    - calendar: Inquiries
+      chance: 0.3
+      events:
+        - { summary: Observe the biscuit tin, time: 2:00 PM, hours: 1, place: Kitchen }
+        - { summary: Interview the household, time: 11:00 AM, hours: 1, place: Living room }
+        - { summary: Compare boot prints, time: 10:00 AM, hours: 0.5, place: Back step }
+
+# What is ahead on the organizer's calendar: a two-week round that repeats.
+coming_up:
+  - { week: 1, weekday: Tuesday, time: 4:00 PM, summary: Library books due, calendar: Family }
+  - { week: 1, weekday: Thursday, time: 6:00 PM, summary: Recital rehearsal, calendar: Family }
+  - { week: 1, weekday: Friday, time: 9:30 AM, summary: Dentist for two, calendar: Health }
+  - { week: 2, weekday: Monday, time: 10:00 AM, summary: Portfolio day, calendar: Teaching }
+  - { week: 2, weekday: Friday, time: 5:30 PM, summary: Village potluck, calendar: Neighbors }
+  - { week: 2, weekday: Saturday, time: 2:00 PM, summary: Rowing practice, calendar: Neighbors }

@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/02-equal-fractions/quiz
+title: Equal fractions
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-02
+  title: Equal fractions
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-1
+  sequence: 2
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Find a fraction equal to a given one
+  bank: math/fractions-step-by-step/02-equal-fractions/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: Which fraction is equal to 2/3?
+    answer: 4/6
+    decoys:
+      - 4/5
+      - 4/7
+      - 5/6
+      - 3/6
+    source:
+      page: Equal fractions
+      zone: Equal fractions
+    feedback:
+      explanation: Multiply the top and the bottom by 2.
+  - id: q2
+    type: multiple_choice
+    prompt: Which fraction is equal to 3/4?
+    answer: 9/12
+    decoys:
+      - 6/7
+      - 9/13
+      - 10/12
+      - 8/12
+    source:
+      page: Equal fractions
+      zone: Equal fractions
+    feedback:
+      explanation: Multiply the top and the bottom by 3.
+  - id: q3
+    type: multiple_choice
+    prompt: Which fraction is equal to 4/5?
+    answer: 16/20
+    decoys:
+      - 8/9
+      - 16/21
+      - 17/20
+      - 15/20
+    source:
+      page: Equal fractions
+      zone: Equal fractions
+    feedback:
+      explanation: Multiply the top and the bottom by 4.
+  - id: q4
+    type: multiple_choice
+    prompt: Which fraction is equal to 5/6?
+    answer: 10/12
+    decoys:
+      - 7/8
+      - 10/13
+      - 11/12
+      - 9/12
+    source:
+      page: Equal fractions
+      zone: Equal fractions
+    feedback:
+      explanation: Multiply the top and the bottom by 2.
+  - id: q5
+    type: multiple_choice
+    prompt: Which fraction is equal to 6/7?
+    answer: 18/21
+    decoys:
+      - 9/10
+      - 18/22
+      - 19/21
+      - 17/21
+    source:
+      page: Equal fractions
+      zone: Equal fractions
+    feedback:
+      explanation: Multiply the top and the bottom by 3.

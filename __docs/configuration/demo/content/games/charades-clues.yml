@@ -1,0 +1,41 @@
+# What people act out at charades.
+#
+# actions: for anybody who reads.
+# easyWords: for early readers.
+# pictures: for people who do not read yet. The drawings are in drawings/<picture>.svg.
+
+actions:
+  - Brushing your teeth
+  - Riding a horse
+  - Making pancakes
+  - Walking a tightrope
+  - Rowing a boat
+  - Playing the piano
+  - Catching a very slippery fish
+  - Looking for lost keys
+  - Climbing a ladder
+  - Being a robot who needs oil
+  - Untangling string lights
+  - Swimming underwater
+  - Shooting a bow and arrow
+  - Lifting something heavy
+  - Waking up late
+  - A cat who hears the food tin
+  - Sneaking a cookie
+  - Building a snowman
+  - Reading a scary book
+  - Solving a mystery
+  - Watering a garden
+  - Blowing up a balloon
+  - Getting stuck in a doorway
+  - Tasting something sour
+
+easyWords: [Cat, Bee, Hop, Nap, Fish, Bear, Duck, Sing]
+
+pictures:
+  - { picture: fish, words: A fish }
+  - { picture: snake, words: A snake }
+  - { picture: ball, words: Bouncing a ball }
+  - { picture: tree, words: A tree }
+  - { picture: boat, words: A boat }
+  - { picture: bird, words: A bird }

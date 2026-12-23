@@ -1,6 +1,7 @@
 /**
  * Four weeks at the family piano: scores, Learn passages, practice,
  * exercises, recordings, tunes, board games and two half-finished video courses.
+ * Who plays what, and when, is written in content/piano.
  *
  * Practice is played take by take through the app's own coach, so every
  * passage state and next lesson on screen is a real calculation.
@@ -28,71 +29,55 @@ import { HANON_PROGRAM_ID, SCALE_DRILL_PROGRAM_ID, hanonRequirement, scaleDrillR
 import { CHECKERS_OPPONENTS } from '../../../__app_modules/learning/piano/portable/game-opponents/checkers.mjs';
 import { CONNECT_FOUR_OPPONENTS } from '../../../__app_modules/learning/piano/portable/game-opponents/connect-four.mjs';
 import { localStamp, localToIso } from './localTime.mjs';
-import { COURSES, courseId, lengthOf, lessonId, makePianoClips } from './pianoClips.mjs';
-import { BANK, PIECES, TUNES, notesBetween, scoreIdOf, toMusicXml } from './pianoMusic.mjs';
+import { dayOffset, readContent } from './content.mjs';
+import { minutesOf } from './household/files.mjs';
+import { COURSES, WATCHED, courseId, lengthOf, lessonId, makePianoClips } from './pianoClips.mjs';
+import { BANK, EXERCISES_PLAYED, PIECES, TUNES, hanonId, notesBetween, pieceBySlug, scoreIdOf } from './pianoMusic.mjs';
 import { between, makeRandom } from './random.mjs';
 import { HISTORY_DAYS, dDay } from './script.mjs';
 
-/** Who plays. Renaming somebody is an edit here and nowhere else. */
-export const PLAYERS = { main: 'mickey', second: 'robin-hood', beginner: 'winnie', visitor: 'sherlock' };
+/** Who plays: role → username. */
+export const PLAYERS = readContent('piano/players');
+/** Who practises, records and plays what, and when. */
+const { practice: PRACTICE, recordings: RECORDINGS, games: GAMES } = readContent('piano/practice');
 
 const MINE = 'demo-';
 const NO_LOG = { info() {}, debug() {}, warn() {}, error: console.error };
 
-const everyPassage = ({ piece }) => piece.polishReady;
-const wholePiece = ({ piece }) => piece.pieceSilver;
-const never = () => false;
 /**
  * Two passages learned by four days ago, then only reviews, then each hand of
  * the third passage yesterday: half learned, and joining the hands is next.
  */
-const halfLearned = ({ segments }, back) => {
+function thirdPassageHalfLearned({ segments }, back) {
   const [first, second, third] = ['passage-1', 'passage-2', 'passage-3'].map((id) => segments.find((segment) => segment.id === id));
   if (back > 1) return back < 4 || Boolean(first.certification.silver && second.certification.silver);
   return passageProgress(third).steps.done >= 2;
+}
+/** When somebody stops learning new things, by its name in practice.yml. */
+const UNTIL = {
+  'every-passage-learned': ({ piece }) => piece.polishReady,
+  'whole-piece-learned': ({ piece }) => piece.pieceSilver,
+  'third-passage-half-learned': thirdPassageHalfLearned,
 };
-const nextIsPassageThree = ({ recommended }) => recommended?.passageId === 'passage-3' && !recommended.review;
-const spread = (from, to, step) => Array.from({ length: Math.floor((from - to) / step) + 1 }, (_, index) => from - index * step);
+/** Another run of luck is tried this often before a piece is left out. */
+const LUCK_TRIES = 41;
 
-/**
- * One learner's work on one piece. `days` count back from today; new steps stop
- * once `until` holds, and a `catchUp` day keeps going until it does. `today` is
- * what the coach must say this morning, and `lately` how many takes today holds.
- * With `notYet` none of today's comes out clean, so the next lesson stays the same all day.
- */
-const PRACTICE = [
-  { who: 'main', piece: 'twinkle-twinkle', days: spread(28, 21, 1), takes: 9, slips: 0.12, until: everyPassage },
-  { who: 'main', piece: 'ode-to-joy', days: spread(24, 9, 1), takes: 7, slips: 0.12, until: everyPassage },
-  { who: 'main', piece: 'rainy-window-waltz', days: spread(17, 5, 1), takes: 7, slips: 0.14, until: wholePiece },
-  { who: 'main', piece: 'minuet-in-g', days: [15, 13, 11, 9, 7, 5, 4, 3, 2, 1], takes: 4, catchUp: [4, 1], slips: 0.1, until: halfLearned, today: nextIsPassageThree, lately: 2, notYet: true },
-  { who: 'second', piece: 'twinkle-twinkle', days: spread(27, 13, 2), takes: 5, slips: 0.15, until: wholePiece },
-  { who: 'second', piece: 'paper-boats', days: [12, 9, 6, 3], takes: 4, slips: 0.15, until: never, lately: 3 },
-  { who: 'beginner', piece: 'hot-cross-buns', days: [20, 15, 12, 5, 2], hours: [9.5, 11], takes: 2, slips: 0.25, until: never, lately: 1 },
-  { who: 'visitor', piece: 'rainy-window-waltz', days: [25, 18, 11], takes: 5, slips: 0.05, until: never },
-];
+const OPPONENTS = { checkers: CHECKERS_OPPONENTS, 'connect-four': CONNECT_FOUR_OPPONENTS };
+const PROGRAMS = {
+  hanon: { id: HANON_PROGRAM_ID, requirement: ({ study }) => hanonRequirement(hanonId(study)) },
+  scale: { id: SCALE_DRILL_PROGRAM_ID, requirement: ({ scale, hand }) => scaleDrillRequirement({ root: scale, hand }) },
+};
 
-/** Recordings: who, which piece, days back, how uneven the timing is (0 is a metronome), and whether it is a favorite. */
-const TAKES = [
-  ['main', 'twinkle-twinkle', 26, 0.05, true], ['main', 'ode-to-joy', 21, 0.09, false], ['main', 'ode-to-joy', 16, 0.05, true],
-  ['main', 'rainy-window-waltz', 12, 0.08, false], ['main', 'rainy-window-waltz', 6, 0.04, true], ['main', 'minuet-in-g', 2, 0.1, false],
-  ['second', 'twinkle-twinkle', 14, 0.08, true], ['second', 'paper-boats', 3, 0.12, false],
-  ['beginner', 'hot-cross-buns', 5, 0.2, true], ['visitor', 'rainy-window-waltz', 18, 0.03, false], ['main', 'minuet-in-g', 0, 0.08, false],
-];
-
-/** Video courses: one lesson finished on each `done` day (days back), and how far into the next one by which day. */
-const COURSEWORK = [
-  { who: 'main', course: 'first-tunes', done: [9, 6, 3], next: [[1, 0.45], [0, 0.8]] },
-  { who: 'second', course: 'scales-and-chords', done: [4], next: [[2, 0.6]] },
-];
-
-/** Board games: who played, how many games, and how often they win. */
-const GAMES = [
-  { id: 'checkers', opponents: CHECKERS_OPPONENTS, who: [['main', 9, 0.5], ['second', 14, 0.65], ['visitor', 4, 0.95]] },
-  { id: 'connect-four', opponents: CONNECT_FOUR_OPPONENTS, who: [['main', 10, 0.55], ['second', 8, 0.6], ['beginner', 6, 0.3]] },
-];
+/** How many days back a written day is. */
+const daysBack = (written) => -dayOffset(written);
+/** The days back of a written list, or of a stretch such as `{ from: 9 days ago, to: yesterday, every: 2 }`. */
+function daysOf(days) {
+  if (Array.isArray(days)) return days.map(daysBack);
+  const [from, to] = [daysBack(days.from), daysBack(days.to)];
+  return Array.from({ length: Math.floor((from - to) / days.every) + 1 }, (_, index) => from - index * days.every);
+}
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
-const pieceBySlug = (slug) => PIECES.find((piece) => piece.slug === slug);
 const readYaml = (file) => (fs.existsSync(file) ? YAML.parse(fs.readFileSync(file, 'utf8')) : null);
 const listFolder = (folder) => (fs.existsSync(folder) ? fs.readdirSync(folder) : []);
 
@@ -150,7 +135,7 @@ function ledger(dataDir, files) {
 
 const planFor = (piece, scoreId, contentSha256) => createCoachPlan({
   scoreId, fingerprint: contentSha256, keyFifths: piece.fifths, tempoMap: [{ onsetQuarter: 0, bpm: piece.bpm }],
-  segments: piece.passages.map(([start, end], index) => ({ id: `passage-${index + 1}`, inMeasure: start, outMeasure: end, playableParts: ['rh', 'lh'] })),
+  segments: piece.passages.map(({ from, to }, index) => ({ id: `passage-${index + 1}`, inMeasure: from - 1, outMeasure: to - 1, playableParts: ['rh', 'lh'] })),
 });
 
 /** What the grader reports for one take: clean, or a few wrong keys. */
@@ -167,17 +152,18 @@ function graded(expected, clean, timed, random) {
   };
 }
 
-/** Plays one learner through one piece: each take is the step the coach asks for next. */
-async function practise({ entry, today, until, random, timeZone, xml }) {
-  const piece = pieceBySlug(entry.piece);
+/**
+ * Plays one learner through one piece: each take is the step the coach asks for next.
+ * Gives null when chance leaves the piece somewhere else than the demo needs it this morning.
+ */
+async function practise({ entry, today, until, random, timeZone }) {
+  const { userId, piece, scoreKey } = entry;
   const scoreId = scoreIdOf(piece);
-  const scoreKey = practiceKeyOfScore(scoreId);
-  const userId = PLAYERS[entry.who];
-  const contentSha256 = sha256(xml);
+  const contentSha256 = sha256(piece.xml);
   const plan = planFor(piece, scoreId, contentSha256);
   const attempts = new Map();
   const pieceLog = [];
-  let record = { fingerprint: { version: 2, measureCount: piece.rh.length, xmlBytes: xml.length, contentSha256 } };
+  let record = { fingerprint: { version: 2, measureCount: piece.bars, xmlBytes: piece.xml.length, contentSha256 } };
   let pending = null;
   let now;
   // The coach works in memory; the finished record is written once at the end.
@@ -195,8 +181,8 @@ async function practise({ entry, today, until, random, timeZone, xml }) {
   let next = null;
   const sitting = async (back, takes, finished) => {
     const day = dDay(today, back);
-    const [open, close] = entry.hours ?? [15.5, 17.5];
-    let minute = Math.round(between(random, open * 60, close * 60));
+    const { from, to } = entry.hours ?? { from: '15:30', to: '17:30' };
+    let minute = Math.round(between(random, minutesOf(from), minutesOf(to)));
     for (let take = 0; take < takes; take += 1) {
       const view = projectCoach({ plan, state: record.learnCoach ?? null, legacy: record, dayKey: day });
       const task = view.recommended;
@@ -205,10 +191,10 @@ async function practise({ entry, today, until, random, timeZone, xml }) {
       if (at > until) { next = at; break; }
       now = at;
       minute += 2;
-      const clean = (slipped || random() >= entry.slips) && !(back === 0 && entry.notYet);
+      const clean = (slipped || random() >= entry.slips) && !(back === 0 && entry.todayIsHard);
       slipped = !clean;
       const id = `${MINE}${piece.slug}-${String(attempts.size + 1).padStart(3, '0')}`;
-      const expected = notesBetween(piece, task.range.start, task.range.end, task.parts).length;
+      const expected = notesBetween(piece, { from: task.range.start + 1, to: task.range.end + 1 }, task.parts).length;
       attempts.set(id, {
         attempt_id: id, activity_id: 'sheet-learn', purpose: 'practice', provider_version: 'exercise-runtime-v5-onsets',
         prompt: { exercise_id: scoreId }, mode: task.mode, at: now,
@@ -219,10 +205,14 @@ async function practise({ entry, today, until, random, timeZone, xml }) {
       await coach.record(userId, scoreKey, { plan, event: { id, profileId: userId, type: 'outcome', task } });
     }
   };
-  for (const back of entry.days) await sitting(back, entry.catchUp?.includes(back) ? 25 : entry.takes, entry.until);
-  const morning = projectCoach({ plan, state: record.learnCoach ?? null, legacy: record, dayKey: today });
-  if (entry.today && !entry.today(morning)) return null;
-  if (entry.lately) await sitting(0, entry.lately, everyPassage);
+  const learned = entry.until ? UNTIL[entry.until] : () => false;
+  const catchUp = (entry.catchUp ?? []).map(daysBack);
+  for (const back of daysOf(entry.days)) await sitting(back, catchUp.includes(back) ? 25 : entry.takes, learned);
+  if (entry.nextLesson) {
+    const { recommended } = projectCoach({ plan, state: record.learnCoach ?? null, legacy: record, dayKey: today });
+    if (recommended?.passageId !== entry.nextLesson || recommended.review) return null;
+  }
+  if (entry.todayTakes) await sitting(0, entry.todayTakes, UNTIL['every-passage-learned']);
   return { userId, piece, scoreKey, next, record: { ...record, updatedAt: now }, attempts: [...attempts.values()], pieceLog };
 }
 
@@ -242,22 +232,17 @@ function exerciseAttempts({ today, random, timeZone }) {
       ...(target ? { gates: { pace: { passed: true, actual: bpm ?? target, target } } } : {}),
     } });
   };
-  // Days back, study number, clean or not, and the speed when it was faster than asked.
-  // Four studies done, two of them faster too; the fifth has not come out clean yet.
-  [[27, 1, false], [26, 1, true], [24, 2, true], [22, 1, true, 84], [20, 3, false], [19, 3, true], [16, 4, false], [15, 4, true],
-    [12, 1, true, 96], [10, 2, true, 72], [6, 5, false], [4, 5, false], [2, 5, false], [0, 5, false]]
-    .forEach(([back, number, clean, bpm]) => add('main', 'hanon', back, hanonRequirement(`drills/hanon/${String(number).padStart(3, '0')}`), clean, bpm));
-  const [g, d, a] = [{ root: 'G', hand: 'R' }, { root: 'D', hand: 'L' }, { root: 'A', hand: 'RL' }].map(scaleDrillRequirement);
-  [[18, g], [17, g], [15, g], [12, d], [10, d], [8, d], [5, a], [2, a]].forEach(([back, step]) => add('main', 'scale', back, step, true));
-  [[23, g, true], [20, g, false], [16, g, true], [12, g, true], [8, d, false], [4, d, true], [0, d, true]].forEach(([back, step, clean]) => add('second', 'scale', back, step, clean));
+  for (const { who, program, tries } of EXERCISES_PLAYED) {
+    for (const row of tries) add(who, program, daysBack(row.when), PROGRAMS[program].requirement(row), row.clean, row.bpm);
+  }
   return rows;
 }
 
 /** A recording of a piece with a person's timing and touch. */
-function recording([who, slug, back, unevenness, favorite], index, { today, random, timeZone }) {
+function recording({ who, piece: slug, when, unevenness, favorite }, index, { today, random, timeZone }) {
   const piece = pieceBySlug(slug);
   const beatMs = 60000 / (piece.bpm * 0.85);
-  const events = notesBetween(piece, 0, piece.rh.length - 1).flatMap(({ midi, beat, beats }) => {
+  const events = notesBetween(piece).flatMap(({ midi, beat, beats }) => {
     const start = Math.round(Math.max(0, beat * beatMs + between(random, -unevenness, unevenness) * beatMs));
     const velocity = Math.round(between(random, 52, 84));
     return [{ t: start, type: 'note_on', note: midi, velocity }, { t: start + Math.round(beats * beatMs * 0.7), type: 'note_off', note: midi, velocity: 0 }];
@@ -265,24 +250,23 @@ function recording([who, slug, back, unevenness, favorite], index, { today, rand
   const id = `${MINE}take-${String(index + 1).padStart(2, '0')}`;
   return { userId: PLAYERS[who], id, data: {
     id, userId: PLAYERS[who], title: piece.title, v: 1,
-    created: localToIso(localStamp(dDay(today, back), 1075), timeZone),
+    created: localToIso(localStamp(dDay(today, daysBack(when)), 1075), timeZone),
     durationMs: events.at(-1).t, events, favorite,
   } };
 }
 
 /** Lessons watched, as the kiosk's own progress records. `demo` repeats the time written here, so a real play afterwards shows. */
-function lessonsWatched({ who, course, done, next }, { today, until, timeZone }) {
-  const { lessons } = COURSES[course];
+function lessonsWatched({ who, course, lessons }, { today, until, timeZone }) {
+  const films = COURSES.find(({ folder }) => folder === course).lessons;
   const entries = {};
   let upcoming = null;
-  for (const [index, back, share] of [...done.map((back, index) => [index, back, 1]), ...next.map(([back, share]) => [done.length, back, share])]) {
-    const at = localToIso(localStamp(dDay(today, back), 1020), timeZone);
+  for (const { lesson, when, percent } of lessons) {
+    const at = localToIso(localStamp(dDay(today, daysBack(when)), 1020), timeZone);
     if (at > until) { upcoming = at; break; }
-    const [name, , music] = lessons[index];
-    const duration = Math.round(lengthOf(music));
-    entries[`plex:${lessonId(course, name)}`] = {
-      playhead: Math.round(duration * share), percent: Math.round(share * 100), duration, lastPlayed: at,
-      engaged: true, completedAt: share === 1 ? at : null, furthestPercent: Math.round(share * 100), demo: at,
+    const duration = Math.round(lengthOf(films.find(({ file }) => file === lesson).music));
+    entries[`plex:${lessonId(course, lesson)}`] = {
+      playhead: Math.round(duration * (percent / 100)), percent, duration, lastPlayed: at,
+      engaged: true, completedAt: percent === 100 ? at : null, furthestPercent: percent, demo: at,
     };
   }
   return { userId: PLAYERS[who], course, entries, next: upcoming };
@@ -297,21 +281,22 @@ function writeLessons(file, rows) {
 }
 
 /** Board games, with the ladder they add up to. */
-function gamesFor({ id: game, opponents, who }, { today, until, random, timeZone }) {
-  return who.map(([role, total, skill]) => {
-    const userId = PLAYERS[role];
+function gamesFor({ game, players }, { today, until, random, timeZone }) {
+  const opponents = OPPONENTS[game];
+  return players.map(({ who, played, wins }) => {
+    const userId = PLAYERS[who];
     let ladder = new OpponentLadder({ opponents, winsRequired: 3, seriesLength: 5 });
     const rungs = [];
     const records = [];
     let next = null;
     // Spread over the window; the last one is this evening.
-    for (let index = 0; index < total; index += 1) {
-      const day = dDay(today, Math.round((HISTORY_DAYS - 1) * (1 - index / (total - 1))));
+    for (let index = 0; index < played; index += 1) {
+      const day = dDay(today, Math.round((HISTORY_DAYS - 1) * (1 - index / (played - 1))));
       const minute = Math.round(between(random, 1080, 1170));
       const at = localToIso(localStamp(day, minute), timeZone);
       const level = ladder.unlockedThrough;
       const roll = random();
-      const result = roll < skill ? 'win' : roll < 0.95 ? 'loss' : 'draw';
+      const result = roll < wins ? 'win' : roll < 0.95 ? 'loss' : 'draw';
       if (at > until) { next ??= at; continue; }
       ladder = ladder.record(result, level);
       if (ladder.unlockedThrough > level) rungs.push({ at, game, ladder: 'match', from: level, to: ladder.unlockedThrough });
@@ -348,7 +333,6 @@ export async function seedPiano({
   if (sameDay && until >= note.upTo && until < note.next) return note.counts;
 
   const setting = (part) => ({ today, until, timeZone, random: makeRandom(`${seed}:piano:${part}`) });
-  const xmlOf = Object.fromEntries(PIECES.map((piece) => [piece.slug, toMusicXml(piece)]));
   // When to look again: the first thing still to come today, or tomorrow.
   const upcoming = [localToIso(localStamp(dDay(today, -1), 0), timeZone)];
   const soFar = (rows, at) => rows.filter((row) => here.has(row.userId)).filter((row) => {
@@ -359,42 +343,49 @@ export async function seedPiano({
 
   const practice = [];
   const luck = {};
-  for (const entry of PRACTICE.filter(({ who }) => plays(who))) {
+  const learners = PRACTICE.filter(({ who }) => plays(who)).map((entry) => {
+    const piece = pieceBySlug(entry.piece);
+    return { ...entry, key: `${entry.who}:${entry.piece}`, userId: PLAYERS[entry.who], piece, scoreKey: practiceKeyOfScore(scoreIdOf(piece)) };
+  });
+  for (const entry of learners) {
     // A review can fall due this morning by chance; another run of luck moves it.
-    const key = `${entry.who}:${entry.piece}`;
+    let tries = sameDay ? note.luck[entry.key] : 0;
     let item = null;
-    for (luck[key] = sameDay ? note.luck[key] : 0; !item; luck[key] += item ? 0 : 1) {
-      if (luck[key] > 40) throw new Error(`No run of luck leaves ${key} where the demo needs it`);
-      item = await practise({ entry, ...setting(`${key}:${luck[key]}`), xml: xmlOf[entry.piece] });
+    while (!item && tries < LUCK_TRIES) {
+      item = await practise({ entry, ...setting(`${entry.key}:${tries}`) });
+      if (!item) tries += 1;
     }
-    practice.push(item);
+    luck[entry.key] = tries;
+    // Without such luck the demo goes without this one piece today.
+    if (item) practice.push(item);
   }
   withNext(practice);
   const exercises = soFar(exerciseAttempts(setting('exercises')), (row) => row.attempt.at);
-  const takes = soFar(TAKES.map((take, index) => recording(take, index, setting(`take:${index}`))), (row) => row.data.created);
-  const games = withNext(GAMES.flatMap((game) => gamesFor(game, setting(game.id))).filter((row) => here.has(row.userId)));
+  const takes = soFar(RECORDINGS.map((take, index) => recording(take, index, setting(`take:${index}`))), (row) => row.data.created);
+  const games = withNext(GAMES.flatMap((game) => gamesFor(game, setting(game.game))).filter((row) => here.has(row.userId)));
   const tunes = TUNES.filter((tune) => plays(tune.who));
   // Nobody has watched a lesson that could not be made.
   const isThere = (course) => clips > 0 && (dryRun || fs.existsSync(path.join(mediaDir, courseId(course).slice('files:'.length))));
-  const lessons = withNext(COURSEWORK.filter(({ who, course }) => plays(who) && isThere(course)).map((row) => lessonsWatched(row, setting('lessons'))));
+  const lessons = withNext(WATCHED.filter(({ who, course }) => plays(who) && isThere(course)).map((row) => lessonsWatched(row, setting('lessons'))));
   const counts = {
     scores: mediaDir ? PIECES.length : 0,
     practiceTakes: practice.reduce((sum, item) => sum + item.attempts.length, 0),
     exerciseAttempts: exercises.length, recordings: takes.length, tunes: tunes.length,
     games: games.reduce((sum, item) => sum + item.records.length, 0),
     lessonsWatched: lessons.reduce((sum, row) => sum + Object.keys(row.entries).length, 0), clips, clipsSkipped,
+    ...(practice.length < learners.length ? { piecesLeftOut: learners.length - practice.length } : {}),
   };
   if (dryRun) return counts;
 
   for (const piece of mediaDir ? PIECES : []) {
     const file = path.join(mediaDir, scoreIdOf(piece).slice('files:'.length));
-    if (!fs.existsSync(file)) writeText(file, xmlOf[piece.slug]);
+    if (!fs.existsSync(file)) writeText(file, piece.xml);
   }
 
   // A piece or game somebody has really played since the last run is theirs from then on.
   const files = ledger(dataDir, note?.files);
   const appFile = (userId, ...parts) => path.join('users', userId, 'apps', ...parts);
-  const theirPieces = practice.filter((item) => files.touched(appFile(item.userId, 'piano', 'practice', `${item.scoreKey}.yml`)));
+  const theirPieces = learners.filter((item) => files.touched(appFile(item.userId, 'piano', 'practice', `${item.scoreKey}.yml`)));
   const theirGames = games.filter((row) => files.touched(appFile(row.userId, row.game, 'ladder.yml'))
     || listFolder(path.join(dataDir, appFile(row.userId, row.game, 'games'))).some((name) => !(appFile(row.userId, row.game, 'games', name) in files.written)));
   files.release([
@@ -402,12 +393,12 @@ export async function seedPiano({
       .map((day) => appFile(item.userId, 'piano', 'attempts', day, `${MINE}${item.piece.slug}-`))),
     ...theirGames.map((row) => appFile(row.userId, row.game, 'games', MINE)),
   ]);
-  const pieces = practice.filter((item) => !theirPieces.includes(item));
+  const pieces = practice.filter((item) => !theirPieces.some(({ userId, piece }) => userId === item.userId && piece === item.piece));
   const matches = games.filter((row) => !theirGames.includes(row));
 
   const draft = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-piano-data-'));
   try {
-    writeEverything(draft, { users, today, timeZone, xmlOf, pieces, exercises, takes, matches, tunes, plays });
+    writeEverything(draft, { users, today, timeZone, pieces, exercises, takes, matches, tunes, plays });
     // The ladder stays with its games: a visitor's is neither replaced nor tidied away.
     for (const row of theirGames) files.release([appFile(row.userId, row.game, 'ladder.yml')]);
     files.bring(draft);
@@ -429,7 +420,7 @@ export async function seedPiano({
 }
 
 /** The whole story through the app's own stores, into an empty folder shaped like the data folder. */
-function writeEverything(dataDir, { users, today, timeZone, xmlOf, pieces, exercises, takes, matches, tunes, plays }) {
+function writeEverything(dataDir, { users, today, timeZone, pieces, exercises, takes, matches, tunes, plays }) {
   const usersDir = path.join(dataDir, 'users');
   const appDir = (userId, ...parts) => path.join(usersDir, userId, 'apps', ...parts);
   const household = (...parts) => path.join(dataDir, 'household', ...parts);
@@ -442,8 +433,8 @@ function writeEverything(dataDir, { users, today, timeZone, xmlOf, pieces, exerc
   for (const piece of PIECES) {
     const scoreId = scoreIdOf(piece);
     studio.saveSheetMusicLearn(scoreId, {
-      version: 1, scoreId, contentSha256: sha256(xmlOf[piece.slug]),
-      segments: piece.passages.map(([start, end], index) => ({ id: `passage-${index + 1}`, start, end })),
+      version: 1, scoreId, contentSha256: sha256(piece.xml),
+      segments: piece.passages.map(({ from, to }, index) => ({ id: `passage-${index + 1}`, start: from - 1, end: to - 1 })),
       approved: { at: at(HISTORY_DAYS + 1, 600) }, draft: null,
     });
   }
@@ -466,13 +457,11 @@ function writeEverything(dataDir, { users, today, timeZone, xmlOf, pieces, exerc
   const learning = new YamlPianoLearningStore({
     usersDir, assignmentsDir: household('piano', 'program-assignments'), clock: () => new Date(at(HISTORY_DAYS, 900)),
   });
-  for (const [role, programs] of [['main', [HANON_PROGRAM_ID, SCALE_DRILL_PROGRAM_ID]], ['second', [SCALE_DRILL_PROGRAM_ID]]]) {
-    if (plays(role)) for (const id of programs) learning.enroll(PLAYERS[role], id);
-  }
+  for (const { who, program } of EXERCISES_PLAYED) if (plays(who)) learning.enroll(PLAYERS[who], PROGRAMS[program].id);
   for (const tune of tunes) {
     const id = `${MINE}${tune.slug}`;
     const file = path.join(appDir(PLAYERS[tune.who], 'piano', 'composer'), id);
-    writeText(`${file}.musicxml`, toMusicXml(tune));
-    writeYaml(`${file}.meta.yml`, { id, title: tune.title, tags: ['tune'], share: tune.share, revision: 1, createdAt: at(tune.daysBack, 1110), updatedAt: at(tune.daysBack, 1130) });
+    writeText(`${file}.musicxml`, tune.xml);
+    writeYaml(`${file}.meta.yml`, { id, title: tune.title, tags: ['tune'], share: tune.share, revision: 1, createdAt: at(daysBack(tune.written), 1110), updatedAt: at(daysBack(tune.written), 1130) });
   }
 }

@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: science/kitchen-garden-botany/02-seeds/quiz
+title: Seeds
+lesson:
+  schema: school.unit/v1
+  unitId: kitchen-garden-botany-02
+  title: Seeds
+  subject: science
+  courseId: kitchen-garden-botany
+  module: part-1
+  sequence: 2
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Label a bean seed and say what it needs to sprout
+  bank: science/kitchen-garden-botany/02-seeds/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What is the outer skin of a seed called?
+    answer: Seed coat
+    decoys:
+      - Leaf sheath
+      - Bud scale
+      - Root cap
+      - Nut shell
+    source:
+      page: Lesson 2, the bean
+      zone: Seeds
+    feedback:
+      explanation: The seed coat protects the young plant.
+  - id: q2
+    type: multiple_choice
+    prompt: What is the tiny plant inside a seed called?
+    answer: Embryo
+    decoys:
+      - Pollen
+      - Ovule
+      - Spore
+      - Stigma
+    source:
+      page: Lesson 2, the bean
+      zone: Seeds
+    feedback:
+      explanation: The embryo has a root, a shoot and one or two seed leaves.
+  - id: q3
+    type: multiple_choice
+    prompt: What are a bean's seed leaves called?
+    answer: Cotyledons
+    decoys:
+      - Chloroplasts
+      - Filaments
+      - Tendrils
+      - Stomata
+    source:
+      page: Lesson 2, the bean
+      zone: Seeds
+    feedback:
+      explanation: Beans have two cotyledons full of stored food.
+  - id: q4
+    type: multiple_choice
+    prompt: What must a dry bean take in before it sprouts?
+    answer: Water
+    decoys:
+      - Soil
+      - Shade
+      - Salt
+      - Pollen
+    source:
+      page: Lesson 2, sprouting
+      zone: Seeds
+    feedback:
+      explanation: Water swells the seed and wakes the embryo.
+  - id: q5
+    type: multiple_choice
+    prompt: Which part comes out of the seed first?
+    answer: The root
+    decoys:
+      - The leaf
+      - The flower
+      - The bud
+      - The fruit
+    source:
+      page: Lesson 2, sprouting
+      zone: Seeds
+    feedback:
+      explanation: The young root anchors the plant and finds water.

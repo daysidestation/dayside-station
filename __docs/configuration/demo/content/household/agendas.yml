@@ -1,0 +1,62 @@
+# The family's weekly meetings. A meeting is held on the weekday of its "start"
+# date, every week since. "members" and "guests" name groups in people.yml.
+#
+# An item with "first_turn" goes round the members: 1 means the first member
+# has it in the first week, 2 the second member, and so on. "target" is what the
+# item opens on the screen.
+
+- id: family-night
+  title: Family Night
+  start: "2025-01-06"
+  time: "18:30"
+  members: [parents, earners]
+  guests: guests
+  guest_note: "{guest} is coming. Hide the riddles book."
+  sections:
+    - id: opening
+      title: Opening
+      items:
+        - id: in-charge
+          title: Who's in charge
+          first_turn: 1
+        - id: gratitude
+          title: Gratitude and hopes
+          target: app:gratitude
+    - id: together
+      title: Together
+      items:
+        - id: game
+          title: Game
+          target: app:party-games
+        - id: treat
+          title: Who picks the treat
+          label: Spinach dip counts
+          first_turn: 3
+        - id: wrap-up
+          title: Wrap up
+          target: app:wrapup
+
+- id: saturday-jobs
+  title: Saturday Jobs
+  start: "2025-01-04"
+  time: "09:00"
+  members: [earners]
+  sections:
+    - id: jobs
+      title: Jobs
+      items:
+        - id: kitchen
+          title: Kitchen floor
+          first_turn: 1
+        - id: porch
+          title: Porch and bins
+          first_turn: 2
+        - id: boat-shed
+          title: Sweep the boat shed
+          first_turn: 3
+    - id: after
+      title: Afterwards
+      items:
+        - id: bank
+          title: Check the coins
+          target: app:bank

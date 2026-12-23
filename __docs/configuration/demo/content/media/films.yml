@@ -1,0 +1,16 @@
+# Slow films made of drifting color, for a TV with nothing else to show. The app's "Carry on"
+# leaves out anything under five minutes, so each is longer than that.
+# picture: which drawing it is: tide, meadow or moonrise.
+
+- title: Evening Tide
+  file: video/slow-films/Evening Tide.mp4
+  seconds: 360
+  picture: tide
+- title: Green Meadow
+  file: video/slow-films/Green Meadow.mp4
+  seconds: 360
+  picture: meadow
+- title: Moonrise
+  file: video/slow-films/Moonrise.mp4
+  seconds: 330
+  picture: moonrise

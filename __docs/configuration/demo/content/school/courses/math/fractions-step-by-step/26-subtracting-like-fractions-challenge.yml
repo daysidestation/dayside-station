@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/26-subtracting-like-fractions-challenge/quiz
+title: Subtracting like fractions, challenge
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-26
+  title: Subtracting like fractions, challenge
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-3
+  sequence: 26
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Subtract fractions with the same denominator
+  bank: math/fractions-step-by-step/26-subtracting-like-fractions-challenge/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: 6/29 - 3/29 = ?
+    answer: 3/29
+    decoys:
+      - 9/29
+      - 4/29
+      - 3/58
+      - 5/29
+    source:
+      page: Subtracting like fractions, challenge
+      zone: Subtracting like fractions, challenge
+    feedback:
+      explanation: 'The parts are the same size, so subtract the tops: 6 - 3.'
+  - id: q2
+    type: multiple_choice
+    prompt: 8/31 - 4/31 = ?
+    answer: 4/31
+    decoys:
+      - 12/31
+      - 5/31
+      - 4/62
+      - 6/31
+    source:
+      page: Subtracting like fractions, challenge
+      zone: Subtracting like fractions, challenge
+    feedback:
+      explanation: 'The parts are the same size, so subtract the tops: 8 - 4.'
+  - id: q3
+    type: multiple_choice
+    prompt: 5/33 - 2/33 = ?
+    answer: 1/11
+    decoys:
+      - 7/33
+      - 4/33
+      - 3/66
+      - 5/33
+    source:
+      page: Subtracting like fractions, challenge
+      zone: Subtracting like fractions, challenge
+    feedback:
+      explanation: 'The parts are the same size, so subtract the tops: 5 - 2.'
+  - id: q4
+    type: multiple_choice
+    prompt: 7/35 - 3/35 = ?
+    answer: 4/35
+    decoys:
+      - 10/35
+      - 5/35
+      - 4/70
+      - 6/35
+    source:
+      page: Subtracting like fractions, challenge
+      zone: Subtracting like fractions, challenge
+    feedback:
+      explanation: 'The parts are the same size, so subtract the tops: 7 - 3.'
+  - id: q5
+    type: multiple_choice
+    prompt: 7/37 - 4/37 = ?
+    answer: 3/37
+    decoys:
+      - 11/37
+      - 4/37
+      - 3/74
+      - 5/37
+    source:
+      page: Subtracting like fractions, challenge
+      zone: Subtracting like fractions, challenge
+    feedback:
+      explanation: 'The parts are the same size, so subtract the tops: 7 - 4.'

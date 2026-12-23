@@ -1,0 +1,11 @@
+# The kinds of day the made-up forecast picks from, all equally likely.
+# code: the weather code the panels turn into a picture. cloud: percent of the sky.
+# rain: millimeters an hour.
+
+- { sky: clear, code: 0, cloud: 5, rain: 0 }
+- { sky: mostly clear, code: 1, cloud: 25, rain: 0 }
+- { sky: some cloud, code: 2, cloud: 50, rain: 0 }
+- { sky: more cloud, code: 2, cloud: 60, rain: 0 }
+- { sky: overcast, code: 3, cloud: 95, rain: 0 }
+- { sky: drizzle, code: 51, cloud: 90, rain: 0.2 }
+- { sky: rain, code: 61, cloud: 100, rain: 0.8 }

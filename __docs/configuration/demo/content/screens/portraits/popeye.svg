@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img"><title>Popeye</title>
+<rect width="256" height="256" fill="#4f93c4"/>
+<path d="M34 256 C36 214 74 200 128 200 C182 200 220 214 222 256Z" fill="#221f29" />
+<path d="M86 200 L128 240 L170 200 L156 190 H100Z" fill="#c93a32" />
+<path d="M98 176 H158 V204 L128 228 L98 204Z" fill="#dc9f77" />
+<circle cx="62" cy="116" r="15" fill="#dc9f77"/>
+<circle cx="190" cy="116" r="15" fill="#dc9f77"/>
+<path d="M68 74 H184 C188 104 184 122 190 142 C200 184 170 206 128 206 C86 206 56 184 66 142 C72 122 64 104 68 74Z" fill="#f2c29b" />
+<path d="M70 150 C84 134 104 146 128 146 C152 146 172 134 186 150 C190 184 162 198 128 198 C94 198 66 184 70 150Z" fill="#f8d3b2" />
+<path d="M58 58 C54 22 92 14 128 14 C164 14 202 22 198 58 C184 70 72 70 58 58Z" fill="#fffaf0" />
+<path d="M62 56 H194 L190 82 C160 74 96 74 66 82Z" fill="#23415f" />
+<path d="M82 104 Q95 112 108 104" fill="none" stroke="#221f29" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M80 94 L108 98" fill="none" stroke="#221f29" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="154" cy="104" rx="12" ry="13" fill="#fff" />
+<circle cx="152" cy="106" r="6" fill="#221f29"/>
+<path d="M140 88 Q156 80 170 90" fill="none" stroke="#221f29" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="126" cy="126" rx="15" ry="13" fill="#dc9f77" />
+<path d="M96 160 Q124 172 156 156" fill="none" stroke="#221f29" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M156 158 L204 146" fill="none" stroke="#8a5a2b" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M194 112 H226 L222 152 Q210 158 198 152Z" fill="#e0ab4c" />
+<path d="M196 126 H224 M197 139 H223" fill="none" stroke="#a8742a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

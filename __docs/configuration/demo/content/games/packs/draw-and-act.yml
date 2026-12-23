@@ -1,0 +1,66 @@
+# A drawing and acting game for a wet afternoon.
+# `draw` prompts are drawn and `charades` prompts are acted; hints are for the person who is stuck.
+id: draw-and-act:rainy-day
+module: activity-party
+experience: draw-and-act
+rules:
+  activities: [draw, charades]
+  rounds: 2
+  timer_ms: 60000
+  correct_points: 1
+  challenge_selection: seeded
+content:
+  title: Draw and Act
+  catalog:
+    title: Draw and Act
+    description: Draw some, act some, argue about the points
+    round_count: 2
+  challenges:
+    - id: draw-and-act-1
+      activity: draw
+      prompt: A lighthouse in a storm
+      hints: [It is tall, Ships look for it]
+    - id: draw-and-act-2
+      activity: charades
+      prompt: Eating something far too hot
+      hints: [It is about dinner]
+    - id: draw-and-act-3
+      activity: draw
+      prompt: A bear on a bicycle
+      hints: [It has two wheels]
+    - id: draw-and-act-4
+      activity: charades
+      prompt: Trying to sneak past a sleeping dog
+      hints: [Be very careful]
+    - id: draw-and-act-5
+      activity: draw
+      prompt: A piano on the moon
+      hints: [It has 88 keys]
+    - id: draw-and-act-6
+      activity: charades
+      prompt: Opening a jar that will not open
+      hints: [Try harder]
+    - id: draw-and-act-7
+      activity: draw
+      prompt: A sandwich with one bite missing
+      hints: [It is lunch]
+    - id: draw-and-act-8
+      activity: charades
+      prompt: Walking a very large, very keen dog
+      hints: [Hold on tight]
+    - id: draw-and-act-9
+      activity: draw
+      prompt: A treasure map
+      hints: [X helps]
+    - id: draw-and-act-10
+      activity: charades
+      prompt: Shooting an arrow and missing
+      hints: [Aim first]
+    - id: draw-and-act-11
+      activity: draw
+      prompt: A snail winning a race
+      hints: [It is slow]
+    - id: draw-and-act-12
+      activity: charades
+      prompt: Conducting an orchestra
+      hints: [Wave your arms]

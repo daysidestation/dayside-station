@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: science/kitchen-garden-botany/03-roots/quiz
+title: Roots
+lesson:
+  schema: school.unit/v1
+  unitId: kitchen-garden-botany-03
+  title: Roots
+  subject: science
+  courseId: kitchen-garden-botany
+  module: part-1
+  sequence: 3
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Compare taproots with fibrous roots
+  bank: science/kitchen-garden-botany/03-roots/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What do we call one thick main root?
+    answer: A taproot
+    decoys:
+      - A bulb
+      - A runner
+      - A stolon
+      - A tuber
+    source:
+      page: Lesson 3, two kinds
+      zone: Roots
+    feedback:
+      explanation: Dandelions and carrots have taproots.
+  - id: q2
+    type: multiple_choice
+    prompt: Which plant has a fibrous root system?
+    answer: Grass
+    decoys:
+      - Carrot
+      - Radish
+      - Dandelion
+      - Parsnip
+    source:
+      page: Lesson 3, two kinds
+      zone: Roots
+    feedback:
+      explanation: Grass has many thin roots of about equal size.
+  - id: q3
+    type: multiple_choice
+    prompt: What increases the surface that takes in water?
+    answer: Root hairs
+    decoys:
+      - Leaf veins
+      - Bud scales
+      - Bark ridges
+      - Seed coats
+    source:
+      page: Lesson 3, under a lens
+      zone: Roots
+    feedback:
+      explanation: Root hairs are thin outgrowths of single cells.
+  - id: q4
+    type: multiple_choice
+    prompt: What protects the growing tip of a root?
+    answer: The root cap
+    decoys:
+      - The leaf bud
+      - The seed coat
+      - The bark layer
+      - The petal ring
+    source:
+      page: Lesson 3, under a lens
+      zone: Roots
+    feedback:
+      explanation: The cap is pushed through soil and is steadily replaced.
+  - id: q5
+    type: multiple_choice
+    prompt: Besides taking in water, what do roots do?
+    answer: Anchor the plant
+    decoys:
+      - Attract the bees
+      - Make the pollen
+      - Catch the light
+      - Ripen the fruit
+    source:
+      page: Lesson 3, jobs
+      zone: Roots
+    feedback:
+      explanation: Roots hold the plant in place and may store food.

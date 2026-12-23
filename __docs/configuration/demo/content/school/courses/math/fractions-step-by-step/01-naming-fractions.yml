@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/01-naming-fractions/quiz
+title: Naming fractions
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-01
+  title: Naming fractions
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-1
+  sequence: 1
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Name the shaded part of a whole
+  bank: math/fractions-step-by-step/01-naming-fractions/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: A bar is cut into 5 equal parts and 2 are shaded. What fraction is shaded?
+    answer: 2/5
+    decoys:
+      - 5/2
+      - 3/5
+      - 2/3
+      - 2/6
+    source:
+      page: Naming fractions
+      zone: Naming fractions
+    feedback:
+      explanation: 2 of the 5 equal parts are shaded.
+  - id: q2
+    type: multiple_choice
+    prompt: A bar is cut into 6 equal parts and 3 are shaded. What fraction is shaded?
+    answer: 3/6
+    decoys:
+      - 6/3
+      - 3/3
+      - 3/7
+      - 4/6
+    source:
+      page: Naming fractions
+      zone: Naming fractions
+    feedback:
+      explanation: 3 of the 6 equal parts are shaded.
+  - id: q3
+    type: multiple_choice
+    prompt: A bar is cut into 7 equal parts and 4 are shaded. What fraction is shaded?
+    answer: 4/7
+    decoys:
+      - 7/4
+      - 3/7
+      - 4/3
+      - 4/8
+    source:
+      page: Naming fractions
+      zone: Naming fractions
+    feedback:
+      explanation: 4 of the 7 equal parts are shaded.
+  - id: q4
+    type: multiple_choice
+    prompt: A bar is cut into 8 equal parts and 2 are shaded. What fraction is shaded?
+    answer: 2/8
+    decoys:
+      - 8/2
+      - 6/8
+      - 2/6
+      - 2/9
+    source:
+      page: Naming fractions
+      zone: Naming fractions
+    feedback:
+      explanation: 2 of the 8 equal parts are shaded.
+  - id: q5
+    type: multiple_choice
+    prompt: A bar is cut into 9 equal parts and 3 are shaded. What fraction is shaded?
+    answer: 3/9
+    decoys:
+      - 9/3
+      - 6/9
+      - 3/6
+      - 3/10
+    source:
+      page: Naming fractions
+      zone: Naming fractions
+    feedback:
+      explanation: 3 of the 9 equal parts are shaded.

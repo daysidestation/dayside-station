@@ -1,0 +1,25 @@
+# Who is who in the household apps. "role" is the name the generator uses for a
+# person, and "group" decides where they appear: parents approve chores, earners
+# do them for coins, and guests are invited to family night. Turns go in this order.
+
+- id: olive
+  role: keeper # runs the house
+  group: parents
+- id: popeye
+  role: rider # drives the harbor truck
+  group: parents
+- id: robin-hood
+  role: giver # earns the most coins and gives them away
+  group: earners
+- id: mickey
+  role: saver # coins go in the jar and stay there
+  group: earners
+- id: winnie
+  role: littlest
+  group: earners
+- id: sherlock
+  role: detective
+  group: guests
+- id: dorothy
+  role: visitor
+  group: guests

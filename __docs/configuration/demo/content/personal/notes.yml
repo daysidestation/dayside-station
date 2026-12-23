@@ -1,0 +1,286 @@
+# Everyone's notebooks, by role (see people.yml). Notes are written in Markdown.
+# The short notes are jotted down on ordinary days, in turn. Their chance is the share of days with one, from
+# 0 to 1.
+
+organizer:
+  notebooks:
+    - title: Household
+      notes:
+        - title: Things that live in the wrong place
+          date: 2 days ago
+          body: |-
+            - Honey: in the piano bench
+            - One mitten: in the bread box
+            - The good scissors: nobody will say
+
+            Rule from today: ask before moving the honey.
+
+        - title: Bills and when they come
+          date: 16 days ago
+          body: |-
+            Power on the 9th. Water on the 12th. Internet on the 15th.
+
+            Pay them the same evening, with tea.
+
+        - title: Rainy day box
+          date: 24 days ago
+          body: |-
+            Cards, string, two flashlights, crackers, a book nobody has finished.
+
+            Check the flashlights each season.
+
+    - title: School planning
+      notes:
+        - title: Geometry with a bow
+          date: 4 days ago
+          body: |-
+            An arc is easier to love when it ends in a target.
+
+            1. Measure twenty paces.
+            2. Draw the flight on graph paper.
+            3. Ask where the top of the curve is.
+            4. Go outside and check.
+
+        - title: Preschool ideas
+          date: 22 days ago
+          body: |-
+            Count jars. Sort lids. Paint with water on the back step.
+
+            Twelve minutes is plenty.
+
+    - title: Resonance
+      notes:
+        - title: A line I want to keep
+          date: 8 days ago
+          body: The long table was never about the food.
+
+        - title: Something overheard
+          date: 25 days ago
+          body: A small voice said, "I can share, but slowly." So can I.
+  short_notes:
+    notebook: Household
+    time: 08:20
+    chance: 0.8
+    bodies:
+      - |-
+        Soup tonight. Bread if anyone passes the bakery.
+
+        Ask who borrowed the tape.
+      - Library books by the door. Shoes also by the door, please.
+      - Fractions first. Then outside while the light is good.
+      - Bills are paid. The kettle may be celebrated.
+      - Two lunches at home, three out. Label them this time.
+
+rider:
+  notebooks:
+    - title: Rides
+      notes:
+        - title: Three of four
+          date: yesterday
+          body: |-
+            Harbor loop, wind from the left. Then wind from the right.
+
+            One more ride and the week counts.
+
+        - title: The hill
+          date: 12 days ago
+          body: |-
+            No stops.
+
+            Breakfast: eggs and greens. Gear: the easy one. Pride: large.
+
+    - title: Garage
+      notes:
+        - title: Patch a tube
+          date: 9 days ago
+          body: |-
+            1. Find the hiss with soapy water.
+            2. Dry it.
+            3. Rough it up a little.
+            4. Glue, then wait. Really wait.
+            5. Patch.
+
+        - title: Dinghy parts
+          date: 19 days ago
+          body: |-
+            - Two ribs
+            - Copper nails
+            - A dry week
+  short_notes:
+    notebook: Rides
+    time: 07:40
+    chance: 0.6
+    bodies:
+      - Cold start, warm finish. Chain is dry again.
+      - Short loop. Long breakfast.
+      - Headwind out. Headwind back. I have questions.
+      - Skipped the hill. The hill will remember.
+      - Good legs. Picked greens on the way in.
+
+archer:
+  notebooks:
+    - title: Practice
+      notes:
+        - { title: Today, date: yesterday, body: Six out of ten. Wind helped once. Not counting that one. }
+        - { title: Hedge, date: 10 days ago, body: Two arrows found. One bird annoyed. }
+
+    - title: Giving jar
+      notes:
+        - { title: Count, date: 5 days ago, body: Fourteen coins. Two are buttons. Buttons are also useful. }
+        - { title: Delivered, date: 18 days ago, body: Full jar to the food shelf. Start again. }
+  short_notes:
+    notebook: Practice
+    time: 16:50
+    chance: 0.5
+    bodies:
+      - Five of ten. Rushed the last three.
+      - Seven! Then a sneeze.
+      - Shorter practice. Essay is winning.
+      - New string. Everything lands left.
+
+pianist:
+  notebooks:
+    - title: Music
+      notes:
+        - { title: Fix, date: 2 days ago, body: Left hand is late in bar nine. Whistle it first. }
+        - { title: Songs to learn, date: 13 days ago, body: The fast one. The boat one. The one from the hallway. }
+
+    - title: Coins
+      notes:
+        - title: Saved
+          date: 6 days ago
+          body: Eleven. Need twenty for the game. No snacks until then. Maybe one snack.
+  short_notes:
+    notebook: Music
+    time: 17:20
+    chance: 0.5
+    bodies:
+      - Bar nine is better. Bar ten is worse.
+      - Played it slow. It sounded like a different song. Keep that one.
+      - Whistled the left hand all through lunch.
+      - Two clean times in a row.
+
+detective:
+  notebooks:
+    - title: Matter of the biscuit tin
+      notes:
+        - title: 1. The facts as observed
+          date: 3 days ago
+          body: |-
+            ## Situation
+            At 2:10 in the afternoon the tin held nine biscuits. At 2:40 it held six.
+
+            ## Physical evidence
+            - Crumbs leading east, at a height of about two feet
+            - A smear on the lid, golden, sticky, faintly of clover
+            - The step stool, moved four inches
+
+            ## People in the house
+            Six, of whom two were asleep and one was at the piano, audibly.
+
+            ## First conclusion
+            The visitor was short, unhurried and fond of honey. I have a name in mind. I shall wait for a confession, which I expect to be hummed.
+
+        - title: 2. Interviews
+          date: 2 days ago
+          body: |-
+            | Witness | Claim | Remarks |
+            |---|---|---|
+            | The cook | "I counted nine." | Reliable. Counts everything. |
+            | The cyclist | "I was in the garage." | Oil on both hands supports this. |
+            | The archer | "I gave mine away." | In character. |
+            | The youngest | Offered me a biscuit. | Conclusive. |
+
+        - title: 3. Resolution
+          date: yesterday
+          body: |-
+            The case is closed. The remaining biscuit was shared in three parts.
+
+            Recommendation: a second tin, on a lower shelf, clearly intended to be found.
+
+    - title: Chess
+      notes:
+        - title: Endgame with one extra pawn
+          date: 7 days ago
+          body: |-
+            Keep the king in front of the pawn, never behind it. Take the opposite square. Then wait politely.
+
+            I explained this to the household. Two people listened. One of them was a cat, and it was not our cat.
+
+        - title: On losing to a thirteen-year-old
+          date: 26 days ago
+          body: |-
+            I gave up a bishop on move eighteen because I was watching the window. The young archer sees a gap at once.
+
+            Lesson: finish looking at the board before looking at the weather.
+
+    - title: Observations
+      notes:
+        - title: Boot prints at the back step
+          date: 14 days ago
+          body: |-
+            Three sets.
+
+            1. Broad, deep at the heel: a strong man carrying something heavy, probably spinach.
+            2. Narrow and long: the head of the house, in a hurry.
+            3. Very small, and in a circle: dancing.
+
+            Measured with a school ruler. Error of about a quarter inch.
+
+        - title: Who whistles, and when
+          date: 27 days ago
+          body: |-
+            Recorded over seven mornings.
+
+            - Before breakfast: rising notes, always unfinished
+            - After practice: the same tune, finished
+
+            Inference: the piano answers a question the whistle asks.
+  # Every day. He would not miss one.
+  short_notes:
+    notebook: Observations
+    time: 12:10
+    chance: 1
+    bodies:
+      - |-
+        ## Morning report
+
+        - 7:05: footsteps, two pairs, one hopping
+        - 7:40: the back door, opened by someone carrying a wheel
+        - 9:15: a smell of toast with no toast in evidence
+
+        **Conclusion:** eaten standing up.
+      - |-
+        ## The missing teaspoon
+
+        1. The drawer holds eleven.
+        2. The jar of honey holds one.
+
+        I consider the matter closed, and the jar sticky.
+      - |-
+        ## Weather and temper
+
+        Wind from the harbor since dawn. Hats: two lost, one recovered. The cyclist spoke to the wind directly.
+
+        **To watch:** the garden gate, which squeaks on a rising note.
+      - |-
+        ## On the stairs
+
+        The fourth step creaks for adults only. The youngest has worked this out and uses the edge.
+
+        **Action:** none. I admire it.
+
+visitor:
+  notebooks:
+    - title: Visit list
+      notes:
+        - title: Films to see together
+          date: 3 days ago
+          body: |-
+            - One with a storm
+            - One with singing
+            - One where the dog is fine at the end
+
+        - title: Singalong order
+          date: 20 days ago
+          body: Fast, fast, slow, silly, slow, home.

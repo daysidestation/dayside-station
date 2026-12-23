@@ -19,5 +19,4 @@ COPY --chown=node:node __docs/configuration/demo/content/ ./__docs/configuration
 COPY tools/docker/demo-entrypoint.sh /usr/src/app/
 RUN chmod +x /usr/src/app/demo-entrypoint.sh
 
-ENV DAYSIDE_DEMO_MODE=true
 ENTRYPOINT ["/usr/src/app/demo-entrypoint.sh"]

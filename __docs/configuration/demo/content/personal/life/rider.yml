@@ -1,0 +1,246 @@
+# The Life app's story for the rider (see people.yml): the plan, the daily check-ins and the reviews.
+# Dates are counted from the day the current four-week story began. The names of the fields in the plan are
+# the app's own.
+
+plan:
+  purpose:
+    statement: Be strong enough to help, and gentle enough to be asked.
+    adopted: 300 days ago
+    last_reviewed: 40 days ago
+    review_cadence: season
+    notes: Short, so it fits on the garage wall.
+    grounded_in:
+      beliefs:
+        - greens-first
+      values:
+        - health
+  values:
+    - id: family
+      name: Family
+      rank: 1
+      description: Pancakes, patches and piggyback rides.
+      alignment: drifting
+
+    - id: health
+      name: Strength
+      rank: 2
+      description: Legs for the hill, lungs for the wind.
+      alignment: aligned
+      justified_by:
+        - { belief: greens-first }
+
+    - id: craft
+      name: Good work
+      rank: 3
+      description: A hull either keeps the water out or it does not.
+      alignment: aligned
+
+    - id: patience
+      name: Patience
+      rank: 4
+      description: Spinach grows at its own speed.
+      alignment: reconsidering
+  # The steps say when the goal reached each stage.
+  goals:
+    - id: four-rides
+      name: Ride four times a week
+      quality: dependable
+      why: I am better company after a hill.
+      steps:
+        considered: 92 days ago
+        ready: 91 days ago
+        committed: 88 days ago
+      sacrifice: The warm half of the morning
+      deadline: in 35 days
+      metrics:
+        - { name: Rides this week, current: 3, target: 4 }
+      milestones:
+        - { name: Three weeks at three rides, completed: true, completed_date: 45 days ago }
+        - { name: First full week at four, completed: false, target_date: in 5 days }
+
+    - id: lighthouse-hill
+      name: Climb Lighthouse Hill without stopping
+      quality: dependable
+      why: The hill has been saying things about me.
+      steps:
+        considered: 85 days ago
+        ready: 80 days ago
+        committed: 76 days ago
+        achieved: 12 days ago
+      achieved_date: 12 days ago
+      retrospective: Slow the whole way and it still counts. A squirrel passed me twice.
+      metrics:
+        - { name: Stops, current: 1, target: 1 }
+
+    - id: spinach-bed
+      name: Grow a week of greens at home
+      quality: patient
+      why: The market cannot keep up with this household.
+      steps:
+        considered: 58 days ago
+        ready: 54 days ago
+        committed: 50 days ago
+      deadline: in 80 days
+      metrics:
+        - { name: Bunches picked, current: 9, target: 14 }
+
+    - id: rebuild-dinghy
+      name: Rebuild the old dinghy
+      quality: patient
+      why: It floated once. It can be reminded.
+      steps:
+        considered: 140 days ago
+        ready: 130 days ago
+        committed: 120 days ago
+        paused: 28 days ago
+      paused_reason: Waiting for dry weather and a second pair of hands.
+      resume_conditions: After the village boat race
+  beliefs:
+    - id: greens-first
+      if: I eat my greens before a ride
+      then: the last mile is easier
+      state: confirmed
+      confidence: 0.75
+      foundational: true
+      evidence:
+        - { type: confirmation, date: 48 days ago, note: Climbed the hill twice }
+        - { type: confirmation, date: 26 days ago, note: Fixed the gate afterward with one hand }
+        - { type: confirmation, date: 12 days ago, note: The day of the hill }
+
+    - id: clothes-out
+      if: my riding clothes are out the night before
+      then: I actually go
+      state: testing
+      confidence: 0.55
+      evidence:
+        - { type: confirmation, date: 31 days ago, note: Out by six }
+        - { type: disconfirmation, date: 8 days ago, note: Clothes were out. So was the rain. }
+  qualities:
+    - id: dependable
+      name: Dependable
+      description: Says yes slowly and then turns up.
+      principles:
+        - Do the small repair now
+      grounded_in:
+        beliefs: []
+        values:
+          - craft
+      rules:
+        - id: shoes
+          trigger: the alarm goes off
+          action: put both feet in the riding shoes
+          times_triggered: 36
+          times_followed: 27
+          times_helped: 25
+
+        - id: gate
+          trigger: I hear a squeak
+          action: fetch the oil the same day
+          times_triggered: 14
+          times_followed: 6
+          times_helped: 6
+
+    - id: patient
+      name: Patient
+      description: Lets the glue dry.
+      principles:
+        - Nothing grows because I stare at it
+      shadow: Muttering
+      grounded_in:
+        beliefs: []
+        values:
+          - patience
+      rules:
+        - id: mutter
+          trigger: I start muttering
+          action: go and water something
+          times_triggered: 18
+          times_followed: 13
+          times_helped: 12
+  life_events:
+    - id: race-day
+      type: health
+      name: Rowing in the village boat race
+      status: anticipated
+      impact_type: transforms
+      duration_type: temporary
+      expected_date: in 9 days
+      notes: Seat two. Big breakfast.
+  anti_goals:
+    - id: too-tired
+      nightmare: Too worn out to carry a sleepy child up the stairs.
+      motivates_goals:
+        - four-rides
+      warning_signals:
+        - Two weeks without a ride
+        - Elevator at the library
+      proximity: distant
+  feedback:
+    - type: win
+      date: 12 days ago
+      content: The hill. No stops. Told everyone, including the postman.
+      related_goals:
+        - lighthouse-hill
+
+    - type: friction
+      date: 2 days ago
+      content: Three rides again. The fourth keeps hiding on Saturday.
+      related_goals:
+        - four-rides
+
+    - type: observation
+      date: 23 days ago
+      content: Children help more when they are allowed to hold the wrench.
+      related_goals: []
+  # Which value the time in each calendar counts toward.
+  calendar_values:
+    Family: family
+    Rides: health
+    Boatyard: craft
+    Garden: patience
+  # The check-ins this person does: morning, evening, weekly, and at the end of a longer stretch.
+  ceremonies:
+    - unit_intention
+    - unit_capture
+    - cycle_retro
+    - phase_review
+
+# A chance is the share of days on which it happens, from 0 to 1. One text is picked each time.
+check_ins:
+  morning_chance: 0.65
+  evening_chance: 0.45
+  intentions:
+    - Hill, then boatyard.
+    - Fix the gate. Really this time.
+    - Greens at lunch.
+    - Teach the tire patch slowly.
+    - Home before the soup gets cold.
+  observations:
+    - Wind both ways. Unfair.
+    - Gate still squeaks.
+    - Legs heavy, head clear.
+    - Good crew today.
+    - Pancakes were mostly round.
+
+# Looking back over a stretch of time. One without a "sealed" date is still a draft.
+reviews:
+  - id: hill
+    from: 88 days ago
+    to: 45 days ago
+    sealed: 42 days ago
+    question: What got me up the hill?
+    memory:
+      - Greens, stubbornness and one very smug squirrel.
+    evidence: The early rides came in runs. Missing one made it easy to miss two.
+    added:
+      text: A neighbor cheered from a ladder.
+      occurredOn: ""
+    decisions:
+      - { kind: keep, text: Clothes out the night before. }
+      - { kind: change, text: Ride on Saturday before anyone asks for pancakes. }
+    letter: You are stronger on the days you start.
+    follow_up:
+      saw: Saturday still gets away from me.
+      affectedDay: Weekday rides stuck.
+      worthIt: yes
+      worthItNote: ""

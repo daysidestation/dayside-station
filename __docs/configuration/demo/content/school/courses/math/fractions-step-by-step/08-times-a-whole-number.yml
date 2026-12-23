@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/08-times-a-whole-number/quiz
+title: Times a whole number
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-08
+  title: Times a whole number
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-1
+  sequence: 8
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Multiply a fraction by a whole number
+  bank: math/fractions-step-by-step/08-times-a-whole-number/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: 2 × 2/11 = ?
+    answer: 4/11
+    decoys:
+      - 4/22
+      - 2/22
+      - 5/11
+      - 4/12
+    source:
+      page: Times a whole number
+      zone: Times a whole number
+    feedback:
+      explanation: Multiply the top by 2; the size of the parts stays the same.
+  - id: q2
+    type: multiple_choice
+    prompt: 3 × 3/13 = ?
+    answer: 9/13
+    decoys:
+      - 9/39
+      - 6/13
+      - 3/39
+      - 10/13
+    source:
+      page: Times a whole number
+      zone: Times a whole number
+    feedback:
+      explanation: Multiply the top by 3; the size of the parts stays the same.
+  - id: q3
+    type: multiple_choice
+    prompt: 4 × 2/15 = ?
+    answer: 8/15
+    decoys:
+      - 8/60
+      - 6/15
+      - 2/60
+      - 9/15
+    source:
+      page: Times a whole number
+      zone: Times a whole number
+    feedback:
+      explanation: Multiply the top by 4; the size of the parts stays the same.
+  - id: q4
+    type: multiple_choice
+    prompt: 2 × 3/17 = ?
+    answer: 6/17
+    decoys:
+      - 6/34
+      - 5/17
+      - 3/34
+      - 7/17
+    source:
+      page: Times a whole number
+      zone: Times a whole number
+    feedback:
+      explanation: Multiply the top by 2; the size of the parts stays the same.
+  - id: q5
+    type: multiple_choice
+    prompt: 3 × 2/19 = ?
+    answer: 6/19
+    decoys:
+      - 6/57
+      - 5/19
+      - 2/57
+      - 7/19
+    source:
+      page: Times a whole number
+      zone: Times a whole number
+    feedback:
+      explanation: Multiply the top by 3; the size of the parts stays the same.

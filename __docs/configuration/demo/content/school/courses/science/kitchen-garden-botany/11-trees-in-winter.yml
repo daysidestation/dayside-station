@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: science/kitchen-garden-botany/11-trees-in-winter/quiz
+title: Trees in winter
+lesson:
+  schema: school.unit/v1
+  unitId: kitchen-garden-botany-11
+  title: Trees in winter
+  subject: science
+  courseId: kitchen-garden-botany
+  module: part-2
+  sequence: 11
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Tell evergreen from deciduous trees
+  bank: science/kitchen-garden-botany/11-trees-in-winter/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What are trees that drop their leaves each year called?
+    answer: Deciduous
+    decoys:
+      - Evergreen
+      - Perennial
+      - Coniferous
+      - Carnivorous
+    source:
+      page: Lesson 11, the words
+      zone: Trees in winter
+    feedback:
+      explanation: Oaks, maples and birches are deciduous.
+  - id: q2
+    type: multiple_choice
+    prompt: Which tree is an evergreen?
+    answer: Pine
+    decoys:
+      - Maple
+      - Birch
+      - Elm
+      - Oak
+    source:
+      page: Lesson 11, conifers
+      zone: Trees in winter
+    feedback:
+      explanation: Pines keep needles all year and replace them a few at a time.
+  - id: q3
+    type: multiple_choice
+    prompt: Why do narrow needles suit dry winters?
+    answer: They lose less water
+    decoys:
+      - They make more nectar
+      - They hold more pollen
+      - They catch more snow
+      - They grow more roots
+    source:
+      page: Lesson 11, conifers
+      zone: Trees in winter
+    feedback:
+      explanation: A small waxy surface keeps water in.
+  - id: q4
+    type: multiple_choice
+    prompt: Which color was in the leaf all summer, hidden by green?
+    answer: Yellow
+    decoys:
+      - Purple
+      - White
+      - Black
+      - Blue
+    source:
+      page: Lesson 11, autumn color
+      zone: Trees in winter
+    feedback:
+      explanation: Carotenoids show once the chlorophyll breaks down.
+  - id: q5
+    type: multiple_choice
+    prompt: In what do conifers carry their seeds?
+    answer: Cones
+    decoys:
+      - Pods
+      - Berries
+      - Catkins
+      - Capsules
+    source:
+      page: Lesson 11, conifers
+      zone: Trees in winter
+    feedback:
+      explanation: The word conifer means cone-bearer.

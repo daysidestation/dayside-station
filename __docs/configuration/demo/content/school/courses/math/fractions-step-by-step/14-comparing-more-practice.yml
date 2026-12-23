@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/14-comparing-more-practice/quiz
+title: Comparing, more practice
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-14
+  title: Comparing, more practice
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-2
+  sequence: 14
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Pick the greater of several fractions
+  bank: math/fractions-step-by-step/14-comparing-more-practice/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: Which of these fractions is the greatest?
+    answer: 4/10
+    decoys:
+      - 4/11
+      - 4/12
+      - 4/13
+      - 4/14
+    source:
+      page: Comparing, more practice
+      zone: Comparing, more practice
+    feedback:
+      explanation: When the tops match, fewer parts in the whole means larger parts.
+  - id: q2
+    type: multiple_choice
+    prompt: Which of these fractions is the greatest?
+    answer: 2/11
+    decoys:
+      - 2/12
+      - 2/13
+      - 2/14
+      - 2/15
+    source:
+      page: Comparing, more practice
+      zone: Comparing, more practice
+    feedback:
+      explanation: When the tops match, fewer parts in the whole means larger parts.
+  - id: q3
+    type: multiple_choice
+    prompt: Which of these fractions is the greatest?
+    answer: 3/12
+    decoys:
+      - 3/13
+      - 3/14
+      - 3/15
+      - 3/16
+    source:
+      page: Comparing, more practice
+      zone: Comparing, more practice
+    feedback:
+      explanation: When the tops match, fewer parts in the whole means larger parts.
+  - id: q4
+    type: multiple_choice
+    prompt: Which of these fractions is the greatest?
+    answer: 4/13
+    decoys:
+      - 4/14
+      - 4/15
+      - 4/16
+      - 4/17
+    source:
+      page: Comparing, more practice
+      zone: Comparing, more practice
+    feedback:
+      explanation: When the tops match, fewer parts in the whole means larger parts.
+  - id: q5
+    type: multiple_choice
+    prompt: Which of these fractions is the greatest?
+    answer: 2/14
+    decoys:
+      - 2/15
+      - 2/16
+      - 2/17
+      - 2/18
+    source:
+      page: Comparing, more practice
+      zone: Comparing, more practice
+    feedback:
+      explanation: When the tops match, fewer parts in the whole means larger parts.

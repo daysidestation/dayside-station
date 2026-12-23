@@ -1,0 +1,20 @@
+# The heart rate zones and the race courses the workout history was made with. Both must match
+# the settings template (data/household/fitness/config.example.yml).
+
+# From the hardest down. from: the lowest heart rate in the zone. code: its short name in saved
+# workouts. rings: how many are earned for every five seconds in it, in that color.
+zones:
+  - { id: fire, code: fire, from: 160, color: red, rings: 5 }
+  - { id: hot, code: h, from: 140, color: orange, rings: 3 }
+  - { id: warm, code: w, from: 120, color: yellow, rings: 2 }
+  - { id: active, code: a, from: 100, color: green, rings: 1 }
+  - { id: cool, code: c, from: 0, color: blue, rings: 0 }
+
+# A race is won by finishing the distance first, or by getting farthest in the time.
+courses:
+  - id: spinach-sprint
+    win_condition: distance
+    goal_m: 3000
+  - id: ten-minutes-through-the-forest
+    win_condition: time
+    time_cap_s: 600

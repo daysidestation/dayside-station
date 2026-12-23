@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: arts/scenes-from-shakespeare/03-romeo-and-juliet-the-quarrel/quiz
+title: 'Romeo and Juliet: the quarrel'
+lesson:
+  schema: school.unit/v1
+  unitId: scenes-from-shakespeare-03
+  title: 'Romeo and Juliet: the quarrel'
+  subject: arts
+  courseId: scenes-from-shakespeare
+  module: part-1
+  sequence: 3
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Name the two houses and explain what the Prologue promises
+  bank: arts/scenes-from-shakespeare/03-romeo-and-juliet-the-quarrel/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: In which city is the play set?
+    answer: Verona
+    decoys:
+      - Venice
+      - Padua
+      - Milan
+      - Mantua
+    source:
+      page: Romeo and Juliet, Prologue
+      zone: 'Romeo and Juliet: the quarrel'
+    feedback:
+      explanation: 'The Prologue says: "In fair Verona, where we lay our scene".'
+  - id: q2
+    type: multiple_choice
+    prompt: Which family does Juliet belong to?
+    answer: The Capulets
+    decoys:
+      - The Montagues
+      - The Escaluses
+      - The Lancasters
+      - The Gonzagos
+    source:
+      page: Romeo and Juliet, Act 1
+      zone: 'Romeo and Juliet: the quarrel'
+    feedback:
+      explanation: Juliet is a Capulet and Romeo is a Montague.
+  - id: q3
+    type: multiple_choice
+    prompt: What does the Prologue call the lovers?
+    answer: Star-cross'd
+    decoys:
+      - Light-winged
+      - True-hearted
+      - Moon-struck
+      - Love-worn
+    source:
+      page: Romeo and Juliet, Prologue
+      zone: 'Romeo and Juliet: the quarrel'
+    feedback:
+      explanation: '"A pair of star-cross''d lovers take their life".'
+  - id: q4
+    type: multiple_choice
+    prompt: What form does the Prologue take?
+    answer: A sonnet
+    decoys:
+      - A ballad
+      - A riddle
+      - A letter
+      - A hymn
+    source:
+      page: Romeo and Juliet, Prologue
+      zone: 'Romeo and Juliet: the quarrel'
+    feedback:
+      explanation: Its fourteen rhymed lines make a sonnet.
+  - id: q5
+    type: multiple_choice
+    prompt: Where do the lovers first meet?
+    answer: At a feast
+    decoys:
+      - In a market
+      - At a chapel
+      - In a garden
+      - On a bridge
+    source:
+      page: Romeo and Juliet, Act 1, Scene 5
+      zone: 'Romeo and Juliet: the quarrel'
+    feedback:
+      explanation: Romeo goes masked to the Capulet feast.

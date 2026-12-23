@@ -1,0 +1,34 @@
+# Texts that everyone with a Life plan shares.
+
+# One of these is picked at the end of each week.
+weekly_reviews:
+  - wins: Four suppers together and one picnic.
+    improvements: Start the week on Sunday, before it starts itself.
+    nextFocus: Protect Wednesday afternoon.
+
+  - wins: The early start worked.
+    improvements: Fewer errands on one day.
+    nextFocus: One evening with nothing planned.
+
+  - wins: We asked for help before we needed it badly.
+    improvements: Say no a day sooner.
+    nextFocus: Finish one thing before opening another.
+
+  - wins: Rain, and still good company.
+    improvements: Pack bags the night before.
+    nextFocus: More outside, less list.
+
+# Written at the end of each longer stretch.
+phase_review:
+  goalAlignment: Two goals moved. One is waiting for weather.
+  beliefUpdates: Small rhythms still hold.
+  adjustments: Keep the plan, shorten the list.
+
+# The reason noted each time a goal moves to its next stage.
+goal_step_reason: Talked it over
+
+# Said of the evidence for every belief.
+evidence_quality:
+  observation_span: 10 weeks
+  biases_considered:
+    - We notice the good weeks more

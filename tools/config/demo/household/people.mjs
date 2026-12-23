@@ -1,17 +1,12 @@
-/** Who does what in the household apps. A renamed person is one edit here. */
-export const PEOPLE = Object.freeze({
-  keeper: 'olive', // runs the house, approves chores
-  rider: 'popeye', // the other parent; drives the harbor truck
-  giver: 'robin-hood', // earns the most coins and gives them away
-  saver: 'mickey', // coins go in the jar and stay there
-  littlest: 'winnie',
-  detective: 'sherlock', // a guest
-  visitor: 'dorothy', // a guest
-});
+/** Who does what in the household apps, from content/household/people.yml. */
+import { readContent } from '../content.mjs';
 
-export const PARENTS = Object.freeze([PEOPLE.keeper, PEOPLE.rider]);
-export const EARNERS = Object.freeze([PEOPLE.giver, PEOPLE.saver, PEOPLE.littlest]);
-export const GUESTS = Object.freeze([PEOPLE.detective, PEOPLE.visitor]);
+const EVERYONE = readContent('household/people');
 
-/** Everyone above who is really in the household file, so a removed person is skipped. */
-export const present = (ids, users) => ids.filter((id) => users.some((user) => user.id === id));
+/** Ids by role: `PEOPLE.saver` is whoever keeps their coins. */
+export const PEOPLE = Object.freeze(Object.fromEntries(EVERYONE.map(({ id, role }) => [role, id])));
+
+/** The ids in a group (parents, earners or guests), without anyone removed from the household file. */
+export const inGroup = (group, users) => EVERYONE.filter((person) => person.group === group && isPresent(person.id, users)).map(({ id }) => id);
+
+export const isPresent = (id, users) => users.some((user) => user.id === id);

@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: science/kitchen-garden-botany/08-pollination/quiz
+title: Pollination
+lesson:
+  schema: school.unit/v1
+  unitId: kitchen-garden-botany-08
+  title: Pollination
+  subject: science
+  courseId: kitchen-garden-botany
+  module: part-2
+  sequence: 8
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Match flowers with the visitors or winds that pollinate them
+  bank: science/kitchen-garden-botany/08-pollination/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What is pollination?
+    answer: Moving pollen to a stigma
+    decoys:
+      - Turning seeds into fruit
+      - Taking water up a stem
+      - Dropping leaves in fall
+      - Growing roots from bulbs
+    source:
+      page: Lesson 8, the word
+      zone: Pollination
+    feedback:
+      explanation: Pollen travels from an anther to a stigma.
+  - id: q2
+    type: multiple_choice
+    prompt: What sweet liquid do many flowers offer?
+    answer: Nectar
+    decoys:
+      - Sap
+      - Resin
+      - Dew
+      - Latex
+    source:
+      page: Lesson 8, visitors
+      zone: Pollination
+    feedback:
+      explanation: Bees turn nectar into honey.
+  - id: q3
+    type: multiple_choice
+    prompt: Which plant is pollinated by wind?
+    answer: Corn
+    decoys:
+      - Rose
+      - Clover
+      - Snapdragon
+      - Foxglove
+    source:
+      page: Lesson 8, wind
+      zone: Pollination
+    feedback:
+      explanation: Corn tassels shed light pollen into the air.
+  - id: q4
+    type: multiple_choice
+    prompt: A white flower that opens at night most likely draws what?
+    answer: Moths
+    decoys:
+      - Bees
+      - Wasps
+      - Flies
+      - Ants
+    source:
+      page: Lesson 8, visitors
+      zone: Pollination
+    feedback:
+      explanation: Pale color and scent help moths find it in the dark.
+  - id: q5
+    type: multiple_choice
+    prompt: Wind-pollinated flowers are often what?
+    answer: Small and plain
+    decoys:
+      - Large and bright
+      - Sweet and sticky
+      - Red and tubular
+      - Blue and striped
+    source:
+      page: Lesson 8, wind
+      zone: Pollination
+    feedback:
+      explanation: They have no visitor to attract.

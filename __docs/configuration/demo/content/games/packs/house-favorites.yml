@@ -1,0 +1,118 @@
+# The family quiz: two rounds and a last question.
+# Rounds, categories and clues are played as written; a round's multiplier multiplies the points.
+id: jeopardy:house-favorites
+module: jeopardy
+experience: jeopardy
+rules: {}
+content:
+  title: House Favorites
+  catalog:
+    title: "Quiz Night: House Favorites"
+    description: Spinach, honey, music and the sea
+    round_count: 2
+  rounds:
+    - name: Round One
+      mode: turns
+      multiplier: 1
+      penalize_wrong: false
+      categories:
+        - name: In the Kitchen
+          clues:
+            - value: 100
+              clue: Bees make this. One member of this family has opinions about it.
+              answer: Honey
+            - value: 200
+              clue: A leafy green that shrinks to nothing in the pan
+              answer: Spinach
+              daily_double: true
+            - value: 300
+              clue: Flour, water, salt and this make bread rise
+              answer: Yeast
+        - name: Out at Sea
+          clues:
+            - value: 100
+              clue: The left side of a boat, when you face the front
+              answer: Port
+            - value: 200
+              clue: The pull of this makes the tides
+              answer: The moon
+            - value: 300
+              clue: A tower with a lamp that warns ships off the rocks
+              answer: A lighthouse
+        - name: Music Room
+          clues:
+            - value: 100
+              clue: The number of black and white keys on a full piano
+              answer: "88"
+            - value: 200
+              clue: This sign makes a note half a step higher
+              answer: A sharp
+            - value: 300
+              clue: A piece in three-four time that people dance to in circles
+              answer: A waltz
+        - name: In the Woods
+          clues:
+            - value: 100
+              clue: 'The bird that says "who"'
+              answer: An owl
+            - value: 200
+              clue: Count these in a stump to learn the age of a tree
+              answer: Rings
+            - value: 300
+              clue: An archer keeps arrows in this
+              answer: A quiver
+    - name: Round Two
+      mode: turns
+      multiplier: 2
+      penalize_wrong: false
+      categories:
+        - name: Shapes and Sums
+          clues:
+            - value: 100
+              clue: A shape with six sides
+              answer: A hexagon
+            - value: 200
+              clue: Seven times eight
+              answer: "56"
+            - value: 300
+              clue: The only even prime number
+              answer: Two
+              daily_double: true
+        - name: Weather Report
+          clues:
+            - value: 100
+              clue: Water falling as small lumps of ice
+              answer: Hail
+            - value: 200
+              clue: You see this before you hear the thunder
+              answer: Lightning
+            - value: 300
+              clue: A spinning column of air that reaches the ground
+              answer: A tornado
+        - name: Up in Space
+          clues:
+            - value: 100
+              clue: The planet we are sitting on
+              answer: Earth
+            - value: 200
+              clue: The planet best known for its rings
+              answer: Saturn
+            - value: 300
+              clue: The star nearest to us
+              answer: The sun
+        - name: Opposites
+          clues:
+            - value: 100
+              clue: The opposite of nocturnal
+              answer: Diurnal
+            - value: 200
+              clue: The opposite of maximum
+              answer: Minimum
+            - value: 300
+              clue: The opposite of transparent
+              answer: Opaque
+  final:
+    category: Animals
+    clue: The largest animal that has ever lived, as far as anyone knows
+    answer: The blue whale
+  id: house-favorites

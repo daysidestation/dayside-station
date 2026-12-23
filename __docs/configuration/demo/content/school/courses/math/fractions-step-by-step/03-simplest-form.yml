@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/03-simplest-form/quiz
+title: Simplest form
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-03
+  title: Simplest form
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-1
+  sequence: 3
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Write a fraction in simplest form
+  bank: math/fractions-step-by-step/03-simplest-form/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: Write 4/6 in simplest form.
+    answer: 2/3
+    decoys:
+      - 2/4
+      - 3/5
+      - 2/6
+      - 5/7
+    source:
+      page: Simplest form
+      zone: Simplest form
+    feedback:
+      explanation: Divide the top and the bottom by 2.
+  - id: q2
+    type: multiple_choice
+    prompt: Write 9/12 in simplest form.
+    answer: 3/4
+    decoys:
+      - 3/5
+      - 4/6
+      - 3/7
+      - 6/8
+    source:
+      page: Simplest form
+      zone: Simplest form
+    feedback:
+      explanation: Divide the top and the bottom by 3.
+  - id: q3
+    type: multiple_choice
+    prompt: Write 16/20 in simplest form.
+    answer: 4/5
+    decoys:
+      - 4/6
+      - 5/7
+      - 4/8
+      - 7/9
+    source:
+      page: Simplest form
+      zone: Simplest form
+    feedback:
+      explanation: Divide the top and the bottom by 4.
+  - id: q4
+    type: multiple_choice
+    prompt: Write 25/30 in simplest form.
+    answer: 5/6
+    decoys:
+      - 5/7
+      - 6/8
+      - 5/9
+      - 8/10
+    source:
+      page: Simplest form
+      zone: Simplest form
+    feedback:
+      explanation: Divide the top and the bottom by 5.
+  - id: q5
+    type: multiple_choice
+    prompt: Write 12/14 in simplest form.
+    answer: 6/7
+    decoys:
+      - 6/8
+      - 7/9
+      - 6/10
+      - 9/11
+    source:
+      page: Simplest form
+      zone: Simplest form
+    feedback:
+      explanation: Divide the top and the bottom by 2.

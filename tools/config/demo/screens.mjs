@@ -10,19 +10,14 @@ import { DataService } from '../../../__backend/src/1_adapters/persistence/files
 import { YamlWeatherDatastore } from '../../../__backend/src/1_adapters/persistence/yaml/YamlWeatherDatastore.mjs';
 import { loadYamlSafe, saveYaml } from '../../../__backend/src/0_system/utils/FileIO.mjs';
 import { between, makeRandom, pick, shiftDate } from './random.mjs';
+import { dateOf, readContent } from './content.mjs';
 import { makePictures } from './pictures.mjs';
 import { demoNow, localHour, localStamp, localToIso } from './localTime.mjs';
 
-// Menu entries by how recently somebody opened them: the first was last night.
-const OPENED = [
-  'program:evening-wind-down', 'watchlist:film-night', 'menu:sing-together', 'program:music-box',
-  'watchlist:poems-to-hear', 'singalong:nursery/1', 'singalong:carols/2', 'singalong:hymn/2',
-];
-
+const OPENED = readContent('screens/opened');
+const SKIES = readContent('screens/skies');
 const FORECAST_DAYS = 10;
 const SOURCE = 'demo-seed';
-// Weather code, cloud percent and rain (mm an hour) for a dry or a wet day.
-const SKIES = [[0, 5, 0], [1, 25, 0], [2, 50, 0], [2, 60, 0], [3, 95, 0], [51, 90, 0.2], [61, 100, 0.8]];
 
 /** Ten days of hourly weather in Celsius, warmest mid-afternoon, colder in winter. */
 function makeForecast({ today, now, seed, timeZone }) {
@@ -32,7 +27,7 @@ function makeForecast({ today, now, seed, timeZone }) {
     const random = makeRandom(`${seed}:weather:${day}`);
     const yearDay = (Date.parse(`${day}T00:00:00Z`) - Date.parse(`${day.slice(0, 4)}-01-01T00:00:00Z`)) / 86_400_000;
     const middle = 12 - 11 * Math.cos((2 * Math.PI * (yearDay - 20)) / 365) + between(random, -3, 3);
-    const [code, cloud, precip] = pick(random, SKIES);
+    const { code, cloud, rain: precip } = pick(random, SKIES);
     for (let hour = 0; hour < 24; hour += 1) {
       const temp = Math.round((middle + 4.5 * Math.cos((2 * Math.PI * (hour - 15)) / 24)) * 10) / 10;
       hourly.push({
@@ -72,11 +67,11 @@ export async function seedScreens({ dataDir, mediaDir, today, now, seed, timeZon
   const memory = loadYamlSafe(file) ?? {};
   const before = JSON.stringify(memory);
   const random = makeRandom(`${seed}:menus:${today}`);
-  OPENED.forEach((id, index) => {
-    const opened = localToIso(localStamp(shiftDate(today, -1 - index), 1080 + random() * 90), timeZone);
+  for (const { entry, opened: day } of OPENED) {
+    const opened = localToIso(localStamp(dateOf(day, today), 1080 + random() * 90), timeZone);
     // A tile somebody opened since keeps its own, later time.
-    memory[id] = Math.max(Number(memory[id]) || 0, Math.floor(Date.parse(opened) / 1000));
-  });
+    memory[entry] = Math.max(Number(memory[entry]) || 0, Math.floor(Date.parse(opened) / 1000));
+  }
   if (JSON.stringify(memory) !== before) saveYaml(file, memory);
   await writeWeather({ dataDir, today, now, seed, timeZone });
   return counts;

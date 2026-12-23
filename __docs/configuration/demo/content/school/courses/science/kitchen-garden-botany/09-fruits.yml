@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: science/kitchen-garden-botany/09-fruits/quiz
+title: Fruits
+lesson:
+  schema: school.unit/v1
+  unitId: kitchen-garden-botany-09
+  title: Fruits
+  subject: science
+  courseId: kitchen-garden-botany
+  module: part-2
+  sequence: 9
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Decide what counts as a fruit to a botanist
+  bank: science/kitchen-garden-botany/09-fruits/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: To a botanist, what is a fruit?
+    answer: A ripened ovary
+    decoys:
+      - A swollen root
+      - A fleshy leaf
+      - A sweet stem
+      - A dried petal
+    source:
+      page: Lesson 9, the word
+      zone: Fruits
+    feedback:
+      explanation: The fruit forms from the ovary and holds the seeds.
+  - id: q2
+    type: multiple_choice
+    prompt: Which kitchen vegetable is a fruit to a botanist?
+    answer: Tomato
+    decoys:
+      - Carrot
+      - Celery
+      - Lettuce
+      - Potato
+    source:
+      page: Lesson 9, kitchen garden
+      zone: Fruits
+    feedback:
+      explanation: A tomato grows from the ovary and holds seeds.
+  - id: q3
+    type: multiple_choice
+    prompt: A peach has one hard stone. What kind of fruit is it?
+    answer: A drupe
+    decoys:
+      - A pome
+      - A berry
+      - A legume
+      - A grain
+    source:
+      page: Lesson 9, kinds
+      zone: Fruits
+    feedback:
+      explanation: Cherries, plums and olives are drupes too.
+  - id: q4
+    type: multiple_choice
+    prompt: Apples and pears are what kind of fruit?
+    answer: Pomes
+    decoys:
+      - Drupes
+      - Berries
+      - Legumes
+      - Grains
+    source:
+      page: Lesson 9, kinds
+      zone: Fruits
+    feedback:
+      explanation: The seeds of a pome sit in a papery core.
+  - id: q5
+    type: multiple_choice
+    prompt: A pea pod is what kind of fruit?
+    answer: A legume
+    decoys:
+      - A pome
+      - A drupe
+      - A samara
+      - A berry
+    source:
+      page: Lesson 9, kinds
+      zone: Fruits
+    feedback:
+      explanation: A legume splits along two seams.

@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: science/kitchen-garden-botany/14-a-field-notebook/quiz
+title: A field notebook
+lesson:
+  schema: school.unit/v1
+  unitId: kitchen-garden-botany-14
+  title: A field notebook
+  subject: science
+  courseId: kitchen-garden-botany
+  module: part-2
+  sequence: 14
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Record a plant so that someone else could identify it
+  bank: science/kitchen-garden-botany/14-a-field-notebook/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What should every field note begin with?
+    answer: Date and place
+    decoys:
+      - Price and size
+      - Poem and title
+      - Color and taste
+      - Name and age
+    source:
+      page: Lesson 14, the page
+      zone: A field notebook
+    feedback:
+      explanation: A note without them cannot be compared with others.
+  - id: q2
+    type: multiple_choice
+    prompt: Why draw a leaf beside a ruler?
+    answer: To show its size
+    decoys:
+      - To show its smell
+      - To show its color
+      - To show its age
+      - To show its taste
+    source:
+      page: Lesson 14, drawing
+      zone: A field notebook
+    feedback:
+      explanation: A scale makes the drawing useful to someone else.
+  - id: q3
+    type: multiple_choice
+    prompt: Two leaves at one point on a stem are arranged how?
+    answer: Opposite
+    decoys:
+      - Alternate
+      - Whorled
+      - Basal
+      - Spiral
+    source:
+      page: Lesson 14, leaf order
+      zone: A field notebook
+    feedback:
+      explanation: Leaf arrangement is one of the first things to check.
+  - id: q4
+    type: multiple_choice
+    prompt: In a scientific name, what does the first word give?
+    answer: The genus
+    decoys:
+      - The family
+      - The finder
+      - The country
+      - The season
+    source:
+      page: Lesson 14, names
+      zone: A field notebook
+    feedback:
+      explanation: In Quercus alba, Quercus is the genus of oaks.
+  - id: q5
+    type: multiple_choice
+    prompt: What should you never do with an unknown berry?
+    answer: Eat it
+    decoys:
+      - Draw it
+      - Count it
+      - Measure it
+      - Describe it
+    source:
+      page: Lesson 14, safety
+      zone: A field notebook
+    feedback:
+      explanation: Many poisonous berries look like safe ones.

@@ -1,0 +1,49 @@
+# What the School children read and are read.
+
+# Saturdays when nobody opens a book and there is only one story. Script days:
+# 0 to 27, where 0, 7, 14 and 21 are Mondays.
+lazyDays: [12, 26]
+
+# Public-domain books. ISBNs that start with 979-0 belong to printed music, so
+# none of these can be mistaken for a real edition. Page counts are invented.
+books:
+  - id: island
+    isbn: '9790000000018'
+    title: Treasure Island
+    author: Robert Louis Stevenson
+    year: 1883
+    pages: 292
+  - id: willows
+    isbn: '9790000000025'
+    title: The Wind in the Willows
+    author: Kenneth Grahame
+    year: 1908
+    pages: 256
+  - id: jungle
+    isbn: '9790000000032'
+    title: The Jungle Book
+    author: Rudyard Kipling
+    year: 1894
+    pages: 277
+  - id: oz
+    isbn: '9790000000049'
+    title: The Wonderful Wizard of Oz
+    author: L. Frank Baum
+    year: 1900
+    pages: 259
+
+# Told in this order, over and over, at these times of day (or a little later).
+storyTimes: ['08:00', '19:00']
+stories:
+  - The Three Bears
+  - The Tortoise and the Hare
+  - The Little Red Hen
+  - The Gingerbread Man
+  - The Lion and the Mouse
+  - The Three Little Pigs
+  - The Fox and the Grapes
+  - The Elves and the Shoemaker
+  - Chicken Little
+  - The Ugly Duckling
+  - The Crow and the Pitcher
+  - Jack and the Beanstalk

@@ -1,0 +1,314 @@
+# The Life app's story for the organizer (see people.yml): the plan, the daily check-ins and the reviews.
+# Dates are counted from the day the current four-week story began. The names of the fields in the plan are
+# the app's own.
+
+plan:
+  purpose:
+    statement: Raise curious, kind people in a house where supper is on time more often than not.
+    adopted: 400 days ago
+    last_reviewed: 25 days ago
+    review_cadence: season
+    notes: Written at the kitchen table. Two versions were lost under a stack of worksheets.
+    grounded_in:
+      beliefs:
+        - small-rhythms
+      values:
+        - family
+  values:
+    - id: family
+      name: Family
+      rank: 1
+      description: Be in the room, and look up when someone talks.
+      alignment: aligned
+      justified_by:
+        - { belief: small-rhythms }
+
+    - id: learning
+      name: Learning
+      rank: 2
+      description: Everyone here is learning something, parents included.
+      alignment: aligned
+
+    - id: kindness
+      name: Kindness
+      rank: 3
+      description: Soup first, questions later.
+      alignment: drifting
+
+    - id: health
+      name: Health
+      rank: 4
+      description: Walk before the day starts asking for things.
+      alignment: aligned
+
+    - id: rest
+      name: Rest
+      rank: 5
+      description: One hour a week that belongs to nobody else.
+      alignment: reconsidering
+  # The steps say when the goal reached each stage.
+  goals:
+    - id: supper-together
+      name: Eat supper together five nights a week
+      quality: steady
+      why: It is the one time everyone tells the truth about their day.
+      steps:
+        considered: 96 days ago
+        ready: 90 days ago
+        committed: 84 days ago
+      sacrifice: Late afternoon errands
+      deadline: in 45 days
+      metrics:
+        - { name: Suppers this week, current: 4, target: 5 }
+      milestones:
+        - { name: Phones live in the basket, completed: true, completed_date: 60 days ago }
+        - { name: Each child plans one menu, completed: true, completed_date: 21 days ago }
+        - { name: Four full weeks in a row, completed: false, target_date: in 30 days }
+
+    - id: school-year
+      name: Finish the school plan before the term ends
+      quality: prepared
+      why: A planned week leaves room for the interesting detours.
+      steps:
+        considered: 120 days ago
+        ready: 110 days ago
+        committed: 100 days ago
+      sacrifice: Sunday crossword
+      deadline: in 60 days
+      metrics:
+        - { name: Weeks planned, current: 11, target: 16 }
+      milestones:
+        - { name: Geometry units chosen, completed: true, completed_date: 70 days ago }
+        - { name: Reading list agreed, completed: true, completed_date: 40 days ago }
+        - { name: Portfolio day, completed: false, target_date: in 6 days }
+
+    - id: emergency-fund
+      name: Set aside three months of bills
+      quality: prepared
+      why: Boats need repairs in groups of three.
+      steps:
+        considered: 180 days ago
+        ready: 160 days ago
+        committed: 150 days ago
+      sacrifice: The nicer kettle
+      deadline: in 200 days
+      metrics:
+        - { name: Dollars saved, current: 9640, target: 12000 }
+
+    - id: pantry
+      name: Label every shelf in the pantry
+      quality: steady
+      why: Someone keeps filing the honey under H, for "here".
+      steps:
+        considered: 80 days ago
+        ready: 75 days ago
+        committed: 70 days ago
+        achieved: 33 days ago
+      achieved_date: 33 days ago
+      retrospective: Done in one rainy weekend. The honey shelf needed a second label, lower down.
+      milestones:
+        - { name: Top shelves, completed: true, completed_date: 50 days ago }
+        - { name: Bottom shelves, completed: true, completed_date: 33 days ago }
+
+    - id: learn-accordion
+      name: Learn one song on the accordion
+      quality: patient
+      why: It is loud, and it is mine.
+      steps:
+        considered: 60 days ago
+  beliefs:
+    - id: small-rhythms
+      if: we keep small rhythms
+      then: the big days go better
+      state: confirmed
+      confidence: 0.7
+      foundational: true
+      origin: Watching what broke when we skipped them
+      evidence:
+        - { type: confirmation, date: 55 days ago, note: "Dentist day, and still supper at six" }
+        - { type: confirmation, date: 30 days ago, note: Recital week held together }
+        - { type: disconfirmation, date: 17 days ago, note: "Perfect week, everyone cross anyway" }
+        - { type: confirmation, date: 5 days ago, note: The storm was easier with a plan }
+
+    - id: read-aloud
+      if: I read aloud every evening
+      then: bedtime takes half as long
+      state: testing
+      confidence: 0.5
+      evidence:
+        - { type: confirmation, date: 20 days ago, note: "Two chapters, asleep by eight" }
+        - { type: disconfirmation, date: 9 days ago, note: Cliffhanger. Nobody slept. }
+  qualities:
+    - id: steady
+      name: Steady
+      description: The same person at seven in the morning and seven at night.
+      principles:
+        - Begin before I feel ready
+        - Lower my voice when the room gets louder
+      shadow: Turns into stubborn when tired
+      grounded_in:
+        beliefs:
+          - small-rhythms
+        values:
+          - family
+      rules:
+        - id: basket
+          trigger: the table is set
+          action: put my phone in the basket
+          times_triggered: 40
+          times_followed: 34
+          times_helped: 31
+
+        - id: pause
+          trigger: two people are shouting
+          action: count to five before joining in
+          times_triggered: 22
+          times_followed: 12
+          times_helped: 10
+
+    - id: prepared
+      name: Prepared
+      description: Tomorrow is packed before bed.
+      principles:
+        - A list is kinder than a memory
+      grounded_in:
+        beliefs: []
+        values:
+          - learning
+      rules:
+        - id: sunday-plan
+          trigger: it is Sunday after lunch
+          action: plan the school week
+          times_triggered: 12
+          times_followed: 11
+          times_helped: 10
+  life_events:
+    - id: boat-race
+      type: family
+      name: Village boat race
+      status: anticipated
+      impact_type: transforms
+      duration_type: temporary
+      expected_date: in 9 days
+      notes: One of us is racing. One of us is packing dry socks.
+
+    - id: guests-arrived
+      type: family
+      name: Guests moved into the spare room
+      status: occurred
+      impact_type: transforms
+      duration_type: temporary
+      actual_date: 65 days ago
+      notes: One brought a chess set. One brought songs.
+  anti_goals:
+    - id: always-hurrying
+      nightmare: The children remember me as the person holding the car keys.
+      motivates_goals:
+        - supper-together
+      warning_signals:
+        - I say "hurry" before breakfast
+        - Three suppers in the car
+      proximity: distant
+  feedback:
+    - type: win
+      date: 4 days ago
+      content: Everyone stayed at the table long enough to argue about pudding.
+      related_goals:
+        - supper-together
+
+    - type: friction
+      date: 11 days ago
+      content: Planned the week on Monday instead of Sunday and chased it until Thursday.
+      related_goals:
+        - school-year
+
+    - type: insight
+      date: 19 days ago
+      content: The short walk matters more on the days I have no time for it.
+      related_goals: []
+
+    - type: observation
+      date: 34 days ago
+      content: Labels work best at the height of the person who ignores them.
+      related_goals:
+        - pantry
+  # Which value the time in each calendar counts toward.
+  calendar_values:
+    Family: family
+    Teaching: learning
+    Neighbors: kindness
+    Health: health
+    Rest: rest
+  # The check-ins this person does: morning, evening, weekly, and at the end of a longer stretch.
+  ceremonies:
+    - unit_intention
+    - unit_capture
+    - cycle_retro
+    - phase_review
+
+# A chance is the share of days on which it happens, from 0 to 1. One text is picked each time.
+check_ins:
+  morning_chance: 1
+  evening_chance: 0.7
+  intentions:
+    - Fractions before noon, library after.
+    - Pay the bills while the kettle boils.
+    - Ask one good question at supper.
+    - Fold the laundry the same day it is washed.
+    - Walk first. Mail second.
+    - Leave the afternoon empty on purpose.
+  observations:
+    - Supper ran late and nobody minded.
+    - Found three mittens, none related.
+    - The lesson went sideways into tide pools. Kept it.
+    - Too many errands. Moved two to Thursday.
+    - Someone hummed through the whole spelling test.
+    - A good, ordinary day.
+
+# Looking back over a stretch of time. One without a "sealed" date is still a draft.
+reviews:
+  - id: spring
+    from: 89 days ago
+    to: 48 days ago
+    sealed: 45 days ago
+    question: What made this stretch feel full instead of busy?
+    memory:
+      - The evenings we read aloud and nobody asked what time it was.
+      - I remember being tired on Wednesdays.
+    evidence: More suppers at home than I would have guessed. The busy weeks were errands, not people.
+    added:
+      text: The power went out and we played cards by lantern.
+      occurredOn: around the second week
+    decisions:
+      - { kind: keep, text: "Read aloud after supper, even for ten minutes." }
+      - { kind: change, text: Move errands to one afternoon. }
+      - { kind: release, text: The idea that every shelf must match. }
+    letter: You did more than you counted. The full days had people in them. Look for those first.
+    follow_up:
+      saw: I kept the errand afternoon most weeks.
+      affectedDay: Wednesdays are calmer.
+      worthIt: yes
+      worthItNote: The list got shorter too.
+
+  - id: guests
+    from: 75 days ago
+    to: 40 days ago
+    sealed: 36 days ago
+    question: How has the house changed since the guests came?
+    memory:
+      - Louder at breakfast. Better conversation at supper.
+    evidence: The calendar shows board games twice as often.
+    added:
+      text: Someone solved the missing spoon mystery.
+      occurredOn: ""
+    decisions:
+      - { kind: keep, text: A guest picks the game on Fridays. }
+      - { kind: remember, text: A full table is why we bought the long one. }
+    letter: Leave the extra chair where it is.
+
+  - id: draft
+    from: 30 days ago
+    to: yesterday
+    question: What do I want more of next month?
+    memory:
+      - Slow mornings. There were two, and I can describe both.

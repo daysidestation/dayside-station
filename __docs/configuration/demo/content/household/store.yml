@@ -1,0 +1,136 @@
+# The household's coin settings, in the coin app's own field names: what silver
+# and gold are, what the store sells, gifts, shared pools, savings, and what
+# earns coins. The parents who may approve things are filled in from people.yml.
+
+settings:
+  ledger: journal
+  mode: "off" # no automatic payouts: the demo's earnings are written by its generator
+  week_close:
+    convert:
+      - { from: silver, to: gold, rate: 0.1 } # the same rate as silver-to-gold below
+
+market:
+  currencies:
+    silver:
+      precision: 0
+      display: { name: Silver, icon: coin-silver, rounding: floor }
+      mint_by: [payout]
+      spendable_on: [metered, unit, voucher, collective]
+    gold:
+      precision: 6
+      display: { name: Gold, icon: coin-gold, rounding: floor }
+      mint_by: [conversion]
+      spendable_on: [metered, unit, voucher, collective, deposit]
+
+  price_sources:
+    game-minute: { kind: fixed, value: 0.5, unit: silver/min }
+    silver-to-gold: { kind: fixed, value: 0.1 }
+
+  products:
+    game-time:
+      kind: metered
+      label: Game time
+      consumers: [arcade]
+      entitlement: { expires: { at: week-close }, refund_unused: false }
+    treat:
+      kind: voucher
+      label: Treats
+      entitlement: { expires: { after: 4w }, refund_unused: true }
+    outing:
+      kind: collective
+      label: Outings together
+
+  offers:
+    game-time-20:
+      product: game-time
+      label: 20 minutes of game time
+      blurb: Good until Sunday night.
+      package: { minutes: 20 }
+      price: { silver: { source: game-minute }, gold: { amount: 1 } }
+      policies: [game-time-daily]
+    honey-toast:
+      product: treat
+      label: Honey toast
+      blurb: Two slices. Napkin required.
+      package: { uses: 1 }
+      price: { silver: { amount: 3 } }
+    stay-up-late:
+      product: treat
+      label: Stay up 30 minutes late
+      blurb: Not on a school night.
+      package: { uses: 1 }
+      price: { silver: { amount: 12 }, gold: { amount: 1.2 } }
+    pick-the-film:
+      product: treat
+      label: Pick the Friday film
+      blurb: No vetoes, no complaints.
+      package: { uses: 1 }
+      price: { silver: { amount: 15 }, gold: { amount: 1.5 } }
+    new-paint-set:
+      product: treat
+      label: A new paint set
+      blurb: A grown-up buys it on the next shopping trip.
+      package: { uses: 1 }
+      price: { gold: { amount: 9 } }
+    family-outing:
+      product: outing
+      label: A family outing
+      blurb: Paid for from a shared pool.
+      package: { uses: 1 }
+      price: { gold: { amount: 6 } } # three Sundays of two people giving one gold each
+
+  policies:
+    - id: game-time-daily
+      applies_to: { product: game-time }
+      limits:
+        - { per: day, minutes: 40 }
+      message: That is enough game time for today.
+
+  transfers:
+    enabled: true
+    currencies: [silver, gold]
+    limits: { per_transfer: { silver: 20, gold: 5 } }
+    parent_approval_over: { silver: 15, gold: 3 }
+
+  pools:
+    enabled: true
+    max_active_per_person: 2
+    default_spend_rule: unanimous
+    spend_rules: [unanimous]
+
+  deposit_offers:
+    four-week-jar:
+      label: Four-week jar
+      currency: gold
+      term: 4w
+      amount: { min: 3, max: 50 }
+      rate: { value: 0.02, period: week }
+      accrual: { every: week, compound: true }
+      at_maturity: return-to-wallet
+      early_withdrawal: { mode: forbidden }
+
+earning_rules:
+  - id: reading-daily
+    label: Reading, each day done
+    kind: section-day
+    match: { subject: english }
+    reward: { silver: 1 }
+  - id: piano-daily
+    label: Piano, each day done
+    kind: section-day
+    match: { subject: arts }
+    reward: { silver: 2 }
+  - id: full-day
+    label: Every lesson done today
+    kind: day-met
+    reward: { silver: 2 }
+  - id: full-week
+    label: Every school day done this week
+    kind: week-met
+    reward: { silver: 5 }
+  - id: rings
+    label: Workout rings
+    kind: ring-threshold
+    rate: { rings: 100, silver: 1 }
+    thresholds:
+      - { at: 500, reward: { silver: 2 } }

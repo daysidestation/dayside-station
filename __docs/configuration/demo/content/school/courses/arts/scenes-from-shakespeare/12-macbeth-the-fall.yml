@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: arts/scenes-from-shakespeare/12-macbeth-the-fall/quiz
+title: 'Macbeth: the fall'
+lesson:
+  schema: school.unit/v1
+  unitId: scenes-from-shakespeare-12
+  title: 'Macbeth: the fall'
+  subject: arts
+  courseId: scenes-from-shakespeare
+  module: part-2
+  sequence: 12
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Track guilt through its images
+  bank: arts/scenes-from-shakespeare/12-macbeth-the-fall/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What does Macbeth see in the air before the murder?
+    answer: A dagger
+    decoys:
+      - A crown
+      - A raven
+      - A candle
+      - A serpent
+    source:
+      page: Macbeth, Act 2, Scene 1
+      zone: 'Macbeth: the fall'
+    feedback:
+      explanation: '"Is this a dagger which I see before me".'
+  - id: q2
+    type: multiple_choice
+    prompt: What does Lady Macbeth try to wash away?
+    answer: A spot
+    decoys:
+      - A tear
+      - A name
+      - A stain of wine
+      - A line of ink
+    source:
+      page: Macbeth, Act 5, Scene 1
+      zone: 'Macbeth: the fall'
+    feedback:
+      explanation: '"Out, damned spot!" she says while sleepwalking.'
+  - id: q3
+    type: multiple_choice
+    prompt: Which wood seems to walk to the castle?
+    answer: Birnam
+    decoys:
+      - Arden
+      - Windsor
+      - Sherwood
+      - Dean
+    source:
+      page: Macbeth, Act 5
+      zone: 'Macbeth: the fall'
+    feedback:
+      explanation: Soldiers carry its branches to hide their number.
+  - id: q4
+    type: multiple_choice
+    prompt: '"Out, out, brief ..." what?'
+    answer: Candle
+    decoys:
+      - Shadow
+      - Moment
+      - Player
+      - Dream
+    source:
+      page: Macbeth, Act 5, Scene 5
+      zone: 'Macbeth: the fall'
+    feedback:
+      explanation: Life is compared to a small flame.
+  - id: q5
+    type: multiple_choice
+    prompt: Who defeats Macbeth at the end?
+    answer: Macduff
+    decoys:
+      - Banquo
+      - Malcolm
+      - Siward
+      - Fleance
+    source:
+      page: Macbeth, Act 5, Scene 8
+      zone: 'Macbeth: the fall'
+    feedback:
+      explanation: Macduff brings in Macbeth's head.

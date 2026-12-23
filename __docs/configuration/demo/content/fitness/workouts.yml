@@ -1,0 +1,32 @@
+# Workout plans the family has written down. The groups are done in order, each for its number of
+# rounds. An exercise is named as in data/household/fitness/exercise-index.example.yml.
+# author: one of the names in people.yml.
+
+- id: demo-strong-to-the-finish
+  title: Strong to the Finish
+  author: mainRider
+  groups:
+    - rounds: 3
+      exercises:
+        - { slug: forearm-curl, sets: 1, reps: 15, restSeconds: 20 }
+        - { slug: wall-push-up, sets: 1, reps: 12, restSeconds: 30 }
+    - rounds: 2
+      exercises:
+        - { slug: plank, sets: 1, seconds: 30, restSeconds: 30 }
+
+- id: demo-round-the-forest
+  title: Once Round the Forest
+  author: secondRider
+  groups:
+    - rounds: 4
+      exercises:
+        - { slug: star-jump, sets: 1, reps: 20, restSeconds: 15 }
+        - { slug: calf-raise, sets: 1, reps: 15, restSeconds: 20 }
+
+- id: demo-before-the-kettle-boils
+  title: Before the Kettle Boils
+  author: walker
+  groups:
+    - rounds: 1
+      exercises:
+        - { slug: air-squat, sets: 2, reps: 8, restSeconds: 45 }

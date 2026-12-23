@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: science/kitchen-garden-botany/10-how-seeds-travel/quiz
+title: How seeds travel
+lesson:
+  schema: school.unit/v1
+  unitId: kitchen-garden-botany-10
+  title: How seeds travel
+  subject: science
+  courseId: kitchen-garden-botany
+  module: part-2
+  sequence: 10
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Predict how a seed travels from its shape
+  bank: science/kitchen-garden-botany/10-how-seeds-travel/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: How do dandelion seeds travel?
+    answer: By wind
+    decoys:
+      - By water
+      - By animals
+      - By bursting
+      - By gravity
+    source:
+      page: Lesson 10, wind
+      zone: How seeds travel
+    feedback:
+      explanation: Each seed hangs from a tuft of fine hairs.
+  - id: q2
+    type: multiple_choice
+    prompt: How does a coconut reach a new island?
+    answer: By floating
+    decoys:
+      - By gliding
+      - By sticking
+      - By bursting
+      - By rolling
+    source:
+      page: Lesson 10, water
+      zone: How seeds travel
+    feedback:
+      explanation: Its husk traps air and keeps it afloat.
+  - id: q3
+    type: multiple_choice
+    prompt: A burr catches on a dog's coat. How does it travel?
+    answer: By animals
+    decoys:
+      - By water
+      - By wind
+      - By gravity
+      - By bursting
+    source:
+      page: Lesson 10, animals
+      zone: How seeds travel
+    feedback:
+      explanation: Tiny hooks hold on to fur and socks.
+  - id: q4
+    type: multiple_choice
+    prompt: Which seed spins as it falls?
+    answer: Maple
+    decoys:
+      - Acorn
+      - Bean
+      - Peach
+      - Coconut
+    source:
+      page: Lesson 10, wind
+      zone: How seeds travel
+    feedback:
+      explanation: A maple key has a wing that slows its fall.
+  - id: q5
+    type: multiple_choice
+    prompt: Why does it help a seed to travel far?
+    answer: Less crowding
+    decoys:
+      - Colder soil
+      - Darker shade
+      - Larger petals
+      - Fewer roots
+    source:
+      page: Lesson 10, why
+      zone: How seeds travel
+    feedback:
+      explanation: A seed below its parent competes with it for light and water.

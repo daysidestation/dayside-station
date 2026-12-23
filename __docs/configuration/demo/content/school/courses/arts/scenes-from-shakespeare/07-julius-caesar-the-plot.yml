@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: arts/scenes-from-shakespeare/07-julius-caesar-the-plot/quiz
+title: 'Julius Caesar: the plot'
+lesson:
+  schema: school.unit/v1
+  unitId: scenes-from-shakespeare-07
+  title: 'Julius Caesar: the plot'
+  subject: arts
+  courseId: scenes-from-shakespeare
+  module: part-1
+  sequence: 7
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Explain why the conspirators act and how Brutus is persuaded
+  bank: arts/scenes-from-shakespeare/07-julius-caesar-the-plot/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What day does the soothsayer warn of?
+    answer: The ides of March
+    decoys:
+      - The kalends of May
+      - The feast of Mars
+      - The first of June
+      - The eve of April
+    source:
+      page: Julius Caesar, Act 1, Scene 2
+      zone: 'Julius Caesar: the plot'
+    feedback:
+      explanation: '"Beware the ides of March." The ides fell on the fifteenth.'
+  - id: q2
+    type: multiple_choice
+    prompt: Who first works to win Brutus to the plot?
+    answer: Cassius
+    decoys:
+      - Antony
+      - Cicero
+      - Octavius
+      - Lepidus
+    source:
+      page: Julius Caesar, Act 1, Scene 2
+      zone: 'Julius Caesar: the plot'
+    feedback:
+      explanation: Cassius flatters Brutus and forges letters to him.
+  - id: q3
+    type: multiple_choice
+    prompt: Caesar distrusts Cassius for having what kind of look?
+    answer: Lean and hungry
+    decoys:
+      - Proud and angry
+      - Pale and sickly
+      - Sly and smiling
+      - Cold and weary
+    source:
+      page: Julius Caesar, Act 1, Scene 2
+      zone: 'Julius Caesar: the plot'
+    feedback:
+      explanation: '"Yond Cassius has a lean and hungry look".'
+  - id: q4
+    type: multiple_choice
+    prompt: What is Caesar said to have refused three times?
+    answer: A crown
+    decoys:
+      - A sword
+      - A throne
+      - A letter
+      - A chariot
+    source:
+      page: Julius Caesar, Act 1, Scene 2
+      zone: 'Julius Caesar: the plot'
+    feedback:
+      explanation: Casca reports that Antony offered it and Caesar put it by.
+  - id: q5
+    type: multiple_choice
+    prompt: '"Et tu, Brute?" is in which language?'
+    answer: Latin
+    decoys:
+      - Greek
+      - French
+      - Italian
+      - Spanish
+    source:
+      page: Julius Caesar, Act 3, Scene 1
+      zone: 'Julius Caesar: the plot'
+    feedback:
+      explanation: It means "And you, Brutus?"

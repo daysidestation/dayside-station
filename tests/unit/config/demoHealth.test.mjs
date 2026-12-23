@@ -3,7 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { HISTORY_DAYS, PEOPLE, seedHealth } from '../../../tools/config/demo/health.mjs';
+import { readContent } from '../../../tools/config/demo/content.mjs';
+import { HISTORY_DAYS, seedHealth } from '../../../tools/config/demo/health.mjs';
 import { seedFitness } from '../../../tools/config/demo/fitness.mjs';
 import { shiftDate } from '../../../tools/config/demo/random.mjs';
 import { DataService } from '../../../__backend/src/1_adapters/persistence/files/DataService.mjs';
@@ -15,6 +16,7 @@ import { YamlObservationStore } from '../../../__app_modules/wellness/health/ser
 import { MedicalReadingsService } from '../../../__app_modules/wellness/health/server/application/health/MedicalReadingsService.mjs';
 
 const TODAY = '2026-12-22';
+const PEOPLE = Object.fromEntries(Object.entries(readContent('health/people')).map(([role, { user }]) => [role, user]));
 const noLog = { debug() {}, info() {}, warn() {}, error() {} };
 let work;
 const seed = (dataDir, today = TODAY, more = {}) => seedHealth({ dataDir, today, seed: 'test', timeZone: 'America/New_York', ...more });

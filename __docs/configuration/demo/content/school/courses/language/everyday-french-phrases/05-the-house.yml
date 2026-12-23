@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: language/everyday-french-phrases/05-the-house/quiz
+title: The house
+lesson:
+  schema: school.unit/v1
+  unitId: everyday-french-phrases-05
+  title: The house
+  subject: language
+  courseId: everyday-french-phrases
+  module: part-1
+  sequence: 5
+  grades:
+    - lower
+    - upper
+  objectives:
+    - 'Recognize five French phrases: the house'
+  bank: language/everyday-french-phrases/05-the-house/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What does "la cuisine" mean?
+    answer: the kitchen
+    decoys:
+      - the garden
+      - the door
+      - the window
+      - the stairs
+    source:
+      page: Phrase list, The house
+      zone: The house
+    feedback:
+      explanation: '"la cuisine" means "the kitchen".'
+  - id: q2
+    type: multiple_choice
+    prompt: What does "le jardin" mean?
+    answer: the garden
+    decoys:
+      - the kitchen
+      - the door
+      - the window
+      - the stairs
+    source:
+      page: Phrase list, The house
+      zone: The house
+    feedback:
+      explanation: '"le jardin" means "the garden".'
+  - id: q3
+    type: multiple_choice
+    prompt: What does "la porte" mean?
+    answer: the door
+    decoys:
+      - the kitchen
+      - the garden
+      - the window
+      - the stairs
+    source:
+      page: Phrase list, The house
+      zone: The house
+    feedback:
+      explanation: '"la porte" means "the door".'
+  - id: q4
+    type: multiple_choice
+    prompt: What does "la fenêtre" mean?
+    answer: the window
+    decoys:
+      - the kitchen
+      - the garden
+      - the door
+      - the stairs
+    source:
+      page: Phrase list, The house
+      zone: The house
+    feedback:
+      explanation: '"la fenêtre" means "the window".'
+  - id: q5
+    type: multiple_choice
+    prompt: What does "l'escalier" mean?
+    answer: the stairs
+    decoys:
+      - the kitchen
+      - the garden
+      - the door
+      - the window
+    source:
+      page: Phrase list, The house
+      zone: The house
+    feedback:
+      explanation: '"l''escalier" means "the stairs".'

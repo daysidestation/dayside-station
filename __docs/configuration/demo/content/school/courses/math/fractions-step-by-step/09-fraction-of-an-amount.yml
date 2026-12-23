@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/09-fraction-of-an-amount/quiz
+title: Fraction of an amount
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-09
+  title: Fraction of an amount
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-1
+  sequence: 9
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Find a fraction of a whole number
+  bank: math/fractions-step-by-step/09-fraction-of-an-amount/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What is 2/3 of 9?
+    answer: '6'
+    decoys:
+      - '8'
+      - '5'
+      - '9'
+      - '7'
+    source:
+      page: Fraction of an amount
+      zone: Fraction of an amount
+    feedback:
+      explanation: One part is 9 ÷ 3 = 3, and 2 parts make 6.
+  - id: q2
+    type: multiple_choice
+    prompt: What is 3/4 of 16?
+    answer: '12'
+    decoys:
+      - '14'
+      - '11'
+      - '16'
+      - '13'
+    source:
+      page: Fraction of an amount
+      zone: Fraction of an amount
+    feedback:
+      explanation: One part is 16 ÷ 4 = 4, and 3 parts make 12.
+  - id: q3
+    type: multiple_choice
+    prompt: What is 4/5 of 25?
+    answer: '20'
+    decoys:
+      - '22'
+      - '19'
+      - '25'
+      - '21'
+    source:
+      page: Fraction of an amount
+      zone: Fraction of an amount
+    feedback:
+      explanation: One part is 25 ÷ 5 = 5, and 4 parts make 20.
+  - id: q4
+    type: multiple_choice
+    prompt: What is 5/6 of 36?
+    answer: '30'
+    decoys:
+      - '32'
+      - '29'
+      - '36'
+      - '31'
+    source:
+      page: Fraction of an amount
+      zone: Fraction of an amount
+    feedback:
+      explanation: One part is 36 ÷ 6 = 6, and 5 parts make 30.
+  - id: q5
+    type: multiple_choice
+    prompt: What is 2/3 of 21?
+    answer: '14'
+    decoys:
+      - '16'
+      - '13'
+      - '17'
+      - '15'
+    source:
+      page: Fraction of an amount
+      zone: Fraction of an amount
+    feedback:
+      explanation: One part is 21 ÷ 3 = 7, and 2 parts make 14.

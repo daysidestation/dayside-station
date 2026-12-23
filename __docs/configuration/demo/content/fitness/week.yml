@@ -1,0 +1,73 @@
+# The family's workouts in an ordinary week. Every week follows this plan.
+#
+# people: who takes part (the names in people.yml), and the chance that they do. 1 is always.
+# includes: a bike race, a run of the glider game, or a round with the reflex ball.
+# appearsNextDay: the workout shows up only after midnight.
+#
+# The main rider's goal is three rides a week. Two are done by a quarter to nine on Monday morning
+# and Sunday's appears only once its week is over, so he is always one ride short.
+
+sunday:
+  - at: '15:00'
+    minutes: 32
+    title: Sunday Stroll
+    activity: Walk
+    people: { walker: 0.85, guest: 0.3 }
+  - at: '20:15'
+    minutes: 34
+    title: One More Before Monday
+    activity: Ride
+    people: { mainRider: 1 }
+    appearsNextDay: true
+
+monday:
+  - at: '07:05'
+    minutes: 34
+    title: Before-Breakfast Ride
+    activity: Ride
+    people: { mainRider: 1 }
+  # More than a quarter of an hour after the first, or the app shows both as one ride.
+  - at: '08:05'
+    minutes: 28
+    title: Race to the Breakfast Table
+    activity: Ride
+    people: { mainRider: 1, secondRider: 0.9 }
+    includes: race
+
+tuesday:
+  - at: '17:30'
+    minutes: 22
+    title: Archery Arms
+    activity: Workout
+    people: { secondRider: 0.95, gamer: 0.35 }
+
+wednesday:
+  - at: '10:30'
+    minutes: 24
+    title: Stretch and Step
+    activity: Workout
+    people: { walker: 0.9 }
+
+thursday:
+  - at: '17:30'
+    minutes: 24
+    title: Glider Ride
+    activity: Ride
+    people: { secondRider: 1, gamer: 0.4 }
+    includes: glider
+
+friday:
+  - at: '18:00'
+    minutes: 26
+    title: Family Circuit
+    activity: Workout
+    people: { secondRider: 1, walker: 0.6, gamer: 0.6, guest: 0.4 }
+    includes: ball
+
+saturday:
+  - at: '09:00'
+    minutes: 42
+    title: Long Saturday Ride
+    activity: Ride
+    people: { secondRider: 1, guest: 0.3 }
+    includes: race

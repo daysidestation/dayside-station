@@ -5,6 +5,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { readContent } from './content.mjs';
 import { makeRandom } from './random.mjs';
 
 const ring = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
@@ -54,28 +55,8 @@ const icon = (name) => `<svg xmlns="http://www.w3.org/2000/svg" width="24" heigh
 // The fitness menu names these; it turns them white itself.
 const ICONS = ['home', 'heart', 'movie', 'target', 'timeline', 'calendar'];
 
-const [NIGHT, TEAL, GREEN, PLUM, RUST, GOLD, SLATE, ROSE] = [
-  ['#3b4a8c', '#1b2150'], ['#2b8390', '#144650'], ['#4f8f56', '#22502f'], ['#7b4f94', '#3f2456'],
-  ['#c0653f', '#6e2f1f'], ['#c2923a', '#6f4a17'], ['#5c7488', '#2b3a49'], ['#bb5470', '#642439'],
-];
-/** A picture for each menu entry, by the entry's own id: the lists look for it under that name. */
-const TILES = {
-  'demo-tv-films': ['movie', PLUM], 'demo-tv-sing': ['note', TEAL], 'demo-tv-poems': ['book', GREEN],
-  'demo-tv-music': ['musicBox', GOLD], 'demo-tv-evening': ['moon', NIGHT], 'demo-tv-games': ['dice', RUST],
-  'demo-tv-gratitude': ['heart', ROSE], 'demo-tv-school': ['school', TEAL], 'demo-tv-review': ['review', SLATE],
-  'demo-office-music': ['musicBox', GOLD], 'demo-office-rain': ['rain', SLATE], 'demo-office-poems': ['book', GREEN],
-  'demo-sing-hymn-1': ['sun', GOLD], 'demo-sing-hymn-2': ['flower', GREEN], 'demo-sing-hymn-3': ['sunset', PLUM],
-  'demo-sing-nursery-1': ['star', NIGHT], 'demo-sing-nursery-2': ['boat', TEAL], 'demo-sing-nursery-3': ['lamb', GREEN],
-  'demo-sing-nursery-4': ['bridge', SLATE], 'demo-sing-nursery-5': ['bed', ROSE],
-  'demo-sing-carols-1': ['moon', NIGHT], 'demo-sing-carols-2': ['sleigh', RUST], 'demo-sing-carols-3': ['holly', GREEN],
-  'demo-film-1': ['waves', TEAL], 'demo-film-2': ['flower', GREEN], 'demo-film-3': ['moon', NIGHT],
-  'demo-poem-the-swing': ['swing', TEAL], 'demo-poem-bed-in-summer': ['bed', GOLD], 'demo-poem-rain': ['rain', SLATE],
-  'demo-poem-where-go-the-boats': ['boat', GREEN], 'demo-poem-the-owl-and-the-pussy-cat': ['owl', NIGHT],
-  'demo-poem-who-has-seen-the-wind': ['wind', SLATE], 'demo-poem-the-tyger': ['tiger', RUST], 'demo-poem-daffodils': ['flower', GOLD],
-  'demo-poem-im-nobody': ['mask', PLUM], 'demo-poem-jabberwocky': ['sword', GREEN],
-  'demo-evening-song': ['star', NIGHT], 'demo-evening-poem': ['bed', PLUM], 'demo-evening-surf': ['waves', TEAL],
-  'demo-music-1': ['musicBox', NIGHT], 'demo-music-2': ['cup', RUST], 'demo-music-3': ['stairs', GREEN],
-};
+// Which drawing and color each menu entry has.
+const { colors: COLORS, tiles: TILES } = readContent('screens/tiles');
 
 /**
  * Traces an SVG path (the M L H V C S A Z commands used above; arcs are circular)
@@ -124,13 +105,13 @@ function tracePath(pen, d) {
   }
 }
 
-function drawTile({ createCanvas }, [name, [light, dark]]) {
+function drawTile({ createCanvas }, { picture, color }) {
   const size = 480;
   const canvas = createCanvas(size, size);
   const pen = canvas.getContext('2d');
   const wash = pen.createLinearGradient(0, 0, size, size);
-  wash.addColorStop(0, light);
-  wash.addColorStop(1, dark);
+  wash.addColorStop(0, COLORS[color].light);
+  wash.addColorStop(1, COLORS[color].dark);
   pen.fillStyle = wash;
   pen.fillRect(0, 0, size, size);
   pen.fillStyle = 'rgba(255, 255, 255, 0.08)';
@@ -141,7 +122,7 @@ function drawTile({ createCanvas }, [name, [light, dark]]) {
   pen.scale(230 / 24, 230 / 24);
   Object.assign(pen, { strokeStyle: '#fff8ea', lineWidth: 1.4, lineCap: 'round', lineJoin: 'round' });
   pen.beginPath();
-  tracePath(pen, LINES[name]);
+  tracePath(pen, LINES[picture]);
   pen.stroke();
   return canvas.toBuffer('image/jpeg', { quality: 0.88 });
 }

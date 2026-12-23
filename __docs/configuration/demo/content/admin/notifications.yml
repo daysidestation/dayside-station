@@ -1,0 +1,72 @@
+# The notifications Admin lists as sent or held back, over four weeks that
+# repeat. "held_back" says why one was not delivered: cooldown (the same thing
+# was sent a short while ago) or quiet_hours.
+
+- id: morning-plan
+  to: olive
+  category: ceremony
+  time: "07:16"
+  days:
+    week 1: [monday, tuesday, wednesday, thursday, friday]
+    week 2: [monday, wednesday, friday]
+    week 3: [monday, tuesday, wednesday, friday]
+    week 4: [monday, wednesday, friday]
+
+- id: school-digest
+  to: olive
+  category: school
+  time: "15:34"
+  days:
+    week 1: [monday, tuesday, wednesday, thursday, friday]
+    week 2: [monday, tuesday, wednesday, thursday]
+    week 3: [monday, tuesday, wednesday, thursday, friday]
+    week 4: [monday, tuesday, wednesday, thursday]
+
+- id: school-digest-again
+  to: olive
+  category: school
+  time: "16:12"
+  held_back: cooldown
+  days:
+    week 1: [thursday]
+    week 2: [thursday]
+    week 4: [tuesday]
+
+- id: screen-request
+  to: popeye
+  category: approval
+  time: "16:43"
+  days:
+    week 1: [tuesday, friday, saturday]
+    week 2: [tuesday, saturday]
+    week 3: [tuesday, saturday]
+    week 4: [tuesday, saturday]
+
+- id: week-review
+  to: olive
+  category: ceremony
+  time: "19:04"
+  days:
+    week 1: [sunday]
+    week 2: [sunday]
+    week 3: [sunday]
+    week 4: [sunday]
+
+- id: garage-door
+  to: popeye
+  category: household_alert
+  time: "19:38"
+  days:
+    week 1: [wednesday, sunday]
+    week 2: [wednesday, sunday]
+    week 3: [thursday]
+    week 4: [thursday]
+
+- id: garage-door-late
+  to: popeye
+  category: household_alert
+  time: "21:52"
+  held_back: quiet_hours
+  days:
+    week 1: [wednesday]
+    week 3: [thursday]

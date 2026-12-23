@@ -1,6 +1,6 @@
 /**
- * The demo piano's lessons, backing tracks and one album, all generated: a
- * drawn keyboard whose keys light up as they sound, over notes from the demo's
+ * The demo piano's lessons, backing tracks and one album, made from
+ * content/piano/lessons.yml: a drawn keyboard whose keys light up as they sound, over notes from the demo's
  * own music box. ffmpeg turns them into ordinary media files.
  */
 import { spawnSync } from 'node:child_process';
@@ -8,7 +8,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { stringify } from 'yaml';
-import { PIECES, notesBetween } from './pianoMusic.mjs';
+import { readContent } from './content.mjs';
+import { PIECES, midiOf, notesBetween, pieceBySlug } from './pianoMusic.mjs';
 import { renderTune, toWav } from './tones.mjs';
 
 export const COURSE_LIBRARY = 'video/piano-courses';
@@ -22,51 +23,31 @@ const HIGH = 84;
 const TAIL = 1.5;
 const COLOR = { back: '0x1f2933', white: '0xf5f1e6', edge: '0x52606d', black: '0x101418', right: '0xf0b429', left: '0x47a3f3' };
 
-const pieceOf = (slug) => PIECES.find((piece) => piece.slug === slug);
-const part = (slug, start, end, hands = ['rh', 'lh']) => {
-  const piece = pieceOf(slug);
-  return { bpm: piece.bpm * 0.8, notes: hands.flatMap((hand) => notesBetween(piece, start, end, [hand]).map((note) => ({ ...note, hand }))) };
-};
-/** One note (or chord) after another, a beat each. */
-const run = (hand, bpm, steps) => ({ bpm, notes: steps.flatMap((step, beat) => [step].flat().map((midi) => ({ midi, beat, beats: 1, hand }))) });
-const upAndDown = (steps) => [...steps, ...steps.slice(0, -1).reverse()];
-const major = [0, 2, 4, 5, 7, 9, 11, 12];
-const minor = [0, 2, 3, 5, 7, 8, 10, 12];
-const scale = (root, steps) => upAndDown(steps.map((step) => root + step));
+const HANDS = { right: 'rh', left: 'lh' };
+/** What a lesson or track plays: bars of a score, or notes one after another, a beat each. */
+function musicOf({ piece: slug, bars, hand, bpm, notes, andBackDown }) {
+  if (slug) {
+    const piece = pieceBySlug(slug);
+    return {
+      bpm: piece.bpm * 0.8,
+      notes: (hand ? [HANDS[hand]] : ['rh', 'lh']).flatMap((part) => notesBetween(piece, bars, [part]).map((note) => ({ ...note, hand: part }))),
+    };
+  }
+  const up = notes.split(' ');
+  const steps = andBackDown ? [...up, ...up.slice(0, -1).reverse()] : up;
+  return { bpm, notes: steps.flatMap((step, beat) => step.split('+').map((note) => ({ midi: midiOf(note), beat, beats: 1, hand: HANDS[hand] }))) };
+}
+const withMusic = (item) => ({ ...item, music: musicOf(item) });
 
-/** Course folder → its settings and lessons. File names carry the order. */
-export const COURSES = {
-  'first-tunes': {
-    title: 'First Tunes', summary: 'Find your hand position, then play four tunes everybody knows.',
-    lessons: [
-      ['01-five-notes', 'Five notes, five fingers', run('rh', 76, upAndDown([60, 62, 64, 65, 67]))],
-      ['02-left-hand', 'The left hand joins in', run('lh', 76, upAndDown([48, 50, 52, 53, 55]))],
-      ['03-hot-cross-buns', 'Hot Cross Buns', part('hot-cross-buns', 0, 3)],
-      ['04-twinkle', 'Twinkle, Twinkle: the first line', part('twinkle-twinkle', 0, 3)],
-      ['05-ode-to-joy', 'Ode to Joy: the opening', part('ode-to-joy', 0, 7)],
-      ['06-minuet', 'Minuet in G: eight bars', part('minuet-in-g', 0, 7)],
-    ],
-  },
-  'scales-and-chords': {
-    title: 'Scales and Chords', summary: 'Four short warm-ups to play along with.',
-    lessons: [
-      ['01-c-major', 'C major, up and down', run('rh', 88, scale(60, major))],
-      ['02-g-major', 'G major, with one sharp', run('rh', 88, scale(67, major))],
-      ['03-a-minor', 'A minor', run('rh', 80, scale(57, minor))],
-      ['04-three-chords', 'Three chords: C, F and G', run('rh', 60, [[60, 64, 67], [60, 65, 69], [60, 64, 67], [59, 62, 67], [60, 64, 67], [60, 65, 69], [59, 62, 67], [60, 64, 67]])],
-    ],
-  },
-};
-/** The left hand alone: the tune is yours to play. */
-const TRACKS = [
-  ['01-ode-to-joy', 'Ode to Joy (left hand only)', part('ode-to-joy', 0, 15, ['lh'])],
-  ['02-twinkle-twinkle', 'Twinkle, Twinkle (left hand only)', part('twinkle-twinkle', 0, 11, ['lh'])],
-];
-const ALBUM = { folder: 'pieces-we-play', title: 'Pieces We Play', artist: 'The Demo Music Box' };
+const { courses, backingTracks, album: ALBUM, watched } = readContent('piano/lessons');
+export const COURSES = courses.map((course) => ({ ...course, lessons: course.lessons.map(withMusic) }));
+const TRACKS = backingTracks.tracks.map(withMusic);
+/** Who has watched how much of which course. */
+export const WATCHED = watched;
 
 const FILMS = [
-  ...Object.entries(COURSES).flatMap(([folder, course]) => course.lessons.map(([name, , music]) => ({ folder: `${COURSE_LIBRARY}/${folder}`, name, music }))),
-  ...TRACKS.map(([name, , music]) => ({ folder: BACKING_TRACKS, name, music })),
+  ...COURSES.flatMap(({ folder, lessons }) => lessons.map(({ file, music }) => ({ folder: `${COURSE_LIBRARY}/${folder}`, name: file, music }))),
+  ...TRACKS.map(({ file, music }) => ({ folder: BACKING_TRACKS, name: file, music })),
 ];
 const trackFile = (piece, index) => `${ALBUMS}/${ALBUM.folder}/${String(index + 1).padStart(2, '0')}-${piece.slug}.mp3`;
 const CLIP_FILES = [...FILMS.map(({ folder, name }) => `${folder}/${name}.mp4`), ...PIECES.map(trackFile)];
@@ -183,17 +164,15 @@ export function makePianoClips({ mediaDir, ffmpeg = 'ffmpeg', dryRun = false }) 
   // Names and posters first: the clips are what says this is finished.
   const poster = (folder, music, shape) => still(ffmpeg, music, path.join(mediaDir, folder, 'show.jpg'), shape);
   const tall = `,crop=${HEIGHT * 2 / 3}:${HEIGHT}`;
-  for (const [folder, course] of Object.entries(COURSES)) {
+  const titles = (items) => Object.fromEntries(items.map(({ file, title }) => [file, title]));
+  for (const { folder, title, summary, lessons } of COURSES) {
     const home = `${COURSE_LIBRARY}/${folder}`;
-    poster(home, course.lessons.at(-1)[2], tall);
-    settings(mediaDir, home, {
-      title: course.title, summary: course.summary, labels: ['sequential'],
-      lessons: Object.fromEntries(course.lessons.map(([name, title]) => [name, title])),
-    });
+    poster(home, lessons.at(-1).music, tall);
+    settings(mediaDir, home, { title, summary, labels: ['sequential'], lessons: titles(lessons) });
   }
-  poster(BACKING_TRACKS, TRACKS[0][2], tall);
-  settings(mediaDir, BACKING_TRACKS, { title: 'Play-along', lessons: Object.fromEntries(TRACKS.map(([name, title]) => [name, title])) });
-  poster(`${ALBUMS}/${ALBUM.folder}`, part('ode-to-joy', 0, 0), `,crop=${HEIGHT}:${HEIGHT}`);
+  poster(BACKING_TRACKS, TRACKS[0].music, tall);
+  settings(mediaDir, BACKING_TRACKS, { title: backingTracks.title, lessons: titles(TRACKS) });
+  poster(`${ALBUMS}/${ALBUM.folder}`, musicOf({ piece: ALBUM.cover, bars: { from: 1, to: 1 } }), `,crop=${HEIGHT}:${HEIGHT}`);
   settings(mediaDir, `${ALBUMS}/${ALBUM.folder}`, { title: ALBUM.title });
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-piano-'));
   let clips = 0;
@@ -202,7 +181,7 @@ export function makePianoClips({ mediaDir, ffmpeg = 'ffmpeg', dryRun = false }) 
     for (const [index, piece] of PIECES.entries()) {
       const wav = path.join(scratch, 'track.wav');
       const file = path.join(mediaDir, trackFile(piece, index));
-      if (!fs.existsSync(file)) fs.writeFileSync(wav, toWav(sound({ bpm: piece.bpm, notes: notesBetween(piece, 0, piece.rh.length - 1) })));
+      if (!fs.existsSync(file)) fs.writeFileSync(wav, toWav(sound({ bpm: piece.bpm, notes: notesBetween(piece) })));
       if (make(ffmpeg, file, ['-i', wav, ...EXACT, '-metadata', `title=${piece.title}`, '-metadata', `artist=${ALBUM.artist}`,
         '-metadata', `album=${ALBUM.title}`, '-metadata', `track=${index + 1}`, '-b:a', '64k'])) clips += 1;
     }

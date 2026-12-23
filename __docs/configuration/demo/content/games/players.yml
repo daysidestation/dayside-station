@@ -1,0 +1,57 @@
+# Who plays the demo's games, and how. To swap a person, change the username under `people` only; the
+# rest of the games files use the names on the left.
+#
+# chess: `chance` of a game on a day, how often it is won, the ladder rung they started on, when they
+#   sit down, the chance of asking for hints, and how long a move takes.
+# arcade: `chance` of a turn on a day, when, for how many minutes, and the titles from arcade.yml. A
+#   title listed twice is played twice as often. `friend` sometimes joins in.
+
+people:
+  head: olive
+  rider: popeye
+  climber: robin-hood
+  gamer: mickey
+  little: winnie
+  chessPlayer: sherlock
+  visitor: dorothy
+
+chess:
+  climber:
+    chance: 0.6
+    wins: 0.8
+    startingRung: 0
+    from: '16:00'
+    hints: 0.2
+    secondsPerMove: { from: 6, to: 16 }
+  chessPlayer:
+    chance: 0.35
+    wins: 0.85
+    startingRung: 9
+    from: '21:00'
+    hints: 0
+    secondsPerMove: { from: 14, to: 34 }
+
+arcade:
+  gamer:
+    chance: 0.5
+    titles: [barnacle, barnacle, whistle, turnip]
+    from: '16:15'
+    minutes: { from: 18, to: 42 }
+    friend: visitor
+  climber:
+    chance: 0.14
+    titles: [lantern, whistle]
+    from: '17:10'
+    minutes: { from: 12, to: 30 }
+    friend: visitor
+  visitor:
+    chance: 0.12
+    titles: [turnip, lantern]
+    from: '18:00'
+    minutes: { from: 15, to: 35 }
+    friend: gamer
+  little:
+    chance: 0.08
+    titles: [honey]
+    from: '10:30'
+    minutes: { from: 5, to: 12 }

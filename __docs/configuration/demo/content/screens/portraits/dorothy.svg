@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img"><title>Dorothy Gale</title>
+<rect width="256" height="256" fill="#5aa777"/>
+<circle cx="128" cy="104" r="92" fill="#f0a3ad"/>
+<circle cx="128" cy="104" r="76" fill="#d97f8c"/>
+<defs><pattern id="gingham" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#fff"/><path d="M0 0H12V24H0Z M0 0H24V12H0Z" fill="#3f78c0" fill-opacity=".5"/></pattern></defs>
+<path d="M44 256 C46 216 84 204 128 204 C172 204 210 216 212 256Z" fill="url(#gingham)" />
+<path d="M112 172 H144 V206 Q128 220 112 206Z" fill="#dc9f77" />
+<path d="M94 204 Q128 226 162 204 L170 220 Q128 244 86 220Z" fill="#fffaf0" />
+<path d="M66 110 C60 58 94 40 128 40 C162 40 196 58 190 110 L180 142 H76Z" fill="#7a4524" />
+<ellipse cx="128" cy="118" rx="50" ry="60" fill="#f2c29b" />
+<path d="M76 116 C76 66 104 52 128 52 C152 52 180 66 180 116 C164 104 142 92 128 66 C114 92 92 104 76 116Z" fill="#7a4524" />
+<ellipse cx="66" cy="142" rx="15" ry="17" fill="#7a4524" />
+<ellipse cx="66" cy="166" rx="14" ry="16" fill="#8f5530" />
+<ellipse cx="66" cy="189" rx="13" ry="15" fill="#7a4524" />
+<path d="M53 198 H79 L75 208 H57Z" fill="#3f78c0" />
+<path d="M57 208 H75 L66 232Z" fill="#8f5530" />
+<ellipse cx="190" cy="142" rx="15" ry="17" fill="#7a4524" />
+<ellipse cx="190" cy="166" rx="14" ry="16" fill="#8f5530" />
+<ellipse cx="190" cy="189" rx="13" ry="15" fill="#7a4524" />
+<path d="M177 198 H203 L199 208 H181Z" fill="#3f78c0" />
+<path d="M181 208 H199 L190 232Z" fill="#8f5530" />
+<circle cx="108" cy="124" r="7" fill="#221f29"/>
+<circle cx="148" cy="124" r="7" fill="#221f29"/>
+<ellipse cx="128" cy="140" rx="6" ry="5" fill="#dc9f77" />
+<ellipse cx="98" cy="144" rx="9" ry="6" fill="#ef9f86" />
+<ellipse cx="158" cy="144" rx="9" ry="6" fill="#ef9f86" />
+<path d="M112 156 Q128 168 144 156" fill="none" stroke="#a8322c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

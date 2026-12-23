@@ -1,0 +1,91 @@
+# How coins are earned and used over a week. What the store sells and what it
+# costs is in store.yml. A chance of 0.75 means three days in four.
+
+# When things happen. Lessons are on weekdays, "friday" on Friday, the next four
+# on Saturday, and everything from "interest" down on Sunday.
+times:
+  reserve: "07:00" # once, on the first day
+  morning: "08:00"
+  lessons: "15:45"
+  evening: "18:45"
+  friday: "19:00"
+  toast: "19:00"
+  gift: "19:05"
+  games: "19:10"
+  interest: "20:00"
+  pool: "20:01"
+  jar: "20:02"
+  week-close: "23:00"
+  expiry: "23:01"
+
+chores:
+  morning:
+    - Fed the cat
+    - Made the bed
+    - Emptied the dishwasher
+    - Watered the porch plants
+    - Took out the bins
+  evening:
+    - Set the table
+    - Washed the pots
+    - Swept the kitchen
+    - Folded the towels
+    - Raked the leaves
+    - Tidied the bookshelf
+  little: # for the youngest, in the evening
+    - Put the blocks away
+    - Matched the socks
+    - Wiped up the honey
+    - Helped set the table
+
+# Silver for one chore.
+chore_pay: { morning: 1, evening: 2, little: 1 }
+
+# How likely each person is to do a chore, and the lessons they are paid for.
+lesson_chance: 0.88
+people:
+  robin-hood:
+    morning_chance: 0.75
+    evening_chance: 0.7
+    lessons:
+      - { note: Finished the day's lessons, silver: 3 }
+      - { note: Archery practice log, silver: 1 }
+  mickey:
+    morning_chance: 0.7
+    evening_chance: 0.6
+    lessons:
+      - { note: Finished the day's lessons, silver: 2 }
+      - { note: Piano practice, silver: 2 }
+  winnie:
+    morning_chance: 0
+    evening_chance: 0.55
+    lessons: []
+
+# What the giver buys on Friday: usually the first, sometimes the second.
+friday_treat: { usually: game-time-20, sometimes: pick-the-film, chance_of_sometimes: 0.3 }
+# What the littlest and the saver buy on Saturday.
+littlest_treat: honey-toast
+saver_treat: { offer: game-time-20, chance: 0.35 }
+
+# The giver's present to one of the others on Saturday.
+gift:
+  silver: 6
+  notes:
+    - You looked like you needed it
+    - From the rich, which is me this week
+    - No reason
+
+# What the giver and the saver put gold together for, one after another.
+pools:
+  - name: Picnic fund
+    goal: A proper picnic, with a blanket nobody has to share
+  - name: Kite fund
+    goal: One large kite, and spare string
+  - name: Boat paint fund
+    goal: A second coat for the dinghy
+pool_offer: family-outing # what a full pool is spent on
+
+jar_offer: four-week-jar # where the saver's gold goes
+
+# Gold the house sets aside to pay interest from.
+reserve: { gold: 40, note: Set aside to pay interest }

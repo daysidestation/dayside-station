@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: language/everyday-french-phrases/04-family/quiz
+title: Family
+lesson:
+  schema: school.unit/v1
+  unitId: everyday-french-phrases-04
+  title: Family
+  subject: language
+  courseId: everyday-french-phrases
+  module: part-1
+  sequence: 4
+  grades:
+    - lower
+    - upper
+  objectives:
+    - 'Recognize five French phrases: family'
+  bank: language/everyday-french-phrases/04-family/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What does "la mère" mean?
+    answer: the mother
+    decoys:
+      - the father
+      - the sister
+      - the brother
+      - the aunt
+    source:
+      page: Phrase list, Family
+      zone: Family
+    feedback:
+      explanation: '"la mère" means "the mother".'
+  - id: q2
+    type: multiple_choice
+    prompt: What does "le père" mean?
+    answer: the father
+    decoys:
+      - the mother
+      - the sister
+      - the brother
+      - the aunt
+    source:
+      page: Phrase list, Family
+      zone: Family
+    feedback:
+      explanation: '"le père" means "the father".'
+  - id: q3
+    type: multiple_choice
+    prompt: What does "la sœur" mean?
+    answer: the sister
+    decoys:
+      - the mother
+      - the father
+      - the brother
+      - the aunt
+    source:
+      page: Phrase list, Family
+      zone: Family
+    feedback:
+      explanation: '"la sœur" means "the sister".'
+  - id: q4
+    type: multiple_choice
+    prompt: What does "le frère" mean?
+    answer: the brother
+    decoys:
+      - the mother
+      - the father
+      - the sister
+      - the aunt
+    source:
+      page: Phrase list, Family
+      zone: Family
+    feedback:
+      explanation: '"le frère" means "the brother".'
+  - id: q5
+    type: multiple_choice
+    prompt: What does "la tante" mean?
+    answer: the aunt
+    decoys:
+      - the mother
+      - the father
+      - the sister
+      - the brother
+    source:
+      page: Phrase list, Family
+      zone: Family
+    feedback:
+      explanation: '"la tante" means "the aunt".'

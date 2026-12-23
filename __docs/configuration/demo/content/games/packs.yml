@@ -1,0 +1,37 @@
+# The party games the demo can play. The words are our own.
+#
+# packs: files in packs/ hold one game each: the rules it plays by and its content, saved as written.
+# screens: which screen shows each kind of game and what it needs to know first, in the app's own format.
+
+packs:
+  - house-favorites
+  - clues-and-puzzles
+  - charades
+  - draw-and-act
+  - table-dice
+  - who-goes-first
+
+screens:
+  - id: jeopardy
+    presenter: jeopardy-board
+    setup: { kind: teams }
+    capabilities:
+      setup_versions: { jeopardy_flow_version: 2 }
+  - id: charades
+    presenter: charades-stage
+    setup: { kind: individuals }
+    capabilities:
+      history_policy: { legacy_setup_field: charades_history_policy }
+      clue_history: { setup_field: charades_history_ids }
+      per_participant_presentation:
+        setup_field: charades_presentation
+        schema: charades-presentation/v1
+        modes: [text, reader, image]
+  - id: draw-and-act
+    presenter: activity-party-stage
+    setup: { kind: individuals-or-teams, host_modes: [human] }
+  - id: dice
+    presenter: polyhedral-dice
+  - id: who-goes-first
+    presenter: household-selector
+    setup: { kind: none, candidate_source: household-members }

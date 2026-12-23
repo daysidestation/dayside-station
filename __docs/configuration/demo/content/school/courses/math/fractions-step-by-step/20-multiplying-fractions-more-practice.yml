@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/20-multiplying-fractions-more-practice/quiz
+title: Multiplying fractions, more practice
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-20
+  title: Multiplying fractions, more practice
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-2
+  sequence: 20
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Multiply one fraction by another
+  bank: math/fractions-step-by-step/20-multiplying-fractions-more-practice/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: 3/4 × 6/8 = ?
+    answer: 9/16
+    decoys:
+      - 9/12
+      - 18/12
+      - 19/32
+      - 20/32
+    source:
+      page: Multiplying fractions, more practice
+      zone: Multiplying fractions, more practice
+    feedback:
+      explanation: Multiply the tops, 3 × 6, and the bottoms, 4 × 8, then simplify.
+  - id: q2
+    type: multiple_choice
+    prompt: 1/2 × 7/9 = ?
+    answer: 7/18
+    decoys:
+      - 8/11
+      - 7/11
+      - 8/18
+      - 9/18
+    source:
+      page: Multiplying fractions, more practice
+      zone: Multiplying fractions, more practice
+    feedback:
+      explanation: Multiply the tops, 1 × 7, and the bottoms, 2 × 9, then simplify.
+  - id: q3
+    type: multiple_choice
+    prompt: 2/3 × 8/10 = ?
+    answer: 8/15
+    decoys:
+      - 10/13
+      - 16/13
+      - 17/30
+      - 18/30
+    source:
+      page: Multiplying fractions, more practice
+      zone: Multiplying fractions, more practice
+    feedback:
+      explanation: Multiply the tops, 2 × 8, and the bottoms, 3 × 10, then simplify.
+  - id: q4
+    type: multiple_choice
+    prompt: 3/4 × 9/11 = ?
+    answer: 27/44
+    decoys:
+      - 12/15
+      - 27/15
+      - 28/44
+      - 29/44
+    source:
+      page: Multiplying fractions, more practice
+      zone: Multiplying fractions, more practice
+    feedback:
+      explanation: Multiply the tops, 3 × 9, and the bottoms, 4 × 11, then simplify.
+  - id: q5
+    type: multiple_choice
+    prompt: 1/2 × 10/12 = ?
+    answer: 5/12
+    decoys:
+      - 11/14
+      - 10/14
+      - 11/24
+      - 12/24
+    source:
+      page: Multiplying fractions, more practice
+      zone: Multiplying fractions, more practice
+    feedback:
+      explanation: Multiply the tops, 1 × 10, and the bottoms, 2 × 12, then simplify.

@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: language/everyday-french-phrases/03-at-the-table/quiz
+title: At the table
+lesson:
+  schema: school.unit/v1
+  unitId: everyday-french-phrases-03
+  title: At the table
+  subject: language
+  courseId: everyday-french-phrases
+  module: part-1
+  sequence: 3
+  grades:
+    - lower
+    - upper
+  objectives:
+    - 'Recognize five French phrases: at the table'
+  bank: language/everyday-french-phrases/03-at-the-table/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What does "du pain" mean?
+    answer: some bread
+    decoys:
+      - some butter
+      - some cheese
+      - some water
+      - some salt
+    source:
+      page: Phrase list, At the table
+      zone: At the table
+    feedback:
+      explanation: '"du pain" means "some bread".'
+  - id: q2
+    type: multiple_choice
+    prompt: What does "du beurre" mean?
+    answer: some butter
+    decoys:
+      - some bread
+      - some cheese
+      - some water
+      - some salt
+    source:
+      page: Phrase list, At the table
+      zone: At the table
+    feedback:
+      explanation: '"du beurre" means "some butter".'
+  - id: q3
+    type: multiple_choice
+    prompt: What does "du fromage" mean?
+    answer: some cheese
+    decoys:
+      - some bread
+      - some butter
+      - some water
+      - some salt
+    source:
+      page: Phrase list, At the table
+      zone: At the table
+    feedback:
+      explanation: '"du fromage" means "some cheese".'
+  - id: q4
+    type: multiple_choice
+    prompt: What does "de l'eau" mean?
+    answer: some water
+    decoys:
+      - some bread
+      - some butter
+      - some cheese
+      - some salt
+    source:
+      page: Phrase list, At the table
+      zone: At the table
+    feedback:
+      explanation: '"de l''eau" means "some water".'
+  - id: q5
+    type: multiple_choice
+    prompt: What does "du sel" mean?
+    answer: some salt
+    decoys:
+      - some bread
+      - some butter
+      - some cheese
+      - some water
+    source:
+      page: Phrase list, At the table
+      zone: At the table
+    feedback:
+      explanation: '"du sel" means "some salt".'

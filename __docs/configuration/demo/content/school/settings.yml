@@ -1,0 +1,22 @@
+# How the demo School is set up.
+term:
+  label: This term
+  weeks: 12
+
+# The kind of worksheet every quiz is printed on: five questions.
+worksheet: upper-5
+
+# Coins for a passed quiz.
+creditPerQuiz: 5
+
+# These go into school.yml as they are, after the teachers and learners.
+school:
+  # No printer is needed: each print is saved under school/artifacts/captures.
+  virtualDevices: true
+  selfService:
+    enabled: true
+  lifecycle:
+    enabled: true
+    economy:
+      enabled: true
+      action: school-unit-complete

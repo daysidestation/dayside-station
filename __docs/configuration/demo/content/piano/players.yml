@@ -1,0 +1,7 @@
+# Who plays the piano. The other piano files use the names on the left; to swap a person, change the
+# username here only.
+
+main: mickey
+second: robin-hood
+beginner: winnie
+visitor: sherlock

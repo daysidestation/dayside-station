@@ -1,0 +1,129 @@
+# The organizer's Triage queue. Each morning brings one mail and one todo, in turn.
+
+# The buttons on a card.
+choices:
+  email:
+    - { key: archive, label: Archive }
+    - { key: reply, label: Reply (draft) }
+    - { key: task, label: Make a todo }
+    - { key: keep, label: Keep in inbox }
+  todo:
+    - { key: do_week, label: Do it this week }
+    - { key: push, label: Push to next month }
+    - { key: drop, label: Drop it }
+    - { key: shrink, label: Turn into a smaller next step… }
+
+# The suggested choice is one of the keys above.
+cards:
+  email:
+    - id: recital
+      title: Can your pianist go third instead?
+      from:
+        name: Music Studio
+        address: office@music-studio.example
+      snippet: >-
+        The violin duet has one violin this week. Could your pianist play third? We print the program tomorrow.
+      step: reply
+      urgent: true
+      suggested: reply
+      why: Asks a question and names a day
+      draft_reply: |-
+        Third is fine. The whistling will be kept to the hallway.
+
+        Thank you for asking first.
+
+    - id: boat-race
+      title: Socks and sandwiches for the boat race
+      from:
+        name: A neighbor
+        address: neighbor@village.example
+      snippet: I can bring dry socks if you bring sandwiches. Or the other way around.
+      step: reply
+      suggested: reply
+      why: From someone you have written to
+      draft_reply: We will bring sandwiches, and a few extra socks to be safe.
+
+    - id: library-sale
+      title: "Library book sale: helpers wanted"
+      from:
+        name: Village Library
+        address: desk@library.example
+      snippet: Two hours on Saturday. Cookies are provided. Lifting is involved.
+      step: unsure
+      suggested: keep
+      why: Could be useful, no reply asked for
+
+    - id: ladder
+      title: Is my ladder at your house?
+      from:
+        name: A neighbor
+        address: neighbor@village.example
+      snippet: It is blue, about ten feet, and was last seen heading toward your gutters.
+      step: reply
+      suggested: reply
+      why: Asks a question
+      draft_reply: It is, and it has been very helpful. We will walk it back this evening.
+
+    - id: choir
+      title: "Choir: low voices still needed"
+      from:
+        name: Village Hall
+        address: hall@village.example
+      snippet: Humming accepted. Thursday evening. Cake after.
+      step: unsure
+      suggested: keep
+      why: Could be useful, no reply asked for
+
+    - id: tide
+      title: Early start at the boatyard?
+      from:
+        name: Boatyard Office
+        address: crew@boatyard.example
+      snippet: Low water moved up. Can your rower be here at seven?
+      step: reply
+      urgent: true
+      suggested: reply
+      why: Names a time and needs an answer
+      draft_reply: Yes, at seven. Please have the coffee ready.
+  todo:
+    - id: kettle
+      title: Compare new kettles
+      source: Household
+      snippet: The old one still whistles.
+      step: todo
+      suggested: drop
+      why: Open for 70 days
+
+    - id: coats
+      title: Sort all the outgrown coats
+      source: Household
+      snippet: Hall closet, attic, and the box marked "maybe".
+      step: todo
+      suggested: shrink
+      why: Moved three times
+
+    - id: photos
+      title: Print the picnic photos
+      source: Household
+      snippet: Only the ones where everybody is looking somewhere near the camera.
+      step: todo
+      suggested: push
+      why: No date, and the week is full
+
+    - id: seeds
+      title: Order spinach seeds
+      source: Garden
+      snippet: Twice as many as last year.
+      step: todo
+      suggested: do_week
+      why: Planting time is close
+
+# What Triage dealt with by itself, one a day in turn.
+already_done:
+  - { kind: email, action: archive, title: Your tide table is ready }
+  - { kind: email, action: archive, title: Weekly seed catalog }
+  - { kind: email, action: keep, title: Dentist reminder for two }
+  - { kind: todo, action: complete, title: Buy graph paper (duplicate) }
+  - { kind: email, action: archive, title: "Receipt: honey rolls" }
+  - { kind: email, action: archive, title: "Lost mitten found, not ours" }
+  - { kind: email, action: archive, title: Library hours this week }

@@ -1,0 +1,47 @@
+# The pictures on the art screens. The generator draws each one itself, by its id.
+
+artist: The After Breakfast Workshop
+credit: Drawn by the demo seeder
+category: Painting
+
+pictures:
+  - id: demo-harbor-before-breakfast
+    title: Harbor before Breakfast
+    year: 1931
+    medium: Oil on sailcloth
+    shape: wide
+  - id: demo-twelve-hills-and-a-kite
+    title: Twelve Hills and a Kite
+    year: 1926
+    medium: Gouache on card
+    shape: wide
+  - id: demo-moon-over-the-boat-shed
+    title: Moon over the Boat Shed
+    year: 1934
+    medium: Oil on board
+    shape: wide
+  - id: demo-honey-still-life
+    title: Honey, a Still Life (Nearly Empty)
+    year: 1927
+    medium: Oil on canvas
+    shape: wide
+  - id: demo-the-long-green-field
+    title: The Long Green Field
+    year: 1929
+    medium: Watercolor
+    shape: wide
+  - id: demo-rain-on-the-skylight
+    title: Rain on the Skylight
+    year: 1938
+    medium: Pastel on paper
+    shape: wide
+  - id: demo-portrait-of-a-lighthouse
+    title: Portrait of a Lighthouse, Facing Left
+    year: 1932
+    medium: Oil on canvas
+    shape: tall
+  - id: demo-a-very-tall-tree
+    title: A Very Tall Tree, with Someone Up It
+    year: 1928
+    medium: Gouache on card
+    shape: tall

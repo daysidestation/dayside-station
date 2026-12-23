@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 /**
  * Refresh rolling synthetic calendar and journal activity for the rendered
- * demo household. No model or network calls are used; a fixed authored bank
- * plus the current local date determines the activity.
+ * demo household. No model or network calls are used; the texts written in
+ * __docs/configuration/demo/content and the current local date determine the
+ * activity.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
+import { readContent } from './demo/content.mjs';
 import { makeRandom, pick } from './demo/random.mjs';
 import { localStamp, localToIso } from './demo/localTime.mjs';
 import { scriptDay } from './demo/script.mjs';
@@ -28,73 +30,15 @@ import { seedSchool } from './demo/school.mjs';
 /** One writer per area. Each returns the counts it wrote. */
 const AREAS = { finance: seedFinance, fitness: seedFitness, health: seedHealth, piano: seedPiano, school: seedSchool, personal: seedPersonal, household: seedHousehold, media: seedMedia, screens: seedScreens, games: seedGames, admin: seedAdmin, portraits: seedPortraits };
 
-const TOO_YOUNG_TO_WRITE = 'winnie';
 const MARKER_NAME = 'demo-seed.marker';
 const MARKER_VALUE = 'dayside-demo-seed-v1';
 const SEED_ID_PREFIX = 'dayside-demo-seed__';
 const DEFAULT_PAST_DAYS = 14;
 const DEFAULT_FUTURE_DAYS = 14;
 
-const DAILY_BANK = {
-  0: [
-    { summary: 'Weekly plan', time: '17:30', minutes: 30, colorId: '#33b679' },
-    { summary: 'Family reading hour', time: '10:30', minutes: 45, colorId: '#7986cb' },
-    { summary: 'Art and sketching', time: '15:00', minutes: 60, colorId: '#e67c73' },
-  ],
-  1: [
-    { summary: 'School reading', time: '16:00', minutes: 40, colorId: '#4285f4' },
-    { summary: 'Piano practice', time: '17:00', minutes: 30, colorId: '#8e24aa' },
-    { summary: 'Evening walk', time: '18:00', minutes: 35, colorId: '#33b679' },
-  ],
-  2: [
-    { summary: 'Creative writing', time: '16:15', minutes: 45, colorId: '#7986cb' },
-    { summary: 'Fitness circuit', time: '17:30', minutes: 35, colorId: '#4285f4' },
-    { summary: 'Library visit', time: '15:30', minutes: 60, colorId: '#e67c73' },
-  ],
-  3: [
-    { summary: 'Piano practice', time: '16:30', minutes: 35, colorId: '#8e24aa' },
-    { summary: 'Science project', time: '17:00', minutes: 45, colorId: '#4285f4' },
-    { summary: 'Family game', time: '18:00', minutes: 50, colorId: '#f4511e' },
-  ],
-  4: [
-    { summary: 'Lesson review', time: '16:00', minutes: 40, colorId: '#4285f4' },
-    { summary: 'Stretch and move', time: '17:30', minutes: 30, colorId: '#33b679' },
-    { summary: 'Art workshop', time: '15:45', minutes: 50, colorId: '#e67c73' },
-  ],
-  5: [
-    { summary: 'Week in review', time: '17:00', minutes: 25, colorId: '#7986cb' },
-    { summary: 'Music practice', time: '16:30', minutes: 35, colorId: '#8e24aa' },
-    { summary: 'Movie night', time: '19:00', minutes: 100, colorId: '#f4511e' },
-  ],
-  6: [
-    { summary: 'Park walk', time: '10:30', minutes: 50, colorId: '#33b679' },
-    { summary: 'Piano practice', time: '14:00', minutes: 35, colorId: '#8e24aa' },
-    { summary: 'Reading hour', time: '15:30', minutes: 45, colorId: '#7986cb' },
-  ],
-};
-
-const EXTRA_BANK = [
-  { summary: 'Garden project', time: '11:00', minutes: 45, colorId: '#33b679' },
-  { summary: 'Board game session', time: '16:00', minutes: 50, colorId: '#f4511e' },
-  { summary: 'Listening practice', time: '18:00', minutes: 25, colorId: '#8e24aa' },
-  { summary: 'Nature journal', time: '15:00', minutes: 30, colorId: '#7986cb' },
-  { summary: 'Movement break', time: '13:30', minutes: 20, colorId: '#4285f4' },
-];
-
-const JOURNAL_BANK = [
-  'I finished a focused reading session and saved one idea to revisit.',
-  'I practiced a short music passage and noticed a smoother transition.',
-  'I tried a new movement routine and recorded how it felt.',
-  'I worked through a lesson and wrote down the next small step.',
-  'I spent time making something and noted what I want to try next.',
-  'I reviewed the week and picked one goal for tomorrow.',
-  'I listened to a new piece of music and wrote down what stood out.',
-  'I took a walk and saved a few observations from the day.',
-  'I tried a puzzle and wrote down the strategy that helped.',
-  'I read a chapter and marked a passage to discuss later.',
-  'I practiced a skill slowly, then repeated it at a comfortable pace.',
-  'I made a simple plan for the next few days.',
-];
+const CALENDAR = readContent('calendar/household');
+const JOURNAL = readContent('journal/entries');
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 function usage() {
   return [
@@ -108,6 +52,7 @@ function usage() {
     '  --past-days=<number>   Calendar days before today (default: 14)',
     '  --future-days=<number> Calendar days after today (default: 14)',
     '  --areas=<names>        Only these areas, comma separated: ' + Object.keys(AREAS).join(', '),
+    '  --server-running       Leave alone the files a running server writes itself',
     '  --dry-run              Print counts without writing files',
   ].join('\n');
 }
@@ -123,6 +68,7 @@ function parseArgs(argv) {
     pastDays: DEFAULT_PAST_DAYS,
     futureDays: DEFAULT_FUTURE_DAYS,
     dryRun: false,
+    serverRunning: false,
   };
 
   const args = [...argv];
@@ -136,6 +82,10 @@ function parseArgs(argv) {
     if (arg === '--help' || arg === '-h') {
       console.log(usage());
       process.exit(0);
+    }
+    if (arg === '--server-running') {
+      options.serverRunning = true;
+      continue;
     }
     if (arg === '--dry-run') {
       options.dryRun = true;
@@ -259,7 +209,7 @@ function calendarEvent(date, template, slot, users, timeZone, random) {
       displayName: user.name,
       responseStatus: 'accepted',
     })),
-    colorId: template.colorId,
+    colorId: template.color,
     status: 'confirmed',
   };
 }
@@ -269,10 +219,9 @@ function generateCalendarEvents(today, options, users, timeZone) {
   for (let offset = -options.pastDays; offset <= options.futureDays; offset += 1) {
     const date = addDays(today, offset);
     const random = makeRandom(options.seed + ':calendar:' + date);
-    const weekday = new Date(date + 'T00:00:00.000Z').getUTCDay();
-    const bank = DAILY_BANK[weekday];
+    const bank = CALENDAR.weekdays[WEEKDAYS[new Date(date + 'T00:00:00.000Z').getUTCDay()]];
     const selected = [pick(random, bank)];
-    if (random() < 0.28) selected.push(pick(random, EXTRA_BANK));
+    if (random() < 0.28) selected.push(pick(random, CALENDAR.extras));
     selected.forEach((template, index) => {
       events.push(calendarEvent(date, template, index, users, timeZone, random));
     });
@@ -282,7 +231,7 @@ function generateCalendarEvents(today, options, users, timeZone) {
 
 function generateJournalMessages(today, now, options, users, timeZone) {
   const messages = [];
-  const writers = users.filter((user) => user.id !== TOO_YOUNG_TO_WRITE);
+  const writers = users.filter((user) => !JOURNAL.too_young_to_write.includes(user.id));
   const days = Math.min(options.pastDays, 13);
   for (let offset = -days; offset <= 0; offset += 1) {
     const date = addDays(today, offset);
@@ -295,7 +244,7 @@ function generateJournalMessages(today, now, options, users, timeZone) {
     messages.push({
       id: messageId,
       role: 'user',
-      content: pick(random, JOURNAL_BANK),
+      content: pick(random, JOURNAL.entries),
       senderId: user.id,
       senderName: user.name,
       timestamp: writtenAt.toISOString(),
@@ -406,6 +355,7 @@ async function main() {
   const context = {
     dataDir, mediaDir: options.mediaDir ? path.resolve(options.mediaDir) : undefined,
     today, now: moment, seed: options.seed, timeZone, users, dryRun: options.dryRun,
+    serverRunning: options.serverRunning,
   };
   const areas = {};
   const failed = [];

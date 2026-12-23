@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/23-simplest-form-challenge/quiz
+title: Simplest form, challenge
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-23
+  title: Simplest form, challenge
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-3
+  sequence: 23
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Write a fraction in simplest form
+  bank: math/fractions-step-by-step/23-simplest-form-challenge/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: Write 48/52 in simplest form.
+    answer: 12/13
+    decoys:
+      - 12/14
+      - 13/15
+      - 12/16
+      - 15/17
+    source:
+      page: Simplest form, challenge
+      zone: Simplest form, challenge
+    feedback:
+      explanation: Divide the top and the bottom by 4.
+  - id: q2
+    type: multiple_choice
+    prompt: Write 65/70 in simplest form.
+    answer: 13/14
+    decoys:
+      - 13/15
+      - 14/16
+      - 13/17
+      - 16/18
+    source:
+      page: Simplest form, challenge
+      zone: Simplest form, challenge
+    feedback:
+      explanation: Divide the top and the bottom by 5.
+  - id: q3
+    type: multiple_choice
+    prompt: Write 28/30 in simplest form.
+    answer: 14/15
+    decoys:
+      - 14/16
+      - 15/17
+      - 14/18
+      - 17/19
+    source:
+      page: Simplest form, challenge
+      zone: Simplest form, challenge
+    feedback:
+      explanation: Divide the top and the bottom by 2.
+  - id: q4
+    type: multiple_choice
+    prompt: Write 45/48 in simplest form.
+    answer: 15/16
+    decoys:
+      - 15/17
+      - 16/18
+      - 15/19
+      - 18/20
+    source:
+      page: Simplest form, challenge
+      zone: Simplest form, challenge
+    feedback:
+      explanation: Divide the top and the bottom by 3.
+  - id: q5
+    type: multiple_choice
+    prompt: Write 64/68 in simplest form.
+    answer: 16/17
+    decoys:
+      - 16/18
+      - 17/19
+      - 16/20
+      - 19/21
+    source:
+      page: Simplest form, challenge
+      zone: Simplest form, challenge
+    feedback:
+      explanation: Divide the top and the bottom by 4.

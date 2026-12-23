@@ -1,0 +1,27 @@
+# Friday games night: quiz and charades by turns, and the two quizzes by turns.
+# Players are named as in players.yml. `over` is when the night is written down.
+
+starts: '19:00'
+over: '20:40'
+
+quizzes:
+  - jeopardy:house-favorites
+  - jeopardy:clues-and-puzzles
+teams:
+  - id: team-1
+    name: The Grown-ups
+    color: '#3b82f6'
+    members: [head, rider, chessPlayer]
+  - id: team-2
+    name: The Kids
+    color: '#f59e0b'
+    members: [climber, gamer, visitor]
+
+charades: charades:family-night
+# `sees` is how a player gets the clue: as words, or as a picture for somebody who does not read yet.
+charadesPlayers:
+  - { who: rider, sees: text }
+  - { who: gamer, sees: text }
+  - { who: climber, sees: text }
+  - { who: little, sees: image }
+  - { who: visitor, sees: text }

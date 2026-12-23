@@ -1,0 +1,24 @@
+# The courses the demo School teaches, in the order they are listed, and when
+# each one meets. The courses themselves are in the folders under courses/.
+# A course has one lesson for each meeting; the four-week script starts it over.
+- folder: math/fractions-step-by-step
+  posterColor: '#2f6f8f'
+  meets: [Monday, Wednesday]
+  startsAt: '09:00'
+
+- folder: science/kitchen-garden-botany
+  posterColor: '#3f7a4a'
+  meets: [Tuesday]
+  startsAt: '09:40'
+
+# Filed under arts: School asks for the lesson and the daily reading together
+# when both sit under English.
+- folder: arts/scenes-from-shakespeare
+  posterColor: '#7a3340'
+  meets: [Thursday]
+  startsAt: '10:15'
+
+- folder: language/everyday-french-phrases
+  posterColor: '#4a4f8c'
+  meets: [Friday]
+  startsAt: '10:50'

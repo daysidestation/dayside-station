@@ -1,0 +1,57 @@
+# Things to listen to that are not songs with words. All of it is played by the demo itself.
+
+# Shown as the artist of the tracks and sounds below.
+artist: The Demo Music Box
+
+# Long, slow tracks made from the songs in songs.yml. The tunes play in turn, and the whole thing
+# as many times as rounds says. bpm: beats a minute.
+tracks:
+  - file: audio/music-box/01-evening-music-box.wav
+    title: Evening Music Box
+    album: Music Box
+    rounds: 2
+    bpm: 72
+    songs:
+      - Silent Night
+      - Abide with Me
+      - Twinkle, Twinkle, Little Star
+  - file: audio/music-box/02-kitchen-waltz.wav
+    title: Kitchen Waltz
+    album: Music Box
+    rounds: 2
+    bpm: 132
+    songs:
+      - Amazing Grace
+      - Row, Row, Row Your Boat
+      - London Bridge
+  - file: audio/music-box/03-counting-stairs.wav
+    title: Counting the Stairs
+    album: Music Box
+    rounds: 2
+    bpm: 124
+    songs:
+      - Mary Had a Little Lamb
+      - Are You Sleeping?
+      - Joyful, Joyful, We Adore Thee
+
+# Soft noise that swells and falls. swellSeconds: how long one swell takes. softness: a higher
+# number is a brighter hiss, a lower one a deeper rumble.
+calm:
+  - file: audio/calm/01-rain-on-the-roof.wav
+    title: Rain on the Roof
+    album: Calm Sounds
+    seconds: 330
+    swellSeconds: 23
+    softness: 0.22
+  - file: audio/calm/02-slow-surf.wav
+    title: Slow Surf
+    album: Calm Sounds
+    seconds: 330
+    swellSeconds: 11
+    softness: 0.05
+
+# Short sounds for the stream channels' buttons, with notes written as in songs.yml.
+chimes:
+  - { file: audio/chimes/doorbell.wav, title: Doorbell, album: Chimes, bpm: 90, tune: E5 C5/2 }
+  - { file: audio/chimes/fanfare.wav, title: Small Fanfare, album: Chimes, bpm: 200, tune: G4 C5 E5 G5/2 E5 G5/3 }
+  - { file: audio/chimes/bedtime.wav, title: Bedtime Chime, album: Chimes, bpm: 70, tune: G5 E5 C5/2 }

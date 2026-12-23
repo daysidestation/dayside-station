@@ -19,7 +19,8 @@ import { checkCourseBanks } from '../../../__app_modules/learning/school/cli/cou
 import { createSchoolLearnerDirectory } from '../../../__app_modules/learning/school/server/composition/learner-directory.mjs';
 import { createSchoolLifecycle } from '../../../__app_modules/learning/school/server/composition/schoolLifecycle.mjs';
 import { isSchoolConfigured } from '../../../__app_modules/learning/school/server/composition/schoolConfigured.mjs';
-import { PEOPLE, seedSchool } from '../../../tools/config/demo/school.mjs';
+import { readContent } from '../../../tools/config/demo/content.mjs';
+import { seedSchool } from '../../../tools/config/demo/school.mjs';
 import { COURSES } from '../../../tools/config/demo/school-courses.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -86,7 +87,8 @@ async function openSchool(home, now = `${TODAY}T17:00:00.000Z`, { warm = true } 
   return { config, configService, roster, datastore, schoolService, lifecycle, teacherDay, clock, api: request(app) };
 }
 
-const { learner1, learner2, preschooler1, teacher1, teacher2 } = PEOPLE;
+const { teachers, learners, preschoolers } = readContent('school/people');
+const { learner1, learner2, preschooler1, teacher1, teacher2 } = Object.fromEntries([...teachers, ...learners, ...preschoolers].map(({ id, person }) => [id, person]));
 
 describe('demo School', () => {
   let home;

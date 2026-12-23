@@ -1,0 +1,111 @@
+# The Life app's story for the archer (see people.yml): the plan, the daily check-ins and the reviews.
+# Dates are counted from the day the current four-week story began. The names of the fields in the plan are
+# the app's own.
+
+plan:
+  purpose:
+    statement: Aim well, and share what I get.
+    adopted: 80 days ago
+    last_reviewed: 15 days ago
+    review_cadence: season
+    notes: First plan. Two spelling errors fixed by a guest with a magnifying glass.
+  values:
+    - id: skill
+      name: Skill
+      rank: 1
+      description: One more round of arrows.
+      alignment: aligned
+
+    - id: learning
+      name: Learning
+      rank: 2
+      description: Even geometry, now that it explains arcs.
+      alignment: aligned
+
+    - id: fairness
+      name: Fairness
+      rank: 3
+      description: If I have three coins, somebody else needs one.
+      alignment: aligned
+
+    - id: family
+      name: Family
+      rank: 4
+      description: Supper, chores and the good chair.
+      alignment: drifting
+  # The steps say when the goal reached each stage.
+  goals:
+    - id: thirty-paces
+      name: Hit the middle from thirty paces
+      quality: focused
+      why: Twenty paces is getting friendly.
+      steps:
+        considered: 70 days ago
+        ready: 66 days ago
+        committed: 62 days ago
+      deadline: in 40 days
+      metrics:
+        - { name: Middles out of ten, current: 6, target: 8 }
+
+    - id: giving-jar
+      name: Fill the giving jar twice
+      quality: focused
+      why: The food shelf runs low at the end of the month.
+      steps:
+        considered: 50 days ago
+        ready: 48 days ago
+        committed: 45 days ago
+      deadline: in 25 days
+      metrics:
+        - { name: Jars given, current: 1, target: 2 }
+      milestones:
+        - { name: First jar delivered, completed: true, completed_date: 18 days ago }
+  beliefs:
+    - id: slow-breath
+      if: I breathe out before I let go
+      then: the arrow lands where I looked
+      state: testing
+      confidence: 0.6
+      evidence:
+        - { type: confirmation, date: 22 days ago, note: Five in a row }
+        - { type: disconfirmation, date: 14 days ago, note: Hit the hedge. Breathed beautifully. }
+  qualities:
+    - id: focused
+      name: Focused
+      description: One target at a time.
+      principles:
+        - Look, breathe, then let go
+      rules:
+        - id: desk-first
+          trigger: I pick up the bow
+          action: check that my essay is done
+          times_triggered: 20
+          times_followed: 11
+          times_helped: 9
+  feedback:
+    - type: win
+      date: 18 days ago
+      content: Carried the full jar to the food shelf. It is heavier than it looks.
+      related_goals:
+        - giving-jar
+  # Which value the time in each calendar counts toward.
+  calendar_values:
+    Archery: skill
+    School: learning
+    Giving: fairness
+    Family: family
+  # The check-ins this person does: morning, evening, weekly, and at the end of a longer stretch.
+  ceremonies:
+    - unit_intention
+    - cycle_retro
+
+# A chance is the share of days on which it happens, from 0 to 1. One text is picked each time.
+check_ins:
+  morning_chance: 0.4
+  evening_chance: 0
+  intentions:
+    - Essay first, bow second.
+    - Ten clean arrows.
+    - Find the one in the hedge.
+    - Count the jar.
+  observations: []

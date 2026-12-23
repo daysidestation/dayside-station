@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: science/kitchen-garden-botany/13-plants-that-defend-themselves/quiz
+title: Plants that defend themselves
+lesson:
+  schema: school.unit/v1
+  unitId: kitchen-garden-botany-13
+  title: Plants that defend themselves
+  subject: science
+  courseId: kitchen-garden-botany
+  module: part-2
+  sequence: 13
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Give examples of plant defenses
+  bank: science/kitchen-garden-botany/13-plants-that-defend-themselves/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What makes a nettle sting?
+    answer: Hollow hairs
+    decoys:
+      - Sharp thorns
+      - Bitter sap
+      - Hard bark
+      - Thick wax
+    source:
+      page: Lesson 13, defenses
+      zone: Plants that defend themselves
+    feedback:
+      explanation: The hairs break and release an irritating fluid.
+  - id: q2
+    type: multiple_choice
+    prompt: A rose's sharp points protect it from what?
+    answer: Grazing animals
+    decoys:
+      - Heavy rain
+      - Strong sun
+      - Cold wind
+      - Dry soil
+    source:
+      page: Lesson 13, defenses
+      zone: Plants that defend themselves
+    feedback:
+      explanation: They also help the stem to climb.
+  - id: q3
+    type: multiple_choice
+    prompt: Why does a cactus have spines in place of broad leaves?
+    answer: To save water
+    decoys:
+      - To make pollen
+      - To catch flies
+      - To store salt
+      - To grow taller
+    source:
+      page: Lesson 13, deserts
+      zone: Plants that defend themselves
+    feedback:
+      explanation: Spines lose little water and keep thirsty animals away.
+  - id: q4
+    type: multiple_choice
+    prompt: Why does a sundew trap insects?
+    answer: For nitrogen
+    decoys:
+      - For oxygen
+      - For sunlight
+      - For shelter
+      - For pollen
+    source:
+      page: Lesson 13, bogs
+      zone: Plants that defend themselves
+    feedback:
+      explanation: Bog soil is poor in the minerals plants need.
+  - id: q5
+    type: multiple_choice
+    prompt: What does a waxy leaf surface do?
+    answer: Holds water in
+    decoys:
+      - Lets insects in
+      - Makes seeds grow
+      - Turns light green
+      - Draws bees closer
+    source:
+      page: Lesson 13, deserts
+      zone: Plants that defend themselves
+    feedback:
+      explanation: The wax is called the cuticle.

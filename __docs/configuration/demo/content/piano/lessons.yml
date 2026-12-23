@@ -1,0 +1,106 @@
+# The demo piano's video lessons, backing tracks and album. The films and the music are made from what
+# is written here: a drawn keyboard whose keys light up as they sound.
+#
+# courses: `file` is the lesson's file name and sets the order. A lesson plays one of:
+#   piece: bars of a score from scores.yml, a little slower than written.
+#   notes: one after another, a beat each, at `bpm`. C4 is middle C, and C4+E4+G4 is a chord. With
+#     `andBackDown` they are played down again too.
+# backingTracks: the left hand alone, so the tune is left for the person at the piano.
+# album: every score in scores.yml as a music track.
+# watched: who has watched how much, with the day. 100 percent is a finished lesson.
+
+courses:
+  - folder: first-tunes
+    title: First Tunes
+    summary: Find your hand position, then play four tunes everybody knows.
+    lessons:
+      - file: 01-five-notes
+        title: Five notes, five fingers
+        hand: right
+        bpm: 76
+        notes: C4 D4 E4 F4 G4
+        andBackDown: true
+      - file: 02-left-hand
+        title: The left hand joins in
+        hand: left
+        bpm: 76
+        notes: C3 D3 E3 F3 G3
+        andBackDown: true
+      - file: 03-hot-cross-buns
+        title: Hot Cross Buns
+        piece: hot-cross-buns
+        bars: { from: 1, to: 4 }
+      - file: 04-twinkle
+        title: 'Twinkle, Twinkle: the first line'
+        piece: twinkle-twinkle
+        bars: { from: 1, to: 4 }
+      - file: 05-ode-to-joy
+        title: 'Ode to Joy: the opening'
+        piece: ode-to-joy
+        bars: { from: 1, to: 8 }
+      - file: 06-minuet
+        title: 'Minuet in G: eight bars'
+        piece: minuet-in-g
+        bars: { from: 1, to: 8 }
+  - folder: scales-and-chords
+    title: Scales and Chords
+    summary: Four short warm-ups to play along with.
+    lessons:
+      - file: 01-c-major
+        title: C major, up and down
+        hand: right
+        bpm: 88
+        notes: C4 D4 E4 F4 G4 A4 B4 C5
+        andBackDown: true
+      - file: 02-g-major
+        title: G major, with one sharp
+        hand: right
+        bpm: 88
+        notes: G4 A4 B4 C5 D5 E5 F#5 G5
+        andBackDown: true
+      - file: 03-a-minor
+        title: A minor
+        hand: right
+        bpm: 80
+        notes: A3 B3 C4 D4 E4 F4 G4 A4
+        andBackDown: true
+      - file: 04-three-chords
+        title: 'Three chords: C, F and G'
+        hand: right
+        bpm: 60
+        notes: C4+E4+G4 C4+F4+A4 C4+E4+G4 B3+D4+G4 C4+E4+G4 C4+F4+A4 B3+D4+G4 C4+E4+G4
+
+backingTracks:
+  title: Play-along
+  tracks:
+    - file: 01-ode-to-joy
+      title: Ode to Joy (left hand only)
+      piece: ode-to-joy
+      hand: left
+      bars: { from: 1, to: 16 }
+    - file: 02-twinkle-twinkle
+      title: Twinkle, Twinkle (left hand only)
+      piece: twinkle-twinkle
+      hand: left
+      bars: { from: 1, to: 12 }
+
+album:
+  folder: pieces-we-play
+  title: Pieces We Play
+  artist: The Demo Music Box
+  cover: ode-to-joy # its first chord is the picture
+
+watched:
+  - who: main
+    course: first-tunes
+    lessons:
+      - { lesson: 01-five-notes, when: 9 days ago, percent: 100 }
+      - { lesson: 02-left-hand, when: 6 days ago, percent: 100 }
+      - { lesson: 03-hot-cross-buns, when: 3 days ago, percent: 100 }
+      - { lesson: 04-twinkle, when: yesterday, percent: 45 }
+      - { lesson: 04-twinkle, when: today, percent: 80 }
+  - who: second
+    course: scales-and-chords
+    lessons:
+      - { lesson: 01-c-major, when: 4 days ago, percent: 100 }
+      - { lesson: 02-g-major, when: 2 days ago, percent: 60 }

@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/21-naming-fractions-challenge/quiz
+title: Naming fractions, challenge
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-21
+  title: Naming fractions, challenge
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-3
+  sequence: 21
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Name the shaded part of a whole
+  bank: math/fractions-step-by-step/21-naming-fractions-challenge/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: A bar is cut into 15 equal parts and 3 are shaded. What fraction is shaded?
+    answer: 3/15
+    decoys:
+      - 15/3
+      - 12/15
+      - 3/12
+      - 3/16
+    source:
+      page: Naming fractions, challenge
+      zone: Naming fractions, challenge
+    feedback:
+      explanation: 3 of the 15 equal parts are shaded.
+  - id: q2
+    type: multiple_choice
+    prompt: A bar is cut into 16 equal parts and 4 are shaded. What fraction is shaded?
+    answer: 4/16
+    decoys:
+      - 16/4
+      - 12/16
+      - 4/12
+      - 4/17
+    source:
+      page: Naming fractions, challenge
+      zone: Naming fractions, challenge
+    feedback:
+      explanation: 4 of the 16 equal parts are shaded.
+  - id: q3
+    type: multiple_choice
+    prompt: A bar is cut into 17 equal parts and 2 are shaded. What fraction is shaded?
+    answer: 2/17
+    decoys:
+      - 17/2
+      - 15/17
+      - 2/15
+      - 2/18
+    source:
+      page: Naming fractions, challenge
+      zone: Naming fractions, challenge
+    feedback:
+      explanation: 2 of the 17 equal parts are shaded.
+  - id: q4
+    type: multiple_choice
+    prompt: A bar is cut into 18 equal parts and 3 are shaded. What fraction is shaded?
+    answer: 3/18
+    decoys:
+      - 18/3
+      - 15/18
+      - 3/15
+      - 3/19
+    source:
+      page: Naming fractions, challenge
+      zone: Naming fractions, challenge
+    feedback:
+      explanation: 3 of the 18 equal parts are shaded.
+  - id: q5
+    type: multiple_choice
+    prompt: A bar is cut into 19 equal parts and 4 are shaded. What fraction is shaded?
+    answer: 4/19
+    decoys:
+      - 19/4
+      - 15/19
+      - 4/15
+      - 4/20
+    source:
+      page: Naming fractions, challenge
+      zone: Naming fractions, challenge
+    feedback:
+      explanation: 4 of the 19 equal parts are shaded.

@@ -231,6 +231,19 @@ describe('running the household seeder through the day', () => {
     expect(snapshot(path.join(work, 'hours'))).toEqual(hours);
   }, 240_000);
 
+  it('never touches the journal file a running server is writing, and fills it in once that day is over', async () => {
+    render('live');
+    const shard = (day) => household('live', `apps/economy/market/journal/${day}.yml`); // one file per UTC day
+    const whileRunning = (day, hour) => seedHousehold(options('live', { today: day, now: at(day, hour), serverRunning: true }));
+    await run('live', TODAY, 10);
+    const before = fs.readFileSync(shard(TODAY), 'utf8');
+    await whileRunning(TODAY, 16);
+    expect(fs.readFileSync(shard(TODAY), 'utf8')).toBe(before);
+    await whileRunning('2026-12-23', 10);
+    expect(load(shard(TODAY)).length).toBeGreaterThan(before.split('\n- ').length);
+    expect(fs.existsSync(shard('2026-12-23'))).toBe(false);
+  }, 120_000);
+
   it('two days later fills the days between and leaves a visitor\'s changes alone', async () => {
     const edit = (relative, change) => {
       const file = household('hours', relative);

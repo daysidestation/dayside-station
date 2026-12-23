@@ -1,0 +1,113 @@
+# What fills the Life log besides calendars. Each day picks from these lists.
+
+# By role (see people.yml).
+todos:
+  organizer:
+    - Mail the electric bill
+    - Order more graph paper
+    - Label the lunch boxes
+    - Book two dentist visits
+    - Return library books
+    - Plan next week's lessons
+    - Sort outgrown coats
+    - Refill the first aid box
+  rider:
+    - Oil the chain
+    - Patch the spare tube
+    - Pick spinach before it bolts
+    - Sharpen the kitchen knives
+    - Fix the squeaky gate
+    - Order brake pads
+    - Sweep the garage
+  archer:
+    - Wax the bowstring
+    - Find the arrow in the hedge
+    - Finish the essay
+    - Count the giving jar
+    - Return the borrowed whetstone
+  detective:
+    - Label the soil samples
+    - Return the magnifying glass
+    - Write up the biscuit matter
+    - Solve the Sunday puzzle in ink
+
+# Pieces listened to in the evening.
+music:
+  - { title: Clair de lune, artist: Claude Debussy, album: Suite bergamasque }
+  - { title: Gymnopedie No. 1, artist: Erik Satie, album: Three Gymnopedies }
+  - { title: The Entertainer, artist: Scott Joplin, album: Rags for Piano }
+  - { title: Maple Leaf Rag, artist: Scott Joplin, album: Rags for Piano }
+  - { title: Morning Mood, artist: Edvard Grieg, album: Peer Gynt }
+  - { title: The Swan, artist: Camille Saint-Saens, album: Carnival of the Animals }
+  - { title: Prelude in E minor, artist: Frederic Chopin, album: Preludes }
+  - { title: Traumerei, artist: Robert Schumann, album: Scenes from Childhood }
+
+# Places visited, with what the visitor said about them.
+places:
+  - { name: Village Library, category: Library, comment: Left with more books than arms. }
+  - { name: Green Valley Market, category: Grocery, comment: They had the good spinach. }
+  - { name: Harbor Overlook, category: Scenic lookout, comment: Windy enough to steal a hat. }
+  - { name: Corner Bakery, category: Bakery, comment: Honey rolls gone by nine. }
+  - { name: Lighthouse Hill, category: Trail, comment: Up was slow. Down was not. }
+  - { name: Village Hall, category: Community center, comment: The chairs squeak in two keys. }
+
+# The parents' mail.
+mail:
+  - direction: received
+    name: Village Library
+    address: desk@library.example
+    subject: Three holds are ready
+    snippet: Your books are on the shelf by the door until Friday.
+
+  - direction: received
+    name: Music Studio
+    address: office@music-studio.example
+    subject: Recital order for this month
+    snippet: Your pianist plays fourth, after the violin duet.
+
+  - direction: sent
+    name: Music Studio
+    address: office@music-studio.example
+    subject: "Re: Recital order"
+    snippet: Fourth is fine. There may be whistling.
+
+  - direction: received
+    name: Boatyard Office
+    address: crew@boatyard.example
+    subject: Tide table for next week
+    snippet: Low water moves to mid-morning, so we start early on Tuesday.
+
+  - direction: sent
+    name: A neighbor
+    address: neighbor@village.example
+    subject: Soup on the step
+    snippet: The pot is hot. The lid sticks. Keep the bread.
+
+# The parents' receipts, in dollars.
+shopping:
+  - shop: Green Valley Market
+    total: 38.4
+    items:
+      - Spinach, three bunches
+      - Oats
+      - Milk
+      - Honey, large jar
+
+  - shop: Paper Lane
+    total: 14.25
+    items:
+      - Sketch pad
+      - Soft pencils
+
+  - shop: Hardware & Home
+    total: 27.8
+    items:
+      - Bike tube
+      - Gate hinge
+      - Chain oil
+
+  - shop: Corner Bakery
+    total: 11.5
+    items:
+      - Honey rolls
+      - Rye loaf

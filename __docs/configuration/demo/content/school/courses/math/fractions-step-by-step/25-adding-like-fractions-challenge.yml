@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/25-adding-like-fractions-challenge/quiz
+title: Adding like fractions, challenge
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-25
+  title: Adding like fractions, challenge
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-3
+  sequence: 25
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Add fractions with the same denominator
+  bank: math/fractions-step-by-step/25-adding-like-fractions-challenge/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: 2/27 + 2/27 = ?
+    answer: 4/27
+    decoys:
+      - 4/54
+      - 5/27
+      - 4/28
+      - 6/27
+    source:
+      page: Adding like fractions, challenge
+      zone: Adding like fractions, challenge
+    feedback:
+      explanation: 'The parts are the same size, so add the tops: 2 + 2.'
+  - id: q2
+    type: multiple_choice
+    prompt: 3/29 + 3/29 = ?
+    answer: 6/29
+    decoys:
+      - 6/58
+      - 7/29
+      - 9/29
+      - 6/30
+    source:
+      page: Adding like fractions, challenge
+      zone: Adding like fractions, challenge
+    feedback:
+      explanation: 'The parts are the same size, so add the tops: 3 + 3.'
+  - id: q3
+    type: multiple_choice
+    prompt: 1/31 + 2/31 = ?
+    answer: 3/31
+    decoys:
+      - 3/62
+      - 4/31
+      - 2/31
+      - 3/32
+    source:
+      page: Adding like fractions, challenge
+      zone: Adding like fractions, challenge
+    feedback:
+      explanation: 'The parts are the same size, so add the tops: 1 + 2.'
+  - id: q4
+    type: multiple_choice
+    prompt: 2/33 + 3/33 = ?
+    answer: 5/33
+    decoys:
+      - 5/66
+      - 6/33
+      - 5/34
+      - 7/33
+    source:
+      page: Adding like fractions, challenge
+      zone: Adding like fractions, challenge
+    feedback:
+      explanation: 'The parts are the same size, so add the tops: 2 + 3.'
+  - id: q5
+    type: multiple_choice
+    prompt: 3/35 + 2/35 = ?
+    answer: 1/7
+    decoys:
+      - 5/70
+      - 6/35
+      - 5/36
+      - 7/35
+    source:
+      page: Adding like fractions, challenge
+      zone: Adding like fractions, challenge
+    feedback:
+      explanation: 'The parts are the same size, so add the tops: 3 + 2.'

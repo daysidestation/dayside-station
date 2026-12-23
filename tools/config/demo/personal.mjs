@@ -1,8 +1,9 @@
 /**
  * The demo household's personal and reading apps: life plans, lifelog, gratitude,
  * weekly review, notes, triage, the feed and the newspaper.
- * To rename someone, change their username here. The text banks name nobody.
+ * What everyone wrote is in __docs/configuration/demo/content/personal, by the parts in people.yml.
  */
+import { readContent } from './content.mjs';
 import { seedLife } from './personal-life.mjs';
 import { seedLifelog } from './personal-lifelog.mjs';
 import { seedHouseholdPages } from './personal-pages.mjs';
@@ -10,15 +11,8 @@ import { seedReading } from './personal-reading.mjs';
 import { dayNumber, isoAt, openData, openLedger } from './personal-files.mjs';
 import { SCRIPT_DAYS } from './script.mjs';
 
-export const PEOPLE = {
-  organizer: 'olive', // parent, runs the house
-  rider: 'popeye', // parent, rides and gardens
-  archer: 'robin-hood', // 13, archery, gives coins away
-  pianist: 'mickey', // 10, piano and whistling
-  little: 'winnie', // 4, hums, honey
-  detective: 'sherlock', // guest, thorough notes
-  visitor: 'dorothy', // guest, films and singalongs
-};
+/** Each part, and the username of who plays it. */
+export const PEOPLE = readContent('personal/people');
 
 /**
  * Writes what has happened up to `now`. Run it as often as you like: each run adds what is

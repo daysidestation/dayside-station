@@ -1,0 +1,22 @@
+# The arcade titles in the play record. They are made up, so there is no game file behind them.
+
+device: living-room-tv
+console: homebrew
+consoleLabel: Homebrew
+
+titles:
+  barnacle:
+    contentId: arcade:homebrew/barnacle-bounce
+    title: Barnacle Bounce
+  whistle:
+    contentId: arcade:homebrew/whistle-stop-racer
+    title: Whistle Stop Racer
+  turnip:
+    contentId: arcade:homebrew/turnip-tumble
+    title: Turnip Tumble
+  lantern:
+    contentId: arcade:homebrew/lantern-cave
+    title: Lantern Cave
+  honey:
+    contentId: arcade:homebrew/honeycomb-hop
+    title: Honeycomb Hop

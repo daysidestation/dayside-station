@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: language/everyday-french-phrases/01-greetings/quiz
+title: Greetings
+lesson:
+  schema: school.unit/v1
+  unitId: everyday-french-phrases-01
+  title: Greetings
+  subject: language
+  courseId: everyday-french-phrases
+  module: part-1
+  sequence: 1
+  grades:
+    - lower
+    - upper
+  objectives:
+    - 'Recognize five French phrases: greetings'
+  bank: language/everyday-french-phrases/01-greetings/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What does "bonjour" mean?
+    answer: hello
+    decoys:
+      - goodbye
+      - good evening
+      - see you tomorrow
+      - good night
+    source:
+      page: Phrase list, Greetings
+      zone: Greetings
+    feedback:
+      explanation: '"bonjour" means "hello".'
+  - id: q2
+    type: multiple_choice
+    prompt: What does "au revoir" mean?
+    answer: goodbye
+    decoys:
+      - hello
+      - good evening
+      - see you tomorrow
+      - good night
+    source:
+      page: Phrase list, Greetings
+      zone: Greetings
+    feedback:
+      explanation: '"au revoir" means "goodbye".'
+  - id: q3
+    type: multiple_choice
+    prompt: What does "bonsoir" mean?
+    answer: good evening
+    decoys:
+      - hello
+      - goodbye
+      - see you tomorrow
+      - good night
+    source:
+      page: Phrase list, Greetings
+      zone: Greetings
+    feedback:
+      explanation: '"bonsoir" means "good evening".'
+  - id: q4
+    type: multiple_choice
+    prompt: What does "à demain" mean?
+    answer: see you tomorrow
+    decoys:
+      - hello
+      - goodbye
+      - good evening
+      - good night
+    source:
+      page: Phrase list, Greetings
+      zone: Greetings
+    feedback:
+      explanation: '"à demain" means "see you tomorrow".'
+  - id: q5
+    type: multiple_choice
+    prompt: What does "bonne nuit" mean?
+    answer: good night
+    decoys:
+      - hello
+      - goodbye
+      - good evening
+      - see you tomorrow
+    source:
+      page: Phrase list, Greetings
+      zone: Greetings
+    feedback:
+      explanation: '"bonne nuit" means "good night".'

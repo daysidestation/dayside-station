@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/29-fraction-of-an-amount-challenge/quiz
+title: Fraction of an amount, challenge
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-29
+  title: Fraction of an amount, challenge
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-3
+  sequence: 29
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Find a fraction of a whole number
+  bank: math/fractions-step-by-step/29-fraction-of-an-amount-challenge/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What is 4/5 of 65?
+    answer: '52'
+    decoys:
+      - '54'
+      - '51'
+      - '57'
+      - '53'
+    source:
+      page: Fraction of an amount, challenge
+      zone: Fraction of an amount, challenge
+    feedback:
+      explanation: One part is 65 ÷ 5 = 13, and 4 parts make 52.
+  - id: q2
+    type: multiple_choice
+    prompt: What is 5/6 of 84?
+    answer: '70'
+    decoys:
+      - '72'
+      - '69'
+      - '76'
+      - '71'
+    source:
+      page: Fraction of an amount, challenge
+      zone: Fraction of an amount, challenge
+    feedback:
+      explanation: One part is 84 ÷ 6 = 14, and 5 parts make 70.
+  - id: q3
+    type: multiple_choice
+    prompt: What is 2/3 of 45?
+    answer: '30'
+    decoys:
+      - '32'
+      - '29'
+      - '33'
+      - '31'
+    source:
+      page: Fraction of an amount, challenge
+      zone: Fraction of an amount, challenge
+    feedback:
+      explanation: One part is 45 ÷ 3 = 15, and 2 parts make 30.
+  - id: q4
+    type: multiple_choice
+    prompt: What is 3/4 of 64?
+    answer: '48'
+    decoys:
+      - '50'
+      - '47'
+      - '52'
+      - '49'
+    source:
+      page: Fraction of an amount, challenge
+      zone: Fraction of an amount, challenge
+    feedback:
+      explanation: One part is 64 ÷ 4 = 16, and 3 parts make 48.
+  - id: q5
+    type: multiple_choice
+    prompt: What is 4/5 of 85?
+    answer: '68'
+    decoys:
+      - '70'
+      - '67'
+      - '73'
+      - '69'
+    source:
+      page: Fraction of an amount, challenge
+      zone: Fraction of an amount, challenge
+    feedback:
+      explanation: One part is 85 ÷ 5 = 17, and 4 parts make 68.

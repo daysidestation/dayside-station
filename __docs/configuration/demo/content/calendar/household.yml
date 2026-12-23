@@ -1,0 +1,39 @@
+# The family calendar. Each day picks one event for its weekday, and now and then an extra one.
+# An event whose name starts with "Family" has two people; the others have one.
+
+weekdays:
+  Sunday:
+    - { summary: Weekly plan, time: 17:30, minutes: 30, color: "#33b679" }
+    - { summary: Family reading hour, time: 10:30, minutes: 45, color: "#7986cb" }
+    - { summary: Art and sketching, time: 15:00, minutes: 60, color: "#e67c73" }
+  Monday:
+    - { summary: School reading, time: 16:00, minutes: 40, color: "#4285f4" }
+    - { summary: Piano practice, time: 17:00, minutes: 30, color: "#8e24aa" }
+    - { summary: Evening walk, time: 18:00, minutes: 35, color: "#33b679" }
+  Tuesday:
+    - { summary: Creative writing, time: 16:15, minutes: 45, color: "#7986cb" }
+    - { summary: Fitness circuit, time: 17:30, minutes: 35, color: "#4285f4" }
+    - { summary: Library visit, time: 15:30, minutes: 60, color: "#e67c73" }
+  Wednesday:
+    - { summary: Piano practice, time: 16:30, minutes: 35, color: "#8e24aa" }
+    - { summary: Science project, time: 17:00, minutes: 45, color: "#4285f4" }
+    - { summary: Family game, time: 18:00, minutes: 50, color: "#f4511e" }
+  Thursday:
+    - { summary: Lesson review, time: 16:00, minutes: 40, color: "#4285f4" }
+    - { summary: Stretch and move, time: 17:30, minutes: 30, color: "#33b679" }
+    - { summary: Art workshop, time: 15:45, minutes: 50, color: "#e67c73" }
+  Friday:
+    - { summary: Week in review, time: 17:00, minutes: 25, color: "#7986cb" }
+    - { summary: Music practice, time: 16:30, minutes: 35, color: "#8e24aa" }
+    - { summary: Movie night, time: 19:00, minutes: 100, color: "#f4511e" }
+  Saturday:
+    - { summary: Park walk, time: 10:30, minutes: 50, color: "#33b679" }
+    - { summary: Piano practice, time: 14:00, minutes: 35, color: "#8e24aa" }
+    - { summary: Reading hour, time: 15:30, minutes: 45, color: "#7986cb" }
+
+extras:
+  - { summary: Garden project, time: 11:00, minutes: 45, color: "#33b679" }
+  - { summary: Board game session, time: 16:00, minutes: 50, color: "#f4511e" }
+  - { summary: Listening practice, time: 18:00, minutes: 25, color: "#8e24aa" }
+  - { summary: Nature journal, time: 15:00, minutes: 30, color: "#7986cb" }
+  - { summary: Movement break, time: 13:30, minutes: 20, color: "#4285f4" }

@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: arts/scenes-from-shakespeare/01-the-globe/quiz
+title: The Globe
+lesson:
+  schema: school.unit/v1
+  unitId: scenes-from-shakespeare-01
+  title: The Globe
+  subject: arts
+  courseId: scenes-from-shakespeare
+  module: part-1
+  sequence: 1
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Describe how plays were staged in London around 1600
+  bank: arts/scenes-from-shakespeare/01-the-globe/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: Which river did playgoers cross to reach the Globe?
+    answer: The Thames
+    decoys:
+      - The Severn
+      - The Avon
+      - The Mersey
+      - The Trent
+    source:
+      page: Background, the playhouse
+      zone: The Globe
+    feedback:
+      explanation: The Globe stood on the south bank of the Thames, across the river from the city.
+  - id: q2
+    type: multiple_choice
+    prompt: What were the people who stood in the yard called?
+    answer: Groundlings
+    decoys:
+      - Gallants
+      - Prompters
+      - Apprentices
+      - Sharers
+    source:
+      page: Background, the audience
+      zone: The Globe
+    feedback:
+      explanation: Groundlings paid a penny to stand in the open yard around the stage.
+  - id: q3
+    type: multiple_choice
+    prompt: What lit an afternoon performance at the Globe?
+    answer: Daylight
+    decoys:
+      - Gas lamps
+      - Torches
+      - Candles
+      - Footlights
+    source:
+      page: Background, the playhouse
+      zone: The Globe
+    feedback:
+      explanation: The yard was open to the sky, so plays were given in the afternoon.
+  - id: q4
+    type: multiple_choice
+    prompt: Who played the women's parts?
+    answer: Boy actors
+    decoys:
+      - Court ladies
+      - Masked men
+      - Hired singers
+      - Older players
+    source:
+      page: Background, the company
+      zone: The Globe
+    feedback:
+      explanation: Women did not act on the public stage in England until 1660.
+  - id: q5
+    type: multiple_choice
+    prompt: In which town was Shakespeare born?
+    answer: Stratford
+    decoys:
+      - Coventry
+      - Warwick
+      - Oxford
+      - Windsor
+    source:
+      page: Background, the author
+      zone: The Globe
+    feedback:
+      explanation: He was baptized at Stratford-upon-Avon in April 1564.

@@ -1,11 +1,10 @@
 /**
- * Two made-up vehicles with four weeks of trips, two months of fill-ups and
- * their maintenance history.
+ * The made-up vehicles in content/household/vehicles.yml, with four weeks of
+ * trips, two months of fill-ups and their maintenance history.
  *
  * Every day's driving depends only on the seed and the date, and the odometer
  * and tank are counted up from a fixed first day. A later run therefore agrees
- * with the past and adds only the drives finished since. Places sit in open sea, so no
- * coordinate belongs to anyone.
+ * with the past and adds only the drives finished since.
  */
 import path from 'node:path';
 import { Document } from '../../../../__app_modules/household/auto/server/domain/entities/Document.mjs';
@@ -16,93 +15,46 @@ import { Place } from '../../../../__app_modules/household/auto/server/domain/va
 import { YamlAutomotiveTripStore } from '../../../../__app_modules/household/auto/server/adapters/ingress/YamlAutomotiveTripStore.mjs';
 import { YamlPlaceDatastore } from '../../../../__app_modules/household/auto/server/adapters/persistence/YamlPlaceDatastore.mjs';
 import { YamlVehicleRecordDatastore } from '../../../../__app_modules/household/auto/server/adapters/persistence/YamlVehicleRecordDatastore.mjs';
+import { readContent } from '../content.mjs';
 import { between, makeRandom, shiftDate } from '../random.mjs';
 import { localStamp, localToIso } from '../localTime.mjs';
 import { openWindow } from './progress.mjs';
-import { SEEDED, isSeeded, noLogger, readYaml, round, weekday, writeFile, writeYaml } from './files.mjs';
+import { SEEDED, dayName, fillIn, isSeeded, minutesOf, noLogger, readYaml, round, writeFile, writeYaml } from './files.mjs';
 
-const FIRST_DAY = '2025-01-01';
 const FUEL_DAYS = 60; // a tank lasts weeks; fewer days leave no fuel economy to show
 const SERVICE_AT = 660; // work on a vehicle is finished by eleven in the morning
 
-const PLACES = {
-  home: ['Home', 41.2, -60.4, 'home'],
-  school: ['Sherwood School', 41.224, -60.431, 'school'],
-  market: ['Green Valley Market', 41.185, -60.372, 'store'],
-  library: ['Town Library', 41.212, -60.362, 'other'],
-  dock: ['Harbor Dock', 41.146, -60.468, 'work'],
-  range: ['Archery Range', 41.262, -60.392, 'other'],
-  fuel: ['Mill Road Fuel', 41.178, -60.421, 'fuel'],
-  garage: ['Barnacle Bay Garage', 41.166, -60.402, 'service'],
-};
-
-// Outings are [first departure in minutes, stops…]; every outing starts and ends at home.
-const VEHICLES = [
-  {
-    id: 'harbor-truck', name: 'The Dry Dock', startKm: 91240, tankL: 80, litresPer100Km: 13.2, tripCode: 't',
-    record: {
-      label: 'The Dry Dock', year: 1998, make: 'Barnacle', model: 'Harbor Truck', color: 'Sea green',
-      notes: 'Handles like a boat. Has never been in the water, as far as anyone will say.',
-    },
-    outings(day, random) {
-      if ([1, 2, 4].includes(day)) return [[425, 'dock']];
-      if (day === 6) return random() < 0.7 ? [[560, 'dock', 'market']] : [[600, 'market']];
-      return random() < 0.25 ? [[1080, 'dock']] : [];
-    },
-    service: [
-      ['oil-change', 182, 20, 'Barnacle Bay Garage', 72, 6, 'Oil and filter.'],
-      ['tire-rotation', 182, 20, 'Barnacle Bay Garage', 30, 6, ''],
-      ['air-filter', 365, 75, 'Barnacle Bay Garage', 34, 12, 'Found one seagull feather in the old filter.'],
-      ['brakes', 700, 240, 'Barnacle Bay Garage', 318, null, 'Front pads and rotors.'],
-      ['repair', 420, 310, 'Barnacle Bay Garage', 145, null, 'Horn replaced. It is still a foghorn, by request.'],
-    ],
-  },
-  {
-    id: 'picnic-wagon', name: 'The Picnic Wagon', startKm: 38410, tankL: 60, litresPer100Km: 8.6, tripCode: 'w',
-    record: {
-      label: 'The Picnic Wagon', year: 2019, make: 'Meadow', model: 'Wagon', color: 'Yellow',
-      notes: 'Booster seat lives in the back row. Check the seat pockets for honey.',
-    },
-    outings(day, random) {
-      const out = day >= 1 && day <= 5 ? [[455, 'school'], [905, 'school']] : [];
-      if (day === 3) out.push([1000, 'library']);
-      if (day === 6) out.push([620, 'market', 'library']);
-      if (day === 0 && random() < 0.6) out.push([840, 'range']);
-      if (day === 5 && random() < 0.5) out.push([1010, 'range']);
-      return out;
-    },
-    service: [
-      ['oil-change', 182, 110, 'Barnacle Bay Garage', 58, 6, 'Oil and filter.'],
-      ['tire-rotation', 182, 110, 'Barnacle Bay Garage', 30, 6, ''],
-      ['wipers', 365, 160, 'Hardware & Home', 27, 12, ''],
-      ['cabin-filter', 365, 160, 'Hardware & Home', 19, 12, 'Smelled of picnics.'],
-      ['battery', 1400, 45, 'Barnacle Bay Garage', 164, null, ''],
-    ],
-  },
-];
-
-const fixOf = (place) => new GeoFix({ lat: PLACES[place][1], lon: PLACES[place][2] });
+const { first_day: FIRST_DAY, places, vehicles: VEHICLES, papers: PAPERS } = readContent('household/vehicles');
+const PLACES = new Map(places.map((place) => [place.id, place]));
+const fixOf = (place) => new GeoFix({ lat: PLACES.get(place).lat, lon: PLACES.get(place).lon });
 // Roads are longer than a straight line.
 const roadKm = (from, to) => fixOf(from).distanceKmTo(fixOf(to)) * 1.28;
+
+/** The outings that happen on a day. */
+const outingsOn = (vehicle, day, random) => vehicle.outings
+  .filter(({ days }) => days.includes(dayName(day)))
+  .map((outing) => (outing.chance === undefined || random() < outing.chance ? outing : outing.otherwise))
+  .filter(Boolean);
 
 /** Every leg driven from the first day through `through`, with odometer and tank levels. */
 function driveLog(vehicle, { through, seed }) {
   const legs = [];
   const fills = [];
-  let km = vehicle.startKm;
+  let km = vehicle.odometer;
   let tankPct = 82;
   for (let day = FIRST_DAY; day <= through; day = shiftDate(day, 1)) {
     const random = makeRandom(`${seed}:drive:${vehicle.id}:${day}`);
     let index = 0;
-    for (const [departs, ...stops] of vehicle.outings(weekday(day), random)) {
+    for (const { leaves, stops } of outingsOn(vehicle, day, random)) {
+      const departs = minutesOf(leaves);
       const route = ['home', ...(tankPct < 30 ? ['fuel'] : []), ...stops, 'home'];
       let minute = departs + Math.round(between(random, -4, 6));
       for (let leg = 1; leg < route.length; leg += 1) {
         const distance = roadKm(route[leg - 1], route[leg]) * between(random, 0.97, 1.06);
         const minutes = Math.max(4, Math.round((distance / between(random, 36, 47)) * 60));
-        const used = ((distance * vehicle.litresPer100Km) / 100 / vehicle.tankL) * 100;
+        const used = ((distance * vehicle.litres_per_100_km) / 100 / vehicle.tank) * 100;
         legs.push({
-          id: `${SEEDED}${vehicle.tripCode}${day.replaceAll('-', '')}${index}`, day, minute, minutes, distance,
+          id: `${SEEDED}${vehicle.trip_code}${day.replaceAll('-', '')}${index}`, day, minute, minutes, distance,
           from: route[leg - 1], to: route[leg], startKm: km, endKm: km + distance, startPct: tankPct, endPct: tankPct - used,
           topKph: Math.round(between(random, 58, 84)),
         });
@@ -111,7 +63,7 @@ function driveLog(vehicle, { through, seed }) {
         tankPct -= used;
         minute += minutes;
         if (route[leg] === 'fuel') {
-          const litres = ((96 - tankPct) / 100) * vehicle.tankL;
+          const litres = ((96 - tankPct) / 100) * vehicle.tank;
           fills.push({ day, minute, km, litres, price: litres * between(random, 0.86, 1.02) });
           tankPct = 96;
           minute += 7;
@@ -128,7 +80,7 @@ function tripOf(leg, timeZone) {
   const started = localToIso(localStamp(leg.day, leg.minute), timeZone);
   const seconds = leg.minutes * 60;
   const ended = new Date(Date.parse(started) + seconds * 1000).toISOString();
-  const [from, to] = [PLACES[leg.from], PLACES[leg.to]];
+  const [from, to] = [PLACES.get(leg.from), PLACES.get(leg.to)];
   const steps = Math.max(6, leg.minutes);
   const samples = Array.from({ length: steps + 1 }, (_, step) => {
     const part = step / steps;
@@ -136,8 +88,8 @@ function tripOf(leg, timeZone) {
     const bend = Math.sin(part * Math.PI) * 0.004;
     return {
       t: Math.round(part * seconds),
-      lat: round(from[1] + (to[1] - from[1]) * part + bend, 5),
-      lon: round(from[2] + (to[2] - from[2]) * part + bend, 5),
+      lat: round(from.lat + (to.lat - from.lat) * part + bend, 5),
+      lon: round(from.lon + (to.lon - from.lon) * part + bend, 5),
       speed_kph: step === 0 || step === steps ? 0 : Math.round(leg.topKph * (0.55 + 0.45 * Math.sin(part * Math.PI))),
       fuel_pct: round(leg.startPct + (leg.endPct - leg.startPct) * part, 1),
     };
@@ -187,14 +139,14 @@ export async function seedVehicles({ dataDir, today, now, seed, timeZone, dryRun
   const logRoot = path.join(root, 'log');
   const records = new YamlVehicleRecordDatastore({ recordsRoot: root, logger: noLogger });
   const trips = new YamlAutomotiveTripStore({ root: logRoot });
-  const places = new YamlPlaceDatastore({ recordsRoot: root, logger: noLogger });
+  const placeStore = new YamlPlaceDatastore({ recordsRoot: root, logger: noLogger });
   const window = openWindow('auto', { dataDir, today, now, timeZone });
   const through = window.today;
   const counts = { vehicles: VEHICLES.length, trips: 0, fillUps: 0, services: 0 };
 
   if (!dryRun && window.first) {
-    for (const [id, [label, , , kind]] of Object.entries(PLACES)) {
-      await places.savePlace(new Place({ id, label, fix: fixOf(id), radiusM: 180, kind }));
+    for (const { id, name, kind } of places) {
+      await placeStore.savePlace(new Place({ id, label: name, fix: fixOf(id), radiusM: 180, kind }));
     }
   }
 
@@ -211,13 +163,12 @@ export async function seedVehicles({ dataDir, today, now, seed, timeZone, dryRun
       if (!byDay.has(leg.day)) byDay.set(leg.day, []);
       byDay.get(leg.day).push({ kind: 'trip', trip_id: leg.id, ts: received, file, ...summary }, {
         kind: 'snapshot', source: 'demo', ts: received, battery_v: 12.6, fuel_pct: Math.round(leg.endPct), coolant_c: 88,
-        dtc: [], gps: { lat: PLACES[leg.to][1], lon: PLACES[leg.to][2] }, odometer_km: round(leg.endKm, 1),
+        dtc: [], gps: { lat: PLACES.get(leg.to).lat, lon: PLACES.get(leg.to).lon }, odometer_km: round(leg.endKm, 1),
       });
     }
 
-    // A truck fill-up is only logged at the next one, so the newest is left for
-    // a person to log: the app notices it and asks.
-    const loggedAt = (fill, index) => (vehicle.tripCode === 't' ? fills[index + 1] : fill);
+    // Where the newest fill-up is left for a person to log, each is logged at the next one.
+    const loggedAt = (fill, index) => (vehicle.newest_fill_up_not_logged ? fills[index + 1] : fill);
     const fuelRows = fills.filter((fill, index) => {
       const at = loggedAt(fill, index);
       if (!at) return false;
@@ -226,7 +177,7 @@ export async function seedVehicles({ dataDir, today, now, seed, timeZone, dryRun
     });
     counts.fillUps += fuelRows.length;
 
-    const services = vehicle.service.flatMap(([type, everyDays, firstAfter, vendor, cost, months, notes]) => {
+    const services = vehicle.service.flatMap(({ type, first_after_days: firstAfter, every_days: everyDays, due_every_months: months = null, vendor, cost, notes = '' }) => {
       const rows = [];
       for (let day = shiftDate(FIRST_DAY, firstAfter); day <= through; day = shiftDate(day, everyDays)) {
         // The first run writes the whole service history, older than the drives.
@@ -234,7 +185,7 @@ export async function seedVehicles({ dataDir, today, now, seed, timeZone, dryRun
         const at = legs.findLast((leg) => localStamp(leg.day, leg.minute) <= localStamp(day, SERVICE_AT));
         rows.push(new ServiceRecord({
           id: `${SEEDED}${type}-${day}`, date: new Date(`${day}T00:00:00Z`), type, vendor, cost,
-          odometerKm: at ? Math.round(at.endKm) : vehicle.startKm, intervalMonths: months, notes,
+          odometerKm: at ? Math.round(at.endKm) : vehicle.odometer, intervalMonths: months, notes,
         }));
       }
       return rows;
@@ -263,18 +214,17 @@ export async function seedVehicles({ dataDir, today, now, seed, timeZone, dryRun
     for (const service of services) await records.saveServiceRecord(vehicle.id, service);
 
     const card = `registration-${vehicle.id}.pdf`;
-    const registration = yearlyTerm(window.today, vehicle.tripCode === 't' ? '01-15' : '06-30');
+    const registration = yearlyTerm(window.today, vehicle.registration_renews);
     // Papers are written once, then again only when a yearly one is renewed.
     const renewed = (term) => window.first || window.includes(term.issued, 1);
-    const insurance = yearlyTerm(window.today, '03-01');
-    if (renewed(registration)) writeFile(path.join(root, vehicle.id, 'files', card), pagePdf([
-      'Registration card (demo)', vehicle.name, `Issued ${registration.issued}`, `Expires ${registration.expires}`,
-      'A made-up card for a made-up vehicle.',
-    ]));
+    const insurance = yearlyTerm(window.today, PAPERS.insurance.renews);
+    if (renewed(registration)) writeFile(path.join(root, vehicle.id, 'files', card), pagePdf(
+      PAPERS.registration.page.map((line) => fillIn(line, { vehicle: vehicle.record.label, ...registration })),
+    ));
     for (const document of [
-      { id: `${SEEDED}registration`, kind: 'registration', label: 'Registration card', file: card, ...registration },
-      { id: `${SEEDED}insurance`, kind: 'insurance', label: 'Harbor Insurance card', ...insurance },
-      { id: `${SEEDED}manual`, kind: 'manual', label: "Owner's manual", notes: 'In the glove box, under the snacks.' },
+      { id: `${SEEDED}registration`, kind: 'registration', label: PAPERS.registration.label, file: card, ...registration },
+      { id: `${SEEDED}insurance`, kind: 'insurance', label: PAPERS.insurance.label, ...insurance },
+      { id: `${SEEDED}manual`, kind: 'manual', ...PAPERS.manual },
     ]) if (window.first || (document.issued && renewed(document))) await records.saveDocument(vehicle.id, new Document(document));
   }
   if (!dryRun) window.close();

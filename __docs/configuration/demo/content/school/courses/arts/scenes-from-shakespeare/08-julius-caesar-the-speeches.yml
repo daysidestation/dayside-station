@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: arts/scenes-from-shakespeare/08-julius-caesar-the-speeches/quiz
+title: 'Julius Caesar: the speeches'
+lesson:
+  schema: school.unit/v1
+  unitId: scenes-from-shakespeare-08
+  title: 'Julius Caesar: the speeches'
+  subject: arts
+  courseId: scenes-from-shakespeare
+  module: part-2
+  sequence: 8
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Compare the two funeral speeches
+  bank: arts/scenes-from-shakespeare/08-julius-caesar-the-speeches/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: '"Friends, Romans, countrymen, lend me your ..." what?'
+    answer: Ears
+    decoys:
+      - Hands
+      - Swords
+      - Hearts
+      - Voices
+    source:
+      page: Julius Caesar, Act 3, Scene 2
+      zone: 'Julius Caesar: the speeches'
+    feedback:
+      explanation: Antony is asking the crowd to listen.
+  - id: q2
+    type: multiple_choice
+    prompt: Who gives that speech?
+    answer: Antony
+    decoys:
+      - Brutus
+      - Cassius
+      - Casca
+      - Cinna
+    source:
+      page: Julius Caesar, Act 3, Scene 2
+      zone: 'Julius Caesar: the speeches'
+    feedback:
+      explanation: Mark Antony speaks after Brutus.
+  - id: q3
+    type: multiple_choice
+    prompt: What word does Antony keep using about Brutus?
+    answer: Honourable
+    decoys:
+      - Dangerous
+      - Ungrateful
+      - Ambitious
+      - Unfortunate
+    source:
+      page: Julius Caesar, Act 3, Scene 2
+      zone: 'Julius Caesar: the speeches'
+    feedback:
+      explanation: Each time he repeats it, it sounds less true.
+  - id: q4
+    type: multiple_choice
+    prompt: What fault did Brutus say Caesar had?
+    answer: Ambition
+    decoys:
+      - Cowardice
+      - Idleness
+      - Jealousy
+      - Greed
+    source:
+      page: Julius Caesar, Act 3, Scene 2
+      zone: 'Julius Caesar: the speeches'
+    feedback:
+      explanation: '"As he was ambitious, I slew him."'
+  - id: q5
+    type: multiple_choice
+    prompt: What does Antony read to stir the crowd?
+    answer: Caesar's will
+    decoys:
+      - Caesar's diary
+      - A new law
+      - A battle map
+      - A love letter
+    source:
+      page: Julius Caesar, Act 3, Scene 2
+      zone: 'Julius Caesar: the speeches'
+    feedback:
+      explanation: The will leaves money to every citizen.

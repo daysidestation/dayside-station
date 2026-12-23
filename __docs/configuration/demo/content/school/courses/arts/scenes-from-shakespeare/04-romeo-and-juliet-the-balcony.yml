@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: arts/scenes-from-shakespeare/04-romeo-and-juliet-the-balcony/quiz
+title: 'Romeo and Juliet: the balcony'
+lesson:
+  schema: school.unit/v1
+  unitId: scenes-from-shakespeare-04
+  title: 'Romeo and Juliet: the balcony'
+  subject: arts
+  courseId: scenes-from-shakespeare
+  module: part-1
+  sequence: 4
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Read the balcony scene for its images
+  bank: arts/scenes-from-shakespeare/04-romeo-and-juliet-the-balcony/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: '"But, soft! what light through yonder window breaks?" Who speaks?'
+    answer: Romeo
+    decoys:
+      - Tybalt
+      - Mercutio
+      - Paris
+      - Benvolio
+    source:
+      page: Romeo and Juliet, Act 2, Scene 2
+      zone: 'Romeo and Juliet: the balcony'
+    feedback:
+      explanation: Romeo speaks as Juliet appears above.
+  - id: q2
+    type: multiple_choice
+    prompt: '"It is the east, and Juliet is the ..." what?'
+    answer: Sun
+    decoys:
+      - Moon
+      - Star
+      - Dawn
+      - Rose
+    source:
+      page: Romeo and Juliet, Act 2, Scene 2
+      zone: 'Romeo and Juliet: the balcony'
+    feedback:
+      explanation: Romeo compares her to the rising sun.
+  - id: q3
+    type: multiple_choice
+    prompt: In "wherefore art thou Romeo?", what does wherefore mean?
+    answer: Why
+    decoys:
+      - Who
+      - When
+      - How
+      - Where
+    source:
+      page: Romeo and Juliet, Act 2, Scene 2
+      zone: 'Romeo and Juliet: the balcony'
+    feedback:
+      explanation: She asks why he has to be a Montague.
+  - id: q4
+    type: multiple_choice
+    prompt: Which flower does Juliet use to argue that names do not matter?
+    answer: A rose
+    decoys:
+      - A lily
+      - A daisy
+      - A violet
+      - A poppy
+    source:
+      page: Romeo and Juliet, Act 2, Scene 2
+      zone: 'Romeo and Juliet: the balcony'
+    feedback:
+      explanation: '"That which we call a rose / By any other name would smell as sweet".'
+  - id: q5
+    type: multiple_choice
+    prompt: Which phrase describes "Parting is such sweet sorrow"?
+    answer: An oxymoron
+    decoys:
+      - A simile
+      - A riddle
+      - An allusion
+      - A refrain
+    source:
+      page: Romeo and Juliet, Act 2, Scene 2
+      zone: 'Romeo and Juliet: the balcony'
+    feedback:
+      explanation: An oxymoron sets two opposite words side by side.

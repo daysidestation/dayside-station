@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { stringify } from 'yaml';
+import { readContent } from './content.mjs';
 import { drawPoster, isOldStill } from './fitnessPosters.mjs';
 
 /** Inside the media folder. The settings template names the same folder. */
@@ -15,24 +16,8 @@ export const CLIP_LIBRARY = 'video/workouts';
 const SECONDS = 60;
 const [WIDTH, HEIGHT, FPS] = [640, 360, 15];
 
-// folder: title, summary, background, shape color, videos, then the poster's figure and scenery.
-// Each video: title, summary, beats a minute, and what differs on its picture
-export const SHOWS = {
-  'sea-legs-cycling': ['Sea Legs Cycling', 'Pedal with the swell. Spinach optional.', '0x16425b', '0xf4d35e', {
-    '01-cast-off': ['Cast Off', 'An easy spin out of the harbor.', 40],
-    '02-choppy-water': ['Choppy Water', 'Quicker feet and a loose grip.', 60],
-    '03-full-steam': ['Full Steam', 'The big push. Hold on to your hat.', 80],
-  }, { figure: 'cyclist', scenery: 'waves' }],
-  'greenwood-circuit': ['Greenwood Circuit', 'Dodge, draw and leg it.', '0x1f4d2b', '0xf28f3b', {
-    '01-over-the-log': ['Over the Log', 'Step up and over, both sides.', 40, { figure: 'jumper' }],
-    '02-outrun-the-sheriff': ['Outrun the Sheriff', 'Quick feet. He is not far behind.', 80],
-  }, { figure: 'runner', scenery: 'trees' }],
-  'honey-pot-stretches': ['Honey Pot Stretches', 'Slow reaches for a high shelf.', '0x7a4419', '0xffd166', {
-    '01-reach-for-the-shelf': ['Reach for the Shelf', 'Up on your toes, then down again.', 20],
-  }, { figure: 'reacher', scenery: 'floor' }],
-};
-
-const clipCount = Object.values(SHOWS).reduce((total, show) => total + Object.keys(show[4]).length, 0);
+const SHOWS = readContent('fitness/videos');
+const clipCount = Object.values(SHOWS).reduce((total, show) => total + Object.keys(show.videos).length, 0);
 
 function run(ffmpeg, args) {
   const result = spawnSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', ...args], { encoding: 'utf8' });
@@ -50,7 +35,7 @@ function make(ffmpeg, file, args) {
 }
 
 function drawClip(ffmpeg, file, background, shape, beats) {
-  const source = (color, size) => ['-f', 'lavfi', '-i', `color=c=${color}:s=${size}:r=${FPS}:d=${SECONDS}`];
+  const source = (color, size) => ['-f', 'lavfi', '-i', `color=c=${color.replace('#', '0x')}:s=${size}:r=${FPS}:d=${SECONDS}`];
   const beat = 60 / beats;
   return make(ffmpeg, file, [
     ...source(background, `${WIDTH}x${HEIGHT}`), ...source(shape, '90x90'), ...source('white', `${WIDTH}x14`),
@@ -86,29 +71,28 @@ const still = (ffmpeg, clip, file, filter) => make(ffmpeg, file, ['-ss', '20.25'
 export function makeClips({ mediaDir, ffmpeg = 'ffmpeg', dryRun = false }) {
   const wanted = Object.entries(SHOWS).flatMap(([folder, show]) => {
     const home = path.join(mediaDir ?? '', CLIP_LIBRARY, folder);
-    return ['show.jpg', 'metadata.yml', ...Object.keys(show[4]).flatMap(name => [`${name}.mp4`, `${name}.jpg`])].map(file => path.join(home, file));
+    return ['show.jpg', 'metadata.yml', ...Object.keys(show.videos).flatMap(name => [`${name}.mp4`, `${name}.jpg`])].map(file => path.join(home, file));
   });
   // The usual case once the demo is running: everything is there already.
   if (mediaDir && wanted.every(file => fs.existsSync(file) && !isOldStill(file))) return { clips: clipCount, clipsSkipped: 0 };
   if (!mediaDir || spawnSync(ffmpeg, ['-version']).status !== 0) return { clips: 0, clipsSkipped: clipCount };
   if (dryRun) return { clips: clipCount, clipsSkipped: 0 };
   let clips = 0;
-  for (const [folder, [title, summary, background, shape, episodes, look]] of Object.entries(SHOWS)) {
+  for (const [folder, { title, summary, videos, ...look }] of Object.entries(SHOWS)) {
     const home = path.join(mediaDir, CLIP_LIBRARY, folder);
-    const poster = { ...look, background: background.replace('0x', '#'), accent: shape.replace('0x', '#') };
     fs.mkdirSync(home, { recursive: true });
-    for (const [name, [episode, , beats, own]] of Object.entries(episodes)) {
+    for (const [name, { title: episode, beats, figure = look.figure }] of Object.entries(videos)) {
       const clip = path.join(home, `${name}.mp4`);
-      if (!drawClip(ffmpeg, clip, background, shape, beats)) continue;
+      if (!drawClip(ffmpeg, clip, look.background, look.accent, beats)) continue;
       clips += 1;
       const [picture, cover] = [`${name}.jpg`, 'show.jpg'].map(file => path.join(home, file));
-      if (!makePicture(picture, { ...poster, ...own, title: episode, wide: true })) still(ffmpeg, clip, picture, 'null');
-      if (!makePicture(cover, { ...poster, title })) still(ffmpeg, clip, cover, `crop=${HEIGHT * 2 / 3}:${HEIGHT}`);
+      if (!makePicture(picture, { ...look, figure, title: episode, wide: true })) still(ffmpeg, clip, picture, 'null');
+      if (!makePicture(cover, { ...look, title })) still(ffmpeg, clip, cover, `crop=${HEIGHT * 2 / 3}:${HEIGHT}`);
     }
     const settings = path.join(home, 'metadata.yml');
     if (!fs.existsSync(settings)) fs.writeFileSync(settings, stringify({
       title, summary,
-      episodes: Object.fromEntries(Object.entries(episodes).map(([name, [episode, about]]) => [name, { title: episode, summary: about }])),
+      episodes: Object.fromEntries(Object.entries(videos).map(([name, video]) => [name, { title: video.title, summary: video.summary }])),
     }));
   }
   return { clips, clipsSkipped: clipCount - clips };

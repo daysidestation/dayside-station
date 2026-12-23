@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/22-equal-fractions-challenge/quiz
+title: Equal fractions, challenge
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-22
+  title: Equal fractions, challenge
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-3
+  sequence: 22
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Find a fraction equal to a given one
+  bank: math/fractions-step-by-step/22-equal-fractions-challenge/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: Which fraction is equal to 12/13?
+    answer: 36/39
+    decoys:
+      - 15/16
+      - 36/40
+      - 37/39
+      - 35/39
+    source:
+      page: Equal fractions, challenge
+      zone: Equal fractions, challenge
+    feedback:
+      explanation: Multiply the top and the bottom by 3.
+  - id: q2
+    type: multiple_choice
+    prompt: Which fraction is equal to 13/14?
+    answer: 52/56
+    decoys:
+      - 17/18
+      - 52/57
+      - 53/56
+      - 51/56
+    source:
+      page: Equal fractions, challenge
+      zone: Equal fractions, challenge
+    feedback:
+      explanation: Multiply the top and the bottom by 4.
+  - id: q3
+    type: multiple_choice
+    prompt: Which fraction is equal to 14/15?
+    answer: 28/30
+    decoys:
+      - 16/17
+      - 28/31
+      - 29/30
+      - 27/30
+    source:
+      page: Equal fractions, challenge
+      zone: Equal fractions, challenge
+    feedback:
+      explanation: Multiply the top and the bottom by 2.
+  - id: q4
+    type: multiple_choice
+    prompt: Which fraction is equal to 15/16?
+    answer: 45/48
+    decoys:
+      - 18/19
+      - 45/49
+      - 46/48
+      - 44/48
+    source:
+      page: Equal fractions, challenge
+      zone: Equal fractions, challenge
+    feedback:
+      explanation: Multiply the top and the bottom by 3.
+  - id: q5
+    type: multiple_choice
+    prompt: Which fraction is equal to 16/17?
+    answer: 64/68
+    decoys:
+      - 20/21
+      - 64/69
+      - 65/68
+      - 63/68
+    source:
+      page: Equal fractions, challenge
+      zone: Equal fractions, challenge
+    feedback:
+      explanation: Multiply the top and the bottom by 4.

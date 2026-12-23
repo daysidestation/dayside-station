@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: arts/scenes-from-shakespeare/13-the-tempest/quiz
+title: The Tempest
+lesson:
+  schema: school.unit/v1
+  unitId: scenes-from-shakespeare-13
+  title: The Tempest
+  subject: arts
+  courseId: scenes-from-shakespeare
+  module: part-2
+  sequence: 13
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Describe Prospero's island and what he gives up
+  bank: arts/scenes-from-shakespeare/13-the-tempest/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What was Prospero before his exile?
+    answer: Duke of Milan
+    decoys:
+      - King of Naples
+      - Lord of Padua
+      - Prince of Tyre
+      - Count of Paris
+    source:
+      page: The Tempest, Act 1, Scene 2
+      zone: The Tempest
+    feedback:
+      explanation: His brother took his place while he studied.
+  - id: q2
+    type: multiple_choice
+    prompt: Who is Prospero's daughter?
+    answer: Miranda
+    decoys:
+      - Viola
+      - Portia
+      - Cordelia
+      - Rosalind
+    source:
+      page: The Tempest, Act 1, Scene 2
+      zone: The Tempest
+    feedback:
+      explanation: She has lived on the island since she was very small.
+  - id: q3
+    type: multiple_choice
+    prompt: Which spirit serves Prospero?
+    answer: Ariel
+    decoys:
+      - Puck
+      - Caliban
+      - Trinculo
+      - Sycorax
+    source:
+      page: The Tempest, Act 1, Scene 2
+      zone: The Tempest
+    feedback:
+      explanation: Ariel raises the storm and is promised freedom.
+  - id: q4
+    type: multiple_choice
+    prompt: '"We are such stuff as ... are made on." Which word is missing?'
+    answer: Dreams
+    decoys:
+      - Clouds
+      - Waves
+      - Songs
+      - Stars
+    source:
+      page: The Tempest, Act 4, Scene 1
+      zone: The Tempest
+    feedback:
+      explanation: Prospero says it as his masque vanishes.
+  - id: q5
+    type: multiple_choice
+    prompt: What does Prospero promise to drown?
+    answer: His book
+    decoys:
+      - His ship
+      - His crown
+      - His harp
+      - His ring
+    source:
+      page: The Tempest, Act 5, Scene 1
+      zone: The Tempest
+    feedback:
+      explanation: '"Deeper than did ever plummet sound / I''ll drown my book."'

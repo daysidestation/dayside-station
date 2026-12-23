@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import { TIME_ZONE, TODAY, renderDemoHousehold, snapshotTree } from '../../_lib/demoHousehold.mjs';
-import { ARCADE_TITLES } from '../../../tools/config/demo/gamesTexts.mjs';
+import { readContent } from '../../../tools/config/demo/content.mjs';
 import { seedAdmin } from '../../../tools/config/demo/admin.mjs';
 import { seedMedia } from '../../../tools/config/demo/media.mjs';
 import { seedScreens } from '../../../tools/config/demo/screens.mjs';
@@ -123,7 +123,7 @@ describe('the arcade games list', () => {
     expect(others).toEqual([]);
     expect(arcade).toMatchObject({ id: 'retroarch:homebrew', title: 'Homebrew', metadata: { gameCount: 5 } });
     const games = await adapter.getList('retroarch:homebrew');
-    expect(games.map((game) => game.title).sort()).toEqual(Object.values(ARCADE_TITLES).map((game) => game.title).sort());
+    expect(games.map((game) => game.title).sort()).toEqual(Object.values(readContent('games/arcade').titles).map((game) => game.title).sort());
     expect(await adapter.getItem(games[0].id)).toBeNull();
   });
 });

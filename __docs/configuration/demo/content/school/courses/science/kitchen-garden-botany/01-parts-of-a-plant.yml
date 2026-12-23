@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: science/kitchen-garden-botany/01-parts-of-a-plant/quiz
+title: Parts of a plant
+lesson:
+  schema: school.unit/v1
+  unitId: kitchen-garden-botany-01
+  title: Parts of a plant
+  subject: science
+  courseId: kitchen-garden-botany
+  module: part-1
+  sequence: 1
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Name the main parts of a flowering plant and what each does
+  bank: science/kitchen-garden-botany/01-parts-of-a-plant/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: Which part takes in most of a plant's water?
+    answer: Roots
+    decoys:
+      - Petals
+      - Leaves
+      - Seeds
+      - Buds
+    source:
+      page: Lesson 1, parts
+      zone: Parts of a plant
+    feedback:
+      explanation: Roots draw water and minerals from the soil.
+  - id: q2
+    type: multiple_choice
+    prompt: Which part makes most of a plant's food?
+    answer: Leaves
+    decoys:
+      - Roots
+      - Petals
+      - Bark
+      - Seeds
+    source:
+      page: Lesson 1, parts
+      zone: Parts of a plant
+    feedback:
+      explanation: Leaves catch the light that food-making needs.
+  - id: q3
+    type: multiple_choice
+    prompt: Which part holds the leaves up to the light?
+    answer: Stem
+    decoys:
+      - Root
+      - Fruit
+      - Sepal
+      - Seed
+    source:
+      page: Lesson 1, parts
+      zone: Parts of a plant
+    feedback:
+      explanation: The stem supports the plant and carries water and sugar.
+  - id: q4
+    type: multiple_choice
+    prompt: Which part of the plant makes seeds?
+    answer: Flower
+    decoys:
+      - Stem
+      - Leaf
+      - Root
+      - Bark
+    source:
+      page: Lesson 1, parts
+      zone: Parts of a plant
+    feedback:
+      explanation: Seeds form inside the flower after pollination.
+  - id: q5
+    type: multiple_choice
+    prompt: A carrot is which part of the plant?
+    answer: A root
+    decoys:
+      - A stem
+      - A fruit
+      - A seed
+      - A leaf
+    source:
+      page: Lesson 1, kitchen garden
+      zone: Parts of a plant
+    feedback:
+      explanation: The carrot stores food underground in its root.

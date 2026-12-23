@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img"><title>Sherlock Holmes</title>
+<rect width="256" height="256" fill="#8d7bb0"/>
+<path d="M34 256 C38 214 76 198 128 198 C180 198 218 214 222 256Z" fill="#6e5a43" />
+<path d="M76 204 L128 250 L180 204 L164 186 H92Z" fill="#54432f" />
+<path d="M108 200 L128 236 L148 200Z" fill="#fffaf0" />
+<path d="M112 172 H144 V204 L128 220 L112 204Z" fill="#dc9f77" />
+<path d="M82 84 H174 C176 136 160 194 128 196 C96 194 80 136 82 84Z" fill="#f2c29b" />
+<path d="M80 88 H96 L90 134 Q82 118 80 88Z" fill="#221f29" />
+<path d="M176 88 H160 L166 134 Q174 118 176 88Z" fill="#221f29" />
+<path d="M66 88 C62 34 96 22 128 22 C160 22 194 34 190 88Z" fill="#a98457" />
+<path d="M128 24 V84 M96 32 Q86 56 88 84 M160 32 Q170 56 168 84 M72 56 H184" fill="none" stroke="#7b5c38" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M64 78 C52 88 44 102 44 116 C70 100 100 96 128 96 C156 96 186 100 212 116 C212 102 204 88 192 78 C170 86 86 86 64 78Z" fill="#7b5c38" />
+<path d="M128 26 L104 10 V34Z M128 26 L152 10 V34Z" fill="#54432f" />
+<path d="M98 116 L118 120 M158 116 L138 120" fill="none" stroke="#221f29" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="110" cy="130" r="6" fill="#221f29"/>
+<path d="M128 118 L140 156 L122 156Z" fill="#dc9f77" />
+<path d="M112 174 H142" fill="none" stroke="#221f29" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M180 170 L206 226" fill="none" stroke="#54432f" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="164" cy="134" r="33" fill="#dff1f4" fill-opacity=".75" stroke="#e2b04a" stroke-width="9"/>
+<ellipse cx="162" cy="134" rx="17" ry="13" fill="#fff" />
+<circle cx="160" cy="135" r="8" fill="#221f29"/>
+</svg>

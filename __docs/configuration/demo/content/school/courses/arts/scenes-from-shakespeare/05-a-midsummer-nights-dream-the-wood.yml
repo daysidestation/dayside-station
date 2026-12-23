@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: arts/scenes-from-shakespeare/05-a-midsummer-nights-dream-the-wood/quiz
+title: 'A Midsummer Night''s Dream: the wood'
+lesson:
+  schema: school.unit/v1
+  unitId: scenes-from-shakespeare-05
+  title: 'A Midsummer Night''s Dream: the wood'
+  subject: arts
+  courseId: scenes-from-shakespeare
+  module: part-1
+  sequence: 5
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Follow the three groups who meet in the wood
+  bank: arts/scenes-from-shakespeare/05-a-midsummer-nights-dream-the-wood/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: Which city lies beside the wood?
+    answer: Athens
+    decoys:
+      - Sparta
+      - Corinth
+      - Thebes
+      - Troy
+    source:
+      page: A Midsummer Night's Dream, Act 1
+      zone: 'A Midsummer Night''s Dream: the wood'
+    feedback:
+      explanation: The lovers flee from Athens and its law.
+  - id: q2
+    type: multiple_choice
+    prompt: Who is the king of the fairies?
+    answer: Oberon
+    decoys:
+      - Theseus
+      - Lysander
+      - Demetrius
+      - Philostrate
+    source:
+      page: A Midsummer Night's Dream, Act 2
+      zone: 'A Midsummer Night''s Dream: the wood'
+    feedback:
+      explanation: Oberon rules the fairies with his queen, Titania.
+  - id: q3
+    type: multiple_choice
+    prompt: What is Puck's other name?
+    answer: Robin Goodfellow
+    decoys:
+      - Peter Quince
+      - Nick Bottom
+      - Tom Snout
+      - Francis Flute
+    source:
+      page: A Midsummer Night's Dream, Act 2
+      zone: 'A Midsummer Night''s Dream: the wood'
+    feedback:
+      explanation: A fairy calls him "that shrewd and knavish sprite / Call'd Robin Goodfellow".
+  - id: q4
+    type: multiple_choice
+    prompt: What is Bottom's trade?
+    answer: Weaver
+    decoys:
+      - Tailor
+      - Joiner
+      - Tinker
+      - Carpenter
+    source:
+      page: A Midsummer Night's Dream, Act 1, Scene 2
+      zone: 'A Midsummer Night''s Dream: the wood'
+    feedback:
+      explanation: He is Nick Bottom, the weaver.
+  - id: q5
+    type: multiple_choice
+    prompt: '"The course of true love never did run ..." what?'
+    answer: Smooth
+    decoys:
+      - Clear
+      - Swift
+      - Straight
+      - Gently
+    source:
+      page: A Midsummer Night's Dream, Act 1, Scene 1
+      zone: 'A Midsummer Night''s Dream: the wood'
+    feedback:
+      explanation: Lysander says this to Hermia.

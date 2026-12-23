@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: arts/scenes-from-shakespeare/14-sonnet-18/quiz
+title: Sonnet 18
+lesson:
+  schema: school.unit/v1
+  unitId: scenes-from-shakespeare-14
+  title: Sonnet 18
+  subject: arts
+  courseId: scenes-from-shakespeare
+  module: part-2
+  sequence: 14
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Mark the parts of an English sonnet
+  bank: arts/scenes-from-shakespeare/14-sonnet-18/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: '"Shall I compare thee to a summer''s ..." what?'
+    answer: Day
+    decoys:
+      - Rose
+      - Song
+      - Breeze
+      - Dream
+    source:
+      page: Sonnet 18, line 1
+      zone: Sonnet 18
+    feedback:
+      explanation: The poem then lists what is wrong with summer.
+  - id: q2
+    type: multiple_choice
+    prompt: How many lines does a sonnet have?
+    answer: Fourteen
+    decoys:
+      - Ten
+      - Twelve
+      - Sixteen
+      - Twenty
+    source:
+      page: Background, the sonnet
+      zone: Sonnet 18
+    feedback:
+      explanation: English sonnets have three quatrains and a couplet.
+  - id: q3
+    type: multiple_choice
+    prompt: What are the last two rhymed lines called?
+    answer: A couplet
+    decoys:
+      - A quatrain
+      - A stanza
+      - A refrain
+      - An octave
+    source:
+      page: Background, the sonnet
+      zone: Sonnet 18
+    feedback:
+      explanation: A couplet is a pair of lines that rhyme.
+  - id: q4
+    type: multiple_choice
+    prompt: What shakes "the darling buds of May"?
+    answer: Rough winds
+    decoys:
+      - Cold rains
+      - Late frosts
+      - Bright bees
+      - Small birds
+    source:
+      page: Sonnet 18, line 3
+      zone: Sonnet 18
+    feedback:
+      explanation: '"Rough winds do shake the darling buds of May".'
+  - id: q5
+    type: multiple_choice
+    prompt: What does the poem say will keep the friend alive?
+    answer: The poem itself
+    decoys:
+      - The summer sun
+      - A painted face
+      - A marble tomb
+      - A family name
+    source:
+      page: Sonnet 18, lines 13 and 14
+      zone: Sonnet 18
+    feedback:
+      explanation: '"So long lives this, and this gives life to thee."'

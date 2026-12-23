@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: language/everyday-french-phrases/07-days-of-the-week/quiz
+title: Days of the week
+lesson:
+  schema: school.unit/v1
+  unitId: everyday-french-phrases-07
+  title: Days of the week
+  subject: language
+  courseId: everyday-french-phrases
+  module: part-1
+  sequence: 7
+  grades:
+    - lower
+    - upper
+  objectives:
+    - 'Recognize five French phrases: days of the week'
+  bank: language/everyday-french-phrases/07-days-of-the-week/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What does "lundi" mean?
+    answer: Monday
+    decoys:
+      - Tuesday
+      - Thursday
+      - Saturday
+      - Sunday
+    source:
+      page: Phrase list, Days of the week
+      zone: Days of the week
+    feedback:
+      explanation: '"lundi" means "Monday".'
+  - id: q2
+    type: multiple_choice
+    prompt: What does "mardi" mean?
+    answer: Tuesday
+    decoys:
+      - Monday
+      - Thursday
+      - Saturday
+      - Sunday
+    source:
+      page: Phrase list, Days of the week
+      zone: Days of the week
+    feedback:
+      explanation: '"mardi" means "Tuesday".'
+  - id: q3
+    type: multiple_choice
+    prompt: What does "jeudi" mean?
+    answer: Thursday
+    decoys:
+      - Monday
+      - Tuesday
+      - Saturday
+      - Sunday
+    source:
+      page: Phrase list, Days of the week
+      zone: Days of the week
+    feedback:
+      explanation: '"jeudi" means "Thursday".'
+  - id: q4
+    type: multiple_choice
+    prompt: What does "samedi" mean?
+    answer: Saturday
+    decoys:
+      - Monday
+      - Tuesday
+      - Thursday
+      - Sunday
+    source:
+      page: Phrase list, Days of the week
+      zone: Days of the week
+    feedback:
+      explanation: '"samedi" means "Saturday".'
+  - id: q5
+    type: multiple_choice
+    prompt: What does "dimanche" mean?
+    answer: Sunday
+    decoys:
+      - Monday
+      - Tuesday
+      - Thursday
+      - Saturday
+    source:
+      page: Phrase list, Days of the week
+      zone: Days of the week
+    feedback:
+      explanation: '"dimanche" means "Sunday".'

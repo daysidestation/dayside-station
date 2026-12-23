@@ -1,0 +1,55 @@
+# The family's accounts, pay, bills and mortgage. Amounts are in dollars.
+# "varies_by" moves an amount up or down by as much as that each time.
+
+# What each account holds when the demo is first written. The mortgage has no
+# amount here: what is still owed is worked out from the payments.
+accounts:
+  checking: { name: Harbor Checking, balance: 3184.27 }
+  card: { name: Everyday Card, balance: -842.60 }
+  savings: { name: Family Savings, balance: 9640 }
+  mortgage: { name: Seaside House Mortgage }
+
+# Paid on Fridays, from the first Friday of the year.
+salary:
+  payer: Harbor Boatyard payroll
+  tag: Income
+  time: "06:05"
+  yearly: 74100
+  paychecks_a_year: 26
+  days_between: 14
+
+# Now and then a poem is sold: "chance" is how likely that is in a month.
+poem_sale:
+  payer: "Poem sale: The Village Lantern"
+  tag: Writing
+  day_of_month: 22
+  time: "09:00"
+  chance: 0.6
+  lowest: 60
+  highest: 240
+
+bills_paid_at: "07:30"
+bills:
+  - { payee: Seaside House Mortgage, tag: Mortgage, day_of_month: 1, amount: 1840 }
+  - { payee: Harbor Electric, tag: Electricity, day_of_month: 9, amount: 128, varies_by: 34 }
+  - { payee: Town Water Works, tag: Water, day_of_month: 12, amount: 54, varies_by: 9 }
+  - { payee: Hometown Fiber, tag: Internet, day_of_month: 15, amount: 65 }
+  - { payee: Harbor Insurance, tag: Insurance, day_of_month: 18, amount: 212 }
+  - { payee: Neighbors Fund, tag: Giving, day_of_month: 20, amount: 250 }
+
+mortgage:
+  id: seaside-house
+  borrowed: 268000
+  interest_rate: 0.045
+  monthly_payment: 1840
+  # The plans the mortgage page compares, in the app's own field names.
+  plans:
+    - id: standard
+      title: Regular payments
+      subtitle: No extra payments
+    - id: extra
+      title: A little extra
+      subtitle: $200 more each month
+      payments:
+        - amount: 200
+          regular: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] # months of the year

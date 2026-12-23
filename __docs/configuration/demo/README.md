@@ -46,9 +46,11 @@ The files above are the household's settings. Its activity (today's budget, meal
 
 The easiest way to run it is the demo image, which renders the household on first start and keeps it current. See the comments in [demo.Dockerfile](../../../tools/docker/demo.Dockerfile).
 
-- With `DAYSIDE_DEMO_MODE=true`, the server runs the generator before the household loads and every 15 minutes after that ([demoMode.mjs](../../../__backend/src/5_composition/demoMode.mjs)).
-- It also needs the `demo-seed.marker` file, which only this template carries. Without it, nothing is generated.
+- The demo container runs the generator before the server starts and every 15 minutes after that ([demo-entrypoint.sh](../../../tools/docker/demo-entrypoint.sh)). The server itself has no demo code.
+- The generator needs the `demo-seed.marker` file, which only this template carries. Without it, nothing is generated.
 - The normal server image does not contain the generator.
+- What people wrote, own, plan and like is data: readable files in [content](content). Their dates count from the day the demo runs, such as `2 days ago` or `in 3 days`. The scripts only turn those into real dates and add what has to be worked out, such as heart rates and balances.
+- Coins for the current UTC day are added only at start-up. After that they arrive once the day is over, so the generator never writes the coin file the server is using.
 - Most activity follows a four-week script that repeats ([script.mjs](../../../tools/config/demo/script.mjs)), so a date always shows the same events. Stories that must be current, such as a returned worksheet, are placed a number of days before today.
 - Today fills in as the day goes on. Entries that people add while trying the demo are kept.
 
@@ -58,7 +60,7 @@ To run the generator by hand:
 node tools/config/seed-demo-activity.mjs --data-dir ./data --media-dir ./media
 ```
 
-`--now` and `--seed` make a run repeatable, `--areas` limits it to some apps, and `--dry-run` prints counts without writing.
+Add `--server-running` when a server is using the same data folder. `--now` and `--seed` make a run repeatable, `--areas` limits it to some apps, and `--dry-run` prints counts without writing.
 
 Then start the container and sign in as `olive` after setting a password for that account (see [Starter configuration, step 3](../starter/README.md#3-set-the-administrators-password)).
 

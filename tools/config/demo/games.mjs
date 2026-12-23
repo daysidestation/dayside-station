@@ -3,6 +3,7 @@
  * nights, and a record of arcade play. Chess goes through the app's rules and
  * ladder service, party games through its session runtime, and arcade time through
  * its own session record, so every score is one the app worked out itself.
+ * Who plays what, and the packs, are written in content/games.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,34 +23,17 @@ import { createGamingSessionRuntime } from '../../../__capabilities/gaming/serve
 import { activityPartyRuleModule } from '../../../__capabilities/gaming/portable/rulesets/activity-party/index.mjs';
 import { jeopardyRuleModule } from '../../../__capabilities/gaming/portable/rulesets/jeopardy/index.mjs';
 import { loadYamlSafe, saveYaml } from '../../../__backend/src/0_system/utils/FileIO.mjs';
-import { ARCADE_TITLES, CHARADES_CLUES, GAMES, MANIFESTS, PICTURES } from './gamesTexts.mjs';
+import { readContent } from './content.mjs';
+import { CHARADES_CLUES, DRAWN, GAMES, MANIFESTS } from './gamesTexts.mjs';
+import { minutesOf } from './household/files.mjs';
 import { historyDates } from './script.mjs';
 import { demoNow, localStamp, localToIso } from './localTime.mjs';
 import { between, makeRandom, pick } from './random.mjs';
 
-// Who plays. A rename is an edit here only.
-const PEOPLE = {
-  head: 'olive', rider: 'popeye', climber: 'robin-hood', gamer: 'mickey',
-  little: 'winnie', chessPlayer: 'sherlock', visitor: 'dorothy',
-};
-const ARCADE_DEVICE = 'living-room-tv';
+const { people: PEOPLE, chess: CHESS, arcade: ARCADE_PLAYERS } = readContent('games/players');
+const ARCADE = readContent('games/arcade');
+const PARTY = readContent('games/party-nights');
 const MINUTE = 60_000;
-// A games night starts at seven and is written down once it is over.
-const PARTY = { starts: 19 * 60, over: 20 * 60 + 40 };
-
-// Chess: chance of a game a day, how often it is won, and where the ladder starts.
-const CHESS = {
-  climber: { chance: 0.6, win: 0.8, startsAt: 0, from: 960, hints: 0.2, paceMs: [6_000, 16_000] },
-  chessPlayer: { chance: 0.35, win: 0.85, startsAt: 9, from: 1260, hints: 0, paceMs: [14_000, 34_000] },
-};
-
-// Arcade: chance of a turn a day, favourite titles, and minutes at a time.
-const ARCADE = {
-  gamer: { chance: 0.5, titles: ['barnacle', 'barnacle', 'whistle', 'turnip'], minutes: [18, 42], from: 975 },
-  climber: { chance: 0.14, titles: ['lantern', 'whistle'], minutes: [12, 30], from: 1030 },
-  visitor: { chance: 0.12, titles: ['turnip', 'lantern'], minutes: [15, 35], from: 1080 },
-  little: { chance: 0.08, titles: ['honey'], minutes: [5, 12], from: 630 },
-};
 
 const isoAt = (day, minutes, timeZone) => localToIso(localStamp(day, minutes), timeZone);
 const plus = (iso, ms) => new Date(Date.parse(iso) + ms).toISOString();
@@ -76,7 +60,7 @@ function writePacks(dataDir) {
   }
   const charades = path.join(dataDir, 'content/games/charades');
   files += writeMissing(path.join(charades, 'clues.yml'), stringify(CHARADES_CLUES));
-  for (const [id, , drawing] of PICTURES) files += writeMissing(path.join(charades, 'images', `${id}.svg`), drawing);
+  for (const [name, drawing] of Object.entries(DRAWN)) files += writeMissing(path.join(charades, 'images', name), drawing);
   return files;
 }
 
@@ -86,13 +70,13 @@ function planChess(days, seed, timeZone, until) {
     for (const day of days) {
       const random = makeRandom(`${seed}:games:chess:${role}:${day}`);
       if (random() >= habit.chance) continue;
-      const wanted = random() < habit.win ? 'win' : 'loss';
+      const wanted = random() < habit.wins ? 'win' : 'loss';
       const chosen = chooseGame(wanted, random);
-      const startedAt = isoAt(day, Math.floor(habit.from + random() * 45), timeZone);
-      const durationMs = Math.round(between(random, ...habit.paceMs) * chosen.sans.length);
+      const startedAt = isoAt(day, Math.floor(minutesOf(habit.from) + random() * 45), timeZone);
+      const durationMs = Math.round(between(random, habit.secondsPerMove.from * 1000, habit.secondsPerMove.to * 1000) * chosen.sans.length);
       const hints = random() < habit.hints ? 2 : 0;
       if (Date.parse(startedAt) + durationMs > until) continue;
-      games.push({ userId: PEOPLE[role], day, startsAt: habit.startsAt, chosen, startedAt, durationMs, hints });
+      games.push({ userId: PEOPLE[role], day, startsAt: habit.startingRung, chosen, startedAt, durationMs, hints });
     }
   }
   return games.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
@@ -136,16 +120,10 @@ async function writeChess(games, dataDir) {
   return written;
 }
 
-const TEAMS = [
-  { id: 'team-1', name: 'The Grown-ups', color: '#3b82f6', members: ['head', 'rider', 'chessPlayer'] },
-  { id: 'team-2', name: 'The Kids', color: '#f59e0b', members: ['climber', 'gamer', 'visitor'] },
-];
-const CHARADES_PLAYERS = ['rider', 'gamer', 'climber', 'little', 'visitor'];
-
 /** Every Friday, quiz night and charades by turns. */
-const planParties = (days, timeZone, until) => days.filter((day) => isFriday(day) && Date.parse(isoAt(day, PARTY.over, timeZone)) <= until).map((day) => {
+const planParties = (days, timeZone, until) => days.filter((day) => isFriday(day) && Date.parse(isoAt(day, minutesOf(PARTY.over), timeZone)) <= until).map((day) => {
   const week = Math.floor(Date.parse(`${day}T00:00:00Z`) / (7 * 86_400_000));
-  return { day, sessionId: `game:demo-${day}`, kind: week % 2 ? 'charades' : 'quiz', definitionId: week % 2 ? 'charades:family-night' : GAMES[week % 4 ? 1 : 0].id };
+  return { day, sessionId: `game:demo-${day}`, kind: week % 2 ? 'charades' : 'quiz', definitionId: week % 2 ? PARTY.charades : PARTY.quizzes[week % 4 ? 1 : 0] };
 });
 
 /** One quiz to the end: every clue picked, answered and judged, then the final. */
@@ -206,17 +184,17 @@ async function writeParties(planned, { dataDir, seed, timeZone, named }) {
   let written = 0;
   for (const party of parties) {
     current = { ...party, step: 0 };
-    now = Date.parse(isoAt(party.day, PARTY.starts, timeZone));
+    now = Date.parse(isoAt(party.day, minutesOf(PARTY.starts), timeZone));
     const random = makeRandom(`${seed}:games:party:${party.day}`);
     const viewer = { role: 'host' };
     const seats = party.kind === 'quiz'
-      ? TEAMS.map((team) => ({ ...team, members: team.members.map(named) }))
-      : CHARADES_PLAYERS.map((role) => ({ ...named(role), members: [named(role)] }));
+      ? PARTY.teams.map((team) => ({ ...team, members: team.members.map(named) }))
+      : PARTY.charadesPlayers.map(({ who }) => ({ ...named(who), members: [named(who)] }));
     const setup = party.kind === 'quiz' ? { seats, teams: seats } : {
       seats,
       charades_presentation: {
         schema: 'charades-presentation/v1',
-        by_participant: Object.fromEntries(CHARADES_PLAYERS.map((role) => [PEOPLE[role], role === 'little' ? 'image' : 'text'])),
+        by_participant: Object.fromEntries(PARTY.charadesPlayers.map(({ who, sees }) => [PEOPLE[who], sees])),
       },
     };
     const first = await application.createSession({
@@ -237,15 +215,15 @@ async function writeParties(planned, { dataDir, seed, timeZone, named }) {
 
 function planArcade(days, seed, timeZone, until) {
   const turns = [];
-  for (const [role, habit] of Object.entries(ARCADE)) {
+  for (const [role, habit] of Object.entries(ARCADE_PLAYERS)) {
     for (const day of days) {
       const random = makeRandom(`${seed}:games:arcade:${role}:${day}`);
       if (random() >= habit.chance) continue;
-      const joined = role !== 'little' && random() < 0.2 ? [PEOPLE[role === 'visitor' ? 'gamer' : 'visitor']] : [];
+      const joined = habit.friend && random() < 0.2 ? [PEOPLE[habit.friend]] : [];
       turns.push({
         id: `demo-${day}-${PEOPLE[role]}`, userId: PEOPLE[role], participants: [PEOPLE[role], ...joined],
-        content: { ...ARCADE_TITLES[pick(random, habit.titles)], console: 'homebrew', consoleLabel: 'Homebrew' },
-        startedAt: isoAt(day, Math.floor(habit.from + random() * 30), timeZone), minutes: Math.round(between(random, ...habit.minutes)),
+        content: { ...ARCADE.titles[pick(random, habit.titles)], console: ARCADE.console, consoleLabel: ARCADE.consoleLabel },
+        startedAt: isoAt(day, Math.floor(minutesOf(habit.from) + random() * 30), timeZone), minutes: Math.round(between(random, habit.minutes.from, habit.minutes.to)),
       });
     }
   }
@@ -254,13 +232,13 @@ function planArcade(days, seed, timeZone, until) {
 
 async function writeArcade(turns, dataDir) {
   const store = new YamlArcadeGameSessionDatastore({ configService: { getHouseholdPath: (relative) => path.join(dataDir, 'household', relative) } });
-  const latest = await store.findCurrentForDevice(ARCADE_DEVICE);
+  const latest = await store.findCurrentForDevice(ARCADE.device);
   let written = 0;
   for (const turn of turns) {
     const endedAt = plus(turn.startedAt, turn.minutes * MINUTE);
     if (await store.findById(turn.id, { on: endedAt })) continue;
     const session = ArcadeGameSession.open({
-      id: turn.id, deviceId: ARCADE_DEVICE, surface: 'browser', userId: turn.userId, content: turn.content, participants: turn.participants, trustedGapMs: 2 * MINUTE,
+      id: turn.id, deviceId: ARCADE.device, surface: 'browser', userId: turn.userId, content: turn.content, participants: turn.participants, trustedGapMs: 2 * MINUTE,
     });
     for (let minute = 0; minute <= turn.minutes; minute += 1) {
       session.observe({ state: 'playing', observedAt: plus(turn.startedAt, minute * MINUTE), controllers: turn.participants.length });
@@ -269,9 +247,9 @@ async function writeArcade(turns, dataDir) {
     written += 1;
   }
   // The screen's latest game stays the latest one, whoever recorded it.
-  const now = written && latest ? await store.findCurrentForDevice(ARCADE_DEVICE) : null;
+  const now = written && latest ? await store.findCurrentForDevice(ARCADE.device) : null;
   if (now && String(latest.startedAt) > String(now.startedAt)) {
-    saveYaml(path.join(dataDir, 'household/gaming/arcade-game-sessions/current', ARCADE_DEVICE), latest.toSnapshot());
+    saveYaml(path.join(dataDir, 'household/gaming/arcade-game-sessions/current', ARCADE.device), latest.toSnapshot());
   }
   return written;
 }

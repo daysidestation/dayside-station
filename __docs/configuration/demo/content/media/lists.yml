@@ -1,0 +1,51 @@
+# The household's menus, watchlists and programs.
+#
+# input: what the entry opens. action: Open an app, open a List, Play one thing, or Queue a program.
+# uid: the entry's own id. Its picture is chosen under that id in screens/tiles.yml.
+# allOf: instead of items, one entry for every song, poem, film or track there is. Their ids are
+#   demo-sing-nursery-1, demo-poem-the-swing, demo-film-1 and demo-music-1.
+#
+# When the films cannot be made, Film Night and the entry that opens it are left out.
+
+menus/tv:
+  title: Living Room
+  items:
+    - { label: Films, input: 'watchlist:film-night', action: List, uid: demo-tv-films }
+    - { label: Sing Together, input: 'menu:sing-together', action: List, uid: demo-tv-sing }
+    - { label: Poems, input: 'watchlist:poems-to-hear', action: List, uid: demo-tv-poems }
+    - { label: Music Box, input: 'program:music-box', action: Queue, uid: demo-tv-music }
+    - { label: Evening Wind-Down, input: 'program:evening-wind-down', action: Queue, uid: demo-tv-evening }
+    - { label: Party Games, input: 'app:party-games', action: Open, uid: demo-tv-games }
+    - { label: Gratitude, input: 'app:gratitude', action: Open, uid: demo-tv-gratitude }
+    - { label: School, input: 'app:school', action: Open, uid: demo-tv-school }
+    - { label: Weekly Review, input: 'app:weekly-review', action: Open, uid: demo-tv-review }
+
+menus/office:
+  title: Office
+  items:
+    - { label: Music Box, input: 'program:music-box', action: Queue, uid: demo-office-music }
+    - { label: Rain on the Roof, input: 'files:audio/calm/01-rain-on-the-roof.wav', action: Play, uid: demo-office-rain }
+    - { label: A Poem, input: 'watchlist:poems-to-hear', action: List, uid: demo-office-poems }
+
+menus/sing-together:
+  title: Sing Together
+  allOf: songs
+
+watchlists/film-night:
+  title: Film Night
+  allOf: films
+
+watchlists/poems-to-hear:
+  title: Poems to Hear
+  allOf: poems
+
+programs/evening-wind-down:
+  title: Evening Wind-Down
+  items:
+    - { label: One song, input: 'singalong:nursery/1', action: Play, uid: demo-evening-song }
+    - { label: One poem, input: 'readalong:poetry/childhood/bed-in-summer', action: Play, uid: demo-evening-poem }
+    - { label: Slow surf, input: 'files:audio/calm/02-slow-surf.wav', action: Play, uid: demo-evening-surf }
+
+programs/music-box:
+  title: Music Box
+  allOf: tracks

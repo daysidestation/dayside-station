@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/17-adding-unlike-fractions-more-practice/quiz
+title: Adding unlike fractions, more practice
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-17
+  title: Adding unlike fractions, more practice
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-2
+  sequence: 17
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Rewrite with a common denominator, then add
+  bank: math/fractions-step-by-step/17-adding-unlike-fractions-more-practice/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: 1/8 + 1/9 = ?
+    answer: 17/72
+    decoys:
+      - 2/17
+      - 1/72
+      - 2/72
+      - 17/18
+    source:
+      page: Adding unlike fractions, more practice
+      zone: Adding unlike fractions, more practice
+    feedback:
+      explanation: 'Use 72 as the common denominator: 9/72 + 8/72.'
+  - id: q2
+    type: multiple_choice
+    prompt: 1/9 + 1/10 = ?
+    answer: 19/90
+    decoys:
+      - 2/19
+      - 1/90
+      - 2/90
+      - 19/20
+    source:
+      page: Adding unlike fractions, more practice
+      zone: Adding unlike fractions, more practice
+    feedback:
+      explanation: 'Use 90 as the common denominator: 10/90 + 9/90.'
+  - id: q3
+    type: multiple_choice
+    prompt: 1/10 + 1/11 = ?
+    answer: 21/110
+    decoys:
+      - 2/21
+      - 1/110
+      - 2/110
+      - 21/22
+    source:
+      page: Adding unlike fractions, more practice
+      zone: Adding unlike fractions, more practice
+    feedback:
+      explanation: 'Use 110 as the common denominator: 11/110 + 10/110.'
+  - id: q4
+    type: multiple_choice
+    prompt: 1/11 + 1/12 = ?
+    answer: 23/132
+    decoys:
+      - 2/23
+      - 1/132
+      - 2/132
+      - 23/24
+    source:
+      page: Adding unlike fractions, more practice
+      zone: Adding unlike fractions, more practice
+    feedback:
+      explanation: 'Use 132 as the common denominator: 12/132 + 11/132.'
+  - id: q5
+    type: multiple_choice
+    prompt: 1/12 + 1/13 = ?
+    answer: 25/156
+    decoys:
+      - 2/25
+      - 1/156
+      - 2/156
+      - 25/26
+    source:
+      page: Adding unlike fractions, more practice
+      zone: Adding unlike fractions, more practice
+    feedback:
+      explanation: 'Use 156 as the common denominator: 13/156 + 12/156.'

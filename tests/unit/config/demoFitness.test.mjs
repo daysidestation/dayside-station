@@ -8,9 +8,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
-import { COURSES, PEOPLE, WEEKLY_RIDE_GOAL, ZONES, seedFitness } from '../../../tools/config/demo/fitness.mjs';
+import { readContent } from '../../../tools/config/demo/content.mjs';
+import { seedFitness } from '../../../tools/config/demo/fitness.mjs';
 import { drawPoster } from '../../../tools/config/demo/fitnessPosters.mjs';
-import { CLIP_LIBRARY, SHOWS, makeClips } from '../../../tools/config/demo/fitnessClips.mjs';
+import { CLIP_LIBRARY, makeClips } from '../../../tools/config/demo/fitnessClips.mjs';
 import { shiftDate } from '../../../tools/config/demo/random.mjs';
 import { computeMomentum } from '../../../__app_modules/wellness/fitness/browser/widgets/FitnessMomentum/momentum.js';
 import { resolveSessionTitle } from '../../../__app_modules/wellness/fitness/browser/widgets/FitnessSessionsWidget/sessionDisplay.js';
@@ -41,6 +42,9 @@ import { createFitnessRouter } from '../../../__app_modules/wellness/fitness/ser
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const TODAY = '2026-12-22'; // a Tuesday
+const WEEKLY_RIDE_GOAL = 3; // the main rider's
+const PEOPLE = Object.fromEntries(Object.entries(readContent('fitness/people')).map(([role, { user }]) => [role, user]));
+const { zones: ZONES, courses: COURSES } = readContent('fitness/rules');
 const noLog = { debug() {}, info() {}, warn() {}, error() {} };
 
 let work;
@@ -88,7 +92,7 @@ describe('the Fitness settings', () => {
     const ids = [...hydrated.users.primary, ...hydrated.users.family].map((user) => user.id);
     for (const id of Object.values(PEOPLE)) expect(ids).toContain(id);
     expect(hydrated.users.primary.find((user) => user.id === PEOPLE.mainRider).hr).toBe(90001);
-    expect(settings.zones.map((zone) => [zone.id, zone.min, zone.rings])).toEqual([...ZONES].reverse().map(([id, , min, , rings]) => [id, min, rings]));
+    expect(settings.zones.map((zone) => [zone.id, zone.min, zone.rings])).toEqual([...ZONES].reverse().map((zone) => [zone.id, zone.from, zone.rings]));
     expect(settings.cycle_game.featured_courses).toMatchObject(COURSES);
   });
 
@@ -316,7 +320,7 @@ describe('workout videos', () => {
     expect(target).toBe(CLIP_LIBRARY);
     const menu = await request(app).get(`/menu/${encodeURIComponent(target)}`);
     expect(menu.status).toBe(200);
-    expect(menu.body.items.map((item) => item.label).sort()).toEqual(Object.values(SHOWS).map(([title]) => title).sort());
+    expect(menu.body.items.map((item) => item.label).sort()).toEqual(Object.values(readContent('fitness/videos')).map((show) => show.title).sort());
 
     const mediaFile = (url) => path.join(mediaDir, decodeURIComponent(url.replace('/api/v1/proxy/media/stream/', '')));
     for (const card of menu.body.items) {

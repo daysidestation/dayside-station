@@ -1,11 +1,13 @@
-// @vitest-environment jsdom
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
+import { JSDOM } from 'jsdom';
 import request from 'supertest';
 import { parse, stringify } from 'yaml';
+import { createConfigService } from '../../../__backend/src/0_system/config/index.mjs';
+import { createSecretsProvider } from '../../../__backend/src/1_adapters/secrets/createSecretsProvider.mjs';
 import { FileAdapter } from '../../../__backend/src/1_adapters/content/media/files/FileAdapter.mjs';
 import { DataService } from '../../../__backend/src/1_adapters/persistence/files/DataService.mjs';
 import { createPianoRouter } from '../../../__app_modules/learning/piano/server/api/piano.mjs';
@@ -39,11 +41,24 @@ import { NOTE, PLAYERS, seedPiano } from '../../../tools/config/demo/piano.mjs';
 import { CLIP_COUNT, COURSES } from '../../../tools/config/demo/pianoClips.mjs';
 import { PIECES, TUNES } from '../../../tools/config/demo/pianoMusic.mjs';
 
+// The app's score reader runs in a browser; its XML parser is all it needs from one.
+globalThis.DOMParser = new JSDOM().window.DOMParser;
+
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 
 const logger = { info() {}, warn() {}, error() {}, debug() {}, sampled() {}, child() { return this; } };
-const rendered = [];
-const render = () => { rendered.push(renderDemoHousehold()); return rendered.at(-1); };
+let clean;
+let copies = 0;
+/** A household of its own: rendering is slow, so one is rendered and copied. `from` copies one that is seeded already. */
+function render(from = clean) {
+  const work = path.join(clean.work, `copy-${copies += 1}`);
+  const dataDir = path.join(work, 'data');
+  fs.cpSync(from.dataDir, dataDir, { recursive: true, preserveTimestamps: true });
+  return {
+    work, dataDir, mediaDir: path.join(work, 'media'), users: clean.users,
+    config: () => createConfigService(dataDir, { secretsProviderFactory: createSecretsProvider }),
+  };
+}
 /** What this seeder writes; other parts of the template are somebody else's. */
 const written = ({ dataDir }) => ['users', 'content/music', 'household/piano'].map((folder) => snapshotTree(path.join(dataDir, folder)));
 const seed = ({ dataDir, mediaDir, users }, over = {}) => seedPiano({ dataDir, mediaDir, users, today: TODAY, seed: 'demo', timeZone: TIME_ZONE, ...over });
@@ -102,16 +117,19 @@ let home;
 let api;
 let counts;
 let asSeeded;
+let asSeededHome;
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T02:00:00Z') });
+  clean = renderDemoHousehold();
   home = render();
   counts = await seed(home);
   asSeeded = written(home);
+  asSeededHome = render(home);
   api = await pianoApi(home);
 }, 600000);
 afterAll(() => {
   vi.useRealTimers();
-  rendered.forEach((household) => household.dispose());
+  clean?.dispose();
 });
 
 describe('the demo piano', () => {
@@ -129,7 +147,7 @@ describe('the demo piano', () => {
       expect(score.title).toBe(piece.title);
       expect(score.tempo).toBe(piece.bpm);
       expect(score.parts[0].staves).toBe(2);
-      expect(score.parts[0].measures).toHaveLength(piece.rh.length);
+      expect(score.parts[0].measures).toHaveLength(piece.bars);
       expect(new Set(score.parts[0].notes.map((note) => note.staff))).toEqual(new Set([1, 2]));
     }
   });
@@ -202,7 +220,7 @@ describe.skipIf(!hasFfmpeg)('the demo piano, with ffmpeg: courses, backing track
   it('makes every clip and puts each course on the wall with a poster', async () => {
     expect(counts).toMatchObject({ clips: CLIP_COUNT, clipsSkipped: 0 });
     const wall = await api.fetchPath(listPath((await settings()).videos.collections[0].collections[0]));
-    expect(wall.items.map((item) => item.title).sort()).toEqual(Object.values(COURSES).map((course) => course.title).sort());
+    expect(wall.items.map((item) => item.title).sort()).toEqual(COURSES.map((course) => course.title).sort());
     for (const item of wall.items) expect(decodeURIComponent(item.thumbnail)).toMatch(/show\.jpg$/);
   });
 
@@ -210,7 +228,7 @@ describe.skipIf(!hasFfmpeg)('the demo piano, with ffmpeg: courses, backing track
     const course = await openCourse('First Tunes');
     expect(course.info).toMatchObject({ title: 'First Tunes', summary: expect.any(String) });
     expect(course.isSequential).toBe(true);
-    expect(course.items.map((item) => item.title)).toEqual(COURSES['first-tunes'].lessons.map(([, title]) => title));
+    expect(course.items.map((item) => item.title)).toEqual(COURSES.find(({ folder }) => folder === 'first-tunes').lessons.map(({ title }) => title));
     for (const item of course.items) {
       expect(item.duration).toBeGreaterThanOrEqual(5);
       expect(item.duration).toBeLessThanOrEqual(60);
@@ -303,36 +321,69 @@ describe('running the piano seeder', () => {
     .flatMap((file) => Buffer.from(file, 'base64').toString('utf8').match(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g) ?? []);
   const mtimes = ({ dataDir }) => Object.fromEntries(fs.readdirSync(dataDir, { recursive: true }).map((name) => [name, fs.statSync(path.join(dataDir, name)).mtimeMs]));
 
-  it('fills today as the clock moves, and starts the next day the same way', async () => {
+  /** Seeds at a time of day; what is there is never from the future, and a repeat a minute later writes nothing. */
+  async function seedAt(household, today, time) {
+    const now = new Date(`${today}T${time}:00-05:00`);
+    const result = await seed(household, { today, now });
+    const tree = written(household);
+    expect(moments(tree).filter((moment) => moment > now.toISOString())).toEqual([]);
+    const files = mtimes(household);
+    expect(await seed(household, { today, now: new Date(now.getTime() + 60000) })).toEqual(result);
+    expect(mtimes(household), 'a repeat run writes nothing').toEqual(files);
+    return { result, tree };
+  }
+
+  it('fills today as the clock moves', async () => {
     const other = { ...render(), mediaDir: home.mediaDir };
-    const at = async (today, time) => {
-      const now = new Date(`${today}T${time}:00-05:00`);
-      const result = await seed(other, { today, now });
-      const tree = written(other);
-      expect(moments(tree).filter((moment) => moment > now.toISOString())).toEqual([]);
-      const files = mtimes(other);
-      expect(await seed(other, { today, now: new Date(now.getTime() + 60000) })).toEqual(result);
-      expect(mtimes(other), 'a repeat run writes nothing').toEqual(files);
-      return { result, tree };
-    };
-    const morning = await at(TODAY, '07:00');
+    const morning = await seedAt(other, TODAY, '07:00');
     expect(moments(morning.tree).filter((moment) => moment > '2026-12-22T05:00:00Z')).toEqual([]);
-    const midday = await at(TODAY, '13:00');
-    const evening = await at(TODAY, '21:00');
+    const midday = await seedAt(other, TODAY, '13:00');
+    const evening = await seedAt(other, TODAY, '21:00');
     expect(midday.result.practiceTakes).toBeGreaterThan(morning.result.practiceTakes);
     for (const what of ['practiceTakes', 'exerciseAttempts', 'recordings', 'games']) expect(evening.result[what], what).toBeGreaterThan(midday.result[what]);
     expect(evening.tree).toEqual(asSeeded);
     // What was there in the morning is still there, unchanged, but for the running totals.
     const running = /practice\/|ladder\.yml|-log\.yml|video-progress\.yml/;
     for (const [name, content] of Object.entries(morning.tree[0]).filter(([file]) => !running.test(file))) expect(evening.tree[0][name], name).toBe(content);
+  });
 
-    const later = await at('2026-12-24', '21:00');
+  it('starts a later day from the evening before', async () => {
+    // The test above ends in the same files.
+    const other = { ...render(asSeededHome), mediaDir: home.mediaDir };
+    expect(written(other)).toEqual(asSeeded);
+    const later = await seedAt(other, '2026-12-24', '21:00');
     const store = new YamlPianoAttemptStore({ usersDir: path.join(other.dataDir, 'users') });
     const attempts = store.list(PLAYERS.main, { limit: 5000 });
     expect(new Set(attempts.map((attempt) => attempt.attempt_id)).size).toBe(attempts.length);
     expect(new Set(attempts.map((attempt) => attempt.created_at.slice(0, 10))).has('2026-12-23')).toBe(true);
     expect(attempts.map((attempt) => attempt.created_at.slice(0, 10)).sort().at(-1)).toBe('2026-12-24');
     expect(Object.keys(later.tree[0]).some((name) => name.includes('attempts/2026-11-24'))).toBe(false);
+  });
+
+  it('leaves out only the piece that chance never puts where the demo needs it', async () => {
+    const minuet = 'files-docs-sheet-music-recital-pieces-minuet-in-g-musicxml.yml';
+    const unlucky = { today: '2026-12-20', seed: 'golden' };
+    const other = { ...render(), mediaDir: undefined };
+    const result = await seed(other, unlucky);
+    expect(result).toMatchObject({ piecesLeftOut: 1, recordings: counts.recordings, exerciseAttempts: counts.exerciseAttempts, games: counts.games });
+    const practised = path.join(other.dataDir, 'users', PLAYERS.main, 'apps/piano/practice');
+    expect(fs.readdirSync(practised)).toHaveLength(3);
+    expect(fs.readdirSync(practised)).not.toContain(minuet);
+    const before = mtimes(other);
+    expect(await seed(other, unlucky)).toEqual(result);
+    expect(mtimes(other)).toEqual(before);
+  });
+
+  it('keeps a visitor\'s practice of a piece that is left out', async () => {
+    const other = { ...render(), mediaDir: undefined };
+    await seed(other, { today: '2026-12-19', seed: 'golden' });
+    const piano = path.join(other.dataDir, 'users', PLAYERS.main, 'apps/piano');
+    const minuet = () => Object.fromEntries(Object.entries(snapshotTree(piano)).filter(([name]) => /practice\/.*minuet|attempts\/.*demo-minuet/.test(name)));
+    fs.appendFileSync(path.join(piano, 'practice/files-docs-sheet-music-recital-pieces-minuet-in-g-musicxml.yml'), '# played by a visitor\n');
+    const theirs = minuet();
+    expect(Object.keys(theirs).length).toBeGreaterThan(10);
+    expect(await seed(other, { today: '2026-12-20', seed: 'golden' })).toMatchObject({ piecesLeftOut: 1 });
+    expect(minuet()).toEqual(theirs);
   });
 
   it('leaves what visitors played, changed or deleted, on the same day and later', async () => {

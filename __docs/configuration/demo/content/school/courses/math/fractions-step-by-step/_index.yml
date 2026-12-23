@@ -1,0 +1,32 @@
+# A demo School course, in the app's own school.course/v2 format. Its lessons are the numbered files beside this one.
+schema: school.course/v2
+work: fractions-step-by-step
+title: Fractions, Step by Step
+subject: math
+category: course
+medium: paper
+poster: poster.jpg
+structure:
+  shape: modules
+  module: part
+  items:
+    from: units
+    order: sequence
+modules:
+  - module: part-1
+    title: First steps
+  - module: part-2
+    title: More practice
+  - module: part-3
+    title: Challenge
+progression:
+  mode: sequential
+  module_order: fixed
+  lesson_order: fixed
+grading:
+  gate: quiz
+  scope: item
+  pass_percent: 80
+  exit: Every lesson quiz passed at 80 percent
+source:
+  title: Written for the demo household

@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: science/kitchen-garden-botany/06-making-food-from-light/quiz
+title: Making food from light
+lesson:
+  schema: school.unit/v1
+  unitId: kitchen-garden-botany-06
+  title: Making food from light
+  subject: science
+  courseId: kitchen-garden-botany
+  module: part-1
+  sequence: 6
+  grades:
+    - lower
+    - upper
+  objectives:
+    - State what goes into photosynthesis and what comes out
+  bank: science/kitchen-garden-botany/06-making-food-from-light/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: Which gas do leaves take in to make sugar?
+    answer: Carbon dioxide
+    decoys:
+      - Pure hydrogen
+      - Pure nitrogen
+      - Water vapor
+      - Common helium
+    source:
+      page: Lesson 6, going in
+      zone: Making food from light
+    feedback:
+      explanation: Carbon dioxide enters through the stomata.
+  - id: q2
+    type: multiple_choice
+    prompt: Which gas do leaves give off while making sugar?
+    answer: Oxygen
+    decoys:
+      - Helium
+      - Nitrogen
+      - Hydrogen
+      - Methane
+    source:
+      page: Lesson 6, coming out
+      zone: Making food from light
+    feedback:
+      explanation: The oxygen comes from the water that was split.
+  - id: q3
+    type: multiple_choice
+    prompt: What makes leaves green?
+    answer: Chlorophyll
+    decoys:
+      - Cellulose
+      - Carotene
+      - Cork
+      - Nectar
+    source:
+      page: Lesson 6, the pigment
+      zone: Making food from light
+    feedback:
+      explanation: Chlorophyll absorbs red and blue light and reflects green.
+  - id: q4
+    type: multiple_choice
+    prompt: What gives the plant the energy to make sugar?
+    answer: Sunlight
+    decoys:
+      - Soil
+      - Wind
+      - Rain
+      - Shade
+    source:
+      page: Lesson 6, going in
+      zone: Making food from light
+    feedback:
+      explanation: Light energy is stored in the sugar.
+  - id: q5
+    type: multiple_choice
+    prompt: What are the parts of a cell that make sugar called?
+    answer: Chloroplasts
+    decoys:
+      - Cotyledons
+      - Vacuoles
+      - Root hairs
+      - Seed coats
+    source:
+      page: Lesson 6, under a lens
+      zone: Making food from light
+    feedback:
+      explanation: Chloroplasts hold the chlorophyll.

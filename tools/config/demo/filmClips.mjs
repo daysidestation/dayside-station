@@ -6,16 +6,17 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FILMS } from './mediaTexts.mjs';
+import { readContent } from './content.mjs';
 
+const FILMS = readContent('media/films');
 const [WIDTH, HEIGHT, FPS] = [640, 360, 5];
 const drift = (colors, extra) => ({ seconds }) => `gradients=s=${WIDTH}x${HEIGHT}:r=${FPS}:d=${seconds}:speed=0.005:nb_colors=3:${colors.map((color, index) => `c${index}=${color}`).join(':')}:${extra}`;
 
-// The picture for each film, by title.
+// The drawings a film can name as its picture.
 const PICTURES = {
-  'Evening Tide': drift(['0x0b2545', '0x3a7ca5', '0xf2c57c'], 'seed=7'),
-  'Green Meadow': drift(['0x10331f', '0x6a994e', '0xf2e8cf'], 'seed=21:type=radial'),
-  Moonrise: ({ seconds }) => `color=c=0x10162f:s=${WIDTH}x${HEIGHT}:r=${FPS}:d=${seconds}[sky];color=c=0xf6e7b4:s=58x58:r=${FPS}:d=${seconds},format=yuva420p,geq=lum='p(X,Y)':cb='p(X,Y)':cr='p(X,Y)':a='255*lte(hypot(X-28.5,Y-28.5),28)'[moon];[sky][moon]overlay=x='-w+(W+w)*t/${seconds}':y=80`,
+  tide: drift(['0x0b2545', '0x3a7ca5', '0xf2c57c'], 'seed=7'),
+  meadow: drift(['0x10331f', '0x6a994e', '0xf2e8cf'], 'seed=21:type=radial'),
+  moonrise: ({ seconds }) => `color=c=0x10162f:s=${WIDTH}x${HEIGHT}:r=${FPS}:d=${seconds}[sky];color=c=0xf6e7b4:s=58x58:r=${FPS}:d=${seconds},format=yuva420p,geq=lum='p(X,Y)':cb='p(X,Y)':cr='p(X,Y)':a='255*lte(hypot(X-28.5,Y-28.5),28)'[moon];[sky][moon]overlay=x='-w+(W+w)*t/${seconds}':y=80`,
 };
 
 /** Written beside its final name first, so a stopped run never leaves half a film. */
@@ -24,7 +25,7 @@ function drawFilm(ffmpeg, file, film, index) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const result = spawnSync(ffmpeg, [
     '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
-    '-f', 'lavfi', '-i', PICTURES[film.title](film),
+    '-f', 'lavfi', '-i', PICTURES[film.picture](film),
     '-f', 'lavfi', '-i', `anoisesrc=color=brown:amplitude=0.12:sample_rate=22050:duration=${film.seconds}:seed=${index + 1},tremolo=f=0.1:d=0.7`,
     '-t', String(film.seconds), '-metadata', `title=${film.title}`,
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '30', '-pix_fmt', 'yuv420p', '-threads', '1',

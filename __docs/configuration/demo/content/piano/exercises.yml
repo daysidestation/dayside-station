@@ -1,0 +1,160 @@
+# The demo piano's exercise library, and who has worked through it.
+#
+# library: saved as written, in the app's own exercise format. A `midi` number is a key on the piano:
+#   60 is middle C, and each key up, black or white, adds one.
+# hanon: the first six five-finger studies (Hanon, 1873).
+#   exercise: what every study shares. Its number is added to the id and the title, and its events are
+#     worked out from the steps.
+#   studies: the eight notes of each one, in white keys above the thumb.
+# played: tries at the two exercise programs. A `clean` try passes; `bpm` is given when it was played
+#   faster than asked. Hanon tries name the study, scale tries the scale and the hand (R, L or both, RL).
+
+library:
+  index:
+    title: Exercise Library
+  scales/index:
+    title: Scales
+    subtitle: Every key, one hand or both
+    ordered: false
+  scales/modes:
+    schema_version: 1
+    id: scales/modes
+    title: Major and minor scales
+    key: C
+    meter: 4/4
+    staff: treble
+    tempo: { unit: quarter, start_bpm: 60, target_bpm: 100 }
+    events:
+      - { value: quarter, notes: [{ midi: 60, hand: right }] }
+      - { value: quarter, notes: [{ midi: 62, hand: right }] }
+      - { value: quarter, notes: [{ midi: 64, hand: right }] }
+      - { value: quarter, notes: [{ midi: 65, hand: right }] }
+      - { value: quarter, notes: [{ midi: 67, hand: right }] }
+      - { value: quarter, notes: [{ midi: 69, hand: right }] }
+      - { value: quarter, notes: [{ midi: 71, hand: right }] }
+      - { value: quarter, notes: [{ midi: 72, hand: right }] }
+    supports: [free, metronome, cued]
+    ordering: strict
+    expansion:
+      axes:
+        root: { values: all }
+        mode:
+          values:
+            - { id: ionian, intervals: [0, 2, 4, 5, 7, 9, 11, 12] }
+            - { id: aeolian, intervals: [0, 2, 3, 5, 7, 8, 10, 12] }
+        direction: { values: [up, up-then-down] }
+        span_octaves: { values: [1, 2] }
+        hand: { values: [R, L, RL] }
+    provenance: { tradition: classical, source: { license: Public domain } }
+    tags: [scale]
+    derived: { form: scale }
+  chords/index:
+    title: Chords
+    subtitle: Three notes at once
+    ordered: false
+  chords/triads:
+    schema_version: 1
+    id: chords/triads
+    title: Triads
+    key: C
+    meter: 4/4
+    staff: treble
+    tempo: { unit: quarter, start_bpm: 60, target_bpm: 90 }
+    events:
+      - value: whole
+        notes:
+          - { midi: 60, hand: right }
+          - { midi: 64, hand: right }
+          - { midi: 67, hand: right }
+    supports: [free]
+    ordering: strict
+    expansion:
+      axes:
+        root: { values: all }
+        quality:
+          values:
+            - { id: major, intervals: [0, 4, 7] }
+            - { id: minor, intervals: [0, 3, 7] }
+        inversion: { values: [root, 1st, 2nd] }
+    provenance: { tradition: classical, source: { license: Public domain } }
+    tags: [triad]
+    derived: { form: chord }
+  drills/index:
+    title: Drills
+    subtitle: Short patterns for strong, even fingers
+    ordered: false
+  drills/hanon/index:
+    title: 'Hanon: The Virtuoso Pianist'
+    subtitle: Exercises 1–6
+    ordered: true
+    provenance: { tradition: classical, source: { license: Public domain } }
+
+hanon:
+  exercise:
+    schema_version: 1
+    id: drills/hanon
+    title: Hanon Exercise No.
+    subtitle: Even fingers, both hands together
+    key: C
+    meter: 2/4
+    staff: grand
+    tempo: { unit: quarter, start_bpm: 60, target_bpm: 108 }
+    events: []
+    supports: [free, metronome, cued]
+    ordering: strict
+    expansion:
+      axes:
+        root: { values: [C, F, G] }
+        direction: { values: [up-then-down, up] }
+        span_octaves: { values: [1, 2] }
+    provenance: { tradition: classical, source: { license: Public domain } }
+    tags: [five-finger, evenness]
+    derived: { form: drill }
+  studies:
+    - steps: [0, 2, 3, 4, 5, 4, 3, 2]
+    - steps: [0, 2, 5, 4, 3, 4, 3, 2]
+    - steps: [0, 2, 5, 4, 3, 2, 3, 4]
+    - steps: [0, 1, 0, 2, 5, 4, 3, 2]
+    - steps: [0, 5, 4, 5, 3, 4, 2, 3]
+    - steps: [0, 5, 4, 5, 3, 5, 2, 5]
+
+played:
+  # Four studies done, two of them faster too; the fifth has not come out clean yet.
+  - who: main
+    program: hanon
+    tries:
+      - { when: 27 days ago, study: 1, clean: false }
+      - { when: 26 days ago, study: 1, clean: true }
+      - { when: 24 days ago, study: 2, clean: true }
+      - { when: 22 days ago, study: 1, clean: true, bpm: 84 }
+      - { when: 20 days ago, study: 3, clean: false }
+      - { when: 19 days ago, study: 3, clean: true }
+      - { when: 16 days ago, study: 4, clean: false }
+      - { when: 15 days ago, study: 4, clean: true }
+      - { when: 12 days ago, study: 1, clean: true, bpm: 96 }
+      - { when: 10 days ago, study: 2, clean: true, bpm: 72 }
+      - { when: 6 days ago, study: 5, clean: false }
+      - { when: 4 days ago, study: 5, clean: false }
+      - { when: 2 days ago, study: 5, clean: false }
+      - { when: today, study: 5, clean: false }
+  - who: main
+    program: scale
+    tries:
+      - { when: 18 days ago, scale: G, hand: R, clean: true }
+      - { when: 17 days ago, scale: G, hand: R, clean: true }
+      - { when: 15 days ago, scale: G, hand: R, clean: true }
+      - { when: 12 days ago, scale: D, hand: L, clean: true }
+      - { when: 10 days ago, scale: D, hand: L, clean: true }
+      - { when: 8 days ago, scale: D, hand: L, clean: true }
+      - { when: 5 days ago, scale: A, hand: RL, clean: true }
+      - { when: 2 days ago, scale: A, hand: RL, clean: true }
+  - who: second
+    program: scale
+    tries:
+      - { when: 23 days ago, scale: G, hand: R, clean: true }
+      - { when: 20 days ago, scale: G, hand: R, clean: false }
+      - { when: 16 days ago, scale: G, hand: R, clean: true }
+      - { when: 12 days ago, scale: G, hand: R, clean: true }
+      - { when: 8 days ago, scale: D, hand: L, clean: false }
+      - { when: 4 days ago, scale: D, hand: L, clean: true }
+      - { when: today, scale: D, hand: L, clean: true }

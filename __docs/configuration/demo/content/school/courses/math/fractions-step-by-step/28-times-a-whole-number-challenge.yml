@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/28-times-a-whole-number-challenge/quiz
+title: Times a whole number, challenge
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-28
+  title: Times a whole number, challenge
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-3
+  sequence: 28
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Multiply a fraction by a whole number
+  bank: math/fractions-step-by-step/28-times-a-whole-number-challenge/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: 3 × 2/31 = ?
+    answer: 6/31
+    decoys:
+      - 6/93
+      - 5/31
+      - 2/93
+      - 7/31
+    source:
+      page: Times a whole number, challenge
+      zone: Times a whole number, challenge
+    feedback:
+      explanation: Multiply the top by 3; the size of the parts stays the same.
+  - id: q2
+    type: multiple_choice
+    prompt: 4 × 3/33 = ?
+    answer: 4/11
+    decoys:
+      - 12/132
+      - 7/33
+      - 3/132
+      - 13/33
+    source:
+      page: Times a whole number, challenge
+      zone: Times a whole number, challenge
+    feedback:
+      explanation: Multiply the top by 4; the size of the parts stays the same.
+  - id: q3
+    type: multiple_choice
+    prompt: 2 × 2/35 = ?
+    answer: 4/35
+    decoys:
+      - 4/70
+      - 2/70
+      - 5/35
+      - 4/36
+    source:
+      page: Times a whole number, challenge
+      zone: Times a whole number, challenge
+    feedback:
+      explanation: Multiply the top by 2; the size of the parts stays the same.
+  - id: q4
+    type: multiple_choice
+    prompt: 3 × 3/37 = ?
+    answer: 9/37
+    decoys:
+      - 9/111
+      - 6/37
+      - 3/111
+      - 10/37
+    source:
+      page: Times a whole number, challenge
+      zone: Times a whole number, challenge
+    feedback:
+      explanation: Multiply the top by 3; the size of the parts stays the same.
+  - id: q5
+    type: multiple_choice
+    prompt: 4 × 2/39 = ?
+    answer: 8/39
+    decoys:
+      - 8/156
+      - 6/39
+      - 2/156
+      - 9/39
+    source:
+      page: Times a whole number, challenge
+      zone: Times a whole number, challenge
+    feedback:
+      explanation: Multiply the top by 4; the size of the parts stays the same.

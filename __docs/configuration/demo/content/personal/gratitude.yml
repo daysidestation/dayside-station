@@ -1,0 +1,97 @@
+# What people are thankful for and hope for, by role (see people.yml).
+
+gratitude:
+  organizer:
+    - Supper with every chair full
+    - The library holding my books an extra day
+    - A walk before the phone rang
+    - Someone else did the dishes
+    - A good question about fractions
+  rider:
+    - Dry roads
+    - Spinach coming up in rows
+    - The gate, briefly not squeaking
+    - A tailwind both ways, almost
+    - Strong coffee and a slow morning
+  archer:
+    - Six good arrows
+    - The food shelf lady remembered my name
+    - Getting the end piece of bread
+    - No wind at four o'clock
+    - A borrowed whetstone
+  pianist:
+    - The piano being in tune
+    - Two whole coins
+    - A new song by ear
+    - Pancakes shaped like boats
+    - Whistling in the stairwell
+  little:
+    - Honey
+    - A small jar
+    - A bigger jar
+    - My warm sock
+    - The button I found
+    - One bee, far away
+    - Toast corners
+    - A puddle that fit my boots
+    - Humming with nobody stopping me
+  detective:
+    - A sharp pencil
+    - An honorable game of chess
+    - The pattern on the wallpaper
+    - A cup of tea at the right moment
+  visitor:
+    - A film with a storm in it
+    - Knowing all the words
+    - The spare room window
+    - A letter from home
+
+hopes:
+  organizer:
+    - A calm portfolio day
+    - One evening with no list
+  rider:
+    - A fourth ride this week
+    - Dry weather for the boat race
+  archer:
+    - Eight out of ten
+    - A full jar by the end of the month
+  pianist:
+    - To play the fast part fast
+    - Enough coins for the game
+  little:
+    - More honey
+    - A very small boat
+  detective:
+    - A proper mystery
+    - Better light in the kitchen
+  visitor:
+    - Another singalong
+    - Snow, but only once
+
+# These people are thankful for something every morning. The others skip days.
+every_morning:
+  - little
+
+# The choices the app offers before anyone has added their own.
+suggestions:
+  gratitude:
+    - Clean sheets
+    - A joke at supper
+    - The smell of rain
+    - A phone call from a friend
+    - Finding the lost library book
+    - New pencils
+    - A nap
+    - Warm bread
+    - The porch light
+    - Music from another room
+    - A kind note
+    - Finishing early
+  hopes:
+    - A picnic by the harbor
+    - A visit from friends
+    - A new book in the series
+    - A day with no errands
+    - Good news in the mail
+    - A long bike ride together

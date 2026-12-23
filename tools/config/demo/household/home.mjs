@@ -4,39 +4,19 @@
  * entities the seeder did not name are kept.
  */
 import path from 'node:path';
+import { readContent } from '../content.mjs';
 import { between, makeRandom, shiftDate } from '../random.mjs';
 import { localStamp, localToIso } from '../localTime.mjs';
 import { localNow } from './progress.mjs';
-import { readYaml, round, weekday, writeYaml } from './files.mjs';
+import { dayName, minutesOf, readYaml, round, writeYaml } from './files.mjs';
 
 const DAYS = 8;
-const ROOMS = [
-  { id: 'kitchen', name: 'Kitchen' },
-  { id: 'living_room', name: 'Living room' },
-  { id: 'music_room', name: 'Music room' },
-  { id: 'bedrooms', name: 'Bedrooms' },
-  { id: 'boat_shed', name: 'Boat shed' },
-  { id: 'front_door', name: 'Front door' },
-];
+const HOME = readContent('household/home');
 
-// id, name, room, [[on minute, off minute]…] on an ordinary day
-const LIGHTS = [
-  ['light.kitchen', 'Kitchen light', 'kitchen', [[395, 480], [1035, 1260]]],
-  ['light.living_room_lamp', 'Reading lamp', 'living_room', [[1080, 1320]]],
-  ['light.music_room', 'Piano light', 'music_room', [[985, 1050]]],
-  ['light.littlest_nightlight', 'Night light', 'bedrooms', [[0, 390], [1170, 1440]]],
-  ['light.boat_shed', 'Boat shed light', 'boat_shed', [[1190, 1290]]],
-];
-const TEMPERATURES = [
-  ['sensor.kitchen_temperature', 'Kitchen temperature', 'kitchen', 69.5],
-  ['sensor.living_room_temperature', 'Living room temperature', 'living_room', 70],
-  ['sensor.bedroom_temperature', 'Bedroom temperature', 'bedrooms', 66.5],
-  ['sensor.boat_shed_temperature', 'Boat shed temperature', 'boat_shed', 54],
-];
-const BATTERIES = [
-  ['sensor.front_door_battery', 'Front door sensor battery', 'front_door', 83],
-  ['sensor.boat_shed_battery', 'Boat shed sensor battery', 'boat_shed', 14],
-];
+const spansOf = (times) => times.map(({ from, to }) => [minutesOf(from), minutesOf(to)]);
+const LIT = new Map(HOME.lights.map(({ id, lit }) => [id, spansOf(lit)]));
+const COOKING = spansOf(HOME.cooking);
+const within = (minute, spans) => spans.some(([from, to]) => minute >= from && minute < to);
 
 export function savedReadings({ today, now, seed, timeZone }) {
   const until = localNow({ today, now, timeZone });
@@ -52,7 +32,7 @@ export function savedReadings({ today, now, seed, timeZone }) {
     const random = makeRandom(`${seed}:home:${day}`);
     const jitter = () => Math.round(between(random, -12, 12));
     const lit = [];
-    for (const [id, , , spans] of LIGHTS) {
+    for (const [id, spans] of LIT) {
       if (spans[0][0] > 0) point(id, day, 0, 'off');
       for (const [from, to] of spans) {
         const on = from === 0 ? 0 : from + jitter();
@@ -65,52 +45,46 @@ export function savedReadings({ today, now, seed, timeZone }) {
     let kwh = 0;
     for (let minute = 0; minute < 1440; minute += 30) {
       const outside = -Math.cos(((minute - 180) / 1440) * 2 * Math.PI);
-      const cooking = (minute >= 420 && minute < 480) || (minute >= 1020 && minute < 1110);
+      const cooking = within(minute, COOKING);
       const watts = Math.round(between(random, 230, 330) + (cooking ? between(random, 1100, 1900) : 0)
         + 45 * lit.filter(([from, to]) => minute >= from && minute < to).length);
       kwh += watts / 2000;
       point('sensor.house_power', day, minute, watts);
       point('sensor.house_energy_today', day, minute, round(kwh, 2));
       if (minute % 120 === 0) {
-        for (const [id, , room, base] of TEMPERATURES) {
-          point(id, day, minute, round(base + outside * (room === 'boat_shed' ? 8 : 1.6) + between(random, -0.4, 0.4), 1));
+        for (const { id, usual, swing } of HOME.temperatures) {
+          point(id, day, minute, round(usual + outside * swing + between(random, -0.4, 0.4), 1));
         }
         point('sensor.kitchen_humidity', day, minute, Math.round(between(random, 38, 47) + (cooking ? 8 : 0)));
       }
     }
-    // Movie night on Friday; a shorter show on other evenings.
-    const show = weekday(day) === 5 ? [1130, 1265] : [1140, 1185];
+    const show = HOME.television[dayName(day)] ?? HOME.television.other_days;
     point('sensor.living_room_tv_power', day, 0, 1);
-    point('sensor.living_room_tv_power', day, show[0], 118);
-    point('sensor.living_room_tv_power', day, show[1], 1);
+    point('sensor.living_room_tv_power', day, minutesOf(show.from), 118);
+    point('sensor.living_room_tv_power', day, minutesOf(show.to), 1);
     point('binary_sensor.kitchen_occupancy', day, 0, 'off');
-    for (const [from, to] of [[400, 475], [700, 745], [1010, 1150]]) {
+    for (const [from, to] of spansOf(HOME.someone_in_the_kitchen)) {
       point('binary_sensor.kitchen_occupancy', day, from + jitter(), 'on');
       point('binary_sensor.kitchen_occupancy', day, to + jitter(), 'off');
     }
     point('binary_sensor.front_door', day, 0, 'off');
-    for (const at of [452, 935, 1062]) {
-      const opened = at + jitter();
+    for (const at of HOME.front_door_opens) {
+      const opened = minutesOf(at) + jitter();
       point('binary_sensor.front_door', day, opened, 'on');
       point('binary_sensor.front_door', day, opened + 1, 'off');
     }
     batteryDrop += random() < 0.3 ? 1 : 0;
-    for (const [id, , , level] of BATTERIES) point(id, day, 0, level - batteryDrop);
+    for (const { id, percent } of HOME.batteries) point(id, day, 0, percent - batteryDrop);
   }
 
-  const entity = (id, name, room, extra = {}) => ({ id, name, room, ...extra, history: series.get(id) });
+  const entity = ({ id, name, room }, kind = {}) => ({ id, name, room, ...kind, history: series.get(id) });
   return {
-    rooms: ROOMS,
+    rooms: HOME.rooms,
     entities: [
-      ...LIGHTS.map(([id, name, room]) => entity(id, name, room)),
-      ...TEMPERATURES.map(([id, name, room]) => entity(id, name, room, { device_class: 'temperature', unit: '°F' })),
-      entity('sensor.kitchen_humidity', 'Kitchen humidity', 'kitchen', { device_class: 'humidity', unit: '%' }),
-      entity('sensor.house_power', 'Whole house power', null, { device_class: 'power', unit: 'W' }),
-      entity('sensor.house_energy_today', 'Energy today', null, { device_class: 'energy', unit: 'kWh' }),
-      entity('sensor.living_room_tv_power', 'Television power', 'living_room', { device_class: 'power', unit: 'W' }),
-      entity('binary_sensor.kitchen_occupancy', 'Someone in the kitchen', 'kitchen', { device_class: 'occupancy' }),
-      entity('binary_sensor.front_door', 'Front door', 'front_door', { device_class: 'door' }),
-      ...BATTERIES.map(([id, name, room]) => entity(id, name, room, { device_class: 'battery', unit: '%' })),
+      ...HOME.lights.map((light) => entity(light)),
+      ...HOME.temperatures.map((sensor) => entity(sensor, { device_class: 'temperature', unit: '°F' })),
+      ...HOME.sensors.map(({ id, name, room, ...kind }) => entity({ id, name, room }, kind)),
+      ...HOME.batteries.map((sensor) => entity(sensor, { device_class: 'battery', unit: '%' })),
     ],
   };
 }

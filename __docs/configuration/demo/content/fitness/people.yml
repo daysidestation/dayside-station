@@ -1,0 +1,58 @@
+# Who works out, how their heart behaves, and what they say afterwards.
+#
+# user: who fills this part. To swap a person, change the username here and in the settings
+#   template (data/household/fitness/config.example.yml).
+# heartRate: beats a minute at rest, and the range they reach once warmed up.
+# heartSensor, bike, bikeSensor: the ids used in the settings template.
+# raceSpeed: meters a second in a bike race. Only people with a bike race.
+# memos: voice notes, one of which is sometimes left at the end of a workout.
+
+mainRider:
+  user: popeye
+  heartRate: { resting: 62, from: 136, to: 156 }
+  heartSensor: '90001'
+  bike: spinach_cycle
+  bikeSensor: '91001'
+  raceSpeed: { from: 7.4, to: 8.5 }
+  memos:
+    - I rides what I rides.
+    - Legs felt strong. It was the spinach.
+    - The left pedal squeaks. So do I.
+    - One more like that and me week is done.
+
+secondRider:
+  user: robin-hood
+  heartRate: { resting: 74, from: 138, to: 166 }
+  heartSensor: '90002'
+  bike: greenwood_bike
+  bikeSensor: '91002'
+  raceSpeed: { from: 6.9, to: 8.5 }
+  memos:
+    - Outran the sheriff again. He was not here, but still.
+    - Gave my rest break to somebody who needed it more.
+    - Next time I do this with the bow.
+
+walker:
+  user: olive
+  heartRate: { resting: 66, from: 102, to: 118 }
+  heartSensor: '90003'
+  memos:
+    - A nice easy one between chores.
+    - Finished the shopping list in my head.
+    - Someone left a can of spinach on the step again.
+
+gamer:
+  user: mickey
+  heartRate: { resting: 80, from: 112, to: 138 }
+  heartSensor: '90004'
+  memos:
+    - Whistled the whole way. Nobody asked me to stop.
+    - Does this count as a game? I am counting it as a game.
+
+guest:
+  user: dorothy
+  heartRate: { resting: 76, from: 118, to: 142 }
+  heartSensor: '90005'
+  memos:
+    - Clicked my heels at the end. Still here.
+    - My dog would have liked this one.

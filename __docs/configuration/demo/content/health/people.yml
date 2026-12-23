@@ -1,0 +1,178 @@
+# The three people who keep a food diary: what they weigh, aim for, eat and measure.
+# The numbers are made up and are not advice.
+#
+# user: who fills this part. To swap a person, change the username here only.
+# body: when they step on the scale, their middle weight in pounds, how far it drifts up and down
+#   over the seasons, their body fat percent, how many steps a day they take, and the calories
+#   they burn at rest. The littlest one is not weighed.
+# goals: saved as written in the app's own goal settings.
+# readings: one of each a week, on Sunday morning, with a value and a note picked from the lists.
+#   A blood pressure has a second value.
+# meals: when each is eaten, the chance it is written down, and the choices it is picked from.
+#   Every food is one from foods.yml.
+# savedMeals: meals kept under a name, to log in one go.
+
+planner:
+  user: olive
+  body:
+    weighsAt: '06:50'
+    pounds: 132
+    drift: 2.6
+    bodyFat: 25.5
+    steps: { from: 6200, to: 11800 }
+    caloriesAtRest: 1290
+  goals:
+    sex: female
+    heightIn: 68
+    birthYear: 1988
+    targetWeightLbs: 128
+    weeklyRateLbs: 0.4
+    activityBaseline: 1.4
+    budgetFloor: 1300
+    targetBodyFatPct: 24
+    macroGoals: { proteinG: 85, carbsG: 190, fatG: 60 }
+    watchMicros:
+      - { key: fiber, limit: 25, direction: floor }
+      - { key: sodium, limit: 2300, direction: ceiling }
+  readings:
+    - metric: bp
+      unit: mmHg
+      value: { from: 108, to: 118 }
+      secondValue: { from: 68, to: 76 }
+      notes:
+        - Taken after a sit-down, which took some arranging.
+        - Taken before the grocery bill arrived.
+        - ''
+    - metric: resting_hr
+      unit: bpm
+      value: { from: 62, to: 68 }
+      notes:
+        - ''
+        - Counted twice to be sure.
+  meals:
+    morning:
+      at: '07:20'
+      chance: 1
+      choices:
+        - [Porridge with apple, Tea with milk]
+        - [Two boiled eggs, Toast and butter, Tea with milk]
+        - [Spinach omelet, Tea with milk]
+    afternoon:
+      at: '12:35'
+      chance: 0.97
+      choices:
+        - [Vegetable soup, Toast and butter]
+        - [Cheese sandwich, Pear]
+        - [Green salad, Two boiled eggs, Olives]
+    evening:
+      at: '18:25'
+      chance: 1
+      choices:
+        - [Roast chicken, Baked potato, Green salad]
+        - [Lentil stew, Green salad]
+        - [Grilled fish, Baked potato, Green salad]
+        - [Spinach pie, Green salad]
+    night:
+      at: '20:40'
+      chance: 0.4
+      choices:
+        - [Pear]
+        - [Handful of almonds]
+        - [Honey cake]
+  savedMeals:
+    Weekday Breakfast: [Porridge with apple, Tea with milk]
+    Soup and Toast: [Vegetable soup, Toast and butter]
+
+rider:
+  user: popeye
+  body:
+    weighsAt: '07:02'
+    pounds: 181
+    drift: 4.2
+    bodyFat: 20.5
+    steps: { from: 4200, to: 9000 }
+    caloriesAtRest: 1740
+  goals:
+    sex: male
+    heightIn: 70
+    birthYear: 1985
+    targetWeightLbs: 174
+    weeklyRateLbs: 0.6
+    activityBaseline: 1.35
+    budgetFloor: 1600
+    targetBodyFatPct: 17
+    macroGoals: { proteinG: 140, carbsG: 210, fatG: 75 }
+    watchMicros:
+      - { key: fiber, limit: 30, direction: floor }
+      - { key: sodium, limit: 2300, direction: ceiling }
+  readings:
+    - metric: bp
+      unit: mmHg
+      value: { from: 114, to: 126 }
+      secondValue: { from: 72, to: 82 }
+      notes:
+        - The cuff was a tight fit. Forearms.
+        - ''
+        - Whistled the whole time.
+    - metric: resting_hr
+      unit: bpm
+      value: { from: 56, to: 63 }
+      notes:
+        - Before breakfast.
+        - ''
+  meals:
+    morning:
+      at: '08:50'
+      chance: 1
+      choices:
+        - [Spinach omelet, Toast and butter, Can of spinach]
+        - [Porridge with apple, Two boiled eggs, Can of spinach]
+    afternoon:
+      at: '12:40'
+      chance: 1
+      choices:
+        - ['Hamburger, paid for today', Can of spinach]
+        - [Cheese sandwich, Can of spinach, Pear]
+        - [Lentil stew, Can of spinach]
+    evening:
+      at: '18:25'
+      chance: 1
+      choices:
+        - [Roast chicken, Baked potato, Can of spinach]
+        - [Grilled fish, Baked potato, Can of spinach, Second can of spinach]
+        - [Spinach pie, Can of spinach]
+    night:
+      at: '20:30'
+      chance: 0.5
+      choices:
+        - [Second can of spinach]
+        - [Handful of almonds]
+        - [Glass of milk]
+  savedMeals:
+    Strong to the Finish: [Spinach omelet, Toast and butter, Can of spinach]
+    Can and Another Can: [Can of spinach, Second can of spinach]
+
+honeyLover:
+  user: winnie
+  meals:
+    morning:
+      at: '08:00'
+      chance: 1
+      choices:
+        - [Bread and honey, Glass of milk]
+        - [Porridge with apple, 'Honey, by the spoon']
+    afternoon:
+      at: '11:00'
+      chance: 1
+      choices:
+        - ['Honey, by the pot']
+        - ['Honey, by the spoon', Pear]
+        - [Bread and honey]
+    evening:
+      at: '17:30'
+      chance: 0.9
+      choices:
+        - [Vegetable soup, 'Honey, by the spoon']
+        - [Roast chicken, Carrot sticks, 'Honey, by the spoon']
+  savedMeals:
+    A Little Something: ['Honey, by the spoon']

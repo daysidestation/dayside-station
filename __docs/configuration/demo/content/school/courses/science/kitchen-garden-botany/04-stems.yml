@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: science/kitchen-garden-botany/04-stems/quiz
+title: Stems
+lesson:
+  schema: school.unit/v1
+  unitId: kitchen-garden-botany-04
+  title: Stems
+  subject: science
+  courseId: kitchen-garden-botany
+  module: part-1
+  sequence: 4
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Explain how water and sugar travel in a stem
+  bank: science/kitchen-garden-botany/04-stems/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: Which tissue carries water up from the roots?
+    answer: Xylem
+    decoys:
+      - Phloem
+      - Pith
+      - Cuticle
+      - Cork
+    source:
+      page: Lesson 4, transport
+      zone: Stems
+    feedback:
+      explanation: Xylem forms long tubes from root to leaf.
+  - id: q2
+    type: multiple_choice
+    prompt: Which tissue carries sugar around the plant?
+    answer: Phloem
+    decoys:
+      - Xylem
+      - Cuticle
+      - Pith
+      - Bark
+    source:
+      page: Lesson 4, transport
+      zone: Stems
+    feedback:
+      explanation: Phloem moves sugar from leaves to wherever it is needed.
+  - id: q3
+    type: multiple_choice
+    prompt: A celery stalk in red water turns red. What does it show?
+    answer: Water rising
+    decoys:
+      - Sugar sinking
+      - Roots growing
+      - Leaves dying
+      - Light bending
+    source:
+      page: Lesson 4, try it
+      zone: Stems
+    feedback:
+      explanation: The colored water climbs through the xylem.
+  - id: q4
+    type: multiple_choice
+    prompt: What does one ring in a tree trunk usually mark?
+    answer: One year
+    decoys:
+      - One week
+      - One month
+      - One storm
+      - One branch
+    source:
+      page: Lesson 4, trees
+      zone: Stems
+    feedback:
+      explanation: Spring wood is paler and summer wood darker, which makes a ring.
+  - id: q5
+    type: multiple_choice
+    prompt: A potato is a swollen piece of what?
+    answer: Stem
+    decoys:
+      - Root
+      - Leaf
+      - Fruit
+      - Flower
+    source:
+      page: Lesson 4, kitchen garden
+      zone: Stems
+    feedback:
+      explanation: Its eyes are buds, and only stems carry buds in that way.

@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: language/everyday-french-phrases/14-reading-and-writing/quiz
+title: Reading and writing
+lesson:
+  schema: school.unit/v1
+  unitId: everyday-french-phrases-14
+  title: Reading and writing
+  subject: language
+  courseId: everyday-french-phrases
+  module: part-2
+  sequence: 14
+  grades:
+    - lower
+    - upper
+  objectives:
+    - 'Recognize five French phrases: reading and writing'
+  bank: language/everyday-french-phrases/14-reading-and-writing/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What does "un livre" mean?
+    answer: a book
+    decoys:
+      - a letter
+      - a pen
+      - a newspaper
+      - a story
+    source:
+      page: Phrase list, Reading and writing
+      zone: Reading and writing
+    feedback:
+      explanation: '"un livre" means "a book".'
+  - id: q2
+    type: multiple_choice
+    prompt: What does "une lettre" mean?
+    answer: a letter
+    decoys:
+      - a book
+      - a pen
+      - a newspaper
+      - a story
+    source:
+      page: Phrase list, Reading and writing
+      zone: Reading and writing
+    feedback:
+      explanation: '"une lettre" means "a letter".'
+  - id: q3
+    type: multiple_choice
+    prompt: What does "un stylo" mean?
+    answer: a pen
+    decoys:
+      - a book
+      - a letter
+      - a newspaper
+      - a story
+    source:
+      page: Phrase list, Reading and writing
+      zone: Reading and writing
+    feedback:
+      explanation: '"un stylo" means "a pen".'
+  - id: q4
+    type: multiple_choice
+    prompt: What does "un journal" mean?
+    answer: a newspaper
+    decoys:
+      - a book
+      - a letter
+      - a pen
+      - a story
+    source:
+      page: Phrase list, Reading and writing
+      zone: Reading and writing
+    feedback:
+      explanation: '"un journal" means "a newspaper".'
+  - id: q5
+    type: multiple_choice
+    prompt: What does "une histoire" mean?
+    answer: a story
+    decoys:
+      - a book
+      - a letter
+      - a pen
+      - a newspaper
+    source:
+      page: Phrase list, Reading and writing
+      zone: Reading and writing
+    feedback:
+      explanation: '"une histoire" means "a story".'

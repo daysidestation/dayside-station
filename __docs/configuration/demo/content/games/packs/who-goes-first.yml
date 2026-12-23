@@ -1,0 +1,11 @@
+# Picks one person from the household.
+id: who-goes-first:household
+module: selector
+experience: who-goes-first
+rules:
+  maximum_candidates: 12
+content:
+  title: Who Goes First?
+  catalog:
+    title: Who Goes First?
+    description: Settles it in one press

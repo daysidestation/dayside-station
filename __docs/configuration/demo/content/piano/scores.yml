@@ -1,0 +1,55 @@
+# The demo piano's sheet music. The notes are in scores/<folder>/<piece>.musicxml, which any notation
+# program opens. Every score is a public-domain tune or was written for this demo.
+#
+# pieces: the Sheet Music shelves. `folder` is the shelf. `passages` are the parts Learn teaches one at
+#   a time, by bar number. Title, key and speed are read from the score itself.
+# tunes: short tunes on the Composer shelf (scores/tunes). `who` is a player from players.yml.
+
+pieces:
+  - piece: hot-cross-buns
+    folder: first-pieces
+    passages:
+      - { from: 1, to: 2 }
+      - { from: 3, to: 4 }
+  - piece: twinkle-twinkle
+    folder: first-pieces
+    passages:
+      - { from: 1, to: 4 }
+      - { from: 5, to: 8 }
+      - { from: 9, to: 12 }
+  - piece: ode-to-joy
+    folder: first-pieces
+    passages:
+      - { from: 1, to: 4 }
+      - { from: 5, to: 8 }
+      - { from: 9, to: 12 }
+      - { from: 13, to: 16 }
+  - piece: rainy-window-waltz
+    folder: recital-pieces
+    passages:
+      - { from: 1, to: 4 }
+      - { from: 5, to: 8 }
+      - { from: 9, to: 12 }
+      - { from: 13, to: 16 }
+  - piece: minuet-in-g
+    folder: recital-pieces
+    passages:
+      - { from: 1, to: 4 }
+      - { from: 5, to: 8 }
+      - { from: 9, to: 12 }
+      - { from: 13, to: 16 }
+  - piece: paper-boats
+    folder: recital-pieces
+    passages:
+      - { from: 1, to: 4 }
+      - { from: 5, to: 8 }
+
+tunes:
+  - tune: before-breakfast
+    who: beginner
+    written: 9 days ago
+    share: true
+  - tune: nothing-in-the-cupboard
+    who: main
+    written: 17 days ago
+    share: false

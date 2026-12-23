@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/13-simplest-form-more-practice/quiz
+title: Simplest form, more practice
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-13
+  title: Simplest form, more practice
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-2
+  sequence: 13
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Write a fraction in simplest form
+  bank: math/fractions-step-by-step/13-simplest-form-more-practice/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: Write 21/24 in simplest form.
+    answer: 7/8
+    decoys:
+      - 7/9
+      - 8/10
+      - 7/11
+      - 10/12
+    source:
+      page: Simplest form, more practice
+      zone: Simplest form, more practice
+    feedback:
+      explanation: Divide the top and the bottom by 3.
+  - id: q2
+    type: multiple_choice
+    prompt: Write 32/36 in simplest form.
+    answer: 8/9
+    decoys:
+      - 8/10
+      - 9/11
+      - 8/12
+      - 11/13
+    source:
+      page: Simplest form, more practice
+      zone: Simplest form, more practice
+    feedback:
+      explanation: Divide the top and the bottom by 4.
+  - id: q3
+    type: multiple_choice
+    prompt: Write 45/50 in simplest form.
+    answer: 9/10
+    decoys:
+      - 9/11
+      - 10/12
+      - 9/13
+      - 12/14
+    source:
+      page: Simplest form, more practice
+      zone: Simplest form, more practice
+    feedback:
+      explanation: Divide the top and the bottom by 5.
+  - id: q4
+    type: multiple_choice
+    prompt: Write 20/22 in simplest form.
+    answer: 10/11
+    decoys:
+      - 10/12
+      - 11/13
+      - 10/14
+      - 13/15
+    source:
+      page: Simplest form, more practice
+      zone: Simplest form, more practice
+    feedback:
+      explanation: Divide the top and the bottom by 2.
+  - id: q5
+    type: multiple_choice
+    prompt: Write 33/36 in simplest form.
+    answer: 11/12
+    decoys:
+      - 11/13
+      - 12/14
+      - 11/15
+      - 14/16
+    source:
+      page: Simplest form, more practice
+      zone: Simplest form, more practice
+    feedback:
+      explanation: Divide the top and the bottom by 3.

@@ -1,0 +1,68 @@
+# A short quiz for people who like puzzles: one round and a last question.
+# Rounds, categories and clues are played as written; a round's multiplier multiplies the points.
+id: jeopardy:clues-and-puzzles
+module: jeopardy
+experience: jeopardy
+rules: {}
+content:
+  title: Clues and Puzzles
+  catalog:
+    title: "Quiz Night: Clues and Puzzles"
+    description: For people who read the last page first
+    round_count: 1
+  rounds:
+    - name: The Case Opens
+      mode: turns
+      multiplier: 1
+      penalize_wrong: false
+      categories:
+        - name: Riddles
+          clues:
+            - value: 100
+              clue: It has hands but cannot clap
+              answer: A clock
+            - value: 200
+              clue: The more you take, the more you leave behind
+              answer: Footsteps
+            - value: 300
+              clue: It has cities but no houses, and rivers but no water
+              answer: A map
+              daily_double: true
+        - name: Chess Table
+          clues:
+            - value: 100
+              clue: The only piece that can jump over others
+              answer: The knight
+            - value: 200
+              clue: The number of squares on the board
+              answer: "64"
+            - value: 300
+              clue: The king and rook move together in this
+              answer: Castling
+        - name: Words
+          clues:
+            - value: 100
+              clue: A word that reads the same backward and forward
+              answer: A palindrome
+            - value: 200
+              clue: A word that means the same as another
+              answer: A synonym
+            - value: 300
+              clue: 'Spell "stressed" backward and you get these'
+              answer: Desserts
+        - name: Lab Notes
+          clues:
+            - value: 100
+              clue: A tool that makes small things look larger
+              answer: A microscope
+            - value: 200
+              clue: Water boils at this many degrees Celsius at sea level
+              answer: "100"
+            - value: 300
+              clue: The ridges on a fingertip leave this behind
+              answer: A fingerprint
+  final:
+    category: Codes
+    clue: The code made only of dots and dashes
+    answer: Morse code
+  id: clues-and-puzzles

@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: arts/scenes-from-shakespeare/10-hamlet-the-soliloquy/quiz
+title: 'Hamlet: the soliloquy'
+lesson:
+  schema: school.unit/v1
+  unitId: scenes-from-shakespeare-10
+  title: 'Hamlet: the soliloquy'
+  subject: arts
+  courseId: scenes-from-shakespeare
+  module: part-2
+  sequence: 10
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Paraphrase the opening of a soliloquy
+  bank: arts/scenes-from-shakespeare/10-hamlet-the-soliloquy/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What is a soliloquy?
+    answer: A speech made alone
+    decoys:
+      - A song for a chorus
+      - A quarrel in verse
+      - A letter read aloud
+      - A joke for the crowd
+    source:
+      page: Background, stage terms
+      zone: 'Hamlet: the soliloquy'
+    feedback:
+      explanation: A character speaks thoughts aloud with nobody meant to hear.
+  - id: q2
+    type: multiple_choice
+    prompt: '"To be, or not to be: that is the ..." what?'
+    answer: Question
+    decoys:
+      - Reason
+      - Answer
+      - Problem
+      - Matter
+    source:
+      page: Hamlet, Act 3, Scene 1
+      zone: 'Hamlet: the soliloquy'
+    feedback:
+      explanation: It is the opening line of his best-known speech.
+  - id: q3
+    type: multiple_choice
+    prompt: '"The slings and arrows of outrageous ..." what?'
+    answer: Fortune
+    decoys:
+      - Nature
+      - Battle
+      - Enemies
+      - Tyrants
+    source:
+      page: Hamlet, Act 3, Scene 1
+      zone: 'Hamlet: the soliloquy'
+    feedback:
+      explanation: Bad luck is pictured as an attacking army.
+  - id: q4
+    type: multiple_choice
+    prompt: How does Hamlet test the king's guilt?
+    answer: With a play
+    decoys:
+      - With a duel
+      - With a feast
+      - With a trial
+      - With a riddle
+    source:
+      page: Hamlet, Act 2, Scene 2
+      zone: 'Hamlet: the soliloquy'
+    feedback:
+      explanation: '"The play''s the thing / Wherein I''ll catch the conscience of the king."'
+  - id: q5
+    type: multiple_choice
+    prompt: Whose skull does Hamlet hold in the graveyard?
+    answer: Yorick's
+    decoys:
+      - Polonius's
+      - Laertes's
+      - Horatio's
+      - Gonzago's
+    source:
+      page: Hamlet, Act 5, Scene 1
+      zone: 'Hamlet: the soliloquy'
+    feedback:
+      explanation: Yorick was the king's jester.

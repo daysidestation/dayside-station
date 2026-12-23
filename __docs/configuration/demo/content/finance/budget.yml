@@ -1,0 +1,23 @@
+# The family's budget for one year, in the finance app's own field names. Every
+# purchase and bill carries a tag, and counts against the line that lists it.
+
+incomeTags: [Income, Writing]
+
+# Everyday spending, for one month.
+dayToDay:
+  amount: 2650
+  tags: [Groceries, Gas, Dining, Household]
+
+# Bills, for one month.
+monthly:
+  - { label: Mortgage, amount: 1840, tags: [Mortgage] }
+  - { label: Utilities, amount: 250, tags: [Electricity, Water, Internet] }
+  - { label: Insurance, amount: 212, tags: [Insurance] }
+  - { label: Giving, amount: 250, tags: [Giving] }
+
+# Things saved for, for the whole year.
+shortTerm:
+  - { label: Trips, amount: 3200, flex: 1, tags: [Travel] }
+  - { label: Clothes, amount: 2100, flex: 0.5, tags: [Clothing] }
+  - { label: Lessons and books, amount: 2400, flex: 0.5, tags: [Lessons, Books] }
+  - { label: Gifts, amount: 900, flex: 0.25, tags: [Gifts] }

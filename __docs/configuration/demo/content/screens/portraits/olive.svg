@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img"><title>Olive Oyl</title>
+<rect width="256" height="256" fill="#f3c548"/>
+<path d="M58 256 C60 222 92 210 128 210 C164 210 196 222 198 256Z" fill="#c93a32" />
+<path d="M115 132 H141 V214 Q128 226 115 214Z" fill="#dc9f77" />
+<path d="M100 208 Q128 196 156 208 L148 226 Q128 214 108 226Z" fill="#fff8ea" />
+<circle cx="182" cy="106" r="22" fill="#221f29"/>
+<path d="M150 84 L176 94 L170 118 L150 112Z" fill="#221f29" />
+<ellipse cx="126" cy="92" rx="40" ry="54" fill="#f2c29b" />
+<path d="M84 98 C78 44 104 28 128 28 C156 28 176 48 167 104 C162 84 152 66 127 52 C104 64 92 78 84 98Z" fill="#221f29" />
+<circle cx="110" cy="92" r="6.5" fill="#221f29"/>
+<circle cx="140" cy="92" r="6.5" fill="#221f29"/>
+<path d="M102 79 Q110 73 117 78 M133 78 Q140 73 148 79" fill="none" stroke="#221f29" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="125" cy="108" rx="8" ry="11" fill="#dc9f77" />
+<path d="M108 126 Q125 138 142 126" fill="none" stroke="#a8322c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

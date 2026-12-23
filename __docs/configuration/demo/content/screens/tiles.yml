@@ -1,0 +1,71 @@
+# The picture on each menu entry, by the entry's id in media/lists.yml.
+#
+# picture: the name of a line drawing in tools/config/demo/pictures.mjs.
+# color: one of the backgrounds below, which fade from light to dark.
+
+colors:
+  night: { light: '#3b4a8c', dark: '#1b2150' }
+  teal: { light: '#2b8390', dark: '#144650' }
+  green: { light: '#4f8f56', dark: '#22502f' }
+  plum: { light: '#7b4f94', dark: '#3f2456' }
+  rust: { light: '#c0653f', dark: '#6e2f1f' }
+  gold: { light: '#c2923a', dark: '#6f4a17' }
+  slate: { light: '#5c7488', dark: '#2b3a49' }
+  rose: { light: '#bb5470', dark: '#642439' }
+
+tiles:
+  # The living room menu
+  demo-tv-films: { picture: movie, color: plum }
+  demo-tv-sing: { picture: note, color: teal }
+  demo-tv-poems: { picture: book, color: green }
+  demo-tv-music: { picture: musicBox, color: gold }
+  demo-tv-evening: { picture: moon, color: night }
+  demo-tv-games: { picture: dice, color: rust }
+  demo-tv-gratitude: { picture: heart, color: rose }
+  demo-tv-school: { picture: school, color: teal }
+  demo-tv-review: { picture: review, color: slate }
+
+  # The office menu
+  demo-office-music: { picture: musicBox, color: gold }
+  demo-office-rain: { picture: rain, color: slate }
+  demo-office-poems: { picture: book, color: green }
+
+  # Songs
+  demo-sing-hymn-1: { picture: sun, color: gold }
+  demo-sing-hymn-2: { picture: flower, color: green }
+  demo-sing-hymn-3: { picture: sunset, color: plum }
+  demo-sing-nursery-1: { picture: star, color: night }
+  demo-sing-nursery-2: { picture: boat, color: teal }
+  demo-sing-nursery-3: { picture: lamb, color: green }
+  demo-sing-nursery-4: { picture: bridge, color: slate }
+  demo-sing-nursery-5: { picture: bed, color: rose }
+  demo-sing-carols-1: { picture: moon, color: night }
+  demo-sing-carols-2: { picture: sleigh, color: rust }
+  demo-sing-carols-3: { picture: holly, color: green }
+
+  # Films
+  demo-film-1: { picture: waves, color: teal }
+  demo-film-2: { picture: flower, color: green }
+  demo-film-3: { picture: moon, color: night }
+
+  # Poems
+  demo-poem-the-swing: { picture: swing, color: teal }
+  demo-poem-bed-in-summer: { picture: bed, color: gold }
+  demo-poem-rain: { picture: rain, color: slate }
+  demo-poem-where-go-the-boats: { picture: boat, color: green }
+  demo-poem-the-owl-and-the-pussy-cat: { picture: owl, color: night }
+  demo-poem-who-has-seen-the-wind: { picture: wind, color: slate }
+  demo-poem-the-tyger: { picture: tiger, color: rust }
+  demo-poem-daffodils: { picture: flower, color: gold }
+  demo-poem-im-nobody: { picture: mask, color: plum }
+  demo-poem-jabberwocky: { picture: sword, color: green }
+
+  # The evening wind-down
+  demo-evening-song: { picture: star, color: night }
+  demo-evening-poem: { picture: bed, color: plum }
+  demo-evening-surf: { picture: waves, color: teal }
+
+  # Music box tracks
+  demo-music-1: { picture: musicBox, color: night }
+  demo-music-2: { picture: cup, color: rust }
+  demo-music-3: { picture: stairs, color: green }

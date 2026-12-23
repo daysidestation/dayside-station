@@ -1,6 +1,10 @@
 #!/bin/sh
 # Creates the demo household on first start, then starts the server as usual.
-# The server fills in the activity (see __backend/src/5_composition/demoMode.mjs).
+#
+# The household's activity (today's budget, meals, workouts, notes) only makes
+# sense if it follows the clock, so the generator runs once before the server
+# starts and again every 15 minutes. It adds what has "happened" since and
+# leaves visitors' own entries alone. The server knows nothing about it.
 set -e
 cd /usr/src/app
 
@@ -18,5 +22,14 @@ elif [ ! -f data/demo-seed.marker ]; then
     exit 1
 fi
 mkdir -p media
+chown -R node:node data media
+
+generate() {
+    su-exec node node --no-warnings tools/config/seed-demo-activity.mjs --data-dir data --media-dir media "$@" \
+        || echo "[Demo] Some of today's activity could not be written. See the error above." >&2
+}
+
+generate
+while sleep 900; do generate --server-running; done &
 
 exec /usr/src/app/entrypoint.sh

@@ -1,0 +1,84 @@
+# What the family buys, over four weeks that repeat. Every line is one purchase
+# on the everyday card; the amount moves by a few percent each time. The tag
+# decides which line of budget.yml it counts against.
+
+week 1:
+  monday:
+    - { time: "10:10", shop: Green Valley Market, tag: Groceries, amount: 118.40 }
+    - { time: "16:20", shop: Humming Bee Music Studio, tag: Lessons, amount: 45.00 }
+  tuesday:
+    - { time: "08:35", shop: Corner Bakery, tag: Groceries, amount: 14.20 }
+    - { time: "17:05", shop: Mill Road Fuel, tag: Gas, amount: 46.10 }
+  wednesday:
+    - { time: "12:30", shop: Rough House Cafe, tag: Dining, amount: 27.80 }
+  thursday:
+    - { time: "11:15", shop: Honey & Spinach Stand, tag: Groceries, amount: 52.60 }
+    - { time: "15:40", shop: Hardware & Home, tag: Household, amount: 31.90 }
+  friday:
+    - { time: "18:45", shop: The Lantern, tag: Dining, amount: 74.50 }
+  saturday:
+    - { time: "09:50", shop: Green Valley Market, tag: Groceries, amount: 146.30 }
+    - { time: "14:10", shop: Hundred Acre Books, tag: Books, amount: 24.75 }
+  sunday:
+    - { time: "10:25", shop: Corner Bakery, tag: Groceries, amount: 18.90 }
+
+week 2:
+  monday:
+    - { time: "10:05", shop: Green Valley Market, tag: Groceries, amount: 97.20 }
+    - { time: "16:20", shop: Humming Bee Music Studio, tag: Lessons, amount: 45.00 }
+  tuesday:
+    - { time: "13:15", shop: Linen Cupboard, tag: Household, amount: 42.50 }
+  wednesday:
+    - { time: "08:40", shop: Corner Bakery, tag: Groceries, amount: 12.80 }
+    - { time: "12:35", shop: Rough House Cafe, tag: Dining, amount: 24.10 }
+  thursday:
+    - { time: "11:20", shop: Honey & Spinach Stand, tag: Groceries, amount: 61.40 }
+    - { time: "17:15", shop: Mill Road Fuel, tag: Gas, amount: 43.70 }
+  friday:
+    - { time: "18:30", shop: Noodle House, tag: Dining, amount: 58.60 }
+  saturday:
+    - { time: "09:45", shop: Green Valley Market, tag: Groceries, amount: 152.70 }
+    - { time: "13:30", shop: Thread & Needle, tag: Clothing, amount: 88.40 }
+  sunday:
+    - { time: "14:20", shop: The Toy Chest, tag: Gifts, amount: 36.50 }
+
+week 3:
+  monday:
+    - { time: "10:15", shop: Green Valley Market, tag: Groceries, amount: 104.90 }
+    - { time: "16:20", shop: Humming Bee Music Studio, tag: Lessons, amount: 45.00 }
+  tuesday:
+    - { time: "12:50", shop: Hardware & Home, tag: Household, amount: 67.30 }
+  wednesday:
+    - { time: "12:25", shop: Rough House Cafe, tag: Dining, amount: 29.60 }
+    - { time: "17:40", shop: Mill Road Fuel, tag: Gas, amount: 48.20 }
+  thursday:
+    - { time: "11:10", shop: Honey & Spinach Stand, tag: Groceries, amount: 48.80 }
+  friday:
+    - { time: "09:20", shop: Coast Rail, tag: Travel, amount: 64.00 }
+    - { time: "19:10", shop: The Lantern, tag: Dining, amount: 81.20 }
+  saturday:
+    - { time: "10:30", shop: Seaside Inn, tag: Travel, amount: 168.00 }
+    - { time: "15:25", shop: Green Valley Market, tag: Groceries, amount: 121.50 }
+  sunday:
+    - { time: "13:05", shop: Corner Bakery, tag: Groceries, amount: 21.30 }
+
+week 4:
+  monday:
+    - { time: "10:20", shop: Green Valley Market, tag: Groceries, amount: 109.60 }
+    - { time: "16:20", shop: Riverside Art Room, tag: Lessons, amount: 38.00 }
+  tuesday:
+    - { time: "08:30", shop: Corner Bakery, tag: Groceries, amount: 13.60 }
+    - { time: "15:10", shop: Paper Lane, tag: Gifts, amount: 27.40 }
+  wednesday:
+    - { time: "12:40", shop: Rough House Cafe, tag: Dining, amount: 26.30 }
+  thursday:
+    - { time: "11:25", shop: Honey & Spinach Stand, tag: Groceries, amount: 57.10 }
+    - { time: "17:20", shop: Mill Road Fuel, tag: Gas, amount: 44.90 }
+  friday:
+    - { time: "14:00", shop: Linen Cupboard, tag: Household, amount: 54.80 }
+    - { time: "18:35", shop: Noodle House, tag: Dining, amount: 62.70 }
+  saturday:
+    - { time: "09:55", shop: Green Valley Market, tag: Groceries, amount: 138.20 }
+    - { time: "13:45", shop: Second Season, tag: Clothing, amount: 59.50 }
+  sunday:
+    - { time: "10:35", shop: Corner Bakery, tag: Groceries, amount: 16.40 }

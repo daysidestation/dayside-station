@@ -1,0 +1,24 @@
+# Family charades. The clues are in ../charades-clues.yml.
+id: charades:family-night
+module: activity-party
+experience: charades
+rules:
+  activities: [charades]
+  competition: false
+  rounds: 1
+  timer_ms: 60000
+  turn_selection: seeded-rounds
+  clues_per_turn: 2
+  guessing_music:
+    source: program:music-box
+    volume: 0.25
+    order: shuffle
+    repeat: one
+    memory: session
+content:
+  title: Charades
+  clue_bank: charades/clues.yml
+  catalog:
+    title: Charades
+    description: Act it out. No words, no pointing at the thing.
+    round_count: 1

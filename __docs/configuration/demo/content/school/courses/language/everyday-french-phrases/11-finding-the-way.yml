@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: language/everyday-french-phrases/11-finding-the-way/quiz
+title: Finding the way
+lesson:
+  schema: school.unit/v1
+  unitId: everyday-french-phrases-11
+  title: Finding the way
+  subject: language
+  courseId: everyday-french-phrases
+  module: part-2
+  sequence: 11
+  grades:
+    - lower
+    - upper
+  objectives:
+    - 'Recognize five French phrases: finding the way'
+  bank: language/everyday-french-phrases/11-finding-the-way/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What does "à gauche" mean?
+    answer: to the left
+    decoys:
+      - to the right
+      - straight ahead
+      - near here
+      - far from here
+    source:
+      page: Phrase list, Finding the way
+      zone: Finding the way
+    feedback:
+      explanation: '"à gauche" means "to the left".'
+  - id: q2
+    type: multiple_choice
+    prompt: What does "à droite" mean?
+    answer: to the right
+    decoys:
+      - to the left
+      - straight ahead
+      - near here
+      - far from here
+    source:
+      page: Phrase list, Finding the way
+      zone: Finding the way
+    feedback:
+      explanation: '"à droite" means "to the right".'
+  - id: q3
+    type: multiple_choice
+    prompt: What does "tout droit" mean?
+    answer: straight ahead
+    decoys:
+      - to the left
+      - to the right
+      - near here
+      - far from here
+    source:
+      page: Phrase list, Finding the way
+      zone: Finding the way
+    feedback:
+      explanation: '"tout droit" means "straight ahead".'
+  - id: q4
+    type: multiple_choice
+    prompt: What does "près d'ici" mean?
+    answer: near here
+    decoys:
+      - to the left
+      - to the right
+      - straight ahead
+      - far from here
+    source:
+      page: Phrase list, Finding the way
+      zone: Finding the way
+    feedback:
+      explanation: '"près d''ici" means "near here".'
+  - id: q5
+    type: multiple_choice
+    prompt: What does "loin d'ici" mean?
+    answer: far from here
+    decoys:
+      - to the left
+      - to the right
+      - straight ahead
+      - near here
+    source:
+      page: Phrase list, Finding the way
+      zone: Finding the way
+    feedback:
+      explanation: '"loin d''ici" means "far from here".'

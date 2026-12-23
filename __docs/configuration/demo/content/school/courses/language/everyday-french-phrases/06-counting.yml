@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: language/everyday-french-phrases/06-counting/quiz
+title: Counting
+lesson:
+  schema: school.unit/v1
+  unitId: everyday-french-phrases-06
+  title: Counting
+  subject: language
+  courseId: everyday-french-phrases
+  module: part-1
+  sequence: 6
+  grades:
+    - lower
+    - upper
+  objectives:
+    - 'Recognize five French phrases: counting'
+  bank: language/everyday-french-phrases/06-counting/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What does "trois" mean?
+    answer: three
+    decoys:
+      - seven
+      - eleven
+      - fifteen
+      - twenty
+    source:
+      page: Phrase list, Counting
+      zone: Counting
+    feedback:
+      explanation: '"trois" means "three".'
+  - id: q2
+    type: multiple_choice
+    prompt: What does "sept" mean?
+    answer: seven
+    decoys:
+      - three
+      - eleven
+      - fifteen
+      - twenty
+    source:
+      page: Phrase list, Counting
+      zone: Counting
+    feedback:
+      explanation: '"sept" means "seven".'
+  - id: q3
+    type: multiple_choice
+    prompt: What does "onze" mean?
+    answer: eleven
+    decoys:
+      - three
+      - seven
+      - fifteen
+      - twenty
+    source:
+      page: Phrase list, Counting
+      zone: Counting
+    feedback:
+      explanation: '"onze" means "eleven".'
+  - id: q4
+    type: multiple_choice
+    prompt: What does "quinze" mean?
+    answer: fifteen
+    decoys:
+      - three
+      - seven
+      - eleven
+      - twenty
+    source:
+      page: Phrase list, Counting
+      zone: Counting
+    feedback:
+      explanation: '"quinze" means "fifteen".'
+  - id: q5
+    type: multiple_choice
+    prompt: What does "vingt" mean?
+    answer: twenty
+    decoys:
+      - three
+      - seven
+      - eleven
+      - fifteen
+    source:
+      page: Phrase list, Counting
+      zone: Counting
+    feedback:
+      explanation: '"vingt" means "twenty".'

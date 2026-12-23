@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/06-subtracting-like-fractions/quiz
+title: Subtracting like fractions
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-06
+  title: Subtracting like fractions
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-1
+  sequence: 6
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Subtract fractions with the same denominator
+  bank: math/fractions-step-by-step/06-subtracting-like-fractions/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: 5/9 - 2/9 = ?
+    answer: 1/3
+    decoys:
+      - 7/9
+      - 4/9
+      - 3/18
+      - 5/9
+    source:
+      page: Subtracting like fractions
+      zone: Subtracting like fractions
+    feedback:
+      explanation: 'The parts are the same size, so subtract the tops: 5 - 2.'
+  - id: q2
+    type: multiple_choice
+    prompt: 7/11 - 3/11 = ?
+    answer: 4/11
+    decoys:
+      - 10/11
+      - 5/11
+      - 4/22
+      - 6/11
+    source:
+      page: Subtracting like fractions
+      zone: Subtracting like fractions
+    feedback:
+      explanation: 'The parts are the same size, so subtract the tops: 7 - 3.'
+  - id: q3
+    type: multiple_choice
+    prompt: 7/13 - 4/13 = ?
+    answer: 3/13
+    decoys:
+      - 11/13
+      - 4/13
+      - 3/26
+      - 5/13
+    source:
+      page: Subtracting like fractions
+      zone: Subtracting like fractions
+    feedback:
+      explanation: 'The parts are the same size, so subtract the tops: 7 - 4.'
+  - id: q4
+    type: multiple_choice
+    prompt: 6/15 - 2/15 = ?
+    answer: 4/15
+    decoys:
+      - 8/15
+      - 5/15
+      - 4/30
+      - 6/15
+    source:
+      page: Subtracting like fractions
+      zone: Subtracting like fractions
+    feedback:
+      explanation: 'The parts are the same size, so subtract the tops: 6 - 2.'
+  - id: q5
+    type: multiple_choice
+    prompt: 6/17 - 3/17 = ?
+    answer: 3/17
+    decoys:
+      - 9/17
+      - 4/17
+      - 3/34
+      - 5/17
+    source:
+      page: Subtracting like fractions
+      zone: Subtracting like fractions
+    feedback:
+      explanation: 'The parts are the same size, so subtract the tops: 6 - 3.'

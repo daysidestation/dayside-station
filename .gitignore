@@ -341,6 +341,7 @@ __docs/assets/branding/brand-guide/guide.html
 /.private-device-builds/macos/
 # Mac app examples: generic, no household data.
 !__platforms/macos/examples/*.yml
+!__docs/configuration/demo/content/**/*.yml
 # Packaged setup templates: generic examples, no household data.
 !__config/
 !__config/**

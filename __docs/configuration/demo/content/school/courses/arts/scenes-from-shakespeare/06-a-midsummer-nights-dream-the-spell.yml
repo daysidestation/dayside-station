@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: arts/scenes-from-shakespeare/06-a-midsummer-nights-dream-the-spell/quiz
+title: 'A Midsummer Night''s Dream: the spell'
+lesson:
+  schema: school.unit/v1
+  unitId: scenes-from-shakespeare-06
+  title: 'A Midsummer Night''s Dream: the spell'
+  subject: arts
+  courseId: scenes-from-shakespeare
+  module: part-1
+  sequence: 6
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Trace what the magic flower does and how it is undone
+  bank: arts/scenes-from-shakespeare/06-a-midsummer-nights-dream-the-spell/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What does Puck give Bottom in place of his own head?
+    answer: An ass's head
+    decoys:
+      - A lion's head
+      - A stag's head
+      - A wolf's head
+      - A bear's head
+    source:
+      page: A Midsummer Night's Dream, Act 3, Scene 1
+      zone: 'A Midsummer Night''s Dream: the spell'
+    feedback:
+      explanation: Puck's trick sends the other actors running.
+  - id: q2
+    type: multiple_choice
+    prompt: Who falls in love with Bottom under the spell?
+    answer: Titania
+    decoys:
+      - Hermia
+      - Helena
+      - Hippolyta
+      - Thisbe
+    source:
+      page: A Midsummer Night's Dream, Act 3, Scene 1
+      zone: 'A Midsummer Night''s Dream: the spell'
+    feedback:
+      explanation: The juice makes Titania love the first creature she sees.
+  - id: q3
+    type: multiple_choice
+    prompt: On which part of the body is the juice placed?
+    answer: The eyelids
+    decoys:
+      - The lips
+      - The hands
+      - The brow
+      - The heart
+    source:
+      page: A Midsummer Night's Dream, Act 2, Scene 1
+      zone: 'A Midsummer Night''s Dream: the spell'
+    feedback:
+      explanation: Oberon says the juice must be laid "on sleeping eye-lids".
+  - id: q4
+    type: multiple_choice
+    prompt: Who says "Lord, what fools these mortals be!"?
+    answer: Puck
+    decoys:
+      - Bottom
+      - Oberon
+      - Theseus
+      - Egeus
+    source:
+      page: A Midsummer Night's Dream, Act 3, Scene 2
+      zone: 'A Midsummer Night''s Dream: the spell'
+    feedback:
+      explanation: Puck enjoys the muddle he has caused.
+  - id: q5
+    type: multiple_choice
+    prompt: What do the workmen perform at the wedding?
+    answer: Pyramus and Thisbe
+    decoys:
+      - Venus and Adonis
+      - Hero and Leander
+      - Dido and Aeneas
+      - Orpheus in Thrace
+    source:
+      page: A Midsummer Night's Dream, Act 5
+      zone: 'A Midsummer Night''s Dream: the spell'
+    feedback:
+      explanation: Their sad play turns out very funny.

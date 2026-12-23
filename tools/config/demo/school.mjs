@@ -1,7 +1,8 @@
 /**
  * School for the demo household: four short courses, who is enrolled in them,
  * four weeks of quizzes and reading, one quiz sent back for another try and
- * one answer waiting for a teacher.
+ * one answer waiting for a teacher. The courses, people, books, stories, notes
+ * and timetable are written in __docs/configuration/demo/content/school.
  *
  * It follows the clock. A date always gets the same lesson, answers and pages
  * (see `script.mjs`), and only what has happened by `now` is written, so
@@ -26,63 +27,29 @@ import { evaluateOutcome, outcomeIdFor } from '../../../__app_modules/learning/s
 import { createEvent, reduceSession, transitionViolation } from '../../../__app_modules/learning/school/server/domain/sessions/sessionEvents.mjs';
 import { validateStoryTimeEnrollment } from '../../../__app_modules/learning/school/server/domain/storyTime.mjs';
 import { MANUAL_SOURCE, createBookRecord } from '../../../__capabilities/book-catalog/server/domain/BookRecord.mjs';
+import { readContent } from './content.mjs';
 import { localStamp, localToIso } from './localTime.mjs';
 import { makeRandom, shiftDate } from './random.mjs';
-import { COURSES, PASS_PERCENT, courseIndexFile, lessonFile } from './school-courses.mjs';
+import { COURSES } from './school-courses.mjs';
 import { SCRIPT_DAYS, dDay, historyDates, scriptDay } from './script.mjs';
 
-// The only place School names people. To rename someone, change it here.
-export const PEOPLE = {
-  teacher1: 'olive',
-  teacher2: 'popeye',
-  learner1: 'robin-hood',
-  learner2: 'mickey',
-  preschooler1: 'winnie',
-};
+const SETTINGS = readContent('school/settings');
+const NOTES = readContent('school/notes');
+const { teachers: TEACHERS, learners: LEARNERS, preschoolers: PRESCHOOLERS } = readContent('school/people');
+const { lazyDays: LAZY_DAYS, books: BOOKS, storyTimes: STORY_TIMES, stories: STORIES } = readContent('school/reading');
 
-const [MATH, SCIENCE, DRAMA, FRENCH] = COURSES.map(course => course.id);
-// Two books a cycle, two weeks each. `retries`: script days when the first try
-// falls short and a second one the same day passes.
-const LEARNERS = {
-  learner1: { courses: [MATH, SCIENCE, DRAMA, FRENCH], pages: 15, books: ['island', 'willows'], readsAt: 14 * 60, retries: [9] },
-  learner2: { courses: [MATH, SCIENCE, FRENCH], pages: 10, books: ['jungle', 'oz'], readsAt: 16 * 60 + 30, retries: [2, 22] },
-};
-const MEETS = { [MATH]: [1, 3], [SCIENCE]: [2], [DRAMA]: [4], [FRENCH]: [5] };
-const START_MINUTE = { [MATH]: 9 * 60, [SCIENCE]: 9 * 60 + 40, [DRAMA]: 10 * 60 + 15, [FRENCH]: 10 * 60 + 50 };
-// Two Saturdays in four, nobody opens a book and there is only one story.
-const LAZY_DAYS = [12, 26];
-
-// Public-domain books. 979-0 numbers belong to printed music, so none of
-// these can be mistaken for a real edition. Page counts are invented.
-const BOOKS = {
-  island: ['Treasure Island', 'Robert Louis Stevenson', 1883, 292],
-  willows: ['The Wind in the Willows', 'Kenneth Grahame', 1908, 256],
-  jungle: ['The Jungle Book', 'Rudyard Kipling', 1894, 277],
-  oz: ['The Wonderful Wizard of Oz', 'L. Frank Baum', 1900, 259],
-};
-const STORIES = ['The Three Bears', 'The Tortoise and the Hare', 'The Little Red Hen', 'The Gingerbread Man',
-  'The Lion and the Mouse', 'The Three Little Pigs', 'The Fox and the Grapes', 'The Elves and the Shoemaker',
-  'Chicken Little', 'The Ugly Duckling', 'The Crow and the Pitcher', 'Jack and the Beanstalk'];
-// role, script day, note
-const NOTES = [
-  ['learner1', 1, 'Careful reading this week. The bow and arrow can wait until after the quiz.'],
-  ['learner2', 4, 'Very neat work. You knew more than you thought.'],
-  ['learner1', 10, 'Your answers are better when you look at the question twice.'],
-  ['learner2', 15, 'Good French accent. Whistling the answers does not count, but I enjoyed it.'],
-  ['learner1', 22, 'Thank you for helping with the plant drawings.'],
-];
-
+const HEAD_TEACHER = TEACHERS[0].person;
 const TERM_ID = 'demo-term';
-const PROFILE = 'upper-5';
-const TERM_WEEKS = 12;
-const CREDIT = 5;
 const DEMO = 'demo-';
 
 const noLogs = { info() {}, warn() {}, error() {}, debug() {} };
 const weekday = day => new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
 const dump = value => yaml.dump(value, { indent: 2, lineWidth: -1, noRefs: true });
 const hash = value => createHash('sha256').update(typeof value === 'string' ? value : JSON.stringify(value)).digest('hex').slice(0, 16);
-const fileOf = course => COURSES.find(entry => entry.id === course);
+const courseOf = id => COURSES.find(course => course.id === id);
+const bookOf = id => BOOKS.find(book => book.id === id);
+/** '09:40' as minutes after midnight. */
+const minuteOf = (time) => { const [hours, minutes] = time.split(':').map(Number); return hours * 60 + minutes; };
 
 function readText(file) {
   try { return fs.readFileSync(file, 'utf8'); }
@@ -100,12 +67,6 @@ function writeText(file, text) {
 function listFiles(folder) {
   if (!fs.existsSync(folder)) return [];
   return fs.readdirSync(folder, { recursive: true }).map(name => path.join(folder, name)).filter(file => fs.statSync(file).isFile());
-}
-
-function isbnOf(key) {
-  const body = `9790${String(Object.keys(BOOKS).indexOf(key) + 1).padStart(8, '0')}`;
-  const sum = [...body].reduce((total, digit, at) => total + Number(digit) * (at % 2 ? 3 : 1), 0);
-  return `${body}${(10 - (sum % 10)) % 10}`;
 }
 
 function event(fields) {
@@ -219,41 +180,42 @@ class Ledger {
 function lessonOn(course, date) {
   const day = scriptDay(date);
   let meeting = -1;
-  for (let at = 0; at <= day; at += 1) if (MEETS[course.id].includes((at % 7) + 1)) meeting += 1;
+  for (let at = 0; at <= day; at += 1) if (course.meets.includes((at % 7) + 1)) meeting += 1;
   return course.lessons[meeting];
 }
 
 /** Every quiz one learner takes in the window, whether or not it has happened yet. */
-function planLearner({ role, days, today, seed }) {
-  const { courses, retries } = LEARNERS[role];
-  const meets = (id, day) => MEETS[id].includes(weekday(day));
-  const last = ids => [...days].reverse().find(day => day < today && ids.some(id => meets(id, day)));
-  const due = courses.filter(id => meets(id, today));
+function planLearner({ learner, days, today, seed }) {
+  const { id: role, secondTries, returnedQuiz, unreadableAnswer } = learner;
+  const courses = learner.courses.map(courseOf);
+  const meets = (course, day) => course.meets.includes(weekday(day));
+  const last = some => [...days].reverse().find(day => day < today && some.some(course => meets(course, day)));
+  const due = courses.filter(course => meets(course, today));
   // The returned quiz is from a course that meets today, if any, so its retry
   // is due today. The waiting answer is from a course that does not.
-  const returned = role === 'learner1' ? last(due.length ? due : courses) : null;
-  const waiting = role === 'learner2' ? last(courses.filter(id => !due.includes(id))) : null;
+  const returned = returnedQuiz ? last(due.length ? due : courses) : null;
+  const waiting = unreadableAnswer ? last(courses.filter(course => !due.includes(course))) : null;
   const work = [];
   for (const day of days) {
-    for (const course of courses.filter(id => meets(id, day)).map(fileOf)) {
-      if (role === 'learner1' && day === today) continue; // Held up by the returned quiz.
+    for (const course of courses.filter(entry => meets(entry, day))) {
+      if (returnedQuiz && day === today) continue; // Held up by the returned quiz.
       const script = scriptDay(day);
       const random = makeRandom(`${seed}:school:${role}:${course.id}:${script}`);
       const lesson = lessonOn(course, day);
       const first = {
-        role, day, course, lesson, minute: START_MINUTE[course.id] + Math.floor(random() * 12), spent: 9 + Math.floor(random() * 13),
+        role, day, course, lesson, minute: minuteOf(course.startsAt) + Math.floor(random() * 12), spent: 9 + Math.floor(random() * 13),
         sessionId: `${DEMO}${day}-${lesson.unitId}-${role}`,
         wrongPick: lesson.items.map(() => random()),
         missed: random() < 0.45 ? [lesson.items[Math.floor(random() * 5)].id] : [],
       };
       work.push(first);
       if (day === returned) {
-        first.missed = [lesson.items[3].id, lesson.items[4].id];
+        first.missed = returnedQuiz.missed;
         first.returned = true;
       } else if (day === waiting) {
-        first.needsReview = true;
-      } else if (retries.includes(script)) {
-        first.missed = [lesson.items[1].id, lesson.items[3].id];
+        first.unclear = unreadableAnswer;
+      } else if (secondTries.days.includes(script)) {
+        first.missed = secondTries.missed;
         first.next = { ...first, sessionId: `${first.sessionId}-2`, minute: first.minute + 60, missed: [], retryOf: first, variant: 1 };
         work.push(first.next);
       }
@@ -266,12 +228,12 @@ function planLearner({ role, days, today, seed }) {
 async function writeSheet({ entry, learnerId, name, artifactId, at, stores }) {
   const { sessionId, course, lesson } = entry;
   const instance = createWorksheetInstance({
-    id: `${course.subject}/${course.id}/ws-${sessionId}`, sessionId, bank: lessonFile(course, lesson, course.lessons.indexOf(lesson)),
-    learnerId, enrollmentId: `enr-${learnerId}-${course.id}`, lessonId: lesson.unitId, profile: PROFILE,
+    id: `${course.subject}/${course.id}/ws-${sessionId}`, sessionId, bank: lesson.bank,
+    learnerId, enrollmentId: `enr-${learnerId}-${course.id}`, lessonId: lesson.unitId, profile: SETTINGS.worksheet,
     seed: sessionId, issuedAt: at, itemIds: entry.retryOf?.missed ?? null,
   });
   const { published, bank, rev, errors } = publishDocument(worksheetInstanceDocument(instance, {
-    title: lesson.title, subjectIcon: course.subject, subjectName: course.title, passPercent: PASS_PERCENT,
+    title: lesson.title, subjectIcon: course.subject, subjectName: course.title, passPercent: course.passPercent,
   }));
   if (errors) throw new Error(`School demo worksheet: ${errors.join('; ')}`);
   await stores.documents.writePublished({ document: published, bank, rev });
@@ -284,7 +246,7 @@ async function writeSheet({ entry, learnerId, name, artifactId, at, stores }) {
 
 /** One quiz from start to finish, as far as it has got by `now`. */
 function tellWork({ entry, learnerId, stamp, now }) {
-  const { sessionId, course, lesson, day, minute, spent, retryOf } = entry;
+  const { sessionId, course, lesson, day, minute, spent, retryOf, unclear } = entry;
   const at = offset => stamp(day, minute + offset);
   const story = [
     {
@@ -294,7 +256,6 @@ function tellWork({ entry, learnerId, stamp, now }) {
     { type: 'issued', at: at(1), artifactId: `${sessionId}-sheet` },
     { type: 'submitted', at: at(spent), transport: 'paper' },
   ];
-  const unclear = entry.needsReview ? lesson.items[1].id : null;
   const attempts = lesson.items.flatMap((item, index) => (item.id === unclear || (retryOf && !retryOf.missed.includes(item.id)) ? [] : [createAttempt({
     id: `${sessionId}-${item.id}`, at: at(spent), studyDay: day, sessionId, bankId: lesson.bankId, itemId: item.id,
     itemType: 'multiple_choice', mode: 'quiz', correct: !entry.missed.includes(item.id),
@@ -317,16 +278,16 @@ function tellWork({ entry, learnerId, stamp, now }) {
   } else {
     const correctCount = attempts.length - entry.missed.length;
     const percent = Math.round(correctCount * 100 / attempts.length);
-    const outcome = evaluateOutcome({ gradedPercent: percent, passingPercent: PASS_PERCENT });
+    const outcome = evaluateOutcome({ gradedPercent: percent, passingPercent: course.passPercent });
     story.push({
-      type: 'graded', at: at(spent), attemptIds: attempts.map(attempt => attempt.id), percent, passingPercent: PASS_PERCENT,
+      type: 'graded', at: at(spent), attemptIds: attempts.map(attempt => attempt.id), percent, passingPercent: course.passPercent,
       correctCount, totalCount: attempts.length, missedItemIds: entry.missed,
     }, {
       type: 'outcome_recorded', at: at(spent), outcomeId: outcomeIdFor(sessionId), result: outcome.result,
-      reason: outcome.reason, passingPercent: PASS_PERCENT,
+      reason: outcome.reason, passingPercent: course.passPercent,
     });
     if (outcome.result === 'passed') {
-      story.push({ type: 'rewarded', at: at(spent + 1), txnId: `${DEMO}credit-${sessionId}`, amount: CREDIT, paidTo: learnerId });
+      story.push({ type: 'rewarded', at: at(spent + 1), txnId: `${DEMO}credit-${sessionId}`, amount: SETTINGS.creditPerQuiz, paidTo: learnerId });
     } else if (entry.next) {
       story.push({ type: 'remediation_opened', at: stamp(day, entry.next.minute), newSessionId: entry.next.sessionId, variant: entry.next.variant });
     }
@@ -342,16 +303,15 @@ function tellWork({ entry, learnerId, stamp, now }) {
 }
 
 /** Two weeks to a book, a few pages every day but the lazy ones. */
-function planReading({ role, learnerId, days, stamp, now }) {
-  const { books, readsAt } = LEARNERS[role];
+function planReading({ learner, days, stamp, now }) {
+  const { id: role, person: learnerId, books, readsAt } = learner;
   const half = SCRIPT_DAYS / 2;
   const starts = [...new Set(days.map(day => shiftDate(day, -(scriptDay(day) % half))))];
   return starts.map((start) => {
-    const book = books[Math.floor(scriptDay(start) / half)];
-    const pageCount = BOOKS[book][3];
+    const { isbn, pages: pageCount } = bookOf(books[Math.floor(scriptDay(start) / half)]);
     const readingDays = Array.from({ length: half }, (_, at) => shiftDate(start, at)).filter(day => !LAZY_DAYS.includes(scriptDay(day)));
     const entries = readingDays.map((day, index) => {
-      const when = stamp(day, readsAt + (scriptDay(day) * 7) % 25);
+      const when = stamp(day, minuteOf(readsAt) + (scriptDay(day) * 7) % 25);
       const finished = index === readingDays.length - 1;
       return {
         id: `${DEMO}ent-${role}-${day}`, on: day, at: when, recordedAt: when, kind: finished ? 'finished' : 'progress',
@@ -360,7 +320,7 @@ function planReading({ role, learnerId, days, stamp, now }) {
     }).filter(entry => entry.at <= now);
     const finished = entries.at(-1)?.kind === 'finished';
     return {
-      id: `${DEMO}rdg-${role}-${start}`, learnerId, book: { isbn: isbnOf(book), pageCount }, progressMode: 'page',
+      id: `${DEMO}rdg-${role}-${start}`, learnerId, book: { isbn, pageCount }, progressMode: 'page',
       status: finished ? 'finished' : 'reading', openedOn: start, openedRecordedAt: entries[0]?.at ?? null,
       finishedOn: finished ? entries.at(-1).on : null, idempotencyKey: `${DEMO}open-${role}-${start}`, entries, revisions: [],
     };
@@ -394,7 +354,7 @@ async function writePosters(mediaDir) {
     if (fs.existsSync(file)) continue;
     const canvas = createCanvas(400, 600);
     const ink = canvas.getContext('2d');
-    ink.fillStyle = course.color;
+    ink.fillStyle = course.posterColor;
     ink.fillRect(0, 0, 400, 600);
     ink.fillStyle = 'rgba(255,255,255,0.12)';
     for (let ring = 0; ring < 5; ring += 1) {
@@ -417,22 +377,11 @@ async function writePosters(mediaDir) {
   return written;
 }
 
-function writeSettings(file, { teachers, learners }) {
-  writeText(file, `# School settings for the demo household.\n${dump({
-    teachers,
-    learners,
-    // No printer is needed: each print is saved under school/artifacts/captures.
-    virtualDevices: true,
-    selfService: { enabled: true },
-    lifecycle: { enabled: true, economy: { enabled: true, action: 'school-unit-complete' } },
-  })}`);
-}
-
 /** The term covers whole weeks of the history and the weeks ahead. A visitor's own term wins. */
 async function writeTerm({ periodStore, ledger, termStart, stamp }) {
   const term = {
-    schema: 'school.academic-period/v1', periodId: TERM_ID, kind: 'term', label: 'This term',
-    startsAt: stamp(termStart, 0), endsAt: stamp(shiftDate(termStart, TERM_WEEKS * 7), 0),
+    schema: 'school.academic-period/v1', periodId: TERM_ID, kind: 'term', label: SETTINGS.term.label,
+    startsAt: stamp(termStart, 0), endsAt: stamp(shiftDate(termStart, SETTINGS.term.weeks * 7), 0),
   };
   const periods = periodStore.listPeriods() ?? [];
   const others = periods.filter(period => period.periodId !== TERM_ID);
@@ -444,31 +393,26 @@ async function writeTerm({ periodStore, ledger, termStart, stamp }) {
   }
   ledger.after.term = hash(term);
   if (mine && hash(mine) === hash(term)) return;
-  await periodStore.replacePeriods([...others, term], { editedBy: PEOPLE.teacher1, at: stamp(termStart, 0) });
+  await periodStore.replacePeriods([...others, term], { editedBy: HEAD_TEACHER, at: stamp(termStart, 0) });
   ledger.writes += 1;
 }
 
 /** What a learner studies. */
-async function writePlan({ role, assignments, start, stamp }) {
-  const learnerId = PEOPLE[role];
+async function writePlan({ person, assignments, start, stamp }) {
+  const { person: learnerId, pagesADay, storiesADay } = person;
   const enrolledAt = stamp(start, 5 * 60);
-  const courses = (LEARNERS[role]?.courses ?? []).map((courseId) => {
-    const course = COURSES.find(entry => entry.id === courseId);
-    const { modules, progression } = courseIndexFile(course);
-    return {
-      courseId, profile: PROFILE, syllabusId: courseId, passing: PASS_PERCENT, enrolledAt,
-      enrollment: createCourseEnrollment({
-        enrollmentId: `enr-${learnerId}-${courseId}`, courseId, profile: PROFILE, modules, policy: progression,
-        units: course.lessons.map((lesson, index) => lessonFile(course, lesson, index).lesson),
-        display: { title: course.title }, schedule: { daysOfWeek: MEETS[courseId] }, today: start,
-      }),
-    };
-  });
-  const program = LEARNERS[role]
-    ? validateBookLogEnrollment({ programId: 'book-log', subject: 'english', title: 'Reading', obligation: { metric: 'pages', quantity: LEARNERS[role].pages, per: 'day' } })
-    : validateStoryTimeEnrollment({ programId: 'story-time', target: 2, subject: 'english', title: 'Story time' });
+  const courses = (person.courses ?? []).map(courseOf).map(({ id: courseId, title, passPercent, index, lessons, meets }) => ({
+    courseId, profile: SETTINGS.worksheet, syllabusId: courseId, passing: passPercent, enrolledAt,
+    enrollment: createCourseEnrollment({
+      enrollmentId: `enr-${learnerId}-${courseId}`, courseId, profile: SETTINGS.worksheet, modules: index.modules, policy: index.progression,
+      units: lessons.map(lesson => lesson.bank.lesson), display: { title }, schedule: { daysOfWeek: meets }, today: start,
+    }),
+  }));
+  const program = pagesADay
+    ? validateBookLogEnrollment({ programId: 'book-log', subject: 'english', title: 'Reading', obligation: { metric: 'pages', quantity: pagesADay, per: 'day' } })
+    : validateStoryTimeEnrollment({ programId: 'story-time', target: storiesADay, subject: 'english', title: 'Story time' });
   if (program.errors.length) throw new Error(`School demo plan: ${program.errors.join('; ')}`);
-  await assignments.put({ learnerId, courses, units: [], programs: [program.enrollment], assignedBy: PEOPLE.teacher1, updatedAt: enrolledAt });
+  await assignments.put({ learnerId, courses, units: [], programs: [program.enrollment], assignedBy: HEAD_TEACHER, updatedAt: enrolledAt });
 }
 
 /** Bring a folder of one-list-per-day files up to date. */
@@ -495,10 +439,10 @@ function visitorUnits(folder) {
 export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo', timeZone = 'UTC', users = [], dryRun = false }) {
   const household = (...parts) => path.join(dataDir, 'household', ...parts);
   const names = new Map(users.map(user => [user.id, user.name]));
-  const present = role => !users.length || names.has(PEOPLE[role]);
-  const roles = Object.keys(LEARNERS).filter(present);
-  const preschoolers = ['preschooler1'].filter(present);
-  const everyone = [...roles, ...preschoolers];
+  const present = ({ person }) => !users.length || names.has(person);
+  const learners = LEARNERS.filter(present);
+  const preschoolers = PRESCHOOLERS.filter(present);
+  const everyone = [...learners, ...preschoolers];
   const stamp = (day, minute) => localToIso(localStamp(day, minute), timeZone);
   const until = now ? new Date(now).toISOString() : stamp(today, 21 * 60);
 
@@ -506,8 +450,8 @@ export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo',
   const start = days[0];
   const termStart = days.find(day => weekday(day) === 1);
 
-  const work = Object.fromEntries(roles.map(role => [role, planLearner({ role, days, today, seed })
-    .map(entry => ({ entry, ...tellWork({ entry, learnerId: PEOPLE[role], stamp, now: until }) }))
+  const work = Object.fromEntries(learners.map(learner => [learner.id, planLearner({ learner, days, today, seed })
+    .map(entry => ({ entry, ...tellWork({ entry, learnerId: learner.person, stamp, now: until }) }))
     .filter(({ events }) => events.length)]));
   const allWork = Object.values(work).flat();
   const counts = {
@@ -530,26 +474,26 @@ export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo',
   const assignments = new YamlAssignmentStore(options);
   const onceFile = (file, write) => ledger.once(`once:${path.relative(dataDir, file)}`, () => fs.existsSync(file), () => write(file));
 
-  await onceFile(household('school', 'school.yml'), file => writeSettings(file, {
-    teachers: ['teacher1', 'teacher2'].filter(present).map(role => PEOPLE[role]), learners: everyone.map(role => PEOPLE[role]),
-  }));
+  await onceFile(household('school', 'school.yml'), file => writeText(file, `# School settings for the demo household.\n${dump({
+    teachers: TEACHERS.filter(present).map(teacher => teacher.person), learners: everyone.map(({ person }) => person), ...SETTINGS.school,
+  })}`));
   for (const course of COURSES) {
-    const folder = `content/school/${course.subject}/${course.id}`;
-    ledger.put(`${folder}/_index.yml`, dump(courseIndexFile(course)));
-    course.lessons.forEach((lesson, index) => ledger.put(`${folder}/${lesson.file}.yml`, dump(lessonFile(course, lesson, index))));
+    const folder = `content/school/${course.folder}`;
+    ledger.put(`${folder}/_index.yml`, dump(course.index));
+    for (const lesson of course.lessons) ledger.put(`${folder}/${lesson.file}.yml`, dump(lesson.bank));
     await onceFile(household('school', 'plans', 'syllabi', `${course.id}.yml`), file => writeText(file, dump({
       schema: 'school.syllabus/v1', syllabusId: course.id, title: course.title, courseId: course.id,
-      profile: PROFILE, passing: PASS_PERCENT, schedule: { daysOfWeek: MEETS[course.id] },
+      profile: SETTINGS.worksheet, passing: course.passPercent, schedule: { daysOfWeek: course.meets },
     })));
   }
   if (mediaDir) counts.posters = await writePosters(mediaDir);
   await writeTerm({ periodStore: new YamlAcademicPeriodStore(options), ledger, termStart, stamp });
-  for (const role of everyone) {
-    await onceFile(household('school', 'plans', 'learners', `${PEOPLE[role]}.yml`), () => writePlan({ role, assignments, start, stamp }));
+  for (const person of everyone) {
+    await onceFile(household('school', 'plans', 'learners', `${person.person}.yml`), () => writePlan({ person, assignments, start, stamp }));
   }
-  for (const [key, [title, author, publishedYear, pageCount]] of Object.entries(BOOKS)) {
-    await onceFile(household('books', `${isbnOf(key)}.yml`), (file) => {
-      const book = createBookRecord({ source: MANUAL_SOURCE, isbn13: isbnOf(key), title, authors: [author], publishedYear, pageCount, language: 'en' });
+  for (const { isbn, title, author, year, pages } of BOOKS) {
+    await onceFile(household('books', `${isbn}.yml`), (file) => {
+      const book = createBookRecord({ source: MANUAL_SOURCE, isbn13: isbn, title, authors: [author], publishedYear: year, pageCount: pages, language: 'en' });
       writeText(file, dump({ ...structuredClone(book), cachedAt: stamp(start, 5 * 60) }));
     });
   }
@@ -562,8 +506,8 @@ export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo',
   const settledDay = dDay(today, 1); // School always works out today and yesterday afresh.
   const recount = new Set();
   const sessionBefore = new Map(Object.entries(ledger.before).filter(([key]) => key.startsWith(`file:${sessionFolder}`)));
-  for (const role of roles) {
-    const learnerId = PEOPLE[role];
+  for (const learner of learners) {
+    const { id: role, person: learnerId } = learner;
     const byDay = new Map();
     for (const { entry, events, attempts, review } of work[role]) {
       const { sessionId } = entry;
@@ -597,7 +541,7 @@ export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo',
     });
 
     const shelf = household('school', 'records', 'books', `${learnerId}.yml`);
-    const readings = planReading({ role, learnerId, days, stamp, now: until });
+    const readings = planReading({ learner, days, stamp, now: until });
     const rows = ledger.rows(`reading-${role}`, readYaml(shelf)?.readings ?? [], readings);
     readOn({ shelf: rows, planned: readings, ledger });
     ledger.list(shelf, rows, { schema: 'school.book-log/v2', readings: rows });
@@ -622,42 +566,42 @@ export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo',
     const [, day, role] = /demo-(\d{4}-\d{2}-\d{2})-.*-(learner\d)(?:-2)?\.yml$/.exec(key) ?? [];
     if (day >= termStart && day < settledDay && sessionBefore.get(key) !== ledger.after[key]) recount.add(role);
   }
-  for (const role of recount) {
-    const summary = household('school', 'records', 'verdicts', PEOPLE[role], `${TERM_ID}.yml`);
+  for (const { person } of learners.filter(({ id }) => recount.has(id))) {
+    const summary = household('school', 'records', 'verdicts', person, `${TERM_ID}.yml`);
     if (fs.existsSync(summary)) fs.unlinkSync(summary);
   }
 
-  for (const role of preschoolers) {
+  for (const { id: role, person: learnerId } of preschoolers) {
     const planned = new Map(days.map((day) => {
       const script = scriptDay(day);
-      return [day, [8 * 60, 19 * 60].slice(0, LAZY_DAYS.includes(script) ? 1 : 2).map((minute, at) => {
-        const story = (script * 2 + at) % STORIES.length;
+      return [day, STORY_TIMES.slice(0, LAZY_DAYS.includes(script) ? 1 : undefined).map((time, at) => {
+        const story = (script * STORY_TIMES.length + at) % STORIES.length;
         return {
-          at: stamp(day, minute + (script * 5) % 20), contentId: `story:${DEMO}${story + 1}`, title: STORIES[story],
+          at: stamp(day, minuteOf(time) + (script * 5) % 20), contentId: `story:${DEMO}${story + 1}`, title: STORIES[story],
           tagUid: null, location: null, pickId: `${DEMO}story-${role}-${day}-${at + 1}`,
         };
       }).filter(read => read.at <= until)];
     }));
     writeDays({
-      folder: household('school', 'records', 'reading', PEOPLE[role]), planned, ledger, kind: 'story', idOf: read => read?.pickId,
-      read: file => file?.reads, write: (studyDay, reads) => ({ learnerId: PEOPLE[role], studyDay, reads }),
+      folder: household('school', 'records', 'reading', learnerId), planned, ledger, kind: 'story', idOf: read => read?.pickId,
+      read: file => file?.reads, write: (studyDay, reads) => ({ learnerId, studyDay, reads }),
     });
   }
 
   const notesFile = household('school', 'records', 'teacher-notes.yml');
-  const notes = days.flatMap(day => NOTES.filter(([role, script]) => roles.includes(role) && script === scriptDay(day)).map(([role, , note]) => ({
-    id: `${DEMO}note-${day}`, at: stamp(day, 15 * 60 + 30), from: PEOPLE.teacher1, learnerId: PEOPLE[role], note,
-  }))).filter(note => note.at <= until);
+  const notes = days.flatMap(day => NOTES.filter(entry => entry.scriptDay === scriptDay(day)).map(({ to, note }) => ({
+    id: `${DEMO}note-${day}`, at: stamp(day, 15 * 60 + 30), from: HEAD_TEACHER, learnerId: learners.find(learner => learner.id === to)?.person, note,
+  }))).filter(note => note.learnerId && note.at <= until);
   const entries = ledger.rows('note', readYaml(notesFile)?.entries ?? [], notes);
   ledger.list(notesFile, entries, { entries });
 
   // One goal each: the first new lesson of the main course, by the end of next week.
   const goalsFile = household('school', 'plans', 'milestones.yml');
   const goals = readYaml(goalsFile) ?? {};
-  const milestones = ledger.rows('goal', goals.milestones ?? [], roles.map((role) => {
-    const course = fileOf(LEARNERS[role].courses[0]);
-    const goal = course.lessons[MEETS[course.id].length * SCRIPT_DAYS / 7];
-    return { id: `${DEMO}goal-${role}`, learnerId: PEOPLE[role], courseId: course.id, unitId: goal.unitId, dueBy: shiftDate(today, 12 - weekday(today)), label: `Reach "${goal.title}"` };
+  const milestones = ledger.rows('goal', goals.milestones ?? [], learners.map((learner) => {
+    const course = courseOf(learner.courses[0]);
+    const goal = course.lessons[course.meets.length * SCRIPT_DAYS / 7];
+    return { id: `${DEMO}goal-${learner.id}`, learnerId: learner.person, courseId: course.id, unitId: goal.unitId, dueBy: shiftDate(today, 12 - weekday(today)), label: `Reach "${goal.title}"` };
   }));
   ledger.list(goalsFile, milestones, { ...goals, milestones, history: goals.history ?? [] });
 

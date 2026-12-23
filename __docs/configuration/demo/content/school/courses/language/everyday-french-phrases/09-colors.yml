@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: language/everyday-french-phrases/09-colors/quiz
+title: Colors
+lesson:
+  schema: school.unit/v1
+  unitId: everyday-french-phrases-09
+  title: Colors
+  subject: language
+  courseId: everyday-french-phrases
+  module: part-2
+  sequence: 9
+  grades:
+    - lower
+    - upper
+  objectives:
+    - 'Recognize five French phrases: colors'
+  bank: language/everyday-french-phrases/09-colors/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What does "rouge" mean?
+    answer: red
+    decoys:
+      - blue
+      - green
+      - yellow
+      - black
+    source:
+      page: Phrase list, Colors
+      zone: Colors
+    feedback:
+      explanation: '"rouge" means "red".'
+  - id: q2
+    type: multiple_choice
+    prompt: What does "bleu" mean?
+    answer: blue
+    decoys:
+      - red
+      - green
+      - yellow
+      - black
+    source:
+      page: Phrase list, Colors
+      zone: Colors
+    feedback:
+      explanation: '"bleu" means "blue".'
+  - id: q3
+    type: multiple_choice
+    prompt: What does "vert" mean?
+    answer: green
+    decoys:
+      - red
+      - blue
+      - yellow
+      - black
+    source:
+      page: Phrase list, Colors
+      zone: Colors
+    feedback:
+      explanation: '"vert" means "green".'
+  - id: q4
+    type: multiple_choice
+    prompt: What does "jaune" mean?
+    answer: yellow
+    decoys:
+      - red
+      - blue
+      - green
+      - black
+    source:
+      page: Phrase list, Colors
+      zone: Colors
+    feedback:
+      explanation: '"jaune" means "yellow".'
+  - id: q5
+    type: multiple_choice
+    prompt: What does "noir" mean?
+    answer: black
+    decoys:
+      - red
+      - blue
+      - green
+      - yellow
+    source:
+      page: Phrase list, Colors
+      zone: Colors
+    feedback:
+      explanation: '"noir" means "black".'

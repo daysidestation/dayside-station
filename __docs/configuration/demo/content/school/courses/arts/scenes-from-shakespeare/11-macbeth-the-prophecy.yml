@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: arts/scenes-from-shakespeare/11-macbeth-the-prophecy/quiz
+title: 'Macbeth: the prophecy'
+lesson:
+  schema: school.unit/v1
+  unitId: scenes-from-shakespeare-11
+  title: 'Macbeth: the prophecy'
+  subject: arts
+  courseId: scenes-from-shakespeare
+  module: part-2
+  sequence: 11
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Show how the witches' words set the plot moving
+  bank: arts/scenes-from-shakespeare/11-macbeth-the-prophecy/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: How many witches meet Macbeth on the heath?
+    answer: Three
+    decoys:
+      - Two
+      - Four
+      - Five
+      - Seven
+    source:
+      page: Macbeth, Act 1
+      zone: 'Macbeth: the prophecy'
+    feedback:
+      explanation: They call themselves the weird sisters.
+  - id: q2
+    type: multiple_choice
+    prompt: '"Double, double, toil and ..." what?'
+    answer: Trouble
+    decoys:
+      - Bubble
+      - Thunder
+      - Rubble
+      - Sorrow
+    source:
+      page: Macbeth, Act 4, Scene 1
+      zone: 'Macbeth: the prophecy'
+    feedback:
+      explanation: The next line is "Fire burn, and cauldron bubble."
+  - id: q3
+    type: multiple_choice
+    prompt: In which country is the play set?
+    answer: Scotland
+    decoys:
+      - Ireland
+      - Denmark
+      - Wales
+      - France
+    source:
+      page: Macbeth, Act 1
+      zone: 'Macbeth: the prophecy'
+    feedback:
+      explanation: Macbeth is a Scottish lord, the Thane of Glamis.
+  - id: q4
+    type: multiple_choice
+    prompt: What do the witches say Macbeth will become?
+    answer: King
+    decoys:
+      - Duke
+      - Priest
+      - Bishop
+      - Judge
+    source:
+      page: Macbeth, Act 1, Scene 3
+      zone: 'Macbeth: the prophecy'
+    feedback:
+      explanation: '"All hail, Macbeth, that shalt be king hereafter!"'
+  - id: q5
+    type: multiple_choice
+    prompt: Who hears the prophecy with Macbeth?
+    answer: Banquo
+    decoys:
+      - Macduff
+      - Malcolm
+      - Duncan
+      - Lennox
+    source:
+      page: Macbeth, Act 1, Scene 3
+      zone: 'Macbeth: the prophecy'
+    feedback:
+      explanation: Banquo is told his children will be kings.

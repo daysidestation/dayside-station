@@ -1,0 +1,65 @@
+# The printed village newspaper. Its stories come from articles.yml.
+
+# When each of a day's three stories comes out, and when a second paper repeats it.
+# The first one makes the morning paper.
+press_times:
+  - { first: 05:20, second: 06:35 }
+  - { first: 12:15, second: 13:30 }
+  - { first: 17:40, second: 18:55 }
+
+# The app's settings for this newspaper.
+settings:
+  enabled: true
+  kind: edition
+  title: The Village Lantern
+  tagline: News, weather and honey rolls
+  # The demo writes its own papers. The schedule needs an AI service, so it is set to a day that comes once in
+  # four years.
+  schedule: 0 5 29 2 *
+  deliver:
+    printer: office
+  length:
+    target_cm: 45
+    max_cm: 60
+  news:
+    pages:
+      - mainstream
+    categories:
+      - { id: village, label: Village }
+      - { id: harbor, label: Harbor }
+      - { id: table, label: At the table }
+      - { id: discoveries, label: Small discoveries }
+  day:
+    weather:
+      show: always
+    reflective:
+      show: always
+      parts:
+        - gratitude
+
+# Each morning picks a sky, a weather note, a brief and a line for the gratitude corner.
+skies:
+  - { condition: "Mostly gray, then less so", highF: 61, lowF: 48, precipPct: 30 }
+  - { condition: "Bright, with a hat-stealing breeze", highF: 66, lowF: 50, precipPct: 5 }
+  - { condition: Rain until lunch, highF: 57, lowF: 46, precipPct: 80 }
+  - { condition: Fog in the harbor, highF: 55, lowF: 47, precipPct: 20 }
+  - { condition: Clear and good for laundry, highF: 68, lowF: 51, precipPct: 0 }
+
+weather_notes:
+  - Take the good umbrella.
+  - Laundry may go out.
+  - Bicycles should try the harbor side.
+  - The bell will ring if it thickens.
+
+briefs:
+  - The squeaky gate on Orchard Lane has been reported again.
+  - "Lost: one kite, last seen heading east."
+  - Honey rolls sold out at 8:52, a new record.
+  - The clock on the hall is right twice a day, and once more by accident.
+  - Choir practice moves to the larger room.
+
+gratitude_corner:
+  - A reader is thankful for dry socks.
+  - A reader is thankful for a borrowed ladder.
+  - A reader is thankful for whoever leaves the coins.
+  - A reader is thankful for a small jar, and then a bigger one.

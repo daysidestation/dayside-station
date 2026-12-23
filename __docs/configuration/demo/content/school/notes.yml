@@ -1,0 +1,17 @@
+# Notes the first teacher writes to the learners, each at half past three.
+# Script days: 0 to 27, where 0, 7, 14 and 21 are Mondays.
+- to: learner1
+  scriptDay: 1
+  note: Careful reading this week. The bow and arrow can wait until after the quiz.
+- to: learner2
+  scriptDay: 4
+  note: Very neat work. You knew more than you thought.
+- to: learner1
+  scriptDay: 10
+  note: Your answers are better when you look at the question twice.
+- to: learner2
+  scriptDay: 15
+  note: Good French accent. Whistling the answers does not count, but I enjoyed it.
+- to: learner1
+  scriptDay: 22
+  note: Thank you for helping with the plant drawings.

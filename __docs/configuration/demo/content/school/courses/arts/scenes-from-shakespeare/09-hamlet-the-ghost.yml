@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: arts/scenes-from-shakespeare/09-hamlet-the-ghost/quiz
+title: 'Hamlet: the ghost'
+lesson:
+  schema: school.unit/v1
+  unitId: scenes-from-shakespeare-09
+  title: 'Hamlet: the ghost'
+  subject: arts
+  courseId: scenes-from-shakespeare
+  module: part-2
+  sequence: 9
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Explain what the ghost asks and why Hamlet waits
+  bank: arts/scenes-from-shakespeare/09-hamlet-the-ghost/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: In which country is the play set?
+    answer: Denmark
+    decoys:
+      - Norway
+      - Sweden
+      - Poland
+      - Scotland
+    source:
+      page: Hamlet, Act 1
+      zone: 'Hamlet: the ghost'
+    feedback:
+      explanation: Hamlet is Prince of Denmark.
+  - id: q2
+    type: multiple_choice
+    prompt: Whose ghost walks the castle wall?
+    answer: Hamlet's father
+    decoys:
+      - Hamlet's uncle
+      - Ophelia's father
+      - Horatio's brother
+      - Yorick's master
+    source:
+      page: Hamlet, Act 1
+      zone: 'Hamlet: the ghost'
+    feedback:
+      explanation: The dead king wears the armor he fought in.
+  - id: q3
+    type: multiple_choice
+    prompt: What is the castle called?
+    answer: Elsinore
+    decoys:
+      - Dunsinane
+      - Inverness
+      - Belmont
+      - Kenilworth
+    source:
+      page: Hamlet, Act 1, Scene 1
+      zone: 'Hamlet: the ghost'
+    feedback:
+      explanation: The play opens on a platform before the castle at Elsinore.
+  - id: q4
+    type: multiple_choice
+    prompt: '"Something is ... in the state of Denmark." Which word is missing?'
+    answer: Rotten
+    decoys:
+      - Broken
+      - Hidden
+      - Missing
+      - Wicked
+    source:
+      page: Hamlet, Act 1, Scene 4
+      zone: 'Hamlet: the ghost'
+    feedback:
+      explanation: Marcellus says this after the ghost beckons.
+  - id: q5
+    type: multiple_choice
+    prompt: Who is the new king?
+    answer: Claudius
+    decoys:
+      - Polonius
+      - Laertes
+      - Fortinbras
+      - Osric
+    source:
+      page: Hamlet, Act 1, Scene 2
+      zone: 'Hamlet: the ghost'
+    feedback:
+      explanation: Claudius is the brother of the dead king.

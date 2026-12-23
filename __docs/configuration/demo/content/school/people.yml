@@ -1,0 +1,46 @@
+# Who takes part in School. This is the only School file that names people: to
+# rename someone, change `person`. The ids (teacher1, learner1 ...) stay.
+# Days are script days: 0 to 27, where 0, 7, 14 and 21 are Mondays.
+
+# The first teacher assigns the work and writes the notes.
+teachers:
+  - id: teacher1
+    person: olive
+  - id: teacher2
+    person: popeye
+
+# Older children, who take courses and read books. The first course listed is
+# the one their goal is about. Each book lasts two weeks.
+# Questions are q1 to q5, as in the lesson files.
+learners:
+  - id: learner1
+    person: robin-hood
+    courses: [fractions-step-by-step, kitchen-garden-botany, scenes-from-shakespeare, everyday-french-phrases]
+    pagesADay: 15
+    books: [island, willows]
+    readsAt: '14:00'
+    # Days when the first try falls short and a second one the same day passes.
+    secondTries:
+      days: [9]
+      missed: [q2, q4]
+    # The latest quiz was sent back for another try, which is still to do.
+    returnedQuiz:
+      missed: [q4, q5]
+
+  - id: learner2
+    person: mickey
+    courses: [fractions-step-by-step, kitchen-garden-botany, everyday-french-phrases]
+    pagesADay: 10
+    books: [jungle, oz]
+    readsAt: '16:30'
+    secondTries:
+      days: [2, 22]
+      missed: [q2, q4]
+    # One answer of a recent quiz could not be read and waits for a teacher.
+    unreadableAnswer: q2
+
+# Younger children, who are read to.
+preschoolers:
+  - id: preschooler1
+    person: winnie
+    storiesADay: 2

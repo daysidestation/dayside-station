@@ -1,0 +1,131 @@
+# What the family plays, when and where. Four weeks of history are made from this.
+
+# The screens things are played on.
+screens:
+  tv: { id: living-room, name: Living Room TV, room: Living room }
+  office: { id: office, name: Office Screen, room: Office }
+  kitchen: { id: kitchen, name: Kitchen Screen, room: Kitchen }
+
+# One entry per habit.
+#
+# oneOf: one of these is picked each time: a set of songs or poems (songs/nursery), all the music
+#   box tracks (tracks), all the calm sounds (calm), or the things listed.
+# item: always this one thing.
+# wholeList: everything on that list from lists.yml, three minutes apart.
+# from, to: it starts somewhere between these times. at: it starts at exactly this time.
+# chance: how likely it is on a day that fits. Left out, it always happens.
+# days, month, everyDays: only on these weekdays, in this month (1 to 12), or once in so many days.
+# openedFrom: the menu entry it was started from.
+# partWatched: they stop after some of it, between these shares of the whole.
+plays:
+  - oneOf: songs/nursery
+    from: '06:40'
+    to: '07:40'
+    chance: 0.6
+    screen: kitchen
+    who: [winnie, olive]
+
+  - oneOf: tracks
+    from: '16:00'
+    to: '17:15'
+    chance: 0.45
+    screen: kitchen
+    who: [mickey, olive]
+    openedFrom: program:music-box
+
+  - oneOf: calm
+    from: '13:00'
+    to: '15:00'
+    chance: 0.3
+    screen: office
+    who: [sherlock]
+
+  - oneOf: poems/classics
+    from: '19:00'
+    to: '19:30'
+    chance: 0.35
+    screen: office
+    who: [robin-hood, sherlock]
+
+  - wholeList: programs/evening-wind-down
+    from: '19:35'
+    to: '19:50'
+    days: [Mon, Tue, Wed, Thu]
+    screen: tv
+    who: [winnie, olive]
+    openedFrom: program:evening-wind-down
+
+  # Film night leaves out Evening Tide: that one is always half seen.
+  - oneOf:
+      - files:video/slow-films/Moonrise.mp4
+    from: '19:00'
+    to: '19:25'
+    days: [Fri]
+    screen: tv
+    who: [dorothy, mickey, popeye]
+    openedFrom: watchlist:film-night
+
+  - oneOf:
+      - files:video/slow-films/Green Meadow.mp4
+      - files:video/slow-films/Moonrise.mp4
+    from: '19:00'
+    to: '19:25'
+    days: [Sat]
+    screen: tv
+    who: [dorothy, mickey, popeye]
+    openedFrom: watchlist:film-night
+
+  - oneOf: songs/hymn
+    from: '10:00'
+    to: '10:40'
+    days: [Sun]
+    screen: tv
+    who: [olive, popeye, mickey, robin-hood]
+
+  - oneOf: songs/carols
+    from: '18:00'
+    to: '18:40'
+    month: 12
+    chance: 0.6
+    screen: tv
+    who: [dorothy, mickey, winnie]
+
+  # Watched a piece at a time: what "Carry on" offers.
+  - item: files:video/slow-films/Evening Tide.mp4
+    at: '20:15'
+    everyDays: 3
+    screen: tv
+    who: [dorothy, popeye]
+    partWatched: { from: 0.3, to: 0.75 }
+
+  - item: files:video/slow-films/Green Meadow.mp4
+    at: '20:40'
+    everyDays: 4
+    screen: office
+    who: [olive]
+    partWatched: { from: 0.3, to: 0.75 }
+
+# Habits the app has noticed and offers to start at the usual time. usualHour: 19.5 is half past seven.
+occasions:
+  - id: program:evening-wind-down
+    name: Evening Wind-Down
+    screen: tv
+    usualHour: 19.7
+    usualWeekdays: [Mon, Tue, Wed, Thu]
+  - id: watchlist:film-night
+    name: Film Night
+    screen: tv
+    usualHour: 19.2
+    usualWeekdays: [Fri, Sat]
+  - id: program:music-box
+    name: Cooking with the Music Box
+    screen: kitchen
+    usualHour: 16.5
+    usualWeekdays: []
+
+# The household's favourites, and when each was added.
+favourites:
+  - { id: 'singalong:nursery/1', added: 26 days ago }
+  - { id: 'files:audio/music-box/02-kitchen-waltz.wav', added: 20 days ago }
+  - { id: 'readalong:poetry/classics/jabberwocky', added: 14 days ago }
+  - { id: 'files:video/slow-films/Moonrise.mp4', added: 8 days ago }

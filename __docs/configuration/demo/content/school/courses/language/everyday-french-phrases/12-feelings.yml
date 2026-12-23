@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: language/everyday-french-phrases/12-feelings/quiz
+title: Feelings
+lesson:
+  schema: school.unit/v1
+  unitId: everyday-french-phrases-12
+  title: Feelings
+  subject: language
+  courseId: everyday-french-phrases
+  module: part-2
+  sequence: 12
+  grades:
+    - lower
+    - upper
+  objectives:
+    - 'Recognize five French phrases: feelings'
+  bank: language/everyday-french-phrases/12-feelings/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What does "j'ai faim" mean?
+    answer: I am hungry
+    decoys:
+      - I am thirsty
+      - I am cold
+      - I am afraid
+      - I am sleepy
+    source:
+      page: Phrase list, Feelings
+      zone: Feelings
+    feedback:
+      explanation: '"j''ai faim" means "I am hungry".'
+  - id: q2
+    type: multiple_choice
+    prompt: What does "j'ai soif" mean?
+    answer: I am thirsty
+    decoys:
+      - I am hungry
+      - I am cold
+      - I am afraid
+      - I am sleepy
+    source:
+      page: Phrase list, Feelings
+      zone: Feelings
+    feedback:
+      explanation: '"j''ai soif" means "I am thirsty".'
+  - id: q3
+    type: multiple_choice
+    prompt: What does "j'ai froid" mean?
+    answer: I am cold
+    decoys:
+      - I am hungry
+      - I am thirsty
+      - I am afraid
+      - I am sleepy
+    source:
+      page: Phrase list, Feelings
+      zone: Feelings
+    feedback:
+      explanation: '"j''ai froid" means "I am cold".'
+  - id: q4
+    type: multiple_choice
+    prompt: What does "j'ai peur" mean?
+    answer: I am afraid
+    decoys:
+      - I am hungry
+      - I am thirsty
+      - I am cold
+      - I am sleepy
+    source:
+      page: Phrase list, Feelings
+      zone: Feelings
+    feedback:
+      explanation: '"j''ai peur" means "I am afraid".'
+  - id: q5
+    type: multiple_choice
+    prompt: What does "j'ai sommeil" mean?
+    answer: I am sleepy
+    decoys:
+      - I am hungry
+      - I am thirsty
+      - I am cold
+      - I am afraid
+    source:
+      page: Phrase list, Feelings
+      zone: Feelings
+    feedback:
+      explanation: '"j''ai sommeil" means "I am sleepy".'

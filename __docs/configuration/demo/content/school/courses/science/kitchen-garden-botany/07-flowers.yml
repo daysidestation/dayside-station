@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: science/kitchen-garden-botany/07-flowers/quiz
+title: Flowers
+lesson:
+  schema: school.unit/v1
+  unitId: kitchen-garden-botany-07
+  title: Flowers
+  subject: science
+  courseId: kitchen-garden-botany
+  module: part-1
+  sequence: 7
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Label the parts of a flower
+  bank: science/kitchen-garden-botany/07-flowers/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: Which part of the flower makes pollen?
+    answer: Anther
+    decoys:
+      - Ovary
+      - Stigma
+      - Sepal
+      - Petal
+    source:
+      page: Lesson 7, the stamen
+      zone: Flowers
+    feedback:
+      explanation: The anther sits at the top of the stamen.
+  - id: q2
+    type: multiple_choice
+    prompt: Which part receives pollen?
+    answer: Stigma
+    decoys:
+      - Anther
+      - Sepal
+      - Petal
+      - Filament
+    source:
+      page: Lesson 7, the pistil
+      zone: Flowers
+    feedback:
+      explanation: The stigma is often sticky.
+  - id: q3
+    type: multiple_choice
+    prompt: Which part becomes the fruit?
+    answer: Ovary
+    decoys:
+      - Petal
+      - Sepal
+      - Anther
+      - Stigma
+    source:
+      page: Lesson 7, the pistil
+      zone: Flowers
+    feedback:
+      explanation: The ovary holds the ovules that become seeds.
+  - id: q4
+    type: multiple_choice
+    prompt: What covers and protects the flower bud?
+    answer: Sepals
+    decoys:
+      - Petals
+      - Anthers
+      - Styles
+      - Ovules
+    source:
+      page: Lesson 7, the bud
+      zone: Flowers
+    feedback:
+      explanation: Sepals are often green and leaflike.
+  - id: q5
+    type: multiple_choice
+    prompt: What do bright petals mostly do?
+    answer: Draw pollinators
+    decoys:
+      - Store the water
+      - Hold the roots
+      - Make the seeds
+      - Carry the sugar
+    source:
+      page: Lesson 7, petals
+      zone: Flowers
+    feedback:
+      explanation: Color, scent and nectar guide visitors to the pollen.

@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: language/everyday-french-phrases/08-weather/quiz
+title: Weather
+lesson:
+  schema: school.unit/v1
+  unitId: everyday-french-phrases-08
+  title: Weather
+  subject: language
+  courseId: everyday-french-phrases
+  module: part-2
+  sequence: 8
+  grades:
+    - lower
+    - upper
+  objectives:
+    - 'Recognize five French phrases: weather'
+  bank: language/everyday-french-phrases/08-weather/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What does "il pleut" mean?
+    answer: it is raining
+    decoys:
+      - it is snowing
+      - it is cold
+      - it is hot
+      - it is windy
+    source:
+      page: Phrase list, Weather
+      zone: Weather
+    feedback:
+      explanation: '"il pleut" means "it is raining".'
+  - id: q2
+    type: multiple_choice
+    prompt: What does "il neige" mean?
+    answer: it is snowing
+    decoys:
+      - it is raining
+      - it is cold
+      - it is hot
+      - it is windy
+    source:
+      page: Phrase list, Weather
+      zone: Weather
+    feedback:
+      explanation: '"il neige" means "it is snowing".'
+  - id: q3
+    type: multiple_choice
+    prompt: What does "il fait froid" mean?
+    answer: it is cold
+    decoys:
+      - it is raining
+      - it is snowing
+      - it is hot
+      - it is windy
+    source:
+      page: Phrase list, Weather
+      zone: Weather
+    feedback:
+      explanation: '"il fait froid" means "it is cold".'
+  - id: q4
+    type: multiple_choice
+    prompt: What does "il fait chaud" mean?
+    answer: it is hot
+    decoys:
+      - it is raining
+      - it is snowing
+      - it is cold
+      - it is windy
+    source:
+      page: Phrase list, Weather
+      zone: Weather
+    feedback:
+      explanation: '"il fait chaud" means "it is hot".'
+  - id: q5
+    type: multiple_choice
+    prompt: What does "il y a du vent" mean?
+    answer: it is windy
+    decoys:
+      - it is raining
+      - it is snowing
+      - it is cold
+      - it is hot
+    source:
+      page: Phrase list, Weather
+      zone: Weather
+    feedback:
+      explanation: '"il y a du vent" means "it is windy".'

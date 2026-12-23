@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: language/everyday-french-phrases/10-in-town/quiz
+title: In town
+lesson:
+  schema: school.unit/v1
+  unitId: everyday-french-phrases-10
+  title: In town
+  subject: language
+  courseId: everyday-french-phrases
+  module: part-2
+  sequence: 10
+  grades:
+    - lower
+    - upper
+  objectives:
+    - 'Recognize five French phrases: in town'
+  bank: language/everyday-french-phrases/10-in-town/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What does "la boulangerie" mean?
+    answer: the bakery
+    decoys:
+      - the train station
+      - the school
+      - the library
+      - the market
+    source:
+      page: Phrase list, In town
+      zone: In town
+    feedback:
+      explanation: '"la boulangerie" means "the bakery".'
+  - id: q2
+    type: multiple_choice
+    prompt: What does "la gare" mean?
+    answer: the train station
+    decoys:
+      - the bakery
+      - the school
+      - the library
+      - the market
+    source:
+      page: Phrase list, In town
+      zone: In town
+    feedback:
+      explanation: '"la gare" means "the train station".'
+  - id: q3
+    type: multiple_choice
+    prompt: What does "l'école" mean?
+    answer: the school
+    decoys:
+      - the bakery
+      - the train station
+      - the library
+      - the market
+    source:
+      page: Phrase list, In town
+      zone: In town
+    feedback:
+      explanation: '"l''école" means "the school".'
+  - id: q4
+    type: multiple_choice
+    prompt: What does "la bibliothèque" mean?
+    answer: the library
+    decoys:
+      - the bakery
+      - the train station
+      - the school
+      - the market
+    source:
+      page: Phrase list, In town
+      zone: In town
+    feedback:
+      explanation: '"la bibliothèque" means "the library".'
+  - id: q5
+    type: multiple_choice
+    prompt: What does "le marché" mean?
+    answer: the market
+    decoys:
+      - the bakery
+      - the train station
+      - the school
+      - the library
+    source:
+      page: Phrase list, In town
+      zone: In town
+    feedback:
+      explanation: '"le marché" means "the market".'

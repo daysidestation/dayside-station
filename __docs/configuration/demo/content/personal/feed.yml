@@ -1,0 +1,146 @@
+# The Feed app: who reads it, how it is set up, and the books and to-dos that show up in it.
+# People are named by role (see people.yml). The settings and queries are saved for each reader as they are.
+
+readers:
+  - organizer
+  - rider
+  - archer
+  - detective
+
+# All old enough to be in the public domain.
+books:
+  organizer:
+    - title: Middlemarch
+      author: George Eliot
+      rating: 5
+      review: Took a season and earned it. I kept telling people about it at the market.
+
+    - title: The Secret Garden
+      author: Frances Hodgson Burnett
+      rating: 4
+      review: Read aloud. Everyone wanted a key afterward.
+  rider:
+    - title: Three Men in a Boat
+      author: Jerome K. Jerome
+      rating: 5
+      review: They pack about as well as I do.
+
+    - title: Moby-Dick
+      author: Herman Melville
+      rating: 3
+      review: More ropes than expected. Good ropes, though.
+  archer:
+    - { title: Treasure Island, author: Robert Louis Stevenson, rating: 5, review: Finished under the covers. }
+    - { title: Kidnapped, author: Robert Louis Stevenson, rating: 4, review: A lot of running over hills. }
+  detective:
+    - title: The Moonstone
+      author: Wilkie Collins
+      rating: 4
+      review: I suspected the right person by page sixty, and was enjoying myself too much to stop.
+
+    - title: Meditations
+      author: Marcus Aurelius
+      rating: 5
+      review: Sound advice for early mornings.
+
+# The daily ones take turns, one due each day. The late one has been waiting a while.
+# A higher priority is more urgent, up to 4.
+tasks:
+  organizer:
+    daily:
+      - { content: Mail the recital program change, description: The studio prints it tomorrow., priority: 4 }
+      - { content: Return library books, description: All eleven., priority: 3 }
+      - { content: Finish portfolio pages, description: Two left., priority: 3 }
+      - { content: Pay the water bill, description: With tea., priority: 3 }
+    late:
+      content: Ask about the spare kettle
+      priority: 1
+  rider:
+    daily:
+      - { content: One more ride, description: Before the pancakes., priority: 4 }
+      - { content: Pick spinach, description: Two bunches for the pie., priority: 3 }
+      - { content: Pump up the small bicycle, description: Both tires., priority: 2 }
+      - { content: Order brake pads, description: The front pair., priority: 3 }
+    late:
+      content: Oil the garage gate
+      description: It has been noticed.
+      priority: 2
+  archer:
+    daily:
+      - { content: "Essay: next draft", description: Check the ending., priority: 3 }
+      - { content: Count the giving jar, priority: 3 }
+      - { content: Look for arrows in the hedge, description: Bring gloves., priority: 2 }
+      - { content: Wax the bowstring, priority: 2 }
+    late:
+      content: Return the borrowed whetstone
+      priority: 2
+
+# The papers in articles.yml are added to the headline page.
+settings:
+  headline_pages:
+    - id: mainstream
+      label: The village
+      grid:
+        rows:
+          - News
+          - Life
+        cols:
+          - Papers
+          - Harbor and home
+      col_colors:
+        - "#8a5a2b"
+        - "#2b6a8a"
+  headlines:
+    retention_hours: 8760
+    max_per_source: 10
+  # The demo's stories are written once a day, so nothing here expires by age.
+  scroll:
+    batch_size: 15
+    spacing:
+      max_consecutive: 1
+    tiers:
+      wire:
+        color: "#5c7cfa"
+        sources:
+          headlines:
+            max_age_hours: null
+      scrapbook:
+        color: "#8a5a2b"
+        allocation: 3
+        sources:
+          journal:
+            max_age_hours: null
+          goodreads:
+            max_age_hours: null
+      compass:
+        color: "#2b8a3e"
+        allocation: 3
+        sources:
+          tasks:
+            max_age_hours: null
+          gratitude:
+            max_age_hours: null
+
+queries:
+  headlines:
+    type: headlines
+    tier: wire
+    limit: 40
+  journal:
+    type: journal
+    tier: scrapbook
+    limit: 2
+  goodreads:
+    type: goodreads
+    tier: scrapbook
+    limit: 2
+  tasks:
+    type: tasks
+    tier: compass
+    limit: 5
+    params:
+      filter: overdue_or_due_today
+  gratitude:
+    type: gratitude
+    tier: compass
+    limit: 3

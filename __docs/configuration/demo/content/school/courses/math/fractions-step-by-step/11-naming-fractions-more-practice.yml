@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/11-naming-fractions-more-practice/quiz
+title: Naming fractions, more practice
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-11
+  title: Naming fractions, more practice
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-2
+  sequence: 11
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Name the shaded part of a whole
+  bank: math/fractions-step-by-step/11-naming-fractions-more-practice/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: A bar is cut into 10 equal parts and 4 are shaded. What fraction is shaded?
+    answer: 4/10
+    decoys:
+      - 10/4
+      - 6/10
+      - 4/6
+      - 4/11
+    source:
+      page: Naming fractions, more practice
+      zone: Naming fractions, more practice
+    feedback:
+      explanation: 4 of the 10 equal parts are shaded.
+  - id: q2
+    type: multiple_choice
+    prompt: A bar is cut into 11 equal parts and 2 are shaded. What fraction is shaded?
+    answer: 2/11
+    decoys:
+      - 11/2
+      - 9/11
+      - 2/9
+      - 2/12
+    source:
+      page: Naming fractions, more practice
+      zone: Naming fractions, more practice
+    feedback:
+      explanation: 2 of the 11 equal parts are shaded.
+  - id: q3
+    type: multiple_choice
+    prompt: A bar is cut into 12 equal parts and 3 are shaded. What fraction is shaded?
+    answer: 3/12
+    decoys:
+      - 12/3
+      - 9/12
+      - 3/9
+      - 3/13
+    source:
+      page: Naming fractions, more practice
+      zone: Naming fractions, more practice
+    feedback:
+      explanation: 3 of the 12 equal parts are shaded.
+  - id: q4
+    type: multiple_choice
+    prompt: A bar is cut into 13 equal parts and 4 are shaded. What fraction is shaded?
+    answer: 4/13
+    decoys:
+      - 13/4
+      - 9/13
+      - 4/9
+      - 4/14
+    source:
+      page: Naming fractions, more practice
+      zone: Naming fractions, more practice
+    feedback:
+      explanation: 4 of the 13 equal parts are shaded.
+  - id: q5
+    type: multiple_choice
+    prompt: A bar is cut into 14 equal parts and 2 are shaded. What fraction is shaded?
+    answer: 2/14
+    decoys:
+      - 14/2
+      - 12/14
+      - 2/12
+      - 2/15
+    source:
+      page: Naming fractions, more practice
+      zone: Naming fractions, more practice
+    feedback:
+      explanation: 2 of the 14 equal parts are shaded.

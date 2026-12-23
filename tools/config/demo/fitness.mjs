@@ -33,102 +33,45 @@ import { applyPunch, buildRunRecord, idleState, resolveReflexBallConfig, stopRun
 import { openWindow } from './household/progress.mjs';
 import { between, makeRandom, pick, shiftDate } from './random.mjs';
 import { HISTORY_DAYS, dDay } from './script.mjs';
+import { readContent } from './content.mjs';
 import { makeClips } from './fitnessClips.mjs';
 
-/** Who fills which part. To swap a person, change the username here (and in the settings template). */
-export const PEOPLE = {
-  mainRider: 'popeye',
-  secondRider: 'robin-hood',
-  walker: 'olive',
-  gamer: 'mickey',
-  guest: 'dorothy',
-};
-/**
- * The main rider's weekly goal. Two rides are done by a quarter to nine on Monday morning, and
- * the last one is written only after its week is over, so the goal stays one ride away.
- */
-export const WEEKLY_RIDE_GOAL = 3;
-
 const TICK_S = 5;
-// Same as the settings template: id, saved code, lowest heart rate, ring color, rings per tick.
-export const ZONES = [
-  ['fire', 'fire', 160, 'red', 5],
-  ['hot', 'h', 140, 'orange', 3],
-  ['warm', 'w', 120, 'yellow', 2],
-  ['active', 'a', 100, 'green', 1],
-  ['cool', 'c', 0, 'blue', 0],
-];
-export const COURSES = [
-  { id: 'spinach-sprint', win_condition: 'distance', goal_m: 3000 },
-  { id: 'ten-minutes-through-the-forest', win_condition: 'time', time_cap_s: 600 },
-];
-
-// resting heart rate, working heart rate (low, high), sensor, bike, bike sensor
-const BODIES = {
-  mainRider: [62, 136, 156, '90001', 'spinach_cycle', '91001'],
-  secondRider: [74, 138, 166, '90002', 'greenwood_bike', '91002'],
-  walker: [66, 102, 118, '90003'],
-  gamer: [80, 112, 138, '90004'],
-  guest: [76, 118, 142, '90005'],
-};
-
-const MEMOS = {
-  mainRider: ['I rides what I rides.', 'Legs felt strong. It was the spinach.', 'The left pedal squeaks. So do I.', 'One more like that and me week is done.'],
-  secondRider: ['Outran the sheriff again. He was not here, but still.', 'Gave my rest break to somebody who needed it more.', 'Next time I do this with the bow.'],
-  walker: ['A nice easy one between chores.', 'Finished the shopping list in my head.', 'Someone left a can of spinach on the step again.'],
-  gamer: ['Whistled the whole way. Nobody asked me to stop.', 'Does this count as a game? I am counting it as a game.'],
-  guest: ['Clicked my heels at the end. Still here.', 'My dog would have liked this one.'],
-};
-
-const AFTER_THE_WEEK = 'after the week';
-
-// weekday (0 = Sunday): start, minutes, title, activity, [person, chance], what else happens in it
-const WEEK = {
-  0: [
-    ['15:00', 32, 'Sunday Stroll', 'Walk', [['walker', 0.85], ['guest', 0.3]]],
-    ['20:15', 34, 'One More Before Monday', 'Ride', [['mainRider', 1]], AFTER_THE_WEEK],
-  ],
-  1: [
-    ['07:05', 34, 'Before-Breakfast Ride', 'Ride', [['mainRider', 1]]],
-    // More than a quarter of an hour later, or the app shows both as one ride.
-    ['08:05', 28, 'Race to the Breakfast Table', 'Ride', [['mainRider', 1], ['secondRider', 0.9]], 'race'],
-  ],
-  2: [['17:30', 22, 'Archery Arms', 'Workout', [['secondRider', 0.95], ['gamer', 0.35]]]],
-  3: [['10:30', 24, 'Stretch and Step', 'Workout', [['walker', 0.9]]]],
-  4: [['17:30', 24, 'Glider Ride', 'Ride', [['secondRider', 1], ['gamer', 0.4]], 'glider']],
-  5: [['18:00', 26, 'Family Circuit', 'Workout', [['secondRider', 1], ['walker', 0.6], ['gamer', 0.6], ['guest', 0.4]], 'ball']],
-  6: [['09:00', 42, 'Long Saturday Ride', 'Ride', [['secondRider', 1], ['guest', 0.3]], 'race']],
-};
+const PEOPLE = readContent('fitness/people');
+const WEEK = readContent('fitness/week');
+const { zones: ZONES, courses: COURSES } = readContent('fitness/rules');
+const WORKOUTS = readContent('fitness/workouts').map(plan => ({ ...plan, author: PEOPLE[plan.author].user }));
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
 const weekday = date => new Date(date + 'T00:00:00.000Z').getUTCDay();
 const mondayOf = date => shiftDate(date, -((weekday(date) + 6) % 7));
 const weekNumber = date => Math.floor(Date.parse(mondayOf(date) + 'T00:00:00.000Z') / 604800000);
-const zoneFor = hr => ZONES.find(([, , min]) => hr >= min);
+const zoneFor = hr => ZONES.find(zone => hr >= zone.from);
 const round1 = value => Math.round(value * 10) / 10;
 
 function heartRates(role, ticks, random) {
-  const [rest, low, high] = BODIES[role];
-  const target = between(random, low, high);
+  const { resting, from, to } = PEOPLE[role].heartRate;
+  const target = between(random, from, to);
   const wave = between(random, 20, 44);
   return Array.from({ length: ticks }, (_, tick) => {
     const warmUp = Math.min(1, tick / 42);
     const coolDown = Math.min(1, (ticks - tick) / 30);
     const effort = Math.min(warmUp, 0.45 + coolDown * 0.55);
-    return Math.round(rest + (target - rest) * effort + Math.sin(tick / wave * Math.PI) * 7 * effort + between(random, -2, 2));
+    return Math.round(resting + (target - resting) * effort + Math.sin(tick / wave * Math.PI) * 7 * effort + between(random, -2, 2));
   });
 }
 
 /** One planned workout, in memory only. */
 function planSession(date, slot, { seed, timeZone, names }) {
-  const [time, minutes, title, type, cast, extra] = slot;
+  const { at: time, minutes, title, activity: type, people, includes, appearsNextDay } = slot;
   const random = makeRandom(`${seed}:fitness:${date}:${time}`);
   const ticks = Math.round(minutes * between(random, 0.9, 1.12)) * 60 / TICK_S;
   const start = moment.tz(`${date} ${time}`, 'YYYY-MM-DD HH:mm', timeZone).add(Math.floor(random() * 240), 'seconds');
   const riders = [];
-  for (const [role, chance] of cast) {
+  for (const [role, chance] of Object.entries(people)) {
     const own = makeRandom(`${seed}:fitness:${date}:${time}:${role}`);
     if (own() >= chance) continue;
-    riders.push({ role, id: PEOPLE[role], random: own, hr: heartRates(role, ticks, own) });
+    riders.push({ role, id: PEOPLE[role].user, random: own, hr: heartRates(role, ticks, own) });
   }
   if (!riders.length) return null;
 
@@ -140,15 +83,15 @@ function planSession(date, slot, { seed, timeZone, names }) {
     let beats = 0;
     const zones = rider.hr.map(zoneFor);
     series[`${rider.id}:hr`] = rider.hr;
-    series[`${rider.id}:zone`] = zones.map(([, code]) => code);
+    series[`${rider.id}:zone`] = zones.map(zone => zone.code);
     series[`${rider.id}:beats`] = rider.hr.map(hr => { beats += hr * TICK_S / 60; return round1(beats); });
-    series[`${rider.id}:rings`] = zones.map(([, , , color, earned], tick) => {
-      rings += earned;
-      buckets[color] += earned;
+    series[`${rider.id}:rings`] = zones.map((zone, tick) => {
+      rings += zone.rings;
+      buckets[zone.color] += zone.rings;
       everyone[tick] += rings;
       return rings;
     });
-    const bikeSensor = BODIES[rider.role][5];
+    const { bikeSensor } = PEOPLE[rider.role];
     if (type === 'Ride' && bikeSensor) {
       rider.rpm = rider.hr.map(hr => Math.round(38 + (hr - 60) * 0.42 + between(rider.random, -3, 3)));
       series[`bike:${bikeSensor}:rpm`] = rider.rpm;
@@ -163,16 +106,16 @@ function planSession(date, slot, { seed, timeZone, names }) {
     const speaker = pick(random, riders);
     events.push({
       timestamp: end.valueOf() - 20000, type: 'voice_memo',
-      data: { memoId: `demo-memo-${sessionId}`, transcript: pick(random, MEMOS[speaker.role]), durationSeconds: 6 },
+      data: { memoId: `demo-memo-${sessionId}`, transcript: pick(random, PEOPLE[speaker.role].memos), durationSeconds: 6 },
     });
   }
   const participants = Object.fromEntries(riders.map((rider, index) => [rider.id, {
-    display_name: names.get(rider.id) || rider.id, hr_device: BODIES[rider.role][3], is_primary: index === 0,
+    display_name: names.get(rider.id) || rider.id, hr_device: PEOPLE[rider.role].heartSensor, is_primary: index === 0,
   }]));
   const treasureBox = { ringTimeUnitMs: TICK_S * 1000, totalRings: everyone.at(-1), buckets };
   const mean = riders.reduce((sum, rider) => sum + rider.hr.reduce((a, b) => a + b, 0) / ticks, 0) / riders.length;
   return {
-    date, start, end, riders, extra, random,
+    date, start, end, riders, includes, appearsNextDay, random,
     payload: {
       version: 3,
       sessionId,
@@ -204,7 +147,8 @@ function planRace({ date, start, riders, random }) {
   const firstTick = 96;
   const raceStart = start.clone().add(firstTick * TICK_S, 'seconds');
   const states = racers.map(rider => {
-    const speed = between(random, rider.role === 'mainRider' ? 7.4 : 6.9, 8.5);
+    const { bike, raceSpeed } = PEOPLE[rider.role];
+    const speed = between(random, raceSpeed.from, raceSpeed.to);
     const distances = [];
     let meters = 0;
     let finish = null;
@@ -219,9 +163,9 @@ function planRace({ date, start, riders, random }) {
     }
     const during = values => values.slice(firstTick, firstTick + distances.length);
     return {
-      userId: rider.id, displayName: rider.name, equipmentId: BODIES[rider.role][4],
+      userId: rider.id, displayName: rider.name, equipmentId: bike,
       cumulativeDistanceM: round1(meters), finishTimeS: finish, distanceSeries: distances,
-      hrSeries: during(rider.hr), rpmSeries: during(rider.rpm), zoneSeries: during(rider.hr).map(hr => zoneFor(hr)[0]),
+      hrSeries: during(rider.hr), rpmSeries: during(rider.rpm), zoneSeries: during(rider.hr).map(hr => zoneFor(hr).id),
     };
   });
   const order = [...states].sort((a, b) => (course.goal_m ? a.finishTimeS - b.finishTimeS : b.cumulativeDistanceM - a.cumulativeDistanceM));
@@ -245,9 +189,9 @@ function planGliderRun({ date, start, payload, random }, acts) {
       started_at: began.toISOString(), ended_at: began.clone().add(act.duration_s, 'seconds').toISOString(),
       collisions: Math.floor(random() * 5), restarts: Math.floor(random() * 2), reward_rings: Math.min(30, 10 + bells.length),
       targets: 0, shots_fired: 0, bombs_dropped: 0, missiles_fired: 0, boosts_used: 0,
-      fitness_session_id: payload.sessionId, equipment_id: BODIES.secondRider[4],
+      fitness_session_id: payload.sessionId, equipment_id: PEOPLE.secondRider.bike,
     },
-    rider: { user_id: PEOPLE.secondRider },
+    rider: { user_id: PEOPLE.secondRider.user },
     collectibles: bells,
   };
 }
@@ -264,7 +208,7 @@ function planInvadersRun(date, { seed, timeZone }, levels) {
       started_at: began.toISOString(), ended_at: began.clone().add(level.duration_s, 'seconds').toISOString(),
       stars, score: (level.pass.kills + Math.floor(random() * 8)) * 100 + stars * 250,
     },
-    rider: { user_id: PEOPLE.gamer },
+    rider: { user_id: PEOPLE.gamer.user },
   };
 }
 
@@ -283,28 +227,10 @@ function planBallRun({ date, start, payload, random }) {
     { at: began + index * 5000, bpm: Math.round(118 + index * 4 + between(random, -1, 1)) }));
   const { events } = stopRun(state, at + 900);
   return buildRunRecord({
-    id: `demo-ball-${date}`, run: events[0].run, round: events[1].round, riderId: PEOPLE.secondRider,
+    id: `demo-ball-${date}`, run: events[0].run, round: events[1].round, riderId: PEOPLE.secondRider.user,
     fitnessSessionId: payload.sessionId, equipmentId: 'honey_ball', hrSeries, config,
   });
 }
-
-const WORKOUTS = [
-  {
-    id: 'demo-strong-to-the-finish', title: 'Strong to the Finish', author: PEOPLE.mainRider,
-    groups: [
-      { rounds: 3, exercises: [{ slug: 'forearm-curl', sets: 1, reps: 15, restSeconds: 20 }, { slug: 'wall-push-up', sets: 1, reps: 12, restSeconds: 30 }] },
-      { rounds: 2, exercises: [{ slug: 'plank', sets: 1, seconds: 30, restSeconds: 30 }] },
-    ],
-  },
-  {
-    id: 'demo-round-the-forest', title: 'Once Round the Forest', author: PEOPLE.secondRider,
-    groups: [{ rounds: 4, exercises: [{ slug: 'star-jump', sets: 1, reps: 20, restSeconds: 15 }, { slug: 'calf-raise', sets: 1, reps: 15, restSeconds: 20 }] }],
-  },
-  {
-    id: 'demo-before-the-kettle-boils', title: 'Before the Kettle Boils', author: PEOPLE.walker,
-    groups: [{ rounds: 1, exercises: [{ slug: 'air-squat', sets: 2, reps: 8, restSeconds: 45 }] }],
-  },
-];
 
 /** A run already saved under this id stays as it is. */
 async function saveOnce(service, record) {
@@ -324,22 +250,22 @@ export async function seedFitness({ dataDir, mediaDir, today, now, seed, timeZon
   const invaderDates = [];
   // One day further back on a later run: Sunday's last ride is written on Monday.
   for (let date = open.first ? open.startDay : dDay(open.startDay, 1); date <= open.today; date = shiftDate(date, 1)) {
-    for (const slot of WEEK[weekday(date)]) {
+    for (const slot of WEEK[WEEKDAYS[weekday(date)]]) {
       const session = planSession(date, slot, context);
       if (!session) continue;
-      const due = session.extra === AFTER_THE_WEEK ? [shiftDate(date, 1), 1] : [date, session.end.hours() * 60 + session.end.minutes() + 1];
+      const due = session.appearsNextDay ? [shiftDate(date, 1), 1] : [date, session.end.hours() * 60 + session.end.minutes() + 1];
       if (open.includes(...due)) sessions.push(session);
     }
     if (weekday(date) === 3 && open.includes(date, 16 * 60 + 30)) invaderDates.push(date);
   }
   for (const { riders } of sessions) for (const rider of riders) rider.name = names.get(rider.id) || rider.id;
-  const races = sessions.filter(({ extra }) => extra === 'race').map(planRace).filter(Boolean);
-  const gliderSessions = sessions.filter(({ extra }) => extra === 'glider');
+  const races = sessions.filter(({ includes }) => includes === 'race').map(planRace).filter(Boolean);
+  const gliderSessions = sessions.filter(({ includes }) => includes === 'glider');
   const acts = gliderSessions.length ? new SkylineGliderCourseCatalog({ configService, logger }).list() : [];
   const levels = invaderDates.length ? new SkylineInvadersLevelCatalog({ configService, logger }).list() : [];
   const gliderRuns = acts.length ? gliderSessions.map(session => planGliderRun(session, acts)) : [];
   const invaderRuns = levels.length ? invaderDates.map(date => planInvadersRun(date, context, levels)) : [];
-  const ballRuns = sessions.filter(({ extra }) => extra === 'ball').map(planBallRun);
+  const ballRuns = sessions.filter(({ includes }) => includes === 'ball').map(planBallRun);
   const counts = {
     sessions: sessions.length, races: races.length, gliderRuns: gliderRuns.length,
     invaderRuns: invaderRuns.length, ballRuns: ballRuns.length, workouts: open.first ? WORKOUTS.length : 0,

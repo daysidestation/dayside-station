@@ -1,0 +1,74 @@
+# The rooms, lights and sensors on the Home page, and the times things usually
+# happen in the house. Most times move by a few minutes from day to day.
+
+rooms:
+  - { id: kitchen, name: Kitchen }
+  - { id: living_room, name: Living room }
+  - { id: music_room, name: Music room }
+  - { id: bedrooms, name: Bedrooms }
+  - { id: boat_shed, name: Boat shed }
+  - { id: front_door, name: Front door }
+
+lights:
+  - id: light.kitchen
+    name: Kitchen light
+    room: kitchen
+    lit:
+      - { from: "06:35", to: "08:00" }
+      - { from: "17:15", to: "21:00" }
+  - id: light.living_room_lamp
+    name: Reading lamp
+    room: living_room
+    lit:
+      - { from: "18:00", to: "22:00" }
+  - id: light.music_room
+    name: Piano light
+    room: music_room
+    lit:
+      - { from: "16:25", to: "17:30" }
+  - id: light.littlest_nightlight
+    name: Night light
+    room: bedrooms
+    lit:
+      - { from: "00:00", to: "06:30" }
+      - { from: "19:30", to: "24:00" }
+  - id: light.boat_shed
+    name: Boat shed light
+    room: boat_shed
+    lit:
+      - { from: "19:50", to: "21:30" }
+
+# "usual" is the middle of the day's range in °F, and "swing" how far the
+# afternoon rises above it and the night falls below.
+temperatures:
+  - { id: sensor.kitchen_temperature, name: Kitchen temperature, room: kitchen, usual: 69.5, swing: 1.6 }
+  - { id: sensor.living_room_temperature, name: Living room temperature, room: living_room, usual: 70, swing: 1.6 }
+  - { id: sensor.bedroom_temperature, name: Bedroom temperature, room: bedrooms, usual: 66.5, swing: 1.6 }
+  - { id: sensor.boat_shed_temperature, name: Boat shed temperature, room: boat_shed, usual: 54, swing: 8 }
+
+# The generator makes the readings for each of these, and knows them by their id.
+sensors:
+  - { id: sensor.kitchen_humidity, name: Kitchen humidity, room: kitchen, device_class: humidity, unit: "%" }
+  - { id: sensor.house_power, name: Whole house power, room: null, device_class: power, unit: W }
+  - { id: sensor.house_energy_today, name: Energy today, room: null, device_class: energy, unit: kWh }
+  - { id: sensor.living_room_tv_power, name: Television power, room: living_room, device_class: power, unit: W }
+  - { id: binary_sensor.kitchen_occupancy, name: Someone in the kitchen, room: kitchen, device_class: occupancy }
+  - { id: binary_sensor.front_door, name: Front door, room: front_door, device_class: door }
+
+# "percent" is the charge a week ago; it drops a little on some days.
+batteries:
+  - { id: sensor.front_door_battery, name: Front door sensor battery, room: front_door, percent: 83 }
+  - { id: sensor.boat_shed_battery, name: Boat shed sensor battery, room: boat_shed, percent: 14 }
+
+# Cooking uses power and makes the kitchen damp.
+cooking:
+  - { from: "07:00", to: "08:00" }
+  - { from: "17:00", to: "18:30" }
+someone_in_the_kitchen:
+  - { from: "06:40", to: "07:55" }
+  - { from: "11:40", to: "12:25" }
+  - { from: "16:50", to: "19:10" }
+front_door_opens: ["07:32", "15:35", "17:42"]
+television:
+  friday: { from: "18:50", to: "21:05" } # movie night
+  other_days: { from: "19:00", to: "19:45" }

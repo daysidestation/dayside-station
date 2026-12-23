@@ -1,30 +1,27 @@
 /** Two weeks of "start this there now" requests, in the log the household keeps of them. */
 import path from 'node:path';
 import { YamlDoNowDatastore } from '../../../../__app_modules/household/donow/server/adapters/persistence/YamlDoNowDatastore.mjs';
+import { readContent } from '../content.mjs';
 import { makeRandom, shiftDate } from '../random.mjs';
 import { localStamp, localToIso } from '../localTime.mjs';
-import { noLogger, weekday } from './files.mjs';
+import { dayName, minutesOf, noLogger } from './files.mjs';
 import { openWindow } from './progress.mjs';
-import { PEOPLE, present } from './people.mjs';
+import { isPresent } from './people.mjs';
 
 const DAYS = 14;
-// who, surface, minute of the day, approved by a grown-up
-const ROUTINES = [
-  [PEOPLE.giver, 'portal', 540, false],
-  [PEOPLE.saver, 'piano-kiosk', 960, false],
-  [PEOPLE.giver, 'garage-fitness', 1020, true],
-];
+const { chance, requests: REQUESTS } = readContent('household/do-now');
 
 export async function seedDispatches({ dataDir, today, now, seed, timeZone, users, dryRun = false }) {
   const store = new YamlDoNowDatastore({ configService: { getHouseholdPath: (relative) => path.join(dataDir, 'household', relative) }, logger: noLogger });
   const window = openWindow('donow', { dataDir, today, now, timeZone, days: DAYS });
   let dispatches = 0;
   for (let day = window.startDay; day <= window.today; day = shiftDate(day, 1)) {
-    if ([0, 6].includes(weekday(day))) continue;
+    if (['saturday', 'sunday'].includes(dayName(day))) continue;
     const random = makeRandom(`${seed}:donow:${day}`);
-    for (const [learnerId, surface, minute, approved] of ROUTINES) {
-      const asked = random() <= 0.75;
-      if (!asked || !present([learnerId], users).length || !window.includes(day, minute)) continue;
+    for (const { person: learnerId, surface, time, approved_by_a_parent: approved } of REQUESTS) {
+      const minute = minutesOf(time);
+      const asked = random() <= chance;
+      if (!asked || !isPresent(learnerId, users) || !window.includes(day, minute)) continue;
       dispatches += 1;
       if (dryRun) continue;
       const at = localToIso(localStamp(day, minute), timeZone);

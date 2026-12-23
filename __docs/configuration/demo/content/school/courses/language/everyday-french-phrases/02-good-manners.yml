@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: language/everyday-french-phrases/02-good-manners/quiz
+title: Good manners
+lesson:
+  schema: school.unit/v1
+  unitId: everyday-french-phrases-02
+  title: Good manners
+  subject: language
+  courseId: everyday-french-phrases
+  module: part-1
+  sequence: 2
+  grades:
+    - lower
+    - upper
+  objectives:
+    - 'Recognize five French phrases: good manners'
+  bank: language/everyday-french-phrases/02-good-manners/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What does "merci" mean?
+    answer: thank you
+    decoys:
+      - please
+      - excuse me
+      - you're welcome
+      - I am sorry
+    source:
+      page: Phrase list, Good manners
+      zone: Good manners
+    feedback:
+      explanation: '"merci" means "thank you".'
+  - id: q2
+    type: multiple_choice
+    prompt: What does "s'il vous plaît" mean?
+    answer: please
+    decoys:
+      - thank you
+      - excuse me
+      - you're welcome
+      - I am sorry
+    source:
+      page: Phrase list, Good manners
+      zone: Good manners
+    feedback:
+      explanation: '"s''il vous plaît" means "please".'
+  - id: q3
+    type: multiple_choice
+    prompt: What does "pardon" mean?
+    answer: excuse me
+    decoys:
+      - thank you
+      - please
+      - you're welcome
+      - I am sorry
+    source:
+      page: Phrase list, Good manners
+      zone: Good manners
+    feedback:
+      explanation: '"pardon" means "excuse me".'
+  - id: q4
+    type: multiple_choice
+    prompt: What does "de rien" mean?
+    answer: you're welcome
+    decoys:
+      - thank you
+      - please
+      - excuse me
+      - I am sorry
+    source:
+      page: Phrase list, Good manners
+      zone: Good manners
+    feedback:
+      explanation: '"de rien" means "you''re welcome".'
+  - id: q5
+    type: multiple_choice
+    prompt: What does "je suis désolée" mean?
+    answer: I am sorry
+    decoys:
+      - thank you
+      - please
+      - excuse me
+      - you're welcome
+    source:
+      page: Phrase list, Good manners
+      zone: Good manners
+    feedback:
+      explanation: '"je suis désolée" means "I am sorry".'

@@ -1,0 +1,150 @@
+# The family's two vehicles: where they go, what has been done to them, and the
+# papers in the glove box. Distances are in kilometres and volumes in litres.
+
+# The day the odometers below were read; every drive since is counted from here.
+first_day: "2025-01-01"
+
+# All of these sit in open sea, so no position belongs to anyone.
+places:
+  - { id: home, name: Home, kind: home, lat: 41.2, lon: -60.4 }
+  - { id: school, name: Sherwood School, kind: school, lat: 41.224, lon: -60.431 }
+  - { id: market, name: Green Valley Market, kind: store, lat: 41.185, lon: -60.372 }
+  - { id: library, name: Town Library, kind: other, lat: 41.212, lon: -60.362 }
+  - { id: dock, name: Harbor Dock, kind: work, lat: 41.146, lon: -60.468 }
+  - { id: range, name: Archery Range, kind: other, lat: 41.262, lon: -60.392 }
+  - { id: fuel, name: Mill Road Fuel, kind: fuel, lat: 41.178, lon: -60.421 }
+  - { id: garage, name: Barnacle Bay Garage, kind: service, lat: 41.166, lon: -60.402 }
+
+# "record" is what the Auto app shows about the vehicle.
+#
+# "outings" start and end at home. One with a "chance" happens only on some of
+# its days; "otherwise" is what happens instead.
+#
+# "service" is repeated every so many days, the first time so many days after
+# first_day. "due_every_months" is the reminder the app works from.
+vehicles:
+  - id: harbor-truck
+    trip_code: t # part of every trip's id
+    record:
+      label: The Dry Dock
+      year: 1998
+      make: Barnacle
+      model: Harbor Truck
+      color: Sea green
+      notes: Handles like a boat. Has never been in the water, as far as anyone will say.
+    odometer: 91240
+    tank: 80
+    litres_per_100_km: 13.2
+    registration_renews: "01-15" # month and day
+    newest_fill_up_not_logged: true # the app notices it and asks
+    outings:
+      - { days: [monday, tuesday, thursday], leaves: "07:05", stops: [dock] }
+      - days: [saturday]
+        leaves: "09:20"
+        stops: [dock, market]
+        chance: 0.7
+        otherwise: { leaves: "10:00", stops: [market] }
+      - { days: [sunday, wednesday, friday], leaves: "18:00", stops: [dock], chance: 0.25 }
+    service:
+      - type: oil-change
+        first_after_days: 20
+        every_days: 182
+        due_every_months: 6
+        vendor: Barnacle Bay Garage
+        cost: 72
+        notes: Oil and filter.
+      - type: tire-rotation
+        first_after_days: 20
+        every_days: 182
+        due_every_months: 6
+        vendor: Barnacle Bay Garage
+        cost: 30
+      - type: air-filter
+        first_after_days: 75
+        every_days: 365
+        due_every_months: 12
+        vendor: Barnacle Bay Garage
+        cost: 34
+        notes: Found one seagull feather in the old filter.
+      - type: brakes
+        first_after_days: 240
+        every_days: 700
+        vendor: Barnacle Bay Garage
+        cost: 318
+        notes: Front pads and rotors.
+      - type: repair
+        first_after_days: 310
+        every_days: 420
+        vendor: Barnacle Bay Garage
+        cost: 145
+        notes: Horn replaced. It is still a foghorn, by request.
+
+  - id: picnic-wagon
+    trip_code: w
+    record:
+      label: The Picnic Wagon
+      year: 2019
+      make: Meadow
+      model: Wagon
+      color: Yellow
+      notes: Booster seat lives in the back row. Check the seat pockets for honey.
+    odometer: 38410
+    tank: 60
+    litres_per_100_km: 8.6
+    registration_renews: "06-30"
+    outings:
+      - { days: [monday, tuesday, wednesday, thursday, friday], leaves: "07:35", stops: [school] }
+      - { days: [monday, tuesday, wednesday, thursday, friday], leaves: "15:05", stops: [school] }
+      - { days: [wednesday], leaves: "16:40", stops: [library] }
+      - { days: [saturday], leaves: "10:20", stops: [market, library] }
+      - { days: [sunday], leaves: "14:00", stops: [range], chance: 0.6 }
+      - { days: [friday], leaves: "16:50", stops: [range], chance: 0.5 }
+    service:
+      - type: oil-change
+        first_after_days: 110
+        every_days: 182
+        due_every_months: 6
+        vendor: Barnacle Bay Garage
+        cost: 58
+        notes: Oil and filter.
+      - type: tire-rotation
+        first_after_days: 110
+        every_days: 182
+        due_every_months: 6
+        vendor: Barnacle Bay Garage
+        cost: 30
+      - type: wipers
+        first_after_days: 160
+        every_days: 365
+        due_every_months: 12
+        vendor: Hardware & Home
+        cost: 27
+      - type: cabin-filter
+        first_after_days: 160
+        every_days: 365
+        due_every_months: 12
+        vendor: Hardware & Home
+        cost: 19
+        notes: Smelled of picnics.
+      - type: battery
+        first_after_days: 45
+        every_days: 1400
+        vendor: Barnacle Bay Garage
+        cost: 164
+
+# The papers every vehicle has. {vehicle}, {issued} and {expires} are filled in.
+papers:
+  registration:
+    label: Registration card
+    page:
+      - Registration card (demo)
+      - "{vehicle}"
+      - Issued {issued}
+      - Expires {expires}
+      - A made-up card for a made-up vehicle.
+  insurance:
+    label: Harbor Insurance card
+    renews: "03-01"
+  manual:
+    label: Owner's manual
+    notes: In the glove box, under the snacks.

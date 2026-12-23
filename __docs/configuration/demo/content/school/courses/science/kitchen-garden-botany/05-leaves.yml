@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: science/kitchen-garden-botany/05-leaves/quiz
+title: Leaves
+lesson:
+  schema: school.unit/v1
+  unitId: kitchen-garden-botany-05
+  title: Leaves
+  subject: science
+  courseId: kitchen-garden-botany
+  module: part-1
+  sequence: 5
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Describe how a leaf is built to catch light
+  bank: science/kitchen-garden-botany/05-leaves/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What is the flat part of a leaf called?
+    answer: Blade
+    decoys:
+      - Stalk
+      - Margin
+      - Sheath
+      - Node
+    source:
+      page: Lesson 5, the leaf
+      zone: Leaves
+    feedback:
+      explanation: The blade spreads out to face the light.
+  - id: q2
+    type: multiple_choice
+    prompt: What is a leaf's stalk called?
+    answer: Petiole
+    decoys:
+      - Pistil
+      - Petal
+      - Stipule
+      - Anther
+    source:
+      page: Lesson 5, the leaf
+      zone: Leaves
+    feedback:
+      explanation: The petiole joins the blade to the stem.
+  - id: q3
+    type: multiple_choice
+    prompt: What are the tiny openings in a leaf called?
+    answer: Stomata
+    decoys:
+      - Lenticels
+      - Nectaries
+      - Follicles
+      - Vacuoles
+    source:
+      page: Lesson 5, under a lens
+      zone: Leaves
+    feedback:
+      explanation: Gases and water vapor pass through the stomata.
+  - id: q4
+    type: multiple_choice
+    prompt: What do the veins of a leaf carry?
+    answer: Water and sugar
+    decoys:
+      - Pollen and seeds
+      - Soil and sand
+      - Light and heat
+      - Bark and cork
+    source:
+      page: Lesson 5, the leaf
+      zone: Leaves
+    feedback:
+      explanation: Veins are bundles of xylem and phloem.
+  - id: q5
+    type: multiple_choice
+    prompt: What is a leaf made of several leaflets called?
+    answer: Compound
+    decoys:
+      - Simple
+      - Lobed
+      - Toothed
+      - Smooth
+    source:
+      page: Lesson 5, shapes
+      zone: Leaves
+    feedback:
+      explanation: Clover and ash have compound leaves.

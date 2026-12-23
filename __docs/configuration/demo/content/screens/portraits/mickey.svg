@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img"><title>Mickey Mouse</title>
+<rect width="256" height="256" fill="#e8705f"/>
+<path d="M76 256 C80 222 100 196 128 196 C156 196 176 222 180 256Z" fill="#221f29" />
+<circle cx="50" cy="76" r="42" fill="#221f29"/>
+<circle cx="206" cy="76" r="42" fill="#221f29"/>
+<circle cx="128" cy="134" r="75" fill="#221f29"/>
+<ellipse cx="128" cy="74" rx="46" ry="16" fill="#221f29" />
+<path d="M128 116 C118 82 74 86 76 130 C54 138 52 170 74 184 C92 204 164 204 182 184 C204 170 202 138 180 130 C182 86 138 82 128 116Z" fill="#fffaf2" />
+<ellipse cx="107" cy="122" rx="9" ry="20" fill="#221f29" />
+<ellipse cx="149" cy="122" rx="9" ry="20" fill="#221f29" />
+<ellipse cx="128" cy="151" rx="18" ry="12" fill="#221f29" />
+<path d="M78 158 Q92 180 128 180 Q164 180 178 158" fill="none" stroke="#221f29" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 178 Q128 182 150 178 Q146 195 128 195 Q110 195 106 178Z" fill="#221f29" />
+<path d="M92 54 C88 22 112 14 132 16 C156 18 168 30 164 54 C146 62 110 62 92 54Z" fill="#d9d5cd" />
+<path d="M88 46 C110 56 146 56 168 46 L172 64 C146 76 108 76 84 64Z" fill="#77727c" />
+</svg>

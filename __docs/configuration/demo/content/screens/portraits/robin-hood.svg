@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img"><title>Robin Hood</title>
+<rect width="256" height="256" fill="#e9a662"/>
+<path d="M44 256 C46 216 82 202 128 202 C174 202 210 216 212 256Z" fill="#2f6b3c" />
+<path d="M68 214 C88 182 168 182 188 214 L128 248Z" fill="#4c9152" />
+<path d="M112 172 H144 V206 Q128 220 112 206Z" fill="#dc9f77" />
+<path d="M74 96 C70 152 84 158 88 164 L168 164 C174 156 186 150 182 96Z" fill="#8b4d22" />
+<path d="M84 100 H172 C176 150 156 186 128 186 C100 186 80 150 84 100Z" fill="#f2c29b" />
+<path d="M84 98 C98 124 118 116 132 100 C146 118 162 116 172 100 V86 H84Z" fill="#8b4d22" />
+<path d="M36 104 C64 84 92 88 122 86 C160 82 184 66 190 30 C150 22 98 34 78 74 C62 82 46 90 36 104 L120 108 L186 92 L190 30Z" fill="#3f8347" />
+<path d="M36 104 C74 84 142 104 198 82 C202 92 200 100 194 106 C146 124 92 98 36 104Z" fill="#24552f" />
+<path d="M150 88 C164 40 196 14 236 12 C230 52 200 84 160 96Z" fill="#cf3b32" />
+<path d="M156 90 Q184 48 224 22" fill="none" stroke="#fbe3cf" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="110" cy="134" r="7" fill="#221f29"/>
+<circle cx="147" cy="134" r="7" fill="#221f29"/>
+<ellipse cx="128" cy="148" rx="7" ry="6" fill="#dc9f77" />
+<path d="M108 162 Q130 176 150 158" fill="none" stroke="#221f29" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

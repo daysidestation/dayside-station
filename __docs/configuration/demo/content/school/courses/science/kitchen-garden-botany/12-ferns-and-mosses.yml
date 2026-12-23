@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: science/kitchen-garden-botany/12-ferns-and-mosses/quiz
+title: Ferns and mosses
+lesson:
+  schema: school.unit/v1
+  unitId: kitchen-garden-botany-12
+  title: Ferns and mosses
+  subject: science
+  courseId: kitchen-garden-botany
+  module: part-2
+  sequence: 12
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Say how plants without flowers reproduce
+  bank: science/kitchen-garden-botany/12-ferns-and-mosses/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What do ferns make instead of seeds?
+    answer: Spores
+    decoys:
+      - Bulbs
+      - Fruits
+      - Pollen
+      - Grains
+    source:
+      page: Lesson 12, ferns
+      zone: Ferns and mosses
+    feedback:
+      explanation: Spores often form in brown dots under the frond.
+  - id: q2
+    type: multiple_choice
+    prompt: What is a fern leaf called?
+    answer: Frond
+    decoys:
+      - Needle
+      - Blade
+      - Bract
+      - Tendril
+    source:
+      page: Lesson 12, ferns
+      zone: Ferns and mosses
+    feedback:
+      explanation: A young frond unrolls from a curled fiddlehead.
+  - id: q3
+    type: multiple_choice
+    prompt: What do mosses lack?
+    answer: True roots
+    decoys:
+      - Green cells
+      - Tiny leaves
+      - Living cells
+      - All spores
+    source:
+      page: Lesson 12, mosses
+      zone: Ferns and mosses
+    feedback:
+      explanation: Threads called rhizoids hold them in place.
+  - id: q4
+    type: multiple_choice
+    prompt: Where are you most likely to find moss?
+    answer: Damp shade
+    decoys:
+      - Dry sand
+      - Hot roofs
+      - Salt water
+      - Bright desert
+    source:
+      page: Lesson 12, mosses
+      zone: Ferns and mosses
+    feedback:
+      explanation: Mosses need a film of water to reproduce.
+  - id: q5
+    type: multiple_choice
+    prompt: How tall do most mosses grow?
+    answer: A few centimeters
+    decoys:
+      - About one meter
+      - Around two meters
+      - Nearly five meters
+      - Over ten meters
+    source:
+      page: Lesson 12, mosses
+      zone: Ferns and mosses
+    feedback:
+      explanation: Without water-carrying tubes they stay short.

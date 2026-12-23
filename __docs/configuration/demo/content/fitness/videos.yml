@@ -1,0 +1,59 @@
+# The workout videos: three shows, each in a folder of its own name. The videos and posters are
+# drawn, a shape keeping the beat over a plain color.
+#
+# background, accent: the show's two colors. The accent is the moving shape.
+# figure: who is on the poster: cyclist, runner, jumper or reacher. One video may have its own.
+# scenery: what is behind them: waves, trees or floor.
+# beats: how many a minute the shape keeps.
+
+sea-legs-cycling:
+  title: Sea Legs Cycling
+  summary: Pedal with the swell. Spinach optional.
+  background: '#16425b'
+  accent: '#f4d35e'
+  figure: cyclist
+  scenery: waves
+  videos:
+    01-cast-off:
+      title: Cast Off
+      summary: An easy spin out of the harbor.
+      beats: 40
+    02-choppy-water:
+      title: Choppy Water
+      summary: Quicker feet and a loose grip.
+      beats: 60
+    03-full-steam:
+      title: Full Steam
+      summary: The big push. Hold on to your hat.
+      beats: 80
+
+greenwood-circuit:
+  title: Greenwood Circuit
+  summary: Dodge, draw and leg it.
+  background: '#1f4d2b'
+  accent: '#f28f3b'
+  figure: runner
+  scenery: trees
+  videos:
+    01-over-the-log:
+      title: Over the Log
+      summary: Step up and over, both sides.
+      beats: 40
+      figure: jumper
+    02-outrun-the-sheriff:
+      title: Outrun the Sheriff
+      summary: Quick feet. He is not far behind.
+      beats: 80
+
+honey-pot-stretches:
+  title: Honey Pot Stretches
+  summary: Slow reaches for a high shelf.
+  background: '#7a4419'
+  accent: '#ffd166'
+  figure: reacher
+  scenery: floor
+  videos:
+    01-reach-for-the-shelf:
+      title: Reach for the Shelf
+      summary: Up on your toes, then down again.
+      beats: 20

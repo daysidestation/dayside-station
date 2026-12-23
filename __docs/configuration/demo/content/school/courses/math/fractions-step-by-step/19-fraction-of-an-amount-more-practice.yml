@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/19-fraction-of-an-amount-more-practice/quiz
+title: Fraction of an amount, more practice
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-19
+  title: Fraction of an amount, more practice
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-2
+  sequence: 19
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Find a fraction of a whole number
+  bank: math/fractions-step-by-step/19-fraction-of-an-amount-more-practice/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: What is 3/4 of 32?
+    answer: '24'
+    decoys:
+      - '26'
+      - '23'
+      - '28'
+      - '25'
+    source:
+      page: Fraction of an amount, more practice
+      zone: Fraction of an amount, more practice
+    feedback:
+      explanation: One part is 32 ÷ 4 = 8, and 3 parts make 24.
+  - id: q2
+    type: multiple_choice
+    prompt: What is 4/5 of 45?
+    answer: '36'
+    decoys:
+      - '38'
+      - '35'
+      - '41'
+      - '37'
+    source:
+      page: Fraction of an amount, more practice
+      zone: Fraction of an amount, more practice
+    feedback:
+      explanation: One part is 45 ÷ 5 = 9, and 4 parts make 36.
+  - id: q3
+    type: multiple_choice
+    prompt: What is 5/6 of 60?
+    answer: '50'
+    decoys:
+      - '52'
+      - '49'
+      - '56'
+      - '51'
+    source:
+      page: Fraction of an amount, more practice
+      zone: Fraction of an amount, more practice
+    feedback:
+      explanation: One part is 60 ÷ 6 = 10, and 5 parts make 50.
+  - id: q4
+    type: multiple_choice
+    prompt: What is 2/3 of 33?
+    answer: '22'
+    decoys:
+      - '24'
+      - '21'
+      - '25'
+      - '23'
+    source:
+      page: Fraction of an amount, more practice
+      zone: Fraction of an amount, more practice
+    feedback:
+      explanation: One part is 33 ÷ 3 = 11, and 2 parts make 22.
+  - id: q5
+    type: multiple_choice
+    prompt: What is 3/4 of 48?
+    answer: '36'
+    decoys:
+      - '38'
+      - '35'
+      - '40'
+      - '37'
+    source:
+      page: Fraction of an amount, more practice
+      zone: Fraction of an amount, more practice
+    feedback:
+      explanation: One part is 48 ÷ 4 = 12, and 3 parts make 36.

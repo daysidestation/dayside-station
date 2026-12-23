@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: arts/scenes-from-shakespeare/02-iambic-pentameter/quiz
+title: Iambic pentameter
+lesson:
+  schema: school.unit/v1
+  unitId: scenes-from-shakespeare-02
+  title: Iambic pentameter
+  subject: arts
+  courseId: scenes-from-shakespeare
+  module: part-1
+  sequence: 2
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Hear and count the beats in a line of blank verse
+  bank: arts/scenes-from-shakespeare/02-iambic-pentameter/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: How many beats are in a line of iambic pentameter?
+    answer: Five
+    decoys:
+      - Three
+      - Four
+      - Six
+      - Eight
+    source:
+      page: Background, verse
+      zone: Iambic pentameter
+    feedback:
+      explanation: Pentameter comes from the Greek word for five.
+  - id: q2
+    type: multiple_choice
+    prompt: How many syllables does a regular line have?
+    answer: Ten
+    decoys:
+      - Six
+      - Eight
+      - Nine
+      - Twelve
+    source:
+      page: Background, verse
+      zone: Iambic pentameter
+    feedback:
+      explanation: Five feet of two syllables make ten.
+  - id: q3
+    type: multiple_choice
+    prompt: What is the pattern of one iamb?
+    answer: Weak, then strong
+    decoys:
+      - Strong, then weak
+      - Weak, weak, strong
+      - Strong, weak, weak
+      - Strong, then strong
+    source:
+      page: Background, verse
+      zone: Iambic pentameter
+    feedback:
+      explanation: An iamb rises, like the word "today".
+  - id: q4
+    type: multiple_choice
+    prompt: Blank verse has a steady beat but lacks what?
+    answer: Rhyme
+    decoys:
+      - Meter
+      - Images
+      - Stress
+      - Pauses
+    source:
+      page: Background, verse
+      zone: Iambic pentameter
+    feedback:
+      explanation: Blank verse is unrhymed iambic pentameter.
+  - id: q5
+    type: multiple_choice
+    prompt: Which kind of character most often speaks in prose?
+    answer: Servants and clowns
+    decoys:
+      - Kings and queens
+      - Gods and spirits
+      - Dukes and generals
+      - Princes and lovers
+    source:
+      page: Background, prose
+      zone: Iambic pentameter
+    feedback:
+      explanation: Comic and lower-ranked characters often speak prose while nobles speak verse.

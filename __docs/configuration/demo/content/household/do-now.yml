@@ -1,0 +1,8 @@
+# "Start this there now" requests, on school days. "surface" is the screen that
+# was asked to start, and "chance" how likely the request is on any one day.
+
+chance: 0.75
+requests:
+  - { person: robin-hood, surface: portal, time: "09:00" }
+  - { person: mickey, surface: piano-kiosk, time: "16:00" }
+  - { person: robin-hood, surface: garage-fitness, time: "17:00", approved_by_a_parent: true }

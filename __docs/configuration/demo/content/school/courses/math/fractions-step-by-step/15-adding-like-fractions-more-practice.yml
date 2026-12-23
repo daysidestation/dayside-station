@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/15-adding-like-fractions-more-practice/quiz
+title: Adding like fractions, more practice
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-15
+  title: Adding like fractions, more practice
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-2
+  sequence: 15
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Add fractions with the same denominator
+  bank: math/fractions-step-by-step/15-adding-like-fractions-more-practice/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: 3/17 + 3/17 = ?
+    answer: 6/17
+    decoys:
+      - 6/34
+      - 7/17
+      - 9/17
+      - 6/18
+    source:
+      page: Adding like fractions, more practice
+      zone: Adding like fractions, more practice
+    feedback:
+      explanation: 'The parts are the same size, so add the tops: 3 + 3.'
+  - id: q2
+    type: multiple_choice
+    prompt: 1/19 + 2/19 = ?
+    answer: 3/19
+    decoys:
+      - 3/38
+      - 4/19
+      - 2/19
+      - 3/20
+    source:
+      page: Adding like fractions, more practice
+      zone: Adding like fractions, more practice
+    feedback:
+      explanation: 'The parts are the same size, so add the tops: 1 + 2.'
+  - id: q3
+    type: multiple_choice
+    prompt: 2/21 + 3/21 = ?
+    answer: 5/21
+    decoys:
+      - 5/42
+      - 6/21
+      - 5/22
+      - 7/21
+    source:
+      page: Adding like fractions, more practice
+      zone: Adding like fractions, more practice
+    feedback:
+      explanation: 'The parts are the same size, so add the tops: 2 + 3.'
+  - id: q4
+    type: multiple_choice
+    prompt: 3/23 + 2/23 = ?
+    answer: 5/23
+    decoys:
+      - 5/46
+      - 6/23
+      - 5/24
+      - 7/23
+    source:
+      page: Adding like fractions, more practice
+      zone: Adding like fractions, more practice
+    feedback:
+      explanation: 'The parts are the same size, so add the tops: 3 + 2.'
+  - id: q5
+    type: multiple_choice
+    prompt: 1/25 + 3/25 = ?
+    answer: 4/25
+    decoys:
+      - 4/50
+      - 5/25
+      - 3/25
+      - 4/26
+    source:
+      page: Adding like fractions, more practice
+      zone: Adding like fractions, more practice
+    feedback:
+      explanation: 'The parts are the same size, so add the tops: 1 + 3.'

@@ -1,0 +1,94 @@
+# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
+schema: school.question-bank/v2
+id: math/fractions-step-by-step/12-equal-fractions-more-practice/quiz
+title: Equal fractions, more practice
+lesson:
+  schema: school.unit/v1
+  unitId: fractions-step-by-step-12
+  title: Equal fractions, more practice
+  subject: math
+  courseId: fractions-step-by-step
+  module: part-2
+  sequence: 12
+  grades:
+    - lower
+    - upper
+  objectives:
+    - Find a fraction equal to a given one
+  bank: math/fractions-step-by-step/12-equal-fractions-more-practice/quiz
+  passing:
+    percent: 80
+  provenance:
+    source: Written for the demo household
+    reviewState: approved
+items:
+  - id: q1
+    type: multiple_choice
+    prompt: Which fraction is equal to 7/8?
+    answer: 28/32
+    decoys:
+      - 11/12
+      - 28/33
+      - 29/32
+      - 27/32
+    source:
+      page: Equal fractions, more practice
+      zone: Equal fractions, more practice
+    feedback:
+      explanation: Multiply the top and the bottom by 4.
+  - id: q2
+    type: multiple_choice
+    prompt: Which fraction is equal to 8/9?
+    answer: 16/18
+    decoys:
+      - 10/11
+      - 16/19
+      - 17/18
+      - 15/18
+    source:
+      page: Equal fractions, more practice
+      zone: Equal fractions, more practice
+    feedback:
+      explanation: Multiply the top and the bottom by 2.
+  - id: q3
+    type: multiple_choice
+    prompt: Which fraction is equal to 9/10?
+    answer: 27/30
+    decoys:
+      - 12/13
+      - 27/31
+      - 28/30
+      - 26/30
+    source:
+      page: Equal fractions, more practice
+      zone: Equal fractions, more practice
+    feedback:
+      explanation: Multiply the top and the bottom by 3.
+  - id: q4
+    type: multiple_choice
+    prompt: Which fraction is equal to 10/11?
+    answer: 40/44
+    decoys:
+      - 14/15
+      - 40/45
+      - 41/44
+      - 39/44
+    source:
+      page: Equal fractions, more practice
+      zone: Equal fractions, more practice
+    feedback:
+      explanation: Multiply the top and the bottom by 4.
+  - id: q5
+    type: multiple_choice
+    prompt: Which fraction is equal to 11/12?
+    answer: 22/24
+    decoys:
+      - 13/14
+      - 22/25
+      - 23/24
+      - 21/24
+    source:
+      page: Equal fractions, more practice
+      zone: Equal fractions, more practice
+    feedback:
+      explanation: Multiply the top and the bottom by 2.

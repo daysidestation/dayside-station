@@ -1,0 +1,191 @@
+# The poems the family can read along with, in two sets. All are in the public domain.
+#
+# file: the poem's name in lists: readalong:poetry/childhood/the-swing.
+# verses: one text block per verse.
+
+- id: childhood
+  name: Poems for Children
+  poems:
+    - file: the-swing
+      title: The Swing
+      author: Robert Louis Stevenson
+      verses:
+        - |
+          How do you like to go up in a swing,
+          Up in the air so blue?
+          Oh, I do think it the pleasantest thing
+          Ever a child can do!
+        - |
+          Up in the air and over the wall,
+          Till I can see so wide,
+          Rivers and trees and cattle and all
+          Over the countryside—
+        - |
+          Till I look down on the garden green,
+          Down on the roof so brown—
+          Up in the air I go flying again,
+          Up in the air and down!
+
+    - file: bed-in-summer
+      title: Bed in Summer
+      author: Robert Louis Stevenson
+      verses:
+        - |
+          In winter I get up at night
+          And dress by yellow candle-light.
+          In summer, quite the other way,
+          I have to go to bed by day.
+        - |
+          I have to go to bed and see
+          The birds still hopping on the tree,
+          Or hear the grown-up people's feet
+          Still going past me in the street.
+        - |
+          And does it not seem hard to you,
+          When all the sky is clear and blue,
+          And I should like so much to play,
+          To have to go to bed by day?
+
+    - file: rain
+      title: Rain
+      author: Robert Louis Stevenson
+      verses:
+        - |
+          The rain is raining all around,
+          It falls on field and tree,
+          It rains on the umbrellas here,
+          And on the ships at sea.
+
+    - file: where-go-the-boats
+      title: Where Go the Boats?
+      author: Robert Louis Stevenson
+      verses:
+        - |
+          Dark brown is the river,
+          Golden is the sand.
+          It flows along for ever,
+          With trees on either hand.
+        - |
+          Green leaves a-floating,
+          Castles of the foam,
+          Boats of mine a-boating—
+          Where will all come home?
+        - |
+          On goes the river
+          And out past the mill,
+          Away down the valley,
+          Away down the hill.
+        - |
+          Away down the river,
+          A hundred miles or more,
+          Other little children
+          Shall bring my boats ashore.
+
+    - file: the-owl-and-the-pussy-cat
+      title: The Owl and the Pussy-Cat
+      author: Edward Lear
+      verses:
+        - |
+          The Owl and the Pussy-cat went to sea
+          In a beautiful pea-green boat,
+          They took some honey, and plenty of money,
+          Wrapped up in a five-pound note.
+          The Owl looked up to the stars above,
+          And sang to a small guitar,
+          "O lovely Pussy! O Pussy, my love,
+          What a beautiful Pussy you are,
+          You are,
+          You are!
+          What a beautiful Pussy you are!"
+
+- id: classics
+  name: Old Favorites
+  poems:
+    - file: who-has-seen-the-wind
+      title: Who Has Seen the Wind?
+      author: Christina Rossetti
+      verses:
+        - |
+          Who has seen the wind?
+          Neither I nor you:
+          But when the leaves hang trembling,
+          The wind is passing through.
+        - |
+          Who has seen the wind?
+          Neither you nor I:
+          But when the trees bow down their heads,
+          The wind is passing by.
+
+    - file: the-tyger
+      title: The Tyger
+      author: William Blake
+      verses:
+        - |
+          Tyger Tyger, burning bright,
+          In the forests of the night;
+          What immortal hand or eye,
+          Could frame thy fearful symmetry?
+        - |
+          In what distant deeps or skies,
+          Burnt the fire of thine eyes?
+          On what wings dare he aspire?
+          What the hand, dare seize the fire?
+        - |
+          When the stars threw down their spears
+          And water'd heaven with their tears:
+          Did he smile his work to see?
+          Did he who made the Lamb make thee?
+
+    - file: daffodils
+      title: I Wandered Lonely as a Cloud
+      author: William Wordsworth
+      verses:
+        - |
+          I wandered lonely as a cloud
+          That floats on high o'er vales and hills,
+          When all at once I saw a crowd,
+          A host, of golden daffodils;
+          Beside the lake, beneath the trees,
+          Fluttering and dancing in the breeze.
+        - |
+          For oft, when on my couch I lie
+          In vacant or in pensive mood,
+          They flash upon that inward eye
+          Which is the bliss of solitude;
+          And then my heart with pleasure fills,
+          And dances with the daffodils.
+
+    - file: im-nobody
+      title: 'I''m Nobody! Who are you?'
+      author: Emily Dickinson
+      verses:
+        - |
+          I'm nobody! Who are you?
+          Are you nobody, too?
+          Then there's a pair of us — don't tell!
+          They'd banish us, you know.
+        - |
+          How dreary to be somebody!
+          How public, like a frog
+          To tell your name the livelong day
+          To an admiring bog!
+
+    - file: jabberwocky
+      title: Jabberwocky
+      author: Lewis Carroll
+      verses:
+        - |
+          'Twas brillig, and the slithy toves
+          Did gyre and gimble in the wabe;
+          All mimsy were the borogoves,
+          And the mome raths outgrabe.
+        - |
+          "Beware the Jabberwock, my son!
+          The jaws that bite, the claws that catch!
+          Beware the Jubjub bird, and shun
+          The frumious Bandersnatch!"
+        - |
+          "And hast thou slain the Jabberwock?
+          Come to my arms, my beamish boy!
+          O frabjous day! Callooh! Callay!"
+          He chortled in his joy.
