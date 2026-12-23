@@ -4,6 +4,9 @@ import {render,screen} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {readFileSync} from 'node:fs';
 import AdminApp from './AdminApp.jsx';
+
+vi.mock('../modules/Admin/shared/AdminSessionBoundary.jsx', () => ({ default: ({ children }) => children }));
+
 it('renders the canonical agenda overview within the Admin shell',async()=>{
  vi.stubGlobal('fetch',vi.fn(async url=>new Response(JSON.stringify(String(url).includes('/agendas')?{series:[]}:{}),{status:200,headers:{'Content-Type':'application/json'}})));
  render(<MemoryRouter initialEntries={['/content/agendas']}><AdminApp/></MemoryRouter>);

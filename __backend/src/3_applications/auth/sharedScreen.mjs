@@ -76,7 +76,7 @@ const fitness = {
 
 /** Any enrolled screen, whatever its areas: its own controls and the pictures every page uses. */
 const own = {
-  view: ['GET /device/:self', 'GET /device/:self/mix', 'GET /device/:self/volume', 'GET /static/art/*splat', 'GET /static/entropy/:icon',
+  view: ['GET /auth/context', 'GET /device/:self', 'GET /device/:self/mix', 'GET /device/:self/volume', 'GET /static/art/*splat', 'GET /static/entropy/:icon',
     'GET /static/equipment/:id', 'GET /static/img/*splat', 'GET /static/users/:id'],
   act: ['PUT /device/:self/mix/surface', 'GET /device/:self/volume/:level'],
 };

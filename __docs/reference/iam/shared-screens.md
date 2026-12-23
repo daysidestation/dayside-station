@@ -3,9 +3,40 @@
 An enrolled screen can show household information and be used by whoever stands in
 front of it. Nobody has to sign in.
 
-**Status.** The server side works and is tested. Admin cannot enroll a screen yet, and
-only the Android shell can present a screen's credential. This matters only when
-[enforcement](README.md) is on, which is off by default.
+This matters only when [enforcement](README.md) is on, which is off by default. Without
+detailed access control, screens work with no pairing and Admin says so.
+
+## Pair a screen
+
+Screens need their own web address, so that a screen's session never mixes with a
+person's sign-in. Point one extra HTTPS name at the station and set it as `station_origin`
+in the server's sign-in settings, for example `https://screens.example.com`.
+
+1. On the screen, open `/pair` at that address. It shows an eight-letter code.
+   Add `?next=/screen/den` to go straight to a page once it is paired.
+2. In **Admin > Household > Screens**, choose the screen, enter the code and pick what it
+   may show. Leave out **People can use** for a screen that only displays.
+
+Only the installation owner can pair, change or remove a screen, with a passkey or
+authenticator sign-in from the last five minutes. A code lasts ten minutes. The list holds
+the TVs, tablets and computers under Devices, without phones and speakers.
+
+| To | Do |
+| --- | --- |
+| Change what it shows | **Change**. The screen follows within a minute, with no new code. |
+| Swap the hardware | **Change**, then **Pair a replacement**. The old one stops working. |
+| Stop it | **Remove**. It stops at once and can be paired again. |
+
+Clearing the browser's site data also removes the pairing. Pair the screen again.
+
+The browser makes a private key that cannot be copied out and asks with the public half.
+Approval ties that key to the screen. The page then signs a fresh challenge each minute for
+a five-minute session, held in a cookie the page cannot read. A paired page signs in before
+it loads anything else, and reloads itself if the station was down when it started. See
+[`stationSession.js`](../../../frontend/src/modules/Station/stationSession.js).
+
+The Android shell keeps its own [one-time claim](devices.md). Changing its areas means
+claiming again.
 
 ## What a screen may open
 
