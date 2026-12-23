@@ -60,7 +60,7 @@ function generate(m, dir, root) {
     const target = join(out, module.module)
     copy(root, module.dir, target)
     for (const [to, from] of Object.entries(module.copy)) copy(root, module.owner + '/' + from, join(target, to))
-    for (const unit of module.units) {
+    for (const unit of [...module.units, ...module.userUnits]) {
       copyFileSync(join(target, unit), join(out, 'units', unit))
       rmSync(join(target, unit))
     }
@@ -84,12 +84,13 @@ function inspectArtifact(path) {
   const dir = mkdtempSync(join(dirname(path), '.inspect-'))
   try {
     runToolSync('tar', ['-xf', path, '-C', dir])
-    const { target, modules, units, files } = JSON.parse(readFileSync(join(dir, 'selection.json'), 'utf8'))
+    const { target, modules, units, userUnits, files } = JSON.parse(readFileSync(join(dir, 'selection.json'), 'utf8'))
     const found = [...walk(dir)].filter(file => file !== 'selection.json')
     if (found.length !== Object.keys(files).length) throw new Error('Unexpected package contents')
     for (const file of found) if (hash(readFileSync(join(dir, file))) !== files[file]) throw new Error('Invalid packaged file')
-    if (units.some(unit => !Object.hasOwn(files, 'units/' + unit))
-      || found.filter(file => file.startsWith('units/')).length !== units.length) throw new Error('Packaged units differ')
+    const all = [...units, ...userUnits]
+    if (all.some(unit => !Object.hasOwn(files, 'units/' + unit))
+      || found.filter(file => file.startsWith('units/')).length !== all.length) throw new Error('Packaged units differ')
     return { path, target, modules, digest: hash(bytes) }
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -103,8 +104,8 @@ function linuxAdapter(root) {
     validate(m) {
       try {
         const { modules } = compose(m, root)
-        for (const { dir, owner, units, wheels: requirements, prepare, copy: sources } of modules) {
-          for (const file of [...units, requirements, prepare].filter(Boolean)) checkedEntry(root, dir + '/' + file)
+        for (const { dir, owner, units, userUnits, wheels: requirements, prepare, copy: sources } of modules) {
+          for (const file of [...units, ...userUnits, requirements, prepare].filter(Boolean)) checkedEntry(root, dir + '/' + file)
           for (const from of Object.values(sources)) if (!existsSync(join(root, owner, from))) throw new Error()
         }
         return []
@@ -116,7 +117,8 @@ function linuxAdapter(root) {
     compile(dir) {
       const path = join(dir, 'device.tar')
       // Leave macOS attributes and the builder's account out of the package.
-      runToolSync('tar', ['--uid', '0', '--gid', '0', '--no-xattrs', '-cf', path, '-C', join(dir, 'release'), '.'],
+      const asRoot = process.platform === 'darwin' ? ['--uid', '0', '--gid', '0'] : ['--owner=0', '--group=0', '--numeric-owner']
+      runToolSync('tar', [...asRoot, '--no-xattrs', '-cf', path, '-C', join(dir, 'release'), '.'],
         { env: { ...process.env, COPYFILE_DISABLE: '1' } })
       return path
     },

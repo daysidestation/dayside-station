@@ -40,6 +40,7 @@ function fixtures(mac) {
 
   add('linux', 'gym', ['fitness/sensor-bridge', 'screen-host/kiosk', 'hid-input/keypad'])
   add('linux', 'keypad', ['hid-input/keypad'])
+  add('linux', 'speakers', ['playback/hub'])
 
   const firmware = discover('.', 'esp32')
   indexes.set('esp32', firmware)

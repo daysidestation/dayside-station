@@ -1,0 +1,10 @@
+[Unit]
+Description=Copy speaker settings from Dayside Station every minute
+
+[Timer]
+OnActiveSec=5
+OnUnitActiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

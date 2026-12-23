@@ -1,0 +1,14 @@
+[Unit]
+Description=Dayside playback hub (play on Bluetooth connect)
+After=pipewire.service wireplumber.service
+
+[Service]
+Environment=PLAYBACK_HUB_DIR=@DEVICE_HOME@/playback-hub PLAYBACK_HUB_SERVICE=dayside-playback-hub.service PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/dayside/playback-hub.env
+ExecStart=/bin/bash @RELEASE@/playback-hub/playback-hub.sh monitor
+ExecStop=/bin/bash @RELEASE@/playback-hub/playback-hub.sh stop
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

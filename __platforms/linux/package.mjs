@@ -2,22 +2,25 @@
 // run, and what the host must already have. Reads nothing itself.
 export const runtime = { arch: 'x86_64', python: '3.12', node: 18 }
 
-const fields = new Set(['copy', 'npm', 'wheels', 'sources', 'packages', 'units', 'links', 'needs', 'usb', 'prepare'])
+const fields = new Set(['copy', 'npm', 'wheels', 'sources', 'packages', 'units', 'userUnits', 'wireplumber', 'links', 'needs', 'usb', 'prepare'])
 const relative = value => typeof value === 'string' && value.split('/').every(part =>
   /^[\w@.+-]+$/.test(part) && part !== '.' && part !== '..')
 const plain = value => typeof value === 'string' && /^[\w][\w.+-]*$/.test(value)
 const strings = (value, test) => Array.isArray(value) && value.every(test)
+const unit = value => /^dayside-[a-z0-9-]+\.(service|timer)$/.test(value)
 const map = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
 export function readModule(data) {
-  const m = { copy: {}, npm: null, wheels: null, sources: [], packages: [], units: [], links: {}, needs: [], usb: [],
+  const m = { copy: {}, npm: null, wheels: null, sources: [], packages: [], units: [], userUnits: [], wireplumber: {}, links: {}, needs: [], usb: [],
     prepare: null, ...data }
   if (Object.keys(data).some(key => !fields.has(key))
     || !map(m.copy) || !Object.entries(m.copy).every(([to, from]) => relative(to) && relative(from))
     || (m.npm !== null && !relative(m.npm)) || (m.wheels !== null && !relative(m.wheels))
     || (m.prepare !== null && !relative(m.prepare))
     || !strings(m.packages, plain) || !strings(m.needs, plain)
-    || !strings(m.units, unit => /^dayside-[a-z0-9-]+\.service$/.test(unit)) || !m.units.length
+    || !strings(m.units, unit) || !strings(m.userUnits, unit) || !(m.units.length + m.userUnits.length)
+    || !map(m.wireplumber) || !Object.entries(m.wireplumber).every(([to, from]) =>
+      /^[a-z]+\.lua\.d\/[0-9]{2}-dayside-[a-z0-9-]+\.lua$/.test(to) && relative(from))
     || !map(m.links) || !Object.entries(m.links).every(([to, from]) => relative(to) && plain(from))
     || !strings(m.usb, id => /^[0-9a-f]{4}:[0-9a-f]{4}$/.test(id))
     || !Array.isArray(m.sources) || !m.sources.every(s => map(s) && relative(s.to)
@@ -40,11 +43,19 @@ export function plan(manifest, read) {
     }
     return { id, module, owner, dir: owner + '/linux/' + module, ...readModule(read(entry)) }
   })
-  const units = modules.flatMap(m => m.units)
-  if (new Set(units).size !== units.length) throw new Error('Two modules install one unit')
+  const units = modules.flatMap(m => m.units), userUnits = modules.flatMap(m => m.userUnits)
+  const every = [...units, ...userUnits, ...modules.flatMap(m => Object.keys(m.wireplumber))]
+  if (new Set(every).size !== every.length) throw new Error('Two modules install one file')
+  for (const list of [units, userUnits]) {
+    if (list.some(name => name.endsWith('.timer') && !list.includes(name.replace(/timer$/, 'service')))) {
+      throw new Error('A timer needs its service')
+    }
+  }
   return {
     modules,
-    host: { runtime, units: [...units].sort(), packages: union(modules.map(m => m.packages)),
+    host: { runtime, units: [...units].sort(), userUnits: [...userUnits].sort(),
+      wireplumber: Object.fromEntries(modules.flatMap(m => Object.entries(m.wireplumber).map(([to, from]) => [to, m.module + '/' + from]))),
+      packages: union(modules.map(m => m.packages)),
       needs: union(modules.map(m => m.needs)), usb: union(modules.map(m => m.usb)),
       links: Object.fromEntries(modules.flatMap(m => Object.entries(m.links).map(([to, from]) => [m.module + '/' + to, from]))),
       prepare: modules.filter(m => m.prepare).map(m => m.module + '/' + m.prepare) },
