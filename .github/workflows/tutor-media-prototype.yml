@@ -1,0 +1,36 @@
+# Started by hand. It uses made-up data and no secrets.
+name: Tutor media prototype
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  separate-networks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+      - run: npm ci --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+      - run: npm ci --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+        working-directory: frontend
+      - name: Fetch the LiveKit browser client
+        run: |
+          mkdir -p "$RUNNER_TEMP/livekit" && cd "$RUNNER_TEMP/livekit"
+          npm pack livekit-client@2.26.3 --silent && tar xzf livekit-client-2.26.3.tgz
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - name: Two networks, forced TURN and a recording
+        run: node __app_modules/learning/school/prototypes/tutor-media/separateNetworks.mjs
+        env:
+          LIVEKIT_CLIENT: ${{ runner.temp }}/livekit/package/dist/livekit-client.esm.mjs
