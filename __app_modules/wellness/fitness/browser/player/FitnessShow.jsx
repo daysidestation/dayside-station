@@ -49,8 +49,8 @@ const SeasonInfo = ({ item, type = 'episode', showSummary = null }) => {
   if (!item) return null;
   // Prefer item's own summary; if season and summary missing, fallback to showSummary
   const effectiveSummary = item.summary || (type === 'season' ? showSummary : null);
-  // For virtual seasons, item.image is already a resolved URL; for real seasons use ContentDisplayUrl
-  const isVirtual = item.id && String(item.id).startsWith('virtual-');
+  // Virtual seasons and seasons of a folder show have no picture of their own to ask for: item.image is it.
+  const isVirtual = item.id && /^(virtual-|files:)/.test(String(item.contentId || item.id));
   const seasonImageSrc = type === 'season'
     ? (isVirtual && item.image ? normalizeImageUrl(item.image) : (item.id ? ContentDisplayUrl(item.contentId || item.id) : normalizeImageUrl(item.image)))
     : normalizeImageUrl(item.image);
