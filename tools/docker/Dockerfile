@@ -28,10 +28,7 @@ RUN apk add --no-cache python3 py3-pip \
     && pip3 install --no-cache-dir --break-system-packages "yt-dlp[default]@git+https://github.com/yt-dlp/yt-dlp.git" \
     && yt-dlp --version
 
-# Layer 4: Global npm packages
-RUN npm install -g forever
-
-# Layer 5: Copy package files for dependency caching
+# Layer 4: Copy package files for dependency caching
 COPY package*.json ./
 COPY frontend/package*.json ./frontend/
 COPY __backend/package*.json ./__backend/
@@ -108,7 +105,7 @@ RUN node --input-type=module -e "await import('./__app_modules/wellness/recordin
 RUN cd frontend && PREPARE_ASSETS_STRICT=1 NODE_OPTIONS=--max-old-space-size=4096 npm run build
 
 # Layer 9: Setup entrypoint and permissions
-COPY tools/docker/entrypoint.sh /usr/src/app/
+COPY tools/docker/entrypoint.sh tools/docker/supervise.sh /usr/src/app/
 RUN chmod +x /usr/src/app/entrypoint.sh \
     && touch /usr/src/app/known_hosts \
     && chown node:node /usr/src/app/known_hosts \

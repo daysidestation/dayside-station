@@ -59,6 +59,33 @@ describe('InfisicalClient.listSecrets', () => {
 });
 
 describe('InfisicalClient writes', () => {
+  it('a 403 on a token from an earlier login logs in again, so a write is not lost', async () => {
+    let logins = 0;
+    const live = (init) => init.headers.Authorization === 'Bearer t2';
+    const expired = () => jsonRes(403, { message: 'Your token has expired. Please re-authenticate.' });
+    const fn = async (url, init = {}) => {
+      if (String(url).endsWith('/universal-auth/login')) return jsonRes(200, { accessToken: `t${++logins}` });
+      if (init.method === 'PATCH') return live(init) ? jsonRes(200, {}) : expired();
+      return jsonRes(200, { secrets: [] });
+    };
+    const client = new InfisicalClient({ domain: 'https://secrets.example.net', clientId: 'id', clientSecret: 'synthetic', projectId: 'p', fetch: fn });
+    await client.listSecrets({ path: '/system' });
+    await client.upsertSecret({ path: '/system', name: 'a', value: 'b' });
+    expect(logins).toBe(2);
+  });
+
+  it('a 403 that outlives a new login is reported, after one retry', async () => {
+    let logins = 0;
+    const fn = async (url, init = {}) => {
+      if (String(url).endsWith('/universal-auth/login')) return jsonRes(200, { accessToken: `t${++logins}` });
+      return init.method === 'PATCH' ? jsonRes(403, { message: 'no' }) : jsonRes(200, { secrets: [] });
+    };
+    const client = new InfisicalClient({ domain: 'https://secrets.example.net', clientId: 'id', clientSecret: 'synthetic', projectId: 'p', fetch: fn });
+    await client.listSecrets({ path: '/system' });
+    await expect(client.upsertSecret({ path: '/system', name: 'a', value: 'b' })).rejects.toMatchObject({ status: 403 });
+    expect(logins).toBe(2);
+  });
+
   it('upsertSecret PATCHes, then POSTs when the secret does not exist', async () => {
     const { fn, calls } = fakeFetch({
       'PATCH /api/v3/secrets/raw/strava__refresh': () => jsonRes(404, { message: 'Secret not found' }),

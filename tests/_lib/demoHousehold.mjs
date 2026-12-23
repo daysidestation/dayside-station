@@ -11,12 +11,12 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 export const TIME_ZONE = 'America/New_York';
 export const TODAY = '2026-12-22';
 
-export function renderDemoHousehold() {
+export function renderDemoHousehold({ timeZone = TIME_ZONE } = {}) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-household-'));
   const dataDir = path.join(work, 'data');
   const values = path.join(work, 'demo.values');
   fs.writeFileSync(values, [
-    'HOUSEHOLD_NAME=The Demo Family', `TIMEZONE=${TIME_ZONE}`,
+    'HOUSEHOLD_NAME=The Demo Family', `TIMEZONE=${timeZone}`,
     'PUBLIC_HOST=dayside.example.com', 'LAN_HOST=192.0.2.20:3111', '',
   ].join('\n'));
   const rendered = spawnSync('bash', [

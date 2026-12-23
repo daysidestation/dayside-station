@@ -22,7 +22,7 @@ import { parseTune, renderTune, renderWash, toWav, tuneSeconds } from './tones.m
 import { dateOf, readContent } from './content.mjs';
 import { makeCoinSound, makeFilms } from './filmClips.mjs';
 import { makeGameSounds } from './gameSounds.mjs';
-import { CALM, CHIMES, LIBRARY, PLAYER, POEM_SETS, SONG_SETS, TRACKS, inGroup, poemSeconds, songNotes, trackNotes } from './mediaTexts.mjs';
+import { CALM, CHIMES, EPISODES, FILMS, LIBRARY, PLAYER, POEM_SETS, SONG_SETS, TRACKS, inGroup, poemSeconds, songNotes, trackNotes } from './mediaTexts.mjs';
 import { writeWhole } from './wholeFile.mjs';
 
 // Marks this seeder's own rows.
@@ -33,17 +33,19 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const { screens, plays: HABITS, occasions: OCCASIONS, favourites: FAVOURITES } = readContent('media/habits');
 const SCREENS = Object.fromEntries(Object.entries(screens).map(([key, screen]) => [key, { ...screen, id: SCREEN_PREFIX + screen.id }]));
 const ITEMS = new Map(LIBRARY.map((item) => [item.id, item]));
-const isFilm = (id) => ITEMS.get(id).group === 'films';
+// What needs ffmpeg to be made. The demo goes without either one when it cannot.
+const CLIPS = { films: FILMS, episodes: EPISODES };
 
-const LISTS = Object.fromEntries(Object.entries(readContent('media/lists')).map(([name, { title, items, allOf }]) => [name, {
-  title, items: items ?? inGroup(allOf).map((item) => ({ label: item.title, input: item.id, action: 'Play', uid: item.uid })),
+const LISTS = Object.fromEntries(Object.entries(readContent('media/lists')).map(([name, { title, needs, items, allOf }]) => [name, {
+  title, needs, items: items ?? inGroup(allOf).map((item) => ({ label: item.title, input: item.id, action: 'Play', uid: item.uid })),
 }]));
 
-/** The lists, or with no films to show, the ones that do not need them. */
-function listsFor(withFilms) {
-  if (withFilms) return LISTS;
-  const { 'watchlists/film-night': _films, ...rest } = LISTS;
-  return { ...rest, 'menus/tv': { ...LISTS['menus/tv'], items: LISTS['menus/tv'].items.filter((item) => item.input !== 'watchlist:film-night') } };
+/** The lists the demo can fill: one of clips that were not made goes, and so does the menu entry that opens it. */
+function listsFor(made) {
+  const gone = Object.keys(LISTS).filter((name) => made[LISTS[name].needs] === false);
+  const inputs = gone.map((name) => name.replace('s/', ':'));
+  return Object.fromEntries(Object.entries(LISTS).filter(([name]) => !gone.includes(name))
+    .map(([name, { title, items }]) => [name, { title, items: items.filter((item) => !inputs.includes(item.input)) }]));
 }
 
 const minutesOf = (clock) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
@@ -96,7 +98,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const slug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const songFile = (song) => `${String(song.number).padStart(3, '0')}-${slug(song.title)}`;
 
-function writeTexts(dataDir, withFilms) {
+function writeTexts(dataDir, made) {
   const content = path.join(dataDir, 'content');
   for (const set of SONG_SETS) {
     const folder = path.join(content, 'singalong', set.id);
@@ -115,11 +117,13 @@ function writeTexts(dataDir, withFilms) {
   for (const set of POEM_SETS) for (const { file, ...poem } of set.poems) {
     writeOnce(path.join(poetry, set.id, `${file}.yml`), stringify({ ...poem, duration: poemSeconds(poem) }));
   }
-  const [lists, before] = [listsFor(withFilms), listsFor(!withFilms)];
+  const lists = listsFor(made);
+  const others = [true, false].flatMap((films) => [true, false].map((episodes) => listsFor({ films, episodes })));
   for (const name of Object.keys(LISTS)) {
     const file = path.join(content, 'lists', `${name}.yml`);
-    // The films came or went since the last run: a list nobody has edited follows.
-    const outdated = before[name] && !same(lists[name], before[name]) && fs.existsSync(file) && fs.readFileSync(file, 'utf8') === stringify(before[name]);
+    // Clips came or went since the last run: a list nobody has edited follows.
+    const written = fs.existsSync(file) && fs.readFileSync(file, 'utf8');
+    const outdated = written && others.some((before) => before[name] && !same(lists[name], before[name]) && written === stringify(before[name]));
     if (outdated) fs.rmSync(file);
     if (lists[name]) writeOnce(file, stringify(lists[name]));
   }
@@ -166,7 +170,8 @@ async function writeProgress(dataDir, plays) {
     const item = ITEMS.get(id);
     const held = await memory.findProgress(id, item.storage);
     // Somebody using the demo has played this since: their place stands.
-    if (held && !String(held.lastDevice ?? '').startsWith(SCREEN_PREFIX)) continue;
+    const ours = String(held?.lastDevice ?? '').startsWith(SCREEN_PREFIX) && held.spots?.[held.lastDevice]?.lastPlayed === held.lastPlayed;
+    if (held && !ours) continue;
     const share = last.share ?? 1;
     const playhead = Math.round(item.seconds * share);
     const percent = Math.round(share * 1000) / 10;
@@ -197,20 +202,26 @@ function occasionsFor(plays) {
 /**
  * Songs, poems, tunes, films, lists and who played what. `mediaDir` may be
  * missing: the words and history are still written, only the sound is not.
- * Nothing is played that had not finished by `now`. When the films cannot be
- * made, nothing mentions them.
+ * Nothing is played that had not finished by `now`. When the films or the show
+ * cannot be made, nothing mentions them.
  */
 export async function seedMedia({ dataDir, mediaDir, today, now, seed, timeZone, users = [], ffmpeg, dryRun = false }) {
-  const films = makeFilms({ mediaDir, ffmpeg, dryRun });
+  const clipCounts = {};
+  const made = {};
+  for (const [group, films] of Object.entries(CLIPS)) {
+    const clips = makeFilms({ films, mediaDir, ffmpeg, dryRun });
+    made[group] = clips.skipped === 0;
+    Object.assign(clipCounts, { [group]: clips.made, [`${group}Skipped`]: clips.skipped });
+  }
+  const isMissing = (id) => made[ITEMS.get(id).group] === false;
   makeCoinSound({ mediaDir, ffmpeg, dryRun });
   makeGameSounds({ mediaDir, ffmpeg, dryRun });
-  const withFilms = films.filmsSkipped === 0;
   const members = new Set(users.map((user) => user.id));
   const until = demoNow({ now, today, timeZone }).getTime();
   const plays = [];
   for (const day of historyDates(today)) {
     for (const play of playsFor(day, seed)) {
-      if (!withFilms && isFilm(play.item)) continue;
+      if (isMissing(play.item)) continue;
       const localTime = localStamp(day, play.minutes);
       const startedAt = localToIso(localTime, timeZone);
       if (Date.parse(startedAt) + ITEMS.get(play.item).seconds * (play.share ?? 1) * 1000 > until) continue;
@@ -230,12 +241,12 @@ export async function seedMedia({ dataDir, mediaDir, today, now, seed, timeZone,
     rowsByDay.set(play.day, [...(rowsByDay.get(play.day) ?? []), row]);
   }
   const counts = {
-    songs: inGroup('songs').length, poems: inGroup('poems').length, ...films,
-    lists: Object.keys(listsFor(withFilms)).length, plays: plays.length, playedItems: new Set(plays.map((play) => play.item)).size, mediaFiles: 0,
+    songs: inGroup('songs').length, poems: inGroup('poems').length, ...clipCounts,
+    lists: Object.keys(listsFor(made)).length, plays: plays.length, playedItems: new Set(plays.map((play) => play.item)).size, mediaFiles: 0,
   };
   if (dryRun) return counts;
 
-  writeTexts(dataDir, withFilms);
+  writeTexts(dataDir, made);
   if (mediaDir) counts.mediaFiles = writeMedia(mediaDir);
   writeLedger(dataDir, rowsByDay);
   await writeProgress(dataDir, plays);
@@ -246,7 +257,7 @@ export async function seedMedia({ dataDir, mediaDir, today, now, seed, timeZone,
   if (!fs.existsSync(path.join(dataDir, 'household/media/favourites.yml'))) {
     let favourites = [];
     for (const { id, added } of FAVOURITES) {
-      if (!withFilms && isFilm(id)) continue;
+      if (isMissing(id)) continue;
       const { title, kind } = ITEMS.get(id);
       favourites = addFavourite(favourites, { id, title, type: kind }, localStamp(dateOf(added, today), 1200));
     }

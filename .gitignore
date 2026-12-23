@@ -76,6 +76,7 @@ data/
 node_modules/*
 *.sh
 !tools/docker/entrypoint.sh
+!tools/docker/supervise.sh
 !tools/config/render-examples.sh
 !tools/cli/scripts/*.sh
 !/__platforms/android/tools/*.sh

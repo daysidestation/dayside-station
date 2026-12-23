@@ -5,12 +5,14 @@
 # allOf: instead of items, one entry for every song, poem, film or track there is. Their ids are
 #   demo-sing-nursery-1, demo-poem-the-swing, demo-film-1 and demo-music-1.
 #
-# When the films cannot be made, Film Night and the entry that opens it are left out.
+# needs: the drawn clips this list plays: films or episodes. When they cannot be made, the list is left out,
+#   and so is the entry that opens it.
 
 menus/tv:
   title: Living Room
   items:
     - { label: Films, input: 'watchlist:film-night', action: List, uid: demo-tv-films }
+    - { label: Slow Seasons, input: 'program:slow-seasons', action: Queue, uid: demo-tv-seasons }
     - { label: Sing Together, input: 'menu:sing-together', action: List, uid: demo-tv-sing }
     - { label: Poems, input: 'watchlist:poems-to-hear', action: List, uid: demo-tv-poems }
     - { label: Music Box, input: 'program:music-box', action: Queue, uid: demo-tv-music }
@@ -33,11 +35,19 @@ menus/sing-together:
 
 watchlists/film-night:
   title: Film Night
+  needs: films
   allOf: films
 
 watchlists/poems-to-hear:
   title: Poems to Hear
   allOf: poems
+
+# One episode at a time: the one left half seen, else the next new one.
+programs/slow-seasons:
+  title: Slow Seasons
+  needs: episodes
+  items:
+    - { label: Slow Seasons, input: 'files:video/slow-seasons', action: Play, uid: demo-season-next }
 
 programs/evening-wind-down:
   title: Evening Wind-Down
