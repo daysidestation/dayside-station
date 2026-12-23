@@ -105,6 +105,22 @@ plays:
     who: [olive]
     partWatched: { from: 0.3, to: 0.75 }
 
+  # Slow Seasons, always at the same place: part one finished, part two half seen, part three new.
+  - item: files:video/slow-seasons/01 Spring.mp4
+    at: '18:50'
+    everyDays: 14
+    screen: tv
+    who: [mickey, winnie]
+    openedFrom: program:slow-seasons
+
+  - item: files:video/slow-seasons/02 Summer.mp4
+    at: '18:57'
+    everyDays: 3
+    screen: tv
+    who: [mickey, winnie]
+    openedFrom: program:slow-seasons
+    partWatched: { from: 0.3, to: 0.75 }
+
 # Habits the app has noticed and offers to start at the usual time. usualHour: 19.5 is half past seven.
 occasions:
   - id: program:evening-wind-down

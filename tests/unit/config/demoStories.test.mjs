@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, vi } from 'vitest';
 import { at, runGenerator, seedHouseholdAt } from '../../_lib/demoStories.mjs';
 import { pianoStory } from './demoStories/piano.mjs';
 import { schoolStory } from './demoStories/school.mjs';
+import { tvStory } from './demoStories/tv.mjs';
 import { workoutStory } from './demoStories/workout.mjs';
 
 const story = { home: null };
@@ -17,3 +18,4 @@ afterAll(() => { vi.useRealTimers(); story.home?.dispose(); });
 describe('a workout', () => workoutStory(story));
 describe('a piano lesson', () => pianoStory(story));
 describe('a school quiz', () => schoolStory(story));
+describe('a TV show', () => tvStory(story));

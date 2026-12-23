@@ -16,6 +16,7 @@ colors:
 tiles:
   # The living room menu
   demo-tv-films: { picture: movie, color: plum }
+  demo-tv-seasons: { picture: sun, color: rust }
   demo-tv-sing: { picture: note, color: teal }
   demo-tv-poems: { picture: book, color: green }
   demo-tv-music: { picture: musicBox, color: gold }
@@ -47,6 +48,7 @@ tiles:
   demo-film-1: { picture: waves, color: teal }
   demo-film-2: { picture: flower, color: green }
   demo-film-3: { picture: moon, color: night }
+  demo-season-next: { picture: sun, color: rust }
 
   # Poems
   demo-poem-the-swing: { picture: swing, color: teal }

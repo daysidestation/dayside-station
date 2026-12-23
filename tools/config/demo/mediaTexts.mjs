@@ -10,6 +10,7 @@ const withLines = (text) => ({ ...text, verses: text.verses.map((verse) => verse
 export const SONG_SETS = readContent('media/songs').map((set) => ({ ...set, songs: set.songs.map(withLines) }));
 export const POEM_SETS = readContent('media/poems').map((set) => ({ ...set, poems: set.poems.map(withLines) }));
 export const FILMS = readContent('media/films');
+export const EPISODES = readContent('media/episodes');
 export const { artist: PLAYER, tracks: TRACKS, calm: CALM, chimes: CHIMES } = readContent('media/listening');
 
 /** A song's tune, once for each verse. */
@@ -34,6 +35,7 @@ export const LIBRARY = [
   ...TRACKS.map(fromFile('tracks', 'audio', 'demo-music', (track) => tuneSeconds(trackNotes(track), track.bpm))),
   ...CALM.map(fromFile('calm', 'audio', 'demo-calm', (sound) => sound.seconds)),
   ...FILMS.map(fromFile('films', 'video', 'demo-film', (film) => film.seconds)),
+  ...EPISODES.map(fromFile('episodes', 'video', 'demo-season', (episode) => episode.seconds)),
 ];
 /** The things in a group: `songs/nursery`, or `songs` for every set. */
 export const inGroup = (group) => LIBRARY.filter((item) => item.group === group || item.group.startsWith(`${group}/`));

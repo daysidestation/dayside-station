@@ -1,0 +1,16 @@
+# A slow show in three parts, for a TV. Every household is partway through it: the first part is
+# finished, the second is half seen and the third is new. habits.yml says who watched what.
+# picture: which drawing it is: spring, summer or autumn.
+
+- title: Spring
+  file: video/slow-seasons/01 Spring.mp4
+  seconds: 330
+  picture: spring
+- title: Summer
+  file: video/slow-seasons/02 Summer.mp4
+  seconds: 330
+  picture: summer
+- title: Autumn
+  file: video/slow-seasons/03 Autumn.mp4
+  seconds: 330
+  picture: autumn
