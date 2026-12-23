@@ -556,6 +556,17 @@ describe('HttpPlaybackHubAdapter', () => {
       await adapter.prewarm('test-a', 4, null);
       expect(seen.body).toEqual({ slot: 4 });
     });
+    it('link: false is sent; link true or absent is left out', async () => {
+      const seen = {};
+      server = (await hub(200, warm, seen)).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      await adapter.prewarm('test-a', 4, '900', { link: false });
+      expect(seen.body).toEqual({ slot: 4, content_id: '900', link: false });
+      await adapter.prewarm('test-a', 4, '900', { link: true });
+      expect(seen.body).toEqual({ slot: 4, content_id: '900' });
+      await adapter.prewarm('test-a', 4, null, {});
+      expect(seen.body).toEqual({ slot: 4 });
+    });
     it('a 409 not_supported is a not_allowed skip', async () => {
       server = (await hub(409, { ok: false, error: 'not_supported' })).server;
       adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });

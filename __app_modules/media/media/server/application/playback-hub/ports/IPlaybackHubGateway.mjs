@@ -31,10 +31,11 @@
  *   Set a slot's repeat mode (`off|one|all`). A hub refusal comes back as a
  *   skip (`not_allowed` when the slot cannot repeat), never a throw.
  *
- * prewarm(color, slot, contentId?): Promise<CommandResult>
- *   Someone picked this speaker: warm its link (one reconnect when it is down)
- *   and cache the track a cast would start with (`contentId`, a hub content
- *   id; absent: the armed cast's, else none). Never starts audio. A hub
+ * prewarm(color, slot, contentId?, {link?}): Promise<CommandResult>
+ *   Someone picked this speaker: cache the track a cast would start with
+ *   (`contentId`, a hub content id; absent: the armed cast's, else none) and,
+ *   unless `link` is false, warm its link (one reconnect when it is down and
+ *   not held). `link: false` is cache only. Never starts audio. A hub
  *   refusal comes back as a skip (`not_allowed` on a slot that cannot be
  *   warmed), never a throw; transport failures throw like sendCommand.
  *
@@ -83,7 +84,7 @@ export class IPlaybackHubGateway {
   }
 
   /** @returns {Promise<object>} see the contract above */
-  async prewarm(color, slot, contentId) {
+  async prewarm(color, slot, contentId, options) {
     throw new Error('IPlaybackHubGateway.prewarm must be implemented');
   }
 

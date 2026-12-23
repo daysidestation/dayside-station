@@ -21,8 +21,8 @@
  *
  * A playback-hub speaker never uses a decision made here: its PLAY is the
  * hub's own play command (HubSpeakerLoad). Its warm-up is the hub's instead
- * (`hubSpeakers`, HubSpeakerLoad.prepare): page the speaker if its link is
- * down and cache the track the cast would start with, without a sound.
+ * (`hubSpeakers`, HubSpeakerLoad.prepare): cache the track the cast would
+ * start with, without a sound and without paging the speaker.
  * Without `hubSpeakers` it is skipped.
  *
  * @module applications/devices/services

@@ -508,20 +508,20 @@ describe('HubSpeakerLoad prepare warms the speaker (hub prewarm)', () => {
     const { sendHubCommand, load } = prep();
     const result = await load.prepare(DEVICE_ID, { contentId: 'plex:617243' }, { device: DEVICE });
     expect(sendHubCommand.execute).toHaveBeenCalledTimes(1);
-    expect(sendHubCommand.execute).toHaveBeenCalledWith({ action: 'prewarm', target: 'test', contentId: 'plex:617243' });
+    expect(sendHubCommand.execute).toHaveBeenCalledWith({ action: 'prewarm', target: 'test', contentId: 'plex:617243', link: false });
     expect(result).toEqual({ kind: 'prepared', status: 'ok', contentId: 'plex:617243', ms: 5 });
   });
 
   it('the cast intent start item is the track warmed', async () => {
     const { sendHubCommand, load } = prep();
     await load.prepare(DEVICE_ID, CAST_QUERY, { device: DEVICE });
-    expect(sendHubCommand.execute).toHaveBeenCalledWith({ action: 'prewarm', target: 'test', contentId: 'plex:617794' });
+    expect(sendHubCommand.execute).toHaveBeenCalledWith({ action: 'prewarm', target: 'test', contentId: 'plex:617794', link: false });
   });
 
   it('content the hub cannot play warms the link alone', async () => {
     const { sendHubCommand, load } = prep();
     const result = await load.prepare(DEVICE_ID, { contentId: 'files:song.mp3' }, { device: DEVICE });
-    expect(sendHubCommand.execute).toHaveBeenCalledWith({ action: 'prewarm', target: 'test' });
+    expect(sendHubCommand.execute).toHaveBeenCalledWith({ action: 'prewarm', target: 'test', link: false });
     expect(result).toMatchObject({ status: 'ok', contentId: null });
   });
 
@@ -536,7 +536,7 @@ describe('HubSpeakerLoad prepare warms the speaker (hub prewarm)', () => {
     const none = new HubSpeakerLoad({ sendHubCommand: null, clock: { now: () => 0 } });
     expect(await none.prepare(DEVICE_ID, { contentId: 'plex:1' }, { device: DEVICE })).toMatchObject({ status: 'skipped' });
     const { sendHubCommand, load } = prep();
-    expect(await load.prepare('office-tv', { contentId: 'plex:1' }, { device: { type: 'linux-pc' } })).toMatchObject({ status: 'skipped' });
+    expect(await load.prepare('screen-test', { contentId: 'plex:1' }, { device: { type: 'linux-pc' } })).toMatchObject({ status: 'skipped' });
     expect(sendHubCommand.execute).not.toHaveBeenCalled();
   });
 
@@ -565,6 +565,19 @@ describe('HubSpeakerLoad prepare warms the speaker (hub prewarm)', () => {
     expect(result.ok).toBe(true);
     expect(result.steps.prewarm).toEqual({ ok: true, method: 'playback-hub', sent: true });
     never({ applied: ['test'], skipped: [] });
+  });
+
+  it('the cast-time prewarm may page (no link: false); a shuffled cast with no start names no track', async () => {
+    const { sendHubCommand, load } = prep({ prewarm: true, start: true });
+    const ctx = { device: DEVICE, dispatchId: 'd1', startTime: 900, emit: vi.fn() };
+    await load.load(DEVICE_ID, { queue: 'plex:617243', shuffle: '1' }, ctx);
+    expect(sendHubCommand.execute.mock.calls[0][0]).toEqual({ action: 'prewarm', target: 'test' });
+    sendHubCommand.execute.mockClear();
+    await load.load(DEVICE_ID, { queue: 'plex:617243', shuffle: '1', startItem: 'plex:617794' }, ctx);
+    expect(sendHubCommand.execute.mock.calls[0][0]).toEqual({ action: 'prewarm', target: 'test', contentId: 'plex:617794' });
+    sendHubCommand.execute.mockClear();
+    await load.load(DEVICE_ID, { play: 'plex:617243', itemAction: undefined }, ctx);
+    expect(sendHubCommand.execute.mock.calls[0][0]).not.toHaveProperty('link');
   });
 
   it('a failing prewarm never fails the cast', async () => {

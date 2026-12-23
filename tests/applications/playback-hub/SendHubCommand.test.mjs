@@ -358,17 +358,25 @@ describe('SendHubCommand', () => {
     });
     it('asks the gateway once for the target slot, with the content id the hub takes', async () => {
       const result = await useCase.execute({ action: 'prewarm', target: 'test-a', contentId: 'plex:900' });
-      expect(gateway.prewarmCalls).toEqual([{ color: 'test-a', slot: 4, contentId: '900' }]);
+      expect(gateway.prewarmCalls).toEqual([{ color: 'test-a', slot: 4, contentId: '900', link: true }]);
       expect(result.applied).toEqual(['test-a']);
       expect(gateway.calls).toEqual([]);
     });
     it('no content id: the link alone', async () => {
       await useCase.execute({ action: 'prewarm', target: 'test-a' });
-      expect(gateway.prewarmCalls).toEqual([{ color: 'test-a', slot: 4, contentId: null }]);
+      expect(gateway.prewarmCalls).toEqual([{ color: 'test-a', slot: 4, contentId: null, link: true }]);
     });
     it('a content id it cannot read is left out, the link is still warmed', async () => {
       await useCase.execute({ action: 'prewarm', target: 'test-a', contentId: 'plex:' });
-      expect(gateway.prewarmCalls).toEqual([{ color: 'test-a', slot: 4, contentId: null }]);
+      expect(gateway.prewarmCalls).toEqual([{ color: 'test-a', slot: 4, contentId: null, link: true }]);
+    });
+    it('link: false (cache only) reaches the gateway; anything else pages', async () => {
+      await useCase.execute({ action: 'prewarm', target: 'test-a', contentId: '900', link: false });
+      await useCase.execute({ action: 'prewarm', target: 'test-a', contentId: '900', link: 'no' });
+      expect(gateway.prewarmCalls).toEqual([
+        { color: 'test-a', slot: 4, contentId: '900', link: false },
+        { color: 'test-a', slot: 4, contentId: '900', link: true },
+      ]);
     });
     it('an older hub (no prewarm feature): not_allowed, nothing sent', async () => {
       gateway.setFeatures(['shuffle', 'start', 'repeat']);

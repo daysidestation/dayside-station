@@ -105,7 +105,8 @@ export class SendHubCommand {
    */
   async execute({
     action, target, contentId = null, volume = null, durationMin = null, resumePrevious = false,
-    shuffle = null, start = null, repeat = null, startSeconds = null, mode = null, dispatchId = null
+    shuffle = null, start = null, repeat = null, startSeconds = null, mode = null, dispatchId = null,
+    link = true
   } = {}) {
     const config = await this.#repo.getConfig();
     const targets = this.#expandTargets(target, config);
@@ -113,7 +114,7 @@ export class SendHubCommand {
     // Build the canonical PlayCommand once — domain invariants enforced here
     // (action/queue/volume/shuffle/start validation).
     if (action === 'repeat') return this.#executeRepeat(targets, mode);
-    if (action === 'prewarm') return this.#executePrewarm(targets, contentId);
+    if (action === 'prewarm') return this.#executePrewarm(targets, contentId, link !== false);
 
     // Per-cast options that are not valid are left out, not sent.
     const castRepeat = isRepeatMode(repeat) ? repeat : null;
@@ -216,9 +217,10 @@ export class SendHubCommand {
    * is down and caches the start track of `contentId`. A hub that does not
    * list `prewarm` is not asked (`not_allowed`, as a refusal reads). A content
    * id that is not a queue ref is left out; the link is still warmed.
+   * `link: false` (only `false`) is cache only: the hub never pages.
    * Refusals and transport failures merge like any command.
    */
-  async #executePrewarm(targets, contentId) {
+  async #executePrewarm(targets, contentId, link) {
     let hubContentId = null;
     if (contentId != null && contentId !== '') {
       try {
@@ -238,7 +240,7 @@ export class SendHubCommand {
         continue;
       }
       try {
-        const result = await this.#gateway.prewarm(color, device.position.value, hubContentId);
+        const result = await this.#gateway.prewarm(color, device.position.value, hubContentId, { link });
         for (const c of result.applied) applied.push(c);
         for (const entry of result.skipped) {
           const out = { color: entry.color, reason: entry.reason };
@@ -255,7 +257,7 @@ export class SendHubCommand {
       }
     }
     this.#logger.info?.('playback-hub.command.result', {
-      action: 'prewarm', targets: targets.map(d => d.color.value), contentId: hubContentId, supported, applied,
+      action: 'prewarm', targets: targets.map(d => d.color.value), contentId: hubContentId, link, supported, applied,
       skipped: skipped.map(s => (s.cause ? `${s.color}:${s.reason}:${s.cause}` : `${s.color}:${s.reason}`))
     });
     return new CommandResult({ applied, skipped });

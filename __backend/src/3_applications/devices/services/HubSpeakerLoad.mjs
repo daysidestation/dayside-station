@@ -42,12 +42,13 @@
  * device-start status work unchanged; the steps a speaker does not have are
  * published as `skipped` with `reason: 'not-applicable'`. `prewarm` is one it
  * has once the hub lists `prewarm`: the hub's prewarm (one reconnect when the
- * link is down, the start track cached, never a sound) is sent ahead of the
- * play and not waited on (`steps.prewarm: {ok, method, sent: true}`).
+ * link is down and not held, the start track cached, never a sound) is sent
+ * ahead of the play and not waited on (`steps.prewarm: {ok, method, sent: true}`).
  *
- * `prepare(deviceId, query, {device})` is the same warm-up before any play,
- * for POST /device/:id/prepare (DevicePlaybackPrepareService): when someone
- * is looking at an item with this speaker as the destination.
+ * `prepare(deviceId, query, {device})` is the cache-only part of it
+ * (`link: false`, never a page), for POST /device/:id/prepare
+ * (DevicePlaybackPrepareService): when someone is looking at an item with
+ * this speaker as the destination.
  *
  * The play context the Media app sends with an item action (surface,
  * initiation, entry, launchedFrom) is not carried: the hub command has no
@@ -297,7 +298,10 @@ export class HubSpeakerLoad {
 
     // The link and the first track, warmed ahead of the play that follows:
     // sent without waiting, so the cast is not held up, and never fatal.
-    const prewarmSent = !request.refusal && this.#sendPrewarm(deviceId, color, request.start ?? request.contentId, { dispatchId });
+    // A shuffled cast with no start names no track: its item 0 will not play
+    // first, and fetching it would compete with the prime (link only).
+    const castTrack = request.start ?? (request.shuffle === true ? null : request.contentId);
+    const prewarmSent = !request.refusal && this.#sendPrewarm(deviceId, color, castTrack, { dispatchId });
     for (const step of NOT_APPLICABLE) {
       if (step === 'volume' && volume !== null) continue;
       if (step === 'prewarm' && prewarmSent) {
@@ -387,8 +391,9 @@ export class HubSpeakerLoad {
   /**
    * Warm a speaker someone has picked, before any play (POST
    * /device/:id/prepare, DevicePlaybackPrepareService): the hub's prewarm
-   * pages it once if its link is down and caches the track a cast would start
-   * with, the cast intent's start item, else what it plays. Nothing sounds.
+   * with `link: false` caches the track a cast would start with (the cast
+   * intent's start item, else what it plays) and never pages the speaker: a
+   * look at an item must not take a shared speaker from a phone. Nothing sounds.
    * Never throws: a hub without `prewarm`, no hub, or a device that is not a
    * hub speaker is `skipped`; a refusal or failure is `failed`, and the cast
    * that follows goes on as it would have.
@@ -408,7 +413,8 @@ export class HubSpeakerLoad {
     const started = this.#clock.now();
     let ok = false;
     try {
-      const answer = await this.#sendHubCommand.execute({ action: 'prewarm', target: color, ...(contentId ? { contentId } : {}) });
+      // Cache only: someone looked at an item, nobody asked for the speaker yet.
+      const answer = await this.#sendHubCommand.execute({ action: 'prewarm', target: color, ...(contentId ? { contentId } : {}), link: false });
       ok = Array.isArray(answer?.applied) && answer.applied.includes(color);
       if (!ok) {
         const skip = (answer?.skipped ?? []).find((s) => s?.color === color) ?? null;

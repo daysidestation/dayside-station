@@ -198,8 +198,8 @@ export class FakeHubGateway extends IPlaybackHubGateway {
   prewarmCalls = [];
   prewarmResult = null;
 
-  async prewarm(color, slot, contentId = null) {
-    this.prewarmCalls.push({ color, slot, contentId });
+  async prewarm(color, slot, contentId = null, { link = true } = {}) {
+    this.prewarmCalls.push({ color, slot, contentId, link });
     return this.prewarmResult ?? new CommandResult({ applied: [color], skipped: [] });
   }
 
