@@ -258,13 +258,13 @@
       intake: contrib/systemd/playback-hub-intake.service
       network guard: contrib/systemd/playback-hub-network-guard.service
   baseline:
-    source: 3220284b6bc692791597b88c1f6ef763332dae2404e5ee73332411fbf311113e
+    source: 8f14965b02e25080dcd512de23e3c781bfa03d112a5f6b1189c559b2f7dce776
     services:
       hub: 77a37f8f68fb143edd17e282046677441fdea4465409af5181fc2005e407d41d
       headset: 77a37f8f68fb143edd17e282046677441fdea4465409af5181fc2005e407d41d
       intake: 77a37f8f68fb143edd17e282046677441fdea4465409af5181fc2005e407d41d
       network guard: 77a37f8f68fb143edd17e282046677441fdea4465409af5181fc2005e407d41d
-    commands: 9e6febb5989363c417dc796d0f4e362bba892a68d63f503502e9305a52651ccf
+    commands: 5941ff41ff1abdc3111d598986c2b229926180bea9de91278f79bb888dc288b4
     recipe: d78dc673269fe45acd5bfb5e604031137131adb81fc465c0ce3fe6a3b730e09e
     registration:
       hub: 359040d472d7d0a79cdec3091935adb8cf187588df2a4e415aa08af62fcf944a
