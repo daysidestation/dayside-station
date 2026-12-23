@@ -1,4 +1,4 @@
-import { foundationGrants } from '#apps/auth/ActionCatalog.mjs';
+import { foundationGrants } from './ActionCatalog.mjs';
 
 /**
  * Propose the first household policy from the operations an installation mounts.

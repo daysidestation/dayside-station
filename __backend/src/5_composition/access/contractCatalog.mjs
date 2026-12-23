@@ -116,7 +116,8 @@ function sameConstraint(left, right) {
     ? isDeepStrictEqual([...left].sort(), [...right].sort()) : isDeepStrictEqual(left, right);
 }
 
-function matchingAction(catalog, permission) {
+/** The action a declared permission stands for, or null when its limits contradict the registered one. */
+export function matchingAction(catalog, permission) {
   const existing = catalog.action(permission.id);
   const supplied = Object.fromEntries(constraints.filter(name => Object.hasOwn(permission, name)).map(name => [name, permission[name]]));
   const candidate = new ActionCatalog([{ ...existing, ...supplied, id: permission.id }]).action(permission.id);

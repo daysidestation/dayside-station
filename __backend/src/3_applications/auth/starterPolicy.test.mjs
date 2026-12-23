@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { starterPolicy } from './_starterPolicy.mjs';
+import { starterPolicy } from './starterPolicy.mjs';
 
 const action = (id, overrides = {}) => ({ id, scope: 'household', authority: null, callerKinds: ['account'], ...overrides });
 const roles = (policy, id) => policy.grants.filter(row => row.action === id).map(row => row.grantee.id);

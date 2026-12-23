@@ -21,6 +21,11 @@ export function financeHandoffAdmitted(req, handler, binding) {
     && admitted.identity === req.authIdentity && admitted.householdId === req.householdId;
 }
 
+const adminPrefixes = ['/admin', '/pressure-mats', '/home-assistant/admin'];
+/** Whether a path is inside the administration area, by its own name or a configured one. */
+export const isAdminPath = (path, appRoutes = {}) => adminPrefixes.some(prefix => routePathWithin(path, prefix))
+  || resolveRouteApp(path, { admin: appRoutes.admin ?? [], finance: appRoutes.finance ?? [] }) === 'admin';
+
 /** Apply live grants before handing sensitive requests to the existing app routers. */
 export function sensitiveBrowserAccess({ scopedAuth, browserCutover, appRoutes = {}, sessionCurrent = () => true, installationHousehold }) {
   const router = Router();
@@ -86,7 +91,6 @@ export function sensitiveBrowserAccess({ scopedAuth, browserCutover, appRoutes =
   // may give to someone who is not an administrator. Until then only administrators enter.
   const ownPermission = path => Boolean(scopedAuth.inheritedAdmission)
     && ['/automotive', '/pressure-mats'].some(prefix => routePathWithin(path, prefix));
-  const adminPrefixes = ['/admin', '/pressure-mats', '/home-assistant/admin'];
   const sensitiveApps = { admin: appRoutes.admin ?? [], finance: appRoutes.finance ?? [] };
   router.use((req, res, next) => {
     if (routePathWithin(req.path, '/automotive') && scopedAuth.routes.enabledFor(req)) {
@@ -96,8 +100,7 @@ export function sensitiveBrowserAccess({ scopedAuth, browserCutover, appRoutes =
     }
     // Fixed Finance mounts take precedence over configured aliases.
     if (routePathWithin(req.path, '/finance') || routePathWithin(req.path, '/cost')) return next();
-    const app = resolveRouteApp(req.path, sensitiveApps);
-    if (app === 'admin' || adminPrefixes.some(prefix => routePathWithin(req.path, prefix))) {
+    if (isAdminPath(req.path, appRoutes)) {
       // The older admin routers still capture the default household at boot.
       if (installationHousehold && scopedAuth.routes.enabledFor(req) && req.householdId !== installationHousehold
           && !routePathWithin(req.path, '/admin/access')) return res.status(403).json({ code: 'forbidden' });

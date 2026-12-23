@@ -89,9 +89,9 @@ export async function install(root, { bridgePassword, ownerPassword, firstPort =
   };
 }
 
-export async function withServer(env, run, preload = './scripts/access/preflight/bind.cjs') {
+export async function withServer(env, run, preload = './scripts/access/preflight/bind.cjs', { stdio = 'ignore' } = {}) {
   const server = spawn('python3', ['scripts/access/preflight/isolate.py', preload], {
-    env, stdio: 'ignore',
+    env, stdio,
   });
   const closed = new Promise(resolve => server.once('close', resolve));
   try {

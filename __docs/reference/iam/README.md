@@ -38,6 +38,7 @@ A child visiting another home keeps their home membership. The design lets the h
 - [Household administration](administration.md) covers policy preview, activation and role assignment.
 - [Managing household access](household-guide.md) is the step-by-step guide for a household administrator.
 - [Content limits](content-limits.md) covers limits on which films, shows and photos a role's holders see.
+- [Warning mode](warning-mode.md) logs what enforcement would refuse, before turning it on.
 - [Decision observability](../../runbooks/iam-observability.md) traces a request from authorization to outcome.
 
 - [HTTP enforcement and verification results](enforcement.md) explains how to interpret the inventory and test a route.

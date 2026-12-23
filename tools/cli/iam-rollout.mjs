@@ -18,11 +18,36 @@ export function publishRelease(dataDir, input) {
   return revision;
 }
 
+function savedSwitch(file) {
+  try { return readYamlFromPath(file) ?? {}; } catch (error) {
+    if (error.code === 'ENOENT') return {};
+    throw error;
+  }
+}
+
+/**
+ * Warnings are a flag of their own. `enabled` also guards Admin and Finance in a
+ * house without scoped sign-in, so switching warnings must never change it.
+ */
+export function setWarningMode(command, dataDir) {
+  if (!['status', 'on', 'off'].includes(command)) throw new Error('Expected warn status, warn on or warn off');
+  const file = resolve(dataDir, 'system/auth/iam-rollout.yml');
+  const saved = savedSwitch(file);
+  if (command === 'status') return saved.warn === true ? 'on' : 'off';
+  // A house without the file runs as if it said false.
+  const { enabled = false } = saved;
+  if (typeof enabled !== 'boolean') throw new Error('Invalid IAM switch');
+  saveYamlToPathAtomic(file, { ...saved, enabled, warn: command === 'on' }, { durable: true, newFileMode: 0o644 });
+  const written = savedSwitch(file);
+  if (written.enabled !== enabled || written.warn !== (command === 'on')) throw new Error('Switch changed concurrently');
+  return command;
+}
+
 export function setBrowserPolicy(command, dataDir) {
   if (!['status', 'on', 'off'].includes(command)) throw new Error('Expected status, on or off');
   const file = resolve(dataDir, 'system/auth/iam-rollout.yml');
   if (command !== 'status') {
-    saveYamlToPathAtomic(file, { enabled: command === 'on' }, { durable: true, newFileMode: 0o644 });
+    saveYamlToPathAtomic(file, { ...savedSwitch(file), enabled: command === 'on' }, { durable: true, newFileMode: 0o644 });
   }
   try {
     const { enabled } = readYamlFromPath(file);
@@ -39,5 +64,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const root = process.env.DAYSIDE_DATA_PATH || '/usr/src/app/data';
   if (process.argv[2] === 'build') console.log(installedBuild());
   else if (process.argv[2] === 'publish') console.log('Release revision', publishRelease(root, readYamlFromPath(process.argv[3])));
+  else if (process.argv[2] === 'warn') console.log('Warnings', setWarningMode(process.argv[3], root));
   else console.log('Browser policy', setBrowserPolicy(process.argv[2], root));
 }

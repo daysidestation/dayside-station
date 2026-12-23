@@ -1,0 +1,90 @@
+// @vitest-environment node
+import { mkdtempSync, openSync, readFileSync, rmSync, readdirSync, statSync } from 'node:fs';
+import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import WebSocket from 'ws';
+import { expect, it, onTestFinished } from 'vitest';
+import { install, withServer } from '../../../../scripts/access/preflight/install.mjs';
+import { setBrowserPolicy, setWarningMode } from '../../../../tools/cli/iam-rollout.mjs';
+
+const firstPort = 23213;
+const port = firstPort + 1;
+const host = 'default.test:' + port;
+
+function call(path, { cookie, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port, path: '/api/v1' + path, method: body ? 'POST' : 'GET',
+      headers: { host, 'content-type': 'application/json', ...(cookie && { cookie }) } }, res => {
+      res.resume().on('end', () => resolve({ status: res.statusCode, cookie: res.headers['set-cookie']?.[0]?.split(';')[0] }));
+    });
+    req.on('error', reject);
+    req.end(body && JSON.stringify(body));
+  });
+}
+
+const files = dir => readdirSync(dir, { withFileTypes: true, recursive: true }).filter(entry => entry.isFile())
+  .map(entry => join(entry.parentPath, entry.name)).filter(file => statSync(file).size >= 0).sort();
+
+it('a house without IAM keeps working in warning mode and logs what enforcement would refuse', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dayside-warning-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const password = 'p'.repeat(24);
+  const env = await install(root, { bridgePassword: password, firstPort });
+  const data = env.DAYSIDE_DATA_PATH;
+  // Warnings leave the protection setting alone, whichever way it is set.
+  for (const policy of ['off', 'on']) {
+    setBrowserPolicy(policy, data);
+    for (const warnings of ['on', 'off', 'on']) {
+      expect(setWarningMode(warnings, data)).toBe(warnings);
+      expect(setBrowserPolicy('status', data)).toBe(policy);
+    }
+  }
+  const file = join(root, 'server.log');
+  const out = openSync(file, 'w');
+  const log = () => readFileSync(file, 'utf8').replace(/\x1b\[[0-9;]*m/g, '').split('\n')
+    .map(line => /(iam\.warning\.\w+) (\{.*\})/.exec(line)).filter(Boolean).map(([, event, value]) => ({ event, ...JSON.parse(value) }));
+  await withServer(env, async server => {
+    for (let i = 0; i < 120 && !await call('/auth/context').catch(() => null); i += 1) {
+      if (server.exitCode !== null) throw new Error('The house did not start');
+      await delay(500);
+    }
+    const { cookie } = await call('/auth/token', { body: { username: 'admin', password } });
+    expect(cookie).toBeTruthy();
+    const access = files(data).filter(path => /access|membership|iam|audit/.test(path));
+    for (const path of ['/device/config', '/health/day', '/calendar/events', '/admin/features', '/finance/accounts']) {
+      // Admin and Finance are already behind a sign-in here, and stay there.
+      expect((await call(path)).status, path).toBe(/admin|finance/.test(path) ? 401 : 200);
+      expect((await call(path, { cookie })).status, path).toBe(200);
+    }
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { host } });
+    await new Promise((resolve, reject) => socket.once('open', resolve).once('error', reject));
+    socket.send(JSON.stringify({ type: 'bus_command', action: 'subscribe', topics: ['device-state:den', 'media:queue'] }));
+    await delay(1000);
+    socket.close();
+    // Judging leaves no policy, member list or audit entry behind. The one new record
+    // is the existing Admin check's own, for the owner who opened it.
+    const added = files(data).filter(path => /access|membership|iam|audit/.test(path) && !access.includes(path));
+    expect(added).toEqual([expect.stringContaining('/auth/audit/')]);
+    expect(readFileSync(added[0], 'utf8')).toContain('action: admin.enter');
+  }, undefined, { stdio: ['ignore', out, out] });
+
+  const rows = log();
+  expect(rows[0]).toMatchObject({ event: 'iam.warning.started', policy: 'ready', members: 1 });
+  const refused = rows.filter(entry => entry.event === 'iam.warning.would_refuse');
+  const about = (route, caller) => refused.find(entry => entry.route === route && entry.caller === caller);
+  for (const [route, permission] of [['GET /api/v1/health/day', 'nutrition.history'], ['GET /api/v1/calendar/events', 'calendar.read']]) {
+    expect(about(route, 'nobody signed in')).toMatchObject({ permission, reason: 'sign_in_required' });
+  }
+  // The owner holds all four, so signing in is all that is missing. Requests refused today are not news.
+  for (const path of ['health/day', 'calendar/events']) expect(about('GET /api/v1/' + path, 'member'), path).toBeUndefined();
+  expect(refused.filter(entry => /admin|finance/.test(entry.route))).toEqual([]);
+  // A screen that is not enrolled, or a person, asking for what only a device may read.
+  expect(about('GET /api/v1/device/config', 'member')).toMatchObject({ reason: 'needs_enrolled_device_or_service' });
+  expect(about('WS connect', 'nobody signed in')).toMatchObject({ reason: 'sign_in_required' });
+  expect(refused.filter(entry => entry.route.startsWith('WS subscribe'))).toEqual([
+    expect.objectContaining({ route: 'WS subscribe device-state', reason: 'no_permission_for_topic' })]);
+  expect(rows.filter(entry => ['iam.warning.judge_failed', 'iam.warning.unavailable'].includes(entry.event))).toEqual([]);
+  expect(JSON.stringify(rows)).not.toContain('admin"');
+}, 180_000);

@@ -1,0 +1,80 @@
+# IAM warning mode
+
+Warning mode shows what full enforcement would refuse, without refusing it. Use
+it before turning enforcement on. Every request is answered by today's checks.
+Afterwards the full access rules judge the same request, and a request that
+worked but would have been refused is logged.
+
+## The switch
+
+```sh
+node tools/cli/iam-rollout.mjs warn on      # or: warn off, warn status
+```
+
+The running server notices within 15 seconds, without a restart. Warnings need no
+pinned release, member list or saved policy.
+
+Warnings are a flag of their own. `on` and `off` without `warn` set the access
+policy itself, which also guards Admin and Finance in a house that has not been
+enrolled. Switching warnings never changes that setting.
+
+| Policy | Warnings | Who decides requests | Logs would-be refusals |
+|---|---|---|---|
+| `on` or `off`, no release pinned | off | Today's checks | No |
+| `on` or `off`, no release pinned | on | Today's checks | Yes |
+| `on`, release pinned | either | The access rules | Refusals are real; see [observability](../../runbooks/iam-observability.md) |
+
+## What it judges against
+
+A saved member list and policy are used when they exist. Otherwise the judge uses
+the ones the migration would propose: members from the current profiles, and the
+starter policy with every permission's default roles. Saving a policy changes the
+warnings within a few seconds, so roles can be corrected while warning mode runs.
+
+## The log
+
+| Event | Meaning |
+|---|---|
+| `iam.warning.started` | Judging began. Gives the number of routes and members. |
+| `iam.warning.would_refuse` | The first of a kind. Kinds differ by route, permission, reason, caller, roles, device and app. |
+| `iam.warning.repeated` | Every ten minutes, how often a known kind came back. |
+| `iam.warning.summary` | Every ten minutes, even with no refusals: requests checked, would-be refusals, unchecked and failed. |
+| `iam.warning.judge_failed` | A request could not be judged. It was still answered normally. |
+| `iam.warning.unavailable` | The judge could not start. The house runs as with `off`. |
+
+| Reason | What fixes it |
+|---|---|
+| `sign_in_required` | Someone used the app without signing in, on a route only people may use. |
+| `sign_in_or_enrolled_device_required` | Sign in, or enroll the screen. |
+| `needs_enrolled_device_or_service` | Issue the device or service its credential. |
+| `not_permitted` | A signed-in member lacks the permission. Give it to one of their roles. |
+| `no_rule_for_route` | The route has no reviewed permission. |
+| `no_permission_for_topic` | A live-update topic has no reviewed permission. |
+| `rules_unavailable` | The rules could not decide, and enforcement would answer 503. |
+
+Entries hold route patterns, permission and role names, a device label and the app.
+They never hold a person's name, an address with its values, a body or a credential.
+
+To see what remains, group by kind in the log store:
+
+```
+_time:24h _msg:="iam.warning.would_refuse" | stats by (data.permission, data.reason, data.caller) count() n | sort by (n desc)
+```
+
+## When it is safe to turn enforcement on
+
+Leave warning mode on for at least a week, so weekly routines are seen. Every
+remaining kind should be one you want refused, `unchecked` and `failed` in the
+summary should be understood, and the summary must be present for the whole
+period. Then follow the [rollout runbook](../../runbooks/identity-access-rollout.md).
+
+## What it does not cover
+
+- Requests with a proof only their handler can check (screen pairing, contract-only
+  meeting and phone tag routes) count as `unchecked`.
+- Scheduled jobs, command-line tools and MQTT inputs are not judged.
+- Roles that limit photos and films are not applied, so hidden items are not listed.
+- A request already refused today is not logged.
+- Enforcement also asks for a secure connection, a recent sign-in for some changes
+  and the right address. Warning mode does not report those.
+- A connection that stays open, such as an event stream, is judged when it closes.
