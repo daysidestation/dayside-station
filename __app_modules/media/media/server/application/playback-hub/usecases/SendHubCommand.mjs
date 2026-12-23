@@ -31,8 +31,10 @@
  * separately, so a feature is unavailable until its advertisement arrives.
  */
 
+import { isRepeatMode } from '../../../../../../../shared/contracts/media/commands.mjs';
 import { PlayCommand } from "../../../domain/playback-hub/value-objects/PlayCommand.mjs";
 import { QueueRef } from "../../../domain/playback-hub/value-objects/QueueRef.mjs";
+import { ValidationError } from '#domains/core/errors/index.mjs';
 import { CommandResult } from "../../../domain/playback-hub/value-objects/CommandResult.mjs";
 
 const GROUP_TARGETS = new Set(['all', 'all-private', 'all-public']);
@@ -70,7 +72,7 @@ export class SendHubCommand {
   /**
    * Which cast options the hub understands, from the features the gateway
    * last saw.
-   * @returns {{shuffle: boolean, start: boolean, watchlist: boolean}}
+   * @returns {{shuffle: boolean, start: boolean, repeat: boolean, watchlist: boolean}}
    */
   get supports() {
     let features = [];
@@ -79,7 +81,7 @@ export class SendHubCommand {
     } catch {
       features = [];
     }
-    return { shuffle: features.includes('shuffle'), start: features.includes('start'), watchlist: features.includes('watchlist') };
+    return { shuffle: features.includes('shuffle'), start: features.includes('start'), repeat: features.includes('repeat'), watchlist: features.includes('watchlist') };
   }
 
   /**
@@ -92,21 +94,29 @@ export class SendHubCommand {
    *   resumePrevious?: boolean,
    *   shuffle?: boolean|null,
    *   start?: string|null,
+   *   repeat?: string|null,
+   *   startSeconds?: number|null,
+   *   mode?: string,
    *   dispatchId?: string|null
    * }} input
    * @returns {Promise<CommandResult>}
    */
   async execute({
     action, target, contentId = null, volume = null, durationMin = null, resumePrevious = false,
-    shuffle = null, start = null, dispatchId = null
+    shuffle = null, start = null, repeat = null, startSeconds = null, mode = null, dispatchId = null
   } = {}) {
     const config = await this.#repo.getConfig();
     const targets = this.#expandTargets(target, config);
 
     // Build the canonical PlayCommand once — domain invariants enforced here
     // (action/queue/volume/shuffle/start validation).
+    if (action === 'repeat') return this.#executeRepeat(targets, mode);
+
+    // Per-cast options that are not valid are left out, not sent.
+    const castRepeat = isRepeatMode(repeat) ? repeat : null;
+    const castStartSeconds = typeof startSeconds === 'number' && Number.isFinite(startSeconds) && startSeconds >= 0 ? startSeconds : null;
     const queue = contentId != null && contentId !== '' ? QueueRef.parse(contentId) : null;
-    const baseCommand = new PlayCommand({ action, queue, volume, durationMin, shuffle, start, dispatchId });
+    const baseCommand = new PlayCommand({ action, queue, volume, durationMin, shuffle, start, repeat: castRepeat, startSeconds: castStartSeconds, dispatchId });
 
     const applied = [];
     const skipped = [];
@@ -155,9 +165,46 @@ export class SendHubCommand {
       skipped: skipped.map(s => (s.cause ? `${s.color}:${s.reason}:${s.cause}` : `${s.color}:${s.reason}`)),
       shuffle: baseCommand.shuffle,
       start: baseCommand.start,
+      repeat: baseCommand.repeat,
+      startSeconds: baseCommand.startSeconds,
       ms: Date.now() - t0
     });
 
+    return new CommandResult({ applied, skipped });
+  }
+
+  /** Set each target's repeat mode; refusals and transport failures merge like any command. */
+  async #executeRepeat(targets, mode) {
+    if (!isRepeatMode(mode)) {
+      throw new ValidationError('repeat mode must be off, one or all', {
+        code: 'INVALID_REPEAT_MODE', field: 'mode', value: mode
+      });
+    }
+    const applied = [];
+    const skipped = [];
+    for (const device of targets) {
+      const color = device.color.value;
+      try {
+        const result = await this.#gateway.setRepeat(color, mode, device.position.value);
+        for (const c of result.applied) applied.push(c);
+        for (const entry of result.skipped) {
+          const out = { color: entry.color, reason: entry.reason };
+          if (entry.message) out.message = entry.message;
+          skipped.push(out);
+        }
+      } catch (err) {
+        if (err?.name !== 'InfrastructureError') throw err;
+        const cause = TRANSPORT_CAUSE[err.code];
+        this.#logger.warn?.('playback-hub.command.repeat_failed', { color, mode, code: err.code, error: err.message });
+        skipped.push(cause
+          ? { color, reason: 'unreachable', cause }
+          : { color, reason: 'failed', message: `${speakerLabel(device)}: the hub couldn't set repeat (it may need an update).` });
+      }
+    }
+    this.#logger.info?.('playback-hub.command.result', {
+      action: 'repeat', targets: targets.map(d => d.color.value), mode, applied,
+      skipped: skipped.map(s => (s.cause ? `${s.color}:${s.reason}:${s.cause}` : `${s.color}:${s.reason}`))
+    });
     return new CommandResult({ applied, skipped });
   }
 
@@ -209,6 +256,8 @@ export class SendHubCommand {
       durationMin: baseCommand.durationMin,
       shuffle: baseCommand.shuffle,
       start: baseCommand.start,
+      repeat: baseCommand.repeat,
+      startSeconds: baseCommand.startSeconds,
       dispatchId: baseCommand.dispatchId
     });
   }

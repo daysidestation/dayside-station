@@ -446,6 +446,82 @@ describe('HttpPlaybackHubAdapter', () => {
     });
   });
 
+  describe('repeat and start_seconds', () => {
+    const hub = (status, payload, seen = {}) => listenWith((req, res) => {
+      let body = '';
+      req.on('data', c => { body += c; });
+      req.on('end', () => {
+        seen.path = req.url;
+        seen.body = body ? JSON.parse(body) : null;
+        res.statusCode = status;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(payload));
+      });
+    });
+    const play = (extra) => new PlayCommand({ action: 'play', queue: QueueRef.parse('670208'), ...extra });
+
+    it('puts repeat and start_seconds in the play body', async () => {
+      const seen = {};
+      server = (await hub(200, { ok: true, applied: ['red'], skipped: [] }, seen)).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      await adapter.sendCommand(play({ repeat: 'one', startSeconds: 7.3 }), [makeDevice('red')]);
+      expect(seen.body).toMatchObject({ repeat: 'one', start_seconds: 7.3 });
+    });
+
+    it('omits them when absent', async () => {
+      const seen = {};
+      server = (await hub(200, { ok: true, applied: ['red'], skipped: [] }, seen)).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      await adapter.sendCommand(play({}), [makeDevice('red')]);
+      expect(seen.body).not.toHaveProperty('repeat');
+      expect(seen.body).not.toHaveProperty('start_seconds');
+    });
+
+    it('startSeconds of 0 is sent', async () => {
+      const seen = {};
+      server = (await hub(200, { ok: true, applied: ['red'], skipped: [] }, seen)).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      await adapter.sendCommand(play({ startSeconds: 0 }), [makeDevice('red')]);
+      expect(seen.body.start_seconds).toBe(0);
+    });
+
+    it('setRepeat posts {mode} to the slot and reports applied', async () => {
+      const seen = {};
+      server = (await hub(200, { ok: true, mode: 'all' }, seen)).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      const result = await adapter.setRepeat('red', 'all', 3);
+      expect(seen.path).toBe('/api/playback/3/repeat');
+      expect(seen.body).toEqual({ mode: 'all' });
+      expect(result.applied).toEqual(['red']);
+    });
+
+    it('a 409 not_supported is a not_allowed skip', async () => {
+      server = (await hub(409, { ok: false, error: 'not_supported' })).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      const result = await adapter.setRepeat('red', 'one', 1);
+      expect(result.applied).toEqual([]);
+      expect(result.skipped).toEqual([{ color: 'red', reason: 'not_allowed' }]);
+    });
+
+    it('a 404 is an unknown_target skip; a 400 is bad_request', async () => {
+      server = (await hub(404, { error: 'unknown slot' })).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      expect((await adapter.setRepeat('red', 'one', 1)).skipped[0]).toMatchObject({ color: 'red', reason: 'unknown_target' });
+      await new Promise(resolve => server.close(resolve));
+      server = (await hub(400, { error: 'bad mode' })).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      expect((await adapter.setRepeat('red', 'one', 1)).skipped[0]).toMatchObject({ color: 'red', reason: 'bad_request' });
+    });
+
+    it('playback() accepts the repeat action', async () => {
+      const seen = {};
+      server = (await hub(200, { ok: true, mode: 'off' }, seen)).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      expect(await adapter.playback(2, 'repeat', { mode: 'off' })).toMatchObject({ ok: true });
+      expect(seen.path).toBe('/api/playback/2/repeat');
+    });
+  });
+
   describe('timeouts', () => {
     const slowHub = (ms) => listenWith((req, res) => {
       req.on('data', () => {});

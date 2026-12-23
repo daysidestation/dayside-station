@@ -185,6 +185,15 @@ export class FakeHubGateway extends IPlaybackHubGateway {
     return this.fixResult ?? { ok: true, code: 'playing', result: 'Playing: test' };
   }
 
+  /** Records setRepeat calls; answers `repeatResult` (settable) or applied. */
+  repeatCalls = [];
+  repeatResult = null;
+
+  async setRepeat(color, mode, slot) {
+    this.repeatCalls.push({ color, mode, slot });
+    return this.repeatResult ?? new CommandResult({ applied: [color], skipped: [] });
+  }
+
   async verifyAudio(color) {
     this.verifyCalls.push({ color });
     if (this.#verifyError) {

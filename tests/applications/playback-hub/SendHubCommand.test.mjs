@@ -278,20 +278,69 @@ describe('SendHubCommand', () => {
 
   describe('supports', () => {
     it('false until the gateway has seen features', () => {
-      expect(useCase.supports).toEqual({ shuffle: false, start: false, watchlist: false });
+      expect(useCase.supports).toEqual({ shuffle: false, start: false, repeat: false, watchlist: false });
     });
     it('true after the hub lists them', () => {
       gateway.setFeatures(['shuffle', 'start', 'skip_reasons', 'fast_play']);
-      expect(useCase.supports).toEqual({ shuffle: true, start: true, watchlist: false });
+      expect(useCase.supports).toEqual({ shuffle: true, start: true, repeat: false, watchlist: false });
     });
     it('per feature', () => {
       gateway.setFeatures(['start']);
-      expect(useCase.supports).toEqual({ shuffle: false, start: true, watchlist: false });
+      expect(useCase.supports).toEqual({ shuffle: false, start: true, repeat: false, watchlist: false });
+    });
+    it('repeat is true only once the hub lists it', () => {
+      gateway.setFeatures(['repeat']);
+      expect(useCase.supports).toEqual({ shuffle: false, start: false, repeat: true, watchlist: false });
     });
     it('a gateway with no features property → false', () => {
       const bare = { sendCommand: async () => new CommandResult({}) };
       const uc = new SendHubCommand({ headsetHubGateway: bare, hubConfigRepository: repo });
-      expect(uc.supports).toEqual({ shuffle: false, start: false, watchlist: false });
+      expect(uc.supports).toEqual({ shuffle: false, start: false, repeat: false, watchlist: false });
+    });
+  });
+
+  describe('repeat and startSeconds', () => {
+    beforeEach(() => repo.setConfig(makeConfig([makeDevice({ color: 'red' })])));
+
+    it('a play forwards valid repeat and startSeconds to the gateway', async () => {
+      await useCase.execute({ action: 'play', target: 'red', contentId: '670208', repeat: 'one', startSeconds: 7.3 });
+      expect(gateway.lastCall.playCommand.repeat).toBe('one');
+      expect(gateway.lastCall.playCommand.startSeconds).toBe(7.3);
+    });
+    it('absent or invalid values are left out', async () => {
+      await useCase.execute({ action: 'play', target: 'red', contentId: '670208' });
+      expect(gateway.lastCall.playCommand.repeat).toBeNull();
+      expect(gateway.lastCall.playCommand.startSeconds).toBeNull();
+      await useCase.execute({ action: 'play', target: 'red', contentId: '670208', repeat: 'forever', startSeconds: -1 });
+      expect(gateway.lastCall.playCommand.repeat).toBeNull();
+      expect(gateway.lastCall.playCommand.startSeconds).toBeNull();
+      await useCase.execute({ action: 'play', target: 'red', contentId: '670208', startSeconds: Number.NaN });
+      expect(gateway.lastCall.playCommand.startSeconds).toBeNull();
+    });
+    it('the repeat and startSeconds survive volume clamping', async () => {
+      await useCase.execute({ action: 'play', target: 'red', contentId: '670208', volume: 100, repeat: 'all', startSeconds: 2 });
+      expect(gateway.lastCall.playCommand.repeat).toBe('all');
+      expect(gateway.lastCall.playCommand.startSeconds).toBe(2);
+    });
+    it('action repeat asks the gateway for the target slot', async () => {
+      const result = await useCase.execute({ action: 'repeat', target: 'red', mode: 'one' });
+      expect(gateway.repeatCalls).toEqual([{ color: 'red', mode: 'one', slot: 1 }]);
+      expect(result.applied).toEqual(['red']);
+    });
+    it('a hub refusal comes back as a skip', async () => {
+      gateway.repeatResult = new CommandResult({ applied: [], skipped: [{ color: 'red', reason: 'not_allowed' }] });
+      const result = await useCase.execute({ action: 'repeat', target: 'red', mode: 'all' });
+      expect(result.applied).toEqual([]);
+      expect(result.skipped).toEqual([{ color: 'red', reason: 'not_allowed' }]);
+    });
+    it('a bad mode is a ValidationError and asks nothing', async () => {
+      await expect(useCase.execute({ action: 'repeat', target: 'red', mode: 'sometimes' })).rejects.toBeInstanceOf(ValidationError);
+      expect(gateway.repeatCalls).toEqual([]);
+    });
+    it('a transport failure is a skip, the loop goes on', async () => {
+      gateway.setRepeat = async () => { throw new InfrastructureError('t', { code: 'HUB_TIMEOUT' }); };
+      const result = await useCase.execute({ action: 'repeat', target: 'red', mode: 'off' });
+      expect(result.skipped).toEqual([{ color: 'red', reason: 'unreachable', cause: 'timeout' }]);
     });
   });
 

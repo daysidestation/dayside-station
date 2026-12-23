@@ -89,7 +89,7 @@ export function mapHubStatus(json) {
 }
 
 /** Remote actions `POST /api/playback/<slot>/<action>` accepts. */
-export const PLAYBACK_ACTIONS = Object.freeze(['toggle', 'play', 'pause', 'next', 'prev', 'seek', 'jump', 'volume', 'stop']);
+export const PLAYBACK_ACTIONS = Object.freeze(['toggle', 'play', 'pause', 'next', 'prev', 'seek', 'jump', 'volume', 'repeat', 'stop']);
 
 const hubMessage = (body) => {
   if (!body || typeof body !== 'object') return null;
@@ -346,6 +346,31 @@ export class HttpPlaybackHubAdapter extends IPlaybackHubGateway {
   }
 
   /**
+   * Set a slot's repeat mode (`POST /api/playback/<slot>/repeat {mode}`).
+   * A hub that refuses (409 `not_supported`, a profile slot) comes back as a
+   * `not_allowed` skip, like any other refusal in a CommandResult.
+   *
+   * @param {string} color
+   * @param {'off'|'one'|'all'} mode
+   * @param {number} slot - the slot the color is bound to
+   * @returns {Promise<CommandResult>}
+   */
+  async setRepeat(color, mode, slot) {
+    if (!Number.isInteger(slot) || slot < 1) {
+      throw new InfrastructureError('playback hub setRepeat: slot must be a positive integer', { code: 'INVALID_SLOT', value: slot });
+    }
+    const path = `/api/playback/${slot}/repeat`;
+    const response = await this.#request('POST', path, { mode }, this.#commandTimeoutMs);
+    if (response.status === 409 && response.body?.error === 'not_supported') {
+      return new CommandResult({ applied: [], skipped: [skipEntry(color, 'not_allowed')] });
+    }
+    const answer = this.#remoteAnswer(path, response);
+    if (answer.ok) return new CommandResult({ applied: [color], skipped: [] });
+    const reason = answer.reason === 'unknown_slot' ? 'unknown_target' : answer.reason === 'rejected' ? 'bad_request' : 'not_playing';
+    return new CommandResult({ applied: [], skipped: [skipEntry(color, reason, answer.message)] });
+  }
+
+  /**
    * GET /api/queue/<slot> — what the slot's player has queued.
    *
    * Answers `{ ok: true, current: number|null, items: [{index, plexId, title}] }`
@@ -423,6 +448,8 @@ export class HttpPlaybackHubAdapter extends IPlaybackHubGateway {
     }
     if (typeof playCommand.shuffle === 'boolean') body.shuffle = playCommand.shuffle;
     if (typeof playCommand.start === 'string' && playCommand.start.length > 0) body.start = playCommand.start;
+    if (typeof playCommand.repeat === 'string' && playCommand.repeat.length > 0) body.repeat = playCommand.repeat;
+    if (typeof playCommand.startSeconds === 'number') body.start_seconds = playCommand.startSeconds;
     if (playCommand.dispatchId) body.dispatch_id = playCommand.dispatchId;
     return body;
   }

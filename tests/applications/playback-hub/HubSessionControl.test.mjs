@@ -13,8 +13,8 @@ const configRepository = {
   }),
 };
 
-function rig({ answer = { ok: true, body: { ok: true } }, snapshot } = {}) {
-  const gateway = { playback: vi.fn(async () => (typeof answer === 'function' ? answer() : answer)) };
+function rig({ answer = { ok: true, body: { ok: true } }, snapshot, features = [] } = {}) {
+  const gateway = { features, playback: vi.fn(async () => (typeof answer === 'function' ? answer() : answer)) };
   const logs = [];
   const logger = { info: (e, d) => logs.push({ level: 'info', e, d }), warn: (e, d) => logs.push({ level: 'warn', e, d }) };
   const refresh = vi.fn(async () => true);
@@ -99,6 +99,33 @@ describe('HubSessionControl queue and config', () => {
     const out = await r.control.config('speaker-grey', { setting: 'volume', value: 90, commandId: 'c1' });
     expect(out).toMatchObject({ ok: true, volume: 70 });
     expect(r.gateway.playback).toHaveBeenCalledWith(5, 'volume', { volume: 90 });
+  });
+
+  it.each(['off', 'one', 'all'])('repeat %s goes to the hub when it lists repeat', async (mode) => {
+    const r = rig({ features: ['repeat'] });
+    const out = await r.control.config('speaker-grey', { setting: 'repeat', value: mode, commandId: 'c1' });
+    expect(out).toMatchObject({ ok: true, commandId: 'c1' });
+    expect(r.gateway.playback).toHaveBeenCalledTimes(1);
+    expect(r.gateway.playback).toHaveBeenCalledWith(5, 'repeat', { mode });
+    expect(r.refresh).toHaveBeenCalled();
+  });
+
+  it('an invalid repeat mode is refused as invalid and asks the hub nothing', async () => {
+    const r = rig({ features: ['repeat'] });
+    expect(await r.control.config('speaker-grey', { setting: 'repeat', value: 'sometimes', commandId: 'c1' })).toMatchObject({ ok: false, code: 'INVALID_ENVELOPE' });
+    expect(r.gateway.playback).not.toHaveBeenCalled();
+  });
+
+  it('an older hub (no repeat feature) keeps the existing refusal', async () => {
+    const r = rig({ features: ['shuffle', 'start'] });
+    expect(await r.control.config('speaker-grey', { setting: 'repeat', value: 'one', commandId: 'c1' }))
+      .toMatchObject({ ok: false, code: 'UNSUPPORTED', error: "Repeat can't change on a speaker." });
+    expect(r.gateway.playback).not.toHaveBeenCalled();
+  });
+
+  it('shuffle stays refused even when the hub lists repeat', async () => {
+    const r = rig({ features: ['repeat', 'shuffle'] });
+    expect(await r.control.config('speaker-grey', { setting: 'shuffle', value: true, commandId: 'c1' })).toMatchObject({ ok: false, code: 'UNSUPPORTED' });
   });
 
   it.each(['shuffle', 'repeat', 'shader', 'playbackRate'])('config %s is unsupported', async (setting) => {

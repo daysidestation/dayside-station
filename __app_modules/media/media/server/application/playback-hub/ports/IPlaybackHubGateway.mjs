@@ -27,12 +27,16 @@
  *   stop. `reason` is not_playing (409) | unknown_slot (404) | rejected (400).
  *   Transport failures throw like sendCommand.
  *
+ * setRepeat(color, mode, slot): Promise<CommandResult>
+ *   Set a slot's repeat mode (`off|one|all`). A hub refusal comes back as a
+ *   skip (`not_allowed` when the slot cannot repeat), never a throw.
+ *
  * getQueue(slot): Promise<{ok:true, current, items:[{index, plexId, title}]} | {ok:false, reason, message}>
  *   What the slot's player has queued (`GET /api/queue/<slot>`).
  *
  * features: string[]
- *   What the hub last said it supports (`shuffle`, `start`, `skip_reasons`,
- *   `fast_play`). Empty until seen; the base class always answers empty.
+ *   What the hub last said it supports (`shuffle`, `start`, `repeat`,
+ *   `skip_reasons`, `fast_play`). Empty until seen; the base class always answers empty.
  */
 
 /**
@@ -64,6 +68,11 @@ export class IPlaybackHubGateway {
   /** @returns {Promise<object>} see the contract above */
   async playback(slot, action, body) {
     throw new Error('IPlaybackHubGateway.playback must be implemented');
+  }
+
+  /** @returns {Promise<object>} see the contract above */
+  async setRepeat(color, mode, slot) {
+    throw new Error('IPlaybackHubGateway.setRepeat must be implemented');
   }
 
   /** @returns {Promise<object>} see the contract above */

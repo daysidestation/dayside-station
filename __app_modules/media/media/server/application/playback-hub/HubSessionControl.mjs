@@ -17,6 +17,8 @@
  *   queue jump {queueItemId}      → jump {index} (`hub:<slot>:<index>`, as
  *                                   HubFleetBridge publishes the queue)
  *   config volume v               → volume {volume: v}; answers the volume set
+ *   config repeat off|one|all     → repeat {mode}, once the hub lists `repeat`
+ *                                   (an older hub refuses it in plain words)
  *
  * Everything else answers `{ok:false, code:'UNSUPPORTED', error}` in plain
  * words (HTTP 422). Outcomes:
@@ -37,6 +39,7 @@
  * @module media/playback-hub/application/HubSessionControl
  */
 
+import { isRepeatMode } from '../../../../../../shared/contracts/media/commands.mjs';
 import { HUB_SPEAKER_ID_PREFIX as SPEAKER_PREFIX } from '../../../../../../shared/contracts/media/hubSpeaker.mjs';
 const DEFAULT_IDEMPOTENCY_TTL_MS = 60000;
 
@@ -137,12 +140,25 @@ export class HubSessionControl {
 
   config(deviceId, { setting, value, commandId } = {}) {
     return this.#run(deviceId, 'config', setting, commandId, { setting, value }, async (ctx) => {
+      if (setting === 'repeat' && this.#supportsRepeat()) {
+        if (!isRepeatMode(value)) return ctx.invalid('Repeat needs off, one or all.');
+        return this.#press(ctx, 'repeat', { mode: value });
+      }
       if (setting !== 'volume') return ctx.unsupported(CONFIG_WORDS[setting] || `${ctx.label} has no "${setting}" setting.`);
       if (!isFiniteNumber(value)) return ctx.invalid('Volume needs a number from 0 to 100.');
       const result = await this.#press(ctx, 'volume', { volume: Math.min(100, Math.max(0, value)) });
       if (result.ok && isFiniteNumber(result.hubBody?.volume)) result.volume = result.hubBody.volume;
       return result;
     });
+  }
+
+  /** Whether the hub has said it can repeat (an older hub has not). */
+  #supportsRepeat() {
+    try {
+      return Array.isArray(this.#gateway.features) && this.#gateway.features.includes('repeat');
+    } catch {
+      return false;
+    }
   }
 
   input(deviceId, { action, commandId } = {}) {
