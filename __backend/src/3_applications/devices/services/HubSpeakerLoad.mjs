@@ -35,7 +35,8 @@
  * it: steps `link` / `fetch` / `start` narrate the hub's own stages, then
  * `playback: confirmed`, or `playback: failed` with `error: 'not-sounding'`
  * after CONFIRM_TIMEOUT_MS. The result returned to the caller is the same with
- * or without it; a newer cast to the speaker ends the earlier watch.
+ * or without it; a newer cast to the speaker, once delivered, ends the earlier
+ * watch (one that is refused or fails leaves it running).
  *
  * The progress stream is the screen one (`wake-progress` steps on
  * `homeline:<deviceId>`), so the Media app's progress line and the
@@ -263,12 +264,6 @@ export class HubSpeakerLoad {
    */
   async load(deviceId, query, { device, dispatchId, startTime, emit, adoptSnapshot = null, isCancelled = null, requirePlaybackConfirmation = false, watch = null }) {
     const color = hubSpeakerColor(deviceId, device);
-    // A newer cast to this speaker is the one that matters: the earlier one stops waiting.
-    const earlier = this.#watches.get(deviceId);
-    if (earlier) {
-      earlier.end();
-      this.#logger.info?.('wake-and-load.hub-speaker.watch-superseded', { deviceId, dispatchId: earlier.dispatchId, by: dispatchId });
-    }
     const result = { ok: false, deviceId, dispatchId, delivery: 'playback-hub', steps: {}, canProceed: false, allowOverride: false, coldWake: false, cameraAvailable: true };
     const finish = () => { result.totalElapsedMs = this.#clock.now() - startTime; return result; };
     const refuse = (code, { message = null, detail = null } = {}) => {
@@ -374,6 +369,14 @@ export class HubSpeakerLoad {
       this.#logger.warn?.('wake-and-load.hub-speaker.unacknowledged', { deviceId, dispatchId, color, contentId: request.contentId });
     }
 
+    // Delivered: this cast is now the one that matters, and the earlier cast to
+    // this speaker stops waiting. Not before: a newer load that is refused or
+    // fails leaves the earlier one playing, and it is still watched.
+    const earlier = this.#watches.get(deviceId);
+    if (earlier && earlier.dispatchId !== dispatchId) {
+      earlier.end();
+      this.#logger.info?.('wake-and-load.hub-speaker.watch-superseded', { deviceId, dispatchId: earlier.dispatchId, by: dispatchId });
+    }
     emit('load', 'done', { method: 'playback-hub', hubAck });
     result.steps.load = { ok: true, method: 'playback-hub', contentId: request.contentId, hubAck };
     result.ok = true;

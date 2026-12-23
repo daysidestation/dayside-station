@@ -314,6 +314,46 @@ describe('HubSpeakerLoad watches a delivered cast until the speaker sounds it', 
     expect(w.after('d2').at(-1)).toMatchObject({ step: 'playback', status: 'failed', error: 'not-sounding' });
   });
 
+  it('a newer cast the hub refuses leaves the earlier cast watched: it still confirms', async () => {
+    const w = watchSetup();
+    await w.cast(QUERY, { dispatchId: 'd1' });
+    w.sendHubCommand.execute.mockResolvedValueOnce({ applied: [], skipped: [{ color: 'test', reason: 'contention' }] });
+    const refused = await w.cast({ queue: 'plex:617243', startItem: '617795' }, { dispatchId: 'd2' });
+    expect(refused.ok).toBe(false);
+    expect(w.listeners.size).toBe(1);
+    w.publish(sounding('plex:617794'));
+    expect(w.after('d1').at(-1)).toMatchObject({ step: 'playback', status: 'confirmed', contentId: 'plex:617794' });
+    expect(w.live()).toBe(0);
+  });
+
+  it('a newer load that is refused before sending, or whose send throws, leaves the earlier watch', async () => {
+    const w = watchSetup();
+    await w.cast(QUERY, { dispatchId: 'd1' });
+    await w.cast({ queue: 'plex:617243', op: 'add' }, { dispatchId: 'd2' });
+    w.sendHubCommand.execute.mockRejectedValueOnce(new Error('socket hang up'));
+    await w.cast(QUERY, { dispatchId: 'd3' });
+    expect(w.listeners.size).toBe(1);
+    w.publish(sounding('plex:617794'));
+    expect(w.after('d1').at(-1)).toMatchObject({ step: 'playback', status: 'confirmed' });
+  });
+
+  it('the earlier watch runs on while the newer cast is in flight, and ends silently once it is delivered', async () => {
+    const w = watchSetup();
+    await w.cast(QUERY, { dispatchId: 'd1' });
+    let deliver;
+    w.sendHubCommand.execute.mockImplementationOnce(() => new Promise((resolve) => { deliver = resolve; }));
+    const pending = w.cast({ queue: 'plex:617243', startItem: '617795' }, { dispatchId: 'd2', watch: null });
+    await Promise.resolve();
+    expect(w.listeners.size).toBe(1);
+    deliver({ applied: ['test'], skipped: [] });
+    await pending;
+    expect(w.listeners.size).toBe(0);
+    expect(w.live()).toBe(0);
+    w.publish(sounding('plex:617794'));
+    w.advance(LINK_CEILING_MS);
+    expect(steps(w.after('d1'))).toEqual([]);
+  });
+
   it('stop() ends every watch: no timer left, no listener, nothing reported', async () => {
     const w = watchSetup();
     await w.cast(QUERY);
