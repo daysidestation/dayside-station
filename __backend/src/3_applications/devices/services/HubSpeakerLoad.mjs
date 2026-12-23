@@ -48,8 +48,9 @@
  *
  * A move onto a speaker (an adopt dispatch with the session's snapshot) is a
  * hub play of that session's queue: the current item's container as the
- * content, the current item as `start`, and `shuffle` when the session was
- * shuffled. It is offered only once the hub honours `start`
+ * content, the current item as `start` at the session's position
+ * (`startSeconds`), `shuffle` when the session was shuffled, and the
+ * session's `repeat`. It is offered only once the hub honours `start`
  * (`sendHubCommand.supports.start === true`); before that it is refused as
  * `no-handoff`. Only a session that plays one whole Plex container can move
  * (every queue item from the current item's container, more than one item);
@@ -148,7 +149,7 @@ function wholeContainerId(snapshot) {
 }
 
 /**
- * A move onto a speaker: `{ contentId, kind, start?, shuffle? }` from the
+ * A move onto a speaker: `{ contentId, kind, start?, shuffle?, startSeconds?, repeat? }` from the
  * session snapshot, or `{ refusal }` when the session is not one whole Plex
  * container the hub can play.
  */
@@ -157,7 +158,16 @@ export function speakerHandoffRequest(snapshot) {
   if (!contentId) return { refusal: 'handoff-unsupported' };
   const start = hubPlayableContentId(snapshot?.currentItem?.contentId);
   const shuffle = snapshot?.config?.shuffle === true;
-  return { contentId, kind: 'handoff', ...(start ? { start } : {}), ...(shuffle ? { shuffle: true } : {}) };
+  // The session's own spot and repeat travel with it, read the way a cast
+  // query's are (normalizeCastIntent); the offset only means something with a start item.
+  const intent = normalizeCastIntent({ startSeconds: start ? snapshot?.position : undefined, repeat: snapshot?.config?.repeat });
+  return {
+    contentId, kind: 'handoff',
+    ...(start ? { start } : {}),
+    ...(shuffle ? { shuffle: true } : {}),
+    ...(intent.startSeconds !== undefined ? { startSeconds: intent.startSeconds } : {}),
+    ...(intent.repeat ? { repeat: intent.repeat } : {}),
+  };
 }
 
 /** The refusal code for an error the use case threw. */

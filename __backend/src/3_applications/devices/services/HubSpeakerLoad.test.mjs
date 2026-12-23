@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { HubSpeakerLoad } from './HubSpeakerLoad.mjs';
+import { HubSpeakerLoad, speakerHandoffRequest } from './HubSpeakerLoad.mjs';
 
 const DEVICE = { type: 'speaker' };
 const DEVICE_ID = 'speaker-test';
@@ -60,6 +60,43 @@ describe('HubSpeakerLoad honors the cast intent', () => {
     const { sendHubCommand, run } = setup({ start: true });
     await run({ queue: 'plex:617243', shuffle: '1' });
     expect(sendHubCommand.execute.mock.calls[0][0]).toMatchObject({ shuffle: true });
+  });
+});
+
+describe('A move onto a speaker carries repeat and the spot', () => {
+  // The session snapshot a hand-off sends (useHandOff/screenMove adopt load).
+  const session = (config = {}, position = 42.5) => ({
+    state: 'playing', position,
+    currentItem: { contentId: 'plex:617794', containerContentId: 'plex:617243' },
+    queue: { currentIndex: 1, items: [
+      { contentId: 'plex:617793', containerContentId: 'plex:617243' },
+      { contentId: 'plex:617794', containerContentId: 'plex:617243' },
+    ] },
+    config: { shuffle: false, repeat: 'off', ...config },
+  });
+
+  it('reads repeat, the current item and its offset from the session', () => {
+    expect(speakerHandoffRequest(session({ repeat: 'one' }))).toEqual({
+      contentId: 'plex:617243', kind: 'handoff', start: 'plex:617794', startSeconds: 42.5, repeat: 'one',
+    });
+  });
+
+  it('sends them to a hub that supports start and repeat', async () => {
+    const sendHubCommand = { execute: vi.fn().mockResolvedValue({ applied: ['test'], skipped: [] }), supports: { start: true, repeat: true } };
+    const load = new HubSpeakerLoad({ sendHubCommand, clock: { now: () => 1000 }, logger: { info: vi.fn(), warn: vi.fn() } });
+    const result = await load.load(DEVICE_ID, {}, {
+      device: DEVICE, dispatchId: 'd1', startTime: 900, emit: vi.fn(), adoptSnapshot: session({ repeat: 'all' }),
+    });
+    expect(result.ok).toBe(true);
+    expect(sendHubCommand.execute).toHaveBeenCalledWith(expect.objectContaining({
+      contentId: 'plex:617243', start: 'plex:617794', startSeconds: 42.5, repeat: 'all',
+    }));
+  });
+
+  it('leaves out an unknown repeat mode and a spot that is not a number', () => {
+    const request = speakerHandoffRequest(session({ repeat: 'sometimes' }, null));
+    expect(request).not.toHaveProperty('repeat');
+    expect(request).not.toHaveProperty('startSeconds');
   });
 });
 
