@@ -61,6 +61,8 @@ content_source: files
 suggestions:
   grid_size: 8
   lookback_days: 6 # with today, one week of shows: leaves room for something new
+  memorable_max: 3 # several, because a show already on the screen is left out
+  memorable_pool_size: 30
 
 content:
   library: video/workouts

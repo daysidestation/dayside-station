@@ -43,6 +43,7 @@ const TICK_S = 5;
 const WEEKS = 12;
 // A video watched longer ago than this counts as new again, so there is always a next one.
 const WATCHED_DAYS = 21;
+const PROGRAM_WEEKS = 4; // how long the family stays with one show before the next
 const DEVICE = 'demo-fitness';
 const LEFT_OFF_AT = 0.46; // how far into a Resumable show's latest video the family stopped
 const PEOPLE = readContent('fitness/people');
@@ -73,8 +74,8 @@ function heartRates(role, ticks, random) {
 function videoFor(date, { videos }) {
   if (!videos) return null;
   const week = weekNumber(date);
-  const show = WORKOUT_SHOWS[videos[week % videos.length]];
-  return { show, video: show.videos[Math.floor(week / videos.length) % show.videos.length] };
+  const show = WORKOUT_SHOWS[videos[Math.floor(week / PROGRAM_WEEKS) % videos.length]];
+  return { show, video: show.videos[week % show.videos.length] };
 }
 
 /** One planned workout, in memory only. */

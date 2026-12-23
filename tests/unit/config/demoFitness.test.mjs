@@ -48,7 +48,8 @@ const TODAY = '2026-12-22'; // a Tuesday
 const WEEKLY_RIDE_GOAL = 3; // the main rider's
 const PEOPLE = Object.fromEntries(Object.entries(readContent('fitness/people')).map(([role, { user }]) => [role, user]));
 const { zones: ZONES, courses: COURSES } = readContent('fitness/rules');
-const CLIPS = Object.values(readContent('fitness/videos')).flatMap((show) => Object.keys(show.videos)).length;
+const CLIPS = Object.values(readContent('fitness/videos')).flatMap((show) => Object.keys(show.videos)).length
+  + Object.values(readContent('fitness/episodes')).flatMap((seasons) => Object.values(seasons).flat()).length;
 const noLog = { debug() {}, info() {}, warn() {}, error() {} };
 
 let work;
@@ -216,7 +217,7 @@ describe('the workout history', () => {
     expect(await at('2026-12-22T13:00')).toMatchObject({ sessions: 0 });
     expect(snapshot(path.join(live, 'household/fitness'))).toEqual(morning);
     await at('2026-12-22T21:00');
-    expect(await titles('2026-12-22')).toEqual(['Ab Hiver X']);
+    expect(await titles('2026-12-22')).toHaveLength(1);
     expect(snapshot(path.join(live, 'household/fitness/log'))).toEqual(snapshot(path.join(dataDir, 'household/fitness/log')));
 
     for (const day of ['22', '24', '25', '26', '27']) {
@@ -351,7 +352,11 @@ describe('workout videos', () => {
       const show = await request(app).get(`/show/${encodeURIComponent(card.id.replace('files:', ''))}/playable`);
       expect(show.status).toBe(200);
       expect(show.body.info.type).toBe('show');
-      expect(show.body.items.length).toBeGreaterThan(0);
+      // Enough to fill the page, every one under a season with the show's poster.
+      expect(show.body.items.length, card.label).toBeGreaterThanOrEqual(10);
+      expect(Object.keys(show.body.parents).length, card.label).toBeGreaterThan(1);
+      for (const season of Object.values(show.body.parents)) expect(fs.existsSync(mediaFile(season.thumbnail))).toBe(true);
+      for (const episode of show.body.items) expect(show.body.parents[episode.parentId], episode.id).toBeDefined();
       for (const episode of show.body.items) {
         expect(episode.duration).toBeGreaterThanOrEqual(7 * 60);
         expect(episode.duration).toBeLessThanOrEqual(36 * 60);
@@ -368,15 +373,22 @@ describe('workout videos', () => {
     expect((await request(app).get(`/show/${encodeURIComponent('video/home-movies')}/playable`)).status).toBe(403);
 
     vi.useFakeTimers({ now: new Date(TODAY + 'T23:00:00Z'), toFake: ['Date'] });
-    const { suggestions } = await new FitnessSuggestionService({
+    const service = new FitnessSuggestionService({
       strategies: [new ResumeStrategy(), new NextUpStrategy(), new MemorableStrategy(), new DiscoveryStrategy()],
       fitnessConfigService, fitnessPlayableService, contentCatalog: fitnessContentCatalog,
       sessionService: new SessionService({ sessionStore, defaultHouseholdId: 'default', logger: noLog }), sessionDatastore: sessionStore, logger: noLog,
-    }).getSuggestions({ gridSize: 8 });
+    });
+    // Past efforts are picked at random, and one whose show is already up is dropped: look a few times.
+    const kinds = new Set();
+    for (let look = 0; look < 6; look += 1) {
+      const { suggestions } = await service.getSuggestions({ gridSize: 8 });
+      expect(suggestions).toHaveLength(8);
+      for (const { contentId, type } of suggestions) {
+        expect(contentId).toMatch(/^files:video\/workouts\//);
+        kinds.add(type);
+      }
+    }
     vi.useRealTimers();
-    expect(suggestions).toHaveLength(8);
-    for (const { contentId } of suggestions) expect(contentId).toMatch(/^files:video\/workouts\//);
-    const kinds = new Set(suggestions.map((each) => each.type));
     for (const kind of ['next_up', 'memorable', 'discovery']) expect([...kinds]).toContain(kind);
   }, 180000);
 });

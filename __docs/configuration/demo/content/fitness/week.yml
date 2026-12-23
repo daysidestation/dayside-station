@@ -2,7 +2,8 @@
 #
 # people: who takes part (the names in people.yml), and the chance that they do. 1 is always.
 # includes: a bike race, a run of the glider game, or a round with the reflex ball.
-# videos: shows followed along with, a different one each week, by their names in videos.yml.
+# videos: shows followed along with, one episode a week for four weeks and then the next show,
+#   by their names in videos.yml.
 # appearsNextDay: the workout shows up only after midnight.
 #
 # The main rider's goal is three rides a week. Two are done by a quarter to nine on Monday morning

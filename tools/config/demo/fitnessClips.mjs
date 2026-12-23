@@ -18,21 +18,45 @@ export const CLIP_LIBRARY = 'video/workouts';
 const SECONDS = 60; // drawn once, then repeated to the video's full length
 const [WIDTH, HEIGHT, FPS] = [640, 360, 15];
 
-const SHOWS = readContent('fitness/videos');
+/**
+ * A show's first videos are each drawn. The rest of its episodes borrow those
+ * drawings in turn, so a full season costs no more time or disk than a few.
+ */
+function withEveryEpisode(shows, episodes) {
+  return Object.fromEntries(Object.entries(shows).map(([id, show]) => {
+    const drawn = Object.keys(show.videos);
+    const videos = { ...show.videos };
+    const seasons = Object.entries(episodes[id] ?? {}).map(([title, lines], at) => {
+      const names = at === 0 ? [...drawn] : [];
+      for (const line of lines) {
+        const [episode, summary] = line.split(' | ');
+        const count = Object.keys(videos).length;
+        const name = `${String(count + 1).padStart(2, '0')}-${episode.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+        const sameAs = drawn[count % drawn.length];
+        videos[name] = { title: episode, summary, sameAs, figure: show.videos[sameAs].figure };
+        names.push(name);
+      }
+      return { title, episodes: names };
+    });
+    return [id, { ...show, videos, seasons }];
+  }));
+}
+
+const SHOWS = withEveryEpisode(readContent('fitness/videos'), readContent('fitness/episodes'));
 
 /** Every show, with its folder inside the media folder and its videos in order. */
 export const WORKOUT_SHOWS = Object.freeze(Object.fromEntries(Object.entries(SHOWS).map(([id, show]) => {
   const folder = `${CLIP_LIBRARY}/${show.category}/${id}`;
   return [id, {
     contentId: `files:${folder}`, folder, title: show.title, labels: show.labels ?? [],
-    videos: Object.entries(show.videos).map(([name, { title, summary }]) => ({
+    videos: Object.entries(show.videos).map(([name, { title, summary, sameAs }]) => ({
       contentId: `files:${folder}/${name}.mp4`, title, summary,
-      minutes: show.minutes ?? 12 + Math.floor(makeRandom(`length:${id}/${name}`)() * 24),
+      minutes: show.minutes ?? 12 + Math.floor(makeRandom(`length:${id}/${sameAs ?? name}`)() * 24),
     })),
   }];
 })));
 const lengthOf = (id, name) => WORKOUT_SHOWS[id].videos.find(video => video.contentId.endsWith(`/${name}.mp4`)).minutes;
-const clipCount = Object.values(SHOWS).reduce((total, show) => total + Object.keys(show.videos).length, 0);
+export const clipCount = Object.values(SHOWS).reduce((total, show) => total + Object.keys(show.videos).length, 0);
 
 function run(ffmpeg, args) {
   const result = spawnSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', ...args], { encoding: 'utf8' });
@@ -75,6 +99,14 @@ function drawClip(ffmpeg, file, background, shape, beats, minutes) {
   } finally { fs.rmSync(minute, { force: true }); }
 }
 
+/** Another name for a drawn clip: the same file on disk where that is possible. */
+function shareClip(from, file) {
+  if (fs.existsSync(file)) return true;
+  if (!fs.existsSync(from)) return false;
+  try { fs.linkSync(from, file); } catch { fs.copyFileSync(from, file); }
+  return true;
+}
+
 /** Draw a picture that is missing, or that an earlier version took from the clip. One somebody replaced stays. */
 function makePicture(file, poster) {
   if (fs.existsSync(file) && !isOldStill(file)) return true;
@@ -103,12 +135,14 @@ export function makeClips({ mediaDir, ffmpeg = 'ffmpeg', dryRun = false }) {
   if (!mediaDir || spawnSync(ffmpeg, ['-version']).status !== 0) return { clips: 0, clipsSkipped: clipCount };
   if (dryRun) return { clips: clipCount, clipsSkipped: 0 };
   let clips = 0;
-  for (const [id, { title, summary, videos, labels, ...look }] of Object.entries(SHOWS)) {
+  for (const [id, { title, summary, videos, labels, seasons, ...look }] of Object.entries(SHOWS)) {
     const home = path.join(mediaDir, WORKOUT_SHOWS[id].folder);
     fs.mkdirSync(home, { recursive: true });
-    for (const [name, { title: episode, beats, figure = look.figure }] of Object.entries(videos)) {
+    for (const [name, { title: episode, beats, sameAs, figure = look.figure }] of Object.entries(videos)) {
       const clip = path.join(home, `${name}.mp4`);
-      if (!drawClip(ffmpeg, clip, look.background, look.accent, beats, lengthOf(id, name))) continue;
+      const made = sameAs ? shareClip(path.join(home, `${sameAs}.mp4`), clip)
+        : drawClip(ffmpeg, clip, look.background, look.accent, beats, lengthOf(id, name));
+      if (!made) continue;
       clips += 1;
       const [picture, cover] = [`${name}.jpg`, 'show.jpg'].map(file => path.join(home, file));
       if (!makePicture(picture, { ...look, figure, title: episode, wide: true })) still(ffmpeg, clip, picture, 'null');
@@ -116,7 +150,7 @@ export function makeClips({ mediaDir, ffmpeg = 'ffmpeg', dryRun = false }) {
     }
     const settings = path.join(home, 'metadata.yml');
     if (!fs.existsSync(settings)) writeWhole(settings, stringify({
-      title, summary, ...(labels ? { labels } : {}),
+      title, summary, ...(labels ? { labels } : {}), seasons,
       episodes: Object.fromEntries(Object.entries(videos).map(([name, video]) => [name, { title: video.title, summary: video.summary }])),
     }));
   }
