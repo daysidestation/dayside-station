@@ -41,6 +41,7 @@ import dev.daysidestation.dayside.shellkit.PlaySettings;
 import dev.daysidestation.dayside.shellkit.PlayWords;
 import dev.daysidestation.dayside.shellkit.SplitPlayButton;
 import dev.daysidestation.dayside.shellkit.TargetPicker;
+import dev.daysidestation.dayside.shellkit.TileGrid;
 import dev.daysidestation.dayside.shellkit.PayloadReady;
 import dev.daysidestation.dayside.shellkit.ShellStart;
 import dev.daysidestation.dayside.shellkit.Space;
@@ -340,23 +341,69 @@ public final class AdminActivity extends Activity {
         else openTriggerEditor();
     }
 
+    /** Whose tag is this: the household's faces, with a check on the person it already belongs to. */
     private void choosePerson() {
-        org.json.JSONArray people = detail.optJSONArray("people");
-        if (people == null || people.length() == 0) { say("No household members available."); return; }
-        String[] labels = new String[people.length()];
-        for (int i = 0; i < labels.length; i++) {
-            JSONObject person = people.optJSONObject(i);
-            labels[i] = person == null ? "Unavailable" : person.optString("name") + " · " + person.optString("id");
-        }
+        List<AdminModel.Person> people = model.people();
+        if (people.isEmpty()) { say("No household members available."); return; }
+        if (busy || (sheet != null && sheet.showing())) return;
+        BottomSheet picker = sheet = new BottomSheet(this);
         AdminModel shown = model;
-        dialog = new AlertDialog.Builder(this, DaysideTheme.alert()).setTitle("Assign person")
-                .setItems(labels, (d, i) -> {
-                    if (busy || model != shown || people.optJSONObject(i) == null) return;
-                    try {
-                        JSONObject fields = new JSONObject().put("personId", people.getJSONObject(i).get("id"));
-                        review("person", fields, labels[i], "");
-                    } catch (org.json.JSONException | IllegalArgumentException invalid) { say("Choose a current household member."); }
-                }).show();
+        TextView heading = t.text(this, "Whose tag is this?", Type.TITLE, t.ink, true);
+        heading.setPadding(dp(Space.L), dp(Space.S), dp(Space.L), dp(Space.S));
+        if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
+        picker.body().addView(heading);
+        TileGrid list = new TileGrid(this);
+        list.setPadding(dp(Space.M), 0, dp(Space.M), dp(Space.M));
+        for (AdminModel.Person person : people) {
+            boolean current = person.id.equals(model.personId);
+            ListItem item = new ListItem(this, t).headline(person.name).headlineStyle(Type.BODY, true)
+                    .leading(face(person.art, dp(48), current), 48);
+            if (!person.note.isEmpty()) item.supporting(person.note, 1);
+            item.setPaddingRelative(dp(Space.M), dp(Space.M), dp(Space.S), dp(Space.M));
+            item.setBackground(t.pressable(t.round(t.surfaceVariant, Radius.MEDIUM)));
+            item.describe(person.name + (current ? ", has this tag now" : ""));
+            dev.daysidestation.dayside.shellkit.UiTelemetry.tag(item, "nfc_admin.person");
+            item.onClick(() -> {
+                if (busy || model != shown || !picker.showing()) return;
+                picker.dismiss();
+                if (current) return;
+                try {
+                    review("person", new JSONObject().put("personId", person.id), person.name, "");
+                } catch (org.json.JSONException | IllegalArgumentException invalid) { say("Choose a current household member."); }
+            });
+            android.widget.FrameLayout cell = new android.widget.FrameLayout(this);
+            cell.setPadding(dp(Space.XS), dp(Space.XS), dp(Space.XS), dp(Space.XS));
+            cell.addView(item, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            list.addView(cell);
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(list);
+        // As tall as the household needs; a big one scrolls.
+        int most = getResources().getDisplayMetrics().heightPixels * 3 / 5;
+        list.measure(View.MeasureSpec.makeMeasureSpec(getResources().getDisplayMetrics().widthPixels, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        picker.body().addView(scroll, new LinearLayout.LayoutParams(-1, Math.min(most, list.getMeasuredHeight())));
+        picker.show();
+    }
+
+    /** A round photo of a person, with a check on its edge for the one chosen now (the name keeps its room). */
+    private View face(String url, int sidePx, boolean chosen) {
+        View face = coverTile(url, sidePx, dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_person, Radius.LARGE);
+        face.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setOval(0, 0, view.getWidth(), view.getHeight());
+            }
+        });
+        if (!chosen) return face;
+        android.widget.FrameLayout both = new android.widget.FrameLayout(this);
+        both.addView(face, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        android.widget.ImageView check = new android.widget.ImageView(this);
+        check.setImageResource(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_check);
+        check.setImageTintList(android.content.res.ColorStateList.valueOf(t.onPrimary));
+        check.setBackground(DaysideTheme.round(t.primary, dp(10)));
+        check.setPadding(dp(3), dp(3), dp(3), dp(3));
+        both.addView(check, new android.widget.FrameLayout.LayoutParams(dp(20), dp(20), Gravity.BOTTOM | Gravity.END));
+        return both;
     }
 
     private void addHandoff() {

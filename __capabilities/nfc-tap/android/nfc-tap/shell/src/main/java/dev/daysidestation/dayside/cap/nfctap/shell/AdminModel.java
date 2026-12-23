@@ -105,6 +105,32 @@ final class AdminModel {
         return null;
     }
 
+    /** A household member this tag can be given to. The id is shown only to tell two of the same name apart. */
+    static final class Person {
+        final String id, name, note, art;
+        Person(String id, String name, String note, String art) { this.id = id; this.name = name; this.note = note; this.art = art; }
+    }
+
+    List<Person> people() {
+        JSONArray rows = detail.optJSONArray("people");
+        java.util.Map<String, Integer> named = new java.util.HashMap<>();
+        for (int i = 0; rows != null && i < rows.length(); i++) named.merge(personName(rows.optJSONObject(i)), 1, Integer::sum);
+        List<Person> people = new ArrayList<>();
+        for (int i = 0; rows != null && i < rows.length(); i++) {
+            JSONObject row = rows.optJSONObject(i);
+            if (row == null) continue;
+            String id = TagManagerModel.text(row, "id"), name = personName(row);
+            if (!id.isEmpty()) people.add(new Person(id, name, named.get(name) > 1 ? id : "", TagManagerModel.text(row, "thumb")));
+        }
+        return people;
+    }
+
+    private static String personName(JSONObject row) {
+        if (row == null) return "";
+        String name = TagManagerModel.text(row, "name");
+        return name.isEmpty() ? TagManagerModel.text(row, "id") : name;
+    }
+
     String readerEffects() {
         JSONArray actions = detail.optJSONArray("readerActions");
         List<String> lines = new ArrayList<>();

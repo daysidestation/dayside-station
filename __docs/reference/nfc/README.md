@@ -36,7 +36,7 @@ Select a row without the physical tag, or scan while the manager is open to insp
 Each detail shows the tag’s last four characters and its history. **Change assignment** lets the user choose another item or type. Confirm a type switch with the old and new meanings. **Remove assignment** asks for confirmation and returns the tag to Unassigned. Neither operation runs the old or new action. Cancelling leaves the assignment intact.
 
 - **Assign media** searches Plex books and albums. Results distinguish duplicate titles by their supporting text and content ID.
-- **Assign person** picks a current household member. Reader behavior comes from the configured learner actions.
+- **Assign person** picks a current household member from a two-column sheet of faces and names, with a check on the person who has the tag now. An id appears only when two people share a name. Reader behavior comes from the configured learner actions.
 - **Assign trigger** offers Play now, Play next, Add to queue, Open page, Clear screen, Scene, Home Assistant service and Script. A fixed playback trigger includes both content and a destination. Hand-authored bindings the editor cannot preserve stay read-only.
 
 ## Assign a dinner-table sticker

@@ -25,6 +25,20 @@ public class AdminModelTest {
         assertEquals("…e5f6", m.tail());
     }
 
+    @Test public void aPersonIsListedByNameAndFaceAndByIdOnlyWhenTwoShareAName() throws Exception {
+        List<AdminModel.Person> people = AdminModel.of(new JSONObject("{\"state\":\"unmapped\",\"uid\":\"aa11\",\"people\":["
+                + "{\"id\":\"user_1\",\"name\":\"Sam\",\"thumb\":\"https://home.example/1\"},{\"id\":\"user_2\",\"name\":\"Alex\"},"
+                + "{\"id\":\"user_3\",\"name\":\"Alex\"},{\"id\":\"user_4\",\"name\":null},null,{\"name\":\"No id\"}]}"), null).people();
+        assertEquals(4, people.size());
+        assertEquals("Sam", people.get(0).name);
+        assertEquals("", people.get(0).note);
+        assertEquals("https://home.example/1", people.get(0).art);
+        assertEquals("user_2", people.get(1).note);
+        assertEquals("user_3", people.get(2).note);
+        assertEquals("user_4", people.get(3).name);
+        assertTrue(AdminModel.of(null, "aa11").people().isEmpty());
+    }
+
     @Test public void aNoteThatIsTheTitleIsNotShownTwice() throws Exception {
         AdminModel m = AdminModel.of(new JSONObject("{\"state\":\"mapped\",\"uid\":\"aa11\",\"note\":\"Dumbo\","
                 + "\"mapping\":{\"contentId\":\"plex:1\",\"title\":\"Dumbo\"}}"), null);
