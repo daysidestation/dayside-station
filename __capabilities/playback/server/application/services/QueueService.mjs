@@ -211,7 +211,7 @@ export class QueueService extends QueuePolicy {
     // The classifier calls anything once completed watched; a book re-heard from the
     // middle is at that place, so only the place decides here. `percent` is a getter on
     // MediaProgress, so it is copied by name (a spread drops it).
-    return this.classifier.classify({ ...progress, playCount: 0, percent: progress.percent }, { duration: item.duration }) === 'watched';
+    return this.classifier.classify({ ...progress, completedAt: null, skipped: false, percent: progress.percent }, { duration: item.duration }) === 'watched';
   }
 
   async #progressFor(playables, source) {
