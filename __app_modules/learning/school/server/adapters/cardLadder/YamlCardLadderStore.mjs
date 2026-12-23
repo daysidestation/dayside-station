@@ -81,8 +81,8 @@ export class YamlCardLadderStore {
       : this;
     view.#dayRecoveryChecks = this.#dayRecoveryChecks;
     return {
-      readStatus: (userId, pkg) => view.readStatus(userId, pkg),
-      readDay: (userId, pkg, day) => view.readDay(userId, pkg, day),
+      readStatus: (userId, pkg, options) => view.readStatus(userId, pkg, options),
+      readDay: (userId, pkg, day, options) => view.readDay(userId, pkg, day, options),
       readTuning: (userId, pkg) => view.readTuning(userId, pkg),
       tuningState: (userId, pkg) => view.tuningState(userId, pkg),
       listDays: (userId, pkg) => view.listDays(userId, pkg),
@@ -280,9 +280,16 @@ export class YamlCardLadderStore {
     });
     return status;
   }
-  readStatus(userId, pkg) { return structuredClone(this.#reconcile(userId, pkg).value); }
-  readDay(userId, pkg, day) {
+  /** A damaged file reads as empty; `strict` throws instead, for a reader that must not take it for "nothing done". */
+  readStatus(userId, pkg, { strict = false } = {}) {
+    const status = this.#reconcile(userId, pkg);
+    if (strict && status.state === 'corrupt') throw new InfrastructureError(`status of '${pkg}' cannot be read`, { code: 'CARD_LADDER_UNREADABLE' });
+    return structuredClone(status.value);
+  }
+  /** `strict`: see `readStatus`. */
+  readDay(userId, pkg, day, { strict = false } = {}) {
     const dayFile = this.#day(userId, pkg, day);
+    if (strict && dayFile.state === 'corrupt') throw new InfrastructureError(`day ${day} of '${pkg}' cannot be read`, { code: 'CARD_LADDER_UNREADABLE' });
     if (this.#migrate && pendingWordWrites(dayFile.value).length) this.#reconcile(userId, pkg, dayFile);
     return structuredClone(dayFile.value);
   }

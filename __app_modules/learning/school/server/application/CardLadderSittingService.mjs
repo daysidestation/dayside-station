@@ -1647,14 +1647,15 @@ export class CardLadderSittingService {
     for (const pkg of view.listPackages(userId)) {
       try {
         const doneDays = view.listDays(userId, pkg).filter(inRange)
-          .filter((day) => Boolean(view.readDay(userId, pkg, day)?.doneAt));
-        const words = view.readStatus(userId, pkg)?.words ?? {};
+          .filter((day) => Boolean(view.readDay(userId, pkg, day, { strict: true })?.doneAt));
+        const words = view.readStatus(userId, pkg, { strict: true })?.words ?? {};
         const signOffs = Object.entries(words)
           .filter(([, w]) => w?.state === 'mastered' && typeof w.typedSignedOff === 'string' && w.excluded !== true)
           .map(([wordId, w]) => ({ wordId, day: w.typedSignedOff }));
         packages.push({ package: pkg, doneDays, signOffs });
       } catch (error) {
-        this.#logger.warn?.('school.card-ladder.achievement-package-skipped', { learnerId: userId, package: pkg, error: error.message });
+        // The words are counted across packages, so a missing one gives a wrong count, not a smaller true one.
+        throw new Error(`card package '${pkg}' cannot be read: ${error?.message ?? error}`, { cause: error });
       }
     }
     return { packages };

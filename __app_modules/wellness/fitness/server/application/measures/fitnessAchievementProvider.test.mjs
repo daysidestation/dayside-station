@@ -223,9 +223,16 @@ describe('createFitnessAchievementProvider', () => {
       d.races.get = async () => { throw new Error('EACCES'); };
       return createFitnessAchievementProvider(d).week(args());
     };
-    expect((await read(MON4 + 7 * 24 * H)).unavailable.sort()).toEqual(['game-variety', 'race-pb']);
+    const early = await read(MON4 + 7 * 24 * H);
+    expect(early.unavailable).toEqual([]);
+    expect([...early.learners.kidA.unavailable].sort()).toEqual(['game-variety', 'race-pb']);
+    expect(early.learners.kidA.milestones).not.toHaveProperty('race-pb');
+    // kidB was not in that race.
+    expect(early.learners.kidB).not.toHaveProperty('unavailable');
+    expect(early.learners.kidB.milestones['race-pb']).toEqual([]);
     const late = await read(MON4 + (7 * 24 + 6) * H);
-    expect(late.unavailable).toEqual(['race-pb']);
+    expect(late.unavailable).toEqual([]);
+    expect(late.learners.kidA.unavailable).toEqual(['race-pb']);
     expect(late.learners.kidA.played).toEqual([{ game: 'cycle-race', day: '2026-11-03' }]);
   });
 
@@ -377,6 +384,21 @@ describe('games played', () => {
     expect(d.races.get.mock.calls.map((c) => c[0]).sort()).toEqual(['20261102010000', '20261107010000']);
     expect(FITNESS_GAMES).toEqual(['cycle-race', 'skyline-glider', 'skyline-invaders', 'reflex-ball']);
     expect(out.unavailable).toEqual([]);
+  });
+
+  it('a race whose day cannot be told is unknown for its riders alone, and hides none of their other games', async () => {
+    const d = deps({ gliderRuns: log(glide('g1', 'kidA', '2026-11-03T18:00:00Z', 5), glide('g2', 'kidB', '2026-11-03T18:00:00Z', 5)) });
+    d.now = () => MON4 + 48 * H;
+    d.races.listIndexEntries = async () => [race('20261104010000', { kidA: 300 }), race('20261105100000', { kidA: 300, kidB: 300 })];
+    d.races.get = async () => { throw new Error('EIO'); };
+    const out = await createFitnessAchievementProvider(d).week(args());
+    expect(out.unavailable).toEqual([]);
+    expect(out.learners.kidA.unavailable).toEqual(['game-variety']);
+    expect(out.learners.kidB).not.toHaveProperty('unavailable');
+    const games = (id) => out.learners[id].played.map((p) => `${p.game} ${p.day}`).sort();
+    expect(games('kidA')).toEqual(['cycle-race 2026-11-05', 'skyline-glider 2026-11-03']);
+    expect(games('kidB')).toEqual(['cycle-race 2026-11-05', 'skyline-glider 2026-11-03']);
+    expect(out.contests.race).toBeDefined();
   });
 
   it('a rider parked before finishing did not play the race to a result', async () => {

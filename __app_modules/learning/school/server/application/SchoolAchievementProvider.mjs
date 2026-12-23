@@ -11,12 +11,12 @@
  *   cards-mastered  milestone: every 10th word signed off across packages, key = the count
  *
  * Reads School's own stores and use cases, never files. Each sub-source fails
- * alone: it is warned and its activity listed in `unavailable`, so a damaged
- * book log costs the book gem's line, not the flashcard one. A failure for ANY
- * learner makes that activity unavailable for the week: this provider does not
- * use the port's per-learner `unavailable`, and a partial read is not "nothing
- * happened".
- * A dependency that was never wired is unavailable the same way.
+ * alone, for the learner it was read for: it is warned and its activity listed
+ * in that learner's own `unavailable`, so a damaged book log costs its owner's
+ * book award, not the flashcard one and not another child's. What could not be
+ * read is left out, because a partial read is not "nothing happened".
+ * A dependency that was never wired is in the shared `unavailable`: unknown for
+ * everybody.
  */
 import {
   daysOfWeek, distinctDaysInWeek, firstFinishes, inWeek, isPerfectSheet, masteryMilestones, dayKey,
@@ -111,10 +111,10 @@ export function createSchoolAchievementProvider({
       };
 
       const guard = async (activities, learnerId, read) => {
-        if (activities.some((a) => unavailable.has(a))) return;
+        if (activities.some((a) => unavailable.has(a))) return; // never wired
         try { await read(); } catch (error) {
           logger.warn?.('school.achievements.source-failed', { learnerId, activities, error: error?.message ?? String(error) });
-          activities.forEach((a) => unavailable.add(a));
+          (learners[learnerId].unavailable ??= []).push(...activities);
         }
       };
 
@@ -132,10 +132,6 @@ export function createSchoolAchievementProvider({
         ]);
       }));
 
-      // An unavailable activity carries no facts at all, for anyone.
-      for (const mine of Object.values(learners)) {
-        for (const a of unavailable) { delete mine.days[a]; delete mine.milestones[a]; }
-      }
       logger.debug?.('school.achievements.week-read', {
         week: week?.from ?? null, learners: learnerIds.length, unavailable: [...unavailable], ms: Date.now() - t0,
       });

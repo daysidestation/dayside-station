@@ -12,6 +12,8 @@ import { EconomyService } from "./EconomyService.mjs";
 import { PayoutService, payoutMeta } from "./PayoutService.mjs";
 import { EarningsPreviewService } from "./EarningsPreviewService.mjs";
 import { validateRuleset } from "../domain/earnings/index.mjs";
+import { CompositeAchievementEvidence } from "./CompositeAchievementEvidence.mjs";
+import { createSchoolAchievementProvider } from "../../../../learning/school/server/application/SchoolAchievementProvider.mjs";
 import { createFitnessRingsProvider } from "../../../../wellness/fitness/server/application/measures/fitnessRingsProvider.mjs";
 import { YamlSessionDatastore } from "../../../../wellness/fitness/server/adapters/persistence/YamlSessionDatastore.mjs";
 import { studyDayForInstant } from "../../../../learning/school/server/domain-study-day.mjs";
@@ -44,7 +46,7 @@ let root;
 beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'economy-contests-')); });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
-function setup({ rules = RULES, rings = {}, mode = 'live', results, ringEvidence = null, achievements = null, learnerFacts = null, now = '2027-01-10T18:00:00.000Z' } = {}) {
+function setup({ rules = RULES, rings = {}, mode = 'live', results, ringEvidence = null, achievements = null, learnerFacts = null, providers = null, now = '2027-01-10T18:00:00.000Z' } = {}) {
   const state = { rings, now, mode, contests: achievements };
   const log = recorder();
   const configService = {
@@ -67,7 +69,7 @@ function setup({ rules = RULES, rings = {}, mode = 'live', results, ringEvidence
       };
     } },
     ringEvidence: ringEvidence?.(state) ?? { standings: async ({ learnerIds }) => learnerIds.map((learnerId) => ({ learnerId, rings: state.rings[learnerId] ?? 0, sessions: [], settled: true })) },
-    achievementEvidence: achievements || learnerFacts ? { week: async () => ({ learners: learnerFacts?.() ?? {}, contests: state.contests, unavailable: [] }) } : null,
+    achievementEvidence: providers ? new CompositeAchievementEvidence({ providers, logger: log.logger }) : achievements || learnerFacts ? { week: async () => ({ learners: learnerFacts?.() ?? {}, contests: state.contests, unavailable: [] }) } : null,
     contestResults: store,
     learners: async () => KIDS.map((id) => ({ id })),
     clock: () => new Date(state.now),
@@ -117,6 +119,35 @@ describe('gems and pearls pay once', () => {
     await t.payout.settleAll({ week: WEEK });
     expect((await t.held('kid-a')).pearls).toBe(2);
     expect((await t.held('kid-b')).pearls).toBe(2);
+  });
+
+  it.each([
+    ['a finished book', 'book-finished'], ['New Words', 'cards-mastered'], ['a perfect sheet', 'perfect-sheet'], ['flashcards', 'card-goal'],
+  ])('%s: a file that cannot be read holds its owner\'s pearl alone, until it can', async (_name, activity) => {
+    const DAY = '2027-01-06';
+    const broken = new Set(['kid-a']);
+    // Every child did it; kid-a's own file will not open.
+    const own = (id, got) => { if (broken.has(id)) throw new Error('EIO'); return got; };
+    const school = createSchoolAchievementProvider({
+      bookLog: { listForLearner: async (id) => own(id, [{ id: 'r', status: 'finished', finishedOn: DAY, book: { isbn: '111' }, entries: [] }]) },
+      cardLadder: { achievementRecord: async ({ userId }) => own(userId, { packages: [{ package: 'p', doneDays: [DAY], signOffs: Array.from({ length: 10 }, (_, i) => ({ wordId: `w${i}`, day: DAY })) }] }) },
+      sessions: { execute: async ({ learnerId }) => own(learnerId, [{ sessionId: 's', unitId: 'math-1', gradedAt: `${DAY}T20:00:00Z`, gradedCorrectCount: 3, gradedTotalCount: 3 }]) },
+      readingLog: { listForDay: async () => [] },
+      logger: { warn() {} },
+    });
+    const rule = activity === 'card-goal' ? { kind: 'activity-days', days: 1 } : { kind: 'milestone', cap: { count: 1 } };
+    const t = setup({ rules: { ...RULES, rules: [award('pearl-school', { ...rule, match: { activity }, reward: { pearls: 1 } })] }, providers: [school] });
+    const status = async (learnerId) => lineOf(await t.preview.preview({ learnerId, week: WEEK }), 'pearl-school').status;
+    const pearls = () => Promise.all(['kid-a', 'kid-b'].map(async (id) => (await t.held(id)).pearls));
+    await t.payout.settleAll({ week: WEEK });
+    expect([await status('kid-a'), await status('kid-b')]).toEqual(['indeterminate', 'earned']);
+    expect(await pearls()).toEqual([0, 1]);
+    broken.clear();
+    t.preview.invalidateAchievements();
+    await t.payout.settleAll({ week: WEEK });
+    await t.payout.settleAll({ week: WEEK });
+    expect(await status('kid-a')).toBe('earned');
+    expect(await pearls()).toEqual([1, 1]);
   });
 
   it('a pearl is paid under its own ref, a shared gem says who it is shared with', async () => {

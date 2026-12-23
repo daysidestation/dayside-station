@@ -1558,8 +1558,11 @@ first, else `word-ladder/`, and never copies.
 read only, through the store's `readOnlyView`) answers the economy's gems:
 per package on disk (`YamlCardLadderStore.listPackages`, both `card-ladder/`
 and pre-rename `word-ladder/` names, never migrating), the study days in range
-with `doneAt`, and every word currently signed off. An unreadable package is
-skipped with `school.card-ladder.achievement-package-skipped` (warn). See
+with `doneAt`, and every word currently signed off. A package that
+cannot be read, or whose status or a day in range is damaged, makes the whole
+record fail (`readStatus`/`readDay` with `strict`): words are counted across
+packages, so leaving one out would give a wrong count. That learner's flashcard
+awards are then unknown, nobody else's. See
 [Agenda and completion — School achievements for gems](./agenda-and-completion.md#school-achievements-for-gems).
 
 ## Logs

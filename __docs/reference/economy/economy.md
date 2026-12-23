@@ -941,7 +941,7 @@ is the preview's current study day, `currentStudyDay()`).
   be missing. That hour is always waited out, however late the first read is: a
   server first started on the Wednesday decides the week an hour later. A coin contest waits in the same way for a child's coin log that
   cannot be read, is cut short or has gone, or lacks a coin that could not be written, or for an
-  unfinished save that cannot be opened after a restart (a damaged
+  unfinished save that cannot be opened, is damaged or is empty after a restart (a damaged
   piece log holds no coin contest: it makes the Whole Piece award `indeterminate` for that child alone); the first hour holds it only while a
   child has no log at all, a log started in the judged week or later counts as
   unreadable, and after the wait the children whose logs read are
