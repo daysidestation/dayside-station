@@ -1,0 +1,34 @@
+# Bluetooth speakers and headbands: player, web page and API, phone audio.
+# Music, saved positions and speaker settings stay in the account's
+# ~/playback-hub folder and are never packaged.
+packages: [bluez, curl, ffmpeg, jq, mpv, network-manager, pipewire, pipewire-pulse, python3-dbus, python3-evdev, python3-gi, python3-yaml, rfkill, rsync, socat, wireplumber]
+needs: [playback-hub.env]
+units:
+  - dayside-bluetooth-unblock.service
+  - dayside-playback-hub-network.service
+  - dayside-playback-hub-network.timer
+userUnits:
+  - dayside-playback-hub.service
+  - dayside-playback-hub-web.service
+  - dayside-playback-hub-intake.service
+  - dayside-playback-hub-settings.service
+  - dayside-playback-hub-settings.timer
+wireplumber:
+  bluetooth.lua.d/51-dayside-headless.lua: wireplumber/headless.lua
+  bluetooth.lua.d/52-dayside-intake.lua: wireplumber/intake.lua
+copy:
+  playback-hub.sh: services/playback-hub/playback-hub.sh
+  cache_manager.sh: services/playback-hub/cache_manager.sh
+  cache_keys.py: services/playback-hub/cache_keys.py
+  web.py: services/playback-hub/web.py
+  slot_link.py: services/playback-hub/slot_link.py
+  intake.py: services/playback-hub/intake.py
+  intake_events.py: services/playback-hub/intake_events.py
+  telemetry_ship.py: services/playback-hub/telemetry_ship.py
+  session_policy.py: services/playback-hub/session_policy.py
+  peak_meter.py: services/playback-hub/peak_meter.py
+  validate_config.py: services/playback-hub/validate_config.py
+  avrcp_dispatch.py: services/playback-hub/avrcp_dispatch.py
+  network_guard.py: services/playback-hub/network_guard.py
+  sync_config.sh: services/playback-hub/sync_config.sh
+  wind_down.lua: services/playback-hub/wind_down.lua

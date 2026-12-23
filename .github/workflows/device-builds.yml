@@ -46,6 +46,18 @@ jobs:
           matrix=$(node "$FIXTURES" matrix "$before" < "$changes")
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
+  playback-hub:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends jq socat curl ffmpeg mpv lua5.4 python3-yaml python3-evdev
+      - run: PATH="/usr/bin:$PATH" bash __capabilities/playback/services/playback-hub/tests/run_tests.sh
+
   build:
     needs: select
     strategy:

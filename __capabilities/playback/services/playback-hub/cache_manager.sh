@@ -26,6 +26,10 @@ membership_hash_mode() { # queue_url -> ordered|set
     if [[ "$1" =~ [?\&]shuffle=(true|1)(\&|$) ]]; then echo set; else echo ordered; fi
 }
 
+# One process normalizes the entire queue. A subprocess per item can stall
+# initial playback on a long watchlist before even the first download.
+cache_queue_rows() { python3 "$_SCRIPT_DIR/cache_keys.py" "$@"; }
+
 cache_path() { echo "$CACHE_DIR/$1.mp3"; }
 meta_path()  { echo "$CACHE_DIR/$1.meta.json"; }
 cache_lock() { echo "$CACHE_DIR/$1.lock"; }
@@ -151,7 +155,14 @@ cache_download() { # plex_id url name -> 0 valid file in place / 1 fail
 
 get_cached_path() { # plex_id url name -> prints path & returns 0; on fail prints nothing, returns 1
     local id="$1" url="$2" name="$3"
-    if validate_cached "$id"; then echo "$(cache_path "$id")"; return 0; fi
+    [[ "$id" =~ ^([0-9]+|media-[0-9a-f]{64})$ ]] || return 1
+    if validate_cached "$id"; then
+        if [[ "$id" == media-* && ! -f "$(meta_path "$id")" ]]; then
+            cache_meta_write "$id" "" "" "$url"
+        fi
+        echo "$(cache_path "$id")"
+        return 0
+    fi
     logev "$name" cache.repair plex_id="$id" reason=invalid_or_missing 1>&2
     if cache_download "$id" "$url" "$name"; then echo "$(cache_path "$id")"; return 0; fi
     return 1
@@ -161,13 +172,13 @@ get_cached_path() { # plex_id url name -> prints path & returns 0; on fail print
 # A cache file is "live" iff some slot's CURRENT playlist.m3u references it.
 # Anything not live is an orphan: deletable once it ages out (ORPHAN_TTL_DAYS)
 # or when total cache size breaches CACHE_MAX_BYTES (LRU eviction). The
-# `grep -qx` live guard on every delete path is the single safety invariant:
+# `grep -Fqx` live guard on every delete path is the single safety invariant:
 # a file referenced by any playlist is NEVER removed, regardless of age/size.
 
-# plex_ids referenced by any slot's current playlist.m3u (deduped, one per line).
+# Cache keys referenced by any slot's current playlist (one per line).
 cache_live_set() {
-    grep -rhoE '/cache/[0-9]+\.mp3' "$BASE_DIR"/slots/*/playlist.m3u 2>/dev/null \
-        | sed -E 's#.*/([0-9]+)\.mp3#\1#' | sort -u
+    grep -hE '^/.*/cache/([0-9]+|media-[0-9a-f]{64})\.mp3$' "$BASE_DIR"/slots/*/playlist.m3u 2>/dev/null \
+        | sed -E 's#.*/([^/]+)\.mp3$#\1#' | sort -u
 }
 
 # Last-access time in epoch seconds. GNU `stat -c %X`; BSD/macOS `stat -f %a`.
@@ -183,7 +194,7 @@ cache_orphan_sweep() {
     shopt -s nullglob
     for f in "$CACHE_DIR"/*.mp3; do
         id="$(basename "$f" .mp3)"
-        grep -qx "$id" <<<"$live" && continue          # live — never delete
+        grep -Fqx "$id" <<<"$live" && continue          # live — never delete
         at=$(cache_atime "$f"); age=$(( (now-at)/86400 ))
         if (( age >= ORPHAN_TTL_DAYS )); then
             freed=$((freed+$(file_size_bytes "$f"))); rm -f "$f" "$(meta_path "$id")"; deleted=$((deleted+1))
@@ -211,7 +222,7 @@ cache_enforce_size_cap() { # live_set
     local -a cands=()
     shopt -s nullglob
     for f in "$CACHE_DIR"/*.mp3; do
-        id="$(basename "$f" .mp3)"; grep -qx "$id" <<<"$live" && continue
+        id="$(basename "$f" .mp3)"; grep -Fqx "$id" <<<"$live" && continue
         at=$(cache_atime "$f"); cands+=("$at"$'\t'"$f")
     done
     shopt -u nullglob
@@ -275,6 +286,7 @@ cache_meta_backfill() { # plex_id
     # A single `local id=.. url=..${id}..` resolves ${id} against the *outer*
     # (unset) name, which trips `set -u` with "id: unbound variable".
     local id="$1"
+    [[ "$id" =~ ^[0-9]+$ ]] || return 0
     local url="${API_BASE}/api/v1/stream/plex:${id}"
     cache_meta_write "$id" "" "" "$url"
 }

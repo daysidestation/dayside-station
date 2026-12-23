@@ -165,12 +165,11 @@ The central cache (`cache/<plex_id>.mp3`, single-writer via `cache_manager.sh`) 
 | `telemetry_ship.py` | Sends the telemetry spool to the household log store every 5 s (run by the daemon) — see "Observability" |
 | `intake.py` | Audio intake: a phone streams to the hub as to a speaker; config, AVRCP, commands, and the `run` loop — see "Audio intake" |
 | `intake_events.py` | Audio intake push: BlueZ D-Bus signals -> debounced per-source events for `GET /api/intake/events` — see "Audio intake" |
-| `contrib/wireplumber/52-dayside-intake.lua` | Keeps phone streams off the default sink; limits BlueZ roles — see "Audio intake" |
+| `linux/playback-hub/wireplumber/intake.lua` | Keeps phone streams off the default sink; limits BlueZ roles — see "Audio intake" |
 | `peak_meter.py` | `/api/verify/<color>` peak-meter helper — samples pipewire sink monitor port via `pw-cat` |
 | `validate_config.py` | Pre-flight validation of `devices.yml` (schema, MAC format, queue URLs) — called from `playback-hub.sh` on every load |
-| `sync_config.sh` | Cron-driven rsync of `devices.yml` from DaysideStation SSOT in Dropbox |
+| `sync_config.sh` | Timer-driven rsync of `devices.yml` from DaysideStation SSOT in Dropbox |
 | `test_peak_meter.py` | Unit tests for `peak_meter.py` |
-| `devices.json` | Old legacy-format example config (made-up addresses); `devices.yml` itself is gitignored and lives on the box and in the Dropbox SSOT |
 
 ### Runtime files (on the hub, gitignored)
 
@@ -592,7 +591,7 @@ every pass, so a fresh bond is fixed within a minute.
 **Never the default sink.** The intake sink is a `pw-loopback` that is never
 made the default (a headset is), and the phone's `bluez_input.*` node must not
 be autoconnected, or its audio plays in a child's headset.
-`contrib/wireplumber/52-dayside-intake.lua` sets `node.autoconnect=false` on
+`linux/playback-hub/wireplumber/intake.lua` sets `node.autoconnect=false` on
 `bluez_input.*` and limits the BlueZ roles so the hub is never a phone's
 hands-free unit (calls never route here). It edits `bluez_monitor`, so it goes
 in `bluetooth.lua.d/`, after `50-bluez-config` and before `90-enable-all`:
@@ -604,7 +603,7 @@ ssh {env.playback_hub_host} 'sudo -u kckern XDG_RUNTIME_DIR=/run/user/1000 \
   systemctl --user restart wireplumber'   # brief blip on connected headsets
 ```
 
-**The loop.** `intake.py run` (unit `playback-hub-intake.service`) reloads the
+**The loop.** `intake.py run` (unit `dayside-playback-hub-intake.service`) reloads the
 config, trusts each phone and starts its sink every 60 s, and every 250 ms
 links the phone's stream node into its sink. The node exists only while the
 phone streams, and the phone gives up if it is not linked quickly. Logs go to
@@ -710,7 +709,7 @@ per five minutes, so a normal Bluetooth renegotiation or a bad media file does
 not cause a service storm.
 
 If two audio-stack recovery attempts fail, the watchdog asks systemd to restart
-`playback-hub.service`, with a 30-minute cooldown. The events
+`dayside-playback-hub.service`, with a 30-minute cooldown. The events
 `audio.start_failed`, `audio.stack_recovery`, `audio.stack_recovered`, and
 `hub.self_recovery` show the escalation path in the slot event ledger and hub
 log. Pairing is not changed by this recovery path.
@@ -1122,7 +1121,7 @@ sync tick. The SSOT is `data/household/playback-hub/config.yml` in the data volu
 for two weeks). Edit there, then confirm it landed:
 
 ```bash
-systemctl --user start playback-hub-config-sync.service
+systemctl --user start dayside-playback-hub-settings.service
 md5sum ~/playback-hub/devices.yml     # must equal the SSOT's
 ```
 
@@ -1161,32 +1160,41 @@ pipewire wireplumber pipewire-pulse bluez
 
 ## Deployment
 
-Source of truth is this repo (`__capabilities/playback/services/playback-hub/`). Deploy via `scp`/rsync to
-`{user}@{env.playback_hub_host}:~/playback-hub/`, then restart the affected service.
+The hub is a Linux device built from this repo. See [Linux devices](../../../../__platforms/linux/README.md) for how a package is built, installed and rolled back. **Do not copy scripts to the box by hand**: the next install replaces the whole release, and a hand edit is lost.
 
-Both processes run as **`systemd --user` units** (owned by `kckern`, `enabled`, auto-start
-on boot via linger — `loginctl enable-linger kckern`):
-
-| Unit | Role | Restart after changing |
-|------|------|------------------------|
-| `playback-hub.service` | the `playback-hub.sh monitor` daemon (+ its `slot_link.py keep` child and the `telemetry_ship.py` runs) | `playback-hub.sh`, `slot_link.py` (`telemetry_ship.py` is read fresh every run) |
-| `playback-hub-web.service` | `web.py` REST API on :8080 | `web.py`, `peak_meter.py`, `slot_link.py`, `intake.py`, `intake_events.py` |
-| `playback-hub-intake.service` | `intake.py run`, the audio intake loop (unit file in `contrib/systemd/`, install to `~/.config/systemd/user/`) | `intake.py` |
-
-Restarting `playback-hub.service` stops every slot's mpv — deploy it only when
-`/api/status` shows no slot `Playing`.
-
-```bash
-# deploy + reload (run the systemctl as kckern with the user bus)
-scp peak_meter.py playback-hub.sh web.py slot_link.py telemetry_ship.py intake.py intake_events.py {user}@{env.playback_hub_host}:~/playback-hub/
-ssh {env.playback_hub_host} 'sudo -u kckern XDG_RUNTIME_DIR=/run/user/1000 \
-  systemctl --user restart playback-hub-web.service playback-hub.service'
+```yaml
+# $WORK/devices/speakers.yml
+schema: 1
+id: speakers
+platform: linux
+profiles: [playback/hub]
 ```
 
-The monitor is restart-safe: on start it re-enumerates devices and resumes any already-
-connected slot. **This box must NOT run a display manager** — `gdm` is disabled because a
-graphical seat session steals the BlueZ media role from the hub (see the seat-gate section
-above). Don't re-enable it.
+```sh
+node tools/cli/device.cli.mjs build speakers --devices "$WORK/devices" --out "$WORK/out"
+```
+
+`__capabilities/playback/linux/playback-hub/module.yml` lists what goes in. A new script must be added there.
+
+| Where | Holds |
+| --- | --- |
+| `/opt/dayside/current/playback-hub` | Code. Replaced by every install |
+| `~/playback-hub` | Music, saved positions, telemetry and `devices.yml`. Never touched by an install |
+| `/etc/dayside/device.env` | `DEVICE_USER`, the account that owns the sound server |
+| `/etc/dayside/playback-hub.env` | `SYNC_SRC` (rsync source of the settings file), `PLAYBACK_HUB_API_FALLBACK`, `HUB_WIFI_INTERFACE`, `HUB_CONNECTION_UUID`, `HUB_LAN_PROBE` |
+
+| Service | Account | Job |
+| --- | --- | --- |
+| `dayside-playback-hub` | device account | The player, its link keeper and log shipping |
+| `dayside-playback-hub-web` | device account | Web page and API on port 8080 |
+| `dayside-playback-hub-intake` | device account | Phone audio |
+| `dayside-playback-hub-settings` (timer) | device account | Copies `devices.yml` every minute |
+| `dayside-playback-hub-network` (timer) | system | Network recovery |
+| `dayside-bluetooth-unblock` | system | Turns the radios on at boot |
+
+An install stops every player. Install only when `/api/status` shows no slot `Playing`. The player starts again on its own and picks up speakers that are connected.
+
+**This box must not run a display manager.** A signed-in desktop takes the Bluetooth audio role from the hub (see the seat-gate section above).
 
 ---
 

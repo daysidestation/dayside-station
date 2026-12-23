@@ -176,7 +176,7 @@ reset_slot
 arm_slot "$SLOT" "461309" "" "" "api" false "" "" "plex:4" false 30
 echo off > "$dir/.repeat"
 touch "$HOME/hold"
-start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false true true "" "$(cast_id_of "$SLOT")" >/dev/null 2>&1
 assert_eq "gcp 4" "$(before_mpv)" "a: one download before mpv start, for the start track"
 assert_true "grep -q -- '--playlist-start=0' '$CALLS'" "a: mpv starts at index 0 (the start track)"
 assert_true "grep -q -- '--keep-open=yes' '$CALLS'" "a: off launches keep-open (ends paused, mpv stays up)"
@@ -216,7 +216,7 @@ for mode in all one; do
     arm_slot "$SLOT" "461309" "" "" "api" false "" "" "plex:4"
     echo "$mode" > "$dir/.repeat"
     touch "$HOME/hold"
-    start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+    start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false true true "" "$(cast_id_of "$SLOT")" >/dev/null 2>&1
     assert_eq "gcp 4" "$(before_mpv)" "a/$mode: one download before mpv start"
     mpv_ipc "$sock" '{"command":["set_property","eof-reached",true]}' >/dev/null
     mpv_ipc "$sock" '{"command":["set_property","pause",true]}' >/dev/null
@@ -235,7 +235,7 @@ done
 reset_slot
 arm_slot "$SLOT" "461309" "" "" "api"
 QUEUE_JSON=$(make_queue 12)
-start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false true true "" "$(cast_id_of "$SLOT")" >/dev/null 2>&1
 assert_eq "gcp 1" "$(before_mpv)" "d: no start -> one download before mpv, track 1"
 assert_eq "1" "$(mpv_current_plexid "$sock")" "d: track 1 plays"
 assert_eq "0" "$(evts cast.start_not_found)" "d: no start, no not-found"
@@ -252,7 +252,7 @@ QUEUE_JSON=$(make_queue 12 3)
 reset_slot
 arm_slot "$SLOT" "461309" "" "" "api" false "" "" "plex:4"
 FAIL_IDS=" 7 "
-start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false true true "" "$(cast_id_of "$SLOT")" >/dev/null 2>&1
 wait_evt reconcile.loadlist 20
 assert_eq "1" "$(evts bg.skip)" "e: the failed track is skipped (bg.skip)"
 assert_eq "1 2 3 4 5 6 8 9 10 11 12" "$(ids_of "$dir/playlist.m3u")" "e: the rest in queue order"
@@ -305,7 +305,7 @@ cold_cast_held() { # start a cold cast on 4 with every other download held
     QUEUE_JSON=$(make_queue 12 3)
     arm_slot "$SLOT" "461309" "" "" "api" false "" "" "plex:4"
     touch "$HOME/hold"
-    start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+    start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false true true "" "$(cast_id_of "$SLOT")" >/dev/null 2>&1
     rm -f "$FAKE_LOG"
 }
 loadlists() { local n; n=$(grep -c '"loadlist"' "$FAKE_LOG" 2>/dev/null); echo "${n:-0}"; }
@@ -362,7 +362,7 @@ rm -f "$HOME/hold"; wait_evt bg.complete 20
 reset_slot
 QUEUE_JSON=$(make_queue 12 3)
 arm_slot "$SLOT" "461309" "" "" "api" false "" "" "4.mp3" false 25
-start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false true true "" "$(cast_id_of "$SLOT")" >/dev/null 2>&1
 wait_evt cast.start_seek 5
 assert_eq "4" "$(mpv_current_plexid "$sock")" "M-1: .mp3 start id plays 4"
 assert_true "grep -q '\"seek\",25,\"absolute\"' '$FAKE_LOG'" "M-1: .mp3 start id gets its start_seconds seek"
@@ -473,7 +473,7 @@ finished_off_cast() { # off cast of 12, all in mpv, paused at EOF on the last tr
     QUEUE_JSON=$(make_queue 12)
     arm_slot "$SLOT" "461309" "" "" "api"
     echo off > "$dir/.repeat"
-    start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+    start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false true true "" "$(cast_id_of "$SLOT")" >/dev/null 2>&1
     wait_evt reconcile.loadlist 20
     for _ in $(seq 1 50); do [[ "$(mpv_playlist_count "$sock")" == 12 ]] && break; sleep 0.2; done
     mpv_ipc "$sock" '{"command":["set_property","playlist-pos",11]}' >/dev/null
@@ -524,7 +524,7 @@ playing_off_cast() { # pos -> off cast of 12, all in mpv, playing entry `pos`
     QUEUE_JSON=$(make_queue 12)
     arm_slot "$SLOT" "461309" "" "" "api"
     echo off > "$dir/.repeat"
-    start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+    start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false true true "" "$(cast_id_of "$SLOT")" >/dev/null 2>&1
     wait_evt reconcile.loadlist 20
     for _ in $(seq 1 50); do [[ "$(mpv_playlist_count "$sock")" == 12 ]] && break; sleep 0.2; done
     mpv_ipc "$sock" "{\"command\":[\"set_property\",\"playlist-pos\",$1]}" >/dev/null
@@ -595,7 +595,7 @@ perm_queue() { # ids... -> queue JSON in that order
 reset_slot
 QUEUE_JSON=$(perm_queue 5 2 9 1 12 7 3 11 4 8 6 10)
 arm_slot "$SLOT" "461309" "" "" "api" false "" true
-start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false true true "" "$(cast_id_of "$SLOT")" >/dev/null 2>&1
 wait_evt bg.complete 20
 QUEUE_JSON=$(perm_queue 8 1 3 12 6 10 2 5 9 11 4 7)
 membership_tick >/dev/null 2>&1
@@ -612,7 +612,7 @@ wait_count bg.complete 3
 reset_slot
 QUEUE_JSON=$(make_queue 12)
 arm_slot "$SLOT" "461309" "" "" "api"
-start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false true true "" "$(cast_id_of "$SLOT")" >/dev/null 2>&1
 wait_evt bg.complete 20
 QUEUE_JSON=$(perm_queue 2 1 3 4 5 6 7 8 9 10 11 12)
 membership_tick >/dev/null 2>&1
