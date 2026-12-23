@@ -3,8 +3,6 @@ name: Household sharing prototype
 
 on:
   workflow_dispatch:
-  push:
-    branches: [prototype/two-homes]
 
 permissions:
   contents: read

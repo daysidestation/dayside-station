@@ -19,7 +19,7 @@ Local use and direct WireGuard federation do not need a relay.
 npm run test:file -- __capabilities/connectivity/conformance/relay.conformance.test.mjs
 ```
 
-Expected: 33 tests pass. Fifteen cases run against each of two relays, a real WebSocket process and a simulated gateway. In the simulation every message goes to a new worker, order is not kept, data messages can arrive twice, and connections can have a short lifetime.
+Expected: 33 tests pass. Fifteen cases run against each of two relays, a real WebSocket process and a simulated gateway. Set `MINIFLARE` to also run Cloudflare's, for 48 tests. In the simulation every message goes to a new worker, order is not kept, data messages can arrive twice, and connections can have a short lifetime.
 
 ## Keys and signatures
 
@@ -148,7 +148,7 @@ The relay keeps every fact in a shared store and none in memory. A provider supp
 | Known limits | Your host's | Requests and duration have daily free limits | [32 KB frames, 10 minutes idle, 2 hours in total](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-execution-service-websocket-limits-table.html) | [A connection ends at the function's maximum duration](https://vercel.com/docs/functions/websockets) |
 | Fit | The portable reference | Best for low idle cost | Works. Ordering and expiry rely on the rules above | Weakest: short connections and an extra service |
 
-Only the container and the simulated gateway have been run. The provider columns come from their documentation on December 22, 2026.
+The container and Cloudflare have code and pass the suite, Cloudflare in its own runtime on a test machine. The other columns come from the providers' documentation on December 22, 2026. [Hosting](hosting.md) compares more hosts and has the steps.
 
 ## Checklist for a new relay adapter
 

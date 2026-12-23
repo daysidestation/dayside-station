@@ -20,9 +20,9 @@ DOMAIN = "names.example.net"
 name = "NAMES"
 class_name = "NameRecord"
 
-[[migrations]]
-tag = "v1"
-new_sqlite_classes = ["NameRecord"]
+[exports.NameRecord]
+type = "durable-object"
+storage = "sqlite"
 
 [observability]
 enabled = false
