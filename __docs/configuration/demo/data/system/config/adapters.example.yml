@@ -1,6 +1,7 @@
 # Settings for hardware and outside-service adapters: receipt printers,
 # ClickUp, weather, and browser links for Plex and Immich. The demo household
-# has no printer and uses no outside service, so the printer list is empty.
+# uses no outside service. Its one printer is a stand-in inside the same
+# container that takes every job and prints nothing.
 #
 # A network receipt printer is listed by name, for example:
 #
@@ -9,4 +10,8 @@
 #       host: the printer's LAN address
 #       port: 9100
 #       default: true
-thermal_printers: {}
+thermal_printers:
+  kitchen:
+    host: 127.0.0.1
+    port: 9100
+    default: true

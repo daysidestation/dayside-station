@@ -39,6 +39,8 @@ keep_running() {
 }
 # Visitors have no fingerprint reader, so this touches one for them at the bank.
 keep_running tools/config/demo-finger-reader.mjs &
+# Vouchers and agendas are printed; this printer takes every job.
+keep_running tools/config/demo-receipt-printer.mjs &
 # The Feed Reader reads from a FreshRSS server. This is a small one of our own.
 keep_running tools/config/demo-feed-server.mjs &
 

@@ -20,7 +20,7 @@ beforeEach(() => { mediaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-portra
 afterEach(() => fs.rmSync(mediaDir, { recursive: true, force: true }));
 
 it('serves a different, drawable portrait for everyone in the demo household', async () => {
-  expect(await seedPortraits({ mediaDir, users })).toEqual({ portraits: users.length });
+  expect(await seedPortraits({ mediaDir, users })).toEqual({ portraits: users.length + 1 });
   const app = express().use('/static', createStaticApiRouter({ imgBasePath: path.join(mediaDir, 'img'), logger }));
   const seen = new Set();
   for (const { id } of users) {
@@ -42,6 +42,6 @@ it('keeps a picture somebody already chose, and writes nothing on a dry run', as
   fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(path.join(folder, `${users[0].id}.png`), 'theirs');
   await seedPortraits({ mediaDir, users });
-  expect(fs.readdirSync(folder)).toHaveLength(users.length);
+  expect(fs.readdirSync(folder)).toHaveLength(users.length + 1);
   expect(fs.existsSync(path.join(folder, `${users[0].id}.svg`))).toBe(false);
 });
