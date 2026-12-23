@@ -11,9 +11,11 @@ import { GuestClient } from '../portable/relay-v1/GuestClient.mjs';
 import { RelayLink } from '../server/application/RelayLink.mjs';
 import { GuestGateway } from '../server/application/GuestGateway.mjs';
 import { createCallSignalGuard } from '../server/domain/callSignals.mjs';
+import { cloudflareRelay } from './cloudflare.mjs';
 import { referenceRelay, simulatedGateway } from './relays.mjs';
 
-const relays = { 'the reference relay': referenceRelay, 'a gateway with stateless workers': simulatedGateway };
+const relays = { 'the reference relay': referenceRelay, 'a gateway with stateless workers': simulatedGateway,
+  ...(process.env.MINIFLARE && { 'Cloudflare, in its own runtime': cloudflareRelay }) };
 const albums = { lake: { title: 'Lake', photos: 12, folder: '/private/lake' }, birthday: { title: 'Birthday', photos: 3, folder: '/private/b' } };
 const until = (check, timeout = 5000) => vi.waitFor(check, { timeout, interval: 10 });
 const code = promise => promise.then(() => 'accepted', error => error.code);

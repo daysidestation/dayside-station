@@ -42,8 +42,8 @@ export class GuestGateway {
     for (const [key, row] of this.#outcomes) if (row.done && now > row.keepUntil) this.#outcomes.delete(key);
     for (const id of new Set([...this.#streams.values()].map(row => row.session))) if (!await this.#session(id)) this.revoke(id);
   }
-  /** The relay was lost. Guests subscribe again when it returns. */
-  disconnected() { this.#endWhere(() => true, null); }
+  /** A relay was lost. Its guests subscribe again when it returns. `via` limits this to one of several. */
+  disconnected(via = '') { this.#endWhere(row => row.via.startsWith(via), null); }
 
   async #session(id) {
     const session = this.#ended.has(id) ? null : await this.sessions.find(id);

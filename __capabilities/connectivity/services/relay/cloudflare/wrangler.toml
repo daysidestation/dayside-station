@@ -1,0 +1,24 @@
+# Steps: __docs/reference/sharing/hosting.md
+name = "dayside-relay"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+# The host name of this relay, as the station will know it.
+RELAY_NAME = "dayside-relay.example.workers.dev"
+# The guest page's address. Pages on other sites are refused.
+GUEST_ORIGIN = ""
+# SETUP_DIGEST is a secret: see the steps.
+
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "Relay"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Relay"]
+
+# Logs would hold addresses. The relay needs none.
+[observability]
+enabled = false
