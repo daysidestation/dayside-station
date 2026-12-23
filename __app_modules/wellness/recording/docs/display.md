@@ -2,11 +2,53 @@
 
 The recording module reserves chosen fitness sensors, one controller and one screen for a filmed take. Readings from the selected sensors go to that take only. Every other sensor keeps feeding home. Until an operator reserves a take and acquires its sources, home fitness runs as it always has.
 
-The runtime accepts simulated equipment only (`mode: 'synthetic'`). No route is mounted in the Dayside Station server yet. Mounting them means registering them under the [API contract playbook](../../../../__docs/runbooks/api-contract-playbook.md). Real hardware also needs the [rehearsal checks](../../../../__docs/runbooks/recording-mode-rehearsal.md).
+The runtime accepts simulated equipment only (`mode: 'synthetic'`). A station has no recording routes until its config asks for them. Real hardware also needs the [rehearsal checks](../../../../__docs/runbooks/recording-mode-rehearsal.md).
 
-## Setting up a station
+## Turning it on
 
-Use one absolute directory owned by the service account with mode `0700`. `server/composition-runtime.mjs` provides:
+Add a `recording` block to `system/config/system.yml`, or to `system-local.{ENV}.yml` so that only one machine uses it. Restart the station afterwards.
+
+```yaml
+recording:
+  mode: synthetic
+  root: /srv/recording-control   # private directory, prepared as described below
+  participantId: popeye          # the one household member being filmed
+  instanceId: studio
+  screenId: studio-screen
+  displayPort: 3190
+  displayHost: 127.0.0.1         # optional; this is the default
+```
+
+`root` must be outside the application folder. In the Docker image that folder is `/usr/src/app`, which includes the mounted data and media, so give `root` its own volume. Keep it off synced storage. `displayPort` must be free and different from the station's own ports. The display listens on this machine only until `displayHost` names another address. A screen on the network needs `0.0.0.0` or the machine's address, and a container also needs the port published.
+
+Without the block the station creates nothing, touches no file and answers these addresses as it does any unknown one. A block that cannot be used logs `recording.config.invalid` with the reason. A failure to start, such as a port already in use, logs `recording.start.failed`. The rest of the station runs normally in both cases. A working start logs `recording.started` once the station itself is listening. Stopping the station closes the display, the sample socket and the directory's ownership.
+
+| Address | Who may use it |
+|---|---|
+| `GET /api/v1/admin/recording/status` | Signed-in administrator, permission `admin.recording.read` |
+| `POST /api/v1/admin/recording/` + `presentation`, `takes`, `acquire`, `display/bind`, `start`, `renew`, `end`, `handback`, `generation` | Signed-in administrator, permission `admin.recording.write` |
+| `POST /api/v1/recording/control` | The assigned controller, with its token for the current take |
+| `http://<station>:<displayPort>/` | The assigned screen, with its one-use access code |
+
+The two permissions apply where [scoped access](../../../../__docs/reference/iam/permission-matrix.md) is enabled, and no role holds them by default. Every station also checks the stored account on each request. The administrator role the house network can hold without a sign-in is not enough. The routes are declared in [`api.contract.yml`](../api.contract.yml).
+
+The display has its own listener because a different port is a different browser origin. No page or script of the station can read it, and nothing else is served there. The contract tooling captures the station's main server only, so the display's requests are described here and tested in `server/composition-station.test.mjs` instead of being declared in the contract.
+
+## Preparing the directory
+
+Use one absolute directory owned by the service account with mode `0700`. The `instanceId` it is prepared with must match the config. Run this once from the application folder, as the service account:
+
+```sh
+node --input-type=module - /srv/recording-control studio <<'EOF'
+import { provisionRecordingRuntime } from './__app_modules/wellness/recording/server/composition-runtime.mjs';
+const [root, instanceId] = process.argv.slice(2);
+provisionRecordingRuntime({ mode: 'synthetic', root }, { instanceId });
+EOF
+```
+
+Publish the equipment, programs and topology the same way with `publishRecordingRuntimeInputs`. The screen in the equipment file must name the current generation, which `POST /generation` returns. Restarting the station is not needed after publishing.
+
+`server/composition-runtime.mjs` provides:
 
 | Function | Purpose |
 |---|---|
@@ -15,7 +57,7 @@ Use one absolute directory owned by the service account with mode `0700`. `serve
 | `createRecordingRuntime({ recording })` | The operations below. |
 | `listenRecordingRuntime({ recording, runtime, instanceId })` | Take ownership, interrupt unfinished takes, accept samples and expire leases. |
 
-`recording` is `{ mode: 'synthetic', root }`. The input files are JSON with `version: 1`:
+`recording` is `{ mode: 'synthetic', root }`. `createRecordingRuntime` also needs `participantId`: the one household member being filmed. A take for anyone else is refused. The input files are JSON with `version: 1`:
 
 - **Equipment** lists `rooms`. Each has `id`, `healthy`, `controller` (`id`, `paired`, optional `bootId`), `screen` (`id`, `confirmed`, `instanceId`, `generation`), `sources` (`id`, `kind` of `heart-rate` or `cadence`, `receiverIds`), `receiverIds` and `activeHomeWorkoutIds`. Confirm the screen again after each new generation.
 - **Programs** lists `programs` with `id`, `title`, `durationSeconds` and `approved`.
@@ -23,9 +65,11 @@ Use one absolute directory owned by the service account with mode `0700`. `serve
 
 A collector joins with `FITNESS_RECORDING_ROOT` and `FITNESS_RECORDING_COLLECTOR` in its environment. Without them the fitness controller loads none of this.
 
-`createRecordingHttp` in `server/composition-http.mjs` builds three routers from a runtime. The host decides where to mount them. `authorizeOperator(req)` must return the signed-in person with `authenticated` and `admin`; without the admin permission every operator route answers 404. The display router must be alone on its own origin. Use a disposable browser profile for the screen.
+`server/composition-station.mjs` builds all of this from the config block. A caller the station admits but recording refuses gets the same 404 on every operator route. Use a disposable browser profile for the screen: browsers share cookies between ports of one host, and a clean profile has none to send.
 
 ## Running a take
+
+Operator paths below are relative to `/api/v1/admin/recording`, and `POST /control` is `/api/v1/recording/control`.
 
 1. Start the selected receivers. Send operator `POST /presentation` with `generation`, `takeId` and `programId`, check the program, then `POST /takes` with the selection and `presentationConfirmation: { affirmed: true, reportDigest }`. An edited program or another take needs a new review. Then send `POST /acquire` with `generation` and `takeId`. Each selected receiver must be ready and able to return its source before the runtime reserves the take or fences ordinary delivery. An unavailable return path produces `recording_handback_input_unavailable` and identifies the affected receivers. Wait for the grant to report `armed`.
 2. Send operator `POST /display/bind` with exactly `generation`, `takeId`, `screenId` and `controllerId` from the grant. This returns a one-use `displayToken` and a separate `controllerToken`. Binding again while armed revokes both previous capabilities.
@@ -42,7 +86,7 @@ For an acquired synthetic take, the configured collector intercepts selected ANT
 
 The collector uses the BLE helper's capture time and waits for the selected ANT+ beat or revolution count to advance. The private receiver compares progression for each take source across collectors, including counter wrap, before updating the display. A BLE disconnect invalidates that connection's receiver registration. Reconnecting makes a new registration and cannot resume the existing take.
 
-The sample receiver checks the current acquisition, receiver registrations, workspace, generation, lease and confirmed Popeye display attachment before admitting a reading. Duplicate, out-of-order and stale samples are discarded. The live display reads the most recent heart-rate and cadence values from memory. Each value expires after four seconds. A lost display clears its current readings and the grant keeps its home receiver fence until deliberate handback.
+The sample receiver checks the current acquisition, receiver registrations, workspace, generation, lease and confirmed display attachment before admitting a reading. Duplicate, out-of-order and stale samples are discarded. The live display reads the most recent heart-rate and cadence values from memory. Each value expires after four seconds. A lost display clears its current readings and the grant keeps its home receiver fence until deliberate handback.
 
 ## Interrupted takes
 

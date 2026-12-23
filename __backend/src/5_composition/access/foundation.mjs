@@ -20,7 +20,7 @@ const reviewedServerOwners = Object.freeze(['__backend', '__app_modules/learning
   '__app_modules/games/arcade', '__app_modules/games/emulator', '__app_modules/games/party-games', '__app_modules/household/auto', '__app_modules/household/camera',
   '__app_modules/household/donow', '__app_modules/household/homebot', '__app_modules/household/homeline', '__app_modules/household/screens', '__app_modules/household/supervision',
   '__app_modules/media/art', '__app_modules/media/feed', '__app_modules/media/livestream', '__app_modules/media/newsreporter',
-  '__app_modules/personal/calendar', '__app_modules/personal/gratitude', '__app_modules/personal/journalist', '__app_modules/personal/triage', '__app_modules/personal/weekly-review', '__app_modules/wellness/nutribot',
+  '__app_modules/personal/calendar', '__app_modules/personal/gratitude', '__app_modules/personal/journalist', '__app_modules/personal/triage', '__app_modules/personal/weekly-review', '__app_modules/wellness/nutribot', '__app_modules/wellness/recording',
   '__capabilities/agent-runtime', '__capabilities/approvals', '__capabilities/book-catalog', '__capabilities/device-trust', '__capabilities/home-assistant-bridge',
   '__capabilities/household-identity', '__capabilities/location', '__capabilities/playback', '__capabilities/printable-sheets', '__capabilities/speech', '__capabilities/starter-library', '__capabilities/state-gates']);
 const pilotContracts = Object.freeze({

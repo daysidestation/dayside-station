@@ -32,7 +32,7 @@ async function launch(root, now) {
     const { createRecordingRuntime, listenRecordingRuntime } = await import(process.argv[1]);
     let clock = Number(process.argv[3]);
     process.on('message', time => { clock = time; });
-    const recording = { mode: 'synthetic', root: process.argv[2] };
+    const recording = { mode: 'synthetic', root: process.argv[2], participantId: 'popeye' };
     const runtime = createRecordingRuntime({ recording, now: () => clock });
     await listenRecordingRuntime({ recording, runtime, instanceId: 'demo' });
     process.stdout.write('ready\\n');

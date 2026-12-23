@@ -192,6 +192,7 @@ export function createApiRouter(config) {
     '/arcade-game-sessions': 'arcade-game-sessions',  // Metered arcade time: observations, sessions, grants, eligibility
     '/arcade-bluetooth': 'arcade-bluetooth',  // Controller manager: the device's audio-bridge Bluetooth API (status, find, pair, connect, forget)
     '/notifications': 'notifications',  // Notification action presses (Android app, HA relay)
+    '/recording': 'recording',  // The assigned controller of a recording take; absent unless station config sets recording up
     '/scan/phone': 'scanPhone',  // The phone's camera scanner (/scan page): a scan enters the barcode ingress as a relay frame
   };
 

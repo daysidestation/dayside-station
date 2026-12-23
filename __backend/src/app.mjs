@@ -326,6 +326,7 @@ import { createFeatures, createFeaturePermissions } from '#composition/features.
 import { createMemberAccess } from '#composition/memberAccess.mjs';
 import { CONNECTABLE_SERVICES, createServiceConnections } from '#composition/serviceConnections.mjs';
 import { connectionBody } from '#api/v1/routers/admin/integrations.mjs';
+import { createRecordingStation } from '../../__app_modules/wellness/recording/server/composition-station.mjs';
 import { createAdminRecheck, createStarterLibraryStation, starterLibrarySettings } from '#composition/starterLibrary.mjs';
 import { createRelayInputPolicy } from '#composition/modules/relayInputs.mjs';
 import { createPressureMatRelay } from '#apps/hardware/pressureMatRelay.mjs';
@@ -5843,8 +5844,19 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     accounts: new DataServiceAuthAccountRepository({ dataService, configService }),
     sessions: authSessionStore, roles: authConfig?.roles,
   });
+  // Recording takes: off unless system config has a `recording` block.
+  const recordingStation = createRecordingStation({
+    config: configService.get('recording'), householdId: configService.getDefaultHouseholdId(), checkAuthority,
+    reservedPorts: [configService.getAppPort(), configService.getAppPort() + 1],
+    logger: rootLogger.child({ module: 'recording' }),
+  });
+  if (recordingStation) {
+    v1Routers.recording = recordingStation.controlRouter;
+    recordingStation.follow(server);
+  }
   v1Routers.admin = createAdminRouter({
     checkAuthority,
+    recordingRouter: recordingStation?.operatorRouter,
     serviceConnections: createServiceConnections({ configService }),
     nfcManager: phoneNfcTagAdmin.manager,
     appSetup: createAppSetup({ configService, householdAdminService, logger: adminApiLogger }),

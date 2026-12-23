@@ -1,0 +1,178 @@
+# Recording takes with simulated equipment. Nothing here is mounted until the
+# station config has a `recording` block. The screen's own page is served from a
+# separate listener with its own port, so it is not a route of this server; see
+# docs/display.md.
+version: 1
+owner: __app_modules/wellness/recording
+components:
+  schemas:
+    RecordingUnavailable: {"type":"object","properties":{"code":{"const":"recording_unavailable"}},"required":["code"]}
+    RecordingInputUnavailable: {"type":"object","properties":{"code":{"const":"recording_handback_input_unavailable"},"receivers":{"type":"array","items":{"type":"string"}}},"required":["code","receivers"]}
+permissions:
+- {"id": "admin.recording.read", "serviceId": "recording", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "admin.recording.write", "serviceId": "recording", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+operations:
+- surfaceId: http.recording
+  channel: http
+  operation: "GET /api/v1/admin/recording/status"
+  variant: ""
+  operationId: recording.status.get
+  action: admin.recording.read
+  access: protected
+  installed: when-configured
+  registeredDispatch: {"owner": "recording", "kind": "data", "projectionId": "admin.recording.read.response"}
+  http:
+    description: "Show the current take and the receivers it holds. Null when no take is open."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "The current take, or null.", "content": {"application/json": {"schema": {"type": ["object", "null"], "properties": {"grantId": {"type": "string"}, "takeId": {"type": "string"}, "generation": {"type": "string"}, "state": {"type": "string"}, "receivers": {"type": "array", "items": {"type": "string"}}}, "required": ["takeId", "generation", "state", "receivers"]}, "examples": {"sample": {"value": null}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "Refused. Every refusal reads the same.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordingUnavailable"}, "examples": {"sample": {"value": {"code": "recording_unavailable"}}}}}}}
+- surfaceId: http.recording
+  channel: http
+  operation: "HEAD /api/v1/admin/recording/status"
+  variant: ""
+  operationId: recording.status.head
+  action: admin.recording.read
+  access: protected
+  installed: when-configured
+  registeredDispatch: {"owner": "recording", "kind": "data", "projectionId": "admin.recording.read.response"}
+  http:
+    description: "Show the current take and the receivers it holds. Null when no take is open."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "The current take, or null."}, "401": {"description": "Sign in first."}, "403": {"description": "Only a household administrator may do this."}, "404": {"description": "Refused. Every refusal reads the same."}}
+- surfaceId: http.recording
+  channel: http
+  operation: "POST /api/v1/admin/recording/presentation"
+  variant: ""
+  operationId: recording.presentation.post
+  action: admin.recording.write
+  access: protected
+  installed: when-configured
+  registeredDispatch: {"owner": "recording", "kind": "command", "effectTarget": "admin.recording.write"}
+  http:
+    description: "Review one approved program for one take. The digest confirms exactly what was reviewed."
+    security: [{"session": []}, {"sessionCookie": []}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"generation": {"type": "string"}, "takeId": {"type": "string"}, "programId": {"type": "string"}}, "required": ["generation", "takeId", "programId"]}, "examples": {"sample": {"value": {"generation": "generation-1", "takeId": "take-1", "programId": "bike-ride"}}}}}}
+    responses: {"200": {"description": "Done.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ready": {"type": "boolean"}, "participantId": {"type": "string"}, "generation": {"type": "string"}, "takeId": {"type": "string"}, "programId": {"type": "string"}, "program": {"type": "object", "properties": {"title": {"type": "string"}, "durationSeconds": {"type": "integer"}}, "required": ["title", "durationSeconds"]}, "confirmation": {"type": "object", "properties": {"reportDigest": {"type": "string"}}, "required": ["reportDigest"]}}, "required": ["ready"]}, "examples": {"sample": {"value": {"ready": false}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "Refused. Every refusal reads the same.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordingUnavailable"}, "examples": {"sample": {"value": {"code": "recording_unavailable"}}}}}}}
+- surfaceId: http.recording
+  channel: http
+  operation: "POST /api/v1/admin/recording/takes"
+  variant: ""
+  operationId: recording.takes.post
+  action: admin.recording.write
+  access: protected
+  installed: when-configured
+  registeredDispatch: {"owner": "recording", "kind": "command", "effectTarget": "admin.recording.write"}
+  http:
+    description: "Reserve the chosen sensors, controller and screen for a take."
+    security: [{"session": []}, {"sessionCookie": []}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"action": {"const": "reserve-recording"}, "generation": {"type": "string"}, "takeId": {"type": "string"}, "participantId": {"type": "string"}, "roomId": {"type": "string"}, "programId": {"type": "string"}, "controllerId": {"type": "string"}, "screenId": {"type": "string"}, "sourceIds": {"type": "array", "items": {"type": "string"}}, "receiverIds": {"type": "array", "items": {"type": "string"}}, "presentationConfirmation": {"type": "object", "properties": {"affirmed": {"const": true}, "reportDigest": {"type": "string"}}, "required": ["affirmed", "reportDigest"]}}, "required": ["action", "generation", "takeId", "participantId", "roomId", "programId", "controllerId", "screenId", "sourceIds", "receiverIds", "presentationConfirmation"]}, "examples": {"sample": {"value": {"action": "reserve-recording", "generation": "generation-1", "takeId": "take-1", "participantId": "popeye", "roomId": "studio-room", "programId": "bike-ride", "controllerId": "controller-1", "screenId": "studio-screen", "sourceIds": ["strap"], "receiverIds": ["receiver-1"], "presentationConfirmation": {"affirmed": true, "reportDigest": "0000000000000000000000000000000000000000000000000000000000000000"}}}}}}}
+    responses: {"201": {"description": "Done.", "content": {"application/json": {"schema": {"type": "object", "properties": {"generation": {"type": "string"}, "takeId": {"type": "string"}, "id": {"type": "string"}, "state": {"type": "string"}, "expiresAt": {"type": "integer"}, "participantId": {"type": "string"}, "sourceIds": {"type": "array", "items": {"type": "string"}}, "receiverIds": {"type": "array", "items": {"type": "string"}}}, "required": ["id", "generation", "takeId", "state", "expiresAt"]}, "examples": {"sample": {"value": {"id": "grant-1", "generation": "generation-1", "takeId": "take-1", "state": "preparing", "expiresAt": 1}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "Refused. Every refusal reads the same.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordingUnavailable"}, "examples": {"sample": {"value": {"code": "recording_unavailable"}}}}}}, "409": {"description": "A receiver could not return its sensor to home, so nothing was changed.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordingInputUnavailable"}, "examples": {"sample": {"value": {"code": "recording_handback_input_unavailable", "receivers": ["receiver-1"]}}}}}}}
+- surfaceId: http.recording
+  channel: http
+  operation: "POST /api/v1/admin/recording/acquire"
+  variant: ""
+  operationId: recording.acquire.post
+  action: admin.recording.write
+  access: protected
+  installed: when-configured
+  registeredDispatch: {"owner": "recording", "kind": "command", "effectTarget": "admin.recording.write"}
+  http:
+    description: "Move the reserved sensors from home to the take."
+    security: [{"session": []}, {"sessionCookie": []}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"generation": {"type": "string"}, "takeId": {"type": "string"}}, "required": ["generation", "takeId"]}, "examples": {"sample": {"value": {"generation": "generation-1", "takeId": "take-1"}}}}}}
+    responses: {"200": {"description": "Done.", "content": {"application/json": {"schema": {"type": "object", "properties": {"state": {"type": "string"}, "grantId": {"type": "string"}, "stoppedReceivers": {"type": "array", "items": {"type": "string"}}, "blockedSources": {"type": "array", "items": {"type": "string"}}}, "required": ["state", "grantId", "stoppedReceivers", "blockedSources"]}, "examples": {"sample": {"value": {"state": "armed", "grantId": "grant-1", "stoppedReceivers": ["receiver-1"], "blockedSources": []}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "Refused. Every refusal reads the same.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordingUnavailable"}, "examples": {"sample": {"value": {"code": "recording_unavailable"}}}}}}, "409": {"description": "A receiver could not return its sensor to home, so nothing was changed.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordingInputUnavailable"}, "examples": {"sample": {"value": {"code": "recording_handback_input_unavailable", "receivers": ["receiver-1"]}}}}}}}
+- surfaceId: http.recording
+  channel: http
+  operation: "POST /api/v1/admin/recording/display/bind"
+  variant: ""
+  operationId: recording.display.bind.post
+  action: admin.recording.write
+  access: protected
+  installed: when-configured
+  registeredDispatch: {"owner": "recording", "kind": "command", "effectTarget": "admin.recording.write"}
+  http:
+    description: "Issue the one-use code for the screen and the token for the controller. Earlier ones stop working."
+    security: [{"session": []}, {"sessionCookie": []}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"generation": {"type": "string"}, "takeId": {"type": "string"}, "screenId": {"type": "string"}, "controllerId": {"type": "string"}}, "required": ["generation", "takeId", "screenId", "controllerId"]}, "examples": {"sample": {"value": {"generation": "generation-1", "takeId": "take-1", "screenId": "studio-screen", "controllerId": "controller-1"}}}}}}
+    responses: {"200": {"description": "Done.", "content": {"application/json": {"schema": {"type": "object", "properties": {"displayToken": {"type": "string"}, "controllerToken": {"type": "string"}}, "required": ["displayToken", "controllerToken"]}, "examples": {"sample": {"value": {"displayToken": "sample", "controllerToken": "sample"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "Refused. Every refusal reads the same.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordingUnavailable"}, "examples": {"sample": {"value": {"code": "recording_unavailable"}}}}}}}
+- surfaceId: http.recording
+  channel: http
+  operation: "POST /api/v1/admin/recording/start"
+  variant: ""
+  operationId: recording.start.post
+  action: admin.recording.write
+  access: protected
+  installed: when-configured
+  registeredDispatch: {"owner": "recording", "kind": "command", "effectTarget": "admin.recording.write"}
+  http:
+    description: "Start the take on the attached screen."
+    security: [{"session": []}, {"sessionCookie": []}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"generation": {"type": "string"}, "takeId": {"type": "string"}}, "required": ["generation", "takeId"]}, "examples": {"sample": {"value": {"generation": "generation-1", "takeId": "take-1"}}}}}}
+    responses: {"200": {"description": "Done.", "content": {"application/json": {"schema": {"type": "object", "properties": {"state": {"type": "string"}}, "required": ["state"]}, "examples": {"sample": {"value": {"state": "recording"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "Refused. Every refusal reads the same.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordingUnavailable"}, "examples": {"sample": {"value": {"code": "recording_unavailable"}}}}}}}
+- surfaceId: http.recording
+  channel: http
+  operation: "POST /api/v1/admin/recording/renew"
+  variant: ""
+  operationId: recording.renew.post
+  action: admin.recording.write
+  access: protected
+  installed: when-configured
+  registeredDispatch: {"owner": "recording", "kind": "command", "effectTarget": "admin.recording.write"}
+  http:
+    description: "Extend the lease of the current take."
+    security: [{"session": []}, {"sessionCookie": []}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"generation": {"type": "string"}, "takeId": {"type": "string"}}, "required": ["generation", "takeId"]}, "examples": {"sample": {"value": {"generation": "generation-1", "takeId": "take-1"}}}}}}
+    responses: {"200": {"description": "Done.", "content": {"application/json": {"schema": {"type": "object", "properties": {"expiresAt": {"type": "integer"}}, "required": ["expiresAt"]}, "examples": {"sample": {"value": {"expiresAt": 1}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "Refused. Every refusal reads the same.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordingUnavailable"}, "examples": {"sample": {"value": {"code": "recording_unavailable"}}}}}}}
+- surfaceId: http.recording
+  channel: http
+  operation: "POST /api/v1/admin/recording/end"
+  variant: ""
+  operationId: recording.end.post
+  action: admin.recording.write
+  access: protected
+  installed: when-configured
+  registeredDispatch: {"owner": "recording", "kind": "command", "effectTarget": "admin.recording.write"}
+  http:
+    description: "End the take. Its sensors stay away from home until they are handed back."
+    security: [{"session": []}, {"sessionCookie": []}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"generation": {"type": "string"}, "takeId": {"type": "string"}, "grantId": {"type": "string"}, "reason": {"type": "string"}}, "required": ["generation", "takeId", "grantId", "reason"]}, "examples": {"sample": {"value": {"generation": "generation-1", "takeId": "take-1", "grantId": "grant-1", "reason": "operator-ended"}}}}}}
+    responses: {"200": {"description": "Done.", "content": {"application/json": {"schema": {"type": "object", "properties": {"generation": {"type": "string"}, "takeId": {"type": "string"}, "grantId": {"type": "string"}, "blocked": {"type": "boolean"}, "sessionStatus": {"type": "string"}}, "required": ["generation", "takeId", "grantId", "blocked", "sessionStatus"]}, "examples": {"sample": {"value": {"generation": "generation-1", "takeId": "take-1", "grantId": "grant-1", "blocked": true, "sessionStatus": "ended"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "Refused. Every refusal reads the same.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordingUnavailable"}, "examples": {"sample": {"value": {"code": "recording_unavailable"}}}}}}}
+- surfaceId: http.recording
+  channel: http
+  operation: "POST /api/v1/admin/recording/handback"
+  variant: ""
+  operationId: recording.handback.post
+  action: admin.recording.write
+  access: protected
+  installed: when-configured
+  registeredDispatch: {"owner": "recording", "kind": "command", "effectTarget": "admin.recording.write"}
+  http:
+    description: "Return every sensor of an ended take to home."
+    security: [{"session": []}, {"sessionCookie": []}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"generation": {"type": "string"}, "grantId": {"type": "string"}, "receivers": {"type": "array", "items": {"type": "string"}}, "operatorConfirmed": {"const": true}}, "required": ["generation", "grantId", "receivers", "operatorConfirmed"]}, "examples": {"sample": {"value": {"generation": "generation-1", "grantId": "grant-1", "receivers": ["receiver-1"], "operatorConfirmed": true}}}}}}
+    responses: {"200": {"description": "Done.", "content": {"application/json": {"schema": {"type": "object", "properties": {"restored": {"type": "boolean"}, "discardedEvents": {"type": "integer"}, "homeSessionFresh": {"type": "boolean"}, "quietReceivers": {"type": "array", "items": {"type": "string"}}, "homeSessionId": {"type": "string"}, "verificationRequired": {"type": "boolean"}, "acquisitionUnavailableReceivers": {"type": "array", "items": {"type": "string"}}}, "required": ["restored", "discardedEvents", "homeSessionFresh", "quietReceivers"]}, "examples": {"sample": {"value": {"restored": true, "discardedEvents": 0, "homeSessionFresh": true, "quietReceivers": ["receiver-1"]}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "Refused. Every refusal reads the same.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordingUnavailable"}, "examples": {"sample": {"value": {"code": "recording_unavailable"}}}}}}}
+- surfaceId: http.recording
+  channel: http
+  operation: "POST /api/v1/admin/recording/generation"
+  variant: ""
+  operationId: recording.generation.post
+  action: admin.recording.write
+  access: protected
+  installed: when-configured
+  registeredDispatch: {"owner": "recording", "kind": "command", "effectTarget": "admin.recording.write"}
+  http:
+    description: "Begin the next generation once no take is open."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "Done.", "content": {"application/json": {"schema": {"type": "object", "properties": {"generation": {"type": "string"}}, "required": ["generation"]}, "examples": {"sample": {"value": {"generation": "generation-2"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "Refused. Every refusal reads the same.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordingUnavailable"}, "examples": {"sample": {"value": {"code": "recording_unavailable"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/recording/control"
+  variant: ""
+  operationId: recording.control.post
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The assigned controller sends the token issued for this one take. The handler checks it."
+  http:
+    description: "Play, pause or restart the current take from its assigned controller."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"instanceId": {"type": "string"}, "generation": {"type": "string"}, "takeId": {"type": "string"}, "screenId": {"type": "string"}, "controllerId": {"type": "string"}, "sequence": {"type": "integer"}, "action": {"enum": ["play", "pause", "restart"]}}, "required": ["instanceId", "generation", "takeId", "screenId", "controllerId", "sequence", "action"]}, "examples": {"sample": {"value": {"instanceId": "studio", "generation": "generation-1", "takeId": "take-1", "screenId": "studio-screen", "controllerId": "controller-1", "sequence": 1, "action": "play"}}}}}}
+    responses: {"200": {"description": "Accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"accepted": {"const": true}}, "required": ["accepted"]}, "examples": {"sample": {"value": {"accepted": true}}}}}}, "404": {"description": "Refused. Every refusal reads the same.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordingUnavailable"}, "examples": {"sample": {"value": {"code": "recording_unavailable"}}}}}}}
