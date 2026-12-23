@@ -20,7 +20,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 
-/** Reads devices/&lt;id&gt;.yml and capabilities/&lt;name&gt;/capability.yml and refuses anything inconsistent. */
+/** Reads devices/&lt;id&gt;.yml and each owner's android/&lt;name&gt;/capability.yml and refuses anything inconsistent. */
 public final class DeviceCatalog {
     private static final Pattern ID = Pattern.compile("[a-z][a-z0-9]*");
     private static final Pattern PACKAGE = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
@@ -162,51 +162,48 @@ public final class DeviceCatalog {
                 + "data/household/android) or DAYSIDE_ANDROID_DEVICES; devices/_example.yml is the template");
     }
 
-    public static DeviceCatalog load(File root, File devicesDir) {
+    /** {@code capabilityDirs} is each capability's folder by name, as settings.gradle found them at their owners. */
+    public static DeviceCatalog load(Map<String, File> capabilityDirs, File devicesDir) {
         Map<String, CapabilitySpec> caps = new TreeMap<>();
-        File[] capDirs = new File(root, "capabilities").listFiles(File::isDirectory);
-        if (capDirs != null) {
-            for (File dir : capDirs) {
-                File meta = new File(dir, "capability.yml");
-                if (!meta.isFile()) continue;
-                String name = dir.getName();
-                boolean hasPayload = new File(dir, "payload/build.gradle").isFile();
-                boolean hasShell = new File(dir, "shell/build.gradle").isFile();
-                Map<String, Object> doc = asMap(parseYaml(read(meta), "capability '" + name + "'"), "capability '" + name + "'");
-                Object entry = doc.get("entry");
-                if (entry != null && !(entry instanceof String)) {
-                    throw new CatalogException("capability '" + name + "': 'entry' must be a string");
-                }
-                if (hasPayload && entry == null) {
-                    throw new CatalogException("capability '" + name + "' has a payload but no 'entry'");
-                }
-                // A permission is a name, or a mapping {name, sdk23, maxSdkVersion, kioskOnly}.
-                List<String> everywhere = new ArrayList<>(), kioskOnly = new ArrayList<>();
-                Object rawPermissions = doc.get("permissions");
-                if (rawPermissions != null) {
-                    if (!(rawPermissions instanceof List)) throw new CatalogException("capability '" + name + "' permissions: expected a list");
-                    for (Object item : (List<?>) rawPermissions) {
-                        Object permission = item instanceof Map ? ((Map<?, ?>) item).get("name") : item;
-                        if (!(permission instanceof String) || !PERMISSION.matcher((String) permission).matches()) {
-                            throw new CatalogException("capability '" + name + "' permissions: each entry is a permission name or a mapping with 'name'");
-                        }
-                        boolean forKiosks = item instanceof Map && Boolean.TRUE.equals(((Map<?, ?>) item).get("kioskOnly"));
-                        (forKiosks ? kioskOnly : everywhere).add((String) permission);
-                    }
-                }
-                List<SpecialPermissionSpec> special = specialPermissions(doc.get("specialPermissions"), name);
-                // A special permission's manifest permission is one the capability declares.
-                for (SpecialPermissionSpec s : special) {
-                    if (s.permission != null && !everywhere.contains(s.permission)) everywhere.add(s.permission);
-                }
-                caps.put(name, new CapabilitySpec(name, (String) entry, hasPayload, hasShell,
-                        Collections.unmodifiableList(strings(doc.get("requires"), "capability '" + name + "' requires")),
-                        Boolean.TRUE.equals(doc.get("native")),
-                        Collections.unmodifiableList(strings(doc.get("startsAfter"), "capability '" + name + "' startsAfter")),
-                        Collections.unmodifiableList(everywhere), Collections.unmodifiableList(kioskOnly),
-                        Collections.unmodifiableList(strings(doc.get("exported"), "capability '" + name + "' exported")),
-                        Collections.unmodifiableList(special)));
+        for (Map.Entry<String, File> found : capabilityDirs.entrySet()) {
+            String name = found.getKey();
+            File dir = found.getValue(), meta = new File(dir, "capability.yml");
+            boolean hasPayload = new File(dir, "payload/build.gradle").isFile();
+            boolean hasShell = new File(dir, "shell/build.gradle").isFile();
+            Map<String, Object> doc = asMap(parseYaml(read(meta), "capability '" + name + "'"), "capability '" + name + "'");
+            Object entry = doc.get("entry");
+            if (entry != null && !(entry instanceof String)) {
+                throw new CatalogException("capability '" + name + "': 'entry' must be a string");
             }
+            if (hasPayload && entry == null) {
+                throw new CatalogException("capability '" + name + "' has a payload but no 'entry'");
+            }
+            // A permission is a name, or a mapping {name, sdk23, maxSdkVersion, kioskOnly}.
+            List<String> everywhere = new ArrayList<>(), kioskOnly = new ArrayList<>();
+            Object rawPermissions = doc.get("permissions");
+            if (rawPermissions != null) {
+                if (!(rawPermissions instanceof List)) throw new CatalogException("capability '" + name + "' permissions: expected a list");
+                for (Object item : (List<?>) rawPermissions) {
+                    Object permission = item instanceof Map ? ((Map<?, ?>) item).get("name") : item;
+                    if (!(permission instanceof String) || !PERMISSION.matcher((String) permission).matches()) {
+                        throw new CatalogException("capability '" + name + "' permissions: each entry is a permission name or a mapping with 'name'");
+                    }
+                    boolean forKiosks = item instanceof Map && Boolean.TRUE.equals(((Map<?, ?>) item).get("kioskOnly"));
+                    (forKiosks ? kioskOnly : everywhere).add((String) permission);
+                }
+            }
+            List<SpecialPermissionSpec> special = specialPermissions(doc.get("specialPermissions"), name);
+            // A special permission's manifest permission is one the capability declares.
+            for (SpecialPermissionSpec s : special) {
+                if (s.permission != null && !everywhere.contains(s.permission)) everywhere.add(s.permission);
+            }
+            caps.put(name, new CapabilitySpec(name, (String) entry, hasPayload, hasShell,
+                    Collections.unmodifiableList(strings(doc.get("requires"), "capability '" + name + "' requires")),
+                    Boolean.TRUE.equals(doc.get("native")),
+                    Collections.unmodifiableList(strings(doc.get("startsAfter"), "capability '" + name + "' startsAfter")),
+                    Collections.unmodifiableList(everywhere), Collections.unmodifiableList(kioskOnly),
+                    Collections.unmodifiableList(strings(doc.get("exported"), "capability '" + name + "' exported")),
+                    Collections.unmodifiableList(special)));
         }
         for (CapabilitySpec c : caps.values()) {
             for (String needed : c.requires) {

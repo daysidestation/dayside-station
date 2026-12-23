@@ -59,7 +59,7 @@ function inventory() {
   expect(mapped).toBeTruthy();
   check('route',JSON.parse(mapped[1]));
   for (const [owner,pattern] of [
-    ['android',/^__platforms\/android\/capabilities\/([^/]+)\/capability\.yml$/],
+    ['android',/^(?:__capabilities\/[^/]+|__app_modules\/[^/]+\/[^/]+)\/android\/([^/]+)\/capability\.yml$/],
     ['devices',/adapters\/devices\/(\w+(?:Adapter|Launcher|Probe))\.mjs$/],
     ['piano',/PianoKiosk\/modes\/(\w+)\/\1\.jsx$/],
   ]) {

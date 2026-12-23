@@ -205,14 +205,14 @@ export function nativeEvidence(files) {
         return existsSync(join(sdk, 'usr/lib/swift', spec + '.swiftmodule')) ||
           existsSync(join(sdk, 'System/Library/Frameworks', spec + '.framework/Modules/module.modulemap'))
       if (kind === 'rootFile') return verified.has(dayside) &&
-        file === dayside.destination + '/capabilities/synth/shell/build.gradle' && spec === 'local.properties'
+        file === '__capabilities/synth/android/synth/shell/build.gradle' && spec === 'local.properties'
       if (kind === 'jvm') {
         if (spec === 'java.nio.charset.StandardCharsets.UTF_8')
           return classpaths.has(resolve(file), 'java.nio.charset.StandardCharsets') && utf8
         return classpaths.has(resolve(file), spec)
       }
       if (kind !== 'include' || !/^[\w.-]+(?:\/[\w.-]+)*$/.test(spec) || spec.includes('..')) return false
-      if (ndk && file.startsWith(dayside.destination + '/capabilities/synth/shell/src/main/cpp/')) {
+      if (ndk && file.startsWith('__capabilities/synth/android/synth/shell/src/main/cpp/')) {
         if (verified.has(dayside) && spec === 'sfizz.hpp') {
           const dir = process.env.DAYSIDE_SFIZZ_DIR
           return !!dir && headerExists([dir], 'CMakeLists.txt') && headerExists([join(dir, 'src')], spec)
@@ -253,8 +253,8 @@ export function nativeEvidence(files) {
       const path = file.slice(dayside.destination.length + 1)
       const caps = [...projects].filter(p => /^:capabilities:[\w-]+:(shell|payload)$/.test(p))
       if (path === 'settings.gradle' && [
-        'include ":capabilities:${name}:${match.group(2)}"',
-        'if (new File(dir, "${half}/build.gradle").exists()) include ":capabilities:${dir.name}:${half}"',
+        'include path',
+        'project(id).projectDir = dir',
       ].includes(statement)) return caps
       if (path === 'shell/build.gradle' && statement === 'if (catalog.capability(name).hasShell) add("${d.id}Implementation", project(":capabilities:${name}:shell"))')
         return caps.filter(p => p.endsWith(':shell'))

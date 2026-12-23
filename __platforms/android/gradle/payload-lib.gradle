@@ -1,5 +1,5 @@
 // Applied by every module whose classes end up in a payload dex (core, payload,
-// capabilities/*/payload). Such a module must NOT bundle shell-api, NanoHTTPD or
+// each owner's android/<name>/payload). Such a module must NOT bundle shell-api, NanoHTTPD or
 // org.json: those resolve from the shell's class loader at run time.
 apply plugin: 'com.android.library'
 

@@ -36,14 +36,18 @@ public class RipplesTest {
     @Test public void pressablePassesAMaskAndNoRippleIsBuiltWithout() throws IOException {
         String theme = new String(Files.readAllBytes(Paths.get("src/main/java/dev/daysidestation/dayside/shellkit/DaysideTheme.java")), StandardCharsets.UTF_8);
         assertTrue(theme.contains("new RippleDrawable(ColorStateList.valueOf(ripple), fill, mask(fill))"));
-        Path root = Paths.get("..").toAbsolutePath().normalize();
+        // The repository: the platform's own modules and every owner's android/ folder.
+        Path root = Paths.get("../../..").toAbsolutePath().normalize();
+        int[] features = { 0 };
         Pattern unmasked = Pattern.compile("new\\s+(?:android\\.graphics\\.drawable\\.)?RippleDrawable\\([^;]*,\\s*null\\s*\\)");
         Pattern borderless = Pattern.compile("selectableItemBackgroundBorderless");
         List<String> bad = new ArrayList<>();
-        try (Stream<Path> files = Files.walk(root)) {
-            files.filter(p -> (p.toString().endsWith(".java") || p.toString().endsWith(".xml"))
+        for (String tree : new String[] { "__platforms/android", "__capabilities", "__app_modules" })
+        try (Stream<Path> files = Files.walk(root.resolve(tree))) {
+            files.filter(p -> p.toString().contains("/android/") && (p.toString().endsWith(".java") || p.toString().endsWith(".xml"))
                             && p.toString().contains("/src/main/") && !p.toString().contains("/build/"))
                     .forEach(p -> {
+                        if (p.toString().contains("/cap/")) features[0]++;
                         try {
                             String s = new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
                             Matcher m = unmasked.matcher(s);
@@ -51,6 +55,7 @@ public class RipplesTest {
                         } catch (IOException unreadable) { /* skip */ }
                     });
         }
+        assertTrue("the features' sources were read", features[0] > 100);
         assertTrue("unbounded ripples in " + bad, bad.isEmpty());
     }
 }

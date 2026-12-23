@@ -292,16 +292,29 @@ it('checks a repository interpreter independently from its known script', () => 
 
 it('limits cross-artifact contract reads to the paired consumer, resource and operation', () => {
   const from = '__backend/src/1_adapters/devices/OrderedLockdownWire.test.mjs'
-  const to = '__platforms/android/capabilities/lockdown/payload/src/test/resources/ordered-lockdown.json'
+  const to = '__capabilities/lockdown/android/lockdown/payload/src/test/resources/ordered-lockdown.json'
   expect(classify({ from, to, kind: 'read' })).toBe('allow')
   expect(classify({ from, to, kind: 'import' })).toBe('deny')
   expect(classify({ from: from.replace('.test', ''), to, kind: 'read' })).toBe('deny')
   expect(classify({ from, to: to + '.other', kind: 'read' })).toBe('deny')
 })
 
+it('lets an Android feature use the platform modules and only its listed neighbours', () => {
+  const feature = name => '__capabilities/' + name + '/android/' + name + '/shell/'
+  const from = feature('car-actions') + 'src/main/java/Car.java'
+  const decide = (to, source = from, kind = 'jvm') => classify({ from: source, to, kind })
+  expect(decide('__platforms/android/core/src/main/java/Core.java')).toBe('allow')
+  expect(decide('__platforms/android/gradle/shell-lib.gradle', from, 'rootFile')).toBe('allow')
+  expect(decide(feature('quick-input') + 'src/main/java/Input.java')).toBe('allow')
+  expect(decide(feature('media-service') + 'src/main/java/Media.java')).toBe('deny')
+  expect(decide(from, feature('quick-input') + 'src/main/java/Input.java')).toBe('deny')
+  expect(decide('__platforms/android/shell/src/main/java/Shell.java')).toBe('deny')
+  expect(decide('__platforms/android/core/src/main/java/Core.java', from, 'process')).toBe('review')
+})
+
 it('only accepts Zoom cases as quick-input test inputs', () => {
   const root = '__platforms/android'
-  const file = root + '/capabilities/quick-input/shell/build.gradle'
+  const file = '__capabilities/quick-input/android/quick-input/shell/build.gradle'
   const cases = '__capabilities/device-dispatch/shared/zoomInviteCases.json'
   const files = new Map([[root + '/settings.gradle', ''], [cases, '[]'], [file,
     `tasks.withType(Test).configureEach {
@@ -746,7 +759,7 @@ it('requires the SDK selector used by the reviewed aapt2 and apksigner invocatio
   const file = '__platforms/android/tools/verify-build.mjs'
   const helper = '__platforms/android/tools/verify-lib.mjs'
   const files = new Map([[file,source],[helper,lib]])
-  const commands = () => deviceReport(files).filter(e=>e.from===file && [66,103,217].includes(e.line))
+  const commands = () => deviceReport(files).filter(e=>e.from===file && [67,104,218].includes(e.line))
   expect(commands().map(e=>e.scope)).toEqual(['host','host','host'])
   files.set(helper, lib.replace('function newestVersion(', "function newestVersion(){return '../private'} function old("))
   expect(commands().every(e=>e.scope==='dependency')).toBe(true)

@@ -14,16 +14,25 @@ for (const target of targets) {
   }
 }
 
+// Android features live with their owners but build only through the Android
+// platform project. Returns the owner folder and capability name.
+export function androidFeature(path) {
+  const match = /^((?:__capabilities\/[\w-]+|__app_modules\/[\w-]+\/[\w-]+)\/android\/([\w-]+))\//.exec(path)
+  return match && match[2] !== 'src' ? { root: match[1], name: match[2] } : null
+}
+
 // Use the nearest project root. The two independent APKs and tablet tooling
 // live under Android, but their declarations must never enter its manifest.
 export function projectFor(file) {
   if (split.has(file)) return split.get(file)
+  if (androidFeature(file)) return destinations.get('__platforms/android')
   for (let path = file; path && path !== '.' && path !== '/'; path = dirname(path))
     if (destinations.has(path)) return destinations.get(path)
 }
 
 export function projectPath(target, entry) {
   if (target.destination.endsWith('.mjs') && entry === target.fixed.common) return target.destination
+  if (androidFeature(entry)) return entry
   return target.fixed.moves?.[entry] ?? target.destination + '/' + entry
 }
 

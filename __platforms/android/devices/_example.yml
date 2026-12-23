@@ -17,7 +17,7 @@ foregroundServiceTypes: [mediaPlayback]         # empty for none
 permissions:
   - android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK
   - android.permission.SYSTEM_ALERT_WINDOW
-capabilities:                                   # directory names under capabilities/
+capabilities:                                   # folder names under an owner's android/
   - webview-host
   - debug-tools
   - accessibility

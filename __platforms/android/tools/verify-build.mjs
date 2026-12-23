@@ -22,6 +22,7 @@ import {
   foregroundTypeMask, FOREGROUND_TYPE_BITS, SHELL_SERVICE, carDeclarationFailures, libraryComponents,
   backupFailures, expectedComponentTable, personalBuildFailures, permissionsFor,
 } from './verify-lib.mjs';
+import { androidCapabilities } from '../../../tools/device/androidCapabilities.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const id = process.argv[2];
@@ -39,10 +40,10 @@ const BASE_PERMISSIONS = [
 ];
 
 const device = parse(readFileSync(join(devicesDir(), `${id}.yml`), 'utf8'));
+// Each capability's folder is at its owner.
+const capabilityDirs = new Map([...androidCapabilities()].map(([name, dir]) => [name, join(root, '../..', dir)]));
 const capabilities = Object.fromEntries(
-  readdirSync(join(root, 'capabilities'))
-    .filter((name) => existsSync(join(root, 'capabilities', name, 'capability.yml')))
-    .map((name) => [name, parse(readFileSync(join(root, 'capabilities', name, 'capability.yml'), 'utf8')) || {}]),
+  [...capabilityDirs].map(([name, dir]) => [name, parse(readFileSync(join(dir, 'capability.yml'), 'utf8')) || {}]),
 );
 
 const release = process.argv.includes('--release');
@@ -116,7 +117,7 @@ const componentsOf = (moduleDir) => {
 };
 const expectedComponents = [...new Set([
   ...componentsOf(join(root, 'shell')),
-  ...device.capabilities.flatMap((name) => componentsOf(join(root, 'capabilities', name, 'shell'))),
+  ...device.capabilities.flatMap((name) => componentsOf(join(capabilityDirs.get(name), 'shell'))),
   ...generatedComponents(device.capabilities),
   ...libraryComponents(device.capabilities, capabilities),
   ...(device.control?.bind === 'none' ? [] : ['receiver dev.daysidestation.dayside.shell.PairControl']),

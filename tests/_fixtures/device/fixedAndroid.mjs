@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { androidFeature } from '../../../tools/device/inventory.mjs'
 import { generateRegistration } from '../../../tools/device/generateRegistration.mjs'
 
 // Only for public parity builds. The package comes from the caller's fixture.
@@ -11,7 +12,7 @@ export function writeFixedAndroid(directory, manifest, packageName) {
   for (const root of roots) {
     const profile = profiles.find(p => p.id === root)
     const { entry } = modules.find(m => m.id === profile.module)
-    const name = entry.split('/capabilities/')[1]?.split('/')[0]
+    const name = androidFeature(entry)?.name
     if (name) capabilities.add(name)
   }
   const device = {

@@ -26,12 +26,23 @@ verification coverage.
 
 ## Layout
 
+A capability lives with its owner, outside this folder. The owner is
+`__capabilities/<owner>/` or `__app_modules/<area>/<app>/`:
+
 ```
-devices/<id>.yml          one file per device; _example.yml is the template
-capabilities/<name>/      one directory per capability
+<owner>/android/<name>/   one directory per capability
+  build.gradle            one line, ext.daysideCapability = '<name>'; what a device profile points at
   capability.yml          entry class, and any permissions its shell half adds
   payload/                optional: logic, loaded at runtime
   shell/                  optional: Android declarations baked into the APK
+```
+
+`settings.gradle` finds them and gives each half the Gradle path
+`:capabilities:<name>:payload` or `:capabilities:<name>:shell`, whoever owns it.
+Names are unique across owners. This folder holds the rest:
+
+```
+devices/<id>.yml          one file per device; _example.yml is the template
 buildSrc/                 reads and validates devices and capabilities; generates DeviceConfig
 shell-api/                the contracts shared by the shell and the payload
 shell-kit/                what the phone capabilities' shell halves share (start the service, read the surface cache)
@@ -242,7 +253,7 @@ not the RetroArch version: a 64-bit RetroArch loads only arm64-v8a cores.
 
 ## The synth's native build
 
-`capabilities/synth/shell/` holds the JNI class `PianoEngine`, the C++ sources and
+`__capabilities/synth/android/synth/shell/` holds the JNI class `PianoEngine`, the C++ sources and
 the CMake build of `libpianobridge.so` (sfizz through Oboe). The library is part
 of the installed APK; a payload swap cannot change it.
 
@@ -358,10 +369,12 @@ Bump `shell.versionCode` each time a new shell is installed on the device.
 
 ## Add a capability
 
-1. Create `capabilities/<name>/capability.yml` with `entry:` set to the fully
+1. In the owner's folder create `android/<name>/build.gradle` with the one line
+   `ext.daysideCapability = '<name>'`, a profile in `device-profiles/android/`, and
+   `android/<name>/capability.yml` with `entry:` set to the fully
    qualified class that implements `dev.daysidestation.dayside.core.Capability`. A
    capability with a `payload/` half must have an `entry`.
-2. Put the logic in `capabilities/<name>/payload/` (copy the `build.gradle` from
+2. Put the logic in `android/<name>/payload/` (copy the `build.gradle` from
    `debug-tools`). The entry class needs a public no-argument constructor. In
    `register` it declares its settings and routes; `start` and `stop` do the work.
    A capability talks to the core only, never to another capability. Where two must
@@ -372,7 +385,7 @@ Bump `shell.versionCode` each time a new shell is installed on the device.
    `core.events()` by topic.
 3. If it needs manifest entries (a permission, a service, a receiver, a provider),
    resources, native code, a library, or a class Android creates by name, add a
-   `capabilities/<name>/shell/` Android library module: a `build.gradle` that starts
+   `android/<name>/shell/` Android library module: a `build.gradle` that starts
    with `apply from: rootProject.file('gradle/shell-lib.gradle')` and sets its
    `namespace` (`dev.daysidestation.dayside.cap.<name>.shell`), and its own manifest. List
    each permission under `permissions:` in `capability.yml` so the verifier expects
