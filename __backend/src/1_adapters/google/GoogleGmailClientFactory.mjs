@@ -1,6 +1,9 @@
 import { google } from 'googleapis';
 
-/** Resolves OAuth credentials and constructs an authenticated Gmail SDK client. */
+/**
+ * Resolves OAuth credentials and constructs an authenticated Gmail SDK client.
+ * A `gmail` address in services.yml replaces Google's, for sign-in and mail alike.
+ */
 export class GoogleGmailClientFactory {
   constructor({ configService, CredentialScope, sdk = google } = {}) {
     if (!configService || !CredentialScope) throw new Error('GoogleGmailClientFactory requires configService and CredentialScope');
@@ -22,8 +25,11 @@ export class GoogleGmailClientFactory {
     if (!(clientId && clientSecret && redirectUri && refreshToken)) {
       throw new Error('Google OAuth credentials not configured');
     }
-    const oauth = new this.sdk.auth.OAuth2(clientId, clientSecret, redirectUri);
+    const address = this.configService.resolveServiceUrl?.('gmail')?.replace(/\/+$/, '');
+    const oauth = address
+      ? new this.sdk.auth.OAuth2({ clientId, clientSecret, redirectUri, endpoints: { oauth2TokenUrl: `${address}/token` } })
+      : new this.sdk.auth.OAuth2(clientId, clientSecret, redirectUri);
     oauth.setCredentials({ refresh_token: refreshToken });
-    return this.sdk.gmail({ version: 'v1', auth: oauth });
+    return this.sdk.gmail({ version: 'v1', auth: oauth, ...(address ? { rootUrl: `${address}/` } : {}) });
   };
 }

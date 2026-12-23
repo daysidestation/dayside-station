@@ -1852,6 +1852,7 @@ export function createHarvesterServices(config) {
   if (httpClient) {
     registerHarvester('todoist', () => new TodoistHarvester({
       httpClient,
+      address: configService.resolveServiceUrl?.('todoist'),
       workScopeForUser,
       lifelogStore,
       currentStore: effectiveCurrentStore,

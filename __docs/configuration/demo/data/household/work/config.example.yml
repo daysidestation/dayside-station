@@ -1,15 +1,15 @@
 # Work: a person's to-do lists and projects (Todoist or ClickUp), read into
-# Dayside Station so reviews and the journal can mention them. Off in the demo:
-# it needs a Todoist or ClickUp account. No credentials belong here; the
-# account token goes in the person's auth folder.
+# Dayside Station so Triage, reviews and the journal can use them. The demo's list
+# is its own stand-in for Todoist (see services.yml). No credentials belong here;
+# the account token goes in the person's auth folder.
 work:
-  enabled: false
+  enabled: true
   catchUp: false            # read missed provider events at start (needs the writer below)
-  write: false              # true only on the one server that owns the data folder
-  writer_env: null
+  write: true               # true only on the one server that owns the data folder
+  writer_env: docker        # DAYSIDE_ENV of that server; docker when unset
   writer_host: null
   operator_uid: null
-  providerWrites: false     # create and complete tasks at the provider
+  providerWrites: true      # create and complete tasks at the provider
   importWrites: false
   proactive: false          # offer work suggestions without being asked
   pollMinutes: 15
@@ -21,18 +21,13 @@ work:
       type: todoist         # todoist | clickup
       accountId: personal
       authScope: user       # user | household
-      operations: [read]
+      operations: [read, create_task, update_task, complete, reopen, delete_task]
   domains:
     personal:
       provider: personal
       containerId: sample-list      # the provider's list or project id
       role: tasks
       autoComplete: linked_explicit
-    projects:
-      provider: personal
-      containerId: sample-project
-      role: projects
-      autoComplete: never
   # Each person opts in by name. A map set here replaces the shared map above.
   users:
     olive: {}

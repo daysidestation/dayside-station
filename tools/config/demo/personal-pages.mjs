@@ -6,6 +6,7 @@ import { createYamlTriageStore } from '../../../__app_modules/personal/triage/se
 import { cardIdFor, refId } from '../../../__app_modules/personal/triage/server/domain/triageItem.mjs';
 import { NOTES_PATH } from '../../../__app_modules/personal/notes/server/adapters/YamlNotesAdapter.mjs';
 import { dateOf, readContent } from './content.mjs';
+import { ACCOUNT, DOMAIN, PASS_TIME, triageItems, versionOf, writeMailbox } from './mailAndTodos.mjs';
 import { PREFIX, SEED_MARK, hexId, isoAt, noLogger, sameContent, weekdayOf, writeChanged } from './personal-files.mjs';
 import { HISTORY_DAYS, historyDates, scriptDay } from './script.mjs';
 import { makeRandom, pick, shiftDate } from './random.mjs';
@@ -105,31 +106,34 @@ function seedNotes(context) {
   return count;
 }
 
-const PASS_TIME = '05:00';
-const CARD_DAYS = 3;
-
 /**
  * The queue and log that each morning's pass leaves behind: one mail and one todo a day.
  * `mode: off` keeps the scheduled pass from asking for a mailbox.
  */
-async function seedTriage({ data, today, timeZone, people, ledger, happened, dryRun }) {
+async function seedTriage(context) {
+  const { data, dataDir, today, timeZone, people, ledger, happened, dryRun } = context;
   const username = people.organizer;
   if (!username) return 0;
   const passes = historyDates(today).filter((date) => happened(isoAt(date, PASS_TIME, timeZone))).reverse();
   const at = (date, time) => Date.parse(isoAt(date, time, timeZone));
-  const refFor = (kind, slug) => ({ provider: kind === 'email' ? 'gmail' : 'todoist', accountId: 'demo', kind: kind === 'email' ? 'message' : 'task', id: `${PREFIX}${slug}` });
-  const cards = passes.slice(0, CARD_DAYS).flatMap((date) => ['email', 'todo'].map((kind, index) => {
-    const card = turn(TRIAGE.cards[kind], date);
-    const ref = refFor(kind, `${card.id}__${date}`);
+  const refFor = (kind, id) => (kind === 'email'
+    ? { provider: 'gmail', accountId: username, kind: 'message', id }
+    : { provider: 'todoist', accountId: ACCOUNT, kind: 'task', id });
+  const items = triageItems(context);
+  const cards = await Promise.all(items.map(async ({ kind, date, card, id, row, arrived }) => {
+    const ref = refFor(kind, id);
     const itemId = refId(ref);
+    const itemVersion = await versionOf({ kind, row }, { username, timeZone });
     return {
-      cardId: cardIdFor(itemId, '1'), passId: `${PREFIX}pass__${date}`, createdAt: at(date, PASS_TIME) + index, itemId, kind, ref, itemVersion: '1', step: card.step, urgent: card.urgent === true,
+      cardId: cardIdFor(itemId, itemVersion), passId: `${PREFIX}pass__${date}`, createdAt: at(date, PASS_TIME) + (kind === 'todo' ? 1 : 0), itemId, kind, ref, itemVersion, step: card.step, urgent: card.urgent === true,
       choices: TRIAGE.choices[kind].map((choice) => ({ ...choice })), suggested: card.suggested, confidence: 0.7, why: card.why, preDo: null, status: 'open', ...(card.draft_reply ? { draftBody: card.draft_reply } : {}),
-      display: { title: card.title, ...(card.from ? { from: card.from } : {}), snippet: card.snippet, at: at(shiftDate(date, -1), '14:15'), threadId: null, url: null, source: card.source ?? 'Mail' },
+      ...(kind === 'todo' ? { domainId: DOMAIN } : {}),
+      display: { title: card.title, ...(card.from ? { from: card.from } : {}), snippet: card.snippet, at: Date.parse(arrived), threadId: kind === 'email' ? id : null, url: null, source: card.source ?? 'Mail' },
       seed: SEED_MARK,
     };
   }));
   if (dryRun) return cards.length;
+  writeMailbox(dataDir, username, items);
   if (!data.household.read('triage/config')) data.household.write('triage/config', { triage: { enabled: true, users: { [username]: { mode: 'off' } } } });
 
   const builtAt = at(passes[0], PASS_TIME);
@@ -145,7 +149,7 @@ async function seedTriage({ data, today, timeZone, people, ledger, happened, dry
   const months = {};
   for (const date of passes) {
     const { kind, action, title } = turn(TRIAGE.already_done, date);
-    const ref = refFor(kind, `done__${date}`);
+    const ref = refFor(kind, `${PREFIX}done__${date}`);
     const when = at(date, PASS_TIME);
     (months[new Date(when).toISOString().slice(0, 7)] ??= []).push({ id: `${PREFIX}log__${date}`, at: when, actor: 'system', passId: `${PREFIX}pass__${date}`, itemId: refId(ref), kind, ref, itemVersion: '1', action, inverse: null, dryRun: false, undoneAt: null, title });
   }

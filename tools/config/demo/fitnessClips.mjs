@@ -10,6 +10,7 @@ import path from 'node:path';
 import { stringify } from 'yaml';
 import { readContent } from './content.mjs';
 import { drawPoster, isOldStill } from './fitnessPosters.mjs';
+import { writeWhole } from './wholeFile.mjs';
 
 /** Inside the media folder. The settings template names the same folder. */
 export const CLIP_LIBRARY = 'video/workouts';
@@ -90,7 +91,7 @@ export function makeClips({ mediaDir, ffmpeg = 'ffmpeg', dryRun = false }) {
       if (!makePicture(cover, { ...look, title })) still(ffmpeg, clip, cover, `crop=${HEIGHT * 2 / 3}:${HEIGHT}`);
     }
     const settings = path.join(home, 'metadata.yml');
-    if (!fs.existsSync(settings)) fs.writeFileSync(settings, stringify({
+    if (!fs.existsSync(settings)) writeWhole(settings, stringify({
       title, summary,
       episodes: Object.fromEntries(Object.entries(videos).map(([name, video]) => [name, { title: video.title, summary: video.summary }])),
     }));

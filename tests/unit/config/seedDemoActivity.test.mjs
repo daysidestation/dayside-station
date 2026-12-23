@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const LOCK = path.join(ROOT, '__backend/src/0_system/utils/exclusiveFileLock.mjs');
 const SCRIPT = path.join(ROOT, 'tools/config/seed-demo-activity.mjs');
 const TEMPLATE = path.join(ROOT, '__docs/configuration/demo/data');
 const PREFIX = 'dayside-demo-seed__';
@@ -109,12 +110,28 @@ describe('seed-demo-activity', { timeout: 60_000 }, () => {
     expect(after.some((event) => event.id === second.id)).toBe(false);
   });
 
+  it('leaves the demo alone while another run is writing it', async () => {
+    const { acquireExclusiveFileLock } = await import(LOCK);
+    const lock = await acquireExclusiveFileLock(path.join(dataDir, 'demo-seed.lock'));
+    try {
+      const run = seedFinanceOnly('--data-dir', dataDir);
+      expect(run.status).toBe(0);
+      expect(run.stdout).toContain('Another run is already writing');
+      expect(fs.existsSync(calendarPath())).toBe(false);
+    } finally {
+      await lock.release();
+    }
+    seedFinanceOnly('--data-dir', dataDir);
+    expect(fs.existsSync(calendarPath())).toBe(true);
+  });
+
   it('refuses a data folder without the demo marker and writes nothing', () => {
     fs.rmSync(path.join(dataDir, 'demo-seed.marker'));
     const run = seedFinanceOnly('--data-dir', dataDir);
     expect(run.status).toBe(1);
     expect(run.stderr).toContain('Refusing to seed');
     expect(fs.existsSync(calendarPath())).toBe(false);
+    expect(fs.existsSync(path.join(dataDir, 'demo-seed.lock'))).toBe(false);
   });
 
   it('writes nothing on a dry run, and rejects a missing value', () => {

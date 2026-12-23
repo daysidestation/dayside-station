@@ -11,6 +11,7 @@ import { stringify } from 'yaml';
 import { readContent } from './content.mjs';
 import { PIECES, midiOf, notesBetween, pieceBySlug } from './pianoMusic.mjs';
 import { renderTune, toWav } from './tones.mjs';
+import { writeWhole } from './wholeFile.mjs';
 
 export const COURSE_LIBRARY = 'video/piano-courses';
 export const BACKING_TRACKS = 'video/piano-backing-tracks/play-along';
@@ -146,8 +147,7 @@ function film(ffmpeg, scratch, { folder, name, music }, mediaDir) {
 function settings(mediaDir, folder, value) {
   const file = path.join(mediaDir, folder, 'metadata.yml');
   if (fs.existsSync(file)) return;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, stringify(value));
+  writeWhole(file, stringify(value));
 }
 
 /**

@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { readContent } from './content.mjs';
 import { makeRandom } from './random.mjs';
+import { writeWhole } from './wholeFile.mjs';
 
 const ring = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
 const CLOUD = 'M7 15a3.8 3.8 0 0 1-.4-7.5A5.5 5.5 0 0 1 17 7.2a4 4 0 0 1 .5 7.8Z';
@@ -249,10 +250,7 @@ export async function makePictures({ mediaDir, dryRun = false }) {
     for (const name of missing) {
       const file = path.join(mediaDir, 'img', name);
       const body = await pictures[name](canvas);
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      // Under another name first, so a stopped run never leaves half a picture.
-      fs.writeFileSync(`${file}.partial`, body);
-      fs.renameSync(`${file}.partial`, file);
+      writeWhole(file, body);
     }
   }
   return names.length;

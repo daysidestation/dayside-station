@@ -256,7 +256,8 @@ export function createWorkRuntime(options = {}) {
             timezone,
             canSend: ({
               username
-            }) => canWrite(username)
+            }) => canWrite(username),
+            address: options.serviceAddress?.(binding.type) ?? null
           }) : null,
           verifyDispatch: input => canWrite(input.username) && commandService ? commandService.verifyDispatch(input) : false
         }));

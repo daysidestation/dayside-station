@@ -29,6 +29,12 @@ function setup(response = {
   };
 }
 describe('Todoist v1 transport', () => {
+  it('sends to the configured address instead of Todoist', async () => {
+    const { httpClient, getUserAuth } = setup();
+    const client = new TodoistWorkClient({ httpClient, getUserAuth, clock: () => 1000, address: 'http://todo.example:3181/' });
+    await client.request({ username: 'sample', operation: 'complete', ref, payload: {} });
+    expect(httpClient.requestRaw.mock.calls[0][1]).toBe(`http://todo.example:3181/api/v1/tasks/${ref.id}/close`);
+  });
   it.each([['complete', 'POST', '/tasks/9007199254740993123/close'], ['reopen', 'POST', '/tasks/9007199254740993123/reopen'], ['delete_task', 'DELETE', '/tasks/9007199254740993123'], ['update_task', 'POST', '/tasks/9007199254740993123']])('routes %s with opaque IDs', async (operation, method, path) => {
     const x = setup();
     await x.client.request({

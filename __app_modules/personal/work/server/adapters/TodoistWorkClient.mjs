@@ -59,17 +59,20 @@ export class TodoistWorkClient {
   #auth;
   #clock;
   #canSend;
+  #address;
   constructor({
     httpClient,
     getUserAuth,
     clock,
-    canSend = () => true
+    canSend = () => true,
+    address = null
   }) {
     if (typeof httpClient?.requestRaw !== 'function' || typeof getUserAuth !== 'function' || typeof clock !== 'function') throw new TypeError('Todoist work transport dependencies required');
     this.#http = httpClient;
     this.#auth = getUserAuth;
     this.#clock = clock;
     this.#canSend = canSend;
+    this.#address = (address || 'https://api.todoist.com').replace(/\/+$/, '');
   }
   async request({
     username,
@@ -89,7 +92,7 @@ export class TodoistWorkClient {
     if (request.method !== 'GET' && (!(await authorizeSend(this.#clock())) || this.#canSend({
       username
     }) !== true)) throw new Error('WORK_SEND_REVOKED');
-    const response = await this.#http.requestRaw(request.method, `https://api.todoist.com/api/v1${request.path}`, {
+    const response = await this.#http.requestRaw(request.method, `${this.#address}/api/v1${request.path}`, {
       ...(request.method === 'POST' ? {
         body: request.body
       } : {}),

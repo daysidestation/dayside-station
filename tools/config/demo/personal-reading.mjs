@@ -8,6 +8,7 @@ import { parseEditionConfig } from '../../../__app_modules/media/newsreporter/se
 import { readContent } from './content.mjs';
 import { PAPERS, linkFor, paragraphs, published, storiesOn } from './articles.mjs';
 import { PREFIX, SEED_MARK, dayNumber, hexId, isoAt, noLogger, sameContent, writeChanged } from './personal-files.mjs';
+import { todoRow, todoSnapshot, triageItems } from './mailAndTodos.mjs';
 import { historyDates, scriptDay } from './script.mjs';
 import { makeRandom, pick, shiftDate } from './random.mjs';
 
@@ -79,7 +80,14 @@ async function seedFeed(context) {
     const books = (FEED.books[role] ?? []).map((book, index) => ({ id: `${PREFIX}book__${index}`, ...book, readAt: shiftDate(storyDay, -8 - index * 15) }));
     if (books.length) update('lifelog/goodreads', (before, key) => ledger.merge(key, before, books));
     const tasks = tasksFor(role, context);
-    if (tasks.length) update('current/todoist', (before, key) => ({ ...before, tasks: ledger.merge(key, before?.tasks, tasks) }));
+    if (username === people.organizer) {
+      // Triage changes this list through tools/config/demo-mail-and-todos.mjs, which knows who is asking by these.
+      writeOnce('auth/google', { refresh_token: `demo-${username}` });
+      if (!data.system.read('auth/google')) data.system.write('auth/google', { client_id: 'demo', client_secret: 'demo', redirect_uri: 'http://127.0.0.1:3181/' });
+      writeOnce('auth/todoist', { api_key: `demo-${username}` });
+      const rows = [...tasks.map((task) => todoRow({ ...task, due: task.due.date })), ...triageItems(context).filter(({ kind }) => kind === 'todo').map(({ row }) => row)];
+      update('current/todoist', () => todoSnapshot(rows, { ...context, username }));
+    } else if (tasks.length) update('current/todoist', (before, key) => ({ ...before, tasks: ledger.merge(key, before?.tasks, tasks) }));
   }
   return { feedReaders: readers.length, headlines };
 }

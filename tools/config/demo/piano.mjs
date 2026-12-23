@@ -35,6 +35,7 @@ import { COURSES, WATCHED, courseId, lengthOf, lessonId, makePianoClips } from '
 import { BANK, EXERCISES_PLAYED, PIECES, TUNES, hanonId, notesBetween, pieceBySlug, scoreIdOf } from './pianoMusic.mjs';
 import { between, makeRandom } from './random.mjs';
 import { HISTORY_DAYS, dDay } from './script.mjs';
+import { isPartial, writeWhole } from './wholeFile.mjs';
 
 /** Who plays: role → username. */
 export const PLAYERS = readContent('piano/players');
@@ -81,11 +82,7 @@ const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const readYaml = (file) => (fs.existsSync(file) ? YAML.parse(fs.readFileSync(file, 'utf8')) : null);
 const listFolder = (folder) => (fs.existsSync(folder) ? fs.readdirSync(folder) : []);
 
-function writeText(file, text) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, text);
-}
-const writeYaml = (file, value) => writeText(file, YAML.stringify(value, { aliasDuplicateObjects: false }));
+const writeYaml = (file, value) => writeWhole(file, YAML.stringify(value, { aliasDuplicateObjects: false }));
 
 const fingerprint = (bytes) => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 
@@ -97,10 +94,14 @@ function writeLog(file, schema, rows, keep) {
   if (JSON.stringify(entries) !== JSON.stringify(before)) writeYaml(file, { schema, entries });
 }
 
-/** What earlier runs wrote into `dataDir`, and whether it is still as they left it. */
-function ledger(dataDir, files) {
+/**
+ * What earlier runs wrote into `dataDir`, and whether it is still as they left it.
+ * `pending` is what a run said it was about to write; if it was stopped, whatever got there is ours too.
+ */
+function ledger(dataDir, files, pending = {}) {
   const written = { ...files };
   const current = (name) => { const file = path.join(dataDir, name); return fs.existsSync(file) ? fingerprint(fs.readFileSync(file)) : null; };
+  for (const [name, print] of Object.entries(pending)) if (current(name) === print) written[name] = print;
   return {
     written,
     touched: (name) => name in written && current(name) !== written[name],
@@ -109,24 +110,26 @@ function ledger(dataDir, files) {
       for (const name of Object.keys(written)) if (prefixes.some((prefix) => name.startsWith(prefix))) delete written[name];
     },
     /** Brings a freshly generated folder over, leaving every file that is not ours, and tidies away ours that it no longer holds. */
-    bring(from) {
-      const fresh = new Set();
+    bring(from, announce) {
+      const fresh = new Map();
       for (const entry of fs.readdirSync(from, { recursive: true, withFileTypes: true })) {
         if (!entry.isFile()) continue;
         const source = path.join(entry.parentPath, entry.name);
-        const name = path.relative(from, source);
-        fresh.add(name);
-        const bytes = fs.readFileSync(source);
-        const [next, there] = [fingerprint(bytes), current(name)];
+        fresh.set(path.relative(from, source), fingerprint(fs.readFileSync(source)));
+      }
+      announce(Object.fromEntries(fresh));
+      for (const [name, next] of fresh) {
+        const there = current(name);
         if (there !== next) {
           if (there !== (written[name] ?? null)) continue;
-          writeText(path.join(dataDir, name), bytes);
+          writeWhole(path.join(dataDir, name), fs.readFileSync(path.join(from, name)));
         }
         written[name] = next;
       }
       for (const name of Object.keys(written)) {
-        if (fresh.has(name) || current(name) !== written[name]) continue;
-        fs.unlinkSync(path.join(dataDir, name));
+        const there = current(name);
+        if (fresh.has(name) || (there !== null && there !== written[name])) continue;
+        if (there !== null) fs.unlinkSync(path.join(dataDir, name));
         delete written[name];
       }
     },
@@ -379,15 +382,15 @@ export async function seedPiano({
 
   for (const piece of mediaDir ? PIECES : []) {
     const file = path.join(mediaDir, scoreIdOf(piece).slice('files:'.length));
-    if (!fs.existsSync(file)) writeText(file, piece.xml);
+    if (!fs.existsSync(file)) writeWhole(file, piece.xml);
   }
 
   // A piece or game somebody has really played since the last run is theirs from then on.
-  const files = ledger(dataDir, note?.files);
+  const files = ledger(dataDir, note?.files, note?.pending);
   const appFile = (userId, ...parts) => path.join('users', userId, 'apps', ...parts);
   const theirPieces = learners.filter((item) => files.touched(appFile(item.userId, 'piano', 'practice', `${item.scoreKey}.yml`)));
   const theirGames = games.filter((row) => files.touched(appFile(row.userId, row.game, 'ladder.yml'))
-    || listFolder(path.join(dataDir, appFile(row.userId, row.game, 'games'))).some((name) => !(appFile(row.userId, row.game, 'games', name) in files.written)));
+    || listFolder(path.join(dataDir, appFile(row.userId, row.game, 'games'))).some((name) => !isPartial(name) && !(appFile(row.userId, row.game, 'games', name) in files.written)));
   files.release([
     ...theirPieces.flatMap((item) => listFolder(path.join(dataDir, appFile(item.userId, 'piano', 'attempts')))
       .map((day) => appFile(item.userId, 'piano', 'attempts', day, `${MINE}${item.piece.slug}-`))),
@@ -401,7 +404,7 @@ export async function seedPiano({
     writeEverything(draft, { users, today, timeZone, pieces, exercises, takes, matches, tunes, plays });
     // The ladder stays with its games: a visitor's is neither replaced nor tidied away.
     for (const row of theirGames) files.release([appFile(row.userId, row.game, 'ladder.yml')]);
-    files.bring(draft);
+    files.bring(draft, (pending) => writeYaml(noteFile, { version: NOTE_VERSION, ...note, files: files.written, pending }));
   } finally {
     fs.rmSync(draft, { recursive: true, force: true });
   }
@@ -461,7 +464,7 @@ function writeEverything(dataDir, { users, today, timeZone, pieces, exercises, t
   for (const tune of tunes) {
     const id = `${MINE}${tune.slug}`;
     const file = path.join(appDir(PLAYERS[tune.who], 'piano', 'composer'), id);
-    writeText(`${file}.musicxml`, tune.xml);
+    writeWhole(`${file}.musicxml`, tune.xml);
     writeYaml(`${file}.meta.yml`, { id, title: tune.title, tags: ['tune'], share: tune.share, revision: 1, createdAt: at(daysBack(tune.written), 1110), updatedAt: at(daysBack(tune.written), 1130) });
   }
 }

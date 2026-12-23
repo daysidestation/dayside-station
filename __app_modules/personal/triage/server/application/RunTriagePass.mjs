@@ -146,7 +146,7 @@ export function createRunTriagePass({
     if (autoClose?.reason === 'exact_duplicate' && autoClose.duplicateOf) closing.survivors.add(refKey(autoClose.duplicateOf));
   };
 
-  async function completeOne({ username, row, proposal, policy, ctx, passId, asOf, blocker, autoClose, closing }) {
+  async function completeOne({ username, row, proposal, policy, ctx, passId, blocker, autoClose, closing }) {
     const { item, domainId } = row;
     const notClosed = (reason) => {
       logger?.warn?.('triage.pass.close_failed', { username, passId, itemId: item.id, reason });
@@ -160,6 +160,8 @@ export function createRunTriagePass({
     }
     const principal = work?.principal?.system?.({ username, job: SYSTEM_JOB }) ?? null;
     if (!principal || typeof work?.decisions?.confirmSystem !== 'function') return notClosed('principal_unavailable');
+    // Work refuses a principal newer than the command, so read the time after creating it.
+    const asOf = clock();
     try {
       const proposed = await work.commands.propose({
         principal, asOf,
@@ -370,7 +372,7 @@ export function createRunTriagePass({
       logger?.debug?.('triage.pass.item', { username, passId, itemId: item.id, kind: 'todo', preDo: proposal.preDo?.action ?? null });
       let card = proposal;
       if (proposal.preDo?.action === 'complete') {
-        card = await completeOne({ username, row, proposal, policy, ctx, passId, asOf, autoClose, closing,
+        card = await completeOne({ username, row, proposal, policy, ctx, passId, autoClose, closing,
           blocker: closeBlocker(item, todos, autoClose, closing) });
       }
       if (!card) continue;

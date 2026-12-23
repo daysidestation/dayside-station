@@ -4790,7 +4790,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     knowledgeLinkCandidates:input=>knowledgeRuntime?.workBridge?.linkCandidates(input)??Promise.resolve({available:false,items:[],revision:'unavailable',nextCursor:null}),
     pendingKnowledgeReview:input=>knowledgeRuntime?.workBridge?.pendingReview(input)??Promise.resolve({available:false,ids:[],count:0,revision:'unavailable'}),
     journalEvidence:workEvidence,gateway:sharedAiGateway,httpClient:new HttpClient({logger:rootLogger.child({app:'work',module:'http'})}),
-    getUserAuth:(service,username)=>configService.getUserAuth(service,username),getHouseholdAuth:service=>configService.getHouseholdAuth(service,householdId),send:knowledgeSend,
+    getUserAuth:(service,username)=>configService.getUserAuth(service,username),getHouseholdAuth:service=>configService.getHouseholdAuth(service,householdId),serviceAddress:service=>configService.resolveServiceUrl(service),send:knowledgeSend,
     knowledgeBridge:{applyProviderEvent:input=>knowledgeRuntime?.workBridge?knowledgeRuntime.workBridge.applyProviderEvent(input):Promise.resolve({applied:false,reason:knowledgeRuntime?'kb_disabled':'kb_starting',pending:!knowledgeRuntime})},
     harvesterService:harvesterServices.harvesterService,webhookSecret:telegramSecretFor('journalist'),
     // Web principals (triage): the login session must be live AND belong to the user it claims.

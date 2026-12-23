@@ -387,6 +387,17 @@ describe('running the piano seeder', () => {
     expect(minuet()).toEqual(theirs);
   });
 
+  it('finishes what a stopped run began, instead of taking its files for a visitor\'s', async () => {
+    const [stopped, whole] = [render(), render()];
+    for (const house of [stopped, whole]) await seed(house, { today: '2026-12-20', mediaDir: undefined });
+    const remove = vi.spyOn(fs, 'unlinkSync').mockImplementation(() => { throw new Error('stopped'); });
+    try { await expect(seed(stopped, { mediaDir: undefined })).rejects.toThrow('stopped'); } finally { remove.mockRestore(); }
+    await seed(stopped, { mediaDir: undefined });
+    await seed(whole, { mediaDir: undefined });
+    expect(written(stopped)).toEqual(written(whole));
+    expect(parse(fs.readFileSync(path.join(stopped.dataDir, NOTE), 'utf8'))).toEqual(parse(fs.readFileSync(path.join(whole.dataDir, NOTE), 'utf8')));
+  });
+
   it('leaves what visitors played, changed or deleted, on the same day and later', async () => {
     const other = { ...render(), mediaDir: home.mediaDir };
     await seed(other, { now: new Date(`${TODAY}T13:00:00-05:00`) });

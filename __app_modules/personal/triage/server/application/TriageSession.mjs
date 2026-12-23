@@ -161,12 +161,14 @@ export function createTriageSession({
   }
 
   // --- work writes -------------------------------------------------------
-  async function viaWork({ auth, intent, asOf, create = false }) {
+  async function viaWork({ auth, intent, create = false }) {
     if (typeof work?.commands?.propose !== 'function' || typeof work?.decisions?.confirmWeb !== 'function') {
       return { outcome: 'failed', reason: 'work_unavailable' };
     }
     const principal = (await work.principal?.web?.(auth)) ?? null;
     if (!principal) return { outcome: 'failed', reason: 'principal_unavailable' };
+    // Work refuses a principal newer than the command, so read the time after creating it.
+    const asOf = clock();
     let executing = false;
     try {
       const proposed = await work.commands.propose({ principal, intent, asOf });
@@ -279,7 +281,7 @@ export function createTriageSession({
       const from = d.from?.address ? `From: ${d.from.name ? `${d.from.name} ` : ''}<${d.from.address}>` : '';
       const description = [d.url ?? current?.url ?? '', from, d.snippet ?? ''].filter(Boolean).join('\n\n');
       const title = (String(d.title ?? '').trim() || '(no subject)').slice(0, TITLE_MAX);
-      const r = await viaWork({ auth, asOf, create: true, intent: {
+      const r = await viaWork({ auth, create: true, intent: {
         operation: 'create_task', domainId, ref: null,
         payload: { title, containerId, ...(description ? { description } : {}) },
       } });
@@ -294,7 +296,7 @@ export function createTriageSession({
     const domainId = card.domainId;
     const postVersion = (r) => r.result?.item?.version ?? null;
     if (choice === 'drop') {
-      const r = await viaWork({ auth, asOf, intent: { operation: 'complete', domainId, ref: card.ref, payload: {}, expectedVersion: card.itemVersion } });
+      const r = await viaWork({ auth, intent: { operation: 'complete', domainId, ref: card.ref, payload: {}, expectedVersion: card.itemVersion } });
       if (r.outcome !== 'applied') return r;
       const v = postVersion(r);
       return { outcome: 'applied', log: { action: 'complete', itemVersion: v ?? undefined,
@@ -309,7 +311,7 @@ export function createTriageSession({
       const zone = tz && moment.tz.zone(tz) ? tz : 'UTC';
       const prior = d?.date ?? (Number.isFinite(d?.at) ? moment.tz(d.at, zone).format('YYYY-MM-DD') : null);
       const priorDue = d ? { date: d.date ?? null, at: Number.isFinite(d.at) ? d.at : null, recurring: d.recurring === true } : null;
-      const r = await viaWork({ auth, asOf, intent: { operation: 'update_task', domainId, ref: card.ref, payload: { dueDate }, expectedVersion: card.itemVersion } });
+      const r = await viaWork({ auth, intent: { operation: 'update_task', domainId, ref: card.ref, payload: { dueDate }, expectedVersion: card.itemVersion } });
       if (r.outcome !== 'applied') return r;
       const v = postVersion(r);
       return { outcome: 'applied', log: { action: 'update_task', itemVersion: v ?? undefined,
@@ -319,7 +321,7 @@ export function createTriageSession({
       const title = String(text ?? '').trim().slice(0, TITLE_MAX);
       const containerId = current?.containerRef?.id;
       if (!containerId) return { outcome: 'failed', reason: 'task_destination_unavailable' };
-      const r = await viaWork({ auth, asOf, create: true, intent: { operation: 'create_task', domainId, ref: null, payload: { title, containerId } } });
+      const r = await viaWork({ auth, create: true, intent: { operation: 'create_task', domainId, ref: null, payload: { title, containerId } } });
       if (r.outcome !== 'applied') return r;
       // The original stays open; the new step has no clean inverse yet (inverse null).
       return { outcome: 'applied', log: { action: 'create_task', inverse: null } };
