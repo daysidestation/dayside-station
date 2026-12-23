@@ -117,3 +117,35 @@ describe('resultSubtitle by library kind (2026-11-27: audiobooks read "Track")',
     expect(resultSubtitle({ type: 'movie', duration: 6000, metadata: { librarySectionTitle: 'Movies' } })).toBe('Film · 1 hr 40 min');
   });
 });
+
+describe('resultSubtitle tells same-titled tracks apart', () => {
+  const track = (extra) => ({ id: 'x:1', title: 'Same Title', type: 'track', ...extra });
+
+  it('reads the album and artist from the result metadata', () => {
+    const row = track({ metadata: { type: 'track', librarySectionTitle: 'Music', artist: 'Test Artist', album: 'Test Album' } });
+    expect(resultSubtitle(row)).toBe('Music · Song · Test Artist — Test Album');
+  });
+
+  it('falls back to the parent fields a result carries on the row itself', () => {
+    const a = track({ id: 'x:1', parentTitle: 'Test Album A', grandparentTitle: 'Test Artist' });
+    const b = track({ id: 'x:2', parent: 'Test Album B', grandparent: 'Test Artist' });
+    expect(resultSubtitle(a)).toContain('Test Artist — Test Album A');
+    expect(resultSubtitle(b)).toContain('Test Artist — Test Album B');
+    expect(resultSubtitle(a)).not.toBe(resultSubtitle(b));
+  });
+
+  it('shows the album alone when no artist is carried', () => {
+    expect(resultSubtitle(track({ parentTitle: 'Test Album' }))).toBe('Song · Test Album');
+  });
+
+  it('renders no empty segment or trailing separator without a parent', () => {
+    const subtitle = resultSubtitle(track({ metadata: { type: 'track', librarySectionTitle: 'Music' } }));
+    expect(subtitle).toBe('Music · Song');
+    expect(subtitle).not.toMatch(/[·—]\s*$/);
+  });
+
+  it('leaves a non-track row alone even if it carries a parent', () => {
+    const row = { id: 'x:2', type: 'episode', parentTitle: 'Season 1', metadata: { librarySectionTitle: 'TV Shows' } };
+    expect(resultSubtitle(row)).not.toContain('Season 1');
+  });
+});

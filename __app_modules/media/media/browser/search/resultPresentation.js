@@ -156,8 +156,11 @@ export function resultSubtitle(row, { context: withContext = true } = {}) {
   // rows with the same title ("Hey Jude" the single vs the album cut). Show
   // it right after the type so identical titles are never ambiguous.
   if (type === 'track' && withContext) {
-    const artist = row?.metadata?.artist ?? row?.metadata?.grandparentTitle;
-    const album = row?.metadata?.album ?? row?.metadata?.parentTitle;
+    // A result names its parents in metadata, or (other providers) on the row itself.
+    const artist = row?.metadata?.artist ?? row?.metadata?.grandparentTitle
+      ?? row?.grandparentTitle ?? row?.grandparent;
+    const album = row?.metadata?.album ?? row?.metadata?.parentTitle
+      ?? row?.parentTitle ?? row?.parent;
     const context = [artist, album].filter(Boolean).join(' — ');
     if (context) parts.push(context);
   }
