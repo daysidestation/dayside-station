@@ -21,6 +21,19 @@ it('keeps one file per service, one line per operation, and drops a service that
   expect(() => writeBaseline({ permissions: [permission('c.read', '../c')] }, directory)).toThrow('No file name');
 });
 
+it('continues a large service in a second file and removes it when it is no longer needed', ({ onTestFinished }) => {
+  const directory = mkdtempSync(join(tmpdir(), 'contract-baseline-'));
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+  const operations = Array.from({ length: 600 }, (_, index) => ({ channel: 'http', operation: 'GET /sample/' + index }));
+  const large = { gaps: [], permissions: ['a.one', 'a.two', 'a.zed'].map(id => permission(id, 'a', operations)) };
+  writeBaseline(large, directory);
+  expect(readdirSync(directory).sort()).toEqual(['a.json', 'a~2.json']);
+  for (const name of readdirSync(directory)) expect(statSync(join(directory, name)).size).toBeLessThan(100 * 1024);
+  expect(readBaseline(directory)).toEqual(large);
+  writeBaseline({ permissions: [permission('a.one', 'a')] }, directory);
+  expect(readdirSync(directory)).toEqual(['a.json']);
+});
+
 it('holds each installed permission once, in files below the public tree limit', () => {
   const ids = readBaseline().permissions.map(row => row.id);
   expect(new Set(ids).size).toBe(ids.length);

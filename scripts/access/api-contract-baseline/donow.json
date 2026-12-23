@@ -3,7 +3,7 @@
     "id": "donow.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.donow","channel":"http","operation":"GET /api/v1/donow/surfaces","variant":"","operationId":"donow.surfaces.get"},
       {"surfaceId":"http.donow","channel":"http","operation":"HEAD /api/v1/donow/surfaces","variant":"","operationId":"donow.surfaces.head"},
@@ -12,7 +12,7 @@
       {"surfaceId":"http.donow","channel":"http","operation":"GET /api/v1/donow/approvals","variant":"","operationId":"donow.approvals.get"},
       {"surfaceId":"http.donow","channel":"http","operation":"HEAD /api/v1/donow/approvals","variant":"","operationId":"donow.approvals.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write"],
     "serviceId": "donow",
     "authority": null

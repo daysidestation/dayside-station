@@ -1,5 +1,21 @@
 [
   {
+    "id": "admin.integrations.connect",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.integrations","channel":"http","operation":"GET /api/v1/admin/oauth/withings/connect","variant":"","operationId":"admin.oauth.withings.connect.get"},
+      {"surfaceId":"http.integrations","channel":"http","operation":"HEAD /api/v1/admin/oauth/withings/connect","variant":"","operationId":"admin.oauth.withings.connect.head"},
+      {"surfaceId":"http.integrations","channel":"http","operation":"GET /api/v1/admin/oauth/withings/callback","variant":"","operationId":"admin.oauth.withings.callback.get"},
+      {"surfaceId":"http.integrations","channel":"http","operation":"HEAD /api/v1/admin/oauth/withings/callback","variant":"","operationId":"admin.oauth.withings.callback.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "integrations",
+    "authority": "admin"
+  },
+  {
     "id": "cli.connections.connect",
     "resourceType": "operator-command",
     "scope": "system",

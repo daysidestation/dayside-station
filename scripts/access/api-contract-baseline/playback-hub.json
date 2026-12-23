@@ -1,0 +1,50 @@
+[
+  {
+    "id": "playback-hub.control",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": ["admin","owner"],
+    "operations": [
+      {"surfaceId":"http.playback-hub","channel":"http","operation":"POST /api/v1/playback-hub/command","variant":"","operationId":"media.playback.hub.command.post"},
+      {"surfaceId":"http.playback-hub","channel":"http","operation":"POST /api/v1/playback-hub/fix/:color","variant":"","operationId":"media.playback.hub.fix.color.post"}
+    ],
+    "sensitive": false,
+    "effects": ["execute"],
+    "serviceId": "playback-hub",
+    "authority": null
+  },
+  {
+    "id": "playback-hub.manage",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": ["admin","owner"],
+    "operations": [
+      {"surfaceId":"http.playback-hub","channel":"http","operation":"GET /api/v1/playback-hub/config","variant":"","operationId":"media.playback.hub.config.get"},
+      {"surfaceId":"http.playback-hub","channel":"http","operation":"HEAD /api/v1/playback-hub/config","variant":"","operationId":"media.playback.hub.config.head"},
+      {"surfaceId":"http.playback-hub","channel":"http","operation":"PATCH /api/v1/playback-hub/devices/:color","variant":"","operationId":"media.playback.hub.devices.color.patch"},
+      {"surfaceId":"http.playback-hub","channel":"http","operation":"POST /api/v1/playback-hub/scheduled","variant":"","operationId":"media.playback.hub.scheduled.post"},
+      {"surfaceId":"http.playback-hub","channel":"http","operation":"PUT /api/v1/playback-hub/scheduled/:id","variant":"","operationId":"media.playback.hub.scheduled.id.put"},
+      {"surfaceId":"http.playback-hub","channel":"http","operation":"DELETE /api/v1/playback-hub/scheduled/:id","variant":"","operationId":"media.playback.hub.scheduled.id.delete"}
+    ],
+    "sensitive": false,
+    "effects": ["read","write","execute"],
+    "serviceId": "playback-hub",
+    "authority": null
+  },
+  {
+    "id": "playback-hub.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": ["admin","owner"],
+    "operations": [
+      {"surfaceId":"http.playback-hub","channel":"http","operation":"GET /api/v1/playback-hub/status","variant":"","operationId":"media.playback.hub.status.get"},
+      {"surfaceId":"http.playback-hub","channel":"http","operation":"HEAD /api/v1/playback-hub/status","variant":"","operationId":"media.playback.hub.status.head"},
+      {"surfaceId":"http.playback-hub","channel":"http","operation":"GET /api/v1/playback-hub/verify/:color","variant":"","operationId":"media.playback.hub.verify.color.get"},
+      {"surfaceId":"http.playback-hub","channel":"http","operation":"HEAD /api/v1/playback-hub/verify/:color","variant":"","operationId":"media.playback.hub.verify.color.head"}
+    ],
+    "sensitive": false,
+    "effects": ["read"],
+    "serviceId": "playback-hub",
+    "authority": null
+  }
+]

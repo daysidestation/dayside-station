@@ -25,7 +25,7 @@ export function registerArtCanvasSources({ registry, config, httpClient, app }) 
     registry.register(new ImmichCanvasAdapter({
       library: config.canvas.immich.library,
       proxyPath: config.canvas?.immich?.proxyPath || '/api/v1/proxy/immich-canvas'
-    }, { client: immichClient }));
+    }, { client: registry.limitPhotoReads?.(immichClient) ?? immichClient }));
   }
 
 }

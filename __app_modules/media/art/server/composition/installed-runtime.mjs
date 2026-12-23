@@ -11,7 +11,8 @@ export async function createArtContentRuntime({ configService, immichConfig, axi
   if (immichConfig) {
     const { ImmichClient } = await import("../../../../../__capabilities/content-catalog/server/adapters/providers/gallery/immich/ImmichClient.mjs");
     const { createImmichSource } = await import("../adapters/sources/immichSource.mjs");
-    const artImmichClient = new ImmichClient(immichConfig, { httpClient: axios });
+    const photoClient = new ImmichClient(immichConfig, { httpClient: axios });
+    const artImmichClient = contentRegistry?.limitPhotoReads?.(photoClient) ?? photoClient;
     const fetchImageBytes = async (assetId) => {
       const r = await axios.get(
         `${immichConfig.host.replace(/\/$/, '')}/api/assets/${assetId}/thumbnail?size=preview`,

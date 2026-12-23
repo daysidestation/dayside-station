@@ -3,7 +3,7 @@
     "id": "newsreporter.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.newsreporter","channel":"http","operation":"GET /api/v1/newsreporter","variant":"","operationId":"newsreporter.list.get"},
       {"surfaceId":"http.newsreporter","channel":"http","operation":"HEAD /api/v1/newsreporter","variant":"","operationId":"newsreporter.list.head"},
@@ -16,7 +16,7 @@
       {"surfaceId":"http.newsreporter","channel":"http","operation":"GET /api/v1/newsreporter/:id/printers","variant":"","operationId":"newsreporter.printers.get"},
       {"surfaceId":"http.newsreporter","channel":"http","operation":"HEAD /api/v1/newsreporter/:id/printers","variant":"","operationId":"newsreporter.printers.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read"],
     "serviceId": "newsreporter",
     "authority": null
@@ -25,13 +25,13 @@
     "id": "newsreporter.write",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.newsreporter","channel":"http","operation":"POST /api/v1/newsreporter/:id/run","variant":"","operationId":"newsreporter.run.post"},
       {"surfaceId":"http.newsreporter","channel":"http","operation":"POST /api/v1/newsreporter/:id/compose","variant":"","operationId":"newsreporter.compose.post"},
       {"surfaceId":"http.newsreporter","channel":"http","operation":"POST /api/v1/newsreporter/:id/deliver","variant":"","operationId":"newsreporter.deliver.post"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write","execute"],
     "serviceId": "newsreporter",
     "authority": null

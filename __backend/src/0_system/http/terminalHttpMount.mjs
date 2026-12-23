@@ -15,6 +15,34 @@ export function isTerminalHttpMount(handler) {
   return terminalHandlers.has(handler);
 }
 
+const chosenRouters = new WeakMap();
+
+/** Name the router a handler passes requests to, so its routes can be listed. Requests are not affected. */
+export function markRouterChoice(handler, router) {
+  chosenRouters.set(handler, router);
+  return handler;
+}
+
+export function chosenRouter(handler) {
+  return chosenRouters.get(handler);
+}
+
+const handoffRouters = new WeakSet();
+
+/**
+ * Mark a router that answers only some requests at an address another router
+ * owns and passes the rest on. The address is then listed once, for its owner.
+ * Permission checks still cover both routers.
+ */
+export function markAddressHandoff(router) {
+  handoffRouters.add(router);
+  return router;
+}
+
+export function isAddressHandoff(router) {
+  return handoffRouters.has(router);
+}
+
 const middlewareOperations = new WeakMap();
 
 /**

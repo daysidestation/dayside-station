@@ -111,7 +111,8 @@ async function fixture({ journal = false, cashOut = false } = {}) {
   }
   const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, owned: row => row.sourceOwner === owner, count: 111 });
   expect(compiled.permissions).toHaveLength(28);
-  expect(compiled.permissions.every(p => p.defaultRoles.length === 0)).toBe(true);
+  expect(compiled.permissions.filter(p => p.defaultRoles.length).map(p => p.id).sort())
+    .toEqual(['earnings.rules.read', 'economy.market.status.read']);
   const call = request(capture.result);
   const invoke = async (method, path, template = path.split('?')[0], body, status = 200) => {
     const req = call[method](path);

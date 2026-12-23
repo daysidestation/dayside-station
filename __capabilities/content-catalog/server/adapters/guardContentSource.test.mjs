@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { currentContentAccess, runWithContentAccess } from '#system/runtime/contentAccess.mjs';
+import { decideContent } from '../../../iam/server/public.mjs';
 import { ContentSourceRegistry } from './ContentSourceRegistry.mjs';
 
 class Photos {
@@ -56,4 +57,24 @@ it('hides photos whose tags cannot be read', async () => {
   const { photos, registry } = setup();
   photos.failing = true;
   await runWithContentAccess(noWork, async () => expect(await registry.get('photos').getList('')).toEqual([]));
+});
+
+it('leaves hymns and menus alone, and checks a menu row as the source that holds it', async () => {
+  const { registry } = setup();
+  const plain = (source, rows) => ({ source, prefixes: [{ prefix: source }], getItem: async id => rows.find(row => row.id === id) ?? null,
+    getList: async () => rows, resolvePlayables: async () => rows, resolveSiblings: async () => null });
+  registry.register(plain('singalong', [{ id: 'singalong:hymn/2' }]), { category: 'local' });
+  registry.register(plain('list', [{ id: 'photos:desk' }, { id: 'photos:beach' }, { id: 'singalong:hymn/2' }]), { category: 'list' });
+  registry.register(plain('share', [{ id: 'share:clip' }]), { category: 'media' });
+  await runWithContentAccess(noWork, async () => {
+    expect(ids(await registry.get('singalong').getList(''))).toEqual(['singalong:hymn/2']);
+    expect(ids(await registry.get('list').getList(''))).toEqual(['photos:beach', 'singalong:hymn/2']);
+  });
+  const upToPg = { labels: [], decide: facts => decideContent([{ maxRating: 'PG' }], facts) };
+  await runWithContentAccess(upToPg, async () => {
+    expect(ids(await registry.get('list').getList(''))).toHaveLength(3);
+    expect(ids(await registry.get('photos').getList(''))).toHaveLength(2);
+    // Outside video without a rating stays hidden.
+    expect(await registry.get('share').getList('')).toEqual([]);
+  });
 });

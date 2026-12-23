@@ -128,7 +128,7 @@
     "id": "piano.pool.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.piano","channel":"http","operation":"GET /api/v1/piano/producer/crate","variant":"","operationId":"piano.piano.producer.crate.get"},
       {"surfaceId":"http.piano","channel":"http","operation":"HEAD /api/v1/piano/producer/crate","variant":"","operationId":"piano.piano.producer.crate.head"},
@@ -143,7 +143,7 @@
       {"surfaceId":"http.piano","channel":"http","operation":"GET /api/v1/piano/producer/songs/:id","variant":"","operationId":"piano.piano.producer.songs.id.get"},
       {"surfaceId":"http.piano","channel":"http","operation":"HEAD /api/v1/piano/producer/songs/:id","variant":"","operationId":"piano.piano.producer.songs.id.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read"],
     "serviceId": "piano",
     "authority": null
@@ -170,7 +170,7 @@
     "id": "piano.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.piano","channel":"http","operation":"GET /api/v1/piano/bank","variant":"","operationId":"piano.piano.bank.get"},
       {"surfaceId":"http.piano","channel":"http","operation":"HEAD /api/v1/piano/bank","variant":"","operationId":"piano.piano.bank.head"},
@@ -197,7 +197,7 @@
       {"surfaceId":"http.piano","channel":"http","operation":"GET /api/v1/piano/sheet-music/learn","variant":"","operationId":"piano.piano.sheet.music.learn.get"},
       {"surfaceId":"http.piano","channel":"http","operation":"HEAD /api/v1/piano/sheet-music/learn","variant":"","operationId":"piano.piano.sheet.music.learn.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read"],
     "serviceId": "piano",
     "authority": null
@@ -239,14 +239,14 @@
     "id": "piano.shared.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.piano","channel":"http","operation":"GET /api/v1/piano/compositions/shared","variant":"","operationId":"piano.piano.compositions.shared.get"},
       {"surfaceId":"http.piano","channel":"http","operation":"HEAD /api/v1/piano/compositions/shared","variant":"","operationId":"piano.piano.compositions.shared.head"},
       {"surfaceId":"http.piano","channel":"http","operation":"GET /api/v1/piano/users","variant":"","operationId":"piano.piano.users.get"},
       {"surfaceId":"http.piano","channel":"http","operation":"HEAD /api/v1/piano/users","variant":"","operationId":"piano.piano.users.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read"],
     "serviceId": "piano",
     "authority": null

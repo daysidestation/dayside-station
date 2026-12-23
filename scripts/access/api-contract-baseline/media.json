@@ -57,7 +57,7 @@
     "id": "media.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.media","channel":"http","operation":"GET /api/v1/media/config","variant":"","operationId":"media.media.config.get"},
       {"surfaceId":"http.media","channel":"http","operation":"HEAD /api/v1/media/config","variant":"","operationId":"media.media.config.head"},
@@ -108,7 +108,7 @@
       {"surfaceId":"http.media","channel":"http","operation":"GET /api/v1/media/suggestions","variant":"","operationId":"media.media.suggestions.get"},
       {"surfaceId":"http.media","channel":"http","operation":"HEAD /api/v1/media/suggestions","variant":"","operationId":"media.media.suggestions.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write","execute"],
     "serviceId": "media",
     "authority": null
@@ -117,7 +117,7 @@
     "id": "media.write",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.media","channel":"http","operation":"DELETE /api/v1/media/household/continue/hide/:contentId","variant":"","operationId":"media.media.household.continue.hide.contentId.delete"},
       {"surfaceId":"http.media","channel":"http","operation":"DELETE /api/v1/media/household/favourites","variant":"","operationId":"media.media.household.favourites.delete"},
@@ -146,7 +146,7 @@
       {"surfaceId":"http.media","channel":"http","operation":"PUT /api/v1/media/routines/catalog","variant":"","operationId":"media.media.routines.catalog.put"},
       {"surfaceId":"http.media","channel":"http","operation":"PUT /api/v1/media/screens/rooms/adjacency","variant":"","operationId":"media.media.screens.rooms.adjacency.put"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write","execute"],
     "serviceId": "media",
     "authority": null

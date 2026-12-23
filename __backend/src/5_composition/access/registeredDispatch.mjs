@@ -141,13 +141,23 @@ function validSocketPermission(operation, permission, observation) {
     && isDeepStrictEqual(permission.effects, operation.action === 'media.queue' ? ['read', 'write', 'execute'] : ['read']);
 }
 
+// A registered handler checks its own records, so a default role may reach only
+// an ordinary household operation called over HTTP by a signed-in person.
+function reviewedDefaults(operation, permission) {
+  return !permission.defaultRoles.length || operation.channel === 'http' && permission.scope === 'household'
+    && permission.sensitive === false && !permission.authority && !permission.relationship
+    && !permission.policyDomain && !permission.checks?.length
+    && permission.callerKinds?.includes('account') && permission.proof?.includes('session')
+    && !permission.proof.includes('open') && !permission.defaultRoles.includes('member');
+}
+
 export function reviewedRegistration(operation, permission, observation, binding, action) {
   if (!matchesRegisteredDispatch(operation, binding) || !observation?.observed || observation.ambiguous
       || observation.unboundTerminal || observation.legacyOperation
       || !isDeepStrictEqual(observation.registeredBinding, registeredBindingDTO(binding))
       || !isDeepStrictEqual(observation.mountedBinding, registeredBindingDTO(binding))
       || observation.action !== operation.action || !permission || !action
-      || operation.channel !== 'ws' && permission.resolver !== registeredResolver || permission.defaultRoles.length
+      || operation.channel !== 'ws' && permission.resolver !== registeredResolver || !reviewedDefaults(operation, permission)
       || permission.scope !== action.scope || !permission.proof || !permission.callerKinds || !permission.surfaces) return false;
   // Ownership comes from the mounted source. A registration label cannot
   // override that source's owner or replace missing ownership evidence.

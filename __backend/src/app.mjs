@@ -1030,6 +1030,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     readPolicy: household => scopedAuthRuntime.policies.readForDecision(household),
     enabledFor: req => scopedAuthRuntime.routes.enabledFor(req), catalog: scopedAuthRuntime.catalog,
     itemFor: (source, id) => contentRegistry.get(source)?.getItem(`${source}:${id}`),
+    films: {
+      permits: async (key, access) => (await contentRegistry.get('plex')?.permittedContent([{ id: `plex:${key}` }], access))?.length > 0,
+      itemForPart: id => contentRegistry.get('plex')?.itemIdForPart?.(id)?.slice('plex:'.length) ?? null,
+    },
   })));
 
   // ==========================================================================
@@ -1394,10 +1398,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
 
   // Content domain
   // Get media library credentials (currently Plex, could be Jellyfin, etc.)
-  const mediaLibConfig = configService.getServiceCredentials('plex');
+  const mediaLibConfig = configService.getServiceCredentials('plex', householdId);
   // Get Immich gallery credentials (household auth uses 'token', adapter expects 'apiKey')
   const immichHost = configService.resolveServiceUrl('immich');
-  const immichAuth = configService.getHouseholdAuth('immich');
+  const immichAuth = configService.getHouseholdAuth('immich', householdId);
   const immichConfig = immichHost && immichAuth?.token ? { host: immichHost, apiKey: immichAuth.token } : null;
   // Additional Immich servers. Each name is a services.yml key and a household
   // auth file (`auth/<name>.yml`, `token:`), and becomes the content id prefix
@@ -1405,13 +1409,13 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // URL or token is left out.
   const immichInstances = ['familyphotos'].flatMap((name) => {
     const host = configService.resolveServiceUrl(name);
-    const token = configService.getHouseholdAuth(name)?.token;
+    const token = configService.getHouseholdAuth(name, householdId)?.token;
     return host && token ? [{ name, host, apiKey: token }] : [];
   });
 
   // Get Audiobookshelf credentials (ebooks/audiobooks)
   const audiobookshelfHost = configService.resolveServiceUrl('audiobookshelf');
-  const audiobookshelfAuth = configService.getHouseholdAuth('audiobookshelf');
+  const audiobookshelfAuth = configService.getHouseholdAuth('audiobookshelf', householdId);
   const audiobookshelfConfig = audiobookshelfHost && audiobookshelfAuth?.token
     ? { host: audiobookshelfHost, token: audiobookshelfAuth.token }
     : null;
@@ -1510,7 +1514,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
 
   // Create proxy service for content domain (used for media library passthrough)
-  const komgaProxyAuth = configService.getHouseholdAuth('komga');
+  const komgaProxyAuth = configService.getHouseholdAuth('komga', householdId);
   const komgaProxyHost = configService.resolveServiceUrl('komga');
   // Released stream sessions (spec S4): written by the release route, read by the Plex
   // proxy (410 for a released session), so one store serves both.
@@ -2662,14 +2666,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // DevProxy control routes (toggle proxy on/off)
   v1Routers.dev = devProxy.router;
 
-  // Media library proxy handler (reuses contentProxyService — no separate instance needed)
-  let mediaLibProxyHandler = null;
-
-  if (mediaLibConfig?.host && mediaLibConfig?.token) {
-    mediaLibProxyHandler = async (req, res) => {
-      await contentProxyService.proxy('plex', req, res);
-    };
-  } else {
+  if (!mediaLibConfig?.host || !mediaLibConfig?.token) {
     // Half a connection is a mistake; none is a choice.
     rootLogger[mediaLibConfig?.host || mediaLibConfig?.token ? 'warn' : 'info']('mediaLibProxy.disabled', { reason: 'Missing host or token' });
   }
@@ -5976,7 +5973,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
 
   // === Weekly Review ===
-  await installWeeklyReview({ configService, dataService, immichConfig, sharedAiGateway, rootLogger, householdId, userDataService, dataBasePath, mediaBasePath, fitnessServices, v1Routers, schoolLearnerWork, economyService: economyApi?.economyService ?? null, fitnessRings: fitnessRings ?? null, learners: () => schoolLearnerDirectory.listLearners() });
+  await installWeeklyReview({ configService, dataService, immichConfig, contentRegistry, sharedAiGateway, rootLogger, householdId, userDataService, dataBasePath, mediaBasePath, fitnessServices, v1Routers, schoolLearnerWork, economyService: economyApi?.economyService ?? null, fitnessRings: fitnessRings ?? null, learners: () => schoolLearnerDirectory.listLearners() });
 
   // ==========================================================================
   // Mount API v1 Router
@@ -5990,7 +5987,6 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   const apiRouter = createApiRouter({
     safeConfig,
     routers: v1Routers,
-    plexProxyHandler: mediaLibProxyHandler,  // Key stays 'plexProxyHandler' for API compat
     // POST /system/reload re-reads household app YAML through this. Omitting
     // it (as the 2026-08-29 boundary refactor did) makes the route answer 503.
     configReloadService: configService,

@@ -53,19 +53,21 @@ const has = (allowed, values) => {
 };
 
 /**
- * @param {object} item { libraryId, lineage, labels, rating, people }; a missing
- *   fact never satisfies a limit that needs it.
+ * @param {object} item { libraryId, lineage, labels, rating, people, applies }; a
+ *   missing fact never satisfies a limit that needs it. `applies` marks a limit
+ *   that has no meaning for this kind of item, such as a rating on a photo.
  */
 function meets(rules, item) {
   if (rules.unrestricted) return null;
   // Naming one item is a parent's deliberate exception to rating and library.
   if (rules.items && has(rules.items, item.lineage)) return null;
+  const applies = key => key in rules && item.applies?.[key === 'maxRating' ? 'rating' : key] !== false;
   const selects = ['libraries', 'labels', 'people'].some(key => key in rules);
   if (!selects && !('maxRating' in rules)) return 'items' in rules ? 'content_not_listed' : null;
-  if (rules.libraries && !has(rules.libraries, [item.libraryId])) return 'content_library';
-  if (rules.labels && !has(rules.labels, item.labels)) return 'content_label';
-  if (rules.people && !has(rules.people, item.people)) return 'content_person';
-  if ('maxRating' in rules) {
+  if (applies('libraries') && !has(rules.libraries, [item.libraryId])) return 'content_library';
+  if (applies('labels') && !has(rules.labels, item.labels)) return 'content_label';
+  if (applies('people') && !has(rules.people, item.people)) return 'content_person';
+  if (applies('maxRating')) {
     const level = levels.get(item.rating);
     if (level === undefined) return 'content_unrated';
     if (level > levels.get(rules.maxRating)) return 'content_rating';

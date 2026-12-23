@@ -89,7 +89,7 @@ function createStarterMediaAliases(installedLibrary) {
   const readAlias = (id, role) => installedLibrary.readItemAsset(id, selectors[role]);
   return {
     canvas: createStarterAssetAliasesRouter({ readAlias, routes: [['/image/*splat', 'image']] }),
-    local: createStarterAssetAliasesRouter({ readAlias, routes: [['/stream/*splat', 'media'], ['/thumbnail/*splat', 'thumbnail']] }),
-    proxy: createStarterAssetAliasesRouter({ readAlias, routes: [['/media/stream/*splat', 'media'], ['/media/*splat', 'media']] }),
+    local: createStarterAssetAliasesRouter({ readAlias, routes: [['/stream{/*splat}', 'media'], ['/thumbnail{/*splat}', 'thumbnail']] }),
+    proxy: createStarterAssetAliasesRouter({ readAlias, routes: [['/media/stream/*splat', 'media'], ['/media{/*splat}', 'media']] }),
   };
 }

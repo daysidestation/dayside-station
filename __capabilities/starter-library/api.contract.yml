@@ -1,0 +1,348 @@
+# Installed library items and files, and the packs an administrator installs.
+# Nothing here is mounted until the installation has a signed library.
+version: 1
+owner: __capabilities/starter-library
+permissions:
+- {"id": "starter-library.read", "serviceId": "starter-library", "resourceType": "router", "scope": "household", "defaultRoles": ["admin", "owner"], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "admin.starter-library.read", "serviceId": "starter-library", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "admin.starter-library.write", "serviceId": "starter-library", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+operations: []
+operationGroups:
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "starter-library.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "data", "projectionId": "starter-library.read.response"}
+    http:
+      description: "List installed library items."
+      responses: {"200": {"description": "Installed items.", "content": {"application/json": {"schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "itemId": {"type": "string"}, "packId": {"type": "string"}, "version": {"type": "string"}, "kind": {"type": "string"}, "reader": {"type": ["string", "null"]}, "readerVersion": {"type": ["string", "number", "null"]}, "manifestUrl": {"type": "string"}, "metadata": {"type": "object"}, "assets": {"type": "array", "items": {"type": "object"}}, "credits": {"type": "array", "items": {"type": "object"}}}, "required": ["id", "kind"]}}}, "required": ["items"]}, "examples": {"sample": {"value": {"items": [{"id": "starter:sample", "itemId": "sample", "packId": "sample-pack", "version": "1", "kind": "image", "assets": [], "credits": []}]}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}}
+      parameters: [{"name": "kind", "in": "query", "required": false, "schema": {"type": "string"}, "example": "image"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/starter-library/items", "id": "starter-library.items"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "starter-library.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "data", "projectionId": "starter-library.read.response"}
+    http:
+      description: "List installed library items."
+      responses: {"200": {"description": "Installed items."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}}
+      parameters: [{"name": "kind", "in": "query", "required": false, "schema": {"type": "string"}, "example": "image"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/starter-library/items", "id": "starter-library.items"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "starter-library.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "data", "projectionId": "starter-library.read.response"}
+    http:
+      description: "Show one installed item."
+      responses: {"200": {"description": "The item.", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "itemId": {"type": "string"}, "packId": {"type": "string"}, "version": {"type": "string"}, "kind": {"type": "string"}, "reader": {"type": ["string", "null"]}, "readerVersion": {"type": ["string", "number", "null"]}, "manifestUrl": {"type": "string"}, "metadata": {"type": "object"}, "assets": {"type": "array", "items": {"type": "object"}}, "credits": {"type": "array", "items": {"type": "object"}}}, "required": ["id", "kind"]}, "examples": {"sample": {"value": {"id": "starter:sample", "itemId": "sample", "packId": "sample-pack", "version": "1", "kind": "image", "assets": [], "credits": []}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "The item is not installed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "starter_item_unavailable"}}}}}}}
+      parameters: [{"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "starter:sample", "description": "Item id"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/starter-library/items/*splat", "id": "starter-library.items.splat"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "starter-library.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "data", "projectionId": "starter-library.read.response"}
+    http:
+      description: "Show one installed item."
+      responses: {"200": {"description": "The item."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "404": {"description": "The item is not installed."}}
+      parameters: [{"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "starter:sample", "description": "Item id"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/starter-library/items/*splat", "id": "starter-library.items.splat"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "starter-library.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "data", "projectionId": "starter-library.read.response"}
+    http:
+      description: "Show the pages of one installed book."
+      responses: {"200": {"description": "The book.", "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string"}, "pages": {"type": "array", "items": {"type": "object"}}, "credits": {"type": "array", "items": {"type": "object"}}}, "required": ["pages"]}, "examples": {"sample": {"value": {"title": "Sample book", "pages": [], "credits": []}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "The book is not installed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "starter_book_unavailable"}}}}}}}
+      parameters: [{"name": "digest", "in": "path", "required": true, "schema": {"type": "string"}, "example": "0000000000000000000000000000000000000000000000000000000000000000"}, {"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "starter:sample-book", "description": "Item id"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/starter-library/books/:digest/*splat", "id": "starter-library.books.digest.splat"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "starter-library.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "data", "projectionId": "starter-library.read.response"}
+    http:
+      description: "Show the pages of one installed book."
+      responses: {"200": {"description": "The book."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "404": {"description": "The book is not installed."}}
+      parameters: [{"name": "digest", "in": "path", "required": true, "schema": {"type": "string"}, "example": "0000000000000000000000000000000000000000000000000000000000000000"}, {"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "starter:sample-book", "description": "Item id"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/starter-library/books/:digest/*splat", "id": "starter-library.books.digest.splat"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "starter-library.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "data", "projectionId": "starter-library.read.response"}
+    http:
+      description: "Open one installed file."
+      responses: {"200": {"description": "The file.", "content": {"*/*": {"schema": {"type": "string", "format": "binary"}, "examples": {"sample": {"value": "file bytes"}}}}}, "206": {"description": "Part of the file.", "content": {"*/*": {"schema": {"type": "string", "format": "binary"}, "examples": {"sample": {"value": "file bytes"}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "The file is not installed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "starter_asset_unavailable"}}}}}}}
+      parameters: [{"name": "assetId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-asset"}, {"name": "digest", "in": "path", "required": true, "schema": {"type": "string"}, "example": "0000000000000000000000000000000000000000000000000000000000000000"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      optionalPath: {"operationId": "starter-library.assets.assetId.digest.get.empty", "description": "Open one installed file at its installed version.", "responses": {"200": {"description": "The file.", "content": {"*/*": {"schema": {"type": "string", "format": "binary"}, "examples": {"sample": {"value": "file bytes"}}}}}, "206": {"description": "Part of the file.", "content": {"*/*": {"schema": {"type": "string", "format": "binary"}, "examples": {"sample": {"value": "file bytes"}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "The file is not installed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "starter_asset_unavailable"}}}}}}}}
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/starter-library/assets/:assetId{/:digest}", "id": "starter-library.assets.assetId.digest"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "starter-library.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "data", "projectionId": "starter-library.read.response"}
+    http:
+      description: "Open one installed file."
+      responses: {"200": {"description": "The file."}, "206": {"description": "Part of the file."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "404": {"description": "The file is not installed."}}
+      parameters: [{"name": "assetId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-asset"}, {"name": "digest", "in": "path", "required": true, "schema": {"type": "string"}, "example": "0000000000000000000000000000000000000000000000000000000000000000"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+      optionalPath: {"operationId": "starter-library.assets.assetId.digest.head.empty", "description": "Open one installed file at its installed version.", "responses": {"200": {"description": "The file."}, "206": {"description": "Part of the file."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "404": {"description": "The file is not installed."}}}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/starter-library/assets/:assetId{/:digest}", "id": "starter-library.assets.assetId.digest"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "admin.starter-library.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "data", "projectionId": "admin.starter-library.read.response"}
+    http:
+      description: "List packs that can be installed."
+      responses: {"200": {"description": "Available packs.", "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": ["string", "number", "null"]}, "packs": {"type": "array", "items": {"type": "object", "properties": {"packId": {"type": "string"}, "version": {"type": "string"}, "category": {"type": ["string", "null"]}, "bytes": {"type": "number"}, "installed": {"type": "boolean"}, "reason": {"type": ["string", "null"]}, "requires": {"type": "array", "items": {"type": "object"}}}, "required": ["packId", "version"]}}}, "required": ["packs"]}, "examples": {"sample": {"value": {"revision": 1, "packs": [{"packId": "sample-pack", "version": "1", "category": "music", "bytes": 1, "installed": false, "reason": null}]}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "UNAUTHENTICATED", "reason": "authority_required"}}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "FORBIDDEN", "reason": "authority_required"}}}}}}, "409": {"description": "The library changed, is busy, or the pack is disabled.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "install_busy"}}}}}}, "503": {"description": "The library is not available.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "pack_review_unavailable"}}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/admin/starter-library/packs", "id": "starter-library.admin.packs"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "admin.starter-library.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "data", "projectionId": "admin.starter-library.read.response"}
+    http:
+      description: "List packs that can be installed."
+      responses: {"200": {"description": "Available packs."}, "401": {"description": "Sign in first."}, "403": {"description": "Only a household administrator may do this."}, "409": {"description": "The library changed, is busy, or the pack is disabled."}, "503": {"description": "The library is not available."}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/admin/starter-library/packs", "id": "starter-library.admin.packs"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "admin.starter-library.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "data", "projectionId": "admin.starter-library.read.response"}
+    http:
+      description: "Show whether one pack is installed."
+      responses: {"200": {"description": "The pack's state.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"installedVersion": null}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "UNAUTHENTICATED", "reason": "authority_required"}}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "FORBIDDEN", "reason": "authority_required"}}}}}}, "404": {"description": "No such pack.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "pack_unavailable"}}}}}}, "409": {"description": "The library changed, is busy, or the pack is disabled.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "install_busy"}}}}}}, "503": {"description": "The library is not available.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "pack_review_unavailable"}}}}}}}
+      parameters: [{"name": "packId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-pack"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/admin/starter-library/packs/:packId", "id": "starter-library.admin.packs.packId"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "admin.starter-library.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "data", "projectionId": "admin.starter-library.read.response"}
+    http:
+      description: "Show whether one pack is installed."
+      responses: {"200": {"description": "The pack's state."}, "401": {"description": "Sign in first."}, "403": {"description": "Only a household administrator may do this."}, "404": {"description": "No such pack."}, "409": {"description": "The library changed, is busy, or the pack is disabled."}, "503": {"description": "The library is not available."}}
+      parameters: [{"name": "packId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-pack"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/admin/starter-library/packs/:packId", "id": "starter-library.admin.packs.packId"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "admin.starter-library.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "data", "projectionId": "admin.starter-library.read.response"}
+    http:
+      description: "Show what installing one pack would download."
+      responses: {"200": {"description": "The plan.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "revision": {"type": ["string", "number", "null"]}, "reviewId": {"type": "string"}, "packs": {"type": "array", "items": {"type": "object", "properties": {"packId": {"type": "string"}, "version": {"type": "string"}, "category": {"type": ["string", "null"]}, "bytes": {"type": "number"}, "installed": {"type": "boolean"}, "reason": {"type": ["string", "null"]}, "requires": {"type": "array", "items": {"type": "object"}}}, "required": ["packId", "version"]}}, "requires": {"type": "array", "items": {"type": "object", "properties": {"packId": {"type": "string"}, "version": {"type": "string"}, "category": {"type": ["string", "null"]}, "bytes": {"type": "number"}, "installed": {"type": "boolean"}, "reason": {"type": ["string", "null"]}, "requires": {"type": "array", "items": {"type": "object"}}}, "required": ["packId", "version"]}}, "downloadBytes": {"type": "number"}, "stagingBytes": {"type": "number"}, "availableBytes": {"type": "string"}, "canInstall": {"type": "boolean"}, "credits": {"type": "array", "items": {"type": "object"}}, "packId": {"type": "string"}, "version": {"type": "string"}, "activeVersion": {"type": ["string", "null"]}, "bytes": {"type": "number"}, "packBytes": {"type": "number"}, "dependencies": {"type": "array", "items": {"type": "object"}}}, "required": []}, "examples": {"sample": {"value": {"status": "planned", "packId": "sample-pack", "version": "1", "packs": [{"packId": "sample-pack", "version": "1", "category": "music", "bytes": 1, "installed": false, "reason": null}], "reviewId": "1.0000000000000000000000000000000000000000000000000000000000000000"}}}}}}, "400": {"description": "The selection is not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "invalid_selection"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "UNAUTHENTICATED", "reason": "authority_required"}}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "FORBIDDEN", "reason": "authority_required"}}}}}}, "404": {"description": "No such pack.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "pack_unavailable"}}}}}}, "409": {"description": "The library changed, is busy, or the pack is disabled.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "install_busy"}}}}}}, "503": {"description": "The library is not available.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "pack_review_unavailable"}}}}}}}
+      parameters: [{"name": "packId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-pack"}, {"name": "version", "in": "query", "required": true, "schema": {"type": "string"}, "example": "1"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/admin/starter-library/packs/:packId/plan", "id": "starter-library.admin.packs.packId.plan"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "admin.starter-library.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "data", "projectionId": "admin.starter-library.read.response"}
+    http:
+      description: "Show what installing one pack would download."
+      responses: {"200": {"description": "The plan."}, "400": {"description": "The selection is not valid."}, "401": {"description": "Sign in first."}, "403": {"description": "Only a household administrator may do this."}, "404": {"description": "No such pack."}, "409": {"description": "The library changed, is busy, or the pack is disabled."}, "503": {"description": "The library is not available."}}
+      parameters: [{"name": "packId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-pack"}, {"name": "version", "in": "query", "required": true, "schema": {"type": "string"}, "example": "1"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/admin/starter-library/packs/:packId/plan", "id": "starter-library.admin.packs.packId.plan"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "admin.starter-library.write"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "command", "effectTarget": "admin.starter-library.write"}
+    http:
+      description: "Show what installing a selection would download."
+      responses: {"200": {"description": "The plan.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "revision": {"type": ["string", "number", "null"]}, "reviewId": {"type": "string"}, "packs": {"type": "array", "items": {"type": "object", "properties": {"packId": {"type": "string"}, "version": {"type": "string"}, "category": {"type": ["string", "null"]}, "bytes": {"type": "number"}, "installed": {"type": "boolean"}, "reason": {"type": ["string", "null"]}, "requires": {"type": "array", "items": {"type": "object"}}}, "required": ["packId", "version"]}}, "requires": {"type": "array", "items": {"type": "object", "properties": {"packId": {"type": "string"}, "version": {"type": "string"}, "category": {"type": ["string", "null"]}, "bytes": {"type": "number"}, "installed": {"type": "boolean"}, "reason": {"type": ["string", "null"]}, "requires": {"type": "array", "items": {"type": "object"}}}, "required": ["packId", "version"]}}, "downloadBytes": {"type": "number"}, "stagingBytes": {"type": "number"}, "availableBytes": {"type": "string"}, "canInstall": {"type": "boolean"}, "credits": {"type": "array", "items": {"type": "object"}}, "packId": {"type": "string"}, "version": {"type": "string"}, "activeVersion": {"type": ["string", "null"]}, "bytes": {"type": "number"}, "packBytes": {"type": "number"}, "dependencies": {"type": "array", "items": {"type": "object"}}}, "required": []}, "examples": {"sample": {"value": {"packs": [{"packId": "sample-pack", "version": "1", "category": "music", "bytes": 1, "installed": false, "reason": null}], "reviewId": "1.0000000000000000000000000000000000000000000000000000000000000000"}}}}}}, "400": {"description": "The selection is not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "invalid_selection"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "UNAUTHENTICATED", "reason": "authority_required"}}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "FORBIDDEN", "reason": "authority_required"}}}}}}, "404": {"description": "No such pack.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "pack_unavailable"}}}}}}, "409": {"description": "The library changed, is busy, or the pack is disabled.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "install_busy"}}}}}}, "503": {"description": "The library is not available.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "pack_review_unavailable"}}}}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}}, "required": ["ids"]}, "examples": {"sample": {"value": {"ids": ["sample-pack"]}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths:
+  - {"path": "/api/v1/admin/starter-library/packs/preview", "id": "starter-library.admin.packs.preview"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "admin.starter-library.write"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "command", "effectTarget": "admin.starter-library.write"}
+    http:
+      description: "Download and install a reviewed selection."
+      responses: {"200": {"description": "What was installed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "packId": {"type": "string"}, "version": {"type": "string"}, "results": {"type": "array", "items": {"type": "object"}}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": "installed", "results": []}}}}}}, "400": {"description": "The selection is not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "invalid_selection"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "UNAUTHENTICATED", "reason": "authority_required"}}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "FORBIDDEN", "reason": "authority_required"}}}}}}, "404": {"description": "No such pack.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "pack_unavailable"}}}}}}, "409": {"description": "The library changed, is busy, or the pack is disabled.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "install_busy"}}}}}}, "503": {"description": "The library is not available.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "pack_review_unavailable"}}}}}}, "507": {"description": "There is not enough space.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "insufficient_space"}}}}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "reviewId": {"type": "string"}}, "required": ["ids", "reviewId"]}, "examples": {"sample": {"value": {"ids": ["sample-pack"], "reviewId": "1.0000000000000000000000000000000000000000000000000000000000000000"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths:
+  - {"path": "/api/v1/admin/starter-library/packs/install", "id": "starter-library.admin.packs.install"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "admin.starter-library.write"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "command", "effectTarget": "admin.starter-library.write"}
+    http:
+      description: "Download and install one reviewed pack."
+      responses: {"200": {"description": "What was installed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "packId": {"type": "string"}, "version": {"type": "string"}, "results": {"type": "array", "items": {"type": "object"}}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": "installed", "packId": "sample-pack"}}}}}}, "400": {"description": "The selection is not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "invalid_selection"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "UNAUTHENTICATED", "reason": "authority_required"}}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "FORBIDDEN", "reason": "authority_required"}}}}}}, "404": {"description": "No such pack.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "pack_unavailable"}}}}}}, "409": {"description": "The library changed, is busy, or the pack is disabled.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "install_busy"}}}}}}, "415": {"description": "Send JSON.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "json_required"}}}}}}, "422": {"description": "The book in this pack is not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "invalid_book_manifest"}}}}}}, "502": {"description": "The download failed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "download_unavailable"}}}}}}, "503": {"description": "The library is not available.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "pack_review_unavailable"}}}}}}, "507": {"description": "There is not enough space.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "insufficient_space"}}}}}}}
+      parameters: [{"name": "packId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-pack"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"version": {"type": "string"}, "reviewId": {"type": "string"}}, "required": ["version", "reviewId"]}, "examples": {"sample": {"value": {"version": "1", "reviewId": "1.0000000000000000000000000000000000000000000000000000000000000000"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths:
+  - {"path": "/api/v1/admin/starter-library/packs/:packId/install", "id": "starter-library.admin.packs.packId.install"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "admin.starter-library.write"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "command", "effectTarget": "admin.starter-library.write"}
+    http:
+      description: "Turn one pack off without deleting it."
+      responses: {"200": {"description": "Whether it is off.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"disabled": true}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "UNAUTHENTICATED", "reason": "authority_required"}}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "FORBIDDEN", "reason": "authority_required"}}}}}}, "404": {"description": "No such pack.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "pack_unavailable"}}}}}}, "409": {"description": "The library changed, is busy, or the pack is disabled.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "install_busy"}}}}}}, "415": {"description": "Send JSON.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "json_required"}}}}}}, "503": {"description": "The library is not available.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "pack_review_unavailable"}}}}}}}
+      parameters: [{"name": "packId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-pack"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths:
+  - {"path": "/api/v1/admin/starter-library/packs/:packId/disable", "id": "starter-library.admin.packs.packId.disable"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "admin.starter-library.write"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "command", "effectTarget": "admin.starter-library.write"}
+    http:
+      description: "Go back to the previous version of one pack."
+      responses: {"200": {"description": "What is installed now.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"status": "installed"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "UNAUTHENTICATED", "reason": "authority_required"}}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "FORBIDDEN", "reason": "authority_required"}}}}}}, "404": {"description": "No such pack.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "pack_unavailable"}}}}}}, "409": {"description": "The library changed, is busy, or the pack is disabled.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "install_busy"}}}}}}, "415": {"description": "Send JSON.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "json_required"}}}}}}, "503": {"description": "The library is not available.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "failed", "reason": "pack_review_unavailable"}}}}}}}
+      parameters: [{"name": "packId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-pack"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths:
+  - {"path": "/api/v1/admin/starter-library/packs/:packId/rollback", "id": "starter-library.admin.packs.packId.rollback"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "admin.starter-library.write"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "command", "effectTarget": "admin.starter-library.write"}
+    http:
+      description: "Install a signed content review from a file."
+      responses: {"200": {"description": "The review was accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}, "sequence": {"type": "number"}, "reason": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"accepted": true, "sequence": 1, "reason": "accepted"}}}}}}, "400": {"description": "The review file is not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}, "sequence": {"type": "number"}, "reason": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"accepted": false, "reason": "invalid_review_bundle"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "UNAUTHENTICATED", "reason": "authority_required"}}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "FORBIDDEN", "reason": "authority_required"}}}}}}, "409": {"description": "A newer review is already installed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}, "sequence": {"type": "number"}, "reason": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"accepted": false, "reason": "stale_sequence"}}}}}}, "413": {"description": "The file is too large.", "content": {"application/json": {"schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}, "sequence": {"type": "number"}, "reason": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"accepted": false, "reason": "invalid_review_bundle"}}}}}}, "415": {"description": "Send the review file.", "content": {"application/json": {"schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}, "sequence": {"type": "number"}, "reason": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"accepted": false, "reason": "binary_review_bundle_required"}}}}}}, "503": {"description": "The review could not be read or saved.", "content": {"application/json": {"schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}, "sequence": {"type": "number"}, "reason": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"accepted": false, "reason": "policy_unavailable"}}}}}}}
+      requestBody: {"required": true, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}, "examples": {"sample": {"value": "review bytes"}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths:
+  - {"path": "/api/v1/admin/starter-library/review/import", "id": "starter-library.admin.review.import"}
+- defaults:
+    surfaceId: "http.starter-library"
+    channel: "http"
+    variant: ""
+    action: "admin.starter-library.write"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "starter-library", "kind": "command", "effectTarget": "admin.starter-library.write"}
+    http:
+      description: "Download the latest signed content review."
+      responses: {"200": {"description": "The review was accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}, "sequence": {"type": "number"}, "reason": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"accepted": true, "sequence": 1, "reason": "accepted"}}}}}}, "400": {"description": "The review file is not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}, "sequence": {"type": "number"}, "reason": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"accepted": false, "reason": "invalid_review_bundle"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "UNAUTHENTICATED", "reason": "authority_required"}}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"code": "FORBIDDEN", "reason": "authority_required"}}}}}}, "409": {"description": "A newer review is already installed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}, "sequence": {"type": "number"}, "reason": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"accepted": false, "reason": "stale_sequence"}}}}}}, "502": {"description": "The review could not be downloaded.", "content": {"application/json": {"schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}, "sequence": {"type": "number"}, "reason": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"accepted": false, "reason": "review_source_unavailable"}}}}}}, "503": {"description": "The review could not be read or saved.", "content": {"application/json": {"schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}, "sequence": {"type": "number"}, "reason": {"type": "string"}, "code": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"accepted": false, "reason": "policy_unavailable"}}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths:
+  - {"path": "/api/v1/admin/starter-library/review/refresh", "id": "starter-library.admin.review.refresh"}

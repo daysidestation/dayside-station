@@ -35,6 +35,8 @@ A child visiting another home keeps their home membership. The design lets the h
 - [API contracts and rollout](api-contracts.md) covers runtime and CI switches, demo constraints, the latest inventory and the contributor checklist.
 - [Permission matrix](permission-matrix.md) explains inheritance, service selectors, device restrictions and the proposed synthetic test roles.
 - [Household administration](administration.md) covers policy preview, activation and role assignment.
+- [Managing household access](household-guide.md) is the step-by-step guide for a household administrator.
+- [Content limits](content-limits.md) covers limits on which films, shows and photos a role's holders see.
 - [Decision observability](../../runbooks/iam-observability.md) traces a request from authorization to outcome.
 
 - [HTTP enforcement and verification results](enforcement.md) explains how to interpret the inventory and test a route.

@@ -477,7 +477,6 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/agent-runtime/server/application/framework/WorkingMemoryRepository.mjs': 'application',
   '__capabilities/content-catalog/server/api/display.mjs': 'api',
   '__capabilities/content-catalog/server/api/info.mjs': 'api',
-  '__capabilities/content-catalog/server/api/queries.mjs': 'api',
   '__capabilities/content-catalog/server/api/siblings.mjs': 'api',
   '__capabilities/content-catalog/server/api/content.mjs': 'api',
   '__capabilities/content-catalog/server/api/list.mjs': 'api',

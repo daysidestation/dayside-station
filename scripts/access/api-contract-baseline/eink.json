@@ -3,7 +3,7 @@
     "id": "eink.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.eink","channel":"http","operation":"GET /api/v1/eink/:id/config","variant":"","operationId":"eink.config.get"},
       {"surfaceId":"http.eink","channel":"http","operation":"HEAD /api/v1/eink/:id/config","variant":"","operationId":"eink.config.head"},
@@ -14,7 +14,7 @@
       {"surfaceId":"http.eink","channel":"http","operation":"GET /api/v1/eink/:id/action/:action","variant":"","operationId":"eink.action.get"},
       {"surfaceId":"http.eink","channel":"http","operation":"HEAD /api/v1/eink/:id/action/:action","variant":"","operationId":"eink.action.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write"],
     "serviceId": "eink",
     "authority": null

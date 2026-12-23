@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { randomBytes } from 'node:crypto';
 import { configureMeal, prepareMeal } from './preflight/meal.mjs';
+import { configureEverything } from './preflight/configured.mjs';
 import { prepareStations } from './preflight/stations.mjs';
 import { prepareScoped, exerciseScoped } from './preflight/scoped.mjs';
 import { spawnSync } from 'node:child_process';
@@ -33,7 +34,8 @@ function command(env, ...args) {
 }
 
 // Capture only from the same outbound-fenced, disposable installation as
-// rehearsal. Exercise both starter and reviewed NFC configurations.
+// rehearsal. Exercise the starter, a reviewed NFC rollout, and a household that
+// has set everything up: only the last one mounts every route.
 async function captureInstalled(out) {
   if (existsSync('.env') || process.platform !== 'linux' || !existsSync('frontend/dist/index.html')) {
     throw new Error('Capture requires a clean Linux checkout and built frontend');
@@ -68,8 +70,15 @@ async function captureInstalled(out) {
       || !owners(reviewed).includes('__capabilities/iam') || !owners(reviewed).includes('__capabilities/device-dispatch')) {
     throw new Error('Unexpected contract owners during starter/reviewed capture');
   }
-  writeFileSync(out, JSON.stringify(reviewed, null, 2) + '\n');
-  process.stdout.write(JSON.stringify({ starter: owners(starter), reviewed: owners(reviewed), mounted: reviewed.mounted.length }) + '\n');
+  configureEverything(env);
+  const configured = await capture();
+  const operation = row => JSON.stringify([row.channel, row.operation, row.variant ?? '']);
+  const everything = new Set(configured.mounted.map(operation));
+  const lost = reviewed.mounted.map(operation).filter(row => !everything.has(row));
+  if (lost.length) throw new Error('Setting features up removed operations: ' + lost.slice(0, 5).join(', '));
+  writeFileSync(out, JSON.stringify(configured, null, 2) + '\n');
+  process.stdout.write(JSON.stringify({ starter: owners(starter), reviewed: owners(reviewed), configured: owners(configured),
+    mounted: configured.mounted.length, onlyWhenConfigured: configured.mounted.length - reviewed.mounted.length }) + '\n');
 }
 
 async function installed() {

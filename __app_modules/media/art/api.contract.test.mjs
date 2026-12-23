@@ -44,13 +44,15 @@ async function exercise(fixture, calls, reached, accountFor = () => 'member') {
   expect(all.map(call => call.op).sort()).toEqual(compiled.operations.map(row => row.operation).sort());
   const action = call => compiled.operations.find(row => row.operation === call.op).action;
   const actions = [...new Set(all.map(action))];
+  // An administrator receives a reviewed ordinary permission without a grant.
+  const automatic = (account, call) => account === 'admin' && compiled.permissions.find(row => row.id === action(call)).defaultRoles.includes('admin');
   for (const call of all) {
     expect((await send(as, null, call)).status, 'signed out ' + call.op).toBe(401);
     expect((await send(as, accountFor(action(call)), call)).status, 'no grant ' + call.op).toBe(403);
   }
   for (const held of actions) {
     grant(held, accountFor(held));
-    for (const call of all.filter(call => action(call) !== held)) expect((await send(as, accountFor(held), call)).status, held + ' ' + call.op).toBe(403);
+    for (const call of all.filter(call => action(call) !== held && !automatic(accountFor(held), call))) expect((await send(as, accountFor(held), call)).status, held + ' ' + call.op).toBe(403);
     revoke(held, accountFor(held));
   }
   expect(reached()).toBe(0);

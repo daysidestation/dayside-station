@@ -1,6 +1,9 @@
 import React from 'react';
 import { DecisionSummary } from './EffectiveAccess.jsx';
 import { RoleSummary, futureLabel } from './RoleEditor.jsx';
+import { describeContent } from './ContentLimits.jsx';
+
+const contentChanged = change => JSON.stringify(change.before?.content ?? null) !== JSON.stringify(change.after?.content ?? null);
 import { Alert, Button, Group, Paper, Stack, Table, Text, Title } from '@mantine/core';
 
 export const explain = row => {
@@ -42,6 +45,7 @@ export default function PolicyReview({ preview, roles = [], busy, failure, onPub
         {change.removedSources?.map(source => <Text key={`remove:${source.action}:${source.path.join('/')}`} size="sm">Removed source · {source.action} · {source.path.join(' → ')}</Text>)}
         {change.addedFuture?.map((source, index) => <Text key={`future-add:${index}`} size="sm">Added future default · {futureLabel(source)}</Text>)}
         {change.removedFuture?.map((source, index) => <Text key={`future-remove:${index}`} size="sm">Removed future default · {futureLabel(source)}</Text>)}
+        {contentChanged(change) && <Text size="sm" fw={600}>Content limits change for everyone with this role. Before: {describeContent(change.before?.content).join('; ')}. After: {describeContent(change.after?.content).join('; ')}.</Text>}
         {change.after ? <RoleSummary role={change.after} /> : <Text size="sm">This role will be retired.</Text>}
       </Stack>
     </Paper>)}
@@ -58,7 +62,7 @@ export default function PolicyReview({ preview, roles = [], busy, failure, onPub
         <Text size="sm">{assignment.resource ? assignment.resource.type + ' · ' + assignment.resource.id : 'Household'}</Text>
       </Paper>;
     })}
-    {!preview.changes?.length && preview.diff?.roleChanges?.length > 0 && <Text size="sm">No assigned subjects affected.</Text>}
+    {!preview.changes?.length && preview.diff?.roleChanges?.length > 0 && !preview.diff.roleChanges.some(contentChanged) && <Text size="sm">No assigned subjects affected.</Text>}
     <Table.ScrollContainer minWidth={650}><Table>
       <Table.Thead><Table.Tr><Table.Th>Affected subject</Table.Th><Table.Th>Permission</Table.Th><Table.Th>Resource</Table.Th>
         <Table.Th>Before</Table.Th><Table.Th>After</Table.Th></Table.Tr></Table.Thead>

@@ -5,7 +5,7 @@ import { routerHandoff } from '#system/http/routerHandoff.mjs';
 import { fixedHttpPrefixPattern, isFixedHttpRefusal } from '#system/http/fixedHttpRefusal.mjs';
 import { requestContextTarget } from '#system/http/middleware/requestContext.mjs';
 import { inspectableRouterMountPath, httpSelectorRegistry } from '#system/http/inspectableRouterMount.mjs';
-import { httpMiddlewareOperations, isTerminalHttpMount, requestHttpMethods } from '#system/http/terminalHttpMount.mjs';
+import { chosenRouter, isAddressHandoff, httpMiddlewareOperations, isTerminalHttpMount, requestHttpMethods } from '#system/http/terminalHttpMount.mjs';
 
 import { registeredBindingDTO } from './registeredDispatch.mjs';
 import { inheritHttp } from './inheritedHttp.mjs';
@@ -237,6 +237,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       if (registry && row.variant === undefined) row.variants = variants;
     }
   }
+  const handedOn = new Set();
   function visit(router, parent = '/', pathRouters = [], prefixes = [], stationIngress = false) {
     if (pathRouters.includes(router)) return uninspectable(parent, 'cyclic_router_mount');
     for (const [index, layer] of router.stack.entries()) {
@@ -277,7 +278,8 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
         }
         continue;
       }
-      const child = layer.handle?.[requestContextTarget] ?? layer.handle;
+      const handle = layer.handle?.[requestContextTarget] ?? layer.handle;
+      const child = chosenRouter(handle) ?? handle;
       // Express only calls four-argument handlers while processing an error.
       if (child?.length === 4 && !Array.isArray(child.stack)) continue;
       const middleware = httpMiddlewareOperations(child);
@@ -334,12 +336,18 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
           const previousMounts = previous && mounts.get(previous);
           const checkedStationMount = full === '/api/v1/device/station' && mounts.get(layer)?.length === 1
             && previousMounts?.length === 1 && previousMounts[0] === path && isStationIngress(previous?.handle);
+          const start = mounted.length;
           visit(child, full, [...pathRouters, router], binding ? [...prefixes, pathMatcher(path, router, true)] : [], checkedStationMount);
+          if (isAddressHandoff(child)) mounted.slice(start).forEach(row => handedOn.add(row));
         }
       }
     }
   }
   visit(root);
+  const owned = new Set(mounted.filter(row => !handedOn.has(row)).map(row => row.operation));
+  for (let i = mounted.length - 1; i >= 0; i--) {
+    if (handedOn.has(mounted[i]) && owned.has(mounted[i].operation)) mounted.splice(i, 1);
+  }
   for (const { method, path } of edgeOperations) register(method, path);
   inherited?.install();
   function mountedGuard(row, layer) {

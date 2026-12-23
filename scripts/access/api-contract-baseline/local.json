@@ -3,7 +3,7 @@
     "id": "local.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.local","channel":"http","operation":"GET /api/v1/local/browse{/*splat}","variant":"","operationId":"media.local.browse.splat.get"},
       {"surfaceId":"http.local","channel":"http","operation":"HEAD /api/v1/local/browse{/*splat}","variant":"","operationId":"media.local.browse.splat.head"},
@@ -16,7 +16,7 @@
       {"surfaceId":"http.local","channel":"http","operation":"GET /api/v1/local/thumbnail{/*splat}","variant":"","operationId":"media.local.thumbnail.splat.get"},
       {"surfaceId":"http.local","channel":"http","operation":"HEAD /api/v1/local/thumbnail{/*splat}","variant":"","operationId":"media.local.thumbnail.splat.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write","execute"],
     "serviceId": "local",
     "authority": null
@@ -25,11 +25,11 @@
     "id": "local.write",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.local","channel":"http","operation":"POST /api/v1/local/reindex","variant":"","operationId":"media.local.reindex.post"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write"],
     "serviceId": "local",
     "authority": null

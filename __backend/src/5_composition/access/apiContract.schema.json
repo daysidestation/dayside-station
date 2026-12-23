@@ -121,6 +121,7 @@
         "operationId": {"$ref": "#/definitions/id"},
         "access": {"enum": ["protected", "public", "refused", "unresolved"]},
         "reason": {"type": "string", "minLength": 1},
+        "installed": {"const": "when-configured"},
         "browserEntry": {
           "type": "object",
           "additionalProperties": false,

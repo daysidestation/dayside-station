@@ -63,8 +63,8 @@ it('shows games to a granted member and answers and members only to a game host'
   const all = [...open.map(([url]) => url), ...files, ...hosted.map(([url]) => url)].map(url => base + url);
   for (const url of all) {
     await as(null).get(url).expect(401);
-    // The host role does not replace the grant.
-    for (const account of ['member', 'admin']) {
+    // An administrator receives these by default, so ordinary members prove the refusal.
+    for (const account of ['member', 'other']) {
       await as(account).get(url).expect(403);
       await as(account).head(url).expect(403);
     }
@@ -97,7 +97,7 @@ it('shows games to a granted member and answers and members only to a game host'
   }
   valid('get', base + '/definitions/{definitionId}', await admin.get(base + '/definitions/none').expect(404));
   state.current = false;
-  for (const url of all) for (const account of ['member', 'admin']) await as(account).get(url).expect(403);
+  for (const url of all) for (const account of ['member', 'other']) await as(account).get(url).expect(403);
 });
 
 it('gives a paired party screen game titles and no household members', async () => {
@@ -125,13 +125,13 @@ it('changes games only with the write grant and shows a session only to its play
     ['post', '/diagnostics/sessions', mine], ['post', '/diagnostics/sessions/any/advance', { command: { type: 'dice.roll' } }], ['patch', '/diagnostics/sessions/any/state', { patch: {} }], ['delete', '/diagnostics/sessions/any']];
   const refused = async (accounts, expected) => { for (const account of accounts) for (const [method, url, input] of writes) await as(account)[method](base + url).send(input ?? {}).expect(expected); };
   await refused([null], 401);
-  await refused(['member', 'admin'], 403);
+  await refused(['member', 'other'], 403);
   grant('gaming.read');
   grant('gaming.read', 'admin');
-  await refused(['member', 'admin'], 403);
+  await refused(['member', 'other'], 403);
   expect(stored()).toBe(0);
   expect(broadcastEvent).not.toHaveBeenCalled();
-  for (const account of ['member', 'admin']) revoke('gaming.read', account);
+  for (const account of ['member', 'other']) revoke('gaming.read', account);
   for (const account of ['member', 'admin', 'other']) grant('gaming.write', account);
 
   const id = valid('post', base + '/sessions', await member.post(base + '/sessions').send(mine).expect(201)).header.session_id, url = base + '/sessions/' + id;
@@ -201,7 +201,7 @@ it('changes games only with the write grant and shows a session only to its play
   const files = stored();
   broadcastEvent.mockClear();
   state.current = false;
-  await refused(['member', 'admin'], 403);
+  await refused(['member', 'other'], 403);
   await member.get(url).expect(403);
   expect(stored()).toBe(files);
   expect(broadcastEvent).not.toHaveBeenCalled();

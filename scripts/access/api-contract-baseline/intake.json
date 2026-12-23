@@ -1,0 +1,35 @@
+[
+  {
+    "id": "intake.control",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": ["admin","owner"],
+    "operations": [
+      {"surfaceId":"http.intake","channel":"http","operation":"POST /api/v1/intake/:id/command","variant":"","operationId":"media.intake.id.command.post"},
+      {"surfaceId":"http.intake","channel":"http","operation":"POST /api/v1/intake/:id/move","variant":"","operationId":"media.intake.id.move.post"},
+      {"surfaceId":"http.intake","channel":"http","operation":"POST /api/v1/intake/:id/stop","variant":"","operationId":"media.intake.id.stop.post"}
+    ],
+    "sensitive": false,
+    "effects": ["execute"],
+    "serviceId": "intake",
+    "authority": null
+  },
+  {
+    "id": "intake.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": ["admin","owner"],
+    "operations": [
+      {"surfaceId":"http.intake","channel":"http","operation":"GET /api/v1/intake","variant":"","operationId":"media.intake.get"},
+      {"surfaceId":"http.intake","channel":"http","operation":"HEAD /api/v1/intake","variant":"","operationId":"media.intake.head"},
+      {"surfaceId":"http.intake","channel":"http","operation":"GET /api/v1/intake/:id","variant":"","operationId":"media.intake.id.get"},
+      {"surfaceId":"http.intake","channel":"http","operation":"HEAD /api/v1/intake/:id","variant":"","operationId":"media.intake.id.head"},
+      {"surfaceId":"http.intake","channel":"http","operation":"GET /api/v1/intake/:id/stream","variant":"","operationId":"media.intake.id.stream.get"},
+      {"surfaceId":"http.intake","channel":"http","operation":"HEAD /api/v1/intake/:id/stream","variant":"","operationId":"media.intake.id.stream.head"}
+    ],
+    "sensitive": false,
+    "effects": ["read"],
+    "serviceId": "intake",
+    "authority": null
+  }
+]

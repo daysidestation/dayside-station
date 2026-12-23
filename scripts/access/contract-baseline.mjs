@@ -1,4 +1,5 @@
-// The reviewed permissions, one file per service in api-contract-baseline/.
+// The reviewed permissions, one file per service in api-contract-baseline/. A service
+// too large for one file continues in `<service>~2.json`, `<service>~3.json` and so on.
 // Each operation is one line, so a diff shows exactly which one changed.
 // `_gaps.json` exists only while some operation is allowed to lack a declaration.
 import { execFileSync } from 'node:child_process';
@@ -9,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 export const BASELINE_DIR = 'scripts/access/api-contract-baseline';
 const root = fileURLToPath(new URL('./api-contract-baseline', import.meta.url));
 const GAPS = '_gaps.json';
+// Below the public tree's limit for a text file, with room for the next few routes.
+const FILE_BYTES = 80 * 1024;
 
 function assemble(files) {
   const baseline = { gaps: [], permissions: [] };
@@ -40,15 +43,26 @@ function printPermission(permission) {
   return '{\n' + fields.join(',\n') + '\n  }';
 }
 
+// Whole permissions per file, in order, so adding one moves as few lines as possible.
+function printService(service, rows) {
+  const parts = [[]];
+  let size = 0;
+  for (const text of rows.sort((a, b) => a.id < b.id ? -1 : 1).map(printPermission)) {
+    if (size && size + text.length > FILE_BYTES) { parts.push([]); size = 0; }
+    parts.at(-1).push(text);
+    size += text.length;
+  }
+  return parts.map((part, index) => [`${service}${index ? '~' + (index + 1) : ''}.json`, lines(part, '') + '\n']);
+}
+
 export function writeBaseline({ gaps = [], permissions }, directory = root) {
   const services = new Map();
   for (const permission of permissions) {
     const { serviceId } = permission;
     if (!/^[a-z0-9][a-z0-9.-]*$/.test(serviceId ?? '')) throw new Error('No file name for the service of ' + permission.id);
-    services.set(serviceId + '.json', [...services.get(serviceId + '.json') ?? [], permission]);
+    services.set(serviceId, [...services.get(serviceId) ?? [], permission]);
   }
-  const files = new Map([...services].map(([name, rows]) => [name,
-    lines(rows.sort((a, b) => a.id < b.id ? -1 : 1).map(printPermission), '') + '\n']));
+  const files = new Map([...services].flatMap(([service, rows]) => printService(service, rows)));
   if (gaps.length) files.set(GAPS, lines(gaps.map(gap => JSON.stringify(gap)), '') + '\n');
   mkdirSync(directory, { recursive: true });
   for (const name of readdirSync(directory)) if (name.endsWith('.json') && !files.has(name)) unlinkSync(join(directory, name));

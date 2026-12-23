@@ -313,12 +313,12 @@
     "id": "economy.market.status.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.economy","channel":"http","operation":"GET /api/v1/economy/market/status","variant":"","operationId":"economy.market.status.get"},
       {"surfaceId":"http.economy","channel":"http","operation":"HEAD /api/v1/economy/market/status","variant":"","operationId":"economy.market.status.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read"],
     "serviceId": "economy",
     "authority": null

@@ -3,7 +3,7 @@
     "id": "presentation.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.presentation","channel":"http","operation":"GET /api/v1/presentation/catalogs/:packId","variant":"","operationId":"presentation.catalog.get"},
       {"surfaceId":"http.presentation","channel":"http","operation":"HEAD /api/v1/presentation/catalogs/:packId","variant":"","operationId":"presentation.catalog.head"},
@@ -14,7 +14,7 @@
       {"surfaceId":"http.presentation","channel":"http","operation":"GET /api/v1/presentation/catalogs/:packId/assets/:assetId/image","variant":"","operationId":"presentation.asset.get"},
       {"surfaceId":"http.presentation","channel":"http","operation":"HEAD /api/v1/presentation/catalogs/:packId/assets/:assetId/image","variant":"","operationId":"presentation.asset.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read"],
     "serviceId": "presentation",
     "authority": null

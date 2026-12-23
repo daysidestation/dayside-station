@@ -24,8 +24,13 @@ for (const p of c.permissions) {
   const ops = x => new Set((x?.operations ?? []).map(o => o.operation));
   const a = ops(old), b = ops(next);
   const added = [...b].filter(x => !a.has(x)), removed = [...a].filter(x => !b.has(x));
-  if (old && !added.length && !removed.length) continue;
-  console.log(old ? 'changed' : 'new', p.id, 'roles', JSON.stringify(p.defaultRoles), 'added', added, 'removed', removed);
+  // A changed default role, scope or sensitivity needs review as much as a
+  // changed operation does.
+  const fields = ['defaultRoles', 'sensitive', 'scope', 'effects', 'authority', 'resourceType']
+    .filter(key => JSON.stringify(old?.[key] ?? null) !== JSON.stringify(next[key] ?? null));
+  if (old && !added.length && !removed.length && !fields.length) continue;
+  console.log(old ? 'changed' : 'new', p.id, 'roles', JSON.stringify(p.defaultRoles), 'added', added, 'removed', removed,
+    ...(old && fields.length ? ['fields', fields.map(key => `${key}: ${JSON.stringify(old[key] ?? null)} -> ${JSON.stringify(next[key] ?? null)}`)] : []));
   if (old) base.permissions[base.permissions.indexOf(old)] = next; else base.permissions.push(next);
 }
 writeBaseline(base); console.log('gaps', base.gaps.length, 'retired', gone.length);

@@ -103,7 +103,8 @@ it('compiles the installed proxy declarations and preserves every mounted delive
     expect(observations.rows).toHaveLength(492);
     expect(observations.rows.filter(row => row.action)).toHaveLength(44);
     const [manifest] = loadContractManifests(['__backend']);
-    const { declaration, errors } = expandContractManifest({ ...manifest, permissions: manifest.permissions.filter(p => ['media.play', 'proxy.read'].includes(p.id)), operations: [] });
+    const { declaration, errors } = expandContractManifest({ ...manifest, permissions: manifest.permissions.filter(p => ['media.play', 'proxy.read'].includes(p.id)), operations: [],
+      operationGroups: manifest.operationGroups.filter(group => group.defaults.surfaceId === 'http.proxy') });
     expect(errors).toEqual([]);
     expect(declaration.operations).toHaveLength(492);
     const compiled = compileContracts({ catalog, manifests: [declaration], rows: observations.rows });

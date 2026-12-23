@@ -3,7 +3,7 @@
     "id": "gaming.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.gaming","channel":"http","operation":"GET /api/v1/gaming/assets/:packId","variant":"","operationId":"gaming.assets.packId.get"},
       {"surfaceId":"http.gaming","channel":"http","operation":"HEAD /api/v1/gaming/assets/:packId","variant":"","operationId":"gaming.assets.packId.head"},
@@ -40,7 +40,7 @@
       {"surfaceId":"http.gaming","channel":"http","operation":"GET /api/v1/gaming/sessions/:sessionId/effects","variant":"","operationId":"gaming.sessions.sessionId.effects.get"},
       {"surfaceId":"http.gaming","channel":"http","operation":"HEAD /api/v1/gaming/sessions/:sessionId/effects","variant":"","operationId":"gaming.sessions.sessionId.effects.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write"],
     "serviceId": "gaming",
     "authority": null
@@ -49,7 +49,7 @@
     "id": "gaming.write",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.gaming","channel":"http","operation":"POST /api/v1/gaming/diagnostics/sessions","variant":"","operationId":"gaming.diagnostics.sessions.post"},
       {"surfaceId":"http.gaming","channel":"http","operation":"DELETE /api/v1/gaming/diagnostics/sessions/:sessionId","variant":"","operationId":"gaming.diagnostics.sessions.sessionId.delete"},
@@ -63,7 +63,7 @@
       {"surfaceId":"http.gaming","channel":"http","operation":"POST /api/v1/gaming/sessions/:sessionId/host-packet/print","variant":"","operationId":"gaming.sessions.sessionId.host-packet.print.post"},
       {"surfaceId":"http.gaming","channel":"http","operation":"POST /api/v1/gaming/sessions/:sessionId/restart","variant":"","operationId":"gaming.sessions.sessionId.restart.post"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write","execute"],
     "serviceId": "gaming",
     "authority": null

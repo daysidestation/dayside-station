@@ -3,7 +3,7 @@
     "id": "automotive.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.automotive","channel":"http","operation":"GET /api/v1/automotive/places","variant":"","operationId":"automotive.places.get"},
       {"surfaceId":"http.automotive","channel":"http","operation":"HEAD /api/v1/automotive/places","variant":"","operationId":"automotive.places.head"},
@@ -28,7 +28,7 @@
       {"surfaceId":"http.automotive","channel":"http","operation":"GET /api/v1/automotive/vehicles/:id/trip","variant":"","operationId":"automotive.vehicles.id.trip.get"},
       {"surfaceId":"http.automotive","channel":"http","operation":"HEAD /api/v1/automotive/vehicles/:id/trip","variant":"","operationId":"automotive.vehicles.id.trip.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read"],
     "serviceId": "automotive",
     "authority": null
@@ -37,7 +37,7 @@
     "id": "automotive.write",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.automotive","channel":"http","operation":"POST /api/v1/automotive/places","variant":"","operationId":"automotive.places.post"},
       {"surfaceId":"http.automotive","channel":"http","operation":"DELETE /api/v1/automotive/places/:placeId","variant":"","operationId":"automotive.places.placeId.delete"},
@@ -46,7 +46,7 @@
       {"surfaceId":"http.automotive","channel":"http","operation":"POST /api/v1/automotive/vehicles/:id/service","variant":"","operationId":"automotive.vehicles.id.service.post"},
       {"surfaceId":"http.automotive","channel":"http","operation":"DELETE /api/v1/automotive/vehicles/:id/service/:recordId","variant":"","operationId":"automotive.vehicles.id.service.recordId.delete"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write"],
     "serviceId": "automotive",
     "authority": null

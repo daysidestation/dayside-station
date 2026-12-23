@@ -3,11 +3,11 @@
     "id": "feedback.submit.write",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.feedback","channel":"http","operation":"POST /api/v1/feedback","variant":"","operationId":"feedback.submit.post"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write","execute"],
     "serviceId": "feedback",
     "authority": null

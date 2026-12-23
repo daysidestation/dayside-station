@@ -173,6 +173,9 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
       }
     }
   }
+  // The capture sets every feature up, so a declaration it never saw is either
+  // for a route that is gone or for a feature the capture cannot turn on.
+  for (const row of compiled.absent ?? []) report('uncaptured-declaration', row);
   for (const issue of compiled.issues ?? []) {
     const row = rows.find(row => row.operation === issue.operation && row.variant === (issue.variant ?? ''));
     report(issue.code === 'unobserved_operation' ? 'orphan-declaration' : issue.code,
@@ -286,7 +289,7 @@ export function compileInventory(inventory) {
 }
 
 const registeredTests = {
-  '__backend': ['tests/isolated/composition/accessAdministrationContract.test.mjs', 'tests/isolated/composition/backendContract.hardware.test.mjs', 'tests/isolated/composition/backendContract.household.test.mjs', 'tests/isolated/composition/backendContract.installation.test.mjs', 'tests/isolated/composition/platformContract.test.mjs', '__backend/src/5_composition/access/workloadPolicies.test.mjs', 'tests/isolated/api/access/iamRollout3.test.mjs', 'tests/isolated/api/access/scopedDelivery.test.mjs'],
+  '__backend': ['tests/isolated/composition/accessAdministrationContract.test.mjs', 'tests/isolated/composition/backendContract.hardware.test.mjs', 'tests/isolated/composition/backendContract.household.test.mjs', 'tests/isolated/composition/backendContract.installation.test.mjs', 'tests/isolated/composition/backendContract.signIn.test.mjs', 'tests/isolated/composition/platformContract.test.mjs', '__backend/src/5_composition/access/workloadPolicies.test.mjs', 'tests/isolated/api/access/iamRollout3.test.mjs', 'tests/isolated/api/access/scopedDelivery.test.mjs'],
   'tools': ['tests/isolated/api/access/scopedCli.test.mjs'],
   '__capabilities/iam': ['tests/isolated/composition/iamCatalog.test.mjs', 'tests/isolated/composition/accessAdministrationContract.test.mjs'],
   '__capabilities/device-dispatch': ['tests/isolated/composition/zoomJoin.test.mjs', 'tests/isolated/composition/otpEnrollment.test.mjs', 'tests/isolated/composition/nfcContract.test.mjs', 'tests/isolated/composition/phoneNfcAdmin.test.mjs', 'tests/isolated/composition/phoneNfcTaps.test.mjs'],

@@ -51,6 +51,37 @@ describe('POST /auth/token with a session store', () => {
   });
 });
 
+describe('/auth/sessions', () => {
+  async function as(user) {
+    const express = (await import('express')).default;
+    const request = (await import('supertest')).default;
+    let rows = [['s1', 'ada'], ['s2', 'ada'], ['s3', 'pat']].map(([id, username]) => ({ id, username, ip: '192.0.2.1' }));
+    const drop = keep => { const before = rows.length; rows = rows.filter(keep); return before - rows.length; };
+    const sessionStore = { list: () => rows, revoke: id => drop(row => row.id !== id) > 0, revokeAllExcept: id => ({ removed: drop(row => row.id === id) }) };
+    const router = createAuthRouter({ authService: { getAuthConfig: vi.fn() }, jwtSecret: 'test-secret', jwtConfig: {}, authPublicContext: { get: vi.fn() },
+      sessionStore, roles: { admin: { apps: ['admin'] }, member: { apps: ['fitness'] } }, logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } });
+    // Every request on the home network also carries the sysadmin network role.
+    const app = express().use((req, _res, next) => { req.user = user; req.roles = ['sysadmin']; next(); }).use('/auth', router);
+    return { http: request(app), left: () => rows.map(row => row.id) };
+  }
+
+  it('shows and ends only your own devices', async () => {
+    const { http, left } = await as({ sub: 'ada', sid: 's1', roles: ['member'] });
+    expect((await http.get('/auth/sessions')).body.sessions.map(row => row.id)).toEqual(['s1', 's2']);
+    expect((await http.delete('/auth/sessions/s3')).status).toBe(404);
+    expect((await http.delete('/auth/sessions/others')).body).toEqual({ removed: 1 });
+    expect(left()).toEqual(['s1', 's3']);
+  });
+
+  it('lets an administrator manage every device', async () => {
+    const { http, left } = await as({ sub: 'ada', sid: 's1', roles: ['admin'] });
+    expect((await http.get('/auth/sessions')).body.sessions).toHaveLength(3);
+    expect((await http.delete('/auth/sessions/s3')).status).toBe(200);
+    expect((await http.delete('/auth/sessions/others')).body).toEqual({ removed: 1 });
+    expect(left()).toEqual(['s1']);
+  });
+});
+
 describe('POST /auth/invite', () => {
   const roles = { sysadmin: { apps: ['*'] }, admin: { apps: ['admin'] }, parent: { apps: ['finance'] }, member: { apps: ['fitness'] } };
   async function invite(user, { livePolicy = null } = {}) {

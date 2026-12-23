@@ -63,7 +63,7 @@ Before retiring the bridge, compare both evaluators on the same synthetic worklo
 
 ## Propose the first policies
 
-Registered services have no default roles. Until a policy grants them, enforcement refuses them to everyone, and an administrator cannot place in a role an action they do not hold. Print a proposal from the running installation:
+Ordinary household permissions reach administrators and owners by default. Sensitive ones never do: money, health, child records, cameras, location, approvals and outside services. Until a policy grants those, enforcement refuses them to everyone, and an administrator cannot place in a role an action they do not hold. Print a proposal from the running installation:
 
 ```bash
 node tools/cli/identity-access.cli.mjs starter-policy

@@ -6,7 +6,7 @@ components:
   schemas:
     EinkStatus: {"type":"object","properties":{"id":{"type":"string"},"reported":{"type":"boolean"},"at":{"type":"string"},"bat":{"type":"number"},"rssi":{"type":"number"},"up":{"type":"number"},"heap":{"type":"number"},"psram":{"type":"number"},"rst":{"type":"number"},"wake":{"type":"string"},"batteryPercent":{"anyOf":[{"type":"number"},{"type":"null"}]},"low":{"type":"boolean"}},"required":["id","reported"]}
 permissions:
-- {"id":"eink.read","serviceId":"eink","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"eink.read","serviceId":"eink","resourceType":"router","scope":"household","defaultRoles":["admin","owner"],"sensitive":false,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
 operations:
 - surfaceId: http.eink
   channel: http

@@ -3,7 +3,7 @@
     "id": "emulator.catalog.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/art/:system/:gameId/:kind","variant":"","operationId":"emulator.art.system.gameId.kind.get"},
       {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/art/:system/:gameId/:kind","variant":"","operationId":"emulator.art.system.gameId.kind.head"},
@@ -24,7 +24,7 @@
       {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/rom/:system/:gameId","variant":"","operationId":"emulator.rom.system.gameId.get"},
       {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/rom/:system/:gameId","variant":"","operationId":"emulator.rom.system.gameId.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read"],
     "serviceId": "emulator",
     "authority": null

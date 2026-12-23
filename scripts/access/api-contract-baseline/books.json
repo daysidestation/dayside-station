@@ -3,14 +3,14 @@
     "id": "books.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.books","channel":"http","operation":"GET /api/v1/books/resolve","variant":"","operationId":"books.resolve.get"},
       {"surfaceId":"http.books","channel":"http","operation":"HEAD /api/v1/books/resolve","variant":"","operationId":"books.resolve.head"},
       {"surfaceId":"http.books","channel":"http","operation":"GET /api/v1/books/:isbn13/cover","variant":"","operationId":"books.cover.get"},
       {"surfaceId":"http.books","channel":"http","operation":"HEAD /api/v1/books/:isbn13/cover","variant":"","operationId":"books.cover.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write"],
     "serviceId": "books",
     "authority": null

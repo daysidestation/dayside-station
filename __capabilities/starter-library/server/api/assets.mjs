@@ -1,5 +1,6 @@
 import express from 'express';
 import { streamMediaResourceWithRanges } from '#system/http/streamFile.mjs';
+import { markAddressHandoff } from '#system/http/terminalHttpMount.mjs';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 import { splatPath } from '#api/utils/wildcard.mjs';
 
@@ -51,5 +52,5 @@ export function createStarterAssetAliasesRouter({ routes, readAlias }) {
     if (!id.startsWith('starter:')) return next();
     return serveStarterAsset(req, res, await readAlias(id, role));
   }));
-  return router;
+  return markAddressHandoff(router);
 }

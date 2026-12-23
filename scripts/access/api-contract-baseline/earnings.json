@@ -73,12 +73,12 @@
     "id": "earnings.rules.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.earnings","channel":"http","operation":"GET /api/v1/earnings/rules","variant":"","operationId":"earnings.rules.get"},
       {"surfaceId":"http.earnings","channel":"http","operation":"HEAD /api/v1/earnings/rules","variant":"","operationId":"earnings.rules.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read"],
     "serviceId": "earnings",
     "authority": null

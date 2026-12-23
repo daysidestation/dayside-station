@@ -35,6 +35,18 @@ The [browser entry point](../../../frontend/src/main.jsx) uses client-side routi
 
 Use a separate synthetic household with limited credentials. Keep production identities, secrets and harness powers out of public UAT.
 
+## Routes that check their own proof
+
+Some routes are declared `public` because the caller cannot hold a permission yet, or proves itself another way. Their handlers must refuse a caller without that proof.
+
+| Routes | Proof |
+| --- | --- |
+| `/api/v1/auth/*` | Password, session, invitation or enrollment claim. Members see and end only their own devices. Administrators manage everyone's |
+| `/api/v1/supervision/*` used by a supervised screen | The screen's supervision cookie, a native app's or phone reply's token, or a parent's password typed at the screen |
+| `/api/v1/school/calc/*` | The calculator relay's token |
+
+A signed-in parent needs `supervision.parent.read` or `supervision.parent.write` for diagnostics, health, stop, release and request decisions. A supervision route added later needs one of these too, until it is listed in the [route policy](../../../__backend/src/5_composition/access/routerPolicies.mjs).
+
 ## Verification at merge
 
 On December 20, 2026, commit `717f60c7f8` passed 46 focused tests and 17 composition checks. The disposable capture verified disabled startup, IAM-only startup and reviewed NFC startup with an empty fleet. The reviewed capture contained 2,570 mounted entries. The manual strict comparison against `b15d3d2489` exited 1.

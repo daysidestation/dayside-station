@@ -351,6 +351,11 @@ it('keeps the actual guard, projection and command target for reviewed mounted d
   const wrongOwner = { ...manifest, owner: 'fixture' };
   expect(compileContracts({ catalog, manifests: [wrongOwner], rows }).issues)
     .toEqual(expect.arrayContaining([expect.objectContaining({ code: 'invalid_registered_dispatch', operation: keys[1].operation })]));
+  // A service-only operation cannot become a default of a household role.
+  const defaulted = structuredClone(manifest);
+  defaulted.permissions[1].defaultRoles = ['admin'];
+  expect(compileContracts({ catalog, manifests: [defaulted], rows }).issues)
+    .toEqual(expect.arrayContaining([expect.objectContaining({ code: 'invalid_registered_dispatch', operation: keys[1].operation })]));
   expect(compileContracts({ catalog, manifests: [manifest], rows }).issues).toEqual([]);
   for (const [index, key] of keys.entries()) expect(catalog.surface(key)).toBe(original[index]);
   expect(catalog.contractResolver('registered.dispatch')(ctx, {})).toBeNull();

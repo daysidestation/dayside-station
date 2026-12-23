@@ -3,7 +3,7 @@
     "id": "screens.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.screens","channel":"http","operation":"GET /api/v1/screens","variant":"","operationId":"screens.list.get"},
       {"surfaceId":"http.screens","channel":"http","operation":"HEAD /api/v1/screens","variant":"","operationId":"screens.list.head"},
@@ -12,7 +12,7 @@
       {"surfaceId":"http.screens","channel":"http","operation":"GET /api/v1/screens/:stationId/apps/:appId","variant":"","operationId":"screens.app.get"},
       {"surfaceId":"http.screens","channel":"http","operation":"HEAD /api/v1/screens/:stationId/apps/:appId","variant":"","operationId":"screens.app.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read"],
     "serviceId": "screens",
     "authority": null

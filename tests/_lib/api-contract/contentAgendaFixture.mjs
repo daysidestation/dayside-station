@@ -224,7 +224,7 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
       registeredSurfaces: catalog.inventory().surfaces }, compiled, mode: 'ci', baseline: { permissions: old } });
     expect(review.permissionDeltas).toContainEqual(expect.objectContaining({ id: 'admin.content.read', reviewRequired: true }));
     expect(review.reviewRequired).toBe(true);
-    expect(review.issues.filter(issue => issue.code !== 'missing-declaration')).toEqual([
+    expect(review.issues.filter(issue => !['missing-declaration', 'uncaptured-declaration'].includes(issue.code))).toEqual([
       expect.objectContaining({ code: 'unreviewed-permission-change', action: 'admin.content.read' }),
     ]);
   }

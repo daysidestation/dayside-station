@@ -13,8 +13,8 @@ components:
     GamingDrawing: {"type":"object","properties":{"strokes":{"type":"array","items":{"type":"object","properties":{"ink":{"type":"string"},"width":{"type":"number"},"points":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"pressure":{"type":"number"}},"required":["x","y","pressure"]}}},"required":["ink","width","points"]}}},"required":["strokes"]}
     GamingMember: {"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"avatar":{}},"required":["id","name"]}
 permissions:
-- {"id":"gaming.read","serviceId":"gaming","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
-- {"id":"gaming.write","serviceId":"gaming","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"gaming.read","serviceId":"gaming","resourceType":"router","scope":"household","defaultRoles":["admin","owner"],"sensitive":false,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"gaming.write","serviceId":"gaming","resourceType":"router","scope":"household","defaultRoles":["admin","owner"],"sensitive":false,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
 operations:
 - surfaceId: http.gaming
   channel: http

@@ -1,0 +1,207 @@
+// @vitest-environment node
+// A release adds one ordinary action to a service by following the API
+// playbook. Two households keep their saved policies across the upgrade. Every
+// step below uses the real policy store, administration API and request guard.
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import express from 'express';
+import request from 'supertest';
+import { DataService } from '#adapters/persistence/files/DataService.mjs';
+import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { createAccessGuard } from '#api/middleware/accessGuard.mjs';
+import { createAuthorization } from '../../../../__capabilities/authorization/server/public.mjs';
+import { createAdministration, mountAdministration, rolePermissions } from '../../../../__capabilities/iam/server/public.mjs';
+import { createAccessFoundation } from './foundation.mjs';
+import { captureExpressAssembly } from './httpSurfaceCapture.mjs';
+import { inventory } from './operationInventory.mjs';
+import { compileContracts } from './contractCatalog.mjs';
+
+const account = { scope: 'household', callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
+const homes = ['home', 'other'];
+// A person lives in one household, so each household has its own four people.
+const people = {
+  home: { ola: ['owner', 'admin'], ada: ['admin'], pat: ['member'], kim: ['member'] },
+  other: { olive: ['owner', 'admin'], amir: ['admin'], paz: ['member'], kai: ['member'] },
+};
+const owners = { home: 'ola', other: 'olive' };
+const names = { v1: ['read'], v2: ['read', 'start'] };
+const effects = { read: 'read', start: 'execute' };
+let root, configService, started;
+
+/** Name the fault in the response, so a failed step explains itself. */
+const explain = (error, _req, res, _next) => res.status(500).json({ error: error.stack });
+
+/** Assemble the server as a restart would: everything comes from saved files. */
+async function boot(version) {
+  const dataService = new DataService({ configService });
+  const catalog = new ActionCatalog([
+    ...['admin.enter', 'grants.change'].map(id => ({ id, ...account, authority: 'admin' })),
+    ...names[version].map(name => ({ id: `laundry.${name}`, ...account })),
+  ]);
+  const runtime = createAccessFoundation({ dataService, configService, catalog });
+  const keys = names[version].map(name => ({ surfaceId: 'http.laundry', channel: 'http', variant: '',
+    operation: `${name === 'read' ? 'GET' : 'POST'} /laundry/${name}` }));
+  names[version].forEach((name, index) => {
+    if (name === 'read') catalog.registerProjection({ id: 'laundry.status', action: 'laundry.read', audience: 'actor', permits: () => true });
+    catalog.registerSurface({ ...keys[index], owner: 'laundry', action: `laundry.${name}`,
+      ...(name === 'read' ? { kind: 'data', projectionId: 'laundry.status' } : { kind: 'command', effectTarget: 'laundry.machine' }) });
+  });
+  const guard = createAccessGuard({ catalog, accessService: runtime.accessService, modeFor: () => 'enforce',
+    authorization: ports => createAuthorization({ catalog, accessService: runtime.accessService, ...ports }),
+    resolveContext: req => req.identity ? { ...req.identity, surface: 'browser' } : null });
+  const resource = req => ({ type: 'router', id: 'washer', householdId: req.query.household ?? req.identity.householdId });
+  const answer = (_req, res) => res.json({ running: started });
+  const run = (_req, res) => { started += 1; res.json({ running: started }); };
+  const identify = (req, _res, next) => {
+    const [householdId, personId] = (req.get('X-Fixture-Account') ?? '').split('/');
+    if (personId) {
+      req.householdId = householdId;
+      req.identity = req.authIdentity = { householdId, actor: { kind: 'account', id: `${householdId}.${personId}` },
+        membership: runtime.directory.member(householdId, personId),
+        session: { id: 'session', authMethod: 'passkey', proofAt: Date.now() },
+        evidence: [{ kind: 'session', ref: 'session', expiresAt: Date.now() + 60000 }] };
+    }
+    next();
+  };
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog,
+    policyRuntime: () => ({ runtime: { catalog, accessService: runtime.accessService }, enforce: false }),
+    assemble: () => {
+      const app = express().use(identify);
+      app.get('/laundry/read', guard.forSurface(keys[0], resource), answer);
+      if (version === 'v2') app.post('/laundry/start', guard.forSurface(keys[1], resource, run));
+      return app.use(explain);
+    } });
+  const manifest = { version: 1, owner: '__backend',
+    permissions: names[version].map(name => ({ id: `laundry.${name}`, serviceId: 'laundry', resourceType: 'router', ...account,
+      resolver: 'registered.dispatch', effects: [effects[name]], defaultRoles: ['admin', 'owner'], sensitive: false })),
+    operations: keys.map((key, index) => ({ ...key, action: `laundry.${names[version][index]}`, operationId: `laundry.${names[version][index]}`,
+      access: 'protected', registeredDispatch: { owner: 'laundry',
+        ...(index ? { kind: 'command', effectTarget: 'laundry.machine' } : { kind: 'data', projectionId: 'laundry.status' }) },
+      http: { security: [{ session: [] }], responses: { 200: { description: 'OK' } } } })) };
+  const rows = inventory(capture).rows.filter(row => row.operation.includes('/laundry/'));
+  expect(compileContracts({ catalog, manifests: [manifest], rows }).issues).toEqual([]);
+  const permissions = () => rolePermissions(catalog);
+  const administration = createAdministration({ ...runtime, history: () => [], current: () => true, eligibleTargets: async () => [],
+    householdWide: entry => entry.resourceType === 'router', permissions, services: () => [],
+    actions: householdId => permissions().map(entry => ({ ...catalog.action(entry.id), serviceId: entry.serviceId, effects: entry.effects,
+      resource: { type: entry.resourceType, id: null, householdId }, editable: false })) });
+  const admin = express().use(express.json(), identify);
+  admin.use(mountAdministration(express.Router(), administration)).use(explain);
+  const as = (who, home = 'home') => ({
+    read: (query = '') => request(capture.result).get('/laundry/read' + query).set('X-Fixture-Account', `${home}/${who}`),
+    start: (query = '') => request(capture.result).post('/laundry/start' + query).set('X-Fixture-Account', `${home}/${who}`),
+  });
+  const send = (path, home, body) => request(admin).post(path).set('X-Fixture-Account', `${home}/${owners[home]}`).send(body);
+  async function change(candidate, home = 'home') {
+    const revision = runtime.policies.read(home).revision;
+    const prepared = await send('/preview', home, { candidate: { householdId: home, ...candidate }, revision });
+    expect(prepared.status, JSON.stringify(prepared.body)).toBe(200);
+    const saved = await send('/activate', home, { digest: prepared.body.digest, revision });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    return prepared.body;
+  }
+  return { runtime, permissions, as, change, anonymous: () => request(capture.result).post('/laundry/start'),
+    inspect: async home => (await request(admin).get('/').set('X-Fixture-Account', `${home}/${owners[home]}`).expect(200)).body };
+}
+
+const saveRole = (id, direct, selectors = [], parents = []) => ({ kind: 'saveRole', role: { id, name: id, direct, parents, selectors } });
+const assign = (id, roleId, person) => ({ kind: 'assign', assignment: { id, roleId, subject: { kind: 'person', id: person }, resource: null } });
+
+beforeEach(() => {
+  started = 0;
+  root = mkdtempSync(join(tmpdir(), 'dayside-new-action-'));
+  configService = { getDataDir: () => root, getHouseholdPath: (path, id) => join(root, id, path),
+    getAllHouseholdIds: () => homes, householdExists: id => homes.includes(id) };
+  const dataService = new DataService({ configService });
+  dataService.system.writeAtomic('auth/home-registry', { schema: 'dayside-homes/v1', revision: 1,
+    homes: homes.map((householdId, index) => ({ householdId, primary: index === 0, personIds: Object.keys(people[householdId]) })) });
+  const catalog = new ActionCatalog(['admin.enter', 'grants.change'].map(id => ({ id, ...account, authority: 'admin' })));
+  const runtime = createAccessFoundation({ dataService, configService, catalog });
+  for (const householdId of homes) {
+    runtime.memberships.write(householdId, { householdId, schema: 'household-memberships/v1', revision: 1,
+      members: Object.entries(people[householdId]).map(([personId, roles]) => ({ householdId, personId, accountId: `${householdId}.${personId}`,
+        storageKey: personId, ageClass: 'adult', active: true, revision: 1, roles })) });
+    runtime.policies.activate(householdId, 0, { roles: [], groups: [], grants: ['admin.enter', 'grants.change'].map(id => ({
+      id, action: id, scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' } })) });
+  }
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+it('carries a new service action from release to use, denial, revocation and restart', async () => {
+  // Before the release: a fixed role, and one that follows future reads.
+  const before = await boot('v1');
+  await before.change(saveRole('viewer', ['laundry.read']));
+  await before.change(saveRole('watcher', [], [{ serviceId: 'laundry', effects: ['read'], includeFuture: true }]));
+  await before.change(assign('pat.viewer', 'viewer', 'pat'));
+  await before.change(assign('kim.watcher', 'watcher', 'kim'));
+  await before.as('pat').read().expect(200);
+  await before.as('kim').read().expect(200);
+  expect(before.permissions().map(row => row.id)).not.toContain('laundry.start');
+
+  // The release arrives. The administration API lists the action by itself.
+  const after = await boot('v2');
+  const listed = await after.inspect('home');
+  expect(listed.roleActions).toContain('laundry.start');
+  expect(listed.roles.find(role => role.id === 'admin').direct).toContain('laundry.start');
+
+  // Administrators gain it. Members and both limited roles do not.
+  await after.anonymous().expect(401);
+  for (const who of ['ola', 'ada']) await after.as(who).start().expect(200);
+  expect(started).toBe(2);
+  for (const who of ['pat', 'kim']) {
+    await after.as(who).read().expect(200);
+    await after.as(who).start().expect(403);
+  }
+  expect(started).toBe(2);
+
+  // One role is widened, through a parent. Only its holder gains the action.
+  await after.change(saveRole('starter', ['laundry.start']));
+  const preview = await after.change(saveRole('viewer', ['laundry.read'], [], ['starter']));
+  expect(preview.changes).toContainEqual(expect.objectContaining({ subject: { kind: 'person', id: 'pat' }, action: 'laundry.start' }));
+  await after.as('pat').start().expect(200);
+  await after.as('kim').start().expect(403);
+  expect(started).toBe(3);
+
+  // The other household is unaffected, and nobody reaches across.
+  await after.as('paz', 'other').start().expect(403);
+  await after.as('amir', 'other').start().expect(200);
+  await after.as('ada').start('?household=other').expect(404);
+  expect(started).toBe(4);
+
+  // A restart keeps the decision. Revocation then survives one too.
+  const restarted = await boot('v2');
+  await restarted.as('pat').start().expect(200);
+  await restarted.change({ kind: 'revoke', assignmentId: 'pat.viewer' });
+  await restarted.as('pat').start().expect(403);
+  await restarted.as('pat').read().expect(403);
+  const again = await boot('v2');
+  await again.as('pat').start().expect(403);
+  await again.as('kim').read().expect(200);
+  expect(started).toBe(5);
+});
+
+it('keeps an explicit denial above the default an administrator receives', async () => {
+  const app = await boot('v2');
+  const first = await app.as('ada').start();
+  expect(first.status, JSON.stringify(first.body)).toBe(200);
+  const { revision, ...policy } = app.runtime.policies.read('home');
+  app.runtime.policies.activate('home', revision, { ...policy, grants: [...policy.grants, { id: 'deny.ada.start',
+    action: 'laundry.start', scope: 'household', effect: 'deny', grantee: { kind: 'person', id: 'ada' } }] });
+  await app.as('ada').start().expect(403);
+  await app.as('ola').start().expect(200);
+  await (await boot('v2')).as('ada').start().expect(403);
+  expect(started).toBe(2);
+});
+
+it('keeps the rest of a role when a feature it names is no longer installed', async () => {
+  const app = await boot('v2');
+  await app.change(saveRole('helper', ['laundry.read', 'laundry.start']));
+  await app.change(assign('pat.helper', 'helper', 'pat'));
+  await app.as('pat').start().expect(200);
+  const without = await boot('v1');
+  await without.as('pat').read().expect(200);
+  await without.as('ada').read().expect(200);
+  await (await boot('v2')).as('pat').start().expect(200);
+});
