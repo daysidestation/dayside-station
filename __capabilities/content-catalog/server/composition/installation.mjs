@@ -1,4 +1,5 @@
 // Ordered neutral catalog installation phases. Product registration stays in installed composition.
+import { currentContentAccess } from '#system/runtime/contentAccess.mjs';
 import { ContentSourceRegistry } from "../adapters/ContentSourceRegistry.mjs";
 import { FileAdapter } from "#adapters/content/media/files/FileAdapter.mjs";
 import { PlexAdapter } from "../adapters/providers/plex/PlexAdapter.mjs";
@@ -39,7 +40,7 @@ export function createStationSequenceStore(rootDir, logger) {
 
 export function createCatalogSources(config, deps = {}, { curriculumEnrichment } = {}) {
   const { httpClient, mediaProgressMemory, mediaKeyResolver, app } = deps;
-  const registry = new ContentSourceRegistry();
+  const registry = new ContentSourceRegistry({ currentAccess: currentContentAccess });
 
   // Register media adapter (also handles local media browsing/roots)
   if (config.mediaBasePath) {
