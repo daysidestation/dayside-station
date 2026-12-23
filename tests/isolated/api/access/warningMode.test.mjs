@@ -94,11 +94,11 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     socket.send(JSON.stringify({ type: 'bus_command', action: 'subscribe', topics: ['device-state:den', 'media:queue'] }));
     await delay(1000);
     socket.close();
-    // Judging leaves no policy, member list or audit entry behind. The one new record
-    // is the existing Admin check's own, for the owner who opened it.
+    // Judging leaves no policy, member list or audit entry behind. The new records
+    // are the existing Admin check's own, for the owner who opened it and paired a screen.
     const added = files(data).filter(path => /access|membership|iam|audit/.test(path) && !access.includes(path));
-    expect(added).toEqual([expect.stringContaining('/auth/audit/')]);
-    expect(readFileSync(added[0], 'utf8')).toContain('action: admin.enter');
+    expect(added).toEqual(Array(2).fill(expect.stringContaining('/auth/audit/')));
+    for (const path of added) expect(readFileSync(path, 'utf8')).toContain('action: admin.enter');
   }, undefined, { stdio: ['ignore', out, out] });
 
   const rows = log();

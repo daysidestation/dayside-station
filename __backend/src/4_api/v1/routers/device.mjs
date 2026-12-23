@@ -1473,7 +1473,7 @@ export function workloadManagementRouter(registry, { screensFor = () => [], stat
     try {
       const known = screensFor(req.householdId).map(screen);
       const rows = await registry.stations({ householdId: req.householdId, ids: known.map(row => row.id) });
-      return res.json({ stationOrigin, ahead, areas: SHARED_SCREEN_AREAS, screens: rows.map((row, i) => projected(row, known[i].name)) });
+      return res.json({ stationOrigin, ...(ahead && { ahead }), areas: SHARED_SCREEN_AREAS, screens: rows.map((row, i) => projected(row, known[i].name)) });
     } catch { return res.sendStatus(503); }
   });
   for (const [path, method] of [['pair', 'pairStation'], ['areas', 'changeStation']]) {
