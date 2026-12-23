@@ -125,6 +125,18 @@ The whole item is one button to TalkBack; `describe()` sets what is read (defaul
 "headline, supporting"). `below(view, …)` puts a view under the words (a download's progress
 bar).
 
+### `PictureTile`: one cell of a two-column list
+
+For anything with a cover or a face, in a `TileGrid` (UX standard §2.12). A card with a
+56 dp picture at the start, rounded for a cover and round for a person, and beside it a
+name (two lines at most) and its facts, each on one line of its own: pass them separated
+by a newline. `picture(bitmap)` replaces the fallback icon when the image arrives. The
+tile is one button to TalkBack.
+
+### `EmptyState`: loading, failed or nothing here
+
+A 72 dp round icon, one line, and at most one text button, in the middle of the page.
+
 ### `DeviceTile`: a device with its status
 
 The one pattern for any list of devices with what they are doing: Move to…, "Show what's

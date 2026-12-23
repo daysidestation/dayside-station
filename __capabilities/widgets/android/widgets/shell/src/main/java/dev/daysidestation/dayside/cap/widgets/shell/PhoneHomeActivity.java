@@ -200,6 +200,10 @@ public class PhoneHomeActivity extends Activity {
      * failure words are "Starting Dayside…" while it still starts, or the loader's own.
      */
     private void call(String port, String body, Reply success, java.util.function.Consumer<String> failure) {
+        call(port, body, 1000, success, failure);
+    }
+
+    private void call(String port, String body, long waitMs, Reply success, java.util.function.Consumer<String> failure) {
         // The service is on demand: Android stops it after a while in the background, so a screen
         // left open can come back to no payload. Start it again before asking.
         ShellStart.ensure(this);
@@ -210,7 +214,7 @@ public class PhoneHomeActivity extends Activity {
                     runOnUiThread(() -> { if (!isDestroyed() && !isFinishing()) failure.accept(ready.words()); });
                     return;
                 }
-                JSONObject result = new JSONObject(PayloadPort.named(port).call(body, 1000));
+                JSONObject result = new JSONObject(PayloadPort.named(port).call(body, waitMs));
                 runOnUiThread(() -> { if (!isDestroyed() && !isFinishing()) success.accept(result); });
             } catch (Exception e) {
                 runOnUiThread(() -> {
@@ -476,11 +480,16 @@ public class PhoneHomeActivity extends Activity {
             editNfc.setBackground(t.pressable(DaysideTheme.round(0x00000000, dp(24))));
             editNfc.setContentDescription("NFC tags");
             editNfc.setTooltipText("NFC tags");
-            editNfc.setVisibility(View.GONE);
-            call("nfc", request("manager", "action", "read").toString(), answer -> {
-                if (answer.optBoolean("ok") && "listed".equals(answer.optString("status"))) {
-                    editNfc.setVisibility(View.VISIBLE);
-                }
+            // Shown at once on a phone home has let in before: the list can take longer than this page waits, and
+            // the button went missing. Only home's own refusal takes it away; no answer changes nothing.
+            android.content.SharedPreferences allowed = getSharedPreferences("nfc-manager", MODE_PRIVATE);
+            boolean before = allowed.getBoolean("allowed", false);
+            editNfc.setVisibility(before ? View.VISIBLE : View.GONE);
+            call("nfc", request("manager", "action", "read").toString(), before ? 1000 : 6000, answer -> {
+                boolean listed = answer.optBoolean("ok") && "listed".equals(answer.optString("status"));
+                if (!listed && !"denied".equals(answer.optString("status"))) return;
+                allowed.edit().putBoolean("allowed", listed).apply();
+                editNfc.setVisibility(listed ? View.VISIBLE : View.GONE);
             }, ignored -> { });
             editNfc.setOnClickListener(v -> startActivity(new Intent().setClassName(this, NFC_MANAGER)));
             dev.daysidestation.dayside.shellkit.UiTelemetry.tag(editNfc, "devices.nfc-edit");

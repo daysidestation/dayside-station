@@ -11,7 +11,7 @@ The Android and web managers share assignments and usage history through the ser
 | Media | Show artwork, title and artist or author when available. **Play** lets the user choose a destination. | Apply the reader’s playback action and target, subject to tag overrides. | Inspect the assignment. |
 | Person | Show the person and the actions available at each configured reader. | Use that reader’s action for the person. | Inspect the assignment. |
 | Trigger | Run the action once if allowed. Show its result or any required unlock or biometric prompt. Keep the editor closed. | Follow the binding, conditions and reader overrides. | Inspect the assignment without running it. |
-| Unassigned | Offer **Assign media** first, then **Assign person** and **Assign trigger**. | Follow the existing unknown-tag discovery and notification rules. | Offer the same assignment choices. |
+| Unassigned | Offer **Media** first, then **Person** and **Action**. | Follow the existing unknown-tag discovery and notification rules. | Offer the same assignment choices. |
 
 These phone rules apply to an eligible admin phone. Ordinary phones retain their configured reader permissions. The owner of the phone is the actor for a phone tap. A person card neither signs the user in nor changes that actor.
 
@@ -23,21 +23,21 @@ These phone rules apply to an eligible admin phone. Ordinary phones retain their
 
 ## Mobile NFC tag manager
 
-Open **Devices → NFC tags**. Media opens first. The three tabs, in order, are **Media**, **Person**, and **Triggers**.
+Open **Devices → NFC tags**. Media opens first. The three tabs, in order, are **Media**, **People**, and **Actions**. Media and people are two columns of tiles, picture at the start and words beside it; actions, which have no picture, are rows.
 
 | Tab | Row and detail | Deliberate action |
 | --- | --- | --- |
 | Media | Cover, title, available artist or author, and playback destination | **Play** with destination picker and shuffle |
-| Person | Profile photo or fallback icon, display name, and reader-specific behaviors | **View profile** |
-| Triggers | Action icon, description, destination or affected entity, and any applicable requirement | **Run action** after confirmation and the usual checks |
+| People | Profile photo or fallback icon, display name, and what each reader does with it | None; the page says it all |
+| Actions | Action icon, description, destination or affected entity, and any applicable requirement | **Run it now** after confirmation and the usual checks |
 
-Select a row without the physical tag, or scan while the manager is open to inspect a tag from any tab. An inspection cannot execute the tag, even on retry, denial or loss of connectivity. Leaving the manager restores ordinary scanning. A shared **Unassigned** sheet keeps discovered tags available without a fourth tab.
+Select a row without the physical tag, or scan while the manager is open to inspect a tag from any tab. An inspection cannot execute the tag, even on retry, denial or loss of connectivity. Leaving the manager restores ordinary scanning. A shared **New tags** sheet keeps discovered tags available without a fourth tab.
 
-Each detail shows the tag’s last four characters and its history. **Change assignment** lets the user choose another item or type. Confirm a type switch with the old and new meanings. **Remove assignment** asks for confirmation and returns the tag to Unassigned. Neither operation runs the old or new action. Cancelling leaves the assignment intact.
+Each detail shows the tag’s own name (its last four characters when it has none) and its taps by day, with a comment only on one that failed. **Change** opens one sheet: Media, Person, Action, and Clear this tag. Confirm a type switch with the old and new meanings. **Clear this tag** asks for confirmation and returns the tag to Unassigned. Neither operation runs the old or new action. Cancelling leaves the assignment intact.
 
-- **Assign media** searches Plex books and albums. Results distinguish duplicate titles by their supporting text and content ID.
-- **Assign person** picks a current household member. Reader behavior comes from the configured learner actions.
-- **Assign trigger** offers Play now, Play next, Add to queue, Open page, Clear screen, Scene, Home Assistant service and Script. A fixed playback trigger includes both content and a destination. Hand-authored bindings the editor cannot preserve stay read-only.
+- **Media** searches Plex books and albums. Results distinguish duplicate titles by their supporting text and content ID.
+- **Person** picks a current household member from a two-column sheet of faces and names, with a check on the person who has the tag now. An id appears only when two people share a name. Reader behavior comes from the configured learner actions.
+- **Action** offers Play now, Play next, Add to queue, Open page, Clear screen, Scene, Home Assistant service and Script. A fixed playback trigger includes both content and a destination. Hand-authored bindings the editor cannot preserve stay read-only.
 
 ## Assign a dinner-table sticker
 

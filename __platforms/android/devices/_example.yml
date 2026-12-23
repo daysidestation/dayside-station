@@ -36,6 +36,7 @@ keys:
 
 defaults:                                       # setting key: string, boolean or integer
   # phone.bindingRequired: true                  # Required for scoped phone rollout
+  # phone.builtInCredential: true                # A phone only: carry its token from the private file; no pairing
   # A value that must stay out of the build inputs is a {placeholder}, resolved at build
   # time from `placeholders:` in the private tokens file.
   webview.startUrl: "{example_start_url}"       # https: mic and camera need a secure context

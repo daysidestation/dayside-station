@@ -25,6 +25,20 @@ public class AdminModelTest {
         assertEquals("…e5f6", m.tail());
     }
 
+    @Test public void aPersonIsListedByNameAndFaceAndByIdOnlyWhenTwoShareAName() throws Exception {
+        List<AdminModel.Person> people = AdminModel.of(new JSONObject("{\"state\":\"unmapped\",\"uid\":\"aa11\",\"people\":["
+                + "{\"id\":\"user_1\",\"name\":\"Sam\",\"thumb\":\"https://home.example/1\"},{\"id\":\"user_2\",\"name\":\"Alex\"},"
+                + "{\"id\":\"user_3\",\"name\":\"Alex\"},{\"id\":\"user_4\",\"name\":null},null,{\"name\":\"No id\"}]}"), null).people();
+        assertEquals(4, people.size());
+        assertEquals("Sam", people.get(0).name);
+        assertEquals("", people.get(0).note);
+        assertEquals("https://home.example/1", people.get(0).art);
+        assertEquals("user_2", people.get(1).note);
+        assertEquals("user_3", people.get(2).note);
+        assertEquals("user_4", people.get(3).name);
+        assertTrue(AdminModel.of(null, "aa11").people().isEmpty());
+    }
+
     @Test public void aNoteThatIsTheTitleIsNotShownTwice() throws Exception {
         AdminModel m = AdminModel.of(new JSONObject("{\"state\":\"mapped\",\"uid\":\"aa11\",\"note\":\"Dumbo\","
                 + "\"mapping\":{\"contentId\":\"plex:1\",\"title\":\"Dumbo\"}}"), null);
@@ -143,7 +157,8 @@ public class AdminModelTest {
         assertTrue(missingPhoto.mapped);
         assertEquals("alex", missingPhoto.title);
         assertEquals("", missingPhoto.art);
-        assertTrue(missingPhoto.effects().contains("desk"));
+        assertEquals("alex", missingPhoto.effects());
+        assertEquals("Desk", missingPhoto.readerActions().get(0)[0]);
         assertNull(missingPhoto.command("run", null, true));
     }
 
@@ -195,8 +210,9 @@ public class AdminModelTest {
         assertNull(model.command("remove", null, true));
         assertNull(model.command("save", new JSONObject().put("personId","test"), true));
         assertEquals(2, model.history().size());
-        assertTrue(model.history().get(1).contains("desk"));
-        assertTrue(model.history().get(1).contains("failed"));
+        assertTrue("Desk".equals(model.history().get(1).place));
+        assertEquals("", model.history().get(0).trouble);
+        assertEquals("Didn\u2019t work", model.history().get(1).trouble);
     }
 
     @Test public void inconsistentDetailNeverOffersAnAssignmentOrRun() throws Exception {

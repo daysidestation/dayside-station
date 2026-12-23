@@ -19,7 +19,6 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.text.InputFilter;
 import android.widget.EditText;
-import android.widget.Toast;
 
 import java.io.File;
 import java.nio.file.Files;
@@ -178,7 +177,7 @@ public final class CardMenuActivity extends CardSheet {
                     }
                     @Override public void onAuthenticationError(int code, CharSequence reason) {
                         if (prompt != signal || isFinishing()) return;
-                        Toast.makeText(CardMenuActivity.this, reason, Toast.LENGTH_SHORT).show();
+                        dev.daysidestation.dayside.shellkit.Notice.say(CardMenuActivity.this, String.valueOf(reason));
                         finish();
                     }
                 });

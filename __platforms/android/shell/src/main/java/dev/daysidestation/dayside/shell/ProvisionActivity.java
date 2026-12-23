@@ -7,7 +7,6 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.view.WindowManager;
 import android.widget.EditText;
-import android.widget.Toast;
 
 /** DUMP-protected local operator screen. Credentials never travel through intent extras. */
 public final class ProvisionActivity extends Activity {
@@ -15,8 +14,10 @@ public final class ProvisionActivity extends Activity {
 
     private boolean tablet;
 
+    /** A paired credential wins over the one this build carries. */
     static String phoneToken(Context context) {
-        return PHONE ? context.getSharedPreferences("phone", MODE_PRIVATE).getString(BuildConfig.PHONE_ORIGIN, "") : "";
+        return PHONE ? context.getSharedPreferences("phone", MODE_PRIVATE)
+                .getString(BuildConfig.PHONE_ORIGIN, BuildConfig.PHONE_CREDENTIAL) : "";
     }
 
     @Override protected void onCreate(Bundle state) {
@@ -79,8 +80,9 @@ public final class ProvisionActivity extends Activity {
 
     private void result(String message) {
         runOnUiThread(() -> {
-            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
-            finish();
+            if (isFinishing() || isDestroyed()) return;
+            new android.app.AlertDialog.Builder(this).setMessage(message).setPositiveButton("OK", null)
+                    .setOnDismissListener(d -> finish()).show();
         });
     }
 }

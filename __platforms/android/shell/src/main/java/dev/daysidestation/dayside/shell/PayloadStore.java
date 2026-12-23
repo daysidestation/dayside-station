@@ -127,14 +127,20 @@ public final class PayloadStore {
                 && shell.declarations.containsAll(candidate.declarations);
     }
 
-    /** Never overwrite a different selection, even if the APK version stayed the same. */
+    /**
+     * Never overwrite a different selection, even if the APK version stayed the same.
+     * A store with a shell stamp and no selection file is from a shell older than selections:
+     * Android only updates an app from the same signer, so it is adopted. Its state is kept,
+     * its unproven payloads are not: with no stamp left, the boot starts the signed baked one.
+     */
     synchronized void enroll() throws IOException {
         String selection = installed.selection();
         if (selection.equals(readPointer("selection"))) return;
-        if (new File(dir, "selection").exists() || new File(dir, SHELL_STAMP).exists())
+        if (new File(dir, "selection").exists())
             throw new IOException("selection changed, clean install required");
         deletePointer("current");
         deletePointer("previous");
+        deletePointer(SHELL_STAMP);
         writePointer("selection", selection);
     }
 
