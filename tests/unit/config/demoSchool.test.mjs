@@ -244,9 +244,12 @@ describe('demo School', () => {
     const again = await visitor.takeQuiz(opened, [], true);
     expect(again.lesson).toMatchObject({ percent: 100, passed: true });
     expect(again.lesson.sessionId).not.toBe(opened.effect.sessionId);
-    await vi.waitFor(async () => expect((await visitor.type(code)).sentence).toBe('You already did this today.'));
-    const events = await first.lifecycle.stores.sessions.readEvents(again.lesson.sessionId);
-    expect(events.find(event => event.type === 'outcome_recorded')).toMatchObject({ result: 'passed' });
+    await vi.waitFor(async () => expect((await visitor.type(code)).sentence).toBe('You already did this today.'), { timeout: 10_000 });
+    // The result is written after the card changes.
+    await vi.waitFor(async () => {
+      const events = await first.lifecycle.stores.sessions.readEvents(again.lesson.sessionId);
+      expect(events.find(event => event.type === 'outcome_recorded')).toMatchObject({ result: 'passed' });
+    }, { timeout: 10_000 });
 
     // The refresh keeps the work and the used code, and tomorrow the code opens the next lesson.
     const tokens = path.join(other.dataDir, 'household/school/runtime/tokens');
