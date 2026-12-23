@@ -5866,7 +5866,12 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
 
   if (scopedAuthRuntime) {
     const administration = createPolicyAdministration({ runtime: scopedAuthRuntime, dataService, browserCutover });
-    v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads));
+    v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads, {
+      stationOrigin: authConfig?.station_origin ?? null,
+      screensFor: hid => Object.entries(configService.getHouseholdDevices(hid)?.devices ?? {})
+        .filter(([, row]) => (row?.content_control || row?.fleet === true) && !['phone', 'speaker'].includes(row.type))
+        .map(([id, row]) => ({ id, name: row.label ?? row.name ?? id })),
+    }));
     const includeCatalog = selectedContracts?.owners.includes('__capabilities/iam') === true;
     mountAdministration(v1Routers.admin, administration, { path: '/access', includeCatalog });
     if (includeCatalog) mountInspectableRouter(v1Routers.admin, '/api-explorer', createApiExplorerRouter(administration.explorer));

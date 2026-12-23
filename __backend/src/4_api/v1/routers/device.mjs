@@ -1,4 +1,5 @@
 import { project } from '#apps/devices/services/DeviceActivityProjection.mjs';
+import { SHARED_SCREEN_AREAS, sharedScreenAreas, sharedScreenGrants } from '#apps/auth/sharedScreen.mjs';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 import { currentStationRequest } from '#api/middleware/screenIdentityResolver.mjs';
 import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
@@ -1441,20 +1442,56 @@ export function phoneProgress({ registry, householdId, runAuthorized, record }) 
 export function stationRouter(registry) {
   const router = express.Router();
   for (const [path, method] of [
-    ['redeem', 'redeemStation'], ['challenge', 'stationChallenge'], ['session', 'stationSession'],
+    ['pair', 'requestPairing'], ['redeem', 'redeemStation'], ['challenge', 'stationChallenge'], ['session', 'stationSession'],
   ]) {
     router.post('/' + path, checkedHandler('station/' + path, asyncHandler(async (req, res) => {
       res.set('Cache-Control', 'no-store');
       const result = await registry[method]({ ...req.body, householdId: req.householdId });
       if (!result) return res.sendStatus(401);
+      // A browser page must not hold the session itself, so the server sets it.
+      if (path === 'session' && req.body?.browser === true) {
+        // The session's own expiry decides. This only clears the cookie afterwards.
+        res.set('Set-Cookie', `__Host-dayside_station=${result.credential}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=300`);
+        return res.json({ expiresAt: result.expiresAt });
+      }
       return res.json(result);
     })));
   }
   return router;
 }
 
-export function workloadManagementRouter(registry) {
+export function workloadManagementRouter(registry, { screensFor = () => [], stationOrigin = null } = {}) {
   const router = express.Router();
+  const screen = row => ({ id: row.id, name: row.name ?? row.id });
+  const projected = (row, name) => ({ id: row.id, name, paired: Boolean(row.credentialId), credentialId: row.credentialId ?? null,
+    version: row.version ?? null, areas: row.credentialId ? sharedScreenAreas(row.grants) : [] });
+  // The screens an administrator can pair, and what each may show.
+  router.post('/screens', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!req.authIdentity || req.authIdentity.householdId !== req.householdId) return res.sendStatus(403);
+    try {
+      const known = screensFor(req.householdId).map(screen);
+      const rows = await registry.stations({ householdId: req.householdId, ids: known.map(row => row.id) });
+      return res.json({ stationOrigin, areas: SHARED_SCREEN_AREAS, screens: rows.map((row, i) => projected(row, known[i].name)) });
+    } catch { return res.sendStatus(503); }
+  });
+  for (const [path, method] of [['pair', 'pairStation'], ['areas', 'changeStation']]) {
+    router.post('/' + path, async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      const { householdId, authIdentity: ctx } = req;
+      if (!ctx || ctx.householdId !== householdId) return res.sendStatus(403);
+      const { screenId, areas, code, expectedVersion } = req.body ?? {};
+      const known = screensFor(householdId).map(screen).find(row => row.id === screenId);
+      const grants = known && sharedScreenGrants(known.id, areas);
+      if (!grants) return res.sendStatus(400);
+      try {
+        const { credentialId, version } = await registry[method]({ ctx, householdId, id: known.id, grants, code, expectedVersion });
+        return res.json(projected({ id: known.id, credentialId, version, grants }, known.name));
+      } catch (error) {
+        return res.sendStatus(error.code === 'stale_revision' ? 409 : error.code === 'pairing_code_not_found' ? 404 : 403);
+      }
+    });
+  }
   for (const method of ['issue', 'rotate', 'revoke', 'metadata', 'bindOwner']) {
     router.post('/' + method, async (req, res) => {
       res.set('Cache-Control', 'no-store');

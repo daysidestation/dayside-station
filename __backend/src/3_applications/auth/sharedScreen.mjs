@@ -113,6 +113,21 @@ const areaByOperation = new Map(rows.map(row => [row.operation, row.area ?? 'any
 export const sharedScreenArea = operation => areaByOperation.get(operation) ?? null;
 export const SHARED_SCREEN_AREAS = Object.freeze(Object.keys(areas));
 
+const AREA_ACTIONS = ['room.view', 'activity.record'];
+
+/** The grants for a screen's chosen areas, or null when the choice is not valid. */
+export function sharedScreenGrants(screenId, chosen) {
+  if (!Array.isArray(chosen) || !chosen.length || new Set(chosen.map(row => row?.id)).size !== chosen.length
+      || !chosen.every(row => Object.hasOwn(areas, row?.id ?? '') && typeof row.act === 'boolean')) return null;
+  return chosen.flatMap(({ id, act }) => AREA_ACTIONS.slice(0, act ? 2 : 1).map(action => ({
+    id: `screen.${id}.${action}`, action, scope: 'resource', effect: 'allow',
+    grantee: { kind: 'device', id: screenId }, resource: { type: 'app', id } })));
+}
+
+/** The areas a screen holds, in the form an administrator chooses them. */
+export const sharedScreenAreas = grants => SHARED_SCREEN_AREAS.filter(id => holds(grants, 'room.view', id))
+  .map(id => ({ id, act: holds(grants, 'activity.record', id) }));
+
 const holds = (grants, action, area) => grants.some(grant => grant.action === action && grant.scope === 'resource'
   && grant.effect !== 'deny' && grant.resource?.type === 'app' && (area ? grant.resource.id === area : Object.hasOwn(areas, grant.resource.id)));
 
