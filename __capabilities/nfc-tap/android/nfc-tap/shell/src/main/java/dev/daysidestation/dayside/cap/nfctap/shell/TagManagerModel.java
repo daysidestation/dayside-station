@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Locale;
 
 final class TagManagerModel {
-    static final List<String> LABELS = Arrays.asList("Media", "Person", "Triggers");
+    static final List<String> LABELS = Arrays.asList("Media", "People", "Actions");
     static final String[] KINDS = {"content", "person", "action"};
     String uid;
     private int generation;

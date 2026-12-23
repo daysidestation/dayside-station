@@ -9,7 +9,7 @@ import org.junit.Test;
 public class TagManagerModelTest {
     @Test public void scanActionFromMediaTab() throws Exception {
         List<String> labels = TagManagerModel.LABELS;
-        assertEquals(Arrays.asList("Media","Person","Triggers"), labels);
+        assertEquals(Arrays.asList("Media","People","Actions"), labels);
         JSONObject request = TagManagerModel.read("04aa");
         assertEquals("manager", request.getString("op"));
         assertEquals("read", request.getString("action"));

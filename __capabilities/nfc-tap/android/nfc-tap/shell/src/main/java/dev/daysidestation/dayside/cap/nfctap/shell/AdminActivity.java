@@ -28,6 +28,8 @@ import dev.daysidestation.dayside.api.PayloadPort;
 import dev.daysidestation.dayside.shellkit.BottomSheet;
 import dev.daysidestation.dayside.shellkit.Buttons;
 import dev.daysidestation.dayside.shellkit.DaysideTheme;
+import dev.daysidestation.dayside.shellkit.EmptyState;
+import dev.daysidestation.dayside.shellkit.PictureTile;
 import dev.daysidestation.dayside.shellkit.DaysideTheme.Radius;
 import dev.daysidestation.dayside.shellkit.DaysideTheme.Type;
 import dev.daysidestation.dayside.shellkit.ListItem;
@@ -165,8 +167,8 @@ public final class AdminActivity extends Activity {
         }
         busy = true;
         page.removeAllViews();
-        status = t.text(this, "Reading tag…", Type.BODY, t.inkMuted, false);
-        page.addView(status);
+        page.addView(new EmptyState(this, t, dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_nfc, "Reading tag…", null, null));
+        status = null;
         ShellStart.ensure(this);
         worker.execute(() -> {
             JSONObject answer = TagManagerActivity.read(uid);
@@ -177,11 +179,10 @@ public final class AdminActivity extends Activity {
                     showDetail(uid, admin);
                 } else {
                     busy = false;
-                    say((reloadMessage.isEmpty() ? "" : reloadMessage + "\n") + TagManagerModel.readError(answer));
+                    page.removeAllViews();
+                    page.addView(new EmptyState(this, t, dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_nfc, (reloadMessage.isEmpty() ? "" : reloadMessage + "\n") + TagManagerModel.readError(answer),
+                            "Try again", () -> { if (selection.current(generation, uid)) select(intent); }));
                     addHandoff();
-                    TextView retry = Buttons.text(this, "Retry");
-                    retry.setOnClickListener(v -> { if (selection.current(generation, uid)) select(intent); });
-                    page.addView(retry);
                 }
             });
         });
@@ -228,44 +229,48 @@ public final class AdminActivity extends Activity {
     private void render() {
         page.removeAllViews();
         boolean person = "person".equals(model.kind);
-        int side = Math.min(dp(model.contentId.isEmpty() ? 128 : 260), getResources().getDisplayMetrics().widthPixels - dp(Space.L) * 2);
-        int icon = person ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_person
-                : !model.contentId.isEmpty() ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play
-                : model.trigger != null ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_open
-                : dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_nfc;
-        View cover = coverTile(model.art, side, icon, Radius.MEDIUM);
-        LinearLayout.LayoutParams coverLp = new LinearLayout.LayoutParams(side, side);
-        coverLp.gravity = Gravity.CENTER_HORIZONTAL;
-        coverLp.topMargin = dp(Space.M);
-        page.addView(cover, coverLp);
-
-        TextView headline = t.text(this, model.mapped ? model.title : "Not mapped to anything", Type.HEADLINE, t.ink, true);
-        headline.setGravity(Gravity.CENTER_HORIZONTAL);
+        boolean media = !model.contentId.isEmpty();
+        String name = model.mapped ? model.title : model.note.isEmpty() && !"Unassigned".equals(model.title) && !model.title.isEmpty() ? model.title : "New tag";
+        // The card's own name says which one it is; the last characters only stand in for a missing name.
+        String line = media && !model.credit.isEmpty() ? model.credit : model.note.isEmpty() ? "Tag " + model.tail() : model.note;
+        TextView headline = t.text(this, name, Type.HEADLINE, t.ink, true);
         headline.setMaxLines(3);
         headline.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        headline.setPadding(0, dp(Space.L), 0, 0);
         if (android.os.Build.VERSION.SDK_INT >= 28) headline.setAccessibilityHeading(true);
-        page.addView(headline, new LinearLayout.LayoutParams(-1, -2));
-        if (!model.credit.isEmpty()) {
-            TextView credit = t.text(this, model.credit, Type.BODY, t.inkMuted, false);
-            credit.setGravity(Gravity.CENTER_HORIZONTAL);
-            page.addView(credit);
+        TextView support = t.text(this, line, Type.BODY, t.inkMuted, false);
+        if (media) {
+            int side = Math.min(dp(260), getResources().getDisplayMetrics().widthPixels - dp(Space.L) * 2);
+            LinearLayout.LayoutParams coverLp = new LinearLayout.LayoutParams(side, side);
+            coverLp.gravity = Gravity.CENTER_HORIZONTAL;
+            coverLp.topMargin = dp(Space.M);
+            page.addView(coverTile(model.art, side, dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play, Radius.MEDIUM), coverLp);
+            headline.setGravity(Gravity.CENTER_HORIZONTAL);
+            support.setGravity(Gravity.CENTER_HORIZONTAL);
+            page.addView(headline, full(Space.L));
+            page.addView(support, full(Space.XS));
+        } else {
+            LinearLayout top = new LinearLayout(this);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            View picture = person ? face(model.art, dp(88), false)
+                    : coverTile("", dp(72), model.mapped ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_open : dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_nfc, Radius.MEDIUM);
+            int side = dp(person ? 88 : 72);
+            LinearLayout.LayoutParams pictureLp = new LinearLayout.LayoutParams(side, side);
+            pictureLp.setMarginEnd(dp(Space.L));
+            top.addView(picture, pictureLp);
+            LinearLayout words = new LinearLayout(this);
+            words.setOrientation(LinearLayout.VERTICAL);
+            words.addView(headline);
+            words.addView(support);
+            top.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+            page.addView(top, full(Space.L));
         }
-        String line = "Tag " + model.tail() + (model.note.isEmpty() ? "" : " · " + model.note);
-        if (!model.mapped && !model.title.isEmpty() && !"Unassigned".equals(model.title)) line += " · " + model.title;
-        TextView support = t.text(this, line, Type.LABEL, t.inkMuted, false);
-        support.setGravity(Gravity.CENTER_HORIZONTAL);
-        support.setPadding(0, dp(Space.XS), 0, 0);
-        page.addView(support, new LinearLayout.LayoutParams(-1, -2));
 
         // The result line sits above the buttons, away from the finger that just tapped one.
-        status = t.text(this, "", Type.LABEL, t.inkMuted, false);
-        status.setMinHeight(dp(Space.XXL));
-        status.setGravity(Gravity.CENTER);
+        status = t.text(this, "", Type.BODY, t.inkMuted, false);
+        if (media) status.setGravity(Gravity.CENTER);
+        status.setVisibility(View.GONE);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(-1, -2);
-        sLp.topMargin = dp(Space.S);
-        page.addView(status, sLp);
+        page.addView(status, full(Space.M));
 
         if (!model.contentId.isEmpty()) {
             AdminModel shown = model;
@@ -274,65 +279,133 @@ public final class AdminActivity extends Activity {
                     true, true, (to, shuffle) -> { if (shown == model) play(to, shuffle); });
             playSettings = null;
             playBox = splitPlay.build();
-            page.addView(playBox, full(0));
+            page.addView(playBox, full(Space.L));
         } else if (person) {
-            describe(model.readerEffects());
-            button("View profile", true, () -> {
-                dialog = new AlertDialog.Builder(this, DaysideTheme.alert()).setTitle(model.title)
-                        .setMessage(model.personId + "\n\n" + model.readerEffects()
-                                + "\n\nPreview only. The signed-in person stays the same.")
-                        .setPositiveButton("Close", null).show();
-            });
+            List<String[]> effects = model.readerActions();
+            if (!effects.isEmpty()) {
+                section("When it\u2019s tapped");
+                LinearLayout card = card();
+                for (String[] effect : effects) card.addView(fact(effect[0], effect[1], ""));
+                page.addView(card, full(Space.S));
+            }
         } else if (model.mapped) {
-            describe(model.effects());
+            section("When it\u2019s tapped");
+            LinearLayout card = card();
+            card.addView(new ListItem(this, t).passive().headline(model.effects()).headlineStyle(Type.BODY, false));
+            page.addView(card, full(Space.S));
             if (model.canRun) {
-                describe("Requires confirmation. Home may also require an unlocked phone or fingerprint.");
-                button("Run action", true, () -> confirm("run", null, model.effects(), ""));
+                TextView run = Buttons.filled(this, "Run it now");
+                AdminModel shown = model;
+                run.setOnClickListener(v -> { if (!busy && shown == model) confirm("run", null, "Run it now?", model.effects(), "Run", ""); });
+                page.addView(run, full(Space.L));
             }
         }
-        if (model.canMap) {
-            if (model.mapped) button("Change assignment", false, this::chooseKind);
-            else for (int i = 0; i < choices.length; i++) {
+        if (model.canMap && !model.mapped) {
+            section("What should it do?");
+            LinearLayout card = card();
+            for (int i = 0; i < KINDS.length; i++) {
                 int choice = i;
-                button(choices[i], i == 0, () -> choose(choice));
+                AdminModel shown = model;
+                ListItem row = new ListItem(this, t).leadingIcon(KIND_ICONS[i]).headline(KINDS[i]).supporting(KIND_WORDS[i], 1);
+                dev.daysidestation.dayside.shellkit.UiTelemetry.tag(row, "nfc_admin.kind");
+                row.onClick(() -> { if (!busy && shown == model) choose(choice); });
+                card.addView(row);
             }
-        }
-        if (model.canRemove) button("Remove assignment", false,
-                () -> confirm("remove", null, "“" + model.title + "”\n" + model.effects() + "\n\nThis tag will be unassigned.", ""));
-        if (!model.canRemove && !model.canMap) describe("Read-only assignment");
-        addHandoff();
-        page.addView(t.text(this, "History", Type.TITLE, t.ink, true), full(Space.L));
+            page.addView(card, full(Space.S));
+        } else if (model.canMap || model.canRemove) {
+            TextView change = Buttons.text(this, "Change");
+            change.setBackground(t.pressable(t.round(t.surfaceVariant, Radius.SMALL)));
+            AdminModel shown = model;
+            change.setOnClickListener(v -> { if (!busy && shown == model) chooseKind(); });
+            page.addView(change, full(media || model.canRun ? Space.S : Space.L));
+        } else describe("This tag can\u2019t be changed from here.");
         historyRows = new LinearLayout(this);
         historyRows.setOrientation(LinearLayout.VERTICAL);
         page.addView(historyRows, full(0));
         showHistory(model);
+        addHandoff();
         busyChanged();
     }
 
-    private void showHistory(AdminModel source) {
+    private static final int HISTORY_FIRST = 6;
+
+    private void showHistory(AdminModel source) { showHistory(source.history(), HISTORY_FIRST); }
+
+    /** Where and when, by day. A tap that worked needs no comment. */
+    private void showHistory(List<AdminModel.Tap> taps, int most) {
         historyRows.removeAllViews();
-        List<String> history = source.history();
-        if (history.isEmpty()) history.add("No recorded use");
-        for (String entry : history) historyRows.addView(t.text(this, entry, Type.BODY, t.ink, false), full(Space.S));
+        if (taps.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        java.text.DateFormat clock = android.text.format.DateFormat.getTimeFormat(this);
+        String day = "";
+        LinearLayout card = null;
+        for (int i = 0; i < Math.min(most, taps.size()); i++) {
+            AdminModel.Tap tap = taps.get(i);
+            String on = NfcWords.day(tap.atMs, now, java.time.ZoneId.systemDefault(), java.util.Locale.getDefault());
+            if (!on.equals(day)) {
+                historyRows.addView(sectionTitle(on), full(Space.XL));
+                historyRows.addView(card = card(), full(Space.S));
+                day = on;
+            }
+            card.addView(fact(tap.place, clock.format(new java.util.Date(tap.atMs)), tap.trouble));
+        }
+        if (taps.size() > most) {
+            TextView all = Buttons.text(this, "Show all " + taps.size());
+            all.setOnClickListener(v -> showHistory(taps, Integer.MAX_VALUE));
+            historyRows.addView(all, full(Space.S));
+        }
+    }
+
+    private TextView sectionTitle(String words) {
+        TextView title = t.text(this, words, Type.LABEL, t.inkMuted, true);
+        if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+        return title;
+    }
+
+    private void section(String words) { page.addView(sectionTitle(words), full(Space.XL)); }
+
+    /** A filled card that holds rows. */
+    private LinearLayout card() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(t.round(t.surface, Radius.MEDIUM));
+        card.setClipToOutline(true);
+        return card;
+    }
+
+    /** One line to read: a name at the start, its value at the end, and what went wrong under it. */
+    private ListItem fact(String name, String value, String trouble) {
+        TextView end = t.text(this, value, Type.BODY, t.inkMuted, false);
+        end.setMaxLines(1);
+        ListItem row = new ListItem(this, t).passive().headline(name).headlineStyle(Type.BODY, false).trailing(end);
+        if (!trouble.isEmpty()) {
+            row.supporting(trouble, 1);
+            row.supportingView().setTextColor(t.danger);
+        }
+        return row.describe(name + ", " + value + (trouble.isEmpty() ? "" : ", " + trouble));
     }
 
     private void describe(String message) {
-        page.addView(t.text(this, message, Type.BODY, t.ink, false), full(Space.S));
+        page.addView(t.text(this, message, Type.BODY, t.inkMuted, false), full(Space.L));
     }
 
-    private void button(String label, boolean primary, Runnable action) {
-        TextView control = primary ? Buttons.filled(this, label) : Buttons.text(this, label);
-        AdminModel shown = model;
-        control.setOnClickListener(v -> { if (!busy && shown == model) action.run(); });
-        page.addView(control, full(Space.S));
-    }
+    private static final String[] KINDS = {"Media", "Person", "Action"};
+    private static final String[] KIND_WORDS = {"Plays a book, album or show", "Says who is tapping", "Runs a scene, opens a page and more"};
+    private static final int[] KIND_ICONS = { dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play, dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_person, dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_open };
 
-    private static final String[] choices = {"Assign media", "Assign person", "Assign trigger"};
-
+    /** Everything that changes the tag, in one sheet. */
     private void chooseKind() {
         AdminModel shown = model;
-        dialog = new AlertDialog.Builder(this, DaysideTheme.alert()).setTitle("Change assignment")
-                .setItems(choices, (d, which) -> { if (model == shown && !busy) choose(which); }).show();
+        dev.daysidestation.dayside.shellkit.ItemSheet change = dev.daysidestation.dayside.shellkit.ItemSheet.of(this, "nfc_admin")
+                .heading("Change this tag", null);
+        if (model.canMap) for (int i = 0; i < KINDS.length; i++) {
+            int choice = i;
+            change.row(KIND_ICONS[i], KINDS[i], KIND_WORDS[i], () -> { if (model == shown && !busy) choose(choice); });
+        }
+        if (model.canRemove) change.destructive(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_remove_circle, "Clear this tag", () -> {
+            if (model == shown && !busy) confirm("remove", null, "Clear this tag?", "Now: " + model.effects() + "\n\nIt will do nothing until you set it up again.", "Clear", "");
+        });
+        change.show();
     }
 
     private void choose(int which) {
@@ -496,7 +569,9 @@ public final class AdminActivity extends Activity {
     }
 
     private void say(String text) {
-        if (status != null) status.setText(text == null ? "" : text);
+        if (status == null) return;
+        status.setText(text == null ? "" : text);
+        status.setVisibility(text == null || text.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     private void busyChanged() {
@@ -619,21 +694,21 @@ public final class AdminActivity extends Activity {
     private void review(String kind, JSONObject fields, String label, String art) throws org.json.JSONException {
         JSONObject assignment = TagAssignmentEditor.build(kind, fields);
         String next;
-        if ("person".equals(kind)) next = "Identify " + label + "\n" + model.readerEffects();
-        else if ("content".equals(kind)) next = "Play " + label + " (" + assignment.getString("contentId") + ")";
+        if ("person".equals(kind)) next = label;
+        else if ("content".equals(kind)) next = "Play " + label;
         else if ("ambience".equals(fields.optString("action"))) next = new AmbienceDraft(model.ambienceRooms, fields).summary();
         else next = TagAssignmentEditor.summary(assignment.getJSONObject("trigger")) + (label.isEmpty() ? "" : "\n" + label);
-        confirm("save", assignment, "Current\n" + model.effects() + "\n\nNew\n" + next, art);
+        String title = "person".equals(kind) ? "Give this tag to " + label + "?" : model.mapped ? "Change this tag?" : "Set up this tag?";
+        confirm("save", assignment, title, model.mapped ? "Now: " + model.effects() + "\nNew: " + next : next, "Save", art);
     }
 
-    private void confirm(String action, JSONObject assignment, String message, String art) {
+    private void confirm(String action, JSONObject assignment, String title, String message, String label, String art) {
         if (busy || model == null) return;
         AdminModel shown = model;
-        String label = "run".equals(action) ? "Run action" : "remove".equals(action) ? "Remove assignment" : "Save assignment";
         DialogInterface.OnClickListener buttons = confirmationButtons(shown, action, assignment,
                 () -> !busy && model == shown && !isDestroyed() && !isFinishing(),
                 request -> change(request, art), () -> say("Could not prepare the request."));
-        dialog = new AlertDialog.Builder(this, DaysideTheme.alert()).setTitle(label + " for " + shown.tail() + "?")
+        dialog = new AlertDialog.Builder(this, DaysideTheme.alert()).setTitle(title)
                 .setMessage(message).setNegativeButton("Cancel", buttons)
                 .setPositiveButton(label, buttons).show();
     }
@@ -944,17 +1019,22 @@ public final class AdminActivity extends Activity {
         }
         hint.setText(rows.size() == 1 ? "1 result" : rows.size() + " results");
         resultsScroll.setVisibility(View.VISIBLE);
-        resultsScroll.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(Math.min(320, rows.size() * 76))));
+        resultsScroll.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(Math.min(340, (rows.size() + 1) / 2 * 84))));
         int generation = token;
         String uid = model.uid;
+        TileGrid grid = new TileGrid(this);
         for (AdminModel.Row row : rows) {
-            ListItem item = new ListItem(this, t).headline(row.title);
-            item.leading(coverTile(row.art, dp(56), dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play, Radius.SMALL), 56);
             String more = AdminModel.supporting(row, rows);
-            if (!more.isEmpty()) item.supporting(more, 1);
+            PictureTile item = new PictureTile(this, t, dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play, false, row.title, more);
             dev.daysidestation.dayside.shellkit.UiTelemetry.tag(item, "nfc_admin.media_result");
-            item.describe(row.title + (more.isEmpty() ? "" : ", " + more) + ". Map this tag to it");
-            item.onClick(() -> {
+            item.setContentDescription(row.title + (more.isEmpty() ? "" : ", " + more) + ". Map this tag to it");
+            if (!row.art.isEmpty()) try {
+                art.execute(() -> {
+                    android.graphics.Bitmap image = dev.daysidestation.dayside.shellkit.PlaylistArtwork.load(row.art, 192);
+                    if (image != null) main.post(() -> { if (!isFinishing() && !isDestroyed()) item.picture(image); });
+                });
+            } catch (java.util.concurrent.RejectedExecutionException closing) { /* the screen is going away */ }
+            item.setOnClickListener(v -> {
                 if (busy || seq != searchSeq || !selection.current(generation, uid) || sheet == null || !sheet.showing()) return;
                 try {
                     JSONObject fields = pendingTrigger == null ? new JSONObject() : pendingTrigger;
@@ -963,8 +1043,9 @@ public final class AdminActivity extends Activity {
                     sheet.dismiss();
                 } catch (org.json.JSONException | IllegalArgumentException invalid) { hint.setText("Check the room and content selection."); }
             });
-            results.addView(item, new LinearLayout.LayoutParams(-1, -2));
+            grid.addView(item);
         }
+        results.addView(grid, new LinearLayout.LayoutParams(-1, -2));
     }
 
     // --- the change ---

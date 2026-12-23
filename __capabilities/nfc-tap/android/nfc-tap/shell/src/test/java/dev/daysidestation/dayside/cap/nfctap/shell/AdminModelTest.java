@@ -157,7 +157,8 @@ public class AdminModelTest {
         assertTrue(missingPhoto.mapped);
         assertEquals("alex", missingPhoto.title);
         assertEquals("", missingPhoto.art);
-        assertTrue(missingPhoto.effects().contains("desk"));
+        assertEquals("alex", missingPhoto.effects());
+        assertEquals("Desk", missingPhoto.readerActions().get(0)[0]);
         assertNull(missingPhoto.command("run", null, true));
     }
 
@@ -209,8 +210,9 @@ public class AdminModelTest {
         assertNull(model.command("remove", null, true));
         assertNull(model.command("save", new JSONObject().put("personId","test"), true));
         assertEquals(2, model.history().size());
-        assertTrue(model.history().get(1).contains("desk"));
-        assertTrue(model.history().get(1).contains("failed"));
+        assertTrue("Desk".equals(model.history().get(1).place));
+        assertEquals("", model.history().get(0).trouble);
+        assertEquals("Didn\u2019t work", model.history().get(1).trouble);
     }
 
     @Test public void inconsistentDetailNeverOffersAnAssignmentOrRun() throws Exception {

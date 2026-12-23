@@ -36,8 +36,7 @@ final class ManagerReader {
 
     private void feedback() {
         pendingSmart = owner == null;
-        if (!pendingSmart) android.widget.Toast.makeText(owner,
-                "Smart card detected. No tag data sent.", android.widget.Toast.LENGTH_SHORT).show();
+        if (!pendingSmart) dev.daysidestation.dayside.shellkit.Notice.say(owner, "That\u2019s a smart card, not a tag. Nothing was sent.");
     }
 
     static void scan(Tag tag) {

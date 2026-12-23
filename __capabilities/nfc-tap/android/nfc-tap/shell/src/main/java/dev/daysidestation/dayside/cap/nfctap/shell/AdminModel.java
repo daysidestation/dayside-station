@@ -131,40 +131,43 @@ final class AdminModel {
         return name.isEmpty() ? TagManagerModel.text(row, "id") : name;
     }
 
-    String readerEffects() {
+    /** {place, what happens there} for each reader that acts on a person's tag. */
+    List<String[]> readerActions() {
         JSONArray actions = detail.optJSONArray("readerActions");
-        List<String> lines = new ArrayList<>();
+        List<String[]> rows = new ArrayList<>();
         for (int i = 0; actions != null && i < actions.length(); i++) {
             JSONObject row = actions.optJSONObject(i);
-            if (row != null) lines.add(row.optString("reader") + " · " + row.optString("action").replace('_',' ').replace('-',' '));
+            if (row != null) rows.add(new String[] { NfcWords.place(row.optString("reader")), NfcWords.readerAction(row.optString("action")) });
         }
-        return lines.isEmpty() ? "No reader actions configured" : String.join("\n", lines);
+        return rows;
     }
 
     String effects() {
         if (!mapped) return "Unassigned";
-        if (!personId.isEmpty()) return "Identify " + title + " (" + personId + ")\n" + readerEffects();
-        if (!contentId.isEmpty()) return "Play " + title + (credit.isEmpty() ? "" : " · " + credit) + " (" + contentId + ")";
+        if (!personId.isEmpty()) return title;
+        if (!contentId.isEmpty()) return "Play " + title + (credit.isEmpty() ? "" : " by " + credit);
         if ("ambience".equals(triggerAction)) return ambienceSummary.isEmpty()
                 ? new AmbienceDraft(ambienceRooms, trigger).summary() : ambienceSummary;
         return trigger == null ? "Protected trigger" : TagAssignmentEditor.summary(trigger);
     }
 
-    List<String> history() {
+    /** One use of the tag. */
+    static final class Tap {
+        final long atMs;
+        final String place, trouble;
+        Tap(long atMs, String place, String trouble) { this.atMs = atMs; this.place = place; this.trouble = trouble; }
+    }
+
+    /** Newest first, as home sends them; {@code trouble} is "" for a tap that worked. */
+    List<Tap> history() {
         JSONArray events = detail.optJSONArray("history");
-        List<String> rows = new ArrayList<>();
-        java.text.DateFormat local = java.text.DateFormat.getDateTimeInstance(
-                java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT);
+        List<Tap> taps = new ArrayList<>();
         for (int i = 0; events != null && i < events.length(); i++) {
             JSONObject event = events.optJSONObject(i);
-            if (event == null) continue;
-            String type = event.optString("kind");
-            for (int j = 0; j < TagManagerModel.KINDS.length; j++)
-                if (type.equals(TagManagerModel.KINDS[j])) type = TagManagerModel.LABELS.get(j);
-            rows.add(local.format(new java.util.Date(event.optLong("atMs"))) + " · " + event.optString("reader")
-                    + "\n" + type + " · " + event.optString("outcome").replace('_',' '));
+            if (event != null) taps.add(new Tap(event.optLong("atMs"), NfcWords.place(event.optString("reader")),
+                    "failed".equals(event.optString("outcome")) ? "Didn\u2019t work" : ""));
         }
-        return rows;
+        return taps;
     }
 
     static String httpsOnly(String url) {
