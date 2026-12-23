@@ -21,7 +21,24 @@ A relay lets guests and other households reach your station without opening a po
 
 A relay carries messages. It does not carry video, forward web requests or give anyone a tunnel. For media see [TURN](guest-architecture.md#hosting-and-cost) and the [LiveKit prototype](livekit-tutor-prototype.md).
 
-## Before either host
+## Cloudflare
+
+Sign in once. Try it first: this deploys a relay, sends a message through it, removes it, checks that it is gone, and prints how long each part took.
+
+```sh
+npx wrangler login
+node __capabilities/connectivity/services/relay/cloudflare/relay.mjs trial
+```
+
+The trial has its own name, so it does not touch a relay you already use. To keep one:
+
+```sh
+node __capabilities/connectivity/services/relay/cloudflare/relay.mjs up ~/relay-token https://guest.example.net
+```
+
+It makes the token file if there is none, and prints the relay's address. Run it again to update. The account needs a free `workers.dev` name, which Cloudflare asks for the first time.
+
+## One container
 
 Make a setup token. It stays with you, and the host gets only its digest.
 
@@ -30,20 +47,6 @@ node __capabilities/connectivity/services/relay/newSetupToken.mjs ~/relay-token
 ```
 
 Keep the line it prints. The relay makes its own key on first start, so there is no private key to copy.
-
-## Cloudflare
-
-1. In [`wrangler.toml`](../../../__capabilities/connectivity/services/relay/cloudflare/wrangler.toml), set `RELAY_NAME` to the address the relay will have and `GUEST_ORIGIN` to your guest page's address.
-2. Sign in, deploy, then give it the digest when it asks:
-
-   ```sh
-   cd __capabilities/connectivity/services/relay/cloudflare
-   npx wrangler login
-   npx wrangler deploy
-   npx wrangler secret put SETUP_DIGEST
-   ```
-
-## One container
 
 ```sh
 cd __capabilities/connectivity
@@ -60,11 +63,11 @@ Put your HTTPS proxy in front, and let it pass WebSockets.
 | --- | --- |
 | Check it runs | Open `https://YOUR_RELAY/healthz`. It answers 200 |
 | Get a pairing code | `curl -X POST -H "Authorization: Bearer $(cat ~/relay-token)" https://YOUR_RELAY/pairing`. It works once, for ten minutes. The answer also has the relay's key, which the station checks on every connection |
-| Change the setup token | Make a new one and replace the digest. Paired stations are unaffected |
+| Change the setup token | Give the relay a new digest. On Cloudflare, run `up` with a new file. Paired stations are unaffected |
 | Change the station's key | The station does it over the connection, without a gap |
 | Disconnect | Unpair from the station. The relay forgets it |
 | Go back a version | Deploy the earlier one. The key and pairing stay |
-| Remove everything | Unpair first. Then `npx wrangler delete`, or `docker rm -f dayside-relay && docker volume rm dayside-relay`. Afterwards check that `/healthz` no longer answers |
+| Remove everything | Unpair first. Then `relay.mjs down`, or `docker rm -f dayside-relay && docker volume rm dayside-relay`. Afterwards check that `/healthz` no longer answers |
 
 Removing the relay ends access through it at once. It does not remove grants. Take those back at the station.
 

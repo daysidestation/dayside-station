@@ -9,7 +9,7 @@ workers_dev = true
 RELAY_NAME = "dayside-relay.example.workers.dev"
 # The guest page's address. Pages on other sites are refused.
 GUEST_ORIGIN = ""
-# SETUP_DIGEST is a secret: see the steps.
+# SETUP_DIGEST is the SHA-256 of the owner's setup token. relay.mjs supplies all three.
 
 [[durable_objects.bindings]]
 name = "RELAY"
