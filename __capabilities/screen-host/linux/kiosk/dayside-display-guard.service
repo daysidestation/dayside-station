@@ -1,0 +1,16 @@
+[Unit]
+Description=Dayside display mode guard
+After=graphical.target
+StartLimitIntervalSec=0
+
+[Service]
+User=@DESKTOP_USER@
+EnvironmentFile=/etc/dayside/kiosk.env
+Environment=HOME=@DESKTOP_HOME@ DISPLAY=:0 XAUTHORITY=@DESKTOP_HOME@/.Xauthority
+Environment=XDG_RUNTIME_DIR=/run/user/@DESKTOP_UID@ DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/@DESKTOP_UID@/bus
+ExecStart=/bin/bash @RELEASE@/kiosk/display-guard.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=graphical.target

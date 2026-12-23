@@ -2,7 +2,8 @@ import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseDocument } from 'yaml'
 
-const entries = { android: 'build.gradle', macos: 'Module.swift', esp32: 'module.cpp', chromium: 'index.js' }
+const entries = { android: 'build.gradle', macos: 'Module.swift', esp32: 'module.cpp', chromium: 'index.js',
+  linux: 'module.yml' }
 const name = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/
 const canonical = /^(?:app\/[\w-]+\/[\w-]+|capability\/[\w-]+)\/[\w-]+$/
 const fields = new Set(['schema', 'id', 'module', 'requires', 'depends', 'surfaces', 'defaults',

@@ -1,0 +1,5 @@
+# One full-screen browser, and a guard that restores the display mode when a
+# television is switched off and on.
+packages: [curl, firefox, pulseaudio-utils, scrot, x11-xserver-utils]
+units: [dayside-display-guard.service, dayside-kiosk.service]
+needs: [kiosk.env]

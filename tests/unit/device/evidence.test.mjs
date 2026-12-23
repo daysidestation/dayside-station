@@ -2,8 +2,8 @@ import { expect, it } from 'vitest'
 import { evaluate } from '../../../tools/device/evidence.mjs'
 
 function ledger() {
-  const targets = ['android', 'macos', 'esp32', 'extension', 'office', 'garage'].map((selection, i) => ({
-    target: 'target-' + i, platform: i < 3 ? selection : 'chromium', selection,
+  const targets = ['android', 'macos', 'esp32', 'linux', 'extension', 'office', 'garage'].map((selection, i) => ({
+    target: 'target-' + i, platform: i < 4 ? selection : 'chromium', selection,
     binding: 'binding-' + i, previousRegistration: i ? 'old-' + i : null, digest: String(i + 1).repeat(64), toolchain: 'lock-1',
   }))
   const revision = 'a'.repeat(40)
