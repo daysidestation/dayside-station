@@ -3426,8 +3426,27 @@ drop_bumper_if_passed() { # slot name
     logev "$name" bumper.dropped slot="$slot" plex_id="$b_id"
 }
 
-# `resume` (3rd arg): only `resume_eof` may unpause; see below.
-loadlist_replace_preserving_pos() { # slot name [resume_eof] -> 0 on reconcile, 1 on skip/fail
+# `resume` (3rd arg): only `resume_eof` or `resume_eof_if_more` may unpause; see below.
+# Whether a track found at `idx` in the slot's playlist.m3u has another after
+# it, read from the files, never from mpv mid-reload. While a drift rebuild's
+# rotation is pending (.playlist_order: the queue order, the playing track
+# first in playlist.m3u and the rest appended after it as they download), the
+# queue order decides: a cast on its queue's last track has nothing after it
+# even when the tracks from before it were appended behind it.
+#   args: dir plex_id idx -> 0 when something follows
+track_has_next() {
+    local dir="$1" id="$2" idx="$3" n pos
+    if [[ -s "$dir/.playlist_order" ]]; then
+        pos=$(grep -nxF -- "$id" "$dir/.playlist_order" 2>/dev/null | head -n1 | cut -d: -f1)
+        n=$(grep -c . "$dir/.playlist_order" 2>/dev/null)
+        [[ "$pos" =~ ^[0-9]+$ && "$n" =~ ^[0-9]+$ ]] && (( pos < n ))
+        return
+    fi
+    n=$(grep -cvE '^[[:space:]]*(#|$)' "$dir/playlist.m3u" 2>/dev/null)
+    [[ "$n" =~ ^[0-9]+$ ]] && (( idx < n - 1 ))
+}
+
+loadlist_replace_preserving_pos() { # slot name [resume_eof|resume_eof_if_more] -> 0 on reconcile, 1 on skip/fail
     local slot="$1" name="$2" resume="${3:-}" dir; dir="$(slot_dir "$slot")"
     local socket="$dir/mpv-socket"
     [[ -S "$socket" ]] || { logev "$name" reconcile.skip slot="$slot" reason=no_socket; return 1; }
@@ -3438,14 +3457,18 @@ loadlist_replace_preserving_pos() { # slot name [resume_eof] -> 0 on reconcile, 
     cur_pos="$(mpv_get_prop "$socket" time-pos)"
     # Repeat `off` ends paused at the end of what mpv had (keep-open). On the
     # cold path that can be the end of the primed subset, before the rest
-    # arrived: once the full list is in, play on. Only the cold-path waiters
-    # ask for this (`resume_eof`): a drift reconcile, a bumper drop or a stall
-    # revalidate on a cast that really finished must leave it finished. A pause
-    # by the user (not at EOF), or any other mode, is always left alone.
-    local _resume_after=no
-    if [[ "$resume" == resume_eof && "$(repeat_mode "$slot")" == off \
+    # arrived: once the full list is in, play on. The cold-path waiters ask for
+    # this unconditionally (`resume_eof`). A drift or refresh reload asks only
+    # if more follows (`resume_eof_if_more`): its rebuild primes just the playing
+    # track, which can end before the next one is appended, but a cast that
+    # really finished (its track is the last) must stay finished. A bumper drop
+    # or stall revalidate never resumes. A pause by the user (not at EOF), or
+    # any other mode, is always left alone.
+    local _at_eof=no
+    if [[ ( "$resume" == resume_eof || "$resume" == resume_eof_if_more ) \
+          && "$(repeat_mode "$slot")" == off \
           && "$(mpv_get_prop "$socket" eof-reached)" == true ]]; then
-        _resume_after=yes
+        _at_eof=yes
     fi
     mpv_ipc "$socket" "{\"command\":[\"loadlist\",\"$dir/playlist.m3u\",\"replace\"]}" >/dev/null || {
         logev "$name" reconcile.fail slot="$slot" reason=loadlist; return 1; }
@@ -3459,9 +3482,15 @@ loadlist_replace_preserving_pos() { # slot name [resume_eof] -> 0 on reconcile, 
             mpv_ipc "$socket" "{\"command\":[\"seek\",$cur_pos,\"absolute\"]}" >/dev/null || true
         fi
     fi
-    if [[ "$_resume_after" == yes ]]; then
+    local _resume_reason=""
+    if [[ "$_at_eof" == yes && "$resume" == resume_eof ]]; then
+        _resume_reason=repeat_off_eof
+    elif [[ "$_at_eof" == yes ]] && (( idx >= 0 )) && track_has_next "$dir" "$cur_id" "$idx"; then
+        _resume_reason=repeat_off_eof_more
+    fi
+    if [[ -n "$_resume_reason" ]]; then
         mpv_ipc "$socket" '{"command":["set_property","pause",false]}' >/dev/null || true
-        logev "$name" reconcile.unpause slot="$slot" reason=repeat_off_eof
+        logev "$name" reconcile.unpause slot="$slot" reason="$_resume_reason"
     fi
     local after; after="$(mpv_playlist_count "$socket")"
     logev "$name" reconcile.loadlist slot="$slot" mpv_count="${before}-${after}" cur_track_survived="$([[ $idx -ge 0 ]] && echo true || echo false)" preserved_pos="${cur_pos:-}"
@@ -3875,7 +3904,7 @@ refresh_loop() {
                         ( exec 9>&-
                           for _ in $(seq 1 120); do [[ -f "$dir/.bg_done" ]] && break; sleep 1; done
                           rm -f "$dir/.bg_done"
-                          loadlist_replace_preserving_pos "$slot" "$tag" ) &
+                          loadlist_replace_preserving_pos "$slot" "$tag" resume_eof_if_more ) &
                     fi
                 )
             fi

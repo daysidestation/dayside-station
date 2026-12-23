@@ -367,12 +367,14 @@ reconcile_slot_membership() {
     local reorder=no
     [[ -f "$dir/.playlist_order" ]] && { reorder=yes; rm -f "$dir/.bg_done"; }
     spawn_bg_downloader "$slot" "$name"
-    loadlist_replace_preserving_pos "$slot" "$name"
+    # resume_eof_if_more: an `off` cast whose track ended before the next one
+    # arrived plays on; one that finished its queue stays finished.
+    loadlist_replace_preserving_pos "$slot" "$name" resume_eof_if_more
     if [[ "$reorder" == yes ]]; then
         ( exec 9>&-; set +e
           # .bg_done is left in place: warm reuse reads it.
           for _ in $(seq 1 120); do [[ -f "$dir/.bg_done" ]] && break; sleep 1; done
-          loadlist_replace_preserving_pos "$slot" "$name" ) &
+          loadlist_replace_preserving_pos "$slot" "$name" resume_eof_if_more ) &
     fi
     logev "$name" playlist.reconciled slot="$slot" \
           file_count="$(grep -c '^/' "$dir/playlist.m3u" 2>/dev/null || echo 0)"

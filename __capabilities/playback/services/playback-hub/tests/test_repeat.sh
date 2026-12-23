@@ -330,6 +330,37 @@ assert_eq "no" "$(recon_case all true)" "all: the reconcile never unpauses"
 assert_eq "no" "$(recon_case one true)" "one: the reconcile never unpauses"
 # Final fix wave, item 2: only a caller that asks (the cold-path waiters) resumes.
 assert_eq "no" "$(recon_case off true -)" "off + EOF, a reload that did not ask to resume: stays paused"
+
+# Follow-up: `resume_eof_if_more` (drift and refresh reloads) resumes an `off`
+# cast at EOF only when its track is in the new list and something follows it.
+more_case() { # mode eof "new m3u ids" cur_id [order ids] -> yes when it unpaused
+    rm -f "$FAKE_LOG" "$dir/.playlist_order"
+    echo "$1" > "$dir/.repeat"
+    printf '#EXTM3U\n/c/%s.mp3\n' 300 400 500 | awk 'NR==1||!/^#EXTM3U/' > "$dir/playlist.m3u"
+    mpv_ipc "$sock" "{\"command\":[\"loadlist\",\"$dir/playlist.m3u\",\"replace\"]}" >/dev/null
+    mpv_ipc "$sock" "{\"command\":[\"set_property\",\"playlist-pos\",$(( ${4} / 100 - 3 ))]}" >/dev/null
+    mpv_ipc "$sock" '{"command":["set_property","pause",true]}' >/dev/null
+    mpv_ipc "$sock" "{\"command\":[\"set_property\",\"eof-reached\",$2]}" >/dev/null
+    { echo '#EXTM3U'; for i in $3; do echo "/c/$i.mp3"; done; } > "$dir/playlist.m3u"
+    [[ -n "${5:-}" ]] && printf '%s\n' $5 > "$dir/.playlist_order"
+    rm -f "$FAKE_LOG"
+    loadlist_replace_preserving_pos "$SLOT" "$SLOT" resume_eof_if_more >/dev/null 2>&1
+    rm -f "$dir/.playlist_order"
+    grep -q '\["set_property","pause",false\]' "$FAKE_LOG" && echo yes || echo no
+}
+assert_eq "yes" "$(more_case off true '300 400 500' 400)" "if_more: off + EOF, more follows the track -> unpauses"
+assert_true "last_evt $SLOT reconcile.unpause | grep -q '\"reason\":\"repeat_off_eof_more\"'" "if_more: logged reason=repeat_off_eof_more"
+assert_eq "no" "$(more_case off true '300 400 500' 500)" "if_more: the track is the last (a finished cast) -> stays paused"
+assert_eq "no" "$(more_case off true '300 400' 500)" "if_more: the track is gone from the new list -> stays paused"
+assert_eq "no" "$(more_case all true '300 400 500' 400)" "if_more: all -> never touched"
+assert_eq "no" "$(more_case one true '300 400 500' 400)" "if_more: one -> never touched"
+assert_eq "no" "$(more_case off false '300 400 500' 400)" "if_more: a user pause, not at EOF -> never touched"
+# A drift rebuild's rotation: the playing track leads playlist.m3u and the
+# tracks before it are appended after it; the queue order (.playlist_order) decides.
+assert_eq "no" "$(more_case off true '500 300 400' 500 '300 400 500')" "if_more: rotation pending, last of the queue -> stays paused"
+assert_eq "yes" "$(more_case off true '400 500 300' 400 '300 400 500')" "if_more: rotation pending, more in queue order -> unpauses"
+# The cold-path flag is unchanged: resumes at EOF whatever follows.
+assert_eq "yes" "$(recon_case off true)" "resume_eof unchanged: off + EOF unpauses"
 rm -f "$dir/.repeat"
 
 stop_fake

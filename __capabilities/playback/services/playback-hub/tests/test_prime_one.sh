@@ -512,12 +512,81 @@ assert_eq "$u0" "$(evts reconcile.unpause)" "W2c: a plain reload does not unpaus
 assert_eq "true" "$(pause_now)" "W2c: still paused"
 
 # =====================================================================
+# Follow-up: a drift or refresh reload resumes an `off` cast whose track ended
+# before the next one arrived (resume_eof_if_more), through the real callers.
+# =====================================================================
+wait_count() { # evt n -> 0 once evt has been logged n times
+    local _i; for _i in $(seq 1 200); do (( $(evts "$1") >= $2 )) && return 0; sleep 0.1; done; return 1; }
+unpause_more() { local n; n=$(grep '"evt":"reconcile.unpause"' "$dir/events.jsonl" 2>/dev/null | grep -c '"reason":"repeat_off_eof_more"'); echo "${n:-0}"; }
+playing_off_cast() { # pos -> off cast of 12, all in mpv, playing entry `pos`
+    pkill -P $$ 2>/dev/null; sleep 0.3
+    reset_slot
+    QUEUE_JSON=$(make_queue 12)
+    arm_slot "$SLOT" "461309" "" "" "api"
+    echo off > "$dir/.repeat"
+    start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+    wait_evt reconcile.loadlist 20
+    for _ in $(seq 1 50); do [[ "$(mpv_playlist_count "$sock")" == 12 ]] && break; sleep 0.2; done
+    mpv_ipc "$sock" "{\"command\":[\"set_property\",\"playlist-pos\",$1]}" >/dev/null
+    rm -f "$FAKE_LOG"
+}
+at_eof() {
+    mpv_ipc "$sock" '{"command":["set_property","eof-reached",true]}' >/dev/null
+    mpv_ipc "$sock" '{"command":["set_property","pause",true]}' >/dev/null
+}
+
+# The immediate drift reload: track 4 already ended (paused at EOF), the queue
+# gained a track; the rebuild primes 4 alone and more follows it in the queue.
+playing_off_cast 3
+at_eof
+touch "$HOME/hold"; NOHOLD=" 4 "
+QUEUE_JSON=$(make_queue 13)
+membership_tick >/dev/null 2>&1
+assert_eq "1" "$(evts playlist.drift)" "F1: the drift is reconciled"
+assert_eq "1" "$(unpause_more)" "F1: the immediate drift reload resumes (reason=repeat_off_eof_more)"
+assert_eq "false" "$(pause_now)" "F1: playing on"
+assert_eq "4" "$(mpv_current_plexid "$sock")" "F1: on track 4"
+rm -f "$HOME/hold"; wait_count bg.complete 2
+
+# The drift reorder waiter: 4 was playing at the drift, then ended before the
+# remainder arrived; the waiter's reload resumes it.
+playing_off_cast 3
+touch "$HOME/hold"; NOHOLD=" 4 "
+QUEUE_JSON=$(make_queue 13)
+membership_tick >/dev/null 2>&1
+assert_eq "0" "$(unpause_more)" "F2: not at EOF at the drift -> nothing resumed"
+at_eof
+rm -f "$HOME/hold"
+for _ in $(seq 1 150); do [[ "$(unpause_more)" -ge 1 ]] && break; sleep 0.1; done
+assert_eq "1" "$(unpause_more)" "F2: the reorder waiter resumes (reason=repeat_off_eof_more)"
+assert_eq "false" "$(pause_now)" "F2: playing on"
+assert_eq "3" "$(mpv_get_prop "$sock" playlist-pos)" "F2: on 4, in queue order"
+
+# refresh_loop's .bg_done waiter: a refresh reloads the primed track 1, which
+# ends before the rest arrive; the waiter resumes it.
+playing_off_cast 3
+touch "$HOME/hold"; NOHOLD=" 1 "
+QUEUE_JSON=$(make_queue 13)
+refresh_config_cache() { return 0; }
+REFRESH_INTERVAL=0.2
+b0=$(evts bg.spawned)
+( refresh_loop >/dev/null 2>&1 ) & RL=$!
+for _ in $(seq 1 100); do (( $(evts bg.spawned) > b0 )) && break; sleep 0.1; done
+assert_true "(( \$(evts bg.spawned) > b0 ))" "F3: the refresh reloaded and started the download"
+assert_eq "1" "$(mpv_current_plexid "$sock")" "F3: the refresh put mpv on the primed track 1"
+at_eof
+rm -f "$HOME/hold"
+for _ in $(seq 1 150); do [[ "$(unpause_more)" -ge 1 ]] && break; sleep 0.1; done
+assert_eq "1" "$(unpause_more)" "F3: the refresh waiter resumes (reason=repeat_off_eof_more)"
+assert_eq "false" "$(pause_now)" "F3: playing on"
+kill "$RL" 2>/dev/null; wait "$RL" 2>/dev/null
+REFRESH_INTERVAL=300
+
+# =====================================================================
 # Final fix wave, item 4: a shuffled cast's queue comes back in a new order on
 # every fetch. Its membership is the set of ids: a reshuffle is not a drift; an
 # added or removed item is. An unshuffled queue's reorder still is.
 # =====================================================================
-wait_count() { # evt n -> 0 once evt has been logged n times
-    local _i; for _i in $(seq 1 200); do (( $(evts "$1") >= $2 )) && return 0; sleep 0.1; done; return 1; }
 perm_queue() { # ids... -> queue JSON in that order
     local items="" i
     for i in "$@"; do items+="{\"contentId\":\"plex:$i\",\"mediaUrl\":\"/m/$i\",\"title\":\"Track $i\"},"; done
