@@ -16,7 +16,14 @@ export class SessionLockService {
    * @param {string} clientId
    * @returns {{ granted: boolean, leader: string }}
    */
-  acquire(sessionId, clientId) {
+  acquire(sessionId, clientId, { eligible = true } = {}) {
+    // A client the server will not let write sessions must never hold the lock:
+    // it would shut out the client that can (2026-12-22: a non-whitelisted tab
+    // took the lock and every save from the real kiosk was refused as a mirror).
+    if (!eligible) {
+      const holder = this.check(sessionId);
+      return { granted: false, leader: holder?.leader ?? null, ineligible: true };
+    }
     const existing = this._locks.get(sessionId);
 
     if (existing) {

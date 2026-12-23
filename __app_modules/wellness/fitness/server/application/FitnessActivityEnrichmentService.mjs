@@ -371,7 +371,12 @@ export class FitnessActivityEnrichmentService {
         if (!data?.session?.start || !data?.participants) continue;
 
         const durationSec = data.session.duration_seconds || 0;
-        if (durationSec < MIN_SESSION_SECONDS) continue;
+        if (durationSec < MIN_SESSION_SECONDS) {
+          this.#logger.info?.('strava.enrichment.session_scan.skipped_short', {
+            activityId, file: filename, durationSec, minSeconds: MIN_SESSION_SECONDS,
+          });
+          continue;
+        }
 
         // Fast path: already has this activityId
         for (const participant of Object.values(data.participants)) {

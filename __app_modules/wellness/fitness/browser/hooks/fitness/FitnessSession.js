@@ -3942,6 +3942,17 @@ export class FitnessSession {
     // Warn if session has been active >5 minutes with zero successful saves
     const sessionAge = Date.now() - this.startTime;
     const lastSave = this._persistenceManager?.lastSuccessfulSaveAt || 0;
+    // Saves that stopped mid-session are as bad as none (2026-12-22: one save
+    // at 60s, then 25 minutes of refusals, and the workout was lost).
+    const staleMs = Date.now() - (lastSave || this.startTime);
+    if (lastSave > 0 && sessionAge > 120000 && staleMs > 120000) {
+      getLogger().error('fitness.session.save_stale', {
+        sessionId: this.sessionId,
+        sessionAgeMs: sessionAge,
+        sinceLastSaveMs: staleMs,
+        writeForbidden: this._persistenceManager?.writeForbidden === true,
+      });
+    }
     if (sessionAge > 300000 && lastSave === 0) {
       getLogger().warn('fitness.session.save_health_warning', {
         sessionId: this.sessionId,
