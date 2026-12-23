@@ -89,7 +89,7 @@ export function useSupervisionAccess({deviceId,activityId,learnerId,requestId,se
       poll=setTimeout(()=>{schedule();void refresh();},leased?1000:pollDelayMs(1000,{maxMs:5000}));
     };
     schedule();
-    // DaylightAPI reports each outcome; when any caller sees the server return, check at once.
+    // DaysideAPI reports each outcome; when any caller sees the server return, check at once.
     const unwatch=subscribeBackend(({unavailable})=>{if(!unavailable){schedule();void refresh();}});
     window.addEventListener('focus',recheck);document.addEventListener('visibilitychange',visibility);window.addEventListener(LOCAL_STOP_EVENT,stop);
     void refresh({invalidate:true});

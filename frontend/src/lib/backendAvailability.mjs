@@ -49,7 +49,7 @@ const summary = (downMs) => ({
 
 /**
  * True for a failure a restarting backend produces. An error that carries its
- * own `restart` verdict (DaylightAPI's do) is believed: an app that answers 503
+ * own `restart` verdict (DaysideAPI's do) is believed: an app that answers 503
  * for a failed upstream is not restarting. Otherwise 502/503/504 or `transient`.
  */
 export function isRestartFailure(errOrStatus) {

@@ -91,7 +91,7 @@ it('a denial for a different State Gates period cannot revoke this kiosk permit'
  expect(result.current.allowed).toBe(true);
 });
 
-// Stands in for DaylightAPI, which reports every outcome into the shared restart episode.
+// Stands in for DaysideAPI, which reports every outcome into the shared restart episode.
 const restartingApi=()=>{
  const server={down:true};
  server.api=vi.fn(async()=>{
