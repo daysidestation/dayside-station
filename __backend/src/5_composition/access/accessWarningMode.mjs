@@ -129,8 +129,8 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
   const { stationOrigin, registry } = stations ?? {};
   const asScreen = stationOrigin && roomAccess({ registry, stationOrigin, scopedAuth: runtime, installationHousehold: primary, appRoutes });
   const stationHost = stationOrigin && new URL(stationOrigin).host;
-  const fromScreen = req => stationHost && (req.get('Host')?.toLowerCase() === stationHost
-    || /(?:^|;)\s*__Host-dayside_station=/.test(req.get('Cookie') ?? ''));
+  const sessionOf = req => /(?:^|;)\s*__Host-dayside_station=([^;\s]+)/.exec(req.get('Cookie') ?? '')?.[1] ?? null;
+  const fromScreen = req => stationHost && (req.get('Host')?.toLowerCase() === stationHost || sessionOf(req) !== null);
   const personal = personalAccess({ scopedAuth: runtime, sessionCurrent: () => true, appRoutes });
 
   // A copy the checks may write on. Its own headers and address, everything else read through.
@@ -198,7 +198,9 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
     // The screens' own address answers only a paired screen, and only for its areas.
     if (fromScreen(copy) && !/^\/device\/station\//.test(copy.path)) {
       const door = await passes((res, next) => asScreen(copy, res, next));
-      const known = { ...about, caller: 'screen', device: copy.screen?.id ?? about.device };
+      // A refused screen is not named on the request, and its name is what the reader needs.
+      const paired = await registry.verifyStation(sessionOf(copy), primary);
+      const known = { ...about, caller: 'screen', device: paired?.id ?? about.device };
       const refuse = reason => ({ ...known, effect: 'refuse', reason, screenArea: sharedScreenArea(row.mountedOperation ?? row.operation) });
       if (door) return refuse(door >= 500 ? 'rules_unavailable' : door === 401 ? 'screen_not_paired' : 'not_open_to_this_screen');
       if (!rule) return { ...known, effect: 'allow' };
