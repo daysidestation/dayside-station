@@ -522,6 +522,65 @@ describe('HttpPlaybackHubAdapter', () => {
     });
   });
 
+  describe('prewarm', () => {
+    const hub = (status, payload, seen = {}) => listenWith((req, res) => {
+      let body = '';
+      req.on('data', c => { body += c; });
+      req.on('end', () => {
+        seen.method = req.method;
+        seen.path = req.url;
+        seen.body = body ? JSON.parse(body) : null;
+        seen.count = (seen.count ?? 0) + 1;
+        res.statusCode = status;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(payload));
+      });
+    });
+    const warm = { ok: true, slot: 4, color: 'test-a', link: 'connecting', caching: true, deduped: false };
+
+    it('posts {slot, content_id} to /api/prewarm once and reports applied', async () => {
+      const seen = {};
+      server = (await hub(200, warm, seen)).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      const result = await adapter.prewarm('test-a', 4, '900');
+      expect(seen).toMatchObject({ method: 'POST', path: '/api/prewarm', body: { slot: 4, content_id: '900' }, count: 1 });
+      expect(result).toBeInstanceOf(CommandResult);
+      expect(result.applied).toEqual(['test-a']);
+    });
+    it('omits content_id when there is none', async () => {
+      const seen = {};
+      server = (await hub(200, warm, seen)).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      await adapter.prewarm('test-a', 4);
+      expect(seen.body).toEqual({ slot: 4 });
+      await adapter.prewarm('test-a', 4, null);
+      expect(seen.body).toEqual({ slot: 4 });
+    });
+    it('a 409 not_supported is a not_allowed skip', async () => {
+      server = (await hub(409, { ok: false, error: 'not_supported' })).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      const result = await adapter.prewarm('test-a', 4);
+      expect(result.applied).toEqual([]);
+      expect(result.skipped).toEqual([{ color: 'test-a', reason: 'not_allowed' }]);
+    });
+    it('a 404 is an unknown_target skip; a 400 is bad_request', async () => {
+      server = (await hub(404, { error: 'slot not found' })).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      expect((await adapter.prewarm('test-a', 4)).skipped[0]).toMatchObject({ color: 'test-a', reason: 'unknown_target' });
+      await new Promise(resolve => server.close(resolve));
+      server = (await hub(400, { error: 'bad body' })).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      expect((await adapter.prewarm('test-a', 4)).skipped[0]).toMatchObject({ color: 'test-a', reason: 'bad_request' });
+    });
+    it('a bad slot throws INVALID_SLOT and sends nothing', async () => {
+      const seen = {};
+      server = (await hub(200, warm, seen)).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      await expect(adapter.prewarm('test-a', 0)).rejects.toMatchObject({ code: 'INVALID_SLOT' });
+      expect(seen.count).toBeUndefined();
+    });
+  });
+
   describe('timeouts', () => {
     const slowHub = (ms) => listenWith((req, res) => {
       req.on('data', () => {});

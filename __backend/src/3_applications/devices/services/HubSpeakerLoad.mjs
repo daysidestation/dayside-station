@@ -40,7 +40,14 @@
  * The progress stream is the screen one (`wake-progress` steps on
  * `homeline:<deviceId>`), so the Media app's progress line and the
  * device-start status work unchanged; the steps a speaker does not have are
- * published as `skipped` with `reason: 'not-applicable'`.
+ * published as `skipped` with `reason: 'not-applicable'`. `prewarm` is one it
+ * has once the hub lists `prewarm`: the hub's prewarm (one reconnect when the
+ * link is down, the start track cached, never a sound) is sent ahead of the
+ * play and not waited on (`steps.prewarm: {ok, method, sent: true}`).
+ *
+ * `prepare(deviceId, query, {device})` is the same warm-up before any play,
+ * for POST /device/:id/prepare (DevicePlaybackPrepareService): when someone
+ * is looking at an item with this speaker as the destination.
  *
  * The play context the Media app sends with an item action (surface,
  * initiation, entry, launchedFrom) is not carried: the hub command has no
@@ -76,6 +83,7 @@ const HUB_SPEAKER_TYPE = 'speaker';
 
 const PLAY_ITEM_KINDS = new Set(['playNow', 'shuffle']);
 const QUEUE_OPS = new Set(['add', 'play-next', 'playNext', 'playFirst']);
+// `prewarm` is the hub's own prewarm when the hub lists it (#sendPrewarm).
 const NOT_APPLICABLE = ['power', 'verify', 'volume', 'prepare', 'prewarm'];
 
 /** How long a delivered cast waits for a linked speaker to sound the requested item. */
@@ -287,8 +295,16 @@ export class HubSpeakerLoad {
       hubConfigured: this.#sendHubCommand !== null,
     });
 
+    // The link and the first track, warmed ahead of the play that follows:
+    // sent without waiting, so the cast is not held up, and never fatal.
+    const prewarmSent = !request.refusal && this.#sendPrewarm(deviceId, color, request.start ?? request.contentId, { dispatchId });
     for (const step of NOT_APPLICABLE) {
       if (step === 'volume' && volume !== null) continue;
+      if (step === 'prewarm' && prewarmSent) {
+        emit('prewarm', 'done', { method: 'playback-hub', sent: true });
+        result.steps.prewarm = { ok: true, method: 'playback-hub', sent: true };
+        continue;
+      }
       emit(step, 'skipped', { reason: 'not-applicable' });
       result.steps[step] = { ok: true, skipped: 'not-applicable' };
     }
@@ -366,6 +382,63 @@ export class HubSpeakerLoad {
       }
     }
     return result;
+  }
+
+  /**
+   * Warm a speaker someone has picked, before any play (POST
+   * /device/:id/prepare, DevicePlaybackPrepareService): the hub's prewarm
+   * pages it once if its link is down and caches the track a cast would start
+   * with, the cast intent's start item, else what it plays. Nothing sounds.
+   * Never throws: a hub without `prewarm`, no hub, or a device that is not a
+   * hub speaker is `skipped`; a refusal or failure is `failed`, and the cast
+   * that follows goes on as it would have.
+   *
+   * @param {string} deviceId
+   * @param {Object} query - a cast query (`contentId` / `play` / `queue`, `start` / `startItem`)
+   * @param {{ device: Object }} ctx
+   * @returns {Promise<{kind: 'prepared', status: 'ok'|'skipped'|'failed', contentId: string|null, ms: number}>}
+   *   the shape DevicePlaybackPrepareService answers for a screen
+   */
+  async prepare(deviceId, query, { device } = {}) {
+    const color = hubSpeakerColor(deviceId, device);
+    const skipped = { kind: 'prepared', status: 'skipped', contentId: null, ms: 0 };
+    if (!color || this.#sendHubCommand?.supports?.prewarm !== true) return skipped;
+    const intent = normalizeCastIntent(query);
+    const contentId = hubPlayableContentId(intent.start) ?? hubPlayableContentId(intent.contentId);
+    const started = this.#clock.now();
+    let ok = false;
+    try {
+      const answer = await this.#sendHubCommand.execute({ action: 'prewarm', target: color, ...(contentId ? { contentId } : {}) });
+      ok = Array.isArray(answer?.applied) && answer.applied.includes(color);
+      if (!ok) {
+        const skip = (answer?.skipped ?? []).find((s) => s?.color === color) ?? null;
+        this.#logger.warn?.('wake-and-load.hub-speaker.prewarm-failed', { deviceId, color, contentId, reason: skip?.reason ?? null, cause: skip?.cause ?? null });
+      }
+    } catch (err) {
+      this.#logger.warn?.('wake-and-load.hub-speaker.prewarm-failed', { deviceId, color, contentId, error: err?.message ?? String(err) });
+    }
+    const ms = this.#clock.now() - started;
+    this.#logger.info?.('wake-and-load.hub-speaker.prepared', { deviceId, color, contentId, ok, ms });
+    return { kind: 'prepared', status: ok ? 'ok' : 'failed', contentId: ok ? contentId : null, ms };
+  }
+
+  /**
+   * A cast's own prewarm, sent ahead of its play and not waited on. Returns
+   * whether it was sent (the hub lists `prewarm`); its answer is only logged.
+   */
+  #sendPrewarm(deviceId, color, rawContentId, { dispatchId }) {
+    if (!color || this.#sendHubCommand?.supports?.prewarm !== true) return false;
+    const contentId = hubPlayableContentId(rawContentId);
+    let pending;
+    try {
+      pending = this.#sendHubCommand.execute({ action: 'prewarm', target: color, ...(contentId ? { contentId } : {}) });
+    } catch (err) {
+      pending = Promise.reject(err);
+    }
+    Promise.resolve(pending).catch((err) => {
+      this.#logger.warn?.('wake-and-load.hub-speaker.prewarm-failed', { deviceId, dispatchId, color, contentId, error: err?.message ?? String(err) });
+    });
+    return true;
   }
 
   /**

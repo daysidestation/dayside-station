@@ -494,3 +494,96 @@ describe('HubSpeakerLoad watches a delivered cast until the speaker sounds it', 
     });
   });
 });
+
+describe('HubSpeakerLoad prepare warms the speaker (hub prewarm)', () => {
+  const prep = (supports = { prewarm: true }, execute = vi.fn().mockResolvedValue({ applied: ['test'], skipped: [] })) => {
+    const sendHubCommand = { execute, supports };
+    const logger = { info: vi.fn(), warn: vi.fn() };
+    let t = 1000;
+    const load = new HubSpeakerLoad({ sendHubCommand, clock: { now: () => (t += 5) }, logger });
+    return { sendHubCommand, load, logger };
+  };
+
+  it('calls the hub prewarm once for the speaker, with the item looked at', async () => {
+    const { sendHubCommand, load } = prep();
+    const result = await load.prepare(DEVICE_ID, { contentId: 'plex:617243' }, { device: DEVICE });
+    expect(sendHubCommand.execute).toHaveBeenCalledTimes(1);
+    expect(sendHubCommand.execute).toHaveBeenCalledWith({ action: 'prewarm', target: 'test', contentId: 'plex:617243' });
+    expect(result).toEqual({ kind: 'prepared', status: 'ok', contentId: 'plex:617243', ms: 5 });
+  });
+
+  it('the cast intent start item is the track warmed', async () => {
+    const { sendHubCommand, load } = prep();
+    await load.prepare(DEVICE_ID, CAST_QUERY, { device: DEVICE });
+    expect(sendHubCommand.execute).toHaveBeenCalledWith({ action: 'prewarm', target: 'test', contentId: 'plex:617794' });
+  });
+
+  it('content the hub cannot play warms the link alone', async () => {
+    const { sendHubCommand, load } = prep();
+    const result = await load.prepare(DEVICE_ID, { contentId: 'files:song.mp3' }, { device: DEVICE });
+    expect(sendHubCommand.execute).toHaveBeenCalledWith({ action: 'prewarm', target: 'test' });
+    expect(result).toMatchObject({ status: 'ok', contentId: null });
+  });
+
+  it('a hub without prewarm: skipped, nothing sent', async () => {
+    const { sendHubCommand, load } = prep({ start: true, repeat: true });
+    expect(await load.prepare(DEVICE_ID, { contentId: 'plex:1' }, { device: DEVICE }))
+      .toEqual({ kind: 'prepared', status: 'skipped', contentId: null, ms: 0 });
+    expect(sendHubCommand.execute).not.toHaveBeenCalled();
+  });
+
+  it('no hub, or not a speaker: skipped', async () => {
+    const none = new HubSpeakerLoad({ sendHubCommand: null, clock: { now: () => 0 } });
+    expect(await none.prepare(DEVICE_ID, { contentId: 'plex:1' }, { device: DEVICE })).toMatchObject({ status: 'skipped' });
+    const { sendHubCommand, load } = prep();
+    expect(await load.prepare('office-tv', { contentId: 'plex:1' }, { device: { type: 'linux-pc' } })).toMatchObject({ status: 'skipped' });
+    expect(sendHubCommand.execute).not.toHaveBeenCalled();
+  });
+
+  it('a hub refusal or failure is a failed prepare, never a throw', async () => {
+    const refused = prep({ prewarm: true }, vi.fn().mockResolvedValue({ applied: [], skipped: [{ color: 'test', reason: 'not_allowed' }] }));
+    expect(await refused.load.prepare(DEVICE_ID, { contentId: 'plex:1' }, { device: DEVICE }))
+      .toMatchObject({ kind: 'prepared', status: 'failed', contentId: null });
+    const thrown = prep({ prewarm: true }, vi.fn().mockRejectedValue(new Error('hub down')));
+    expect(await thrown.load.prepare(DEVICE_ID, { contentId: 'plex:1' }, { device: DEVICE }))
+      .toMatchObject({ kind: 'prepared', status: 'failed', contentId: null });
+    expect(thrown.logger.warn).toHaveBeenCalledWith('wake-and-load.hub-speaker.prewarm-failed', expect.objectContaining({ deviceId: DEVICE_ID }));
+  });
+
+  it('a cast sends the prewarm ahead of its play without waiting on it', async () => {
+    const order = [];
+    let never;
+    const execute = vi.fn((input) => {
+      order.push(input.action);
+      if (input.action === 'prewarm') return new Promise((resolve) => { never = resolve; });
+      return Promise.resolve({ applied: ['test'], skipped: [] });
+    });
+    const { load } = prep({ prewarm: true }, execute);
+    const result = await load.load(DEVICE_ID, { queue: 'plex:617243' }, { device: DEVICE, dispatchId: 'd1', startTime: 900, emit: vi.fn() });
+    expect(order).toEqual(['prewarm', 'play']);
+    expect(execute.mock.calls[0][0]).toEqual({ action: 'prewarm', target: 'test', contentId: 'plex:617243' });
+    expect(result.ok).toBe(true);
+    expect(result.steps.prewarm).toEqual({ ok: true, method: 'playback-hub', sent: true });
+    never({ applied: ['test'], skipped: [] });
+  });
+
+  it('a failing prewarm never fails the cast', async () => {
+    const execute = vi.fn((input) => (input.action === 'prewarm'
+      ? Promise.reject(new Error('hub busy'))
+      : Promise.resolve({ applied: ['test'], skipped: [] })));
+    const { load } = prep({ prewarm: true }, execute);
+    const result = await load.load(DEVICE_ID, { queue: 'plex:617243' }, { device: DEVICE, dispatchId: 'd1', startTime: 900, emit: vi.fn() });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(result.ok).toBe(true);
+    expect(result.hubAck).toBe('applied');
+  });
+
+  it('a cast to a hub without prewarm keeps the step not-applicable', async () => {
+    const { sendHubCommand, load } = prep({ start: true });
+    const result = await load.load(DEVICE_ID, { queue: 'plex:617243' }, { device: DEVICE, dispatchId: 'd1', startTime: 900, emit: vi.fn() });
+    expect(sendHubCommand.execute).toHaveBeenCalledTimes(1);
+    expect(sendHubCommand.execute.mock.calls[0][0].action).toBe('play');
+    expect(result.steps.prewarm).toEqual({ ok: true, skipped: 'not-applicable' });
+    expect(result.steps.prepare).toEqual({ ok: true, skipped: 'not-applicable' });
+  });
+});

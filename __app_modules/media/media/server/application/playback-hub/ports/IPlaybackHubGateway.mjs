@@ -31,12 +31,19 @@
  *   Set a slot's repeat mode (`off|one|all`). A hub refusal comes back as a
  *   skip (`not_allowed` when the slot cannot repeat), never a throw.
  *
+ * prewarm(color, slot, contentId?): Promise<CommandResult>
+ *   Someone picked this speaker: warm its link (one reconnect when it is down)
+ *   and cache the track a cast would start with (`contentId`, a hub content
+ *   id; absent: the armed cast's, else none). Never starts audio. A hub
+ *   refusal comes back as a skip (`not_allowed` on a slot that cannot be
+ *   warmed), never a throw; transport failures throw like sendCommand.
+ *
  * getQueue(slot): Promise<{ok:true, current, items:[{index, plexId, title}]} | {ok:false, reason, message}>
  *   What the slot's player has queued (`GET /api/queue/<slot>`).
  *
  * features: string[]
  *   What the hub last said it supports (`shuffle`, `start`, `repeat`,
- *   `skip_reasons`, `fast_play`). Empty until seen; the base class always answers empty.
+ *   `prewarm`, `skip_reasons`, `fast_play`). Empty until seen; the base class always answers empty.
  */
 
 /**
@@ -73,6 +80,11 @@ export class IPlaybackHubGateway {
   /** @returns {Promise<object>} see the contract above */
   async setRepeat(color, mode, slot) {
     throw new Error('IPlaybackHubGateway.setRepeat must be implemented');
+  }
+
+  /** @returns {Promise<object>} see the contract above */
+  async prewarm(color, slot, contentId) {
+    throw new Error('IPlaybackHubGateway.prewarm must be implemented');
   }
 
   /** @returns {Promise<object>} see the contract above */

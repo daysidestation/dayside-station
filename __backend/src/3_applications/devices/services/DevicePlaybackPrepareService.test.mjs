@@ -21,6 +21,20 @@ describe('DevicePlaybackPrepareService', () => {
     expect(prewarm.prewarm).not.toHaveBeenCalled();
   });
 
+  it('a playback-hub speaker with its loader: the hub warms it (link + first track)', async () => {
+    const prewarm = { prewarm: vi.fn() };
+    const hubSpeakers = {
+      owns: vi.fn((id, device) => device.type === 'speaker'),
+      prepare: vi.fn().mockResolvedValue({ kind: 'prepared', status: 'ok', contentId: 'plex:1', ms: 3 }),
+    };
+    const device = { type: 'speaker' };
+    const service = new DevicePlaybackPrepareService({ prewarm, hubSpeakers, configuration: { device: () => device } });
+    expect(await service.prepare('speaker-test', 'plex:1')).toEqual({ kind: 'prepared', status: 'ok', contentId: 'plex:1', ms: 3 });
+    expect(hubSpeakers.prepare).toHaveBeenCalledTimes(1);
+    expect(hubSpeakers.prepare).toHaveBeenCalledWith('speaker-test', { contentId: 'plex:1' }, { device });
+    expect(prewarm.prewarm).not.toHaveBeenCalled();
+  });
+
   it('an unknown screen is not found and nothing is prepared', async () => {
     const prewarm = { prewarm: vi.fn() };
     const service = new DevicePlaybackPrepareService({ prewarm, configuration: { device: () => null } });

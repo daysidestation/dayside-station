@@ -278,24 +278,24 @@ describe('SendHubCommand', () => {
 
   describe('supports', () => {
     it('false until the gateway has seen features', () => {
-      expect(useCase.supports).toEqual({ shuffle: false, start: false, repeat: false, watchlist: false });
+      expect(useCase.supports).toEqual({ shuffle: false, start: false, repeat: false, prewarm: false, watchlist: false });
     });
     it('true after the hub lists them', () => {
       gateway.setFeatures(['shuffle', 'start', 'skip_reasons', 'fast_play']);
-      expect(useCase.supports).toEqual({ shuffle: true, start: true, repeat: false, watchlist: false });
+      expect(useCase.supports).toEqual({ shuffle: true, start: true, repeat: false, prewarm: false, watchlist: false });
     });
     it('per feature', () => {
       gateway.setFeatures(['start']);
-      expect(useCase.supports).toEqual({ shuffle: false, start: true, repeat: false, watchlist: false });
+      expect(useCase.supports).toEqual({ shuffle: false, start: true, repeat: false, prewarm: false, watchlist: false });
     });
     it('repeat is true only once the hub lists it', () => {
       gateway.setFeatures(['repeat']);
-      expect(useCase.supports).toEqual({ shuffle: false, start: false, repeat: true, watchlist: false });
+      expect(useCase.supports).toEqual({ shuffle: false, start: false, repeat: true, prewarm: false, watchlist: false });
     });
     it('a gateway with no features property → false', () => {
       const bare = { sendCommand: async () => new CommandResult({}) };
       const uc = new SendHubCommand({ headsetHubGateway: bare, hubConfigRepository: repo });
-      expect(uc.supports).toEqual({ shuffle: false, start: false, repeat: false, watchlist: false });
+      expect(uc.supports).toEqual({ shuffle: false, start: false, repeat: false, prewarm: false, watchlist: false });
     });
   });
 
@@ -341,6 +341,58 @@ describe('SendHubCommand', () => {
       gateway.setRepeat = async () => { throw new InfrastructureError('t', { code: 'HUB_TIMEOUT' }); };
       const result = await useCase.execute({ action: 'repeat', target: 'red', mode: 'off' });
       expect(result.skipped).toEqual([{ color: 'red', reason: 'unreachable', cause: 'timeout' }]);
+    });
+  });
+
+  describe('prewarm', () => {
+    const speaker = (extra = {}) => makeDevice({ position: 4, color: 'test-a', mac: 'mac-test-4', cls: 'public', haEntityId: 'switch.test_a', ...extra });
+    beforeEach(() => {
+      repo.setConfig(makeConfig([speaker(), makeDevice({ position: 5, color: 'test-b', mac: 'mac-test-5' })]));
+      gateway.setFeatures(['prewarm']);
+    });
+
+    it('supports.prewarm is true only once the hub lists it', () => {
+      expect(useCase.supports.prewarm).toBe(true);
+      gateway.setFeatures(['repeat']);
+      expect(useCase.supports.prewarm).toBe(false);
+    });
+    it('asks the gateway once for the target slot, with the content id the hub takes', async () => {
+      const result = await useCase.execute({ action: 'prewarm', target: 'test-a', contentId: 'plex:900' });
+      expect(gateway.prewarmCalls).toEqual([{ color: 'test-a', slot: 4, contentId: '900' }]);
+      expect(result.applied).toEqual(['test-a']);
+      expect(gateway.calls).toEqual([]);
+    });
+    it('no content id: the link alone', async () => {
+      await useCase.execute({ action: 'prewarm', target: 'test-a' });
+      expect(gateway.prewarmCalls).toEqual([{ color: 'test-a', slot: 4, contentId: null }]);
+    });
+    it('a content id it cannot read is left out, the link is still warmed', async () => {
+      await useCase.execute({ action: 'prewarm', target: 'test-a', contentId: 'plex:' });
+      expect(gateway.prewarmCalls).toEqual([{ color: 'test-a', slot: 4, contentId: null }]);
+    });
+    it('an older hub (no prewarm feature): not_allowed, nothing sent', async () => {
+      gateway.setFeatures(['shuffle', 'start', 'repeat']);
+      const result = await useCase.execute({ action: 'prewarm', target: 'test-a', contentId: '900' });
+      expect(gateway.prewarmCalls).toEqual([]);
+      expect(result.applied).toEqual([]);
+      expect(result.skipped).toEqual([{ color: 'test-a', reason: 'not_allowed' }]);
+    });
+    it('a hub refusal comes back as a skip', async () => {
+      gateway.prewarmResult = new CommandResult({ applied: [], skipped: [{ color: 'test-a', reason: 'not_allowed' }] });
+      const result = await useCase.execute({ action: 'prewarm', target: 'test-a' });
+      expect(result.skipped).toEqual([{ color: 'test-a', reason: 'not_allowed' }]);
+    });
+    it('a transport failure is a skip with its cause; a hub error is failed', async () => {
+      gateway.prewarm = async () => { throw new InfrastructureError('t', { code: 'HUB_NETWORK_ERROR' }); };
+      let result = await useCase.execute({ action: 'prewarm', target: 'test-a' });
+      expect(result.skipped).toEqual([{ color: 'test-a', reason: 'unreachable', cause: 'network' }]);
+      gateway.prewarm = async () => { throw new InfrastructureError('t', { code: 'HUB_HTTP_ERROR', status: 500 }); };
+      result = await useCase.execute({ action: 'prewarm', target: 'test-a' });
+      expect(result.skipped[0]).toMatchObject({ color: 'test-a', reason: 'failed' });
+    });
+    it('an unknown target is EntityNotFoundError, as for any command', async () => {
+      await expect(useCase.execute({ action: 'prewarm', target: 'test-zz' })).rejects.toBeInstanceOf(EntityNotFoundError);
+      expect(gateway.prewarmCalls).toEqual([]);
     });
   });
 

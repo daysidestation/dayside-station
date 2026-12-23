@@ -3596,7 +3596,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   sessionControlService.setHandlerLiveness(commandHandlerLivenessService);
   handlerCapabilities.of = (id) => commandHandlerLivenessService.capabilitiesOf(id);
 
-  const { wakeAndLoadService } = createWakeAndLoadService({
+  const { wakeAndLoadService, hubSpeakerLoad } = createWakeAndLoadService({
     deviceService: deviceServices.deviceService,
     haGateway: homeAutomationAdapters.haGateway,
     devicesConfig: devicesConfig.devices || {},
@@ -3851,6 +3851,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     fleetService: deviceFleetService,
     // Info-view warm-up (POST /device/:id/prepare): prewarm only, no screen effect.
     prewarmService,
+    // ...and for a playback-hub speaker, the hub's own prewarm (link + first track).
+    hubSpeakerLoad,
     // For the excursion guard's probe on devices running the Android kiosk app.
     httpClient: axios,
     logger: rootLogger.child({ module: 'device-api' })

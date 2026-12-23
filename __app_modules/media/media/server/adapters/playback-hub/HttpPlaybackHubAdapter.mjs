@@ -373,6 +373,40 @@ export class HttpPlaybackHubAdapter extends IPlaybackHubGateway {
   }
 
   /**
+   * Warm a speaker someone picked (`POST /api/prewarm {slot, content_id?}`):
+   * the hub pages it once if its link is down and caches the start track of
+   * `content_id`, in the background, without a sound. Refusals map as for
+   * setRepeat: 409 `not_supported` (a profile slot) is a `not_allowed` skip,
+   * 404 `unknown_target`, 400 `bad_request`.
+   *
+   * @param {string} color
+   * @param {number} slot - the slot the color is bound to
+   * @param {string|null} [contentId] - a hub content id (bare Plex id); omitted when absent
+   * @returns {Promise<CommandResult>}
+   */
+  async prewarm(color, slot, contentId = null) {
+    if (!Number.isInteger(slot) || slot < 1) {
+      throw new InfrastructureError('playback hub prewarm: slot must be a positive integer', { code: 'INVALID_SLOT', value: slot });
+    }
+    const path = '/api/prewarm';
+    const body = { slot };
+    if (typeof contentId === 'string' && contentId.length > 0) body.content_id = contentId;
+    const response = await this.#request('POST', path, body, this.#commandTimeoutMs);
+    if (response.status === 409 && response.body?.error === 'not_supported') {
+      return new CommandResult({ applied: [], skipped: [skipEntry(color, 'not_allowed')] });
+    }
+    const answer = this.#remoteAnswer(path, response);
+    if (answer.ok) {
+      this.#logger.debug?.('playback-hub.prewarm.answer', {
+        color, slot, link: answer.body?.link ?? null, caching: answer.body?.caching === true, deduped: answer.body?.deduped === true
+      });
+      return new CommandResult({ applied: [color], skipped: [] });
+    }
+    const reason = answer.reason === 'unknown_slot' ? 'unknown_target' : answer.reason === 'rejected' ? 'bad_request' : 'not_playing';
+    return new CommandResult({ applied: [], skipped: [skipEntry(color, reason, answer.message)] });
+  }
+
+  /**
    * GET /api/queue/<slot> — what the slot's player has queued.
    *
    * Answers `{ ok: true, current: number|null, items: [{index, plexId, title}] }`
