@@ -352,7 +352,7 @@ export const operations = new Map([
       '__app_modules/wellness/fitness/services/fitness-controller/simulation.mjs',
     ],
     callers: {
-      '__app_modules/wellness/fitness/server/composition/fitnessApi.mjs': '13070d0ad1b3c9ba0d70cd36133f61fe6edbed2d20392124e881b1370e7550cd',
+      '__app_modules/wellness/fitness/server/composition/fitnessApi.mjs': '9486105d121924c7b2882c318551663301f73947eca813dac290961f5e0c18ec',
     },
   }],
   ['tools/config/seed-demo-activity.mjs', {

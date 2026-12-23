@@ -4,6 +4,8 @@
  * fitness library: `plex.library_id`, or `content.library` when another
  * `content_source` is set. The Media app is not governed by this.
  */
+import { STARTER_FITNESS_LIBRARY } from './ports/IFitnessContentCatalog.mjs';
+
 const asKey = (v) => (v == null || v === '' ? null : String(v));
 
 /** The content settings the Fitness app uses: `content`, or `plex` when there is none. */
@@ -30,10 +32,13 @@ export function itemLibraryId(item) {
   return asKey(item?.metadata?.librarySectionID ?? item?.librarySectionID ?? item?.metadata?.contentLibraryId);
 }
 
-/** Fails closed: an item whose library is unknown is out of scope. */
+/**
+ * Fails closed: an item whose library is unknown is out of scope. An installed
+ * workout show is always in: an administrator chose it when installing its pack.
+ */
 export function isShowInScope(item, allowed) {
   const lib = itemLibraryId(item);
-  return lib != null && allowed.has(lib);
+  return lib != null && (lib === STARTER_FITNESS_LIBRARY || allowed.has(lib));
 }
 
 /**

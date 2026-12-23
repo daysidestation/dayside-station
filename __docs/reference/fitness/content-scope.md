@@ -37,6 +37,8 @@ The fitness menu (`nav/FitnessMenu.jsx`) reads `/api/v1/fitness/menu/:id`. It us
 
 The code is `server/application/contentScope.mjs` (rules), `FitnessConfigService` (`showScopeDenial`, `getMenuLibraries`), and the routes in `server/api/fitness.mjs`. The catalog method is `listCollectionItems` on `IFitnessContentCatalog`.
 
+Workout shows installed from the Starter Library are in scope without being listed, because an administrator installed them. Menus that are switched off stay off. See [starter-library.md](../core/starter-library.md).
+
 ## Launch logging
 
 Every fitness navigation logs `fitness-navigate` with `type`, `source` (`menu`, `session-poster`, `suggestion`, or `unknown`), `title`, `rosterSize` and the `target`, so a launch can be traced to what the screen offered and who was working out. The garage kiosk's frontend logs carry `deviceId`.
