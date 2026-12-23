@@ -153,9 +153,12 @@ export const CHIMES = [
   { file: 'audio/chimes/fanfare.wav', title: 'Small Fanfare', bpm: 200, tune: 'G4 C5 E5 G5/2 E5 G5/3' },
   { file: 'audio/chimes/bedtime.wav', title: 'Bedtime Chime', bpm: 70, tune: 'G5 E5 C5/2' },
 ];
-/** Six-minute picture films made from slow colour, for a TV with nothing else to show. */
+/**
+ * Picture films made from slow colour, for a TV with nothing else to show. Carry
+ * on leaves out anything under five minutes, so each is longer than that.
+ */
 export const FILMS = [
-  { asset: 'evening-tide.mp4', file: 'video/slow-films/Evening Tide.mp4', title: 'Evening Tide', seconds: 360 },
-  { asset: 'green-meadow.mp4', file: 'video/slow-films/Green Meadow.mp4', title: 'Green Meadow', seconds: 360 },
-  { asset: 'moonrise.mp4', file: 'video/slow-films/Moonrise.mp4', title: 'Moonrise', seconds: 330 },
+  { file: 'video/slow-films/Evening Tide.mp4', title: 'Evening Tide', seconds: 360 },
+  { file: 'video/slow-films/Green Meadow.mp4', title: 'Green Meadow', seconds: 360 },
+  { file: 'video/slow-films/Moonrise.mp4', title: 'Moonrise', seconds: 330 },
 ];

@@ -1,11 +1,10 @@
 /**
- * The demo's media library and 90 days of plays. Songs, poems, tunes and slow
+ * The demo's media library and four weeks of plays. Songs, poems, tunes and slow
  * films all live in the household's own folders, so nothing here needs Plex.
  * The history goes through the app's own play ledger rows and progress store.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { stringify } from 'yaml';
 import { buildPlayLedgerRow } from '../../../__app_modules/media/media/server/domain/playLedger.mjs';
 import { addFavourite } from '../../../__app_modules/media/media/server/domain/householdMediaList.mjs';
@@ -20,6 +19,7 @@ import { between, makeRandom, pick } from './random.mjs';
 import { dDay, historyDates } from './script.mjs';
 import { demoNow, localStamp, localToIso } from './localTime.mjs';
 import { parseTune, renderTune, renderWash, toWav, tuneSeconds } from './tones.mjs';
+import { makeFilms } from './filmClips.mjs';
 import { CHIMES, FILMS, LONG_TRACKS, POEMS, SONG_SETS, WASHES } from './mediaTexts.mjs';
 
 // Who listens and watches. A rename is an edit here only.
@@ -35,7 +35,6 @@ const SCREENS = {
   kitchen: { id: `${SCREEN_PREFIX}kitchen`, name: 'Kitchen Screen', room: 'Kitchen' },
 };
 const DECIDED_BY = 'demo-seed';
-const ASSETS = path.join(path.dirname(fileURLToPath(import.meta.url)), 'assets');
 const PLAYER = 'The Demo Music Box';
 
 const FILM_IDS = FILMS.map((film) => `files:${film.file}`);
@@ -80,6 +79,13 @@ const LISTS = {
     label: track.title, input: `files:${track.file}`, action: 'Play', uid: `demo-music-${index + 1}`,
   })) },
 };
+
+/** The lists, or with no films to show, the ones that do not need them. */
+function listsFor(withFilms) {
+  if (withFilms) return LISTS;
+  const { 'watchlists/film-night': _films, ...rest } = LISTS;
+  return { ...rest, 'menus/tv': { ...LISTS['menus/tv'], items: LISTS['menus/tv'].items.filter((item) => item.input !== 'watchlist:film-night') } };
+}
 
 const FAVOURITES = [
   ['singalong:nursery/1', 'Twinkle, Twinkle, Little Star', 'song'],
@@ -163,7 +169,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const slug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const songFile = (song) => `${String(song.number).padStart(3, '0')}-${slug(song.title)}`;
 
-function writeTexts(dataDir) {
+function writeTexts(dataDir, withFilms) {
   const content = path.join(dataDir, 'content');
   for (const set of SONG_SETS) {
     const folder = path.join(content, 'singalong', set.id);
@@ -182,10 +188,17 @@ function writeTexts(dataDir) {
   for (const { set, file, ...poem } of POEMS) {
     writeOnce(path.join(poetry, set, `${file}.yml`), stringify({ ...poem, duration: poemSeconds(poem) }));
   }
-  for (const [name, list] of Object.entries(LISTS)) writeOnce(path.join(content, 'lists', `${name}.yml`), stringify(list));
+  const [lists, before] = [listsFor(withFilms), listsFor(!withFilms)];
+  for (const name of Object.keys(LISTS)) {
+    const file = path.join(content, 'lists', `${name}.yml`);
+    // The films came or went since the last run: a list nobody has edited follows.
+    const outdated = before[name] && !same(lists[name], before[name]) && fs.existsSync(file) && fs.readFileSync(file, 'utf8') === stringify(before[name]);
+    if (outdated) fs.rmSync(file);
+    if (lists[name]) writeOnce(file, stringify(lists[name]));
+  }
 }
 
-/** Generated sound and the small bundled films. A file already there is left alone. */
+/** Generated sound. A file already there is left alone. */
 function writeMedia(mediaDir) {
   let files = 0;
   const wav = (file, make, { title, artist = PLAYER, album }) => {
@@ -202,7 +215,6 @@ function writeMedia(mediaDir) {
   for (const track of LONG_TRACKS) wav(track.file, () => renderTune(trackNotes(track), { bpm: track.bpm, rate: 8000 }), track);
   for (const wash of WASHES) wav(wash.file, () => renderWash({ ...wash, random: makeRandom(wash.file) }), wash);
   for (const chime of CHIMES) wav(chime.file, () => renderTune(parseTune(chime.tune), { bpm: chime.bpm }), { title: chime.title, album: 'Chimes' });
-  for (const film of FILMS) files += writeOnce(path.join(mediaDir, film.file), () => fs.readFileSync(path.join(ASSETS, film.asset)));
   return files;
 }
 
@@ -257,21 +269,25 @@ function occasionsFor(plays) {
     make('program:evening-wind-down', 'Evening Wind-Down', 'tv', 19.7, ['Mon', 'Tue', 'Wed', 'Thu']),
     make('watchlist:film-night', 'Film Night', 'tv', 19.2, ['Fri', 'Sat']),
     make('program:music-box', 'Cooking with the Music Box', 'kitchen', 16.5, []),
-  ];
+  ].filter((entry) => entry.evidence.days > 0);
 }
 
 /**
  * Songs, poems, tunes, films, lists and who played what. `mediaDir` may be
  * missing: the words and history are still written, only the sound is not.
- * Nothing is played that had not finished by `now`.
+ * Nothing is played that had not finished by `now`. When the films cannot be
+ * made, nothing mentions them.
  */
-export async function seedMedia({ dataDir, mediaDir, today, now, seed, timeZone, users = [], dryRun = false }) {
+export async function seedMedia({ dataDir, mediaDir, today, now, seed, timeZone, users = [], ffmpeg, dryRun = false }) {
+  const films = makeFilms({ mediaDir, ffmpeg, dryRun });
+  const withFilms = films.filmsSkipped === 0;
   const items = catalog();
   const members = new Set(users.map((user) => user.id));
   const until = demoNow({ now, today, timeZone }).getTime();
   const plays = [];
   for (const day of historyDates(today)) {
     for (const play of playsFor(day, seed)) {
+      if (!withFilms && FILM_IDS.includes(play.item)) continue;
       const localTime = localStamp(day, play.minutes);
       const startedAt = localToIso(localTime, timeZone);
       if (Date.parse(startedAt) + items.get(play.item).seconds * (play.share ?? 1) * 1000 > until) continue;
@@ -291,12 +307,12 @@ export async function seedMedia({ dataDir, mediaDir, today, now, seed, timeZone,
     rowsByDay.set(play.day, [...(rowsByDay.get(play.day) ?? []), row]);
   }
   const counts = {
-    songs: SONG_SETS.reduce((sum, set) => sum + set.songs.length, 0), poems: POEMS.length, films: FILMS.length,
-    lists: Object.keys(LISTS).length, plays: plays.length, playedItems: new Set(plays.map((play) => play.item)).size, mediaFiles: 0,
+    songs: SONG_SETS.reduce((sum, set) => sum + set.songs.length, 0), poems: POEMS.length, ...films,
+    lists: Object.keys(listsFor(withFilms)).length, plays: plays.length, playedItems: new Set(plays.map((play) => play.item)).size, mediaFiles: 0,
   };
   if (dryRun) return counts;
 
-  writeTexts(dataDir);
+  writeTexts(dataDir, withFilms);
   if (mediaDir) counts.mediaFiles = writeMedia(mediaDir);
   writeLedger(dataDir, rowsByDay);
   await writeProgress(dataDir, items, plays);
@@ -307,6 +323,7 @@ export async function seedMedia({ dataDir, mediaDir, today, now, seed, timeZone,
   if (!fs.existsSync(path.join(dataDir, 'household/media/favourites.yml'))) {
     let favourites = [];
     FAVOURITES.forEach(([id, title, type], index) => {
+      if (!withFilms && FILM_IDS.includes(id)) return;
       favourites = addFavourite(favourites, { id, title, type }, localStamp(dDay(today, 26 - index * 6), 1200));
     });
     await lists.saveFavourites(favourites);

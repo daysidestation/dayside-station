@@ -3,7 +3,7 @@
 # Move with the arrow keys, choose with Enter, go back with Escape. After ten
 # minutes alone it shows the family's pictures. The two school panels stay out of
 # sight until a reading session or a lesson is sent to this room.
-# Short addresses: /screen/living-room/films, /screen/living-room/quiz.
+# Short address: /screen/living-room/quiz.
 screen: living-room
 route: /screen/living-room
 resolution:
@@ -19,8 +19,6 @@ screensaver:
   preset: seaside
 
 routes:
-  films:
-    contentId: watchlist:film-night
   quiz:
     app: party-games
 

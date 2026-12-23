@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { stringify, parse } from 'yaml';
 import { TIME_ZONE, TODAY, renderDemoHousehold, snapshotTree } from '../../_lib/demoHousehold.mjs';
 import { seedMedia } from '../../../tools/config/demo/media.mjs';
@@ -25,6 +26,7 @@ let registry;
 let memory;
 const seed = (options = {}) => seedMedia({ ...home, today: TODAY, seed: 'test', timeZone: TIME_ZONE, ...options });
 const NOW = `${TODAY} 19:30:00`;
+const withFfmpeg = it.skipIf(spawnSync('ffmpeg', ['-version']).status !== 0);
 
 beforeAll(async () => {
   home = renderDemoHousehold();
@@ -37,7 +39,7 @@ beforeAll(async () => {
     singalong: { dataPath: path.join(content, 'singalong'), mediaPath: path.join(home.mediaDir, 'audio/singalong') },
     readalong: { dataPath: path.join(content, 'readalong'), mediaPath: path.join(home.mediaDir, 'audio/readalong') },
   }, { mediaProgressMemory: memory, configService, logger }));
-}, 60000);
+}, 180000);
 afterAll(() => home?.dispose());
 
 const item = async (id) => {
@@ -55,19 +57,26 @@ describe('demo media library', () => {
     expect(listed.items.map((entry) => entry.title)).toContain('Abide with Me');
   });
 
-  it('has poems, tagged tunes and a film with a readable length', async () => {
+  it('has poems and tagged tunes', async () => {
     const poem = await item('readalong:poetry/classics/jabberwocky');
     expect(poem.title).toBe('Jabberwocky');
     expect(poem.content.data[0][0]).toMatch(/brillig/);
     const tune = await item('files:audio/music-box/01-evening-music-box.wav');
     expect(tune).toMatchObject({ title: 'Evening Music Box', mediaType: 'audio' });
     expect(tune.metadata.artist).toBe('The Demo Music Box');
-    const film = await item('files:video/slow-films/Evening Tide.mp4');
-    expect(film.duration).toBe(360);
-    expect((await memory.findProgress(film.id, 'files')).playhead).toBeGreaterThan(100);
   });
 
-  it('fills every list, and every entry in it leads to something', async () => {
+  withFfmpeg('has films with a readable length, one of them half seen', async () => {
+    for (const [title, duration] of [['Evening Tide', 360], ['Green Meadow', 360], ['Moonrise', 330]]) {
+      expect(await item(`files:video/slow-films/${title}.mp4`)).toMatchObject({ title, duration, mediaType: 'video' });
+    }
+    const { playhead } = await memory.findProgress('files:video/slow-films/Evening Tide.mp4', 'files');
+    expect(playhead).toBeGreaterThan(100);
+    expect(playhead).toBeLessThan(330);
+    expect(fs.readdirSync(path.join(home.mediaDir, 'video/slow-films'))).toHaveLength(3);
+  });
+
+  withFfmpeg('fills every list, and every entry in it leads to something', async () => {
     const lists = registry.get('list') ?? registry.resolve('menu:tv').adapter;
     for (const id of ['menu:tv', 'menu:office', 'menu:sing-together', 'watchlist:film-night', 'watchlist:poems-to-hear', 'program:evening-wind-down', 'program:music-box']) {
       const list = await lists.getList(id);
@@ -117,13 +126,13 @@ describe('demo media home page', () => {
     });
   };
 
-  it('offers the film watched a piece at a time', async () => {
+  withFfmpeg('offers the film watched a piece at a time', async () => {
     const { items } = await service().carryOn({});
     const ids = items.map((entry) => entry.contentId ?? entry.id);
     expect(ids).toContain('files:video/slow-films/Evening Tide.mp4');
   });
 
-  it('shows favourites, and a history that names the family', async () => {
+  withFfmpeg('shows favourites, and a history that names the family', async () => {
     const memoryService = service();
     expect((await memoryService.listFavourites()).items).toHaveLength(4);
     const history = await memoryService.history({ days: 14 });
@@ -190,6 +199,30 @@ describe('demo media reruns', () => {
       expect(await lists.loadFavourites()).toEqual([]);
     } finally { other.dispose(); }
   });
+
+  it('mentions no film when they cannot be made, and brings them in once they can', async () => {
+    const other = renderDemoHousehold();
+    const mediaDir = path.join(other.work, 'films-only');
+    const run = (options) => seedMedia({ ...other, mediaDir: undefined, today: TODAY, seed: 'test', timeZone: TIME_ZONE, ...options });
+    const mentions = () => Object.entries(snapshotTree(other.dataDir))
+      .filter(([name, body]) => /^(content|household.(media|history))/.test(name) && /slow-films|film-night/.test(Buffer.from(body, 'base64').toString())).map(([name]) => name);
+    const tv = path.join(other.dataDir, 'content/lists/menus/tv.yml');
+    try {
+      expect(await run()).toMatchObject({ films: 0, filmsSkipped: 3 });
+      expect(mentions()).toEqual([]);
+      // Stand-ins: whether the files are there is all the seeder asks.
+      for (const title of ['Evening Tide', 'Green Meadow', 'Moonrise']) {
+        fs.mkdirSync(path.join(mediaDir, 'video/slow-films'), { recursive: true });
+        fs.writeFileSync(path.join(mediaDir, 'video/slow-films', `${title}.mp4`), 'x');
+      }
+      expect(await run({ mediaDir, ffmpeg: 'no-such-program' })).toMatchObject({ films: 3, filmsSkipped: 0 });
+      expect(fs.readFileSync(tv, 'utf8')).toContain('watchlist:film-night');
+      expect(fs.existsSync(path.join(other.dataDir, 'content/lists/watchlists/film-night.yml'))).toBe(true);
+      fs.appendFileSync(tv, '# ours now\n');
+      await run();
+      expect(fs.readFileSync(tv, 'utf8')).toContain('# ours now');
+    } finally { other.dispose(); }
+  }, 60000);
 
   it('writes nothing in a dry run, and needs no media folder', async () => {
     const other = renderDemoHousehold();
