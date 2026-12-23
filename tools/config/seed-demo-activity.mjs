@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
+import { acquireExclusiveFileLock } from '../../__backend/src/0_system/utils/exclusiveFileLock.mjs';
 import { readContent } from './demo/content.mjs';
 import { makeRandom, pick } from './demo/random.mjs';
 import { localStamp, localToIso } from './demo/localTime.mjs';
@@ -327,6 +328,8 @@ async function main() {
   if (!fs.existsSync(marker) || fs.readFileSync(marker, 'utf8').trim() !== MARKER_VALUE) {
     throw new Error('Refusing to seed: rendered demo marker is missing or invalid: ' + marker);
   }
+  // Two runs at once would each take the other's rows for a visitor's.
+  if (!options.dryRun) lock = await acquireExclusiveFileLock(path.join(dataDir, 'demo-seed.lock'));
   const householdPath = path.join(dataDir, 'household', 'household.yml');
   if (!fs.existsSync(householdPath)) throw new Error('Rendered demo household is missing household/household.yml');
   const household = readYaml(householdPath, {});
@@ -376,9 +379,16 @@ async function main() {
   if (failed.length) throw new Error(failed.join('; '));
 }
 
+let lock;
 try {
   await main();
 } catch (error) {
-  console.error('Demo activity seed failed: ' + error.message);
-  process.exitCode = 1;
+  if (error.code === 'FILE_LOCK_HELD') {
+    console.log('Another run is already writing this demo; leaving it to that one.');
+  } else {
+    console.error('Demo activity seed failed: ' + error.message);
+    process.exitCode = 1;
+  }
+} finally {
+  await lock?.release();
 }

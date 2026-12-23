@@ -11,6 +11,7 @@ import { readContent } from './content.mjs';
 import { PREFIX, isoAt } from './personal-files.mjs';
 import { historyDates, scriptDay } from './script.mjs';
 import { shiftDate } from './random.mjs';
+import { writeWhole } from './wholeFile.mjs';
 
 const { cards: CARDS } = readContent('personal/triage');
 const CARD_DAYS = 3;
@@ -66,8 +67,7 @@ export function writeMailbox(dataDir, username, items) {
   const file = path.join(dataDir, MAILBOX_FILE);
   const text = JSON.stringify({ [username]: items.filter(({ kind }) => kind === 'email').map(({ row }) => row) });
   if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text) return;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, text);
+  writeWhole(file, text);
 }
 
 /** The organizer's to-do list as last collected, with what visitors did to it. */

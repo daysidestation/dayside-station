@@ -23,6 +23,7 @@ import { dateOf, readContent } from './content.mjs';
 import { makeCoinSound, makeFilms } from './filmClips.mjs';
 import { makeGameSounds } from './gameSounds.mjs';
 import { CALM, CHIMES, LIBRARY, PLAYER, POEM_SETS, SONG_SETS, TRACKS, inGroup, poemSeconds, songNotes, trackNotes } from './mediaTexts.mjs';
+import { writeWhole } from './wholeFile.mjs';
 
 // Marks this seeder's own rows.
 const SCREEN_PREFIX = 'browser:demo-';
@@ -85,8 +86,7 @@ const pathsFor = (dataDir) => ({ getHouseholdPath: (relative = '') => path.join(
 /** Writes a file that is not there yet; one somebody has changed since is left alone. */
 function writeOnce(file, body) {
   if (fs.existsSync(file)) return 0;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, typeof body === 'function' ? body() : body);
+  writeWhole(file, typeof body === 'function' ? body() : body);
   return 1;
 }
 

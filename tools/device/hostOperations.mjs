@@ -356,9 +356,9 @@ export const operations = new Map([
     },
   }],
   ['tools/config/seed-demo-activity.mjs', {
-    digest: 'ad3bf0f98dacb278c9e0d1a74051f56ae45b32702928e0e1081f631513b6f0b5',
+    digest: 'c8308a24eb11bf9a2b627902d4e117305d15a612de121daee49c69ceadd6aaa2',
     type: 'tool', purpose: 'Demo marker in the rendered data directory named on the command line',
-    sites: ['read:327'],
+    sites: ['read:328'],
   }],
   ['__backend/src/0_system/utils/exclusiveFileLock.test.mjs', {
     digest: '2cb6260bbc304e88a215041dc3f93befa51b1e4f2a6777bfa656e4c8b4e10eac',

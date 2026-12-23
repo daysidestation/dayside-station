@@ -33,6 +33,7 @@ import { localStamp, localToIso } from './localTime.mjs';
 import { makeRandom, shiftDate } from './random.mjs';
 import { COURSES } from './school-courses.mjs';
 import { SCRIPT_DAYS, dDay, historyDates, scriptDay } from './script.mjs';
+import { writeWhole } from './wholeFile.mjs';
 
 const SETTINGS = readContent('school/settings');
 const NOTES = readContent('school/notes');
@@ -63,13 +64,6 @@ function readText(file) {
   catch (error) { if (error.code === 'ENOENT') return null; throw error; }
 }
 const readYaml = file => yaml.load(readText(file) ?? '') ?? null;
-
-function writeText(file, text) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const partial = `${file}.demo-partial`;
-  fs.writeFileSync(partial, text);
-  fs.renameSync(partial, file);
-}
 
 function listFiles(folder) {
   if (!fs.existsSync(folder)) return [];
@@ -113,7 +107,7 @@ class Ledger {
       return false;
     }
     if (current !== text) {
-      writeText(file, text);
+      writeWhole(file, text);
       this.writes += 1;
     }
     this.after[key] = hash(text);
@@ -160,7 +154,7 @@ class Ledger {
     }
     const text = dump(value);
     if (current === text || (current !== null && JSON.stringify(yaml.load(current)) === JSON.stringify(value))) return;
-    writeText(file, text);
+    writeWhole(file, text);
     this.writes += 1;
   }
 
@@ -179,7 +173,7 @@ class Ledger {
 
   save() {
     const text = `${JSON.stringify(Object.fromEntries(Object.entries(this.after).sort(([a], [b]) => (a < b ? -1 : 1))), null, 1)}\n`;
-    if (text !== this.text) writeText(this.file, text);
+    if (text !== this.text) writeWhole(this.file, text);
   }
 }
 
@@ -378,8 +372,7 @@ async function writePosters(mediaDir) {
       if (line && ink.measureText(`${line} ${word}`).width > 330) { ink.fillText(line, 34, y); y += 54; line = word; } else line = line ? `${line} ${word}` : word;
     }
     ink.fillText(line, 34, y);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, canvas.toBuffer('image/jpeg', { quality: 0.85 }));
+    writeWhole(file, canvas.toBuffer('image/jpeg', { quality: 0.85 }));
     written += 1;
   }
   return written;
@@ -394,7 +387,8 @@ async function writeTerm({ periodStore, ledger, termStart, stamp }) {
   const periods = periodStore.listPeriods() ?? [];
   const others = periods.filter(period => period.periodId !== TERM_ID);
   const mine = periods.find(period => period.periodId === TERM_ID);
-  const changed = mine ? !ledger.untouched('term', mine) : ledger.before.term !== undefined;
+  // The same term already there is ours: a stopped run may have written it without noting it.
+  const changed = mine ? hash(mine) !== hash(term) && !ledger.untouched('term', mine) : ledger.before.term !== undefined;
   if (changed || others.some(period => period.kind === 'term' && period.startsAt < term.endsAt && term.startsAt < period.endsAt)) {
     if (ledger.before.term !== undefined || mine) ledger.carry('term');
     return;
@@ -457,7 +451,7 @@ async function writeCodes({ learners, onceFile, tokens, at }) {
         token: `sch:${body}`, tokenClass: 'subject_next', at, accessCode, accessCodeExpiresAt: CODES_LAST_UNTIL,
         subject: { learnerId: person.person, subject, ...(reading ? { continueToday: true, program: 'book-log' } : {}) },
       });
-      await onceFile(path.join(tokens, `${body}.yml`), file => writeText(file, dump(record)));
+      await onceFile(path.join(tokens, `${body}.yml`), file => writeWhole(file, dump(record)));
     }
   }
 }
@@ -522,14 +516,14 @@ export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo',
   const assignments = new YamlAssignmentStore(options);
   const onceFile = (file, write) => ledger.once(`once:${path.relative(dataDir, file)}`, () => fs.existsSync(file), () => write(file));
 
-  await onceFile(household('school', 'school.yml'), file => writeText(file, `# School settings for the demo household.\n${dump({
+  await onceFile(household('school', 'school.yml'), file => writeWhole(file, `# School settings for the demo household.\n${dump({
     teachers: TEACHERS.filter(present).map(teacher => teacher.person), learners: everyone.map(({ person }) => person), ...SETTINGS.school,
   })}`));
   for (const course of COURSES) {
     const folder = `content/school/${course.folder}`;
     ledger.put(`${folder}/_index.yml`, dump(course.index));
     for (const lesson of course.lessons) ledger.put(`${folder}/${lesson.file}.yml`, dump(lesson.bank));
-    await onceFile(household('school', 'plans', 'syllabi', `${course.id}.yml`), file => writeText(file, dump({
+    await onceFile(household('school', 'plans', 'syllabi', `${course.id}.yml`), file => writeWhole(file, dump({
       schema: 'school.syllabus/v1', syllabusId: course.id, title: course.title, courseId: course.id,
       profile: SETTINGS.worksheet, passing: course.passPercent, schedule: { daysOfWeek: course.meets },
     })));
@@ -542,7 +536,7 @@ export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo',
   for (const { isbn, title, author, year, pages } of BOOKS) {
     await onceFile(household('books', `${isbn}.yml`), (file) => {
       const book = createBookRecord({ source: MANUAL_SOURCE, isbn13: isbn, title, authors: [author], publishedYear: year, pageCount: pages, language: 'en' });
-      writeText(file, dump({ ...structuredClone(book), cachedAt: stamp(start, 5 * 60) }));
+      writeWhole(file, dump({ ...structuredClone(book), cachedAt: stamp(start, 5 * 60) }));
     });
   }
 

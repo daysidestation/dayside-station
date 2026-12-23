@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import { scriptDay } from '../script.mjs';
+import { writeWhole } from '../wholeFile.mjs';
 
 /** Records whose id starts with this were written by the seeder; everything else is kept. */
 export const SEEDED = 'demo-';
@@ -16,10 +17,7 @@ export function readYaml(file, fallback) {
 /** Replaces a file in one step; leaves it alone when it already holds these contents. */
 export function writeFile(file, contents) {
   if (fs.existsSync(file) && fs.readFileSync(file).equals(Buffer.from(contents))) return;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const temporary = `${file}.tmp-${process.pid}`;
-  fs.writeFileSync(temporary, contents);
-  fs.renameSync(temporary, file);
+  writeWhole(file, contents);
 }
 
 export const writeYaml = (file, value) => writeFile(file, yaml.dump(value, { noRefs: true, lineWidth: 120 }));

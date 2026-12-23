@@ -56,7 +56,9 @@ export function openLedger(dataDir, area) {
   function merge(key, existing, generated, idOf = idOfRow) {
     const rows = Array.isArray(existing) ? existing : [];
     const known = existing == null ? null : book.rows[key];
-    const ours = (row) => (known ? known[idOf(row)] === digest(row) : isOurs(row));
+    // A row just like the one coming now is ours too: a stopped run wrote it without noting it here.
+    const coming = new Map(generated.map((row) => [idOf(row), digest(row)]));
+    const ours = (row) => (known ? [known[idOf(row)], coming.get(idOf(row))].includes(digest(row)) : isOurs(row));
     const kept = rows.filter((row) => !ours(row));
     const taken = new Set(kept.map(idOf).filter(Boolean));
     const present = new Set(rows.map(idOf));

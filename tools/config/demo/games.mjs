@@ -29,6 +29,7 @@ import { minutesOf } from './household/files.mjs';
 import { historyDates } from './script.mjs';
 import { demoNow, localStamp, localToIso } from './localTime.mjs';
 import { between, makeRandom, pick } from './random.mjs';
+import { writeWhole } from './wholeFile.mjs';
 
 const { people: PEOPLE, chess: CHESS, arcade: ARCADE_PLAYERS } = readContent('games/players');
 const ARCADE = readContent('games/arcade');
@@ -41,8 +42,7 @@ const isFriday = (day) => new Date(`${day}T12:00:00Z`).getUTCDay() === 5;
 
 function writeMissing(file, text) {
   if (fs.existsSync(file)) return 0;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, text);
+  writeWhole(file, text);
   return 1;
 }
 
