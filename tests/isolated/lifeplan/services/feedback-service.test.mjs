@@ -40,6 +40,11 @@ describe('FeedbackService', () => {
     expect(savedPlan.feedback[0].content).toBe('Struggled with long run today');
   });
 
+  it('finds feedback in a period by the date the plan stores', () => {
+    mockPlan.feedback = [{ date: '2026-06-02T12:00:00.000Z', content: 'in' }, { date: '2026-07-02T12:00:00.000Z', content: 'out' }];
+    expect(service.getFeedback('testuser', { start: '2026-06-01', end: '2026-06-07' }).map((row) => row.content)).toEqual(['in']);
+  });
+
   it('records an observation without element link', () => {
     service.recordObservation('testuser', {
       text: 'Feeling good about life direction',

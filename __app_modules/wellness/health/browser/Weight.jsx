@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
+import { StateMessage } from "../../../../frontend/src/lib/ui/states.jsx";
 import "./Weight.scss";
 import Highcharts from 'highcharts';
 import HighchartsReact from 'highcharts-react-official';
@@ -12,6 +13,7 @@ import minusIcon from "../../../../frontend/src/assets/icons/minus.svg";
 export default function Weight() {
     const [weightData, setWeightData] = useState([]);
     const [today, setToday] = useState({});
+    const [answer, setAnswer] = useState('loading'); // 'loading' | 'loaded' | 'failed'
   const reloadData = () => {
     DaysideAPI('/api/v1/lifelog/weight').then((response) => {
         
@@ -21,8 +23,9 @@ export default function Weight() {
 		const sortedList = keys.map(key => list[key]).sort((a, b) => new Date(a.date) - new Date(b.date));
 		const today = sortedList[sortedList.length - 1];
         setToday(today);
+        setAnswer('loaded');
     }
-    );
+    ).catch(() => setAnswer('failed')); // DaysideAPI has already logged it
   }
 
     useEffect(() => {
@@ -31,7 +34,12 @@ export default function Weight() {
         return () => clearInterval(interval);
     }, []);
 
-    if (!today || Object.keys(today).length === 0) {
+    const blank = !today || Object.keys(today).length === 0;
+    if (blank && answer !== 'loading') {
+        return <div className="weight"><StateMessage role="status" title={answer === 'failed' ? 'Weight is not available right now' : 'No weight recorded yet'} /></div>;
+    }
+
+    if (blank) {
         return (
             <div className="weight">
                 <table style={{width: "100%", borderCollapse: "collapse"}}>

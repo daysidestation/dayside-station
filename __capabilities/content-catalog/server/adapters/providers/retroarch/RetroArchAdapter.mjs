@@ -174,7 +174,7 @@ export class RetroArchAdapter {
     return Object.entries(consoles).map(([id, cfg]) => {
       const gameCount = (this.#catalog.games?.[id] || []).length;
       const compoundId = `retroarch:${id}`;
-      return new Item({
+      return Object.assign(new Item({
         id: compoundId,
         source: 'retroarch',
         localId: id,
@@ -182,7 +182,7 @@ export class RetroArchAdapter {
         type: 'console',
         metadata: { type: 'console', gameCount, menuStyle: cfg.menuStyle },
         actions: { list: { contentId: compoundId } }
-      });
+      }), { childCount: gameCount });
     });
   }
 

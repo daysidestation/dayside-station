@@ -13,6 +13,13 @@ import getLogger from "../../../../frontend/src/lib/logging/Logger.js";
 import "./VideoCall.scss";
 
 export default function VideoCall({ deviceId, clear }) {
+  if (!deviceId) {
+    return <p className="videocall-tv__no-screen">Video calls open on a household screen. This browser is not set up as one.</p>;
+  }
+  return <ScreenVideoCall deviceId={deviceId} clear={clear} />;
+}
+
+function ScreenVideoCall({ deviceId, clear }) {
   const { devices, loading, hasResult, error } = useDeviceConfig({
     retryTransient: false,
     clearDataOnError: true,

@@ -3,6 +3,7 @@ import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import AskSession from '../ask/AskSession.jsx';
 import { openPianoCourseLesson } from './pianoContentOpen.js';
+import { idSegment } from './contentPaths.js';
 import { todayPart, partLabel } from './modes/Videos/lessonSplit.js';
 
 let _logger;
@@ -41,7 +42,7 @@ export default function TodaysLessonGate({
     // page can always find the lesson, where a dead tap teaches nothing.
     if (!opened && course?.id) {
       logger().warn('piano.lesson-gate.launch-fallback', { courseId: course.id, lessonId: lesson?.id });
-      navigate(`${basePath}/videos/${String(course.id).replace(/^plex:/, '')}`);
+      navigate(`${basePath}/videos/${idSegment(course.id)}`);
     }
   }, [course, lesson, basePath, navigate]);
 

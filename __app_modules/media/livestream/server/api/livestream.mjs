@@ -3,8 +3,8 @@
  *
  * Endpoints:
  * - GET    /:channel/listen          — Audio stream (chunked AAC)
- * - GET    /channels                 — List all channels
- * - POST   /channels                 — Create a channel
+ * - GET    /channels                 — List all channels, with the written ones that are off
+ * - POST   /channels                 — Create a channel, or start a written one
  * - GET    /:channel                 — Channel status
  * - PUT    /:channel                 — Update channel config
  * - DELETE /:channel                 — Destroy a channel
@@ -44,7 +44,7 @@ export function createLivestreamRouter(config) {
     const { name, ...channelConfig } = req.body;
     if (!name) return res.status(400).json({ error: 'Channel name is required' });
     try {
-      channelManager.create(name, channelConfig);
+      channelManager.start(name, channelConfig);
       res.status(201).json(channelManager.getStatus(name));
     } catch (err) {
       res.status(409).json({ error: err.message });

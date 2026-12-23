@@ -155,3 +155,13 @@ it('lists only paired non-controllers as view-only, not whatever a search turned
   expect(await screen.findByText(/NVIDIA SHIELD Remote — Connected/)).toBeTruthy();
   expect(screen.queryByText(/webOS|Unnamed/)).toBeNull();
 });
+
+it('says plainly that an ordinary browser has no paired controllers, and still offers live input', async () => {
+  const client = { state: vi.fn(async () => { throw new Error('This screen has no fleet device identity.'); }), command: vi.fn() };
+  render(<ControllerManager deviceId={null} client={client} onClose={() => {}} />);
+  await act(async () => {});
+  expect(screen.getByRole('status').textContent).toContain('This browser is not one of the household’s screens');
+  expect(screen.queryByText(/fleet device identity/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Find new controllers' })).toBeNull();
+  expect(screen.getByRole('complementary', { name: 'Live input' })).toBeTruthy();
+});

@@ -437,7 +437,7 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
               <strong>{s.title}</strong><span>{s.description || (s.setup === 'none' ? 'Jump right in' : s.setup === 'teams' ? 'Team play' : 'Choose your players')}</span>{s.valid && s.roundCount ? <small>{s.roundCount} {s.roundCount === 1 ? 'round' : 'rounds'}</small> : null}{!s.valid && <small>{s.error}</small>}
             </button>
           ))}
-          {flow.sets.length === 0 && <p>No mounted party-games experiences are available.</p>}
+          {flow.sets.length === 0 && <p>No party games are set up yet.</p>}
         </div>
       )}
 

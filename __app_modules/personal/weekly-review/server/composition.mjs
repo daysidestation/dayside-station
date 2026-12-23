@@ -3,6 +3,7 @@ import { scopedGateway } from "#apps/common/ports/IAIGateway.mjs";
 import { FilesystemWeeklyReviewStore } from "./adapters/persistence/FilesystemWeeklyReviewStore.mjs";
 import { NodeCommandRunner } from "#adapters/process/NodeCommandRunner.mjs";
 import { WeeklyReviewImmichAdapter } from "./adapters/WeeklyReviewImmichAdapter.mjs";
+import { WeeklyReviewNoPhotosAdapter } from "./adapters/WeeklyReviewNoPhotosAdapter.mjs";
 import { WeeklyReviewCalendarAdapter } from "./adapters/WeeklyReviewCalendarAdapter.mjs";
 import { WeeklyReviewSchoolAdapter } from "./adapters/WeeklyReviewSchoolAdapter.mjs";
 import { WeeklyReviewService } from "./application/WeeklyReviewService.mjs";
@@ -10,24 +11,41 @@ import { SchoolShowcaseService } from "./application/SchoolShowcaseService.mjs";
 import { LearnerWinsService } from "./application/LearnerWinsService.mjs";
 import { createWeeklyReviewRouter } from "./api/weekly-review.mjs";
 
-export async function installWeeklyReview({ configService, dataService, immichConfig, sharedAiGateway, rootLogger, householdId, userDataService, dataBasePath, mediaBasePath, fitnessServices, v1Routers, schoolLearnerWork = null, economyService = null, fitnessRings = null, learners = null }) {
+/** The photo source: Immich when it is configured, otherwise days without photos. */
+async function createPhotoSource({ configService, householdId, immichConfig, rootLogger }) {
+  if (!immichConfig) return new WeeklyReviewNoPhotosAdapter();
+  const { ImmichClient } = await import("../../../../__capabilities/content-catalog/server/adapters/providers/gallery/immich/ImmichClient.mjs");
+  return new WeeklyReviewImmichAdapter(
+    {
+      priorityPeople: [],
+      proxyPath: '/api/v1/proxy/immich',
+      hiddenTags: configService.getHouseholdAppConfig(householdId, 'weekly-review')?.hiddenTags,
+    },
+    { client: new ImmichClient(immichConfig, { httpClient: axios }), logger: rootLogger.child({ module: 'weekly-review-immich' }) }
+  );
+}
 
-    const { ImmichClient } = await import("../../../../__capabilities/content-catalog/server/adapters/providers/gallery/immich/ImmichClient.mjs");
-    const wrImmichClient = new ImmichClient(immichConfig, { httpClient: axios });
+function createCalendarSource({ configService, dataService, householdId, rootLogger }) {
+  return new WeeklyReviewCalendarAdapter(
+    {
+      householdId,
+      defaultUser: configService.getHeadOfHousehold?.() || 'user_1',
+      timezone: configService.getTimezone?.() || 'UTC',
+    },
+    {
+      loadLifelogCalendar: (username) => dataService.user.read('lifelog/calendar', username),
+      loadCurrentCalendar: (username) => dataService.user.read('current/calendar', username),
+      loadSharedCalendar: (hid) => dataService.household.read('calendar/calendar', hid),
+      logger: rootLogger.child({ module: 'weekly-review-calendar' }),
+    }
+  );
+}
+
+export async function installWeeklyReview({ configService, dataService, immichConfig, sharedAiGateway, rootLogger, householdId, dataBasePath, mediaBasePath, fitnessServices, v1Routers, schoolLearnerWork = null, economyService = null, fitnessRings = null, learners = null }) {
+
     const weeklyReviewAi = scopedGateway(sharedAiGateway, { app: 'weekly-review' });
-    const weeklyReviewImmichAdapter = new WeeklyReviewImmichAdapter(
-      {
-        priorityPeople: [],
-        proxyPath: '/api/v1/proxy/immich',
-        hiddenTags: configService.getHouseholdAppConfig(householdId, 'weekly-review')?.hiddenTags,
-      },
-      { client: wrImmichClient, logger: rootLogger.child({ module: 'weekly-review-immich' }) }
-    );
-
-    const weeklyReviewCalendarAdapter = new WeeklyReviewCalendarAdapter(
-      { householdId, defaultUser: configService.getHeadOfHousehold?.() || 'user_1' },
-      { userDataService, logger: rootLogger.child({ module: 'weekly-review-calendar' }) }
-    );
+    const weeklyReviewPhotos = await createPhotoSource({ configService, householdId, immichConfig, rootLogger });
+    const weeklyReviewCalendarAdapter = createCalendarSource({ configService, dataService, householdId, rootLogger });
 
     // Weather history store for weekly review (reads daily snapshots)
     const { YamlWeatherDatastore } = await import("#adapters/persistence/yaml/YamlWeatherDatastore.mjs");
@@ -73,7 +91,7 @@ export async function installWeeklyReview({ configService, dataService, immichCo
         timezone: configService.getTimezone?.() || 'UTC',
       },
       {
-        immichAdapter: weeklyReviewImmichAdapter,
+        immichAdapter: weeklyReviewPhotos,
         calendarData: weeklyReviewCalendarAdapter,
         sessionService: fitnessServices?.sessionService || null,
         weatherStore: wrWeatherStore,

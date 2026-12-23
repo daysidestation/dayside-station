@@ -97,7 +97,7 @@ const FitnessModuleMenu = ({ activeModuleMenuId, onModuleSelect, onBack: _onBack
       try {
         const config = await DaysideAPI('/api/v1/fitness');
         const fitnessConfig = config?.fitness || config;
-        const menus = fitnessConfig?.plex?.app_menus || [];
+        const menus = (fitnessConfig?.content || fitnessConfig?.plex)?.app_menus || [];
         const menu = menus.find(m => String(m.id) === String(activeModuleMenuId));
         setMenuConfig(menu);
       } catch (err) {
@@ -111,7 +111,7 @@ const FitnessModuleMenu = ({ activeModuleMenuId, onModuleSelect, onBack: _onBack
 
   const availableModules = useMemo(() => {
     // The menu is fully config-driven: items come from fitness.yml's
-    // `plex.app_menus[].items` (SSoT). Each id is resolved to its registered
+    // `content.app_menus[].items` (or the older `plex` section) (SSoT). Each id is resolved to its registered
     // manifest; items without a manifest are dropped. Nothing is injected here.
     // Camera view is additionally withheld while capture is suppressed for the
     // playing item — manifest.requires is decorative and gates nothing.

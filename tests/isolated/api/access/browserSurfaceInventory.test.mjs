@@ -27,7 +27,7 @@ it('reports both Finance paths, nested Admin entries and screen apps from the sh
   }
   const main = readFileSync('frontend/src/main.jsx', 'utf8');
   expect(main).toContain('const developmentRoute = element => import.meta.env.DEV ? element : <Blank />');
-  expect(main).toContain('<Route path="*" element={<Blank />} />');
+  expect(main).toContain('<Route path="*" element={<NotFound />} />');
   expect(installed.opaque).toEqual([]);
   const guarded = installed.mounted.filter(row => row.operation.startsWith('/admin/') || ['nested:/admin/*', '/budget', '/finances'].includes(row.operation));
   expect(guarded.every(row => row.surfaceId === (row.operation.includes('/admin/') ? 'admin' : 'finance-household'))).toBe(true);

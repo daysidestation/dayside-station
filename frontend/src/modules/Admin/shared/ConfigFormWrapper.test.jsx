@@ -116,6 +116,35 @@ describe('ConfigFormWrapper', () => {
     expect(screen.queryByText('structured form')).toBeNull();
   });
 
+  describe('when the file does not exist yet', () => {
+    const missing = Object.assign(new Error('HTTP 404: Not Found - {"error":"File not found"}'), { status: 404 });
+    const show = (props) => {
+      Object.assign(mockConfig, { data: null, raw: '', error: missing, readError: missing });
+      r(
+        <MemoryRouter>
+          <ConfigFormWrapper filePath="household/gratitude/config.yml" title="Gratitude" {...props}>
+            {({ raw }) => <div>editor [{raw}]</div>}
+          </ConfigFormWrapper>
+        </MemoryRouter>
+      );
+      expect(screen.queryByText(/404/)).toBeNull();
+    };
+
+    it('says the app is not set up and offers to start its file', () => {
+      show();
+      expect(screen.getByText('Gratitude is not set up yet')).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Open YAML editor' })).toHaveAttribute(
+        'href', '/admin/system/config/household/gratitude/config.yml',
+      );
+    });
+
+    it('opens the raw editor empty and says saving creates the file', () => {
+      show({ rawMode: true });
+      expect(screen.getByText('editor []')).toBeTruthy();
+      expect(screen.getByText('This file does not exist yet. Saving creates it.')).toBeTruthy();
+    });
+  });
+
   it('shows the Unsaved badge when dirty', () => {
     mockConfig.dirty = true;
     r(

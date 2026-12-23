@@ -20,6 +20,13 @@ describe('FinanceChart', () => {
     expect(screen.getByText('Sign in to see finances')).toBeTruthy();
   });
 
+  it('shows what was spent, not the budget that is still planned', async () => {
+    api.mockResolvedValue({ budget: 100, balance: 40, spending: 100, spent: 60 });
+    render(<FinanceChart />); await flush();
+    expect(screen.getByText('$60')).toBeTruthy();
+    expect(screen.queryByText('$100')).toBeNull();
+  });
+
   it('says finances are unavailable on another failure, then recovers without a reload', async () => {
     api.mockRejectedValueOnce(refused(502)).mockResolvedValue(month);
     render(<FinanceChart />); await flush();

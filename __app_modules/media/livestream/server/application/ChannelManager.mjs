@@ -9,6 +9,15 @@ export function toChannelStatus(channel) {
     soundboard: channel.soundboard,
   };
 }
+
+/** The household's own channels: entries with a name, each name once. */
+function namedDefinitions(definitions) {
+  const byName = new Map();
+  for (const definition of Array.isArray(definitions) ? definitions : []) {
+    if (typeof definition?.name === 'string' && definition.name.trim() && !byName.has(definition.name)) byName.set(definition.name, definition);
+  }
+  return byName;
+}
 import { ProgramRunner } from "../domain/ProgramRunner.mjs";
 import { assertStreamChannelRuntime, assertStreamChannelRuntimeFactory } from "./ports/IStreamChannelRuntime.mjs";
 
@@ -28,15 +37,19 @@ export class ChannelManager {
   #clock;
   #random;
   #scheduler;
+  #loadDefinitions;
 
   /**
    * @param {Object} config
    * @param {Function} config.broadcastEvent
    * @param {Function} config.createChannelRuntime - creates an infrastructure-owned channel runtime
    * @param {Function} config.loadProgram - (programPath) => parsed program definition
+   * @param {Function} [config.loadDefinitions] - () => the channels the household wrote down:
+   *   [{ name, description, ambient, format, bitrate, soundboard, playlist }]. They are listed as
+   *   `off` and never start by themselves; `start` gives one its written settings and playlist.
    * @param {Object} [config.logger]
    */
-  constructor({ broadcastEvent, createChannelRuntime, loadProgram, clock, random, scheduler, logger = console }) {
+  constructor({ broadcastEvent, createChannelRuntime, loadProgram, loadDefinitions = () => [], clock, random, scheduler, logger = console }) {
     assertStreamChannelRuntimeFactory(createChannelRuntime);
     if (typeof loadProgram !== 'function') throw new Error('ChannelManager requires loadProgram');
     if (typeof clock !== 'function') throw new Error('ChannelManager requires clock');
@@ -45,6 +58,7 @@ export class ChannelManager {
     this.#broadcastEvent = broadcastEvent;
     this.#createChannelRuntime = createChannelRuntime;
     this.#loadProgram = loadProgram;
+    this.#loadDefinitions = loadDefinitions;
     this.#clock = clock;
     this.#random = random;
     this.#scheduler = scheduler;
@@ -67,6 +81,16 @@ export class ChannelManager {
     this.#startAmbient(name);
     this.#logger.info?.('livestream.channel.created', { name, format: channel.format, bitrate: channel.bitrate });
     this.#broadcast(name);
+  }
+
+  /** Turn a channel on: one the household wrote down comes up with its settings and playlist. */
+  start(name, config = {}) {
+    const definition = this.#definitions().get(name) ?? {};
+    this.create(name, { ...definition, ...config });
+    const playlist = (Array.isArray(definition.playlist) ? definition.playlist : []).filter((file) => typeof file === 'string');
+    if (!playlist.length) return;
+    this.queueFiles(name, playlist);
+    this.#feedNext(name);
   }
 
   destroy(name) {
@@ -150,8 +174,27 @@ export class ChannelManager {
     return toChannelStatus(channel);
   }
 
+  /** The written channels first, on or off, then any others that are on. */
   listChannels() {
-    return [...this.#channels.values()].map(({ channel }) => toChannelStatus(channel));
+    const definitions = this.#definitions();
+    const written = [...definitions.values()].map((definition) => ({
+      ...(this.#channels.has(definition.name)
+        ? this.getStatus(definition.name)
+        : { ...toChannelStatus(new StreamChannel(definition)), status: 'off' }),
+      saved: true,
+      description: typeof definition.description === 'string' ? definition.description : null,
+    }));
+    const others = [...this.#channels.keys()].filter((name) => !definitions.has(name)).map((name) => this.getStatus(name));
+    return [...written, ...others];
+  }
+
+  #definitions() {
+    try {
+      return namedDefinitions(this.#loadDefinitions());
+    } catch (error) {
+      this.#logger.warn?.('livestream.definitions.unreadable', { error: error?.message });
+      return new Map();
+    }
   }
 
   async startProgram(name, programName, programDef) {

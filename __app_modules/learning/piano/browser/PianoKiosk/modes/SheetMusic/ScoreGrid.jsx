@@ -79,7 +79,7 @@ export default function ScoreGrid({ groups = [], onSelect, trackRef = null }) {
       )}
       {loading && <SkeletonPoster count={8} />}
       {!loading && all.length === 0 && (
-        <PianoEmpty message={error || (active ? 'No scores found.' : 'No sheet music has been set up yet.')} />
+        <PianoEmpty message={error ? 'The sheet music could not be loaded.' : (active ? 'No scores found.' : 'No sheet music has been set up yet.')} />
       )}
       {all.length > 0 && (
         <ul

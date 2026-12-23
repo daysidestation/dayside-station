@@ -62,6 +62,8 @@ html[data-browser-app-viewport] {
   &__title { margin: 0; color: var(--ds-text-high); font-weight: 600; }
   &__detail { margin: 0; font-size: var(--ds-type-detail); color: var(--ds-text-mid); }
 
+  &__technical { font-size: var(--ds-type-detail); color: var(--ds-text-mid); overflow-wrap: anywhere; }
+
   &--error &__title { color: var(--ds-danger); }
 }
 

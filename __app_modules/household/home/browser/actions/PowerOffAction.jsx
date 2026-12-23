@@ -23,7 +23,10 @@ export default function PowerOffAction({ path, target, clear }) {
   const { run, saving, failure } = useSheetSubmission(close);
   const { regionProps, focus } = useFocusRegion(saving);
   const turnOff = () => run(async () => {
-    const result = await DaysideAPI(path);
+    const result = await DaysideAPI(path).catch((error) => {
+      // 503: the server has no home controller to ask.
+      throw error?.status === 503 ? new Error('The home controller is not connected, so the TV was not turned off.') : error;
+    });
     if (result?.ok === false) throw new Error(result.error || 'The TV did not confirm it was off.');
   }, { valid: !closed.current });
 

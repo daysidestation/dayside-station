@@ -53,7 +53,7 @@ const PHONE_QUERY = '(max-width: 760px)';
 function TeacherShell({ PianoProgramsPanel }) {
   const schoolApi = useSchoolApi();
   const {
-    status, configured, teachers, currentTeacher, claim, release,
+    status, configured, notSetUp, teachers, currentTeacher, claim, release,
     pickerOpen, openPicker, closePicker,
   } = useTeacherProfile();
   const initial = useMemo(() => parseTeacherPath(window.location.pathname), []);
@@ -248,7 +248,7 @@ function TeacherShell({ PianoProgramsPanel }) {
             <SchoolButton variant="plain" type="button" className="teacher-workspace__brand" onClick={() => goGlobal('dashboard')}><span>School</span><strong>Teacher</strong></SchoolButton>
             <div className="teacher-workspace__context" title={context}>{context}</div>
             {noTeachers ? (
-              <div className="teacher-console__no-teachers">{configured ? 'Configured teachers do not resolve to the roster.' : 'No teachers configured in school.yml.'}</div>
+              <div className="teacher-console__no-teachers">{configured ? 'Configured teachers do not resolve to the roster.' : 'No teachers yet'}</div>
             ) : (
               <div className="teacher-console__identity">
                 <SchoolButton variant="plain" type="button" className="teacher-console__chip" onClick={openPicker}
@@ -300,6 +300,12 @@ function TeacherShell({ PianoProgramsPanel }) {
             </div>
           )}
           <main className="teacher-console__body" id="teacher-main">
+            {notSetUp && (
+              <section className="teacher-panel" role="status">
+                <h2 className="teacher-panel__title">School is not set up yet</h2>
+                <p className="teacher-panel__empty">Choose the teachers and learners in School’s settings, then come back here to assign courses and review work.</p>
+              </section>
+            )}
             {!learner && route.kind === 'learner' ? (
               <section className="teacher-panel"><h2 className="teacher-panel__title">Student not found</h2><p className="teacher-panel__empty">This bookmark names a learner who is no longer on the roster.</p><SchoolButton variant="plain" type="button" onClick={() => goGlobal('dashboard')}>Return to dashboard</SchoolButton></section>
             ) : (

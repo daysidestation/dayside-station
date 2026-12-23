@@ -20,6 +20,7 @@ export function passageTomatoesFor(learn, profile) {
 export const PIANO_CONFIG_DEFAULTS = {
   videos: { plexCollection: null },
   // Playalong menu — a video collection (backing tracks) reusing the Courses flow.
+  // `show` (here and in karaoke) takes an id from any library; `plexShow` is its Plex-only spelling.
   playalong: { plexCollection: null, plexShow: null },
   // Singalong menu — a karaoke video collection; reuses the Courses grid/detail
   // flow but plays through the karaoke-chrome SingalongPlayer (no keyboard/staff).

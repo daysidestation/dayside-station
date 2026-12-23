@@ -3,6 +3,7 @@ import {YamlPianoGameBudgetStore} from './adapters/persistence/YamlPianoGameBudg
 import {getCurriculumIndex,mergeSeason,configureCurriculumDir,curriculumDirFor} from './adapters/plex-curriculum/CurriculumIndex.mjs';
 import {join} from "node:path";
 import { createPianoRouter } from "./api/piano.mjs";
+import { FilesCourseLibrary } from "./adapters/FilesCourseLibrary.mjs";
 import { PianoContainer } from "./application/PianoContainer.mjs";
 import { PianoGameBudgetService } from "./application/PianoGameBudgetService.mjs";
 import { PianoChallengeProfileService } from "./application/PianoChallengeProfileService.mjs";
@@ -149,6 +150,7 @@ export async function createPianoModule({configService, userService, rootLogger,
     configService, logger: rootLogger.child({ module: 'piano-school-assignments' }),
   });
   configureCurriculumDir(curriculumDirFor(configService.getDataDir()));
+  const localFiles = contentRegistry?.get('files') || null;
   const pianoContainer = new PianoContainer({
     // D1: the use case receives the Plex curriculum reader, never imports it.
     curriculumIndex: { getCurriculumIndex, mergeSeason },
@@ -162,6 +164,7 @@ export async function createPianoModule({configService, userService, rootLogger,
     composerSongStore,
     configProjection: pianoConfigProjection,
     plexClient: pianoPlexClient,
+    localCourses: localFiles ? new FilesCourseLibrary({ files: localFiles }) : null,
     learningService: pianoLearningService,
     logger: rootLogger.child({ module: 'piano-api' })
   });

@@ -69,7 +69,13 @@ balances.yml             cache of the folded journal (rebuildable)
 
 One household lock (reentrant inside its body) serializes every
 read-check-write. A shard that does not parse is never appended to
-(`CORRUPT_JOURNAL`). A ref is unique: a retried posting returns the original.
+(`CORRUPT_JOURNAL`). The lock holds inside one server process only. The data
+folder may also be written by a command line tool, a file sync or a hand edit,
+so `MarketLedger` compares every shard's time, size and inode: before each
+posting, and at most once a second for reads. While a changed shard cannot be
+read, balances stay at the last good answer. Two processes that rewrite the
+same day's shard in the same instant can still lose one of the writes; run
+tools that post coins while the server is stopped. A ref is unique: a retried posting returns the original.
 Corrections are `reversal` or `adjust` transactions, never edits.
 
 ### Correction batches (Admin)

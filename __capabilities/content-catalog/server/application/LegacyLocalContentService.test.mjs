@@ -47,6 +47,42 @@ describe('LegacyLocalContentService', () => {
     expect(r.value.speaker).toBe('By Elder X • Of the Seventy');
   });
 
+  describe('getCover without a cover', () => {
+    const drawn = async (mediaKey, overrides = {}) => {
+      const createPlaceholder = vi.fn(() => Buffer.from('png'));
+      const service = new LegacyLocalContentService({
+        repository: repository({ getCoverArt: async () => null, getMediaTitle: async () => null, createPlaceholder, ...overrides }),
+        logger: { warn() {}, error() {} },
+      });
+      expect(await service.getCover(mediaKey)).toEqual({ kind: 'found', value: { buffer: Buffer.from('png'), mimeType: 'image/png' } });
+      return createPlaceholder.mock.calls[0][0];
+    };
+
+    it('shows the title in the file', async () => {
+      expect(await drawn('audio/calm/01-rain.wav', { getMediaTitle: async () => 'Rain on the Roof' })).toBe('Rain on the Roof');
+    });
+
+    it.each([
+      ['audio/calm/01-rain-on-the-roof.wav', 'Rain on the roof'],
+      ['audio/sfx/door_bell.MP3', 'Door bell'],
+      ['sfx/intro', 'Intro'],
+      ['audio/99 Red Balloons - live.flac', '99 Red Balloons - live'],
+      ['audio/03. Waltz No.2.m4a', 'Waltz No.2'],
+      ['audio/07.mp3', '07'],
+    ])('else makes %s readable', async (mediaKey, title) => {
+      expect(await drawn(mediaKey)).toBe(title);
+    });
+
+    it('still draws one when the file cannot be read', async () => {
+      expect(await drawn('audio/slow-surf.wav', { getMediaTitle: async () => { throw new Error('unreadable'); } })).toBe('Slow surf');
+    });
+
+    it('serves the cover in the file when there is one', async () => {
+      const service = new LegacyLocalContentService({ repository: repository({ getCoverArt: async () => ({ buffer: Buffer.from('art'), mimeType: 'image/jpeg' }) }) });
+      expect((await service.getCover('a.mp3')).value).toEqual({ buffer: Buffer.from('art'), mimeType: 'image/jpeg' });
+    });
+  });
+
   describe('getTalk on a conference', () => {
     const child = (n, title) => ({ id: `talk:ldsgc/ldsgc202604/${n}`, localId: `ldsgc/ldsgc202604/${n}`, title, mediaUrl: `/v/${n}`, duration: 60 });
     const conference = (children, progress) => repository({

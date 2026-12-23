@@ -111,3 +111,14 @@ it('keeps a rejected name editable in its create dialog', async () => {
   expect(screen.getByTestId('create-list-submit')).toBeEnabled();
   expect(DaysideAPI.mock.calls).toEqual([get(menus), [menus, { name: 'existing' }, 'POST']]);
 });
+
+it('marks only a list switched off as inactive, and reads its group from its settings', async () => {
+  DaysideAPI.mockResolvedValue({ lists: [
+    { name: 'tv', title: 'Living Room', metadata: {}, itemCount: 9 },
+    { name: 'old', title: 'Old menu', metadata: { active: false, group: 'Retired' }, itemCount: 1 },
+  ] });
+  openMenus();
+  expect((await screen.findByTestId('list-card-tv')).textContent).not.toContain('Inactive');
+  expect(screen.getByTestId('list-card-old').textContent).toContain('Inactive');
+  expect(screen.getByText('Retired')).toBeTruthy();
+});

@@ -2,12 +2,12 @@ import { useMemo, useState, useEffect } from 'react';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import { toMusicTracks, formatTime } from './musicTracks.js';
+import { bareId as idOf, queuePath } from '../../contentPaths.js';
 import { usePianoBreadcrumb } from '../../PianoBreadcrumbContext.jsx';
 import Icon from '../../../ui/icons/Icon.jsx';
 import PianoEmpty from '../../PianoEmpty.jsx';
 import { SkeletonList } from '../../Skeleton.jsx';
 
-const idOf = (raw) => String(raw || '').replace(/^plex:/, '');
 
 /**
  * Track list for one album/playlist. Tap a track (or Play All) to start the
@@ -24,7 +24,7 @@ export default function AlbumDetail({ album, onPlay }) {
       try {
         const id = idOf(album?.id);
         logger.info('piano.album-load', { id });
-        const res = await DaysideAPI(`api/v1/queue/plex:${id}`);
+        const res = await DaysideAPI(queuePath(id));
         if (!cancelled) setTracks(toMusicTracks(res));
       } catch (err) {
         if (!cancelled) { setTracks([]); setError(err.message); }

@@ -65,6 +65,12 @@ const generateThumbnailUrl = (plexObj, timeInSeconds) => {
     return generateFallbackThumbnail(timeInSeconds);
   }
   
+  // Only Plex has a frame for every moment. Anything else shows its own picture.
+  const contentId = String(plexObj.contentId || '');
+  if (contentId.includes(':') && !contentId.startsWith('plex:')) {
+    return plexObj.image || generateFallbackThumbnail(timeInSeconds);
+  }
+
   try {
     // Convert seconds to milliseconds (Plex uses milliseconds for timestamps)
     const timeInMillis = Math.floor(timeInSeconds * 1000);
@@ -1803,6 +1809,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
       if (seekPositions[i] <= currentTime) activeIndex = i; else break;
     }
     const plexObj = {
+      contentId: currentItem.contentId,
       plex: currentItem.plex,
       id: currentItem.id,
       thumbId: currentItem.thumbId ? (typeof currentItem.thumbId === 'number' ? currentItem.thumbId : parseInt(currentItem.thumbId, 10)) : null,

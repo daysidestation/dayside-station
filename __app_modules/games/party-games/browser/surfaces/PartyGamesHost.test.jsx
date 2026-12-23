@@ -95,6 +95,12 @@ it('rapid_double_tap_sends_once', async () => {
   });
   expect(sendJeopardyCommand).toHaveBeenCalledTimes(1);
 });
+it('says in plain words that a game could not be opened', async () => {
+  fetchSession.mockRejectedValueOnce(new Error('HTTP 404: Not Found - {}'));
+  mount();
+  expect(await screen.findByText(/This game could not be opened/)).toBeTruthy();
+  expect(screen.queryByText(/404/)).toBeNull();
+});
 it('failed_command_can_refresh_without_replaying', async () => {
   sendJeopardyCommand.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(session('board'));
   mount();

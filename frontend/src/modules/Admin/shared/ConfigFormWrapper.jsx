@@ -1,5 +1,5 @@
 import React from 'react';
-import { Stack, Alert, Center, Loader, Button, Group, Anchor } from '@mantine/core';
+import { Stack, Alert, Center, Loader, Button, Group, Anchor, Text } from '@mantine/core';
 import { IconAlertCircle } from '@tabler/icons-react';
 import { useAdminConfig } from '../../../hooks/admin/useAdminConfig.js';
 import { useRetryRegion } from '../../../lib/ui/useRetryRegion.js';
@@ -34,6 +34,8 @@ function ConfigFormWrapper({ filePath, title, children, validate, isDataSupporte
   const hasSupportedData = hasStructuredData && isDataSupported(data);
   const hasEditor = rawMode ? draftReady : hasSupportedData;
   const { regionProps, retry } = useRetryRegion(retryRead, loading);
+  // A file nobody has written yet is a starting point, so it never reads as a failed request.
+  const fileMissing = readError?.status === 404;
   const structuredFormUnavailable = !rawMode && draftReady && !loading && !readError && !hasSupportedData;
 
   // Unsaved-changes guard: beforeunload + guarded Admin navigation (audit C1)
@@ -70,7 +72,7 @@ function ConfigFormWrapper({ filePath, title, children, validate, isDataSupporte
             headerExtra={headerExtra}
           />
 
-          {error && (
+          {error && !(fileMissing && error === readError) && (
             <Alert
               icon={<IconAlertCircle size={16} />}
               color="red"
@@ -85,6 +87,18 @@ function ConfigFormWrapper({ filePath, title, children, validate, isDataSupporte
           )}
 
           <div className="ds-config-body">
+            {fileMissing && rawMode && <Text c="dimmed" size="sm">This file does not exist yet. Saving creates it.</Text>}
+            {fileMissing && !hasEditor && (
+              <StateMessage
+                state="empty"
+                title={`${title} is not set up yet`}
+                detail="There is no settings file for it. Start one in the YAML editor."
+              >
+                <Anchor component={GuardedLink} to={`/admin/system/config/${filePath}`}>
+                  Open YAML editor
+                </Anchor>
+              </StateMessage>
+            )}
             {hasEditor && children({ data, setData, raw, setRaw, error })}
             {structuredFormUnavailable && (
               <StateMessage

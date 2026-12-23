@@ -2,6 +2,7 @@
 import {resolveMenuSource} from '../menuSourceHosts.js';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { DaysideAPI } from '../../../lib/api.mjs';
+import { StateMessage } from '../../../lib/ui/states.jsx';
 import { MenuStack } from "../../../../../__app_modules/media/media/browser/menu.mjs";
 import { MenuSkeleton } from "../../../../../__app_modules/media/media/browser/menu-skeleton.mjs";
 import { getChildLogger } from '../../../lib/logging/singleton.js';
@@ -22,6 +23,7 @@ import { useScreenOverlay } from "../../../../../__capabilities/screen-host/brow
  */
 function MenuWidget({ source }) {
   const [list, setList] = useState(null);
+  const [failed, setFailed] = useState(false);
   const logger = useMemo(() => getChildLogger({ widget: 'menu' }), []);
   const playerRef = useRef(null);
   const { overlaySuspendsNavStack } = useScreenOverlay();
@@ -36,7 +38,11 @@ function MenuWidget({ source }) {
       setList(data);
       logger.info('menu-widget.data-loaded', { source, count: data?.items?.length ?? 0 });
     };
-    fetchData();
+    setFailed(false);
+    fetchData().catch((error) => {
+      setFailed(true);
+      logger.warn('menu-widget.load-failed', { source, error: error?.message });
+    });
   }, [source, logger]);
 
   // ONE SELECTION, ONE PLAYER.
@@ -60,6 +66,10 @@ function MenuWidget({ source }) {
   // already promises (MenuStack.exitToHome).
   if (overlaySuspendsNavStack) {
     return null;
+  }
+
+  if (!list && failed) {
+    return <StateMessage role="status" title="This menu is not available right now" />;
   }
 
   if (!list) {

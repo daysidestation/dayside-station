@@ -14,6 +14,7 @@ const TABLET_ESCAPE = 'tablet.escape';
 import { JoplinAdapter } from '#adapters/joplin/JoplinAdapter.mjs';
 import { resolveNotesConfig } from '#adapters/joplin/notesConfig.mjs';
 import { createNotesRouter } from './4_api/v1/routers/notes.mjs';
+import { createPersonalNotes } from '../../__app_modules/personal/notes/server/composition.mjs';
 import {hostname} from 'node:os';
 import {createKnowledgeRuntime,createAuthoredJournalEvidence,createJournalKnowledgeSource} from '../../__app_modules/personal/lifelog/server/knowledge-runtime.mjs';
 import { createTriageRuntime } from '../../__app_modules/personal/triage/server/composition.mjs';
@@ -2448,6 +2449,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     owner: notesConfig.owner,
     missing: notesConfig.missing,
     adapter: notesAdapter,
+    personalNotes: createPersonalNotes({ dataService }),
   });
 
   v1Routers.lifelog = createLifelogApiRouter({
@@ -5965,8 +5967,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
 
   // === Weekly Review ===
-  if (immichConfig) {  await installWeeklyReview({ configService, dataService, immichConfig, sharedAiGateway, rootLogger, householdId, userDataService, dataBasePath, mediaBasePath, fitnessServices, v1Routers, schoolLearnerWork, economyService: economyApi?.economyService ?? null, fitnessRings: fitnessRings ?? null, learners: () => schoolLearnerDirectory.listLearners() });
-}
+  await installWeeklyReview({ configService, dataService, immichConfig, sharedAiGateway, rootLogger, householdId, userDataService, dataBasePath, mediaBasePath, fitnessServices, v1Routers, schoolLearnerWork, economyService: economyApi?.economyService ?? null, fitnessRings: fitnessRings ?? null, learners: () => schoolLearnerDirectory.listLearners() });
 
   // ==========================================================================
   // Mount API v1 Router

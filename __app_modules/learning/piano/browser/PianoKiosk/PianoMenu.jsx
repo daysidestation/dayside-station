@@ -22,6 +22,7 @@ import { canBuyPass, canEnterLock } from './earlyPass.js';
 import usePianoLessonGate, { PENDING_CAPTION } from './usePianoLessonGate.js';
 import TodaysLessonGate from './TodaysLessonGate.jsx';
 import { openPianoCourseLesson } from './pianoContentOpen.js';
+import { idSegment } from './contentPaths.js';
 import { PIANO_MODES } from './pianoModes.js';
 import { scoreViewPath } from './modes/SheetMusic/sheetMusicModel.js';
 
@@ -144,7 +145,7 @@ export function PianoMenu() {
         if (curfewFor(userId || currentUser) || pending) return;
         // Straight into the lesson the card shows; the course page when that cannot resolve.
         if (lessonId && openPianoCourseLesson({ courseId, lessonId, basePath, navigate })) return;
-        navigate(`${basePath}/videos/${String(courseId).replace(/^plex:/, '')}`);
+        navigate(`${basePath}/videos/${idSegment(courseId)}`);
       }}
     />
   );

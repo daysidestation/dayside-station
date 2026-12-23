@@ -83,6 +83,10 @@ const DOC_EXTS = ['.pdf'];
 // rather than a tile of its own.
 const SIDECAR_IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.svg'];
 
+// What a folder says about itself: its settings, and the picture that stands for it.
+const FOLDER_SETTINGS = /^metadata\.ya?ml$/i;
+const FOLDER_COVER = /^(cover|folder|poster|show)\.(jpe?g|png|webp|svg)$/i;
+
 const VALID_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 const MAX_COVER_SIZE = 10 * 1024 * 1024; // 10MB
 
@@ -792,8 +796,10 @@ export class FileAdapter extends IContentSource {
       const stats = getStats(resolved.path);
       if (!stats || !stats.isDirectory()) return [];
 
-      const entries = listEntries(resolved.path);
+      const entries = listEntries(resolved.path).filter(entry => !FOLDER_SETTINGS.test(entry));
       const items = [];
+      // In a folder of nothing but pictures, "cover.jpg" is one of the pictures.
+      const onlyPictures = entries.every(entry => entry.startsWith('.') || IMAGE_EXTS.includes(path.extname(entry).toLowerCase()));
 
       // Basenames of notation/document files in this directory — a same-basename
       // image is treated as that file's sidecar poster, not a standalone tile.
@@ -807,6 +813,7 @@ export class FileAdapter extends IContentSource {
 
       for (const entry of entries) {
         if (entry.startsWith('.')) continue;
+        if (!onlyPictures && FOLDER_COVER.test(entry)) continue;
 
         const entryExt = path.extname(entry).toLowerCase();
         // Skip an image that is a sidecar poster for a sibling notation/document file
@@ -866,8 +873,15 @@ export class FileAdapter extends IContentSource {
     // Then try as directory
     const list = await this.getList(id);
     const playables = [];
+    // An episode's or track's own picture (same name, beside it) is listed, for
+    // whoever draws the episode, but it is not something to play. A `.mov` is
+    // left out: phones save one beside a photo, and there the photo counts.
+    const stem = (item) => item.localId.slice(0, -path.extname(item.localId).length);
+    const withPictures = new Set(list
+      .filter((item) => ['audio', 'video'].includes(item.mediaType) && path.extname(item.localId).toLowerCase() !== '.mov').map(stem));
 
     for (const listItem of list) {
+      if (listItem.mediaType === 'image' && withPictures.has(stem(listItem))) continue;
       if (listItem.isPlayable?.()) {
         playables.push(listItem);
       } else if (listItem.itemType === 'container') {

@@ -189,3 +189,19 @@ it('returns to Unassigned after removal even when the write resolves immediately
   await screen.findByText('Blank');
   expect(screen.getByText('Unassigned tags')).toBeTruthy();
 });
+
+it('explains a refused read once, without a loading list', async () => {
+  api.mockRejectedValue(Object.assign(new Error('HTTP 403: Forbidden'), { status: 403 }));
+  open();
+  expect(await screen.findByText(/only for accounts with the owner or admin role/)).toBeTruthy();
+  expect(screen.queryByText('Loading tags…')).toBeNull();
+  expect(screen.queryByRole('tab')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Unassigned' })).toBeNull();
+});
+
+it('does not claim to be loading after a failed read', async () => {
+  api.mockRejectedValue(new Error('offline'));
+  open();
+  expect(await screen.findByText('Unable to load NFC tags.')).toBeTruthy();
+  expect(screen.queryByText('Loading tags…')).toBeNull();
+});

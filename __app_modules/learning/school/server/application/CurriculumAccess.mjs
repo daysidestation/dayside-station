@@ -41,9 +41,10 @@ const DEFAULT_TTL_MS = 15_000;
 const DRAFT_ID_SAMPLE_LIMIT = 10;
 
 export class CurriculumAccess {
-  #catalog; #bankIds; #programIds; #surfaceValidators; #activityValidators; #ttlMs; #clock; #logger; #stages;
+  #catalog; #bankIds; #banksReady; #programIds; #surfaceValidators; #activityValidators; #ttlMs; #clock; #logger; #stages;
   #snapshot = null;
   #loading = null;
+  #generation = 0; // bumped by invalidate(): a load from before it is not kept
   #reused = 0;
   #loads = 0;
   // The dropped-draft set last WARNED about (sorted, joined ids), so #load can
@@ -56,6 +57,9 @@ export class CurriculumAccess {
   /**
    * @param {object} deps
    * @param {import('./ports/ICurriculumCatalog.mjs').ICurriculumCatalog} deps.catalog
+   * @param {() => Promise<unknown>} [deps.banksReady] - settles once the bank list has been
+   *   read for the first time. Awaited before each load: a lesson whose bank is not listed yet
+   *   is dropped as invalid, and a day read from what is left looks finished.
    * @param {() => Iterable<string>} [deps.bankIds] - ids of every question bank that exists;
    *   a function because banks warm asynchronously and the set changes without a restart
    * @param {() => Iterable<string>} [deps.programIds] - ids of every program that exists
@@ -69,7 +73,7 @@ export class CurriculumAccess {
    * @param {object} [deps.logger]
    */
   constructor({
-    catalog, bankIds = () => [], programIds = () => [], surfaceValidators = () => new Map(),
+    catalog, bankIds = () => [], banksReady = async () => {}, programIds = () => [], surfaceValidators = () => new Map(),
     activityValidators = () => new Map(),
     ttlMs = DEFAULT_TTL_MS, clock = () => Date.now(), logger = console,
     stages = NO_READ_STAGES,
@@ -77,6 +81,7 @@ export class CurriculumAccess {
     if (!catalog) throw new Error('CurriculumAccess requires a catalog');
     this.#catalog = catalog;
     this.#bankIds = typeof bankIds === 'function' ? bankIds : () => bankIds;
+    this.#banksReady = banksReady;
     this.#programIds = typeof programIds === 'function' ? programIds : () => programIds;
     this.#surfaceValidators = typeof surfaceValidators === 'function' ? surfaceValidators : () => surfaceValidators;
     this.#activityValidators = typeof activityValidators === 'function' ? activityValidators : () => activityValidators;
@@ -87,7 +92,12 @@ export class CurriculumAccess {
   }
 
   /** Drop the cache — for a parent who just edited a unit and wants it now. */
-  invalidate() { this.#snapshot = null; }
+  invalidate() {
+    this.#snapshot = null;
+    this.#generation += 1;
+    // A load already under way may predate the change: its own readers get it, nobody else.
+    this.#loading = null;
+  }
 
   /** How often the snapshot was reused unchanged vs fully reloaded. */
   stats() { return { reused: this.#reused, loads: this.#loads }; }
@@ -107,10 +117,12 @@ export class CurriculumAccess {
   }
 
   async #refresh() {
+    await this.#banksReady();
     const prior = this.#snapshot;
     // Taken BEFORE the load: an edit that lands during it is then seen at the
     // next expired read instead of being baked into a snapshot that predates it.
     const signature = await this.#signature();
+    const generation = this.#generation;
     const inputsKey = this.#inputsKey();
     if (prior && this.#snapshot === prior && signature !== null
       && prior.signature === signature && prior.inputsKey === inputsKey) {
@@ -120,7 +132,7 @@ export class CurriculumAccess {
     }
     const snapshot = await this.#stages.stage('curriculum.load', () => this.#load());
     this.#loads += 1;
-    return { ...snapshot, signature, inputsKey };
+    return { ...snapshot, signature, inputsKey, generation };
   }
 
   async #load() {
@@ -215,9 +227,13 @@ export class CurriculumAccess {
     if (this.#snapshot && this.#clock() - this.#snapshot.at < this.#ttlMs) return this.#snapshot;
     // Deduped: several use cases woken by one scan share a single catalog read.
     if (!this.#loading) {
-      this.#loading = this.#refresh()
-        .then((snapshot) => { this.#snapshot = snapshot; return snapshot; })
-        .finally(() => { this.#loading = null; });
+      const loading = this.#refresh()
+        .then((snapshot) => {
+          if (snapshot.generation === this.#generation) this.#snapshot = snapshot;
+          return snapshot;
+        })
+        .finally(() => { if (this.#loading === loading) this.#loading = null; });
+      this.#loading = loading;
     }
     return this.#loading;
   }

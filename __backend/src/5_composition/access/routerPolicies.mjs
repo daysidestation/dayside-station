@@ -57,7 +57,7 @@ const specialized = new Map([
   ['client-log', service], ['notifications', service], ['homebot', service],
   ['home-assistant', service], ['prewarm', service],
   ['homeline', room], ['participant-launches', room], ['state-gates', room],
-  ['approvals', room], ['supervision', room], ['piano-games', room],
+  ['approvals', room], ['supervision', room], ['weekly-review', room], ['piano-games', room],
   ['school', room], ['fitness', room], ['arcade-game-sessions', room], ['arcade-bluetooth', room],
   ['trigger', room], ['donow', room], ['share', room], ['launch', room],
   ['proxy', room], ['play', room], ['playback', room], ['media', room], ['content', room],

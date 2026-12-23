@@ -4,16 +4,20 @@ import { useParams } from 'react-router-dom';
 import { fetchSession, sendRuleCommand } from "../../../../../__capabilities/gaming/browser/platform/api/sessionClient.js";
 import GameButton from "../../../../../__capabilities/gaming/browser/platform/ui/GameButton.jsx";
 import "../../../../../__capabilities/gaming/browser/platform/ui/fonts.js";
+import { getLogger } from '@/lib/logging/Logger.js';
+
+const LOAD_FAILED = 'This round could not be opened. The game may have ended. Check the TV, then retry.';
+const CONFIRM_FAILED = 'Your answer was not recorded. Retry, then answer again.';
 
 export default function PartyGamesVerifier() {
   const { sessionId } = useParams(); const [session, setSession] = useState(null); const [error, setError] = useState(null); const [complete, setComplete] = useState(false); const [pending, setPending] = useState(false);
-  const refresh = useCallback(() => fetchSession(sessionId).then((value) => { setSession(value); setError(null); }).catch((cause) => setError(cause.message)), [sessionId]);
+  const refresh = useCallback(() => fetchSession(sessionId).then((value) => { setSession(value); setError(null); }).catch((cause) => { getLogger().warn('party-games.verifier.load-failed', { sessionId, message: cause.message }); setError(LOAD_FAILED); }), [sessionId]);
   useEffect(() => { refresh(); }, [refresh]);
   const confirm = useCallback((accepted) => {
     const actorId = session?.interaction?.viewer_actor_id;
     if (!actorId || !session?.interaction?.can_verify || pending) return;
     setPending(true);
-    sendRuleCommand(sessionId, { type: 'outcome.confirm', accepted }, { actorId }).then(() => setComplete(true)).catch((cause) => { setError(cause.message); setPending(false); });
+    sendRuleCommand(sessionId, { type: 'outcome.confirm', accepted }, { actorId }).then(() => setComplete(true)).catch((cause) => { getLogger().warn('party-games.verifier.confirm-failed', { sessionId, message: cause.message }); setError(CONFIRM_FAILED); setPending(false); });
   }, [pending, session, sessionId]);
   usePartyActivity(session?.header?.experience?.id,sessionId,
     !error && !complete && session?.interaction?.can_verify && session?.header?.session_id === sessionId && session.state,

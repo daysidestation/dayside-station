@@ -36,6 +36,18 @@ beforeEach(() => {
 });
 
 describe('ProgressView resource reads', () => {
+  it('asks for goals in plain words when none are set', async () => {
+    const fallback = apiMock.getMockImplementation();
+    apiMock.mockImplementation((path, ...args) => {
+      if (path === 'api/v1/health/goals') return Promise.resolve({ goals: null });
+      if (path.includes('budget/range')) return Promise.reject(Object.assign(new Error('HTTP 409: Conflict - {"code":"GOALS_NOT_CONFIGURED"}'), { status: 409 }));
+      return fallback(path, ...args);
+    });
+    render(<MantineProvider><ProgressView /></MantineProvider>);
+    expect(await screen.findAllByText('No daily budget yet')).toHaveLength(2);
+    expect(screen.queryByText(/409/)).toBeNull();
+  });
+
   it('retries a failed initial goals read and opens the editor with the saved goals', async () => {
     const fallback = apiMock.getMockImplementation();
     let rejectInitialGoals;

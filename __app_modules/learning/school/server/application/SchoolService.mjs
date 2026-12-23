@@ -25,11 +25,14 @@ const MODES = new Set(['quiz', 'flashcard', 'drill', 'learning_probe']);
 // so a render, and every gating lookup within it, reuses one scan.
 const BANK_SUMMARY_TTL_MS = 300_000; // 10 min? banks change rarely; 5 min keeps it warm through use gaps
 
+const bankIdsKey = (list) => JSON.stringify(list.map((bank) => bank.id).sort());
+
 export class SchoolService {
   #ds; #userService; #learnerDirectory; #logger; #now; #bankSources; #teacherGate; #teacherNotesRef; #sittings;
   #sessions = new Map(); // sessionId -> {id, userId|null, bankId, mode, bank, startedAt, lastActiveAt}
   #bankSummaries = null; // { at: number, list: Array<summary> }
   #warming = null; // in-flight warmBanks() promise (dedupe)
+  #bankListeners = new Set();
 
   constructor({ datastore, userService, learnerDirectory = null, logger = console, now = () => Date.now(), bankSources = [], teacherGate = null, teacherNotesRef = null, sittings = null }) {
     this.#ds = datastore;
@@ -263,10 +266,31 @@ export class SchoolService {
           count: failed.length, ids: failed.slice(0, 20), truncated: failed.length > 20,
         });
       }
+      const before = this.#bankSummaries?.list ?? null;
       this.#bankSummaries = { at: this.#now(), list, failed };
+      if (before && bankIdsKey(before) !== bankIdsKey(list)) this.#notifyBanksChanged();
       return list;
     })().finally(() => { this.#warming = null; });
     return this.#warming;
+  }
+
+  /** Settles once the bank list has been read at least once; free after that. */
+  async banksReady() {
+    if (!this.#bankSummaries) await this.warmBanks();
+  }
+
+  /** Hear when a re-read of the shelf adds or removes a bank. Returns unsubscribe. */
+  onBanksChanged(listener) {
+    this.#bankListeners.add(listener);
+    return () => { this.#bankListeners.delete(listener); };
+  }
+
+  #notifyBanksChanged() {
+    for (const listener of this.#bankListeners) {
+      try { listener(); } catch (error) {
+        this.#logger.warn?.('school.banks.listener-failed', { error: error?.message });
+      }
+    }
   }
 
   // SYNC read of the cached summaries — never scans files itself (that would

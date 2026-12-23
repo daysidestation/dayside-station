@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { StateMessage } from "../../../../../frontend/src/lib/ui/states.jsx";
 import "./Upcoming.scss";
 import moment from "moment";
 
@@ -35,6 +36,7 @@ export default function Upcoming() {
   const animationDuration = 1000;
   const [listItems, setListItems] = useState([]);
   const [isMoving, setIsMoving] = useState(false);
+  const [answer, setAnswer] = useState('loading'); // 'loading' | 'loaded' | 'failed'
   const reloadData = useCallback(() => {
     DaysideAPI("/api/v1/home/events").then(events => {
       // Rotate events
@@ -90,13 +92,17 @@ export default function Upcoming() {
         // Pad to at least 5 display items with unique keys
         let display = [...items];
         let round = 0;
-        while (display.length < 5) {
+        while (items.length > 0 && display.length < 5) {
           round++;
           display = [...display, ...items.map((item, i) => ({ ...item, id: `${item.id}_pad${round}_${i}` }))];
         }
 
         return display;
       });
+      setAnswer('loaded');
+    }).catch(() => {
+      // DaysideAPI has already logged the failure; whatever is on show stays.
+      setAnswer('failed');
     });
   }, []);
 
@@ -123,6 +129,14 @@ export default function Upcoming() {
     },
     [listItems.length, cycleTimeMs, animationDuration]
   );
+
+  if (listItems.length === 0 && answer !== 'loading') {
+    return (
+      <div className="upcoming">
+        <StateMessage role="status" title={answer === 'failed' ? 'The calendar is not available right now' : 'Nothing coming up'} />
+      </div>
+    );
+  }
 
   if (listItems.length === 0) {
       return (

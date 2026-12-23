@@ -51,7 +51,8 @@ export function browserRenderPolicy(render, { nestedAdmin = false, screenApp = f
     case 'SetupPage': return 'setup-only';
     case 'InviteAccept':
     case 'CallApp': return 'public';
-    case 'Blank': return 'unavailable';
+    case 'Blank':
+    case 'NotFound': return 'unavailable';
     default: return null;
   }
 }

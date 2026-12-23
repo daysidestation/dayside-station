@@ -19,6 +19,13 @@ describe('state triad', () => {
     expect(retry).toHaveBeenCalled();
   });
 
+  it('ErrorState says what to do and keeps the raw answer closed under Details', () => {
+    const error = Object.assign(new Error('HTTP 404: Not Found - {}'), { status: 404 });
+    render(<ErrorState error={error} onRetry={() => {}} />, { wrapper });
+    expect(screen.getByText('It is not set up yet, or it no longer exists.')).toBeTruthy();
+    expect(screen.getByText(/HTTP 404/).closest('details').open).toBe(false);
+  });
+
   it('ErrorState without onRetry throws (no dead ends)', () => {
     expect(() => render(<ErrorState error={new Error('x')} />, { wrapper })).toThrow(/onRetry/);
   });

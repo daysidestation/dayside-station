@@ -318,7 +318,7 @@ operationGroups:
     registeredDispatch: {"owner": "piano", "kind": "data", "projectionId": "piano.roster-progress.read.response"}
     http: &http15
       description: "Read recent course activity by player."
-      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"players": {"type": "array", "items": {}}}, "required": ["players"]}, "examples": {"sample": {"value": {"players": []}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "503": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Piano activity service not configured"}}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"players": {"type": "array", "items": {}}}, "required": ["players"]}, "examples": {"sample": {"value": {"players": []}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
       parameters: []
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [GET]

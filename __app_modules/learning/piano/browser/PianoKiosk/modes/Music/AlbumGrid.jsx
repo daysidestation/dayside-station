@@ -5,13 +5,12 @@ import usePianoList from '../../usePianoList.js';
 import PianoEmpty from '../../PianoEmpty.jsx';
 import { SkeletonGrid } from '../../Skeleton.jsx';
 import CoverFlow from './CoverFlow.jsx';
+import { listPath } from '../../contentPaths.js';
 import { shuffleOrder } from "../../../../../../../__capabilities/playback/browser/playlist.js";
 
 // Open Cover Flow a few covers in so albums flow off BOTH sides on arrival
 // (rather than starting flush-left). Clamped to the collection size.
 const FLOW_START = 5;
-
-const idOf = (raw) => String(raw || '').replace(/^plex:/, '');
 
 const VIEW_KEY = 'piano.music.view'; // 'flow' | 'grid'
 const readView = () => {
@@ -33,7 +32,7 @@ export default function AlbumGrid({ music, onSelect }) {
 
   // Albums from the collection — cached via usePianoList.
   const { data: albums, error: albumError } = usePianoList(
-    collection ? `api/v1/list/plex/${idOf(collection)}` : null
+    collection ? listPath(collection) : null
   );
 
   // Playlists: each resolves to a single tile (not cached — playlist lists are short).
@@ -44,7 +43,7 @@ export default function AlbumGrid({ music, onSelect }) {
     let cancelled = false;
     Promise.all(
       playlists.map((pl) =>
-        DaysideAPI(`api/v1/list/plex/${idOf(pl)}`)
+        DaysideAPI(listPath(pl))
           .then((r) => (r?.items?.[0] ? { ...r.items[0], isPlaylist: true } : null))
           .catch(() => null)
       )
@@ -79,7 +78,7 @@ export default function AlbumGrid({ music, onSelect }) {
   return (
     <section className={`piano-mode piano-mode--music piano-music-flow piano-music-flow--${view}`}>
       {loading && <SkeletonGrid count={8} aspect="square" />}
-      {!loading && items.length === 0 && <PianoEmpty message={error || (noConfig ? 'No music has been set up yet.' : 'No music found.')} />}
+      {!loading && items.length === 0 && <PianoEmpty message={error ? 'The music could not be loaded.' : (noConfig ? 'No music has been set up yet.' : 'No music found.')} />}
       {!loading && items.length > 0 && (
         <>
           <div className="piano-music-viewtoggle" role="group" aria-label="Music view">

@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 // Mocked hooks — controlled per-test via the implementations below.
-const hubConfigState = { config: null, loading: true, error: null };
+const hubConfigState = { config: null, loading: true, error: null, notConfigured: false };
 const hubStatusMap = new Map();
 const hubStatusState = { fetchedAt: new Date() };
 const hubMutations = {
@@ -22,6 +22,7 @@ vi.mock("./hooks/useHubConfig.js", () => ({
     config: hubConfigState.config,
     loading: hubConfigState.loading,
     error: hubConfigState.error,
+    notConfigured: hubConfigState.notConfigured,
     revalidate: vi.fn(),
   }),
 }));
@@ -64,6 +65,7 @@ describe('PlaybackHubPage', () => {
     hubConfigState.config = null;
     hubConfigState.loading = true;
     hubConfigState.error = null;
+    hubConfigState.notConfigured = false;
     hubStatusMap.clear();
     hubStatusState.fetchedAt = new Date();
     deviceCardCalls.length = 0;
@@ -84,6 +86,13 @@ describe('PlaybackHubPage', () => {
     renderPage();
     expect(screen.getByText(/Couldn't load Playback Hub config/i)).toBeInTheDocument();
     expect(screen.getByText(/kaboom/i)).toBeInTheDocument();
+  });
+
+  it('says plainly that no hub is connected', () => {
+    Object.assign(hubConfigState, { loading: false, notConfigured: true });
+    renderPage();
+    expect(screen.getByText('No playback hub is connected to this station.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('renders empty-state text when config has no devices', () => {

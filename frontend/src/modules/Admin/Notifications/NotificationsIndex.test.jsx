@@ -53,6 +53,12 @@ describe('NotificationsIndex', () => {
     // "Cooldown" and would ambiguously match a case-insensitive /cooldown/i.
     await waitFor(() => expect(screen.getByText(/cooldown/)).toBeInTheDocument()); // ledger row reason
   });
+  it('says so when nothing has been sent yet', async () => {
+    api.mockImplementation((pathArg) => Promise.resolve(String(pathArg).includes('/ledger')
+      ? { events: [] } : { quiet_hours: { enabled: false, start: '21:00', end: '07:00' }, cooldowns: { default: 60 } }));
+    wrap(<NotificationsIndex />);
+    expect(await screen.findByText('No notifications have been sent yet.')).toBeInTheDocument();
+  });
   it('keeps edits made during a save for the next explicit save', async () => {
     wrap(<NotificationsIndex />);
     await screen.findByDisplayValue('21:00');

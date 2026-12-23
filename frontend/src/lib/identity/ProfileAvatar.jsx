@@ -9,21 +9,22 @@ import './identity.scss';
  * largest on-screen use).
  */
 export default function ProfileAvatar({ id, name, size = 96, showInitialsWhileLoading = false }) {
-  const [failed, setFailed] = useState(false);
+  // The picture that failed, not a flag: the next person gets their own try.
+  const [failedSrc, setFailedSrc] = useState(null);
   const [loadedSrc, setLoadedSrc] = useState(null);
   const initials = (name || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-  if (failed || !id) {
+  const src = id ? `/api/v1/static/img/users/${id}?w=${size}` : null;
+  if (!src || failedSrc === src) {
     return <span className="piano-avatar piano-avatar--fallback" data-initials={initials}>{initials}</span>;
   }
-  const src = `/api/v1/static/img/users/${id}?w=${size}`;
   if (showInitialsWhileLoading) {
     return (
       <span className="piano-avatar piano-avatar--fallback piano-avatar--loading">
         <span aria-hidden="true">{initials}</span>
         <img src={src} alt={name} data-loaded={loadedSrc === src}
-          onLoad={() => setLoadedSrc(src)} onError={() => setFailed(true)} />
+          onLoad={() => setLoadedSrc(src)} onError={() => setFailedSrc(src)} />
       </span>
     );
   }
-  return <img className="piano-avatar" src={src} alt={name} onError={() => setFailed(true)} />;
+  return <img className="piano-avatar" src={src} alt={name} onError={() => setFailedSrc(src)} />;
 }

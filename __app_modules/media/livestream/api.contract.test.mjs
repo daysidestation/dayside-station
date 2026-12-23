@@ -59,7 +59,7 @@ it('controls audio channels only for a caller holding the matching household gra
     openListener: vi.fn(onClose => { const audio = new PassThrough(); audio.on('close', onClose); audio.end('sound');
       return { clientId: 'listener-1', pipeTo: res => audio.pipe(res), close: () => audio.destroy() }; }) };
   const manager = new ChannelManager({ broadcastEvent: vi.fn(), createChannelRuntime: () => player, clock: () => new Date(0), random: () => 0,
-    scheduler: { after: vi.fn() }, logger, loadProgram: async path => {
+    scheduler: { after: vi.fn() }, logger, loadDefinitions: () => [{ name: 'porch', description: 'Evening sounds' }], loadProgram: async path => {
       if (path !== 'bedtime.yml') throw new Error('No such program');
       return { start: 'ask', states: { ask: { then: { wait_for_input: {}, transitions: { a: 'story' } } }, story: { play: 'samples/story.mp3', then: 'stop' } } };
     } });

@@ -1,5 +1,6 @@
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { scoreViewPath } from './modes/SheetMusic/sheetMusicModel.js';
+import { bareId, contentSegment, idSegment } from './contentPaths.js';
 
 let _logger;
 function logger() {
@@ -36,7 +37,10 @@ export function sheetMusicViewPath(basePath, contentId) {
 }
 
 export function pianoCourseLessonPath(basePath, courseId, lessonId) {
-  const course = String(courseId ?? '').replace(/^plex:/, '');
+  if (/^files:./i.test(courseId ?? '') && /^files:./i.test(lessonId ?? '')) {
+    return `${basePath}/videos/${idSegment(courseId)}/${contentSegment(lessonId)}`;
+  }
+  const course = bareId(courseId);
   if (!/^\d+$/.test(course) || !/^plex:\d+$/.test(lessonId ?? '')) return null;
   return `${basePath}/videos/${course}/${lessonId}`;
 }

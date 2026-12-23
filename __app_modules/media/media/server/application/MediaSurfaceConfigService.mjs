@@ -15,7 +15,8 @@ export class MediaSurfaceConfigService {
   get(householdId = undefined) {
     const surfaceApp = this.loadAppConfig(householdId, 'media-app') || {};
     const legacyApp = this.loadAppConfig(householdId, 'media') || {};
-    const appConfig = (surfaceApp.browse || surfaceApp.searchScopes) ? surfaceApp : legacyApp;
+    // Empty lists set nothing, so they do not hide the older file's.
+    const appConfig = (surfaceApp.browse?.length || surfaceApp.searchScopes?.length) ? surfaceApp : legacyApp;
     return {
       browse: appConfig.browse || [],
       searchScopes: appConfig.searchScopes || [],

@@ -903,6 +903,7 @@ export async function createSchoolLifecycle({
     // Read per call, never captured: banks warm asynchronously after boot, and
     // a set snapshotted at construction would be empty for the first minute.
     bankIds: bankReader.listIds,
+    banksReady: () => schoolService.banksReady?.(),
     // Same read-per-call rule: a launcher registered after boot (or one that
     // never showed up) must be reflected immediately, not frozen at construction.
     programIds: () => [...launchers.keys()],
@@ -1842,6 +1843,16 @@ export async function createSchoolLifecycle({
       ));
     }
   }
+  // Lessons came or went (a quiz file added or removed): every answer worked
+  // out from the old list is void. The lesson list goes first, because
+  // dropping a day read starts its recompute on the next turn.
+  const refreshReads = () => {
+    localCurriculum.invalidate();
+    pastDayStatuses.invalidateAll();
+    termVerdicts?.curriculumChanged();
+    dayReadIndex.invalidateAll();
+  };
+  schoolService.onBanksChanged?.(refreshReads);
   const lifecycleAgendaResource = new SchoolLifecycleAgendaResource({
     buildAgenda, previewAgenda, pngRenderer: receiptPngRenderer, roster: schoolRoster,
     previewIndex: dayReadIndex,
@@ -1937,6 +1948,7 @@ export async function createSchoolLifecycle({
     pastDayStatuses,
     // The agenda resource, for the post-start warm-up of the board's previews.
     agendaResource: lifecycleAgendaResource,
+    refreshReads,
     // The thermal notice printer, for the scan consumer's per-feed slips
     // (`app.mjs` wires that consumer against this module's own stores).
     receipts,

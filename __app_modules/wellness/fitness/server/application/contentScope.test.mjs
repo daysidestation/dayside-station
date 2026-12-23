@@ -23,6 +23,22 @@ describe('contentScope', () => {
   });
 });
 
+describe('content from another source than Plex', () => {
+  const config = { content_source: 'files', content: { library: 'video/workouts' }, plex: { library_id: 14 } };
+  it('defaults both scopes to the configured library', () => {
+    expect([...resolveShowLibraries(config)]).toEqual(['video/workouts']);
+    expect([...resolveMenuLibraries(config)]).toEqual(['video/workouts']);
+  });
+  it('allows nothing when no library is configured', () => {
+    expect(resolveShowLibraries({ content_source: 'files' }).size).toBe(0);
+    expect(resolveMenuLibraries({ content_source: 'files' }).size).toBe(0);
+  });
+  it('reads the source-neutral library id, and a Plex section id still decides for Plex items', () => {
+    expect(itemLibraryId({ metadata: { contentLibraryId: 'video/workouts' } })).toBe('video/workouts');
+    expect(itemLibraryId({ metadata: { librarySectionID: 8, contentLibraryId: '14' } })).toBe('8');
+  });
+});
+
 describe('menu scope', () => {
   it('defaults to the fitness library, independent of show_libraries', () => {
     expect([...resolveMenuLibraries({ plex: { library_id: 14 }, content_scope: { show_libraries: [14, 17] } })]).toEqual(['14']);

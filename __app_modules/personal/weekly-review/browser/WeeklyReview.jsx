@@ -319,7 +319,9 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
         });
       } catch (err) {
         logger.error('bootstrap.failed', { error: err.message });
-        setError(err.message);
+        setError(err.status === 404
+          ? 'The weekly review is not set up on this server yet.'
+          : 'The weekly review could not be loaded. Check the connection and open it again.');
       } finally {
         setLoading(false);
       }
@@ -769,7 +771,7 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
   }
 
   if (error) {
-    return <div className="weekly-review weekly-review--error">Failed to load: {error}</div>;
+    return <div className="weekly-review weekly-review--error">{error}</div>;
   }
 
   return (

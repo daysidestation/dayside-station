@@ -37,7 +37,7 @@ export class FeedbackService {
     end.setHours(23, 59, 59, 999);
 
     return plan.feedback.filter(f => {
-      const ts = new Date(f.timestamp);
+      const ts = new Date(f.date ?? f.timestamp);
       return ts >= start && ts <= end;
     });
   }

@@ -497,3 +497,8 @@ it('resumes a saved session whose roster differs from the catalog when the URL t
  await screen.findByRole('button',{name:'Complete saved'});
  expect(createSession).not.toHaveBeenCalled();expect(fetchBoot).toHaveBeenCalledTimes(1);
 });
+it('says no party games are set up when there are none', async()=>{
+ fetchBoot.mockResolvedValue({config,sets:[]});
+ render(<PartyGamesApp/>);
+ expect(await screen.findByText('No party games are set up yet.')).toBeInTheDocument();
+});

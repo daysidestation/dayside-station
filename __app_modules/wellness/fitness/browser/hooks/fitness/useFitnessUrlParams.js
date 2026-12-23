@@ -43,7 +43,10 @@ export function parseFitnessUrl(pathname, searchParams) {
   // Parse path segments: /fitness/{view}/{id}
   const match = pathname.match(/^\/fitness(?:\/([^/]+))?(?:\/(.+))?$/);
   if (match) {
-    const [, view, id] = match;
+    const [, view, rawId] = match;
+    // An id may be a folder path with spaces in it; the address bar holds it encoded.
+    let id = rawId;
+    try { id = rawId && decodeURIComponent(rawId); } catch { /* not encoded: use it as it is */ }
 
     if (view) {
       result.view = view;

@@ -10,6 +10,7 @@
 
 export class FeedContentService {
   #webContentGateway;
+  #savedArticles;
   #logger;
 
   /**
@@ -17,9 +18,10 @@ export class FeedContentService {
    * @param {Object} deps.webContentGateway - Adapter for fetching/parsing web content
    * @param {Object} [deps.logger]
    */
-  constructor({ webContentGateway, logger = console }) {
+  constructor({ webContentGateway, savedArticles = null, logger = console }) {
     if (!webContentGateway) throw new Error('webContentGateway is required');
     this.#webContentGateway = webContentGateway;
+    this.#savedArticles = savedArticles;
     this.#logger = logger;
   }
 
@@ -57,6 +59,6 @@ export class FeedContentService {
    * @returns {Promise<{ title: string|null, content: string, wordCount: number, ogImage: string|null }>}
    */
   async extractReadableContent(url) {
-    return this.#webContentGateway.extractReadableContent(url);
+    return this.#savedArticles?.find(url) ?? this.#webContentGateway.extractReadableContent(url);
   }
 }

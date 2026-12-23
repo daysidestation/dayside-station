@@ -51,6 +51,11 @@ export class CadenceService {
     });
   }
 
+  /** The household's own calendar date (YYYY-MM-DD) at an instant. */
+  localDay(instant) {
+    return this.#formatter.format(instant);
+  }
+
   resolve(cadenceConfig, today) {
     const config = this.#normalizeConfig(cadenceConfig);
     const { serial, year } = this.#inputDay(today);

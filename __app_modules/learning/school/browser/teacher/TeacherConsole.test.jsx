@@ -77,6 +77,20 @@ const ready = async () => {
 const foldHead = (id) => document.querySelector(`.teacher-learner-fold[data-fold="${id}"] .teacher-learner-fold__head`);
 
 describe('TeacherConsole workspace', () => {
+  it('says in plain words when School has no teachers yet, but not when the read failed', async () => {
+    const { schoolApi } = await import('../schoolApi.js');
+    schoolApi.teachers.mockResolvedValueOnce({ ok: true, status: 200, data: { configured: false, teachers: [] } });
+    const { unmount } = render(<TeacherConsole />);
+    expect(await screen.findByText('School is not set up yet')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/school\.yml|HTTP 404/);
+    unmount();
+
+    schoolApi.teachers.mockResolvedValueOnce({ ok: false, status: 500, data: null });
+    render(<TeacherConsole />);
+    expect(await screen.findByText('No teachers yet')).toBeTruthy();
+    expect(screen.queryByText('School is not set up yet')).toBeNull();
+  });
+
   describe('"Log a book"', () => {
     // No camera in the test browser: the typed number is the way in.
     let mediaDevices;
