@@ -162,7 +162,8 @@ describe('the demo piano', () => {
     expect(fourth.steps.done).toBe(0);
     expect(card.next).toMatchObject({ passageId: 'passage-3', label: expect.any(String) });
     expect(card.next.review).toBeUndefined();
-    for (const userId of Object.values(PLAYERS)) expect(players.find((player) => player.userId === userId).piece, userId).toBeTruthy();
+    // The parent writes tunes but takes no lessons.
+    for (const userId of Object.values(PLAYERS).filter((id) => id !== PLAYERS.parent)) expect(players.find((player) => player.userId === userId).piece, userId).toBeTruthy();
   });
 
   it('shows pieces at different stages, one of them finished', async () => {

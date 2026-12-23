@@ -5,3 +5,5 @@ main: mickey
 second: robin-hood
 beginner: winnie
 visitor: sherlock
+# Writes tunes in the Composer, and takes no lessons.
+parent: olive
