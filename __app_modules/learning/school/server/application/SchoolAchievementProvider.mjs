@@ -15,6 +15,9 @@
  * in that learner's own `unavailable`, so a damaged book log costs its owner's
  * book award, not the flashcard one and not another child's. What could not be
  * read is left out, because a partial read is not "nothing happened".
+ * A read fails for a damaged book log or flashcard file. A damaged session or
+ * reading-log file is skipped by its store, so a perfect sheet or a story in it
+ * still reads as not earned.
  * A dependency that was never wired is in the shared `unavailable`: unknown for
  * everybody.
  */

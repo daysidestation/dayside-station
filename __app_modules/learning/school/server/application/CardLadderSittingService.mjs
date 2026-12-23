@@ -1635,7 +1635,8 @@ export class CardLadderSittingService {
    *   signOffs  every word currently signed off (`state: mastered` with
    *             `typedSignedOff`, not excluded), all time. A demotion clears
    *             the stamp, so this is the PRESENT record, not a history.
-   * One unreadable package is skipped with a warning; a missing store is an error.
+   * Throws when any package cannot be read, is damaged or is empty: the words are counted across packages, so
+   * leaving one out would give a wrong count. A missing store is an error too.
    * @returns {Promise<{packages: Array<{package: string, doneDays: string[], signOffs: Array<{wordId: string, day: string}>}>}>}
    */
   async achievementRecord({ userId, from = null, to = null } = {}) {

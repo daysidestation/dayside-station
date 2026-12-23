@@ -1428,7 +1428,9 @@ certificate earns both coins. `at` is when the server recorded the take.
   coin. While a coin is missing the contests treat the log as unreadable, also after a restart
   (the pending takes are looked through before the first read, and again while one of them will
   not open, is damaged or is empty: it counts as owing both until it reads or is gone, and is
-  reported once as `piano.learn.owed-unreadable`).
+  reported once as `piano.learn.owed-unreadable`). A coin known to be owed stays owed when its
+  pending take disappears, until the child plays that piece again or the server restarts. After a restart
+  nothing can tell that such a take was ever there, so nothing waits for it.
 - The parsed log is kept in memory until the file changes.
 - **A log that has gone is an error, not an empty log.** The store remembers each log
   this server has read and how many entries it had. While one is missing, has no
