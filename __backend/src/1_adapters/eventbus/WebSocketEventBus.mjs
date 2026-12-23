@@ -836,7 +836,7 @@ export class WebSocketEventBus {
 
   /**
    * Register connection handler
-   * @param {Function} callback - (clientId, meta) => void
+   * @param {Function} callback - (clientId, meta, upgradeRequest) => void
    */
   onClientConnection(callback) {
     this.#connectionHandlers.push(callback);
@@ -1050,7 +1050,7 @@ export class WebSocketEventBus {
     // Notify handlers
     for (const handler of this.#connectionHandlers) {
       try {
-        handler(clientId, meta);
+        handler(clientId, meta, req);
       } catch (err) {
         this.#logger.error?.('eventbus.connection_handler_error', { error: err.message });
       }

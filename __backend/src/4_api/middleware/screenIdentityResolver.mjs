@@ -48,6 +48,19 @@ export function screenIdentityResolver({ isDeclaredScreen, scoped = () => false,
 
 export default screenIdentityResolver;
 
+/** The shared-room permission a path answers to, or null. */
+export function roomOperation(req) {
+  const prefix = req.path.split('/')[1].toLowerCase();
+  if (!['camera', 'home', 'home-automation', 'home-dashboard', 'screens', 'piano'].includes(prefix)) return null;
+  // Some legacy GET paths operate equipment. Only known data paths
+  // share the home.read grant with the dashboard.
+  const home = ['home', 'home-automation'].includes(prefix);
+  const readOnly = /^\/(?:home|home-automation)\/(?:entropy|weather|status|ha\/state\/[^/]+)\/?$/i.test(req.path);
+  const control = !['GET', 'HEAD'].includes(req.method) || (home && !readOnly);
+  const domain = prefix.startsWith('home') ? 'home' : prefix;
+  return { control, domain, action: domain + (control ? '.control' : '.read') };
+}
+
 // Identity evidence for the station bootstrap capture. A replacement at the
 // same mount path cannot attest to this factory's secure-origin gate.
 const stationIngressHandlers = new WeakSet();
@@ -317,8 +330,7 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
         && householdId === installationHousehold && !req.authIdentity && !req.screen
         && typeof scopedAuth.inheritedAdmission === 'function'
         && typeof req.verifyWorkload === 'function' && /^Bearer \S+$/i.test(req.get('Authorization') ?? '')) return next();
-    const prefix = req.path.split('/')[1].toLowerCase();
-    if (!['camera', 'home', 'home-automation', 'home-dashboard', 'screens', 'piano'].includes(prefix)) return next();
+    if (!roomOperation(req)) return next();
     res.set('Cache-Control', 'private, no-store');
     const identity = req.authIdentity;
     if (!identity?.session || identity.actor?.kind !== 'account') return res.sendStatus(401);
@@ -327,22 +339,17 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
       if ([data?.hid, data?.household, data?.householdId, data?.homeId]
         .some(id => id !== undefined && id !== householdId)) return res.sendStatus(403);
     }
-    // Some legacy GET paths operate equipment. Only known data paths
-    // share the home.read grant with the dashboard.
-    const home = ['home', 'home-automation'].includes(prefix);
-    const readOnly = /^\/(?:home|home-automation)\/(?:entropy|weather|status|ha\/state\/[^/]+)\/?$/i.test(req.path);
-    const control = !['GET', 'HEAD'].includes(req.method) || (home && !readOnly);
+    const { control, domain, action } = roomOperation(req);
     if (control && (!req.secure || req.get('Origin') !== 'https://' + req.get('Host'))) return res.sendStatus(403);
-    const domain = prefix.startsWith('home') ? 'home' : prefix;
     try {
       return await scopedAuth.accessService.runAuthorized({
         ctx: { ...identity, surface: 'browser' },
-        action: domain + (control ? '.control' : '.read'),
+        action,
         resource: { type: 'app', id: domain, householdId },
         revalidate: () => scopedAuth.routes.isCurrent(identity) && !!scopedAuth.sessionStore.resolve({
           householdId, accountId: identity.actor.id, sid: identity.session.id,
         }),
-      }, () => { req.roomAdmission = domain + (control ? '.control' : '.read'); return admit(); });
+      }, () => { req.roomAdmission = action; return admit(); });
     } catch (error) {
       return res.sendStatus(accessErrorStatus(error) ?? 503);
     }

@@ -95,6 +95,11 @@ export class LegacyIdentityImport {
     return this.#summary(candidate, this.#matchesProgress(candidate, staged) ? staged.applied : []);
   }
 
+  /** The member list an import would create, for reviews that must not save one. */
+  proposedRoster(householdId) {
+    return this.#candidate().rosters.find(roster => roster.householdId === householdId) ?? null;
+  }
+
   previewHomes() {
     const { registration, conflicts } = this.#candidate();
     return { ...registration, conflicts };

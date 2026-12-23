@@ -17,6 +17,7 @@ import express from 'express';
 import { selectServerContracts } from './access/foundation.mjs';
 import { createRuntimeStartup } from './access/runtimeStartup.mjs';
 import { inventory } from './access/operationInventory.mjs';
+import { createWarningMode } from './access/accessWarningMode.mjs';
 import { captureExpressAssembly } from './access/httpSurfaceCapture.mjs';
 import { inspectRuntimeSurfaces } from './access/surfaceCatalog.mjs';
 import { allowsWorkloadDispatch } from './access/workloadPolicies.mjs';
@@ -264,6 +265,7 @@ export async function main() {
   let actionCatalog;
   let routeBinding;
   let installedHttpSurfaces;
+  let warningInputs;
   const runtimeSurfaceReaders = new Map();
   const runtimeStartup = createRuntimeStartup();
   const inspectSurfaces = () => inspectRuntimeSurfaces(installedHttpSurfaces, runtimeSurfaceReaders, (channel, code) =>
@@ -279,6 +281,7 @@ export async function main() {
       actionCatalog = catalog;
     },
     registerRuntimeStart: runtimeStartup.register,
+    registerWarningMode(inputs) { warningInputs = inputs; },
     contractRegistry: selectServerContracts,
     registerRuntimeSurfaceInventory: (channel, read) => runtimeSurfaceReaders.set(channel, read),
     server,
@@ -304,6 +307,10 @@ export async function main() {
     routeBinding.runtime.installContracts(inventory(observed).rows);
     installedHttpSurfaces.registrations = routeBinding.runtime.catalog.inventory();
   });
+  if (warningInputs) {
+    const warningMode = createWarningMode({ ...warningInputs, advise: capture.advise, logger });
+    server.once('close', () => warningMode.close());
+  }
   if (localOperator) {
     if (!operatorAuthority) throw new Error('The local operator requires a scoped household runtime');
     operatorServer = await localOperator.listen(operatorAuthority, (operation, authority) => allowsWorkloadDispatch(actionCatalog,

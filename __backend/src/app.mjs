@@ -615,7 +615,7 @@ const __dirname = path.dirname(new URL(import.meta.url).pathname);
  * @param {boolean} [options.enableMqtt=true] - Whether to enable MQTT (false for toggle mode - legacy handles it)
  * @returns {Promise<express.Application>} Configured Express app
  */
-export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null, operatorEnrollment, registerHttpPolicy, registerOperatorAuthority, registerRuntimeSurfaceInventory, contractRegistry, registerRuntimeStart, clock: installationClock = systemClock, harness = null }) {
+export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null, operatorEnrollment, registerHttpPolicy, registerOperatorAuthority, registerRuntimeSurfaceInventory, contractRegistry, registerRuntimeStart, registerWarningMode, clock: installationClock = systemClock, harness = null }) {
   const assetProbe = new FilesystemAssetProbe();
   const isDocker = assetProbe.exists('/.dockerenv');
   // Transitional legacy consumers still expect this narrow persistence object.
@@ -920,9 +920,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const authSessionStore = scopedAuthRuntime?.sessionStore ?? new DataServiceAuthSessionStore({
     dataService, logger: rootLogger.child({ module: 'auth-sessions' }),
   });
-  app.use('/api/v1', markHttpMiddleware(tokenResolver({
+  const resolveToken = tokenResolver({
     jwtSecret, jwtConfig, sessionStore: authSessionStore, scopedSessions: scopedAuthRuntime?.tokenOptions,
-  })));
+  });
+  app.use('/api/v1', markHttpMiddleware(resolveToken));
 
   // Screens never sign in. A declared screen (devices.yml, the Fleet rule
   // `content_control || fleet === true`) sending its fleet device id over the house
@@ -6287,6 +6288,15 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     return inspectBrokerInputs(householdId, inputs);
   });
 
+  registerWarningMode?.({
+    configService, dataService, eventBus, clock: installationClock.epoch, appRoutes: authConfig?.app_routes,
+    releasePinned: rollout.required,
+    signedIn(headers) {
+      const req = { headers, householdId: configService.getDefaultHouseholdId() };
+      resolveToken(req, null, () => {});
+      return req.user ?? null;
+    },
+  });
   harness?.install({
     scopedAuth: scopedAuthRuntime, configService, dataService, eventBus, features, schedulerOrchestrator,
     notificationService: notificationStack.notificationService, jobStateStore: schedulingStateStore, approvals: approvalsModule,

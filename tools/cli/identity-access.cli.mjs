@@ -38,7 +38,7 @@ export async function main(argv, { env = process.env, output = process.stdout, e
     if (positionals.length === 1 && command === 'starter-policy') {
       const operator = await readIdentityOperator(env, fetchImpl);
       const { registrations } = await operator('surface-inventory', null);
-      const { starterPolicy } = await import('./_starterPolicy.mjs');
+      const { starterPolicy } = await import('#apps/auth/starterPolicy.mjs');
       output.write(JSON.stringify(starterPolicy(registrations), null, 2) + '\n');
       return 0;
     }

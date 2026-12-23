@@ -4,6 +4,11 @@ See the [IAM reference](../reference/iam/README.md) for scope boundaries and enf
 
 Keep each surface in observation until the owner has approved its policy and the installed preview reports readiness. A passing synthetic suite does not establish installed coverage.
 
+## Before enforcement: warnings
+
+Run [warning mode](../reference/iam/warning-mode.md) for at least a week first. It
+changes no answers and logs every request that enforcement would refuse.
+
 ## Prepare the rehearsal
 
 1. Use a temporary two-household installation. Give people in different households overlapping names and separate accounts. Record the installed build digest and the expected household for each HTTPS origin.
@@ -120,7 +125,7 @@ To restore the previous access rules on the next request, run this on the Docker
 sudo docker exec dayside-station node tools/cli/iam-rollout.mjs off
 ```
 
-Use `status` to read the stored setting and `on` to enable the policy again. The command atomically replaces the dedicated `data/system/auth/iam-rollout.yml` file with one boolean field, `enabled`. Do not remove the file to disable the policy. An installation without a file starts with the previous rules. Once the running process has seen a setting, missing or invalid configuration causes it to refuse protected requests until corrected.
+Use `status` to read the stored setting and `on` to enable the policy again. The command atomically replaces the dedicated `data/system/auth/iam-rollout.yml` file and changes only its `enabled` field. A separate `warn` field controls [warning mode](../reference/iam/warning-mode.md). Do not remove the file to disable the policy. An installation without a file starts with the previous rules. Once the running process has seen a setting, missing or invalid configuration causes it to refuse protected requests until corrected.
 
 The single-household policy applies to Admin, Finance and Cost, invitation issuance, and session administration. It requires a signed session with a live matching username, household, roster entry and adult profile. The owner must be the household head with an owner profile and sysadmin role. Adult administrators also have access. Adult parents can enter Finance. Network roles alone do not satisfy this check. Existing permission checks still run. Installations provisioned for scoped authentication use their own cutover controls.
 

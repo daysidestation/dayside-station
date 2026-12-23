@@ -89,13 +89,22 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
   const binding = policyRuntime?.();
   const liveCatalog = typeof catalog === 'function' ? catalog() : catalog;
   const root = result.router ?? result;
+  const survey = options => surveyRoutes({ root, Router, mounts, sources, edgeOperations, ...options });
+  // The full rules for the same routes, without installing any of them.
+  const advise = advice => survey({ binding: advice, liveCatalog: advice.runtime.catalog, advisory: true });
   if (policyRuntime && !binding && !liveCatalog) {
     // Disabled installations cannot interpret an assumption header as an
     // authorization using the issuer's ordinary legacy grants.
     if (Array.isArray(root?.stack)) installAssumptionGuard(root, null);
-    return { result, mounted: [], opaque: [] };
+    return { result, mounted: [], opaque: [], advise };
   }
   if (!Array.isArray(root?.stack)) throw new Error('No assembled Express router to inspect');
+  const observed = survey({ binding, liveCatalog });
+  if (policyRuntime) installAssumptionGuard(root, binding?.runtime);
+  return { result, ...observed, advise };
+}
+
+function surveyRoutes({ root, Router, mounts, sources, binding, liveCatalog, edgeOperations, advisory = false }) {
   const registrations = liveCatalog.inventory();
   const byOperation = new Map();
   for (const row of registrations.surfaces.filter(entry => entry.channel === 'http')) {
@@ -349,6 +358,11 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
     if (handedOn.has(mounted[i]) && owned.has(mounted[i].operation)) mounted.splice(i, 1);
   }
   for (const { method, path } of edgeOperations) register(method, path);
+  if (advisory) {
+    const routes = new Map();
+    for (const [row, layer] of observedRouteLayers) routes.set(layer, [...(routes.get(layer) ?? []), row]);
+    return { mounted, opaque, routes, rules: inherited };
+  }
   inherited?.install();
   function mountedGuard(row, layer) {
     if (row.mountedOperation || row.variant || row.variants) return null;
@@ -440,8 +454,7 @@ export async function captureExpressAssembly({ Router, assemble, catalog, policy
       }
     };
   }
-  if (policyRuntime) installAssumptionGuard(root, binding?.runtime);
-  return { result, mounted, opaque, registrations: binding ? binding.runtime.catalog.inventory() : registrations };
+  return { mounted, opaque, registrations: binding ? binding.runtime.catalog.inventory() : registrations };
 }
 
 // These reviewed account handlers consume the authorized context at their

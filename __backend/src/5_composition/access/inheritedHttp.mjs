@@ -281,5 +281,6 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     return entry?.action === rule.action && entry.kind === rule.policy.kind && entry.owner === rule.policy.owner
       && (entry.conditionalPolicy ?? null) === rule.conditionalPolicy ? entry : null;
   }
-  return { classify, install, registeredBinding };
+  const ruleFor = (layer, method) => layers.get(layer)?.get(method) ?? null;
+  return { classify, install, registeredBinding, ruleFor, authorize };
 }
