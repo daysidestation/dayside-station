@@ -35,11 +35,11 @@ export function PianoLinkBanner() {
     <div className="piano-linkbanner piano-linkbanner--down" role="alert">
       <span className="piano-linkbanner__icon" aria-hidden>!</span>
       <span className="piano-linkbanner__text">
-        Piano connection lost. Your sound changes are saved.
+        {health.everReady ? 'Piano connection lost. Your sound changes are saved.' : 'No piano connected.'}
         {repair.state === 'failed' && <small className="piano-linkbanner__detail"> {repair.message}</small>}
       </span>
       <button type="button" className="piano-linkbanner__reset" onClick={repairConnection} disabled={repair.state === 'working'}>
-        {repair.state === 'working' ? 'Reconnecting…' : 'Reconnect'}
+        {repair.state === 'working' ? (health.everReady ? 'Reconnecting…' : 'Connecting…') : (health.everReady ? 'Reconnect' : 'Connect')}
       </button>
     </div>
   );

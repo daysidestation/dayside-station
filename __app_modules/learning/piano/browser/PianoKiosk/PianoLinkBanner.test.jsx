@@ -54,6 +54,14 @@ describe('PianoLinkBanner', () => {
     expect(repairConnection).toHaveBeenCalledTimes(1);
   });
 
+  it('does not claim a loss on a device that never had a piano', () => {
+    Object.assign(connection.health, { state: 'offline', everReady: false });
+    render(<PianoLinkBanner />);
+    expect(screen.getByRole('alert')).toHaveTextContent('No piano connected.');
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(repairConnection).toHaveBeenCalledTimes(1);
+  });
+
   it('uses shared repair progress, failure, and recovered messages', () => {
     connection.health.state = 'offline';
     connection.repair = { state: 'working', message: 'Repairing connection…' };
