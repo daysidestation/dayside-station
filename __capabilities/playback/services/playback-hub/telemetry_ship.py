@@ -40,6 +40,7 @@ from pathlib import Path
 SOURCE = "playback-hub"
 DEVICE = "playback-hub"
 PATH = "/api/v1/client-log"
+KEY_FILE = "/etc/dayside/playback-hub.key"
 MAX_EVENTS = 200
 MAX_BATCH_BYTES = 120 * 1024
 MAX_SPOOL_BYTES = 2 * 1024 * 1024
@@ -92,6 +93,18 @@ def load_bases(base_dir, env=None):
 
 # ---------------------------------------------------------------------- HTTP
 
+def authorization(env=None):
+    """The hub's own key, when the station gave it one. The file holds one
+    curl header line, `Authorization: Bearer <key>`, and curl reads it too."""
+    env = os.environ if env is None else env
+    try:
+        line = Path(env.get("PLAYBACK_HUB_KEY_FILE", "") or KEY_FILE).read_text().strip()
+    except OSError:
+        return {}
+    name, _, value = line.partition(":")
+    return {"Authorization": value.strip()} if name.lower() == "authorization" and value.strip() else {}
+
+
 def http_send(base, events, timeout=TIMEOUT_SEC):
     """POST one batch. Returns the HTTP status for 2xx/4xx. Raises
     ConnectError when nothing answered, SendError on 5xx/429."""
@@ -101,6 +114,10 @@ def http_send(base, events, timeout=TIMEOUT_SEC):
         headers={"Content-Type": "application/json",
                  "X-Dayside-Device": DEVICE,
                  "User-Agent": "playback-hub-telemetry/1"})
+    if base.startswith("https://"):
+        # Not repeated to another host if the station redirects.
+        for name, value in authorization().items():
+            req.add_unredirected_header(name, value)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status

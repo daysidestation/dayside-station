@@ -415,12 +415,13 @@ import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
 import { roomAccess, stationIngress, screenIdentityResolver } from '#api/middleware/screenIdentityResolver.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
+import { currentService, serviceAccess, serviceOf } from '#api/middleware/serviceAccess.mjs';
 import { featureGate } from '#api/middleware/featureGate.mjs';
 import { createAuthRouter } from '#api/v1/routers/auth.mjs';
 import { householdResolver } from '#api/middleware/householdResolver.mjs';
 import { createRoomActivities } from './5_composition/access/roomActivities.mjs';
 import { installedDispatch } from './5_composition/access/verifiedDispatch.mjs';
-import { createWorkloads } from './5_composition/access/workloads.mjs';
+import { createWorkloads, serviceFacts } from './5_composition/access/workloads.mjs';
 import { phoneOfflineBinding, phoneProgress, stationRouter, workloadManagementRouter } from '#api/v1/routers/device.mjs';
 import { deviceResolver, workloadResolver } from '#api/middleware/deviceResolver.mjs';
 
@@ -952,6 +953,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         runAuthorized: accessService.runAuthorized.bind(accessService),
         participationFor: delegation.participationFor.bind(delegation),
         current: identity => identity.stationId ? req.currentMediaStation() :
+          identity.serviceId ? currentService(req) :
           routes.isCurrent(identity) && !!authSessionStore.resolve({
             householdId: identity.householdId, accountId: identity.actor.id, sid: identity.session.id,
           }),
@@ -974,13 +976,19 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       const policy = playbackPolicy(req);
       req.authorizePlayback = (itemId, operation) => {
         const stationId = req.currentMediaStation && req.screen.id;
+        const serviceId = serviceOf(req);
         const actor = stationId ? { stationId, householdId: req.householdId }
-          : { ...req.authIdentity, surface: 'browser' };
-        if (actor.householdId !== req.householdId || (!stationId && !actor.session)) return { ok: false };
-        const audience = stationId ? 'station:' + stationId : actor.membership?.personId;
+          : serviceId ? { serviceId, householdId: req.householdId }
+            : { ...req.authIdentity, surface: 'browser' };
+        if (actor.householdId !== req.householdId || (!stationId && !serviceId && !actor.session)) return { ok: false };
+        const audience = stationId ? 'station:' + stationId : serviceId ? 'service:' + serviceId : actor.membership?.personId;
         return policy.authorizePlayback({ actor, itemId, operation, audience });
       };
       next();
+    }));
+    app.use('/api/v1', serviceAccess({
+      registry: workloads, scopedAuth: scopedAuthRuntime, installationHousehold: configService.getDefaultHouseholdId(),
+      facts: serviceFacts({ configService }), appRoutes: authConfig?.app_routes,
     }));
     app.use('/api/v1', roomAccess({
       activitySeats: createRoomActivities({ runtime: scopedAuthRuntime, dataService, dataDir: configService.getDataDir(), clock: installationClock.epoch }),

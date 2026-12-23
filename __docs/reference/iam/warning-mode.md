@@ -50,6 +50,7 @@ warnings within a few seconds, so roles can be corrected while warning mode runs
 | `sign_in_required` | Someone used the app without signing in, on a route only people may use. |
 | `sign_in_or_enrolled_device_required` | Sign in, or enroll the screen. |
 | `needs_enrolled_device_or_service` | Issue the device or service its credential. |
+| `not_on_the_service_list` | A [background service](background-services.md) used its key for a call its list lacks. Add the call in code, or stop the service making it. |
 | `not_permitted` | A signed-in member lacks the permission. Give it to one of their roles. |
 | `no_rule_for_route` | The route has no reviewed permission. |
 | `no_permission_for_topic` | A live-update topic has no reviewed permission. Roles and enrollment cannot fix this: the topic needs one in code. |

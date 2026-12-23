@@ -1010,6 +1010,9 @@ refine's Python tools (faster-whisper, torch/torchaudio; mlx-whisper on Apple si
 node __app_modules/media/media/cli/contentfilter.cli.mjs worker --app <app url> [--data-dir <app data dir>]
 ```
 
+When the station gave the worker its own key, pass it as `DAYSIDE_SERVICE_KEY`
+([background services](../iam/background-services.md)); the steps it starts do not inherit it.
+
 It talks to the app only over HTTP and never writes the app's data folders: `POST /jobs/claim
 { owner }` returns the oldest queued run with its steps and inputs (EDL, refined EDL, override,
 profile, refine review, transcripts) or 204; the worker lays them out in a scratch folder, runs

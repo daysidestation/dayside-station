@@ -245,6 +245,7 @@ Notes:
 - A cast to a `class: public` slot ends when its override expires (`cast_max_min`, or the play's `--duration`): the self-check stops mpv, disarms, and restores the light (`cast.expired`), instead of the looping playlist running until Bluetooth drops. A private slot's expired override only disarms.
 - A cast to a `class: public` slot whose speaker does not connect, or drops mid-cast, goes through the cast reconnect ladder below.
 - `dayside_station` (top level) points the hub at Dayside Station for Home Assistant: `base_url` (required), `ha_call_path` (optional, default `/api/v1/home-automation/ha/call`), `ha_state_path` (optional, default `/api/v1/home-automation/ha/state`; the hub GETs `<ha_state_path>/<entity_id>`), `request_timeout_sec` (optional, default 10).
+- The hub's own key for Dayside Station is one curl header line in `/etc/dayside/playback-hub.key` (another path: `PLAYBACK_HUB_KEY_FILE`), readable only by the hub's user. It is sent only to the station's own HTTPS address. Without the file the hub calls without a key. See [background services](../../../../__docs/reference/iam/background-services.md).
 - A slot can have zero `schedules` (always-on with the fallback `queue`) or any number; the daemon iterates them in order on each refresh and uses the first window currently active.
 
 ### Cast reconnect ladder

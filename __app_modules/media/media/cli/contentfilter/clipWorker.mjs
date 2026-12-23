@@ -16,6 +16,7 @@ import { execFile } from 'child_process';
 import { fileExists, ensureDir, readBinaryFromPath, deleteFile } from '#system/utils/FileIO.mjs';
 import path from 'path';
 import { promisify } from 'util';
+import { workerAuthorization } from './workerCommand.mjs';
 import { clipFileName } from '../../server/domain/content-filter/reviewClips.mjs';
 import { peaksFromPcm, encodePeaks, PEAK_SAMPLE_RATE, PEAKS_PER_SEC, peakArgs, selectedAudioIndex } from '../../server/domain/content-filter/clipPeaks.mjs';
 
@@ -141,10 +142,10 @@ export async function runClipWorker({ api, owner, resolveFilm, scratch, run = de
 }
 
 /** The app's clip API over HTTP. */
-export function httpClipApi(appUrl, { fetchImpl = fetch } = {}) {
+export function httpClipApi(appUrl, { fetchImpl = fetch, key = null } = {}) {
   const base = `${String(appUrl).replace(/\/$/, '')}/api/v1/content-filter`;
   const send = async (url, init) => {
-    const res = await fetchImpl(url, init);
+    const res = await fetchImpl(url, { ...init, headers: { ...init.headers, ...workerAuthorization(key) } });
     if (res.status === 204) return null;
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(json.error ? `${json.error} (HTTP ${res.status})` : `HTTP ${res.status}`);

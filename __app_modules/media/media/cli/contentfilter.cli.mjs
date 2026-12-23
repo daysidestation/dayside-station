@@ -1064,6 +1064,9 @@ async function main() {
     const { runWorker, httpWorkerApi, STEP_TIMEOUT_MS } = await import('./contentfilter/workerCommand.mjs');
     const { ChildProcessContentFilterCli } = await import('../server/adapters/content-filter/ChildProcessContentFilterCli.mjs');
     const appUrl = flags.app || process.env.DAYSIDE_APP_URL || 'http://localhost:3111';
+    // Taken out of the environment, so the steps this starts do not inherit it.
+    const key = process.env.DAYSIDE_SERVICE_KEY || null;
+    delete process.env.DAYSIDE_SERVICE_KEY;
     // Read-only: lends the staged runs the app's auth and Plex config. Nothing is written there.
     let realDataDir = flags['data-dir'] || null;
     if (!realDataDir) { try { realDataDir = resolveDataDir(); } catch { realDataDir = null; } }
@@ -1089,7 +1092,7 @@ async function main() {
     const plex = realDataDir || process.env.PLEX_HOST ? findPlexConfig() : null;
     if (!plex) say('content-filter.clips.worker.disabled', { owner, reason: 'no-plex-config' });
     else runClipWorker({
-      api: httpClipApi(appUrl), owner, log: say, scratch: path.join(stageRoot, 'clips'),
+      api: httpClipApi(appUrl, { key }), owner, log: say, scratch: path.join(stageRoot, 'clips'),
       resolveFilm: (rk) => {
         const { token, host } = plex;
         return resolveClipFilm(rk, {
@@ -1105,7 +1108,7 @@ async function main() {
       },
     }).catch((e) => say('content-filter.clips.worker.error', { owner, error: e.message }));
     await runWorker({
-      build, api: httpWorkerApi(appUrl), owner, stageRoot, realDataDir, log: say,
+      build, api: httpWorkerApi(appUrl, { key }), owner, stageRoot, realDataDir, log: say,
       // Beside the 480p copies: transcripts survive a failed run (runWorker keeps and restores them).
       transcriptCacheDir: path.join(process.env.CONTENT_FILTER_PROXY_DIR || path.join(os.tmpdir(), 'daylight-cf-proxy'), 'transcripts'),
       runStep: (name, ctx) => new ChildProcessContentFilterCli({ cliPath, env: { DAYSIDE_DATA_DIR: ctx.dataDir, DAYSIDE_MEDIA_DIR: ctx.mediaDir } })

@@ -258,7 +258,7 @@ const anyArea = null;
 const literal = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** The mounted route notation, as an expression over a request path. */
-function matcher(path, screenId) {
+export function matcher(path, screenId = '') {
   let source = '';
   for (const part of path.match(/\{[^}]*\}|:self|:\w+|\*\w+|[^:*{]+/g)) {
     if (part.startsWith('{')) source += part.startsWith('{/*') ? '(?:/.+)?' : '(?:/[^/]+)?';

@@ -1,6 +1,7 @@
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
 import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
+import { isServiceRequest } from './serviceAccess.mjs';
 import { sharedScreenMatches } from '#apps/auth/sharedScreen.mjs';
 
 // __backend/src/4_api/middleware/screenIdentityResolver.mjs
@@ -367,6 +368,8 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
     }
 
     if (!scopedAuth.routes.enabledFor(req)) return next();
+    // An enrolled background service was already held to its own list.
+    if (isServiceRequest(req)) return next();
     // Camera service events use the installed per-camera workload guard.
     // Other camera paths still require a browser session and room grant.
     if (req.method === 'POST' && /^\/camera\/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\/event$/.test(req.path)

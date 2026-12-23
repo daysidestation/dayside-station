@@ -9,6 +9,10 @@ import { runWithRequestContext } from '#system/runtime/requestContext.mjs';
 import { personalAccess } from '#api/middleware/personalAccess.mjs';
 import { roomOperation } from '#api/middleware/screenIdentityResolver.mjs';
 import { isAdminPath } from '#api/middleware/sensitiveBrowserAccess.mjs';
+import { readService } from '#api/middleware/serviceAccess.mjs';
+import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
+import { NodeServiceCredentialSecrets, YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
+import { serviceFacts } from './workloads.mjs';
 import { sharedScreenArea } from '#apps/auth/sharedScreen.mjs';
 import { starterPolicy } from '#apps/auth/starterPolicy.mjs';
 import { createAccessFoundation, installedContracts } from './foundation.mjs';
@@ -120,7 +124,7 @@ function answerSheet() {
   return sheet;
 }
 
-export function createJudge({ runtime, rules, appRoutes }) {
+export function createJudge({ runtime, rules, appRoutes, serviceFor = async () => null }) {
   const { primary } = runtime;
   const personal = personalAccess({ scopedAuth: runtime, sessionCurrent: () => true, appRoutes });
 
@@ -178,6 +182,14 @@ export function createJudge({ runtime, rules, appRoutes }) {
       roles: copy.authIdentity?.membership.roles ?? null, device: req.get('X-Dayside-Device'),
     };
     if (row.unavailable) return null;
+    // A key issued ahead of time is judged by the same list that enforcement uses.
+    const service = await serviceFor(copy);
+    if (service) {
+      const operation = row.mountedOperation ?? row.operation;
+      const known = { ...about, caller: 'service', device: service.id };
+      return service.calls.some(call => call.operation === operation) ? { ...known, effect: 'allow' }
+        : { ...known, effect: 'refuse', reason: 'not_on_the_service_list' };
+    }
     if (!rule && row.surfaceId === 'finance-household') {
       const entry = runtime.catalog.surface(row);
       Object.assign(about, { permission: entry.action, needs: ['account'] });
@@ -204,6 +216,17 @@ export function createJudge({ runtime, rules, appRoutes }) {
 const appOf = req => {
   try { return new URL(req.get('Referer')).pathname.split('/')[1] || 'home'; } catch { return null; }
 };
+
+/** Reads service keys and can change none. */
+function serviceReader({ configService, dataService, clock, householdId }) {
+  const registry = new ServiceCredentialRegistry({
+    repository: new YamlServiceCredentialStore({ dataService, householdIds: () => [householdId] }),
+    secrets: new NodeServiceCredentialSecrets(), now: clock,
+    runManagementAuthorized: () => { throw new Error('Warning mode changes no key'); },
+  });
+  const facts = serviceFacts({ configService });
+  return req => readService({ registry, householdId, facts }, req);
+}
 
 /** Watches the installed routes. Returns a function that takes the watch off again. */
 export function watchRoutes({ routes, judge, warnings, logger }) {
@@ -285,7 +308,8 @@ export function createWarningMode({ configService, dataService, clock, logger, a
     const { routes, rules } = advise({ runtime, primary: runtime.primary, enforce: true });
     runtime.declarePermissions();
     const warnings = new AccessWarnings({ logger, clock });
-    const stop = watchRoutes({ routes, warnings, logger, judge: createJudge({ runtime, rules, appRoutes }) });
+    const stop = watchRoutes({ routes, warnings, logger, judge: createJudge({ runtime, rules, appRoutes,
+      serviceFor: serviceReader({ configService, dataService, clock, householdId: runtime.primary }) }) });
     const timer = setTimer(() => warnings.summarize(), summaryEveryMs);
     timer?.unref?.();
     active = { warnings, sockets: socketJudge({ runtime, warnings, signedIn }), stop() { stop(); clearTimer(timer); warnings.summarize(); } };

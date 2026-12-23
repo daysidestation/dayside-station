@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { mkdtempSync, openSync, readFileSync, rmSync, readdirSync, statSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -13,10 +15,10 @@ const firstPort = 23213;
 const port = firstPort + 1;
 const host = 'default.test:' + port;
 
-function call(path, { cookie, body } = {}) {
+function call(path, { cookie, body, key } = {}) {
   return new Promise((resolve, reject) => {
     const req = request({ host: '127.0.0.1', port, path: '/api/v1' + path, method: body ? 'POST' : 'GET',
-      headers: { host, 'content-type': 'application/json', ...(cookie && { cookie }) } }, res => {
+      headers: { host, 'content-type': 'application/json', ...(cookie && { cookie }), ...(key && { authorization: 'Bearer ' + key }) } }, res => {
       res.resume().on('end', () => resolve({ status: res.statusCode, cookie: res.headers['set-cookie']?.[0]?.split(';')[0] }));
     });
     req.on('error', reject);
@@ -41,6 +43,10 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
       expect(setBrowserPolicy('status', data)).toBe(policy);
     }
   }
+  // A key made before enforcement, with the command an operator runs.
+  const keyFile = join(root, 'worker.key');
+  await promisify(execFile)(process.execPath, ['tools/cli/service-key.cli.mjs', 'issue', 'content-filter-worker', '--out', keyFile], { env });
+  const key = readFileSync(keyFile, 'utf8').trim();
   const file = join(root, 'server.log');
   const out = openSync(file, 'w');
   const log = () => readFileSync(file, 'utf8').replace(/\x1b\[[0-9;]*m/g, '').split('\n')
@@ -58,6 +64,8 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
       expect((await call(path)).status, path).toBe(/admin|finance/.test(path) ? 401 : 200);
       expect((await call(path, { cookie })).status, path).toBe(200);
     }
+    expect((await call('/content-filter/jobs/claim', { key, body: { owner: 'worker' } })).status).toBeLessThan(400);
+    expect((await call('/calendar/events', { key })).status).toBe(200);
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { host } });
     await new Promise((resolve, reject) => socket.once('open', resolve).once('error', reject));
     socket.send(JSON.stringify({ type: 'bus_command', action: 'subscribe', topics: ['device-state:den', 'media:queue'] }));
@@ -85,6 +93,10 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
   expect(about('GET /api/v1/device/config', 'member')).toBeUndefined();
   expect(about('GET /api/v1/device/config', 'nobody signed in')).toMatchObject({
     reason: 'sign_in_or_enrolled_device_required', screenArea: null });
+  // Its own calls are ready for enforcement, and anything else is named.
+  expect(refused.filter(entry => entry.caller === 'service')).toEqual([expect.objectContaining({
+    route: 'GET /api/v1/calendar/events', device: 'content-filter-worker', reason: 'not_on_the_service_list' })]);
+  expect(JSON.stringify(rows)).not.toContain(key);
   expect(about('WS connect', 'nobody signed in')).toMatchObject({ reason: 'sign_in_required' });
   expect(refused.filter(entry => entry.route.startsWith('WS subscribe'))).toEqual([
     expect.objectContaining({ route: 'WS subscribe device-state', reason: 'no_permission_for_topic' })]);

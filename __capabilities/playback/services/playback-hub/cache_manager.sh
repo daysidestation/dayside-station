@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Central cache manager — the ONLY writer of $CACHE_DIR. Sourced by playback-hub.sh.
-# Depends on parent: CACHE_DIR, MIN_AUDIO_BYTES, file_size_bytes(), curl_api(), logev(), API_BASE, API_FALLBACK_BASE.
+# Depends on parent: CACHE_DIR, MIN_AUDIO_BYTES, file_size_bytes(), curl_api(), station_curl(), logev(), API_BASE, API_FALLBACK_BASE.
 
 # Short, stable hash of a queue's ORDERED contentId membership. Two queues
 # with the same ids in the same order hash equal; reorder/add/remove differs.
@@ -62,8 +62,8 @@ cache_meta_get() { # plex_id field -> value or empty
 # self-heal) and cache_meta_backfill (size-only meta enrichment on migration).
 head_fetch() { # url -> prints "<content_length> <last_modified>" (either may be empty)
     local url="$1" out
-    out=$(curl -fsSI --max-time 15 "$url" 2>/dev/null) || \
-        out=$(curl -fsSI --max-time 15 "${url/$API_BASE/$API_FALLBACK_BASE}" 2>/dev/null) || return 1
+    out=$(station_curl "$url" -fsSI --max-time 15 2>/dev/null) || \
+        out=$(station_curl "${url/$API_BASE/$API_FALLBACK_BASE}" -fsSI --max-time 15 2>/dev/null) || return 1
     local clen lm
     clen=$(awk 'tolower($1)=="content-length:"{gsub("\r","",$2);print $2}' <<<"$out" | tail -1)
     lm=$(awk 'tolower($1)=="last-modified:"{$1="";sub(/^ /,"");gsub("\r","",$0);print}' <<<"$out" | tail -1)

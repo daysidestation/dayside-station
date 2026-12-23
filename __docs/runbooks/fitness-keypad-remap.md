@@ -503,6 +503,10 @@ KIOSK_USER=kckern
 DEVICE=garage-tv
 UPLOAD_URL=https://{app_host}/api/v1/fitness/kiosk_screenshot
 LOCAL_DIR=/var/tmp/kiosk-screenshots
+# This box's own key for the station, when it was given one.
+KEY_FILE=/etc/dayside/garage-keypad.key
+AUTH=()
+[ -r "$KEY_FILE" ] && AUTH=(-H "@$KEY_FILE")
 KEEP_DAYS=14
 
 install -d -m 0755 -o "$KIOSK_USER" -g "$KIOSK_USER" "$LOCAL_DIR"
@@ -523,7 +527,7 @@ printf '{"deviceId":"%s","mimeType":"image/jpeg","timestamp":%s,"imageBase64":"'
 base64 -w0 "$FILE" >> "$BODY"
 printf '"}' >> "$BODY"
 
-if RESPONSE=$(curl -sS --fail-with-body --max-time 30 \
+if RESPONSE=$(curl -sS --fail-with-body --max-time 30 "${AUTH[@]}" \
         -H 'Content-Type: application/json' --data-binary @"$BODY" "$UPLOAD_URL"); then
     echo "uploaded: $RESPONSE"
 else
