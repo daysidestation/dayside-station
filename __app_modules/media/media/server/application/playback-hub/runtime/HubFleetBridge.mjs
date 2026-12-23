@@ -42,6 +42,11 @@
  *   - config.locked        every lockable control (shuffle, repeat,
  *                          queueEdit, rate, subtitles, input): a speaker
  *                          answers each with 422.
+ *   - lane                 the hub's own status of the lane in every state:
+ *                          `{code, detail, linked, sinkLive, dispatchId}`.
+ *                          A cast reads it to tell connecting / loading /
+ *                          sounding apart (HubSpeakerLoad); `link` stays the
+ *                          idle-only words the Media app shows.
  *
   * Publish discipline:
  *   - Publish ONLY when the mapped snapshot materially changes
@@ -204,12 +209,28 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null, hubFeatures = n
     ? { code: lane.status_code, detail: nonEmpty(lane.status_detail) ? lane.status_detail : '' }
     : null;
 
+  // The hub's own status of the lane, in every state, so a cast can tell a speaker
+  // that is still connecting or loading from one that is sounding. `sinkLive`: the
+  // hub says `playing` (linked, its player running, not paused); an older hub with no
+  // status words is live when linked and playing. A running player on an unlinked
+  // speaker plays to no one. `dispatchId`: the cast the hub says it is playing, when it says.
+  const code = nonEmpty(lane.status_code) ? lane.status_code : null;
+  const linked = lane.bt_connected === true;
+  const laneStatus = {
+    code,
+    detail: nonEmpty(lane.status_detail) ? lane.status_detail : '',
+    linked,
+    sinkLive: code !== null ? code === 'playing' : linked && state === 'playing',
+    dispatchId: nonEmpty(lane.dispatchId) ? lane.dispatchId : null,
+  };
+
   return {
     deviceId,
     snapshot: {
       sessionId: `playback-hub-${color}`,
       state,
       ...(link ? { link } : {}),
+      lane: laneStatus,
       currentItem,
       position,
       queue: queueSnapshot,
@@ -462,6 +483,7 @@ export class HubFleetBridge {
       config: snapshot.config,
       // A new try is a change; the countdown inside the words ticks every poll and is not.
       link: snapshot.link ? { code: snapshot.link.code, detail: snapshot.link.detail.replace(/next in \d+ s/, '') } : null,
+      lane: { ...snapshot.lane, detail: snapshot.lane.detail.replace(/next in \d+ s/, '') },
     });
 
     const prev = this.#lanes.get(deviceId);

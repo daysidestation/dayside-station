@@ -446,3 +446,64 @@ describe('HubFleetBridge features source', () => {
     expect(last().repeat).toBe('one');
   });
 });
+
+// What a cast reads to tell "connecting", "loading" and "sounding" apart: the
+// hub's own status of the lane, in every state (the `link` above is idle-only).
+describe('mapLaneToSnapshot lane status (a cast reads it to know the speaker is sounding)', () => {
+  const nowIso = '2026-07-14T12:00:00.000Z';
+  const lane = (extra) => statusFromFixture({
+    slot: 4, color: 'test', bt_connected: false, paused: false, now_playing: null, volume: 40,
+    playlist_pos: null, playlist_count: null, armed_source: null, ...extra,
+  });
+
+  it('carries the hub words while it reconnects, with the sink not live', () => {
+    const { snapshot } = mapLaneToSnapshot(lane({
+      status: 'Speaker off or out of range', status_code: 'absent',
+      status_detail: 'reconnecting — 2 tries failed, next in 8 s',
+    }), nowIso);
+    expect(snapshot.lane).toEqual({
+      code: 'absent', detail: 'reconnecting — 2 tries failed, next in 8 s', linked: false, sinkLive: false, dispatchId: null,
+    });
+    expect(validateSessionSnapshot(snapshot).valid).toBe(true);
+  });
+
+  it('a running player on a lane the hub says is not connected is not sounding', () => {
+    const { snapshot } = mapLaneToSnapshot(lane({
+      playing: true, now_playing: { queue: { source: 'plex', id: '600001' } }, playlist_pos: 0, trackId: '600002',
+      status: 'Speaker off or out of range', status_code: 'absent', status_detail: 'reconnecting',
+    }), nowIso);
+    expect(snapshot.state).toBe('playing');
+    expect(snapshot.lane).toMatchObject({ code: 'absent', linked: false, sinkLive: false });
+  });
+
+  it('is live only when the hub itself says playing', () => {
+    const { snapshot } = mapLaneToSnapshot(lane({
+      bt_connected: true, playing: true, now_playing: { queue: { source: 'plex', id: '600001' } }, playlist_pos: 0,
+      trackId: '600002', status: 'Playing', status_code: 'playing', status_detail: 'Track two', dispatchId: 'd-7',
+    }), nowIso);
+    expect(snapshot.lane).toEqual({ code: 'playing', detail: 'Track two', linked: true, sinkLive: true, dispatchId: 'd-7' });
+    expect(mapLaneToSnapshot(lane({ bt_connected: true, status_code: 'idle', status_detail: '' }), nowIso).snapshot.lane)
+      .toMatchObject({ code: 'idle', linked: true, sinkLive: false });
+  });
+
+  it('an older hub with no status words: live when linked, playing and not paused', () => {
+    const live = mapLaneToSnapshot(lane({ bt_connected: true, playing: true, now_playing: { queue: { source: 'plex', id: '600001' } } }), nowIso);
+    expect(live.snapshot.lane).toMatchObject({ code: null, linked: true, sinkLive: true });
+    const paused = mapLaneToSnapshot(lane({ bt_connected: true, paused: true, playing: true, now_playing: { queue: { source: 'plex', id: '600001' } } }), nowIso);
+    expect(paused.snapshot.lane.sinkLive).toBe(false);
+  });
+
+  it('publishes when the sink goes live, even with nothing else changed', () => {
+    const bus = new FakeEventBus();
+    const bridge = new HubFleetBridge({
+      realtimeGateway: new EventBusHubFleetRealtimeAdapter({ eventBus: bus }),
+      logger: new RecordingLogger(), clock: new FakeClock(), heartbeatMs: 10000,
+    });
+    bridge.start();
+    const playing = (code) => lane({ bt_connected: code === 'playing', playing: true, now_playing: { queue: { source: 'plex', id: '600001' } },
+      playlist_pos: 0, trackId: '600002', status_code: code, status_detail: code === 'playing' ? '' : 'reconnecting' });
+    bus.emitStatus([playing('absent')]);
+    bus.emitStatus([playing('playing')]);
+    expect(bus.broadcasts.map((b) => b.payload.snapshot.lane.sinkLive)).toEqual([false, true]);
+  });
+});
