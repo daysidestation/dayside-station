@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 
 def catalog = rootProject.ext.catalog
 
-// Signing configuration and public bootstrap placeholders only.
+// Signing configuration, public bootstrap placeholders, and a phone's own credential when its device file asks for it.
 def tokensPath = project.findProperty('controlTokens') ?: System.getenv('DAYSIDE_ANDROID_TOKENS')
 
 android {
@@ -55,6 +55,16 @@ android {
                     throw new GradleException("phone.bindingRequired must be true or false for ${d.id}")
                 }
                 buildConfigField 'boolean', 'PHONE_BINDING_REQUIRED', required.toString()
+                // The owner's choice, per device: no pairing step after an install. The credential is then readable by
+                // anyone who has the APK, so it is off unless the device file says so, and only for a phone.
+                def builtIn = d.defaults.getOrDefault("phone.builtInCredential", false)
+                if (!(builtIn instanceof Boolean || builtIn in ["true", "false"]) || (builtIn.toString() == "true" && d.controlBind != "none")) {
+                    throw new GradleException("phone.builtInCredential must be true or false, and only on a phone, for ${d.id}")
+                }
+                // Gradle configures every device for any task, so with no private file at all this stays empty and
+                // the packaging check below stops the APK.
+                buildConfigField 'String', 'PHONE_CREDENTIAL', groovy.json.JsonOutput.toJson(
+                        builtIn.toString() == "true" && tokensPath ? rootProject.ext.placeholders.tokenFor(d.id) : "")
                 buildConfigField 'boolean', 'INBOX_EMULATOR', "${project.hasProperty('emulatorInbox')}"
                 if (!d.abis.isEmpty()) ndk { abiFilters(*d.abis) }
             }
@@ -159,6 +169,16 @@ catalog.devices().each { d ->
 // Part of `check`, so `./gradlew build` fails on a manifest that adds a home candidate.
 // The merged manifest comes from the variant API (MERGED_MANIFEST), which carries the task
 // dependency and the file's real location (AGP 8 moved it under processXDebugManifest/).
+// A phone that carries its credential is never packaged without one.
+gradle.taskGraph.whenReady { graph ->
+    if (tokensPath) return
+    catalog.devices().findAll { it.defaults.get("phone.builtInCredential")?.toString() == "true" }.each { d ->
+        if (graph.allTasks.any { it.project == project && it.name.startsWith("package${d.id.capitalize()}") }) {
+            throw new GradleException("${d.id} builds its credential in: run through tools/private-from-infisical.sh")
+        }
+    }
+}
+
 def mergedManifests = [:]
 androidComponents {
     onVariants(selector().withBuildType('debug')) { v ->

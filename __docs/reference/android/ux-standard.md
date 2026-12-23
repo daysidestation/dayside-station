@@ -14,7 +14,8 @@ Contents:
 
 1. [Expectations](#1-expectations): how the work is done
 2. [Style rules](#2-style-rules): what a good screen looks like, including how
-   browsing is organised (§2.10) and how rare actions and tools are reached (§2.11)
+   browsing is organised (§2.10), how rare actions and tools are reached (§2.11), and lists, pickers and
+   detail pages (§2.12)
 3. [Media types](#3-media-types): one layout does not fit all
 4. [Exit criteria](#4-exit-criteria): the checklist before a build goes out
 5. [Common mistakes](#5-common-mistakes): with the real examples
@@ -300,6 +301,36 @@ each kind's natural order), or how the files happen to be stored?
   strip at the top; a level in any other order gets the index of its own order (§2.10).
   A numbered songbook can be opened at a number.
 
+### 2.12 Lists, pickers and detail pages
+
+From the owner's review of the NFC tag screens (2026-12-23), which are the worked example.
+
+- **Two columns of picture tiles.** A list or picker whose items have a cover or a face is
+  a `TileGrid` of `PictureTile`: the picture at the start, the words beside it. Not one
+  item to a row, and not a big picture with its words underneath. Rows (`ListItem`) are for
+  items that have no picture.
+- **People are faces.** A person is shown by a round photo and a name; the one chosen now
+  has a check on the photo.
+- **One fact to a line in a tile.** The author, then the time. Two facts joined with a dot
+  do not fit half a page and end as "Living room · 4…".
+- **Never show a stored value.** No ids, no `livingroom`, `dispatched` or `Person · failed`.
+  Turn it into words ("Living room", "Didn't work") or leave it out. An id appears only when
+  two things share a name and nothing else tells them apart.
+- **A history says what is unusual.** Group it by day ("Today", "Yesterday"), the place at
+  the start and the time at the end. A line that worked has no comment; one that failed
+  says so in the danger colour. Show the first few, then **Show all**.
+- **One button for changing something.** Change and Remove are not two buttons on the page:
+  one **Change** opens a sheet with every choice, the destructive one last. A button that
+  only repeats what the page already shows ("View profile") goes.
+- **Search is an icon at the top right.** It turns the bar into the field, and Back closes
+  it. A search field does not sit on the page.
+- **Loading, failed and empty are designed.** `EmptyState`: a round icon and one line, in
+  the middle of the page, with **Try again** when that helps. Never loose text in a corner.
+  Coming back to a list keeps what it showed while it is read again.
+- **No stock Android lists.** A choice is an `ItemSheet` or a `BottomSheet`, never an
+  `AlertDialog` with items. A confirmation asks in plain words ("Give this tag to Sam?")
+  and names what is there now.
+
 ## 3. Media types
 
 Most layout bugs came from designing one type and assuming the rest. Every screen that
@@ -371,6 +402,13 @@ the report.
       cover is shown once over a numbered list.
 - [ ] Group headings with rails; rows balanced; labels centred and uncut.
 - [ ] No second search bar; no notice over a field, tab row or control.
+
+**Lists, pickers and detail pages (§2.12)**
+
+- [ ] Items with a picture are two columns of `PictureTile`, picture at the start, one fact to a line.
+- [ ] No id, field name or stored value on the screen.
+- [ ] Search is the icon at the top right; loading, failed and empty use `EmptyState`.
+- [ ] One Change button; no stock Android list dialog.
 
 **Stability**
 

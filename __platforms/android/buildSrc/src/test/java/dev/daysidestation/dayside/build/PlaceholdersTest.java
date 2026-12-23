@@ -31,6 +31,19 @@ public class PlaceholdersTest {
         assertEquals(Boolean.TRUE, out.get("heartbeat.enabled"));
     }
 
+    @Test public void aBuiltInCredentialIsThisDevicesOwnTokenOrAFailedBuild() throws Exception {
+        String good = "fixture-token-fixture-token-fixture-1";
+        Placeholders p = load("phone:\n  token: " + good + "\nshort:\n  token: tiny-secret\n");
+        assertEquals(good, p.tokenFor("phone"));
+        for (String id : new String[] {"short", "missing"}) {
+            try { p.tokenFor(id); fail("expected CatalogException"); }
+            catch (CatalogException e) {
+                assertTrue(e.getMessage().contains("'" + id + "'"));
+                assertFalse(e.getMessage().contains("tiny-secret"));
+            }
+        }
+    }
+
     @Test public void anUnknownPlaceholderNamesItselfAndTheKeyButNoValues() throws Exception {
         Placeholders p = load("placeholders:\n  known: secret-ish\n");
         Map<String, Object> defaults = new LinkedHashMap<>();

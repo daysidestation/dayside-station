@@ -2,6 +2,7 @@ package dev.daysidestation.dayside.shell;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -315,6 +316,25 @@ public class PayloadStoreTest {
         assertEquals("baked", clean.active().version());
         assertNull(clean.store().previous());
         clean.shutdown();
+    }
+
+    @Test public void aStoreOlderThanSelectionsKeepsItsStateAndStartsTheBakedPayload() throws Exception {
+        PayloadLoader first = boot();
+        push(first, "old");
+        String unproven = store.current();
+        first.shutdown();
+        File state = new File(store.dir(), "state");
+        assertTrue(state.isDirectory() || state.mkdirs());
+        File kept = new File(state, "positions.json");
+        Files.write(kept.toPath(), "kept".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        Files.delete(new File(store.dir(), "selection").toPath());
+
+        PayloadLoader updated = boot();
+        assertEquals("baked", updated.active().version());
+        assertNotEquals(unproven, store.current());
+        assertNull(store.previous());
+        assertEquals("kept", new String(Files.readAllBytes(kept.toPath()), java.nio.charset.StandardCharsets.UTF_8));
+        updated.shutdown();
     }
 
     @Test public void staleReadOnlyPartAndTamperedBakedFileCannotBlockRestart() throws Exception {
