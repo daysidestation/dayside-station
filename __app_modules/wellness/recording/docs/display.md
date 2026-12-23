@@ -1,0 +1,73 @@
+# Recording a take
+
+The recording module reserves chosen fitness sensors, one controller and one screen for a filmed take. Readings from the selected sensors go to that take only. Every other sensor keeps feeding home. Until an operator reserves a take and acquires its sources, home fitness runs as it always has.
+
+The runtime accepts simulated equipment only (`mode: 'synthetic'`). No route is mounted in the Dayside Station server yet. Mounting them means registering them under the [API contract playbook](../../../../__docs/runbooks/api-contract-playbook.md). Real hardware also needs the [rehearsal checks](../../../../__docs/runbooks/recording-mode-rehearsal.md).
+
+## Setting up a station
+
+Use one absolute directory owned by the service account with mode `0700`. `server/composition-runtime.mjs` provides:
+
+| Function | Purpose |
+|---|---|
+| `provisionRecordingRuntime(recording, { instanceId })` | Prepare the directory once. It never resets an existing one. |
+| `publishRecordingRuntimeInputs(recording, files)` | Publish the equipment, program and receiver topology files. |
+| `createRecordingRuntime({ recording })` | The operations below. |
+| `listenRecordingRuntime({ recording, runtime, instanceId })` | Take ownership, interrupt unfinished takes, accept samples and expire leases. |
+
+`recording` is `{ mode: 'synthetic', root }`. The input files are JSON with `version: 1`:
+
+- **Equipment** lists `rooms`. Each has `id`, `healthy`, `controller` (`id`, `paired`, optional `bootId`), `screen` (`id`, `confirmed`, `instanceId`, `generation`), `sources` (`id`, `kind` of `heart-rate` or `cadence`, `receiverIds`), `receiverIds` and `activeHomeWorkoutIds`. Confirm the screen again after each new generation.
+- **Programs** lists `programs` with `id`, `title`, `durationSeconds` and `approved`.
+- **Topology** maps each collector's receivers to aliases and each source to its physical sensors.
+
+A collector joins with `FITNESS_RECORDING_ROOT` and `FITNESS_RECORDING_COLLECTOR` in its environment. Without them the fitness controller loads none of this.
+
+`createRecordingHttp` in `server/composition-http.mjs` builds three routers from a runtime. The host decides where to mount them. `authorizeOperator(req)` must return the signed-in person with `authenticated` and `admin`; without the admin permission every operator route answers 404. The display router must be alone on its own origin. Use a disposable browser profile for the screen.
+
+## Running a take
+
+1. Start the selected receivers. Send operator `POST /presentation` with `generation`, `takeId` and `programId`, check the program, then `POST /takes` with the selection and `presentationConfirmation: { affirmed: true, reportDigest }`. An edited program or another take needs a new review. Then send `POST /acquire` with `generation` and `takeId`. Each selected receiver must be ready and able to return its source before the runtime reserves the take or fences ordinary delivery. An unavailable return path produces `recording_handback_input_unavailable` and identifies the affected receivers. Wait for the grant to report `armed`.
+2. Send operator `POST /display/bind` with exactly `generation`, `takeId`, `screenId` and `controllerId` from the grant. This returns a one-use `displayToken` and a separate `controllerToken`. Binding again while armed revokes both previous capabilities.
+3. Enter the display token on the selected screen. The page stays neutral while armed. Then send operator `POST /start` with exactly `generation` and `takeId`. A successful start requires a live attachment from the selected screen and the current reviewed program.
+4. Send simulated controller input to `POST /control` using the controller token as a bearer. The JSON fields are `instanceId`, `generation`, `takeId`, `screenId`, `controllerId`, `sequence` and `action`. Increment the positive integer sequence on each action. The permitted actions are `play`, `pause` and `restart`. Restart resets elapsed time and preserves play or pause. The controller starts with a fresh sequence after an armed rebind.
+
+The display checks the current source-to-receiver mapping and the original receiver registrations before starting, reading or applying playback control. A missing assignment, disconnected receiver or replacement registration revokes the display and controller capabilities.
+
+The browser holds its display session in memory. It clears workout details and readings when the private connection or grant becomes invalid. Closing the page revokes the binding when possible, and its heartbeat expires after four seconds without a successful read. The grant keeps its source and equipment fences until explicit handback. The display router serves only the player and its session requests.
+
+## Live readings
+
+For an acquired synthetic take, the configured collector intercepts selected ANT+ and BLE samples before home fitness broadcast and telemetry. The collector uses the private `samples.sock` Unix socket in the existing recording control root. Only the same operating-system user can reach that socket. Unrelated sources still use the ordinary fitness broadcast.
+
+The collector uses the BLE helper's capture time and waits for the selected ANT+ beat or revolution count to advance. The private receiver compares progression for each take source across collectors, including counter wrap, before updating the display. A BLE disconnect invalidates that connection's receiver registration. Reconnecting makes a new registration and cannot resume the existing take.
+
+The sample receiver checks the current acquisition, receiver registrations, workspace, generation, lease and confirmed Popeye display attachment before admitting a reading. Duplicate, out-of-order and stale samples are discarded. The live display reads the most recent heart-rate and cadence values from memory. Each value expires after four seconds. A lost display clears its current readings and the grant keeps its home receiver fence until deliberate handback.
+
+## Interrupted takes
+
+Lease expiry, a failed acquisition, a lost display or assigned receiver, and changes to the selected equipment can interrupt the take. A synthetic controller inventory can supply a distinct `controller.bootId` on each boot. When supplied, the grant pins it and a changed or withdrawn identifier invalidates the prior controller capability. Report pairing loss, ambiguous equipment and source removal in the trusted inventory. A silent ANT transmitter can leave the receiver registration open. Its reading expires independently while the take relies on the reported assignment, registration and lease signals.
+
+On restart, the runtime marks its unfinished grants interrupted before reopening the sample socket, including grants whose leases still have time left. A missed display heartbeat or lost connection clears the screen on its next denied read or within its four-second local watchdog. The interrupted grant keeps its generation, selection and receiver fence while rejecting queued recording samples, display and controller capabilities, and renewals. The workspace take stays claimed, so a new generation and a new take are refused until explicit operator handback. The grant ledger contains only control metadata. Display readings live in memory for the Popeye take and are cleared when the display closes.
+
+The packaged collector includes Python 3 for its per-collector startup lock. A recording-enabled collector launched from a bare checkout needs `python3` on its executable path. A configured collector can reopen its endpoint after an abrupt exit. Startup confirms that the same owned socket still has no listener before reclaiming its entry. The replacement collector registers anew. Unrelated inputs can resume and the previous take's selected inputs stay fenced until handback.
+
+An operator can renew an armed grant while the display is still waiting to attach. Once attached, renewal also requires a current display heartbeat. The take interrupts if renewal reaches the heartbeat deadline before the watchdog runs.
+
+## Ending a take and returning inputs
+
+Send operator `POST /end` with `generation`, `takeId`, `grantId` and `reason`. The screen returns to neutral. The selected inputs stay isolated and the workspace refuses a new generation or take. An interrupted take already has this protection. `GET /status` returns the current take and its receivers.
+
+Send operator `POST /handback` with `generation`, `grantId`, the complete `receivers` list and `operatorConfirmed: true`. It answers `restored: true` only after every selected receiver confirms its current registration is quiet and cancels pending private sample writes. `quietReceivers` names the receivers that confirmed. When one is missing, restore its connection and send the same handback again. `verificationRequired: true` means home delivery may already have resumed and storage has yet to confirm it. Send the same handback again: it confirms the release and clears the remaining workspace claim using the same receipt. Repeating a finished handback returns the same receipt.
+
+A successful return starts a fresh home input session for the selected physical sources. The collector rejects BLE measurements captured at or before that boundary. A returned ANT source requires a separate, cancellable subscription scoped to the source. The receiver admits only observations from the new subscription. The stock shared ANT scanner exposes no such subscription. The runtime rejects a new take that selects it before reserving the workspace or fencing the source. If an active take loses the required subscription capability, handback names the receiver in `acquisitionUnavailableReceivers` and stays pending. Unrelated scanner inputs continue through their ordinary routes. Subsequent fitness sessions use the ordinary home path and receive only fresh inputs.
+
+`POST /generation` starts the next generation once nothing holds the workspace.
+
+### Opt-in exact ANT receiver
+
+The stock wildcard scanner continues to serve ordinary input. For renewable recording inputs, start the recording-enabled fitness controller with `FITNESS_RECORDING_ANT_MODE=exact` and its usual private recording root and collector. Add a same-UID owner-only file named `exact-ant-<collector>.json` in that root. This inventory uses `version` 1 and a `sticks` array. Each entry contains a numeric `deviceIndex` and a `sources` array of numeric `deviceId` and exact `profile` pairs. The supported profiles are `HR` and `CAD`. List each physical source once and include other sensors that should stay in service on the same receiver.
+
+The trusted receiver topology uses a separate `ant:device:<deviceId>` receiver key per inventory source. Match that alias and source kind in the recording equipment selection. The exact inventory must account for every ANT receiver key on the collector. Each stick needs one reported hardware channel per listed source plus a spare. A missing or ambiguous assignment, a profile mismatch, or insufficient capacity makes the affected selection unavailable before reservation.
+
+The opt-in path uses the checked channel interface from `incyclist-ant-plus@0.3.5`. It reserves a different slot for a source return, waits for closure and unassignment of the previous slot, and admits observations only after the new exact channel acknowledges opening. A slot with an unconfirmed close or unassignment stays reserved. The return can be retried after confirmation arrives. No other subscription needs to close for that return. Hardware capacity, timing and acknowledgements require the separately authorized physical rehearsal.

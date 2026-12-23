@@ -1,4 +1,7 @@
 import { test } from 'node:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { BLEManager, normalizeDeviceMap, devicesFromEquipment, loadLocalDeviceFile } from '../src/ble.mjs';
 import { RenphoJumpropeDecoder } from '../src/decoders/jumprope.mjs';
@@ -85,4 +88,53 @@ test('an app config with no BLE equipment changes nothing', async () => {
   m.configureDevices(undefined, { local_rope: { address: 'AA:BB:CC:00:00:01', type: 'jumprope' } });
   assert.equal(await m.adoptAppEquipment([]), null);
   assert.equal(m.deviceSource, 'local-file');
+});
+
+test('during a take, invalid local entries are diagnosed without configuration identifiers', t => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const output = t.mock.method(console, 'log', () => {});
+  const selected = { address: 'AA:BB:CC:00:00:04', name: 'fixture-private-label', type: 'fixture-private-profile' };
+  const manager = new BLEManager(() => {}, { allowsHome: origin => origin.address !== selected.address });
+  assert.deepEqual(manager.configureDevices([], {
+    'fixture-private-key': selected,
+    'fixture-malformed-key': { type: 'heart_rate' },
+    'fixture-malformed-value': { type: 'heart_rate', address: { toString: null } },
+    'fixture-healthy': { type: 'heart_rate', address: 'AA:BB:CC:00:00:05' },
+  }), ['fixture-healthy']);
+
+  assert.ok(warn.mock.callCount() > 0);
+  const diagnostics = JSON.stringify([...warn.mock.calls, ...output.mock.calls].map(call => call.arguments));
+  for (const privateValue of ['fixture-private-key', 'fixture-malformed', ...Object.values(selected)]) {
+    assert.ok(!diagnostics.includes(privateValue));
+  }
+  assert.ok(diagnostics.includes('fixture-healthy'));
+});
+
+test('during a take, local configuration read and parser warnings contain no input-derived text', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'ble-fixture-private-path-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const filename = join(directory, 'ble-devices.json');
+  writeFileSync(filename, 'ZZfixtureMalformedContent');
+
+  const warn = t.mock.method(console, 'warn', () => {});
+  assert.deepEqual(loadLocalDeviceFile(filename, { redact: true }), {});
+  assert.deepEqual(loadLocalDeviceFile(directory, { redact: true }), {});
+  assert.equal(warn.mock.callCount(), 2);
+  for (const { arguments: args } of warn.mock.calls) {
+    assert.equal(args.length, 1);
+    assert.doesNotMatch(args[0], /ZZfixture|ble-fixture-private-path/);
+  }
+});
+
+test('during a take, unresolved monitor keys and scanner configuration user IDs stay out of startup diagnostics', async t => {
+  const output = t.mock.method(console, 'log', () => {});
+  const error = t.mock.method(console, 'error', () => {});
+  const manager = new BLEManager(() => {}, { allowsHome: () => false });
+  manager.configureBleUsers(['fixture-private-user']);
+  assert.equal(await manager.startMonitoring('fixture-private-key'), false);
+  manager._handleHRMessage({ status: 'error', message: 'fixture-private-scanner-error' });
+  manager._handleHRMessage({ status: 'found', name: 'fixture-private-unbound-device' });
+
+  const diagnostics = JSON.stringify([...output.mock.calls, ...error.mock.calls].map(call => call.arguments));
+  assert.doesNotMatch(diagnostics, /fixture-private-/);
 });

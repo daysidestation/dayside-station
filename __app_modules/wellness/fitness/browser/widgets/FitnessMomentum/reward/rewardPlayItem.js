@@ -3,6 +3,7 @@
 // which the player reads to govern on the claimer alone and to report the
 // completion (useRewardEpisodeCompletion: reward.childId + contentId).
 import { DaysideMediaPath } from '@/lib/api.mjs';
+import { contentPath, isStarterId } from '../../../lib/contentRef.js';
 
 /**
  * 'source:localId' → { source, localId }, split at the first colon; null when
@@ -24,15 +25,17 @@ export function rewardPlayItem(claim, childId) {
   const parts = splitContentId(claim?.episodeId);
   if (!childId || !parts) return null;
   const contentId = claim.episodeId;
-  const { source, localId } = parts;
+  const { source } = parts;
+  // A starter id is never shortened (lib/contentRef.js).
+  const localId = isStarterId(contentId) ? contentId : parts.localId;
   return {
     id: localId,
     contentId,
     contentSource: source,
     type: 'episode',
     title: claim.title ?? null,
-    videoUrl: DaysideMediaPath(`api/v1/play/${source}/${localId}`),
-    image: DaysideMediaPath(`api/v1/display/${source}/${localId}`),
+    videoUrl: DaysideMediaPath(`api/v1/play/${contentPath(source, localId)}`),
+    image: DaysideMediaPath(`api/v1/display/${contentPath(source, localId)}`),
     duration: claim.duration ?? null,
     labels: [],
     reward: { childId, schoolDay: claim.schoolDay ?? null },

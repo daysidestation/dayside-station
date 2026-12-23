@@ -131,6 +131,16 @@ export class FitnessPlayableService {
   }
 
   /**
+   * An installed starter show must vanish the moment its pack is disabled or
+   * withdrawn, so its structure is read every time and never kept.
+   */
+  #structure(kind, contentId, produce) {
+    return this.#contentCatalog.readsLive?.(contentId)
+      ? produce()
+      : this.#cachedStructure(`${kind}:${contentId}`, produce);
+  }
+
+  /**
    * Drop cached Plex structure — all of it, or one course.
    *
    * A course occupies THREE keys (`playables:`, `info:`, `item:`), so dropping
@@ -177,8 +187,8 @@ export class FitnessPlayableService {
 
     // Resolve playable items from content adapter
     // Structure only — watch state is enriched fresh below, every call.
-    let items = await this.#cachedStructure(
-      `playables:${compoundId}`, () => this.#contentCatalog.resolvePlayables(compoundId),
+    let items = await this.#structure(
+      'playables', compoundId, () => this.#contentCatalog.resolvePlayables(compoundId),
     );
 
     // Enrich with watch state via ContentQueryService (DDD-compliant)
@@ -193,10 +203,10 @@ export class FitnessPlayableService {
     // Get container info and item for show metadata
     const [info, containerItem] = await Promise.all([
       this.#contentCatalog.getContainerInfo
-        ? this.#cachedStructure(`info:${compoundId}`, () => this.#contentCatalog.getContainerInfo(compoundId))
+        ? this.#structure('info', compoundId, () => this.#contentCatalog.getContainerInfo(compoundId))
         : null,
       this.#contentCatalog.getItem
-        ? this.#cachedStructure(`item:${compoundId}`, () => this.#contentCatalog.getItem(compoundId))
+        ? this.#structure('item', compoundId, () => this.#contentCatalog.getItem(compoundId))
         : null
     ]);
 
@@ -209,8 +219,8 @@ export class FitnessPlayableService {
         && (!Array.isArray(info.labels) || info.labels.length === 0)
         && info.parentContentId) {
       try {
-        const parentInfo = await this.#cachedStructure(
-          `info:${info.parentContentId}`, () => this.#contentCatalog.getContainerInfo(info.parentContentId),
+        const parentInfo = await this.#structure(
+          'info', info.parentContentId, () => this.#contentCatalog.getContainerInfo(info.parentContentId),
         );
         if (parentInfo && Array.isArray(parentInfo.labels) && parentInfo.labels.length > 0) {
           info.labels = parentInfo.labels;
@@ -253,7 +263,11 @@ export class FitnessPlayableService {
 
     // The library's show list is structure too (a show appears when someone
     // adds one to Plex), so it shares the structure cache.
-    return this.#cachedStructure('shows:library', () => this.#contentCatalog.listConfiguredShows());
+    // Installed starter shows follow, read fresh.
+    const installed = (await this.#contentCatalog.listInstalledShows?.()) ?? [];
+    if (installed.length && await this.#contentCatalog.serves?.() === false) return { shows: installed, libraryId: null };
+    const own = await this.#cachedStructure('shows:library', () => this.#contentCatalog.listConfiguredShows());
+    return installed.length ? { ...own, shows: [...own.shows, ...installed] } : own;
   }
 
   /**
@@ -267,8 +281,8 @@ export class FitnessPlayableService {
   async describeItem(contentId) {
     const { contentId: compoundId } = this.#contentCatalog.canonicalize(contentId);
     const [item, info] = await Promise.all([
-      this.#cachedStructure(`item:${compoundId}`, () => this.#contentCatalog.getItem(compoundId)),
-      this.#cachedStructure(`info:${compoundId}`, () => this.#contentCatalog.getContainerInfo(compoundId)),
+      this.#structure('item', compoundId, () => this.#contentCatalog.getItem(compoundId)),
+      this.#structure('info', compoundId, () => this.#contentCatalog.getContainerInfo(compoundId)),
     ]);
     return this.#contentCatalog.describeFrom(item, info);
   }

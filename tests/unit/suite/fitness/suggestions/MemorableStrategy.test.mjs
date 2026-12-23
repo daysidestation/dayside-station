@@ -121,4 +121,20 @@ describe('MemorableStrategy', () => {
 
     expect(result[0].durationMinutes).toBe(33);
   });
+
+  test('does not offer an installed show that was withdrawn', async () => {
+    const [kept, gone] = ['kept', 'gone'].map((name) => `starter:fitness/${name}/s01/e01`);
+    const sessions = [kept, gone].map((contentId) => {
+      const session = makeSession('0', '0', 'Installed', 'Ep 1', '2026-03-12', 150);
+      session.media.primary = { ...session.media.primary, contentId, grandparentId: contentId.slice(0, -8) };
+      return session;
+    });
+    const ctx = makeContext(sessions);
+    ctx.contentCatalog.readsLive = () => true;
+    ctx.contentCatalog.canonicalize = (id) => ({ source: 'starter', localId: id, contentId: id });
+    ctx.contentCatalog.describeItem = async (id) => ({ title: id.includes('gone') ? null : 'Ep 1', labels: [] });
+    const result = await new MemorableStrategy({ ranker: new SufferScoreRanker() }).suggest(ctx, 4);
+
+    expect(result.map(r => r.contentId)).toEqual([kept]);
+  });
 });

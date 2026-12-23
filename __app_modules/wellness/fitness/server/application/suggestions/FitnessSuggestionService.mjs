@@ -155,6 +155,7 @@ export class FitnessSuggestionService {
       // and uncached each one was two more serialized Plex calls per request.
       contentCatalog: {
         canonicalize: (id) => this.#contentCatalog.canonicalize(id),
+        readsLive: (id) => this.#contentCatalog.readsLive?.(id) === true,
         describeItem: (id) => this.#fitnessPlayableService.describeItem(id),
       },
       sessionDatastore: this.#sessionDatastore,

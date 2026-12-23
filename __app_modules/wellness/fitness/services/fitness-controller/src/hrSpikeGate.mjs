@@ -54,6 +54,7 @@ export function createHrSpikeGate({
   const sameBeat = (a, b) => Number.isFinite(a) && Number.isFinite(b) && a === b;
 
   return {
+    forget: deviceId => state.delete(deviceId),
     /**
      * @param {string} deviceId
      * @param {{heartRate: number|null, now: number, beatCount?: number|null, rangeRejected?: boolean}} sample

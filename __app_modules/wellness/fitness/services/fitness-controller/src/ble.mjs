@@ -3,6 +3,8 @@
  * Handles Bluetooth devices with pluggable decoders
  */
 
+import { allowsHomeSample } from "./dataPathHealth.mjs";
+import { observationTime, readHelperMessages, recordingHeartRate, trackConnection } from './bleRecordingInput.mjs';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
@@ -24,12 +26,12 @@ const __dirname = dirname(__filename);
 // The GATT characteristic belongs to the decoder; config may override it.
 const LOCAL_DEVICE_FILE = join(__dirname, '../config/ble-devices.json');
 
-export function loadLocalDeviceFile(path = LOCAL_DEVICE_FILE) {
+export function loadLocalDeviceFile(path = LOCAL_DEVICE_FILE, { redact = false } = {}) {
   try {
     const parsed = JSON.parse(readFileSync(path, 'utf-8'));
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   } catch (error) {
-    if (error.code !== 'ENOENT') console.warn('⚠️  Could not read BLE device file:', error.message);
+    if (error.code !== 'ENOENT') console.warn(...(redact ? ['⚠️  Could not read BLE device file'] : ['⚠️  Could not read BLE device file:', error.message]));
     return {};
   }
 }
@@ -41,15 +43,22 @@ function deviceEntry(key, { name, address, type, characteristic }) {
   return { name: name || key, address: String(address), characteristic: String(gatt), type };
 }
 
-/** Keep only entries a monitor can run: an address and a type with a decoder. */
-export function normalizeDeviceMap(devices) {
+/**
+ * Keep only entries a monitor can run: an address and a type with a decoder.
+ * A recording collector asks for `redact`: rejected entries are only counted.
+ */
+export function normalizeDeviceMap(devices, { redact = false } = {}) {
   const out = {};
   if (!devices || typeof devices !== 'object' || Array.isArray(devices)) return out;
+  let rejected = 0;
   for (const [key, cfg] of Object.entries(devices)) {
-    const entry = cfg && typeof cfg === 'object' ? deviceEntry(key, cfg) : null;
+    const readable = !redact || typeof cfg?.address === 'string';
+    const entry = readable && cfg && typeof cfg === 'object' ? deviceEntry(key, cfg) : null;
     if (entry) out[key] = entry;
+    else if (redact) rejected += 1;
     else console.warn(`⚠️  Skipping BLE device "${key}": needs an address and a type with a decoder`);
   }
+  if (rejected) console.warn(`⚠️  Skipped invalid BLE device entries: ${rejected}`);
   return out;
 }
 
@@ -108,10 +117,18 @@ function normalizeBleAddress(address) {
 }
 
 export class BLEManager {
+  /**
+   * `allowsHome`, `registerReceiver`, `projectRecordingSample` and
+   * `recordingActive` come from the recording receiver control. Without them
+   * every device goes to home. While a take is active, log lines that cannot
+   * be tied to a home device name no user or device.
+   */
   constructor(broadcastCallback, {
+    allowsHome, registerReceiver, projectRecordingSample, recordingActive = () => Boolean(allowsHome),
     logEvent = null, spawn: spawnFn = spawn, now = () => Date.now(),
     stallMs = MONITOR_STALL_MS, respawnDelayMs = MONITOR_RESPAWN_DELAY_MS, watchdog = true,
   } = {}) {
+    Object.assign(this, { allowsHome, registerReceiver, projectRecordingSample, recordingActive });
     this.logEvent = typeof logEvent === 'function' ? logEvent : null;
     this.spawnProcess = spawnFn;
     this.now = now;
@@ -143,23 +160,24 @@ export class BLEManager {
    * Set the devices to monitor from the app's fitness-config equipment; with
    * none there, the host-local file is used. Returns the device keys.
    */
-  configureDevices(equipment, localDevices = loadLocalDeviceFile()) {
+  configureDevices(equipment, localDevices = loadLocalDeviceFile(undefined, { redact: this.recordingActive() })) {
     const fromApp = devicesFromEquipment(equipment);
     if (Object.keys(fromApp).length) {
       this.knownDevices = fromApp;
       this.deviceSource = 'app-config';
     } else {
-      this.knownDevices = normalizeDeviceMap(localDevices);
+      this.knownDevices = normalizeDeviceMap(localDevices, { redact: this.recordingActive() });
       this.deviceSource = Object.keys(this.knownDevices).length ? 'local-file' : 'none';
     }
     const keys = Object.keys(this.knownDevices);
-    console.log(`✅ BLE devices configured from ${this.deviceSource}: ${keys.join(', ') || 'none'}`);
-    for (const [key, d] of Object.entries(this.knownDevices)) {
+    const reported = Object.entries(this.knownDevices).filter(([, d]) => this._isHome(d.address));
+    console.log(`✅ BLE devices configured from ${this.deviceSource}: ${reported.map(([key]) => key).join(', ') || 'none'}`);
+    for (const [key, d] of reported) {
       console.log(`   • ${key}: type=${d.type} address=${d.address} characteristic=${d.characteristic}`);
     }
     this.logEvent?.('info', 'fitness.ble.devices_configured', {
       source: this.deviceSource,
-      devices: Object.entries(this.knownDevices).map(([key, d]) => ({ key, type: d.type, address: d.address })),
+      devices: reported.map(([key, d]) => ({ key, type: d.type, address: d.address })),
     });
     return keys;
   }
@@ -180,6 +198,11 @@ export class BLEManager {
     const keys = this.configureDevices(equipment);
     await this.startAllMonitoring();
     return keys;
+  }
+
+  /** Whether this device's frames and diagnostics belong to home (always, without a recording receiver). */
+  _isHome(address, extra) {
+    return allowsHomeSample(this.allowsHome, { transport: 'ble', address, ...extra });
   }
 
   /** Start a monitor for every configured device. */
@@ -229,18 +252,20 @@ export class BLEManager {
   }
 
   async startMonitoring(deviceKey) {
-    const deviceConfig = this.knownDevices[deviceKey];
+    const deviceConfig = Object.hasOwn(this.knownDevices, deviceKey) ? this.knownDevices[deviceKey] : null;
     if (!deviceConfig) {
-      console.error(`❌ Unknown device: ${deviceKey}`);
+      console.error(this.recordingActive() ? '❌ Unknown device' : `❌ Unknown device: ${deviceKey}`);
       return false;
     }
+    // Checked at each line: a take can fence the device while it is monitored.
+    const reports = () => this._isHome(deviceConfig.address);
 
     if (this.activeMonitors.has(deviceConfig.address)) {
-      console.log(`⚠️  Already monitoring ${deviceConfig.name}`);
+      if (reports()) console.log(`⚠️  Already monitoring ${deviceConfig.name}`);
       return true;
     }
 
-    console.log(`📱 Starting BLE monitor for ${deviceConfig.name}...`);
+    if (reports()) console.log(`📱 Starting BLE monitor for ${deviceConfig.name}...`);
 
     // Get the appropriate decoder for this device type
     const DecoderClass = DECODER_MAP[deviceConfig.type];
@@ -270,10 +295,52 @@ export class BLEManager {
     const state = { telemetry, key: deviceKey, process: pythonProcess, lastLineAt: this.now(), link: 'scanning', deliberate: false, restarts: previous?.restarts ?? 0 };
     this.monitorState.set(deviceConfig.address, state);
 
+    let connection = null;
+    const release = this.registerReceiver?.({
+      transport: 'ble', address: deviceConfig.address, key: `ble:${deviceConfig.address.toLowerCase()}`, connection: () => connection,
+      discardRecordingState: (keys) => { if (keys.length) decoder.reset?.(); },
+    });
+    const updateConnection = (current) => {
+      if (current === connection) return;
+      connection = current;
+      release?.changed();
+    };
+
     let lastStatus = null; // Track last status to avoid spam
     let pending = ''; // a notification line may arrive split across chunks
 
-    pythonProcess.stdout.on('data', (data) => {
+    const receive = (message) => {
+      if (message.type === 'data' || LINK_UP.has(message.status)) state.link = 'connected';
+      else if (message.status && message.status !== 'alive' && message.status !== 'fatal') state.link = 'scanning';
+      if (!this._isHome(deviceConfig.address, message.type === 'data' && { measuredAt: observationTime(message) })) {
+        this._projectMonitorSample(release, deviceConfig.address, message, decoder);
+        return;
+      }
+      if (message.status === 'alive' || message.type === 'data') telemetry?.onHealthyLink();
+      if (message.status === 'alive') return;
+      if (message.status === 'fatal') {
+        console.log(`⚠️  BLE monitor for ${deviceConfig.name} gave up: ${message.message}; starting a fresh one`);
+        telemetry?.onStatus(message);
+        this.logEvent?.('warn', 'fitness.ble.monitor_wedged', { phase: message.phase, consecutive: message.consecutive, deviceId: deviceKey, address: deviceConfig.address, message: message.message ?? null });
+        return;
+      }
+      // Only log if status changed (devices with telemetry see every line)
+      if (telemetry || message.status !== lastStatus || message.type === 'data') {
+        this.routeMonitorMessage(deviceConfig.address, message, decoder);
+        if (message.status) lastStatus = message.status;
+      }
+    };
+
+    // A recording collector also proves which connection each line came from.
+    if (release) readHelperMessages(pythonProcess.stdout, (message) => {
+      state.lastLineAt = this.now();
+      updateConnection(trackConnection(connection, message));
+      receive(message);
+    }, () => {
+      state.lastLineAt = this.now();
+      updateConnection(null);
+    });
+    else pythonProcess.stdout.on('data', (data) => {
       const text = pending + data.toString();
       const parts = text.split('\n');
       pending = parts.pop() || '';
@@ -282,22 +349,7 @@ export class BLEManager {
       state.lastLineAt = this.now();
       lines.forEach(line => {
         try {
-          const message = JSON.parse(line);
-          if (message.type === 'data' || LINK_UP.has(message.status)) state.link = 'connected';
-          else if (message.status && message.status !== 'alive' && message.status !== 'fatal') state.link = 'scanning';
-          if (message.status === 'alive' || message.type === 'data') telemetry?.onHealthyLink();
-          if (message.status === 'alive') return;
-          if (message.status === 'fatal') {
-            console.log(`⚠️  BLE monitor for ${deviceConfig.name} gave up: ${message.message}; starting a fresh one`);
-            telemetry?.onStatus(message);
-            this.logEvent?.('warn', 'fitness.ble.monitor_wedged', { phase: message.phase, consecutive: message.consecutive, deviceId: deviceKey, address: deviceConfig.address, message: message.message ?? null });
-            return;
-          }
-          // Only log if status changed (devices with telemetry see every line)
-          if (telemetry || message.status !== lastStatus || message.type === 'data') {
-            this.routeMonitorMessage(deviceConfig.address, message, decoder);
-            if (message.status) lastStatus = message.status;
-          }
+          receive(JSON.parse(line));
         } catch (error) {
           // Ignore non-JSON output
         }
@@ -306,13 +358,14 @@ export class BLEManager {
 
     pythonProcess.stderr.on('data', (data) => {
       const output = data.toString();
-      if (!output.includes('DeprecationWarning')) {
+      if (reports() && !output.includes('DeprecationWarning')) {
         console.error(`❌ BLE ${deviceConfig.name} error:`, output);
       }
     });
 
     pythonProcess.on('close', (code) => {
-      console.log(`🛑 BLE monitor for ${deviceConfig.name} stopped (code: ${code})`);
+      release?.();
+      if (reports()) console.log(`🛑 BLE monitor for ${deviceConfig.name} stopped (code: ${code})`);
       // A newer monitor for this address already took over: leave its state alone.
       if (this.activeMonitors.get(deviceConfig.address) !== pythonProcess) return;
       this.telemetry.get(deviceConfig.address)?.stop(`monitor exited (code ${code})`);
@@ -332,8 +385,8 @@ export class BLEManager {
         return;
       }
       state.restarts += 1;
-      console.log(`↻ BLE monitor for ${deviceConfig.name} exited (code: ${code}); starting it again in ${Math.round(this.respawnDelayMs / 1000)}s`);
-      this.logEvent?.('warn', 'fitness.ble.monitor_restarted', { deviceId: deviceKey, address: deviceConfig.address, code, restarts: state.restarts });
+      if (reports()) console.log(`↻ BLE monitor for ${deviceConfig.name} exited (code: ${code}); starting it again in ${Math.round(this.respawnDelayMs / 1000)}s`);
+      if (reports()) this.logEvent?.('warn', 'fitness.ble.monitor_restarted', { deviceId: deviceKey, address: deviceConfig.address, code, restarts: state.restarts });
       state.restartTimer = setTimeout(() => {
         if (this.monitorState.get(deviceConfig.address) !== state || state.deliberate) return;
         // A failed restart leaves nothing watching the device: drop its state
@@ -346,7 +399,7 @@ export class BLEManager {
         this.startMonitoring(deviceKey).then((started) => {
           if (!started) giveUp();
         }).catch((err) => {
-          console.error(`❌ BLE monitor restart for ${deviceConfig.name} failed:`, err?.message);
+          if (reports()) console.error(`❌ BLE monitor restart for ${deviceConfig.name} failed:`, err?.message);
           giveUp();
         });
       }, this.respawnDelayMs);
@@ -367,7 +420,7 @@ export class BLEManager {
    */
   getDeviceStatuses() {
     const now = this.now();
-    return Object.entries(this.knownDevices).map(([equipmentId, d]) => {
+    return Object.entries(this.knownDevices).filter(([, d]) => this._isHome(d.address)).map(([equipmentId, d]) => {
       const state = this.monitorState.get(d.address);
       const running = !!state && this.activeMonitors.get(d.address) === state.process;
       let status = 'not-watched';
@@ -390,8 +443,9 @@ export class BLEManager {
       if (silentMs < this.stallMs) continue;
       state.lastLineAt = now; // one kill per stall
       state.killedAt = now; // reads as restarting until its exit arrives
-      console.log(`⚠️  BLE monitor for ${state.key} silent for ${Math.round(silentMs / 1000)}s - killing it and starting a fresh one`);
-      this.logEvent?.('warn', 'fitness.ble.monitor_stalled', { deviceId: state.key, address, silentMs });
+      const reports = this._isHome(address);
+      if (reports) console.log(`⚠️  BLE monitor for ${state.key} silent for ${Math.round(silentMs / 1000)}s - killing it and starting a fresh one`);
+      if (reports) this.logEvent?.('warn', 'fitness.ble.monitor_stalled', { deviceId: state.key, address, silentMs });
       try { state.process.kill('SIGKILL'); } catch { /* already gone */ }
     }
   }
@@ -423,7 +477,7 @@ import subprocess
 import sys
 import json
 import time
-from datetime import datetime
+from datetime import datetime${this.allowsHome ? ', timezone' : ''}
 
 try:
     from bleak import BleakClient, BleakScanner
@@ -585,7 +639,7 @@ async def find_and_monitor_device():
                     link_errors = 0
                     output = {
                         "type": "data",
-                        "timestamp": datetime.now().isoformat(),
+                        "timestamp": datetime.now(${this.allowsHome ? 'timezone.utc' : ''}).isoformat(),
                         "wall_ms": time.time() * 1000.0,
                         "mono_ms": time.monotonic() * 1000.0,
                         "data": list(data)
@@ -656,11 +710,20 @@ if __name__ == "__main__":
     this.handleMessage(deviceAddress, message, decoder);
   }
 
+  /** A fenced monitor's heart rate goes to the active take; nothing else about it is used or logged. */
+  _projectMonitorSample(registration, address, message, decoder) {
+    if (message.type !== 'data' || message.error || message.status) return;
+    this.projectRecordingSample?.(registration, { transport: 'ble', address, measuredAt: observationTime(message) }, () =>
+      decoder instanceof BleHeartRateDecoder ? recordingHeartRate(message) : null);
+  }
+
   handleMessage(deviceAddress, message, decoder) {
+    const origin = { transport: 'ble', address: deviceAddress, measuredAt: observationTime(message) };
+    if (!this._isHome(deviceAddress, message.type === 'data' && { measuredAt: origin.measuredAt })) return;
     if (message.status && typeof decoder?.onStatus === 'function') {
       const statusEvent = decoder.onStatus(message);
       const wsStatus = statusEvent && decoder.formatStatusForWebSocket(this.devices.get(deviceAddress), statusEvent);
-      if (wsStatus && this.broadcastCallback) this.broadcastCallback(wsStatus);
+      if (wsStatus && this.broadcastCallback) this.broadcastCallback(wsStatus, origin);
     }
     // A device with telemetry has already logged its status line.
     if (message.status && this.telemetry.has(deviceAddress)) return;
@@ -708,11 +771,11 @@ if __name__ == "__main__":
     if (message.type === 'data') {
       this.handleDeviceData(deviceAddress, message.data, decoder, {
         monoMs: message.mono_ms, wallMs: message.wall_ms,
-      });
+      }, origin);
     }
   }
 
-  handleDeviceData(deviceAddress, dataArray, decoder, meta = {}) {
+  handleDeviceData(deviceAddress, dataArray, decoder, meta = {}, origin = { transport: 'ble', address: deviceAddress, measuredAt: NaN }) {
     const result = decoder.processPacket(dataArray, meta);
 
     if (!result) return;
@@ -723,7 +786,7 @@ if __name__ == "__main__":
       if (telemetry) telemetry.onResult(result);
       else console.log(decoder.describe(result));
       const wsData = decoder.formatForWebSocket(deviceConfig);
-      if (wsData && this.broadcastCallback) this.broadcastCallback(wsData);
+      if (wsData && this.broadcastCallback) this.broadcastCallback(wsData, origin);
       return;
     }
 
@@ -737,7 +800,7 @@ if __name__ == "__main__":
 
     const wsData = decoder.formatForWebSocket(deviceConfig);
     if (this.broadcastCallback) {
-      this.broadcastCallback(wsData);
+      this.broadcastCallback(wsData, origin);
     }
   }
 
@@ -754,7 +817,7 @@ if __name__ == "__main__":
       this.monitorState.delete(deviceAddress);
       this._stopWatchdogIfIdle();
       this.decoders.delete(deviceAddress);
-      console.log(`🛑 Stopped monitoring device: ${deviceAddress}`);
+      if (this._isHome(deviceAddress)) console.log(`🛑 Stopped monitoring device: ${deviceAddress}`);
       return true;
     }
     return false;
@@ -775,14 +838,18 @@ if __name__ == "__main__":
       const address = typeof entry === 'object' ? normalizeBleAddress(entry.address) : null;
       if (address) {
         const prior = this.bleAddressUsers.get(address);
-        if (prior && prior !== user) console.log(`⚠️  BLE HR address ${address} is configured for both ${prior} and ${user} - ${user} wins`);
+        if (prior && prior !== user && !this.recordingActive()) console.log(`⚠️  BLE HR address ${address} is configured for both ${prior} and ${user} - ${user} wins`);
         this.bleAddressUsers.set(address, user);
-      } else console.log(`⚠️  BLE HR user ${user} has no address in config - it will not pair`);
+      } else if (!this.recordingActive()) console.log(`⚠️  BLE HR user ${user} has no address in config - it will not pair`);
     }
     if (this.bleUsers.length > 0 && this.bleAddressUsers.size === 0) {
       console.log('⚠️  No ble_users entry has an address - the BLE HR scan can never pair; add { user, address } entries');
     }
-    console.log(`📋 BLE HR users configured: ${this.bleUsers.join(', ') || 'none'}`);
+    console.log(`📋 BLE HR users configured: ${this._describeBleUsers()}`);
+  }
+
+  _describeBleUsers() {
+    return this.recordingActive() ? this.bleUsers.length : this.bleUsers.join(', ') || 'none';
   }
 
   async startHRScan() {
@@ -796,15 +863,40 @@ if __name__ == "__main__":
       return false;
     }
 
-    console.log(`🔍 Starting BLE HR scan for users: ${this.bleUsers.join(', ')}`);
+    console.log(`🔍 Starting BLE HR scan for users: ${this._describeBleUsers()}`);
 
     const pythonScript = this._generateHRScanScript();
 
-    this.hrScanProcess = spawn('python3', ['-c', pythonScript], {
+    this.hrScanProcess = this.spawnProcess('python3', ['-c', pythonScript], {
       stdio: ['pipe', 'pipe', 'pipe']
     });
 
-    this.hrScanProcess.stdout.on('data', (data) => {
+    const connections = new Map();
+    const release = this.registerReceiver?.({
+      transport: 'ble', key: 'ble:hr-scan', connection: (key) => connections.get(key),
+      discardRecordingState: (keys) => {
+        for (const [address, userId] of this.hrMatched) {
+          if (keys.includes(`ble:${address.toLowerCase()}`)) this.hrDecoders.delete(userId);
+        }
+      },
+    });
+    const updateConnection = (key, current) => {
+      if (current === (connections.get(key) ?? null)) return;
+      if (current === null) connections.delete(key);
+      else connections.set(key, current);
+      release?.changed(key);
+    };
+    const invalidateConnections = () => { for (const key of [...connections.keys()]) updateConnection(key, null); };
+
+    // A recording collector also proves which connection each line came from.
+    if (release) readHelperMessages(this.hrScanProcess.stdout, (message) => {
+      if (typeof message.address === 'string' && message.address) {
+        const key = `ble:${message.address.toLowerCase()}`;
+        updateConnection(key, trackConnection(connections.get(key) ?? null, message));
+      } else if (!['scanning', 'waiting'].includes(message.status)) invalidateConnections();
+      this._handleHRMessage(message, release);
+    }, invalidateConnections);
+    else this.hrScanProcess.stdout.on('data', (data) => {
       const lines = data.toString().split('\n').filter(l => l.trim());
       for (const line of lines) {
         try {
@@ -818,12 +910,14 @@ if __name__ == "__main__":
 
     this.hrScanProcess.stderr.on('data', (data) => {
       const output = data.toString();
-      if (!output.includes('DeprecationWarning')) {
+      // The scan helper's stderr does not say which device it is about.
+      if (!this.recordingActive() && !output.includes('DeprecationWarning')) {
         console.error('❌ BLE HR scan error:', output.trim());
       }
     });
 
     this.hrScanProcess.on('close', (code) => {
+      release?.();
       console.log(`🛑 BLE HR scan stopped (code: ${code})`);
       this.hrScanProcess = null;
       this.hrDecoders.clear();
@@ -845,7 +939,18 @@ if __name__ == "__main__":
     return false;
   }
 
-  _handleHRMessage(msg) {
+  _handleHRMessage(msg, registration) {
+    const origin = { transport: 'ble', address: msg.address, measuredAt: observationTime(msg) };
+    if (!msg.address) {
+      if (this.recordingActive()) {
+        if (msg.status === 'scanning') console.log('🔍 Scanning for BLE HR devices...');
+        else if (msg.status === 'error') console.log('❌ BLE HR scan error');
+        return;
+      }
+    } else if (!this._isHome(msg.address, msg.type === 'hr_data' && { measuredAt: origin.measuredAt })) {
+      if (msg.type === 'hr_data' && !msg.status) this.projectRecordingSample?.(registration, origin, () => recordingHeartRate(msg));
+      return;
+    }
     if (msg.status) {
       if (msg.status === 'found') {
         console.log(`✅ Found BLE HR device: ${msg.name || msg.address}`);
@@ -872,6 +977,8 @@ if __name__ == "__main__":
     }
 
     if (msg.type === 'hr_data') {
+      // A strap found while a take held it was never paired; pair it once it is back home.
+      if (registration && !this.hrMatched.has(msg.address)) this._matchHRDevice(msg.address, msg.name);
       const userId = this.hrMatched.get(msg.address);
       if (!userId) return;
 
@@ -896,7 +1003,7 @@ if __name__ == "__main__":
 
       const wsData = decoder.formatForWebSocket(userId);
       if (this.broadcastCallback) {
-        this.broadcastCallback(wsData);
+        this.broadcastCallback(wsData, origin);
       }
     }
   }
@@ -923,7 +1030,7 @@ import asyncio
 import subprocess
 import sys
 import json
-from datetime import datetime
+from datetime import datetime${this.allowsHome ? ', timezone' : ''}
 
 try:
     from bleak import BleakClient, BleakScanner
@@ -981,7 +1088,7 @@ async def monitor_device(address, name):
                     output = {
                         "type": "hr_data",
                         "address": address,
-                        "timestamp": datetime.now().isoformat(),
+                        "timestamp": datetime.now(${this.allowsHome ? 'timezone.utc' : ''}).isoformat(),
                         "data": list(data)
                     }
                     print(json.dumps(output), flush=True)

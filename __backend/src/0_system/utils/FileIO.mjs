@@ -1537,3 +1537,37 @@ export function readOwnedPrivateText(filePath, { uid, maxBytes }) {
     fs.closeSync(fd);
   }
 }
+
+/** Read a small owner-only regular file, refusing links and any replacement during the read. */
+export function readOwnedPrivateFile(filePath, { maxBytes = 65536, identity = null } = {}) {
+  const refuse = () => { throw new Error('private file required'); };
+  if (!path.isAbsolute(filePath) || fs.realpathSync(filePath) !== filePath) refuse();
+  const before = fs.lstatSync(filePath, { bigint: true });
+  if (!before.isFile()) refuse();
+  const descriptor = fs.openSync(filePath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  try {
+    const inspect = () => {
+      const stat = fs.fstatSync(descriptor, { bigint: true });
+      const current = fs.lstatSync(filePath, { bigint: true });
+      const id = `${stat.dev}:${stat.ino}`;
+      if (!stat.isFile() || stat.nlink !== 1n || stat.uid !== BigInt(process.getuid())
+        || (stat.mode & 0o077n) !== 0n || stat.size > BigInt(maxBytes)
+        || [before, current].some((other) => other.dev !== stat.dev || other.ino !== stat.ino)
+        || (identity && id !== identity)) refuse();
+      return id;
+    };
+    const id = inspect();
+    const buffer = Buffer.alloc(maxBytes + 1);
+    let length = 0;
+    while (length < buffer.length) {
+      const count = fs.readSync(descriptor, buffer, length, buffer.length - length, null);
+      if (!count) break;
+      length += count;
+    }
+    if (length > maxBytes) refuse();
+    inspect();
+    return { bytes: buffer.subarray(0, length), identity: id };
+  } finally {
+    fs.closeSync(descriptor);
+  }
+}
