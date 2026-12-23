@@ -43,6 +43,8 @@ keep_running tools/config/demo-finger-reader.mjs &
 keep_running tools/config/demo-receipt-printer.mjs &
 # The front door and the harbor, drawn for the time of day.
 keep_running tools/config/demo-cameras.mjs &
+# Life triage answers mail and to-dos; this is the mailbox and the list.
+keep_running tools/config/demo-mail-and-todos.mjs &
 # The Feed Reader reads from a FreshRSS server. This is a small one of our own.
 keep_running tools/config/demo-feed-server.mjs &
 
