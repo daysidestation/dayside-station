@@ -33,6 +33,19 @@ describe('workout videos in a folder', () => {
     expect(await adapter.getContainerInfo(show.id)).toMatchObject({ type: 'show', title: 'Rope Skills', labels: ['NoMusic'] });
   });
 
+  it('takes a folder of folders for a category, and lists its shows with the rest', async () => {
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'workout-categories-'));
+    try {
+      for (const file of ['strength/iron/1.mp4', 'strength/steel/1.mp4', 'loose/1.mp4']) {
+        fs.mkdirSync(path.dirname(path.join(other, 'video/workouts', file)), { recursive: true });
+        fs.writeFileSync(path.join(other, 'video/workouts', file), '');
+      }
+      const sorted = new FolderWorkoutContentAdapter({ files: new FileAdapter({ mediaBasePath: other }), library: 'video/workouts' });
+      expect((await sorted.listShows()).map((show) => show.localId.replace('video/workouts/', '')).sort()).toEqual(['loose', 'strength/iron', 'strength/steel']);
+      expect((await sorted.getList('video/workouts/strength')).length).toBe(2);
+    } finally { fs.rmSync(other, { recursive: true, force: true }); }
+  });
+
   it('lists the videos of a show in number order, with their titles and pictures', async () => {
     const episodes = await adapter.resolvePlayables('files:video/workouts/rope-skills');
     expect(episodes.map(({ title, metadata }) => [title, metadata.itemIndex])).toEqual([['First Steps', 1], ['The Last One', 2]]);

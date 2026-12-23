@@ -10,7 +10,8 @@ const labelsOf = (settings) => (Array.isArray(settings?.labels) ? settings.label
 /**
  * Workout videos kept in the household's own media folder, seen as Fitness
  * shows. Wraps the `files` content source: each folder inside the library
- * folder is a show, and each video in it is an episode, in name order.
+ * folder is a show, and each video in it is an episode, in name order. A folder
+ * that holds only folders is a category: its shows are listed with the rest.
  *
  * A show folder may hold `show.jpg` (its poster), `<video name>.jpg` (an
  * episode's picture) and `metadata.yml`:
@@ -92,7 +93,16 @@ export class FolderWorkoutContentAdapter {
     return items.filter((item) => item.itemType === 'container').map((item) => this.#show(item));
   }
 
-  listShows() { return this.library ? this.getList(this.library) : []; }
+  async listShows() {
+    if (!this.library) return [];
+    const shows = [];
+    for (const show of await this.getList(this.library)) {
+      const inside = await this.files.getList(show.localId);
+      if (inside.length && inside.every((item) => item.itemType === 'container')) shows.push(...await this.getList(show.localId));
+      else shows.push(show);
+    }
+    return shows;
+  }
 
   async resolvePlayables(id) {
     const item = await this.files.getItem(clean(id));
