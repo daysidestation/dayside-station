@@ -318,6 +318,13 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
         && targetId() === id && req.householdId === primary;
     };
     res.set('Cache-Control', 'private, no-store');
+    // Pairing a screen already gave it this, for its own record alone. The household
+    // needs no second grant to match, and can still refuse the screen by name.
+    const ownReport = Boolean(station) && binding === 'self' && action === 'device.write' && principal.id === id;
+    if (ownReport && runtime.policies.readForDecision(primary).grants.some(grant => grant.effect === 'deny' && grant.action === action
+        && (grant.grantee?.kind === kind && grant.grantee.id === id
+          || grant.resource?.type === type && grant.resource.id === id))) return res.sendStatus(403);
+    if (preview && ownReport) return invoke();
     if (preview) {
       const decision = await runtime.accessService.authorize(ctx, action, resource);
       if (decision.effect !== 'allow') return res.sendStatus(decision.effect === 'unavailable' ? 503 : 403);
@@ -348,6 +355,7 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
         } catch { return null; }
       };
     }
+    if (ownReport) return await revalidate() ? invoke() : res.sendStatus(403);
     if (policy.kind === 'data') {
       req.accessData = await runtime.accessService.resolveDataContext(ctx, action, resource, action + '.response', revalidate);
       return invoke();

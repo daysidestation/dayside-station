@@ -12,7 +12,8 @@ early opens nothing new, and keeps working on the day enforcement starts.
 
 Screens need their own web address, so that a screen's session never mixes with a
 person's sign-in. Point one extra HTTPS name at the station and set it as `station_origin`
-in the server's sign-in settings, for example `https://screens.example.com`.
+in the server's sign-in settings, for example `https://screens.example.com`. If the station's
+`domains.yml` maps addresses to households, add this name there too, or it answers 404.
 
 1. On the screen, open `/pair` at that address. It shows an eight-letter code.
    Add `?next=/screen/den` to go straight to a page once it is paired.
@@ -55,6 +56,9 @@ screen can also act there.
 | `piano` | Lessons, songs, games, each player's progress | Saves practice, recordings and games; asks a parent for more time |
 | `school` | Lessons, books, each learner's work and report | Does and saves school work, prints |
 | Every screen | The layout that names it, its own state, profile pictures and icons | Its own volume, and reports what it is showing |
+
+Pairing is enough for a screen to report on itself. A household `deny` on `device.write` that
+names the screen stops it.
 
 The exact list is [`sharedScreen.mjs`](../../../__backend/src/3_applications/auth/sharedScreen.mjs).
 A route that is not listed is refused.

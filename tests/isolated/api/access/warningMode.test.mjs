@@ -54,6 +54,7 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
   const key = readFileSync(keyFile, 'utf8').trim();
   const auth = join(data, 'system/config/auth.yml');
   writeFileSync(auth, JSON.stringify({ ...JSON.parse(readFileSync(auth, 'utf8')), station_origin: station }));
+  writeFileSync(join(data, 'system/config/domains.yml'), `domain_mapping:\n  ${host}: default\n  station.test: default\n`);
   writeFileSync(join(data, 'household/hardware/devices.yml'), 'devices:\n  den: {type: screen, fleet: true}\n');
   const file = join(root, 'server.log');
   const out = openSync(file, 'w');
