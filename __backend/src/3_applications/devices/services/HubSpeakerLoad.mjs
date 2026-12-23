@@ -58,6 +58,7 @@
  * @module applications/devices/services
  */
 import { decodeItemAction } from '#shared-contracts/media/item-action.mjs';
+import { normalizeCastIntent } from '#shared-contracts/media/castIntent.mjs';
 import {
   HUB_SPEAKER_ID_PREFIX, speakerRefusalCode, speakerRefusalText, hubPlayableContentId,
 } from '#shared-contracts/media/hubSpeaker.mjs';
@@ -90,6 +91,7 @@ function parseVolume(value) {
  * Plex is supported by every hub. Newer hubs accept named watchlist queues.
  */
 export function speakerPlayRequest(query = {}) {
+  const intent = normalizeCastIntent(query);
   let raw = null; let kind = 'play';
   if (query.itemAction != null && query.itemAction !== '') {
     let action;
@@ -103,16 +105,21 @@ export function speakerPlayRequest(query = {}) {
   } else if (QUEUE_OPS.has(query.op) || query['play-next'] != null) {
     return { refusal: 'no-queue' };
   } else {
-    raw = ['play', 'queue', 'contentId', 'plex'].map((key) => query[key]).find((v) => typeof v === 'string' && v) ?? null;
+    raw = intent.contentId;
     if (raw === null) return { refusal: 'nothing-to-play' };
   }
   const watchlistId = typeof raw === 'string' && /^watchlist:[A-Za-z0-9_-]{1,128}$/.test(raw) ? raw : null;
   const contentId = hubPlayableContentId(raw) ?? watchlistId;
   if (!contentId) return { refusal: 'unsupported-source' };
-  const shuffle = kind === 'shuffle' || [true, 'true', '1'].includes(query.shuffle) ? true
-    : [false, 'false', '0'].includes(query.shuffle) ? false : undefined;
-  const start = hubPlayableContentId(query.start);
-  return { contentId, kind, ...(shuffle !== undefined ? { shuffle } : {}), ...(start ? { start } : {}) };
+  const shuffle = kind === 'shuffle' ? true : intent.shuffle;
+  const start = hubPlayableContentId(intent.start);
+  return {
+    contentId, kind,
+    ...(shuffle !== undefined ? { shuffle } : {}),
+    ...(start ? { start } : {}),
+    ...(intent.startSeconds !== undefined ? { startSeconds: intent.startSeconds } : {}),
+    ...(intent.repeat ? { repeat: intent.repeat } : {}),
+  };
 }
 
 /** The container an item was played from: `containerContentId`, else where it was launched from. */
@@ -224,6 +231,7 @@ export class HubSpeakerLoad {
     this.#logger.info?.('wake-and-load.hub-speaker.start', {
       deviceId, dispatchId, color, contentId: request.contentId ?? null, kind: request.kind ?? null, volume,
       shuffle: request.shuffle === true, start: request.start ?? null,
+      startSeconds: request.startSeconds ?? null, repeat: request.repeat ?? null,
       hubConfigured: this.#sendHubCommand !== null,
     });
 
@@ -252,13 +260,16 @@ export class HubSpeakerLoad {
       return finish();
     }
 
+    const hubStarts = this.#sendHubCommand.supports?.start === true;
     let commandResult;
     try {
       commandResult = await this.#sendHubCommand.execute({
         action: 'play', target: color, contentId: request.contentId, volume,
         ...(requirePlaybackConfirmation ? { dispatchId } : {}),
         ...(request.shuffle !== undefined ? { shuffle: request.shuffle } : {}),
-        ...(request.start ? { start: request.start } : {}),
+        ...(request.start && hubStarts ? { start: request.start } : {}),
+        ...(request.startSeconds !== undefined && hubStarts ? { startSeconds: request.startSeconds } : {}),
+        ...(request.repeat && this.#sendHubCommand.supports?.repeat === true ? { repeat: request.repeat } : {}),
       });
     } catch (err) {
       return refuse(thrownRefusalCode(err), { detail: err?.message ?? String(err) });
