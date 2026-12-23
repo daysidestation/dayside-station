@@ -123,8 +123,7 @@ export class InfisicalClient {
     this.#accessToken = body.accessToken;
   }
 
-  async #read({ path, name, signal }) {
-    const headers = { Authorization: `Bearer ${this.#accessToken}` };
+  async #read({ path, name, signal, headers }) {
     const enc = encodeURIComponent(name);
     const v3 = new URLSearchParams({ workspaceId: this.#projectId, environment: this.#environment, secretPath: path });
     let res = await this.#fetch(`${this.#domain}/api/v3/secrets/raw/${enc}?${v3}`, { headers, signal });
@@ -137,15 +136,16 @@ export class InfisicalClient {
   }
 
   /**
-   * Run one request with a valid access token. A 401 on a token from an
-   * earlier login (expired or revoked) clears it, logs in again and retries once.
+   * Run one request with a valid access token. A 401 or 403 on a token from an
+   * earlier login clears it, logs in again and retries once: Infisical answers an
+   * expired token with either. A refusal that outlives a new login is a real one.
    * @param {(headers: object) => Promise<Response>} send
    */
   async #authorized(send, signal) {
     let freshLogin = false;
     if (!this.#accessToken) { await this.login({ signal }); freshLogin = true; }
     let res = await send({ Authorization: `Bearer ${this.#accessToken}` });
-    if (res.status === 401 && !freshLogin) {
+    if ([401, 403].includes(res.status) && !freshLogin) {
       this.#accessToken = null;
       await this.login({ signal });
       res = await send({ Authorization: `Bearer ${this.#accessToken}` });
@@ -241,22 +241,14 @@ export class InfisicalClient {
   }
 
   /**
-   * Read one secret's raw value. A 401 on a token from an earlier login (it
-   * expired, or was revoked) clears it, logs in again and reads once more.
+   * Read one secret's raw value.
    * @param {object} opts
    * @param {string} opts.path - folder, e.g. /home/dayside-android
    * @param {string} opts.name - secret key
    * @returns {Promise<string>}
    */
   async getSecretValue({ path = '/', name, signal } = {}) {
-    let freshLogin = false;
-    if (!this.#accessToken) { await this.login({ signal }); freshLogin = true; }
-    let res = await this.#read({ path, name, signal });
-    if (res.status === 401 && !freshLogin) {
-      this.#accessToken = null;
-      await this.login({ signal });
-      res = await this.#read({ path, name, signal });
-    }
+    const res = await this.#authorized((headers) => this.#read({ path, name, signal, headers }), signal);
     if (!res.ok) throw await this.#readFailure(res);
 
     const body = await this.#json(res);
