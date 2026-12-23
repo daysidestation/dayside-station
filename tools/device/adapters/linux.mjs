@@ -59,6 +59,7 @@ function generate(m, dir, root) {
   for (const module of modules) {
     const target = join(out, module.module)
     copy(root, module.dir, target)
+    if (module.terminal) copy(root, '__platforms/linux/terminal', join(target, 'terminal'))
     for (const [to, from] of Object.entries(module.copy)) copy(root, module.owner + '/' + from, join(target, to))
     for (const unit of [...module.units, ...module.userUnits]) {
       copyFileSync(join(target, unit), join(out, 'units', unit))

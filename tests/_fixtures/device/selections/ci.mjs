@@ -36,7 +36,6 @@ function fixtures(mac) {
     links: ['Links'], food: ['FoodCapture'], journal: ['JournalCapture'], personal: ['FoodCapture', 'JournalCapture'],
   })) add('macos', id, profiles.map(name => 'screen-host/' + name))
   for (const id of ['share', 'youtube']) add('chromium', id, ['share/' + id], { variant: 'extension' })
-  for (const id of ['office', 'garage']) add('chromium', id, ['screen-host/' + id], { variant: 'terminal' })
 
   add('linux', 'gym', ['fitness/sensor-bridge', 'screen-host/kiosk', 'hid-input/keypad'])
   add('linux', 'keypad', ['hid-input/keypad'])
@@ -69,8 +68,7 @@ function matrix(graph, file) {
   } catch {
     // First run, missing history or incompatible snapshot. Build everything.
   }
-  return { include: selected.map(({ target: { id, platform, variant } }) =>
-    ({ id, platform, terminal: platform === 'chromium' && variant === 'terminal' })) }
+  return { include: selected.map(({ target: { id, platform } }) => ({ id, platform })) }
 }
 
 // Prime exactly the selected projects on a fresh hosted runner. The adapter

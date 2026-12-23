@@ -1,6 +1,9 @@
 /**
  * HomeAssistantDeviceAdapter - Device control via Home Assistant scripts
  *
+ * A display with `provider: terminal` gets its command from the terminal it is
+ * wired to instead of a script; Home Assistant still says whether it is on.
+ *
  * Implements IDeviceControl port using Home Assistant scripts for power control.
  * Supports multiple displays per device with configurable on/off scripts.
  * Volume is not here: a TV's level is a `volume:` block with
@@ -13,15 +16,18 @@ import { InfrastructureError } from '#system/utils/errors/index.mjs';
 
 /**
  * @typedef {Object} DisplayConfig
- * @property {string} provider - Always 'homeassistant'
+ * @property {string} provider - 'homeassistant', or 'terminal' (command goes to the device itself)
  * @property {string} on_script - Script entity to turn on display
  * @property {string} off_script - Script entity to turn off display
+ * @property {string} [blocked_by] - terminal only: refuse power-on unless this entity is 'off'
+ * @property {number} [settle_ms] - terminal only: wait before trusting the state sensor after a command
  */
 
 import { IDeviceControl } from '#apps/devices/ports/IDeviceControl.mjs';
 
 export class HomeAssistantDeviceAdapter extends IDeviceControl {
   #gateway;
+  #terminal;
   #displays;
   #logger;
   #waitOptions;
@@ -46,6 +52,7 @@ export class HomeAssistantDeviceAdapter extends IDeviceControl {
     }
 
     this.#gateway = deps.gateway;
+    this.#terminal = deps.terminal ?? null; // (power) => Promise<{ ok, error? }>
     this.#displays = config.displays || {};
     this.#logger = deps.logger || console;
     this.#waitOptions = {
@@ -177,6 +184,26 @@ export class HomeAssistantDeviceAdapter extends IDeviceControl {
   // Private Methods
   // =============================================================================
 
+  /** Send one power command, by the display's own route. @private */
+  async #command(config, power) {
+    if (config.provider !== 'terminal') {
+      return this.#gateway.runScript(power === 'on' ? config.on_script : config.off_script);
+    }
+    if (!this.#terminal) return { ok: false, error: 'No event bus for this terminal' };
+    if (power === 'on' && config.blocked_by) {
+      const block = await this.#gateway.getState(config.blocked_by);
+      if (block?.state !== 'off') {
+        this.#logger.warn?.('device.ha.powerOn.blocked', { by: config.blocked_by, state: block?.state ?? null });
+        return { ok: false, error: `Blocked by ${config.blocked_by}` };
+      }
+    }
+    const result = await this.#terminal(power);
+    if (result.ok && power === 'on' && config.settle_ms) {
+      await new Promise((r) => setTimeout(r, config.settle_ms));
+    }
+    return result;
+  }
+
   /**
    * Power on a single display
    * @private
@@ -188,7 +215,7 @@ export class HomeAssistantDeviceAdapter extends IDeviceControl {
     this.#logger.info?.('device.ha.powerOn', { displayId, script: config.on_script, sensor, maxAttempts });
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      const scriptResult = await this.#gateway.runScript(config.on_script);
+      const scriptResult = await this.#command(config, 'on');
 
       if (!scriptResult.ok) {
         return {
@@ -411,7 +438,7 @@ export class HomeAssistantDeviceAdapter extends IDeviceControl {
   async #powerOffDisplay(displayId, config, startTime) {
     this.#logger.info?.('device.ha.powerOff', { displayId, script: config.off_script });
 
-    const result = await this.#gateway.runScript(config.off_script);
+    const result = await this.#command(config, 'off');
 
     return {
       ok: result.ok,

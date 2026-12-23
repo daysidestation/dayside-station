@@ -342,17 +342,31 @@ The controller is configured via environment variables:
 | `DAYSIDE_HOST` | localhost | DaysideStation server hostname |
 | `DAYSIDE_PORT` | 3112 | DaysideStation server port |
 | `SERIAL_DEVICE` | /dev/ttyUSB0 | Serial port for TV control |
+| `DISPLAY_DEVICE` | none | Station device id of the screen on that port. Unset: power requests are ignored |
 
 ### TV Control
 
-The controller also provides TV power control via RS-232 serial commands:
+The controller switches the screen wired to its serial port when Station asks over the bus. Home Assistant and everything else call Station (`GET /api/v1/device/<id>/on` or `/off`), never this box.
 
+| Topic | Direction | Message |
+|---|---|---|
+| `display.power.request` | Station → terminal | `{requestId, deviceId, power: 'on' \| 'off'}` |
+| `display.power.result` | terminal → Station | `{requestId, success, error?}` |
+
+The terminal answers only for its own `DISPLAY_DEVICE`. In `devices.yml` the display uses:
+
+```yaml
+device_control:
+  displays:
+    tv:
+      provider: terminal
+      state_sensor: binary_sensor.example_tv   # Home Assistant says whether it is really on
+      blocked_by: input_boolean.example_stop   # power-on is refused unless this is off
+      settle_ms: 7000                          # wait before trusting the sensor
+      powerOnRetries: 3
 ```
-GET /tv/on   → Turn TV on
-GET /tv/off  → Turn TV off
-GET /status  → Controller status (ANT+ devices, WebSocket state)
-GET /health  → Health check
-```
+
+`GET /status` and `GET /health` on the controller report its own state.
 
 ### Reconnection
 

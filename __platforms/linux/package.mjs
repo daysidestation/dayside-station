@@ -2,7 +2,7 @@
 // run, and what the host must already have. Reads nothing itself.
 export const runtime = { arch: 'x86_64', python: '3.12', node: 18 }
 
-const fields = new Set(['copy', 'npm', 'wheels', 'sources', 'packages', 'units', 'userUnits', 'wireplumber', 'links', 'needs', 'usb', 'prepare'])
+const fields = new Set(['copy', 'npm', 'wheels', 'sources', 'packages', 'units', 'userUnits', 'wireplumber', 'links', 'needs', 'usb', 'prepare', 'terminal'])
 const relative = value => typeof value === 'string' && value.split('/').every(part =>
   /^[\w@.+-]+$/.test(part) && part !== '.' && part !== '..')
 const plain = value => typeof value === 'string' && /^[\w][\w.+-]*$/.test(value)
@@ -12,11 +12,12 @@ const map = value => value !== null && typeof value === 'object' && !Array.isArr
 
 export function readModule(data) {
   const m = { copy: {}, npm: null, wheels: null, sources: [], packages: [], units: [], userUnits: [], wireplumber: {}, links: {}, needs: [], usb: [],
-    prepare: null, ...data }
+    prepare: null, terminal: false, ...data }
   if (Object.keys(data).some(key => !fields.has(key))
     || !map(m.copy) || !Object.entries(m.copy).every(([to, from]) => relative(to) && relative(from))
     || (m.npm !== null && !relative(m.npm)) || (m.wheels !== null && !relative(m.wheels))
     || (m.prepare !== null && !relative(m.prepare))
+    || typeof m.terminal !== 'boolean'
     || !strings(m.packages, plain) || !strings(m.needs, plain)
     || !strings(m.units, unit) || !strings(m.userUnits, unit) || !(m.units.length + m.userUnits.length)
     || !map(m.wireplumber) || !Object.entries(m.wireplumber).every(([to, from]) =>

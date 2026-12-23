@@ -194,6 +194,7 @@ import { DeviceFactory } from '#apps/devices/services/DeviceFactory.mjs';
 
 import { ConfigDeviceBlueprintFactory } from '#composition/modules/ConfigDeviceBlueprintFactory.mjs';
 import { HomeAssistantDeviceAdapter } from '#adapters/devices/HomeAssistantDeviceAdapter.mjs';
+import { EventBusDisplayPower } from '#adapters/devices/EventBusDisplayPower.mjs';
 import { DaysideAndroidContentAdapter } from '#adapters/devices/DaysideAndroidContentAdapter.mjs';
 import { DaysideAndroidVolumeAdapter } from '#adapters/devices/DaysideAndroidVolumeAdapter.mjs';
 import { HomeAssistantVolumeAdapter } from '#adapters/devices/HomeAssistantVolumeAdapter.mjs';
@@ -1055,6 +1056,10 @@ export async function createDeviceServices(config) {
     screenAddressResolver,
     factories: {
       deviceControl: (adapterConfig, deps) => new HomeAssistantDeviceAdapter(adapterConfig, deps),
+      terminalPower: (deviceId, { eventBus }) => {
+        const display = new EventBusDisplayPower({ eventBus });
+        return (power) => display.send(deviceId, power);
+      },
       sshOs: (adapterConfig, deps) => new SshOsAdapter(adapterConfig, deps),
       adb: (adapterConfig, deps) => new AdbAdapter(adapterConfig, deps),
       daysideAndroid: (adapterConfig, deps) => new DaysideAndroidContentAdapter(adapterConfig, deps),

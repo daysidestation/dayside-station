@@ -1,26 +1,29 @@
-import { expect, it, vi } from 'vitest'
 import { once } from 'node:events'
-import { control } from '../../../__capabilities/screen-host/chromium/terminal/index.js'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { request } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { control } from '../../../__platforms/linux/terminal/control.mjs'
 
-it('authenticates loopback controls, bounds capture concurrency and rejects arbitrary commands', async ctx => {
-  const key = 'k'.repeat(40)
-  const reload = vi.fn()
-  let finish
-  const server = control(key,{status:()=>({healthy:true}),reload,
-    screenshot:()=>new Promise(r=>finish=r)},0)
-  ctx.onTestFinished(()=>{server.close();server.closeAllConnections()})
-  await once(server,'listening')
-  expect(server.address().address).toBe('127.0.0.1')
-  const call = (path,token=key,method='GET')=>fetch('http://127.0.0.1:'+server.address().port+path,
-    {method,headers:token?{Authorization:'Bearer '+token}:{}})
-  for(const k of ['',key+'x']) expect((await call('/status',k)).status).toBe(401)
-  expect(await (await call('/status')).json()).toEqual({healthy:true})
-  expect((await call('/shell')).status).toBe(404)
-  expect((await call('/kiosk/reload',key,'POST')).ok).toBe(true)
-  expect(reload).toHaveBeenCalledOnce()
-  const pending = call('/debug/screenshot')
-  await vi.waitFor(()=>expect(finish).toBeDefined())
-  expect((await call('/debug/screenshot')).status).toBe(429)
-  finish(Buffer.from('png'))
-  expect(await (await pending).text()).toBe('png')
+it('takes a few commands over a local socket and nothing else', async ctx => {
+  const dir = mkdtempSync(join(tmpdir(), 'term-'))
+  const socketPath = join(dir, 's')
+  writeFileSync(socketPath, 'left behind by a crash')
+  const actions = { status: () => ({ shown: true }), reload: vi.fn(), desktop: vi.fn(() => { throw new Error('no window') }), close: vi.fn() }
+  const server = control(socketPath, actions)
+  ctx.onTestFinished(() => { server.close(); server.closeAllConnections(); rmSync(dir, { recursive: true }) })
+  await once(server, 'listening')
+  const call = (method, path) => new Promise((done, fail) => request({ socketPath, method, path }, async res => {
+    let body = ''
+    for await (const chunk of res) body += chunk
+    done([res.statusCode, JSON.parse(body)])
+  }).on('error', fail).end())
+  expect(await call('GET', '/status')).toEqual([200, { shown: true }])
+  expect(await call('POST', '/reload')).toEqual([200, { shown: true }])
+  expect(actions.reload).toHaveBeenCalledOnce()
+  expect((await call('POST', '/desktop'))[0]).toBe(503)
+  for (const [method, path] of [['GET', '/reload'], ['POST', '/status'], ['POST', '/shell'], ['POST', '/__proto__']]) {
+    expect((await call(method, path))[0]).toBe(404)
+  }
 })
