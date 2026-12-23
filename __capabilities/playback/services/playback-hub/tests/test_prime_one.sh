@@ -1,0 +1,297 @@
+#!/usr/bin/env bash
+# A cast starts after ONE track: the start track (else track 1) is the only
+# download before mpv starts; the rest download behind it in play order (the
+# tracks after the start first, then the ones before it), and the reconcile
+# puts the full list back in queue order around the playing track.
+# Drives the real start_playback / fetch_and_cache / rebuild_playlist_from_queue
+# / spawn_bg_downloader / loadlist_replace_preserving_pos against a fake `mpv`
+# on PATH that runs tests/fake_mpv.py. Nothing reaches HA, BlueZ, a real mpv,
+# a speaker or the network.
+set +e
+source "$(dirname "$0")/helpers.sh"
+HOME=$(setup_tmp); export HOME
+TESTS_DIR="$(cd "$(dirname "$0")" && pwd)"
+mkdir -p "$HOME/bin"
+PATH="$HOME/bin:$PATH"; export PATH
+
+# socat stand-in where it is not installed (same shim as test_repeat.sh).
+if ! command -v socat >/dev/null 2>&1; then
+    cat > "$HOME/bin/socat" <<'PY'
+#!/usr/bin/env python3
+import socket, sys
+path = sys.argv[-1]
+if path.startswith("UNIX-CONNECT:"):
+    path = path[len("UNIX-CONNECT:"):]
+data = sys.stdin.buffer.read()
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+try:
+    s.connect(path)
+except OSError:
+    sys.exit(1)
+s.sendall(data)
+s.shutdown(socket.SHUT_WR)
+s.settimeout(2.0)
+out = b""
+try:
+    while True:
+        chunk = s.recv(4096)
+        if not chunk:
+            break
+        out += chunk
+except socket.timeout:
+    pass
+sys.stdout.buffer.write(out)
+PY
+    chmod +x "$HOME/bin/socat"
+fi
+
+# Every get_cached_path call and every mpv launch, in order.
+CALLS="$HOME/calls.log"; export CALLS
+FAKE_LOG="$HOME/fake_mpv.log"; export FAKE_LOG
+FAKE_MPV="$TESTS_DIR/fake_mpv.py"; export FAKE_MPV
+
+# Fake mpv: records its launch, then serves the playlist it was given.
+cat > "$HOME/bin/mpv" <<'SH'
+#!/usr/bin/env bash
+sock=""; pl=""; start=0
+for a in "$@"; do
+    case "$a" in
+        --input-ipc-server=*) sock="${a#*=}" ;;
+        --playlist=*) pl="${a#*=}" ;;
+        --playlist-start=*) start="${a#*=}" ;;
+    esac
+done
+echo "mpv_start $*" >> "$CALLS"
+entries=$(grep -vE '^[[:space:]]*(#|$)' "$pl" | paste -sd, -)
+exec python3 "$FAKE_MPV" "$sock" --playlist "$entries" --pos "$start" --log "$FAKE_LOG" --time-pos 0
+SH
+chmod +x "$HOME/bin/mpv"
+
+source "$TESTS_DIR/../playback-hub.sh"
+set +e
+shim_flock_if_absent
+
+BASE_DIR="$HOME/hub"; mkdir -p "$BASE_DIR"
+CONFIG_FILE="$HOME/config.json"
+TELEMETRY_DIR="$HOME/tel"; TELEMETRY_SPOOL="$TELEMETRY_DIR/spool.jsonl"
+cat > "$CONFIG_FILE" <<'EOF'
+{"queue_base":"http://ds.test/api/v1/queue/plex/",
+ "devices":[
+  {"slot":5,"color":"test-a","mac":"mac-test-5","name":"speaker-test","class":"private"},
+  {"slot":6,"color":"test-p","mac":"mac-test-6","name":"profile-test","class":"private",
+   "wind_down":{"fallback_queue":"1"}}
+ ]}
+EOF
+
+# --- stubs: no network, no BlueZ, no audio --------------------------------
+make_queue() { # n [startIndex] -> queue JSON, ids 1..n
+    local n="$1" si="${2:-}" i items=""
+    for ((i=1; i<=n; i++)); do
+        items+="{\"contentId\":\"plex:$i\",\"mediaUrl\":\"/m/$i\",\"title\":\"Track $i\"},"
+    done
+    if [[ -n "$si" ]]; then echo "{\"items\":[${items%,}],\"startIndex\":$si}"
+    else echo "{\"items\":[${items%,}]}"; fi
+}
+QUEUE_JSON=$(make_queue 12 3)
+curl_api() {
+    case "$1" in
+        *bumper*) echo '{"items":[{"contentId":"plex:900","mediaUrl":"/m/900","title":"Lead-in"}]}' ;;
+        *) echo "$QUEUE_JSON" ;;
+    esac
+}
+FAIL_IDS=" "      # ids whose download fails, e.g. " 7 "
+get_cached_path() { # plex_id url name
+    echo "gcp $1" >> "$CALLS"
+    # Hold the background downloads (never the prime) while $HOME/hold exists,
+    # so a test can put mpv at the end of its track before the rest arrive.
+    if grep -q '^mpv_start' "$CALLS" 2>/dev/null; then
+        local _w; for _w in $(seq 1 100); do [[ -f "$HOME/hold" ]] || break; sleep 0.1; done
+    fi
+    [[ "$FAIL_IDS" == *" $1 "* ]] && return 1
+    echo "$HOME/cache/$1.mp3"
+}
+resolve_audio_device() { echo "fake-sink"; }
+media_control_connected() { return 1; }
+start_avrcp_dispatcher() { return 0; }
+profile_phase() { echo primary; }
+
+SLOT=5
+dir="$(slot_dir "$SLOT")"; mkdir -p "$dir"
+sock="$dir/mpv-socket"
+TAG="$SLOT"      # a slot number maps the events to slots/5/events.jsonl
+
+ids_of() { grep -vE '^[[:space:]]*(#|$)' "$1" | sed 's|.*/||; s|\.mp3$||' | tr '\n' ' ' | sed 's/ $//'; }
+rem_ids() { cut -f1 "$dir/.bg_remaining" 2>/dev/null | tr '\n' ' ' | sed 's/ $//'; }
+before_mpv() { awk '/^mpv_start/{exit} {print}' "$CALLS" | tr '\n' ',' | sed 's/,$//'; }
+evts() { local n; n=$(grep -c "\"evt\":\"$1\"" "$dir/events.jsonl" 2>/dev/null); echo "${n:-0}"; }
+pause_now() { echo '{"command":["get_property","pause"]}' | socat - "$sock" 2>/dev/null | jq -r '.data'; }
+wait_evt() { # evt [secs] -> 0 once the event is in events.jsonl
+    local _i; for _i in $(seq 1 $(( ${2:-15} * 10 ))); do
+        [[ "$(evts "$1")" -gt 0 ]] && return 0; sleep 0.1; done; return 1; }
+stop_mpv() {
+    local p; p=$(cat "$dir/mpv.pid" 2>/dev/null)
+    [[ -n "$p" ]] && { kill "$p" 2>/dev/null; sleep 0.3; }
+    rm -f "$dir/mpv.pid" "$sock"
+}
+reset_slot() {
+    stop_mpv
+    local p; p=$(cat "$dir/downloader.pid" 2>/dev/null); [[ -n "$p" ]] && kill "$p" 2>/dev/null
+    rm -rf "$dir"; mkdir -p "$dir"
+    rm -f "$CALLS" "$FAKE_LOG" "$HOME/hold"
+    FAIL_IDS=" "
+}
+trap 'stop_mpv' EXIT
+
+# =====================================================================
+# Step 1 (brief): 12-id queue, start = id 4 -> one prime call, for 4; the
+# background list is 5, 6, ... 12, then 1-3.
+# =====================================================================
+reset_slot
+arm_slot "$SLOT" "461309" "" "" "api" false "" "" "plex:4"
+fetch_and_cache "$SLOT" "$TAG" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1; rc=$?
+assert_eq "0" "$rc" "step1: fetch_and_cache succeeds"
+assert_eq "gcp 4" "$(tr '\n' ',' < "$CALLS" | sed 's/,$//')" "step1: exactly one download before mpv, for the start track"
+assert_eq "4" "$(ids_of "$dir/playlist.m3u")" "step1: the first playlist is the start track alone"
+assert_eq "5 6 7 8 9 10 11 12 1 2 3" "$(rem_ids)" "step1: the rest download in play order after the start, then the ones before it"
+assert_eq "1" "$LAZY_PRIME_COUNT" "step1: LAZY_PRIME_COUNT is 1"
+
+# The start is found by its id even when the backend gave no startIndex.
+reset_slot
+QUEUE_JSON=$(make_queue 12)
+arm_slot "$SLOT" "461309" "" "" "api" false "" "" "plex:4"
+fetch_and_cache "$SLOT" "$TAG" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+assert_eq "4" "$(ids_of "$dir/playlist.m3u")" "step1b: no startIndex from the backend -> the hub finds the start id"
+assert_eq "5 6 7 8 9 10 11 12 1 2 3" "$(rem_ids)" "step1b: background order follows the start"
+assert_eq "1 2 3 4 5 6 7 8 9 10 11 12" "$(tr '\n' ' ' < "$dir/.playlist_order" | sed 's/ $//')" "step1b: queue order recorded for the restore"
+QUEUE_JSON=$(make_queue 12 3)
+
+# =====================================================================
+# (a)+(b)+(c) cold path, repeat off, start = 4, start_seconds 30: mpv starts
+# on the one track; it reaches its end (keep-open: paused at EOF) before the
+# rest arrive; the reconcile then plays on, in queue order, from track 4.
+# =====================================================================
+reset_slot
+arm_slot "$SLOT" "461309" "" "" "api" false "" "" "plex:4" false 30
+echo off > "$dir/.repeat"
+touch "$HOME/hold"
+start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+assert_eq "gcp 4" "$(before_mpv)" "a: one download before mpv start, for the start track"
+assert_true "grep -q -- '--playlist-start=0' '$CALLS'" "a: mpv starts at index 0 (the start track)"
+assert_true "grep -q -- '--keep-open=yes' '$CALLS'" "a: off launches keep-open (ends paused, mpv stays up)"
+assert_eq "4" "$(mpv_current_plexid "$sock")" "a: the start track is playing"
+assert_eq "1" "$(mpv_playlist_count "$sock")" "a: mpv began with the one primed track"
+assert_eq "0" "$(evts cast.start_not_found)" "c: no false cast.start_not_found"
+assert_true "grep -q '\"evt\":\"cast.start_index\".*\"track\":\"0\"' '$dir/events.jsonl'" "c: cast.start_index found at 0"
+# start_seconds: the one-shot seek lands on the start track.
+wait_evt cast.start_seek 5
+assert_true "grep -q '\"seek\",30,\"absolute\"' '$FAKE_LOG'" "c: start_seconds seek sent"
+assert_true "grep '\"evt\":\"cast.start_seek\"' '$dir/events.jsonl' | grep -q '\"result\":\"ok\"'" "c: start_seconds seek ok on the start track"
+# The single track ends before the downloads: paused at EOF.
+mpv_ipc "$sock" '{"command":["set_property","eof-reached",true]}' >/dev/null
+mpv_ipc "$sock" '{"command":["set_property","pause",true]}' >/dev/null
+rm -f "$HOME/hold"
+wait_evt reconcile.loadlist 20
+assert_true "wait_evt reconcile.loadlist 1" "a: the reconcile ran after the downloads"
+assert_eq "1" "$(evts reconcile.unpause)" "a: off + paused at EOF -> the reconcile unpauses"
+assert_eq "false" "$(pause_now)" "a: playing on after the reconcile (not stalled)"
+assert_eq "1" "$(grep -c '^mpv_start' "$CALLS")" "a: no respawn (one mpv start)"
+assert_eq "12" "$(mpv_playlist_count "$sock")" "b: mpv holds all 12 after the reconcile"
+assert_eq "4" "$(mpv_current_plexid "$sock")" "b: the current track is still 4 (no restart, no jump)"
+assert_eq "3" "$(mpv_get_prop "$sock" playlist-pos)" "b: current position is 4's queue index (prev = 3, next = 5)"
+assert_eq "1 2 3 4 5 6 7 8 9 10 11 12" "$(ids_of "$dir/playlist.m3u")" "b: list order after the reconcile is the queue order"
+# What mpv itself holds, in order (loadlist replace reads playlist.m3u).
+li=$(grep -n '"loadlist"' "$FAKE_LOG" | tail -1 | cut -d: -f1)
+pp=$(grep -n '\["set_property","playlist-pos",3\]' "$FAKE_LOG" | tail -1 | cut -d: -f1)
+up=$(grep -n '\["set_property","pause",false\]' "$FAKE_LOG" | tail -1 | cut -d: -f1)
+assert_true "[[ -n '$li' && -n '$pp' && -n '$up' ]] && (( li < pp && pp < up ))" "b: loadlist, then back to 4, then unpause"
+assert_false "[[ -f '$dir/.playlist_order' ]]" "b: order file consumed by the restore"
+
+# =====================================================================
+# (a) all / one: the same late reconcile never unpauses (unchanged).
+# =====================================================================
+for mode in all one; do
+    reset_slot
+    arm_slot "$SLOT" "461309" "" "" "api" false "" "" "plex:4"
+    echo "$mode" > "$dir/.repeat"
+    touch "$HOME/hold"
+    start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+    assert_eq "gcp 4" "$(before_mpv)" "a/$mode: one download before mpv start"
+    mpv_ipc "$sock" '{"command":["set_property","eof-reached",true]}' >/dev/null
+    mpv_ipc "$sock" '{"command":["set_property","pause",true]}' >/dev/null
+    rm -f "$HOME/hold"
+    wait_evt reconcile.loadlist 20
+    assert_eq "0" "$(evts reconcile.unpause)" "a/$mode: the reconcile does not unpause"
+    assert_eq "true" "$(pause_now)" "a/$mode: pause left as it was"
+    assert_eq "4" "$(mpv_current_plexid "$sock")" "a/$mode: still on track 4"
+    assert_eq "12" "$(mpv_playlist_count "$sock")" "a/$mode: full list reconciled"
+    assert_eq "1" "$(grep -c '^mpv_start' "$CALLS")" "a/$mode: no respawn"
+done
+
+# =====================================================================
+# (d) no start: track 1 primed, everything else after it in order.
+# =====================================================================
+reset_slot
+arm_slot "$SLOT" "461309" "" "" "api"
+QUEUE_JSON=$(make_queue 12)
+start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+assert_eq "gcp 1" "$(before_mpv)" "d: no start -> one download before mpv, track 1"
+assert_eq "1" "$(mpv_current_plexid "$sock")" "d: track 1 plays"
+assert_eq "0" "$(evts cast.start_not_found)" "d: no start, no not-found"
+wait_evt reconcile.loadlist 20
+assert_eq "gcp 1,gcp 2,gcp 3,gcp 4,gcp 5,gcp 6,gcp 7,gcp 8,gcp 9,gcp 10,gcp 11,gcp 12" \
+    "$(grep '^gcp' "$CALLS" | tr '\n' ',' | sed 's/,$//')" "d: downloads in queue order"
+assert_eq "1 2 3 4 5 6 7 8 9 10 11 12" "$(ids_of "$dir/playlist.m3u")" "d: list in queue order"
+assert_eq "0" "$(mpv_get_prop "$sock" playlist-pos)" "d: still on track 1"
+QUEUE_JSON=$(make_queue 12 3)
+
+# =====================================================================
+# (e) a background download that fails: skipped as before, the rest play.
+# =====================================================================
+reset_slot
+arm_slot "$SLOT" "461309" "" "" "api" false "" "" "plex:4"
+FAIL_IDS=" 7 "
+start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+wait_evt reconcile.loadlist 20
+assert_eq "1" "$(evts bg.skip)" "e: the failed track is skipped (bg.skip)"
+assert_eq "1 2 3 4 5 6 8 9 10 11 12" "$(ids_of "$dir/playlist.m3u")" "e: the rest in queue order"
+assert_eq "4" "$(mpv_current_plexid "$sock")" "e: still on track 4"
+
+# =====================================================================
+# (c) the start track's own download fails: the next one plays, and the log
+# says the start was not ready, not that it is missing from the queue.
+# =====================================================================
+reset_slot
+arm_slot "$SLOT" "461309" "" "" "api" false "" "" "plex:4"
+FAIL_IDS=" 4 "
+fetch_and_cache "$SLOT" "$TAG" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+assert_eq "gcp 4,gcp 5" "$(tr '\n' ',' < "$CALLS" | sed 's/,$//')" "c2: the start failed, the next track primes instead"
+assert_eq "5" "$(ids_of "$dir/playlist.m3u")" "c2: playlist begins at the track after the start"
+assert_eq "0" "$(cast_start_index "$SLOT" "$TAG" 2>/dev/null)" "c2: plays from the first primed track"
+assert_eq "0" "$(evts cast.start_not_found)" "c2: no cast.start_not_found for a start that is in the queue"
+assert_eq "1" "$(evts cast.start_not_ready)" "c2: cast.start_not_ready logged instead"
+# A start that is in no queue at all is still reported as not found.
+arm_slot "$SLOT" "461309" "" "" "api" false "" "" "plex:999"
+assert_eq "0" "$(cast_start_index "$SLOT" "$TAG" 2>/dev/null)" "c2: unknown start -> track 1"
+assert_eq "1" "$(evts cast.start_not_found)" "c2: unknown start -> cast.start_not_found"
+
+# =====================================================================
+# A lead-in bumper still leaves the start track primed (bumper + start).
+# =====================================================================
+reset_slot
+arm_slot "$SLOT" "461309" "" "" "api" false "" "" "plex:4"
+fetch_and_cache "$SLOT" "$TAG" "$(armed_queue_url "$SLOT")" false "http://ds.test/bumper/1" >/dev/null 2>&1
+assert_eq "900 4" "$(ids_of "$dir/playlist.m3u")" "bumper: lead-in then the start track"
+assert_eq "1" "$(cast_start_index "$SLOT" "$TAG" 2>/dev/null)" "bumper: start found at 1"
+assert_eq "5 6 7 8 9 10 11 12 1 2 3" "$(rem_ids)" "bumper: rest follows the start"
+
+# =====================================================================
+# Profile (wind-down) slots still prime everything, as before.
+# =====================================================================
+d6="$(slot_dir 6)"; rm -rf "$d6"; mkdir -p "$d6"; rm -f "$CALLS"
+rebuild_playlist_from_queue 6 profile-test "$(make_queue 12)" false >/dev/null 2>&1
+assert_eq "12" "$(grep -c '^gcp' "$CALLS")" "profile: all 12 primed synchronously"
+assert_eq "1 2 3 4 5 6 7 8 9 10 11 12" "$(ids_of "$d6/playlist.m3u")" "profile: full list in order"
+assert_false "[[ -f '$d6/.bg_remaining' ]]" "profile: nothing left for the background"
+
+reset_slot
+teardown_tmp; finish

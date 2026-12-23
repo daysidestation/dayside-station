@@ -25,7 +25,7 @@ BT_WAKE_TIMEOUT=60         # max seconds to wait for BT after HA turn_on
 BT_SETTLE_SEC=4            # seconds a freshly-connected link must stay up before we commit to the (expensive) start_playback — absorbs A2DP flapping at connect so we don't spawn/teardown mpv per blip
 OVERRIDE_TTL_MIN=120       # default lifetime of a manual override (.armed.json) when the caller gives no --duration. An override is temporary but TIME-bounded: it ends when it EXPIRES, never because the headset happened to be disconnected at the moment a loop looked.
 DUPE_FIRE_WINDOW=60        # window in which a scheduled time matches "now"
-LAZY_PRIME_COUNT=5         # tracks to download synchronously before starting mpv
+LAZY_PRIME_COUNT=1         # tracks to download synchronously before starting mpv (plus a lead-in bumper). One since 2026-12-22: five meant ~15 s of downloads before an uncached album made a sound; the rest download behind it, the next track first. Wind-down profile slots prime everything regardless.
 MIN_AUDIO_BYTES=2048
 SCHEDULED_STATE_FILE="$BASE_DIR/.scheduled-state.json"
 CACHE_DIR="$BASE_DIR/cache"
@@ -2889,6 +2889,7 @@ rebuild_playlist_from_queue() {
     #
     # A bumper that cannot be fetched is not fatal. Silence beats refusing to
     # play someone's bedtime music because one lead-in track 404'd.
+    local lead_in=0
     if [[ -n "$bumper_url" ]]; then
         local bumper_json b_id b_path b_title
         if bumper_json=$(curl_api "$bumper_url") && is_valid_queue_json "$bumper_json"; then
@@ -2910,6 +2911,7 @@ rebuild_playlist_from_queue() {
                 # Marks the bumper for removal once it has been heard, so the
                 # looping playlist does not serve it again every lap.
                 echo "$b_id" > "$dir/.bumper_pending"
+                lead_in=1
                 logev "$name" bumper.leading slot="$slot" plex_id="$b_id"
             fi
         else
@@ -2925,7 +2927,11 @@ rebuild_playlist_from_queue() {
     # Phase 1: synchronously prime the first LAZY_PRIME_COUNT tracks into the
     # CENTRAL cache via get_cached_path, writing their central paths to the
     # playlist. Skip (don't abort) any track that can't be cached.
-    local primed=0 target_prime=$((LAZY_PRIME_COUNT < total ? LAZY_PRIME_COUNT : total))
+    # A lead-in bumper does not use up the prime: the track after it (a cast's
+    # start item) is primed too, so it is in the list mpv starts with.
+    local prime_n=$LAZY_PRIME_COUNT
+    (( lead_in )) && prime_n=$((prime_n + 1))
+    local primed=0 target_prime=$((prime_n < total ? prime_n : total))
     local strict_primary=false
     if has_profile "$slot" && [[ "$(profile_phase "$slot")" != fallback ]]; then
         strict_primary=true
@@ -2962,6 +2968,10 @@ rebuild_playlist_from_queue() {
     # priming establishes the baseline so the first membership tick is a no-op
     # when the server-side queue hasn't drifted.
     queue_membership_hash "$queue_json" > "$dir/.membership"
+    # Every id this playlist was built from, primed or not: with one track
+    # primed, cast_start_index tells "in the queue, not downloaded yet" from
+    # "not in the queue at all" by this list rather than the primed subset.
+    printf '%s\n' "${track_ids[@]}" > "$dir/.queue_ids"
 
     # Record the remaining tracks (tab-separated: plex_id, url, title) for the
     # background downloader. Written fresh every rebuild so a re-shuffle or
@@ -3027,10 +3037,25 @@ fetch_and_cache() {
     # (playlist_restore_order), so it runs on to the real end. Only for a URL
     # that asked: a configured book queue's own startIndex is left to the
     # resume state.
+    # With one track primed (LAZY_PRIME_COUNT) the start item must lead the list
+    # or it is not in what mpv starts with: it is found by the cast's own start
+    # id (as cast_start_index matches it: `plex:` and `.mp3` dropped) when the
+    # backend's startIndex does not name it, so the download begins there either
+    # way and the rest follow in play order (the items after it, then the ones
+    # before it).
     rm -f "$dir/.playlist_order"
     if [[ "$queue_url" =~ [?\&]start= ]]; then
-        local _si
+        local _si _want
         _si=$(jq -r '.startIndex // 0' <<< "$queue_json" 2>/dev/null)
+        [[ "$_si" =~ ^[0-9]+$ ]] || _si=0
+        _want=$(armed_field "$slot" start); _want="${_want#plex:}"; _want="${_want%.mp3}"
+        if [[ -n "$_want" ]]; then
+            _si=$(jq -r --argjson i "$_si" --arg w "$_want" '
+                [.items[].contentId | tostring | sub("^plex:"; "") | sub("\\.mp3$"; "")] as $ids
+                | if ($ids[$i] // null) == $w then $i
+                  else ([$ids | to_entries[] | select(.value == $w) | .key][0] // $i) end' \
+                <<< "$queue_json" 2>/dev/null) || _si=0
+        fi
         if [[ "$_si" =~ ^[0-9]+$ ]] && (( _si > 0 )); then
             jq -r '.items[].contentId | tostring | sub("plex:"; "")' <<< "$queue_json" > "$dir/.playlist_order"
             queue_json=$(jq -c --argjson i "$_si" \
@@ -4896,9 +4921,17 @@ cast_start_index() {
     local slot="$1" tag="$2" st idx
     st=$(armed_field "$slot" start)
     [[ -n "$st" ]] || return 0
-    idx=$(playlist_index_of "$(slot_dir "$slot")/playlist.m3u" "${st#plex:}")
+    local dir want; dir=$(slot_dir "$slot"); want="${st#plex:}"; want="${want%.mp3}"
+    idx=$(playlist_index_of "$dir/playlist.m3u" "$want")
     if [[ "$idx" =~ ^[0-9]+$ ]]; then echo "$idx"; return 0; fi
-    logev "$tag" cast.start_not_found start="$st"
+    # Not in the playlist mpv has. In the queue the playlist was built from
+    # (.queue_ids, the full list, not the primed subset): it is there but could
+    # not be downloaded first (prime.skip says why); play what was primed.
+    if [[ -f "$dir/.queue_ids" ]] && grep -qxF -- "$want" "$dir/.queue_ids"; then
+        logev "$tag" cast.start_not_ready start="$st"
+    else
+        logev "$tag" cast.start_not_found start="$st"
+    fi
     echo 0
 }
 

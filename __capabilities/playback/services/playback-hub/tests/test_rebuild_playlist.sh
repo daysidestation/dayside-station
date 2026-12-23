@@ -18,7 +18,11 @@ SLOT=0
 dir="$HOME/playback-hub/slots/$SLOT"
 mkdir -p "$dir"
 
-# LAZY_PRIME_COUNT is 5 in the script. Build an 8-item queue.
+# This file tests the prime/remainder partition and field extraction with FIVE
+# primed (the script's value until 2026-12-22, now 1: test_prime_one.sh covers
+# the shipped value). Pinned here so the partition cases keep their shape.
+LAZY_PRIME_COUNT=5
+# Build an 8-item queue.
 make_queue() { # n -> prints items JSON
     local n="$1" i items=""
     for ((i=1; i<=n; i++)); do
