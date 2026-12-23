@@ -43,7 +43,7 @@ export default function usePracticeRecord({ scoreId, fingerprint }) {
   const key = useMemo(() => practiceKeyOf(scoreId), [scoreId]);
   const [record, setRecord] = useState({});
   const [loaded, setLoaded] = useState(false);
-  // The piece's Polish gem and diamond ({gem, diamond}), answered beside the
+  // Whether the piece holds the Polish diamond ({diamond}), answered beside the
   // record by the server from the piece log. Kept out of `record` so no write
   // ever carries it; null until the server has said.
   const [polishAwards, setPolishAwards] = useState(null);
@@ -65,7 +65,7 @@ export default function usePracticeRecord({ scoreId, fingerprint }) {
         if (cancelled) return;
         const { polishAwards: awards = null, ...saved } = res || {};
         // The awards belong to the piece, whichever engraving the record describes.
-        setPolishAwards(awards && typeof awards === 'object' ? { gem: awards.gem === true, diamond: awards.diamond === true } : null);
+        setPolishAwards(awards && typeof awards === 'object' ? { diamond: awards.diamond === true } : null);
         // A record for a different engraving describes measures that no longer
         // exist — run history-less; the first write replaces it server-side.
         setRecord(res && fpMatches(saved.fingerprint, fpRef.current) ? saved : {});
@@ -113,8 +113,8 @@ export default function usePracticeRecord({ scoreId, fingerprint }) {
   /**
    * Report one completed whole-piece Polish run (`run`: scoreId, tempoMult,
    * metronome, completed, mixed, parts, activeParts, base). The server judges
-   * it for the piece's Polish gem and diamond and answers `polishReward`
-   * ({gem, diamond, newGem, newDiamond, reason}). Resolves null for a guest or a
+   * it for the piece's Polish marks and diamond and answers `polishReward`
+   * ({diamond, newDiamond, reason}). Resolves null for a guest or a
    * failed write. The tier best is still recordTierBest's job.
    */
   const recordPolishRun = useCallback(async (run) => {
@@ -122,10 +122,8 @@ export default function usePracticeRecord({ scoreId, fingerprint }) {
     try {
       const res = await DaysideAPI(`api/v1/piano/users/${currentUser}/practice/${key}`, { fingerprint: fpRef.current, polishRun: run }, 'PUT');
       const reward = res?.polishReward ?? null;
-      // The reward answers what the piece now holds, so the board shows a new gem at once.
-      if (reward && (reward.gem === true || reward.diamond === true)) {
-        setPolishAwards((prev) => ({ gem: prev?.gem === true || reward.gem === true, diamond: prev?.diamond === true || reward.diamond === true }));
-      }
+      // The reward answers what the piece now holds, so the board shows a new diamond at once.
+      if (reward?.diamond === true) setPolishAwards({ diamond: true });
       return reward;
     } catch (error) {
       logger().warn('score.polish.reward-failed', { scoreId: run?.scoreId ?? null, tempoMult: run?.tempoMult ?? null,

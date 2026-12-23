@@ -65,8 +65,7 @@ or long-pressed out of the card.
   any passage lacks Bronze, **Join next** once every passage has it, **Gold next** once the
   piece is played through (`pieceSilver`), then the Polish goal once Polish is open
   (`polishReady`: every passage and every join below the top is Gold): **Polish next** (gold),
-  **Diamond next** only for a piece that already holds an old gem, and **Diamond** once the
-  diamond is earned (`cardBadge`). Pinned at the bottom of the column: the passage map in score
+  and **Diamond** once the diamond is earned (`cardBadge`). Pinned at the bottom of the column: the passage map in score
   order (a tomato, a flower, a bronze coin or a gold coin; the next passage ringed, the ring
   drawn inside its cell with the coin a little smaller, so no card edge cuts it) with
   the Bronze count (and the Gold count once there is one, `PieceCount`). The coins'
@@ -83,12 +82,11 @@ or long-pressed out of the card.
   counted). A narrower card shrinks the coins further.
   A tomato nobody has started sits back at
   30% opacity; a started tomato and the one up next are full colour (`passageFaded`).
-  A piece holding its Polish gem ends the coin row with
-  a coin-sized gem (`#f2c94c`); once the diamond is earned, the diamond (`#cfe8f7`)
-  takes its place (`polishStone` in `modes/SheetMusic/polishAwards.js`). The stone
+  A piece holding its Polish diamond ends the coin row with
+  a coin-sized diamond (`#cfe8f7`; `polishStone` in `modes/SheetMusic/polishAwards.js`). The stone
   takes one more column of the row, so the coins size for it (`coinSize(count, 1)`)
   and the card never grows; on a two-row map it stands centred beside both rows. The
-  card's accessible name adds ", Polish gem" or ", Polish diamond" (`pieceLabel`).
+  card's accessible name adds ", Polish diamond" (`pieceLabel`).
   Tapping opens that child's next passage in Learn; an all-Gold piece opens in Polish
   instead (`?mode=polish`: the mode is chosen, nothing starts), with no passage ringed
   (log `piano.desk.open-polish`).
@@ -185,8 +183,8 @@ reads it (`sheet-music-player.md`, Office screen); its first piece is always the
 
 `GET /api/v1/piano/activity/desk` returns each roster child's card piece ([Which piece](#which-piece)), with its `cover` when the library has one, and
 `reviews` and `reviewPiece` ([Due reviews](#due-reviews); each passage carries `due`), and
-`polish: { gem, diamond }`: the piece's Polish awards, read from the piece log
-(`polish-gem` / `polish-diamond` entries; an unreadable log answers both false and
+`polish: { diamond }`: whether the piece holds the Polish diamond, read from the piece log
+(its `polish-diamond` entry; an unreadable log answers false and
 logs `piano.desk.polish_unreadable`). Each piece is
 projected through `shared/music/learnCoach.mjs`, so the strip and Learn agree. Its
 passages are the segments the kiosk teaches: a household

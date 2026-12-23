@@ -39,7 +39,7 @@ function setup({ entries = [], record = READY, learnSegments } = {}) {
 
 describe('judgePolishRun (pure qualification)', () => {
   it('an all-green whole-piece metronome run is marked at each tempo it reaches, and earns the diamond at score tempo', () => {
-    expect(judgePolishRun(run({ tempoMult: 0.5 }))).toMatchObject({ reason: 'qualified', gem: false, diamond: false, marks: [50], tempoPercent: 50 });
+    expect(judgePolishRun(run({ tempoMult: 0.5 }))).toEqual({ reason: 'qualified', diamond: false, marks: [50], tempoPercent: 50, score: 96, tier: 'slow' });
     expect(judgePolishRun(run({ tempoMult: 0.75 }))).toMatchObject({ diamond: false, marks: [50, 75] });
     expect(judgePolishRun(run({ tempoMult: 1 }))).toMatchObject({ diamond: true, marks: [50, 75], tempoPercent: 100 });
     expect(judgePolishRun(run({ tempoMult: 1.25 }))).toMatchObject({ diamond: true });
@@ -71,35 +71,35 @@ describe('judgePolishRun (pure qualification)', () => {
 describe('PianoPolishReward', () => {
   it('marks each tempo once, dated, and logs piano.polish.reward', () => {
     const { store, logs, evaluate } = setup();
-    expect(evaluate(run({ tempoMult: 0.75 }))).toMatchObject({ reason: 'qualified', gem: false, diamond: false, newGem: false, newDiamond: false, marks: [50, 75] });
+    expect(evaluate(run({ tempoMult: 0.75 }))).toEqual({ reason: 'qualified', diamond: false, newDiamond: false, marks: [50, 75], tempoPercent: 75, score: 96, tier: 'slow' });
     expect(store.entries.map((e) => e.level)).toEqual(['polish-mark-50', 'polish-mark-75']);
     expect(store.entries[0]).toEqual({ at: '2026-11-19T20:00:00.000Z', scoreId: SCORE, level: 'polish-mark-50', passages: null, fingerprint: 'sha', tempoPercent: 75, score: 96 });
     evaluate(run({ tempoMult: 0.75 }));
     expect(store.entries).toHaveLength(2);
     expect(logs.find(([event]) => event === 'piano.polish.reward')[1]).toEqual({
       userId: 'kid', scoreId: SCORE, tier: 'slow', tempoPercent: 75, score: 96, reason: 'qualified',
-      gem: false, diamond: false, newGem: false, newDiamond: false, marks: [50, 75],
+      diamond: false, newDiamond: false, marks: [50, 75],
     });
   });
 
-  it('earns the diamond at score tempo, once, and awards no new gem', () => {
+  it('earns the diamond at score tempo, once', () => {
     const { store, evaluate } = setup();
-    expect(evaluate(run({ tempoMult: 1 }))).toMatchObject({ gem: false, diamond: true, newGem: false, newDiamond: true });
+    expect(evaluate(run({ tempoMult: 1 }))).toMatchObject({ diamond: true, newDiamond: true });
     expect(store.entries.map((e) => e.level)).toEqual(['polish-mark-50', 'polish-mark-75', 'polish-diamond']);
     expect(evaluate(run({ tempoMult: 1 }))).toMatchObject({ diamond: true, newDiamond: false });
     expect(store.entries).toHaveLength(3);
   });
 
-  it('a gem or diamond the piece already holds stays held, whatever the run', () => {
+  it('a diamond the piece already holds stays held, whatever the run; an old gem in the log is not mentioned', () => {
     const held = [{ at: '2026-10-01T00:00:00.000Z', scoreId: SCORE, level: 'polish-gem' }, { at: '2026-10-02T00:00:00.000Z', scoreId: SCORE, level: 'polish-diamond' }];
     const { evaluate } = setup({ entries: held });
-    expect(evaluate(run({ tempoMult: 0.6 }))).toMatchObject({ gem: true, diamond: true, newGem: false, newDiamond: false });
+    expect(evaluate(run({ tempoMult: 0.6 }))).toEqual({ reason: 'qualified', diamond: true, newDiamond: false, marks: [50], tempoPercent: 60, score: 96, tier: 'slow' });
   });
 
   it('nothing is earned until every unit below the top join is Gold', () => {
     const missing = goldRecord([[0, 3], [4, 7]], { except: 'm4-7' });
     const { store, evaluate } = setup({ record: missing });
-    expect(evaluate(run({ tempoMult: 1 }))).toMatchObject({ reason: 'polish-locked', gem: false, diamond: false, newDiamond: false });
+    expect(evaluate(run({ tempoMult: 1 }))).toMatchObject({ reason: 'polish-locked', diamond: false, newDiamond: false });
     expect(store.entries).toHaveLength(0);
     const other = { learnCoach: { ...READY.learnCoach, scoreId: 'files:other.mxl' } };
     expect(setup({ record: other }).evaluate(run()).reason).toBe('polish-locked');
@@ -128,7 +128,7 @@ describe('PianoPolishReward', () => {
       pieceLog: new PianoPieceLog({ store: { list: () => { throw new Error('bad yaml'); }, append: () => true }, clock }),
       logger: { info: () => {}, warn: (event, data) => logs.push([event, data]) },
     });
-    expect(reward.evaluate({ userId: 'kid', scoreKey: KEY, run: run(), record: {} })).toMatchObject({ reason: 'log-unavailable', gem: false, newGem: false });
+    expect(reward.evaluate({ userId: 'kid', scoreKey: KEY, run: run(), record: {} })).toEqual({ reason: 'log-unavailable', diamond: false, newDiamond: false, marks: [], tempoPercent: 60, score: 96, tier: 'slow' });
     expect(logs[0][0]).toBe('piano.polish.reward-failed');
   });
 });
@@ -172,22 +172,22 @@ describe('PianoPolishReward.holdings (what a piece already holds)', () => {
     return { result: reward.holdings(args), logs };
   };
 
-  it('reads the gem and diamond the piece log holds for this score key', () => {
-    expect(holdingsOf([gold]).result).toEqual({ gem: false, diamond: false });
-    expect(holdingsOf([{ ...entry('bronze'), at: null }, { ...entry('gold'), at: null }]).result).toEqual({ gem: false, diamond: false });
-    expect(holdingsOf([gold, entry('polish-gem')]).result).toEqual({ gem: true, diamond: false });
-    expect(holdingsOf([gold, entry('polish-gem'), entry('polish-diamond')]).result).toEqual({ gem: true, diamond: true });
+  it('reads the diamond the piece log holds for this score key', () => {
+    expect(holdingsOf([gold]).result).toEqual({ diamond: false });
+    expect(holdingsOf([{ ...entry('bronze'), at: null }, { ...entry('gold'), at: null }]).result).toEqual({ diamond: false });
+    expect(holdingsOf([gold, entry('polish-gem')]).result).toEqual({ diamond: false });
+    expect(holdingsOf([gold, entry('polish-gem'), entry('polish-diamond')]).result).toEqual({ diamond: true });
   });
 
   it('another piece\'s awards and a guest hold nothing', () => {
-    expect(holdingsOf([entry('polish-gem', 'files:sheets/other.mxl')]).result).toEqual({ gem: false, diamond: false });
-    expect(holdingsOf([entry('polish-gem')], { userId: 'guest', scoreKey: KEY }).result).toEqual({ gem: false, diamond: false });
+    expect(holdingsOf([entry('polish-diamond', 'files:sheets/other.mxl')]).result).toEqual({ diamond: false });
+    expect(holdingsOf([entry('polish-diamond')], { userId: 'guest', scoreKey: KEY }).result).toEqual({ diamond: false });
   });
 
   it('an unreadable log answers nothing held, and says so', () => {
     const reward = new PianoPolishReward({ pieceLog: { list: () => { throw new Error('disk'); } }, logger: { warn: (event, data) => logs.push([event, data]) } });
     const logs = [];
-    expect(reward.holdings({ userId: 'kid', scoreKey: KEY })).toEqual({ gem: false, diamond: false });
+    expect(reward.holdings({ userId: 'kid', scoreKey: KEY })).toEqual({ diamond: false });
     expect(logs[0][0]).toBe('piano.polish.holdings-failed');
   });
 });

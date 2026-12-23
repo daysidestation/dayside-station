@@ -22,7 +22,7 @@ describe('piano piece log', () => {
     expect(store.entries).toHaveLength(3);
   });
 
-  it('notes the Polish gem and diamond as their own levels, with the run detail', () => {
+  it('notes the Polish levels as their own, with the run detail; the retired gem is still a level, so old entries read', () => {
     const store = memory(); const log = new PianoPieceLog({ store, clock });
     expect(log.note({ userId: 'learner4', scoreId: 'files:a.mxl', level: 'polish-gem', fingerprint: 'f', detail: { tempoPercent: 60, score: 96 } }))
       .toEqual({ at: '2026-11-18T20:00:00.000Z', scoreId: 'files:a.mxl', level: 'polish-gem', passages: null, fingerprint: 'f', tempoPercent: 60, score: 96 });

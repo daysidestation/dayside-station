@@ -52,7 +52,7 @@ const KIDS = {
   ben: { name: 'Benjamin', piece: pieceOf('prelude', 20, (i) => (i < 4 ? 'gold' : i < 9 ? 'silver' : i === 9 ? 'learning' : 'todo'), { next: { passageId: 'p9', skill: 'notes', label: 'Find the right-hand notes', start: 36, end: 39 } }), course: courseOf('Lesson 12 | Swing Time', '/img/still-a.svg') },
   cleo: { name: 'Cleo', course: courseOf('Lesson 101 | Counting Rhythms with Our Rhythm Challenge - Eighth Rests', '/img/still-c.svg') },
   dot: { name: 'Dot', course: courseOf('Lesson 3 | Hot Cross Buns', null, { completed: 2, total: 40 }) },
-  fay: { name: 'Fay', piece: pieceOf('nocturne', 3, () => 'gold', { cover: '/img/minuet.svg', polish: { gem: true, diamond: false }, next: { passageId: 'p1', skill: 'pulse', label: 'Settle into a beat with both hands', start: 4, end: 7 } }) },
+  fay: { name: 'Fay', piece: pieceOf('nocturne', 3, () => 'gold', { cover: '/img/minuet.svg', polish: { diamond: true }, next: { passageId: 'p1', skill: 'pulse', label: 'Settle into a beat with both hands', start: 4, end: 7 } }) },
   gus: { name: 'Gus', piece: pieceOf('nocturne', 4, (i) => (i < 2 ? 'gold' : 'silver'), { cover: '/img/jingle.svg' }) },
   hal: { name: 'Hal', piece: pieceOf('minuet', 10, () => 'silver', { cover: '/img/minuet.svg' }) },
   eve: { name: 'Eve', piece: pieceOf('minuet', 7, (i) => (i < 5 ? 'silver' : i === 5 ? 'learning' : 'todo'), { cover: '/img/minuet.svg' }) },

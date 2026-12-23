@@ -74,7 +74,7 @@ With a player picked, each poster of a piece that player has started carries a
 and count as the home strip's piece card (`PieceProgress` in `desk/PianoHomeDesk.jsx`,
 see [home-desk.md](home-desk.md#cards)): a tomato, a flower, a Bronze coin or a Gold
 coin per passage in score order (an untouched tomato faded, a due review dull), the
-Polish gem or diamond at the end of the row, and the Bronze count (plus Gold once
+Polish diamond at the end of the row, and the Bronze count (plus Gold once
 there is one). The coins are laid out by the strip's `coinLayout`, so a short piece
 has one row with the count beside it and a long one two or three rows under it.
 
@@ -1285,13 +1285,12 @@ is not switched off for them. A guest, an unreadable Gem Board or a missing rule
 gets the plain ladder.
 
 The ladder's Diamond fills once the **Polish diamond** is earned (one `GemIcon`,
-the same colour as the run summary, `POLISH_DIAMOND_COLOR` in `polishAwards.js`; the
-retired 50% Polish gem is no longer drawn on the board). It comes from the
+the same colour as the run summary, `POLISH_DIAMOND_COLOR` in `polishAwards.js`). It comes from the
 practice record read: `GET /api/v1/piano/users/:userId/practice/:scoreKey`
-answers `polishAwards: { gem, diamond }` beside any saved record, read from the
+answers `polishAwards: { diamond }` beside any saved record, read from the
 piece log (`PianoPolishReward.holdings`, matched on the score key). It is never
 stored in the record: `usePracticeRecord` keeps it apart from `record` (as
-`polishAwards`) and a PUT carrying it drops it. A Polish run that earns a stone
+`polishAwards`) and a PUT carrying it drops it. A Polish run that earns the diamond
 updates it at once from the run's `polishReward`, so the ladder shows a new diamond
 without reopening the score. The score view's board and Learn's board both take
 it (`polish` prop), and the path's diamond mark reads it too.
@@ -1332,12 +1331,13 @@ the coach service appends to a dated log when a piece is finished:
 schema: piano.piece-log/v1
 entries:
   - { at: "2026-11-18T20:00:00.000Z", scoreId: "files:…", level: silver, passages: 12, fingerprint: "…" }
-  - { at: "2026-11-20T18:00:00.000Z", scoreId: "files:…", level: polish-gem, passages: null, fingerprint: "…", tempoPercent: 60, score: 96 }
+  - { at: "2026-11-20T18:00:00.000Z", scoreId: "files:…", level: polish-mark-50, passages: null, fingerprint: "…", tempoPercent: 60, score: 96 }
 ```
 
 Levels are `bronze` (every passage has its first certificate), `silver`, `gold`,
-`polish-gem`, `polish-mark-50`, `polish-mark-75` and `polish-diamond`. The Polish levels are
-written by [Polish rewards](#polish-rewards-the-piece-gem-and-the-diamond), not by
+`polish-mark-50`, `polish-mark-75` and `polish-diamond`, plus `polish-gem` in old entries (retired:
+read, never written). The Polish levels are
+written by [Polish rewards](#polish-rewards-marks-and-the-diamond), not by
 the coach service. `piano-piece` pays for `silver` and `gold` alone. The
 `piano-whole-piece` milestone (the Whole Piece pearl) reads `bronze`, `silver`,
 `gold` and `polish-diamond` (as `diamond`); it ignores a `bronze` dated after
@@ -2087,9 +2087,10 @@ earns nothing (`reason: polish-locked`).
 | Mark | 75% tempo or faster, every measure green | `polish-mark-75` |
 | Diamond | score tempo (100%), every measure green | `polish-diamond` (milestone `piano-polish-diamond`) |
 
-The old 50%-tempo piece gem (`piano-polish-gem`) is retired: none is awarded now, and a gem
-or a diamond a piece already holds stays held (a diamond earned under the old 90% / 95-point
-rule is still a diamond). A run qualifies only when **all** of these hold:
+A diamond a piece already holds stays held (one earned under the old 90% / 95-point rule is
+still a diamond). The old 50%-tempo piece gem is retired: gems are weekly prizes now, so no
+answer or screen mentions one. Old `polish-gem` entries stay in the piece log as history, and
+the `piano-polish-gem` milestone still reads them. A run qualifies only when **all** of these hold:
 
 - it is a completed whole-piece run (started at the top, one tempo, one pair of
   hands, not voided: the same rule that lets a run bank a tier best);
@@ -2128,8 +2129,7 @@ fact when the click is toggled while a run is in flight or paused; a resume neve
 turns it back on.
 
 `PianoPolishReward` judges the facts after the record is saved and answers `polishReward:
-{gem, diamond, newGem, newDiamond, reason}` in the response (`gem` only reports a gem already
-held; `newGem` is always false now); neither field is stored in the practice record.
+{diamond, newDiamond, reason}` in the response; neither field is stored in the practice record.
 "Polish-ready" is read from the coach projection of the saved record. When the score has
 admin-approved Learn segments for the XML the child practised, the record is projected onto them
 instead of the saved summary (the same projection as the [home strip](home-desk.md#data)): a
@@ -2140,17 +2140,17 @@ is appended to the [piece log](#piece-log-and-the-piece-gems) as `polish-mark-50
 `incomplete`, `metronome-off`, `one-hand`, `not-all-green`, `slow-tempo`,
 `polish-locked` or `log-unavailable`. The check never fails the write it rides on.
 
-**What the player sees.** The run summary announces **Diamond earned!** and/or
-**Gem earned!**, each led by a `GemIcon`, only when the server says it is new.
+**What the player sees.** The run summary announces **Diamond earned!**,
+led by a `GemIcon`, only when the server says it is new.
 The passage board (from the practice record read's `polishAwards`) and the home
-strip (from the desk endpoint's `polish`) show the stone the piece holds; see
+strip (from the desk endpoint's `polish`) show the diamond the piece holds; see
 [the passage board](#passage-path-and-board) and [home-desk.md](home-desk.md).
 
-The rewards pay nothing until the household adds the two milestone rules (see
+The diamond pays nothing until the household adds its milestone rule (see
 [economy](../economy/economy.md#earn-rules)).
 
 Logs: `piano.polish.reward` (server, info: `userId, scoreId, tier, tempoPercent,
-score, reason, gem, diamond, newGem, newDiamond`), `piano.polish.reward-failed`
+score, reason, diamond, newDiamond, marks`), `piano.polish.reward-failed`
 (warn), `score.polish.reward-shown` (client, info: `tempoPercent, metronome, base,
 reason, newGem, newDiamond`), `score.polish.reward-failed` (client, warn: `scoreId,
 tempoMult, metronome, status, error`) when the PUT carrying `polishRun` fails; the
@@ -2250,7 +2250,7 @@ stamped to wall-clock by the framework. Math is in `scoreTelemetry.js`; collecti
 | `score.polish.measure` | info | `measure, grade, noteScore, timingScore` (per graded measure) |
 | `score.polish.silent-stop` | info | the run auto-stopped after N silent measures |
 | `score.polish.summary` | info | `greens, yellows, reds, overall` (at run end) |
-| `score.polish.reward-shown` | info | `tempoPercent, metronome, base, reason, newGem, newDiamond` — the server's Polish reward verdict for a reported run (see [Polish rewards](#polish-rewards-the-piece-gem-and-the-diamond)) |
+| `score.polish.reward-shown` | info | `tempoPercent, metronome, base, reason, newGem, newDiamond` — the server's Polish reward verdict for a reported run (see [Polish rewards](#polish-rewards-marks-and-the-diamond)) |
 | `score.polish.reward-failed` | warn | `scoreId, tempoMult, metronome, status, error` — the practice PUT carrying a `polishRun` failed, so no verdict came back |
 | `score.polish.tier-best` | info | `bucket, tier, score, banked, reason` — the bank decision for a completed run, named either way: `banked`, or withheld as `nothing-graded` / `mixed` (tempo moved mid-run) / `partial` (not a whole-piece run) / `guest` / `not-better` |
 | `piano.practice.save` | info | (backend) a practice record PUT was persisted |
@@ -3435,9 +3435,9 @@ during an active run so the judge and falling highway cannot jump timelines.
 | `PassageCoin.jsx` / `PassageCoin.scss` | a passage's mark: tomato, flower, bronze/silver/gold coin; `LetterCoin` (the path's lettered coins and discs); the turn animation |
 | `passageChime.js` | the chime for a passage or a whole piece turning Silver or Gold, played by the drill's ceremony |
 | `usePieceGemOffer.js` | asks the Gem Board whether a piece gem is on offer |
-| `server/application/PianoPieceLog.mjs` | dated whole-piece Bronze, Silver and Gold, and the Polish gem and diamond, read by the `piano-whole-piece`, `piano-piece`, `piano-polish-gem` and `piano-polish-diamond` milestones |
+| `server/application/PianoPieceLog.mjs` | dated whole-piece Bronze, Silver and Gold, and the Polish marks and diamond (and old, retired Polish gems), read by the `piano-whole-piece`, `piano-piece`, `piano-polish-gem` and `piano-polish-diamond` milestones |
 | `server/application/PianoCoinLog.mjs` | every coin with its date, read by the `coins-*` contests |
-| `server/application/PianoPolishReward.mjs` | judges a reported Polish run for the piece gem and diamond and notes them in the piece log |
+| `server/application/PianoPolishReward.mjs` | judges a reported Polish run for the tempo marks and the diamond and notes them in the piece log |
 | `usePracticeRecord.js` / `practiceKey.js` | per-user practice-history hook + score-key/hands-bucket helpers |
 | `assessmentProjections.js` | Sheet-only Polish tally and worst-range display projections |
 | `LearnInkLayer.jsx` | wrong-note wet ink drawn at the played pitch, on the score |

@@ -37,7 +37,7 @@ const sized = (url, w, h) => `${url}${url.includes('?') ? '&' : '?'}w=${w}&h=${h
 
 /**
  * The passage map: one coin per passage, in score order, the next one ringed.
- * A piece holding a Polish gem or diamond ends the row with it, coin-sized,
+ * A piece holding the Polish diamond ends the row with it, coin-sized,
  * standing beside both rows of a two-row map.
  */
 /** How this piece's coins sit: rows, columns, coin size, and whether the count stands beside them. */
