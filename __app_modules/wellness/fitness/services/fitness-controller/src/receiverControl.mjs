@@ -383,7 +383,7 @@ export function createFitnessReceiverControl({ root, collectorId: collector, rec
       const matching = fenced.filter(({ acquisition }) => acquisition.sourceKeys.includes(key));
       if (matching.length !== 1) return rejectSample();
       const [grant] = matching;
-      if (grant.state !== 'recording' || grant.participantId !== 'popeye' || !Number.isSafeInteger(grant.expiresAt)
+      if (grant.state !== 'recording' || !id(grant.participantId) || !Number.isSafeInteger(grant.expiresAt)
         || grant.expiresAt <= now() || grant.acquisition.status !== 'acquired') return;
 
       const snapshot = assertStampedTopology(files, ledger.receiverTopology);

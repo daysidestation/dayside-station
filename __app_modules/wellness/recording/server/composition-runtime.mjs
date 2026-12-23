@@ -6,6 +6,7 @@ import {
 } from './adapters/RecordingGrantFile.mjs';
 import { createRecordingWorkspaceFile, provisionRecordingWorkspaceFile } from './adapters/RecordingWorkspaceFile.mjs';
 import { inspectRecordingSelection, parseRecordingEquipment } from './application/RecordingEquipment.mjs';
+import { isRecordingId } from './application/RecordingGrantStore.mjs';
 import { createRecordingPrograms } from './application/RecordingPrograms.mjs';
 import { createRecordingWorkspace } from './application/RecordingWorkspace.mjs';
 import { createRecordingGrantRuntime, publishRecordingReceiverTopology } from './composition.mjs';
@@ -20,8 +21,8 @@ function controlRoot(recording) {
   return recording.root;
 }
 
-function programsFor(root, workspace) {
-  return createRecordingPrograms({ workspace, digest, readCatalog: () => text(readRecordingInput(path.join(root, 'programs.json'))) });
+function programsFor(root, workspace, participantId) {
+  return createRecordingPrograms({ workspace, participantId, digest, readCatalog: () => text(readRecordingInput(path.join(root, 'programs.json'))) });
 }
 
 /** Prepare one private directory. Run once per station; it never resets one. */
@@ -50,7 +51,9 @@ export async function publishRecordingRuntimeInputs(recording, { equipmentFile, 
 export function createRecordingRuntime({ recording, receiverPort, workspaceStorage, readRecordingMetrics, now, leaseMs }) {
   const root = controlRoot(recording);
   const workspace = createRecordingWorkspace({ storage: workspaceStorage ?? createRecordingWorkspaceFile(root), newId: randomUUID });
-  const programs = programsFor(root, workspace);
+  const { participantId } = recording;
+  if (!isRecordingId(participantId)) throw new Error('Recording participant required');
+  const programs = programsFor(root, workspace, participantId);
   const equipmentFile = path.join(root, 'equipment.json');
 
   const { acceptRecordingSample, ...operations } = createRecordingGrantRuntime({
@@ -67,7 +70,7 @@ export function createRecordingRuntime({ recording, receiverPort, workspaceStora
         }
         pinned ??= current;
         return { ...inspectRecordingSelection(parseRecordingEquipment(text(current)), scope, selection),
-          programApproved: Boolean(program), participantId: 'popeye', ...(options?.includeProgram && program && { program }) };
+          programApproved: Boolean(program), participantId, ...(options?.includeProgram && program && { program }) };
       });
     },
   });

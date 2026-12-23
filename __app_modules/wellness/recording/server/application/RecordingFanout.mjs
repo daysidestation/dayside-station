@@ -1,4 +1,5 @@
 import { recordingAntCounterAdvances } from '../../../fitness/server/domain-recording-sample.mjs';
+import { isRecordingId } from './RecordingGrantStore.mjs';
 import { sanitizeSensorEvent } from './TakeSensorAliases.mjs';
 
 const takeFields = ['instanceId', 'generation', 'takeId', 'participantId'];
@@ -14,7 +15,7 @@ const receipt = delivered => ({ delivered, discarded: 1 - delivered, homeDeliver
 
 export async function fanoutRecordingEvent(event, grant, bus, ant) {
   const now = bus.now();
-  if (grant?.state !== 'recording' || grant.participantId !== 'popeye' || !grant.instanceId
+  if (grant?.state !== 'recording' || !isRecordingId(grant.participantId) || !grant.instanceId
     || grant.acquisition?.status !== 'acquired' || !Number.isSafeInteger(grant.expiresAt) || grant.expiresAt <= now
     || !fieldsAreExact(event, eventFields) || event.generation !== grant.generation || event.takeId !== grant.takeId
     || !isCurrentSample(event.measuredAt, now)) return receipt(0);

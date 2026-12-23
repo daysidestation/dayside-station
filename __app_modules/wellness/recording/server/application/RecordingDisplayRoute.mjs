@@ -18,7 +18,7 @@ function sameIdentity(left, right, fields = identityFields) {
 }
 
 export function authorizeRecordingControl({ grant, screenId, action, clientGeneration } = {}, now = Date.now()) {
-  if (grant?.state !== 'recording' || grant.participantId !== 'popeye'
+  if (grant?.state !== 'recording' || !isRecordingId(grant.participantId)
     || !Number.isSafeInteger(grant.expiresAt) || grant.expiresAt <= now) {
     return { allowed: false, reason: 'inactive-take' };
   }
@@ -126,7 +126,7 @@ export function createRecordingDisplayRoute({ withGrant, withReadiness, startRec
           const { program } = assertAvailable(grant, assertActive, readCurrent, { includeProgram: true });
           if (!program) unavailable();
           entry = {
-            instanceId: grant.instanceId, generation, takeId, screenId, controllerId, scope, ref, program,
+            instanceId: grant.instanceId, participantId: grant.participantId, generation, takeId, screenId, controllerId, scope, ref, program,
             grantId: grant.id ?? grant.acquisition.grantId,
             displayToken: createToken(), controllerToken: createToken(), sessionToken: null, deadline: 0, sequence: 0,
             playback: { elapsedMs: 0, startedAt: null },
@@ -230,7 +230,7 @@ export function createRecordingDisplayRoute({ withGrant, withReadiness, startRec
   function isRecordingDisplayAttached(identity) {
     const time = now();
     return Boolean(binding?.started && binding.deadline > time && binding.expiresAt > time
-      && identity?.participantId === 'popeye' && sameIdentity(binding, identity, takeFields));
+      && identity?.participantId === binding.participantId && sameIdentity(binding, identity, takeFields));
   }
 
   function assertRenewableDisplay(grant) {

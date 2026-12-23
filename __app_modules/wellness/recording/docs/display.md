@@ -15,7 +15,7 @@ Use one absolute directory owned by the service account with mode `0700`. `serve
 | `createRecordingRuntime({ recording })` | The operations below. |
 | `listenRecordingRuntime({ recording, runtime, instanceId })` | Take ownership, interrupt unfinished takes, accept samples and expire leases. |
 
-`recording` is `{ mode: 'synthetic', root }`. The input files are JSON with `version: 1`:
+`recording` is `{ mode: 'synthetic', root }`. `createRecordingRuntime` also needs `participantId`: the one household member being filmed. A take for anyone else is refused. The input files are JSON with `version: 1`:
 
 - **Equipment** lists `rooms`. Each has `id`, `healthy`, `controller` (`id`, `paired`, optional `bootId`), `screen` (`id`, `confirmed`, `instanceId`, `generation`), `sources` (`id`, `kind` of `heart-rate` or `cadence`, `receiverIds`), `receiverIds` and `activeHomeWorkoutIds`. Confirm the screen again after each new generation.
 - **Programs** lists `programs` with `id`, `title`, `durationSeconds` and `approved`.
@@ -42,7 +42,7 @@ For an acquired synthetic take, the configured collector intercepts selected ANT
 
 The collector uses the BLE helper's capture time and waits for the selected ANT+ beat or revolution count to advance. The private receiver compares progression for each take source across collectors, including counter wrap, before updating the display. A BLE disconnect invalidates that connection's receiver registration. Reconnecting makes a new registration and cannot resume the existing take.
 
-The sample receiver checks the current acquisition, receiver registrations, workspace, generation, lease and confirmed Popeye display attachment before admitting a reading. Duplicate, out-of-order and stale samples are discarded. The live display reads the most recent heart-rate and cadence values from memory. Each value expires after four seconds. A lost display clears its current readings and the grant keeps its home receiver fence until deliberate handback.
+The sample receiver checks the current acquisition, receiver registrations, workspace, generation, lease and confirmed display attachment before admitting a reading. Duplicate, out-of-order and stale samples are discarded. The live display reads the most recent heart-rate and cadence values from memory. Each value expires after four seconds. A lost display clears its current readings and the grant keeps its home receiver fence until deliberate handback.
 
 ## Interrupted takes
 
