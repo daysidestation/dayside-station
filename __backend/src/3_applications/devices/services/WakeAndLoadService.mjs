@@ -26,6 +26,7 @@
 
 import { isMoveId } from '#shared-contracts/media/move.mjs';
 import { normalizeCastIntent } from '#shared-contracts/media/castIntent.mjs';
+import { hubPlayableContentId } from '#shared-contracts/media/hubSpeaker.mjs';
 import { decodeItemAction } from '#shared-contracts/media/item-action.mjs';
 import { isLoadContentQueueOp } from '#shared-contracts/media/commands.mjs';
 import { commandAllowed } from '#shared-contracts/media/capabilities.mjs';
@@ -115,6 +116,11 @@ const BRIEF_SUBSCRIBE_POLL_MS = 500;
 
 /** How long a loaded move is remembered, so a retry of it is recognised. */
 const RECENT_MOVE_MS = 2 * 60_000;
+// How long after a move's first load a hub speaker's report of another track
+// counts as "it never landed": the hub answers before it plays, and paging a
+// speaker in takes 12-60 s, during which it reports its fallback refs or the
+// track it was on. Reports from before this are not evidence.
+const MOVE_RETRY_SETTLE_MS = 8000;
 
 const STEPS = ['power', 'verify', 'volume', 'prepare', 'prewarm', 'load', 'playback'];
 // Origin of a dispatch no caller named (HA buttons, schedules, triggers).
@@ -246,9 +252,9 @@ export class WakeAndLoadService {
       const now = this.#clock.now();
       for (const [key, seen] of this.#recentMoves) if (now - seen.at > RECENT_MOVE_MS) this.#recentMoves.delete(key);
       const loaded = this.#recentMoves.get(moveKey);
-      // ...unless the target reports another item than the one the move starts at:
+      // ...unless a hub speaker, settled, reports another track than the move starts at:
       // then the first load never landed (a speaker answers before it plays), so send it again.
-      const elsewhere = loaded ? this.#moveLandedElsewhere(deviceId, query) : null;
+      const elsewhere = loaded ? this.#moveLandedElsewhere(deviceId, query, loaded) : null;
       if (elsewhere) {
         this.#recentMoves.delete(moveKey);
         this.#logger.info?.('wake-and-load.move-resent', { deviceId, moveId: query.moveId, firstDispatchId: loaded.result?.dispatchId ?? null, ...elsewhere });
@@ -1734,17 +1740,36 @@ export class WakeAndLoadService {
   }
 
   /**
-   * `{ startItem, currentItem }` when a move names its start item and the target,
-   * online, reports a different current item; else null (same item, or nothing known).
+   * `{ startItem, currentItem }` when a hub speaker's repeated move evidently
+   * never landed: the speaker, online, reports a TRACK other than the move's
+   * start item, in a report newer than the first load plus MOVE_RETRY_SETTLE_MS.
+   * Else null, and the retry keeps the first load's answer. Only hub speakers:
+   * a screen's ok comes before its outcome is verified, so its report can lag.
+   *
+   * A track is told apart from the speaker's fallbacks the way HubFleetBridge
+   * publishes them: while the hub does not know the track id, currentItem is
+   * the playlist ref (`plex:<container>`) or a lane ref (`playback-hub:<lane>`).
+   * Neither is a queue entry; a known track is one of the published queue's
+   * `plex:<id>` entries. Both sides are read with hubPlayableContentId, so a
+   * bare `617794` and `plex:617794` are the same item.
    */
-  #moveLandedElsewhere(deviceId, query) {
-    const startItem = normalizeCastIntent(query).start ?? null;
+  #moveLandedElsewhere(deviceId, query, loaded) {
+    let device = null;
+    try { device = this.#deviceService?.get?.(deviceId) ?? null; } catch { device = null; }
+    if (!device || !this.#hubSpeakerLoad?.owns?.(deviceId, device)) return null;
+    const intent = normalizeCastIntent(query);
+    const startItem = hubPlayableContentId(intent.start);
     if (!startItem) return null;
     let live = null;
     try { live = this.#deviceLivenessService?.getLastSnapshot?.(deviceId) ?? null; } catch { live = null; }
     if (!live || live.online === false) return null;
-    const currentItem = live.snapshot?.currentItem?.contentId;
-    if (typeof currentItem !== 'string' || !currentItem || currentItem === startItem) return null;
+    const seenAt = Date.parse(live.lastSeenAt);
+    if (!Number.isFinite(seenAt) || !Number.isFinite(loaded?.at) || seenAt < loaded.at + MOVE_RETRY_SETTLE_MS) return null;
+    const currentItem = hubPlayableContentId(live.snapshot?.currentItem?.contentId);
+    if (!currentItem || currentItem === startItem) return null;
+    if (currentItem === hubPlayableContentId(intent.contentId)) return null;
+    const items = Array.isArray(live.snapshot?.queue?.items) ? live.snapshot.queue.items : [];
+    if (!items.some((item) => hubPlayableContentId(item?.contentId) === currentItem)) return null;
     return { startItem, currentItem };
   }
 
