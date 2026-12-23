@@ -150,7 +150,7 @@ describe('the demo household apps', () => {
     const { createSeriesRuntime, fakeDirectory } = await import('../../../__app_modules/household/agenda/server/testing/seriesRuntime.mjs');
     const { dataDir, users } = options('main');
     const { service } = createSeriesRuntime({ dir: path.join(dataDir, 'household'), directory: fakeDirectory(users.map((user) => `user:${user.id}`)) });
-    for (const seriesId of ['family-night', 'saturday-jobs']) {
+    for (const seriesId of ['family-night', 'saturday-jobs', 'lantern-camp-awards']) {
       const table = await service.table({ householdId: 'default', seriesId });
       expect(JSON.stringify(table)).toContain('app:family-selector/');
       expect(table.columns.length).toBeGreaterThan(4);
@@ -159,6 +159,27 @@ describe('the demo household apps', () => {
     // The coming Saturday gives each job to somebody different.
     const people = new Set(JSON.stringify(jobs).match(/app:family-selector\/[a-z-]+/g));
     expect(people.size).toBe(3);
+  });
+
+  it('the awards evening opens a picture, films, a song, a poem, the week and a game that the demo has', async () => {
+    const { createSeriesRuntime, fakeDirectory } = await import('../../../__app_modules/household/agenda/server/testing/seriesRuntime.mjs');
+    const { readContent } = await import('../../../tools/config/demo/content.mjs');
+    const { dataDir, users } = options('main');
+    const { service } = createSeriesRuntime({ dir: path.join(dataDir, 'household'), directory: fakeDirectory(users.map((user) => `user:${user.id}`)) });
+    const evening = JSON.stringify(await service.table({ householdId: 'default', seriesId: 'lantern-camp-awards' }));
+    const targets = readContent('household/agendas').find((plan) => plan.id === 'lantern-camp-awards')
+      .sections.flatMap((section) => section.items).flatMap((item) => item.target ?? []);
+    expect(targets).toHaveLength(7);
+    for (const target of targets) expect(evening).toContain(target);
+
+    const songs = readContent('media/songs').flatMap((set) => set.songs.map((song) => `singalong:${set.id}/${song.number}`));
+    const poems = readContent('media/poems').flatMap((set) => set.poems.map((poem) => `readalong:poetry/${set.id}/${poem.file}`));
+    const films = readContent('media/films').map((film) => `files:${film.file}`);
+    const pictures = JSON.stringify(readContent('household/art'));
+    for (const target of targets.filter((each) => !each.startsWith('app:'))) {
+      if (target.startsWith('art:')) expect(pictures).toContain(target.slice(4));
+      else expect([...songs, ...poems, ...films]).toContain(target);
+    }
   });
 
   it('the picture shows resolve to drawn pictures with titles', async () => {

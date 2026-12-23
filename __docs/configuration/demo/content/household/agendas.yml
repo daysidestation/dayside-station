@@ -60,3 +60,49 @@
         - id: bank
           title: Check the coins
           target: app:bank
+
+# An awards evening made of different kinds of media: a picture, a film, a song
+# to sing, a poem to follow, the week's photos and a game.
+- id: lantern-camp-awards
+  title: Lantern Camp Awards
+  start: "2025-01-05"
+  time: "19:00"
+  members: [parents, earners]
+  guests: guests
+  guest_note: "{guest} is handing out the ribbons."
+  sections:
+    - id: gathering
+      title: Gathering
+      items:
+        - id: welcome
+          title: Welcome to Lantern Camp
+          target: art:demo-moon-over-the-boat-shed
+        - id: lakeside
+          title: The lake at dusk
+          target: files:video/slow-films/Evening Tide.mp4
+        - id: host
+          title: Who holds the lantern
+          first_turn: 2
+    - id: program
+      title: Program
+      items:
+        - id: song
+          title: Sing together
+          label: Amazing Grace
+          target: singalong:hymn/1
+        - id: reading
+          title: Read along
+          label: Who Has Seen the Wind?
+          target: readalong:poetry/classics/who-has-seen-the-wind
+        - id: week
+          title: The week in pictures
+          target: app:weekly-review
+    - id: awards
+      title: Awards
+      items:
+        - id: ribbons
+          title: Ribbon game
+          target: app:party-games
+        - id: lights-out
+          title: Lights out
+          target: files:video/slow-films/Moonrise.mp4
