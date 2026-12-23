@@ -78,27 +78,31 @@ refresh_config_cache() {
         # failure, the previous good runtime cache is preserved and the
         # error is logged. Caller (alarm loop, etc.) continues with stale
         # but known-valid config.
-        local validator="$BASE_DIR/validate_config.py"
+        local validator="$BASE_DIR/validate_config.py" tmp
+        # A private temp name: two `cmd` processes (a cast's prewarm and its
+        # play) refresh at once and must not write one shared .tmp.
+        tmp=$(mktemp "${CONFIG_FILE}.XXXXXX") || return 1
+        chmod 0644 "$tmp" 2>/dev/null || true   # mktemp's 0600 would follow it into the cache
         if [[ ! -f "$validator" ]]; then
             echo "[$(date '+%H:%M:%S')] [config] validator missing at $validator; falling back to permissive parse" >&2
             if python3 -c "import yaml, json, sys; json.dump(yaml.safe_load(open('$CONFIG_YML')), sys.stdout)" \
-                > "${CONFIG_FILE}.tmp" 2>/dev/null; then
-                mv "${CONFIG_FILE}.tmp" "$CONFIG_FILE"
+                > "$tmp" 2>/dev/null; then
+                mv "$tmp" "$CONFIG_FILE"
                 return 0
             fi
-            rm -f "${CONFIG_FILE}.tmp"
+            rm -f "$tmp"
             return 1
         fi
 
         if python3 "$validator" "$CONFIG_YML" \
-            > "${CONFIG_FILE}.tmp" 2>"${CONFIG_FILE}.err"; then
-            mv "${CONFIG_FILE}.tmp" "$CONFIG_FILE"
-            rm -f "${CONFIG_FILE}.err"
+            > "$tmp" 2>"$tmp.err"; then
+            mv "$tmp" "$CONFIG_FILE"
+            rm -f "$tmp.err"
             return 0
         fi
         local err
-        err=$(cat "${CONFIG_FILE}.err" 2>/dev/null | tr '\n' ' ' | head -c 500)
-        rm -f "${CONFIG_FILE}.tmp" "${CONFIG_FILE}.err"
+        err=$(cat "$tmp.err" 2>/dev/null | tr '\n' ' ' | head -c 500)
+        rm -f "$tmp" "$tmp.err"
         echo "[$(date '+%H:%M:%S')] [config] $err — keeping previous cache" >&2
         return 1
     fi
@@ -2307,6 +2311,16 @@ cast_keeper_hold() {
     fi
     [[ -n "$payload" ]] && atomic_write_json "$f" "$payload"
     return 0
+}
+
+# Whether something owns the slot's link and it must not be paged: the hold
+# cast_keeper_hold / Fix / a re-pair put in .link.json (`hold_until` in the
+# future, as the keeper reads it: slot_link.py tick), or a live Fix pairing
+# note (.fix.json `state: pairing` with `until` ahead, as pairing_on reads it).
+link_held() { # slot -> 0 held
+    local dir now; dir=$(slot_dir "$1"); now=$(date +%s)
+    jq -e --argjson now "$now" '(.hold_until // 0) > $now' "$dir/.link.json" >/dev/null 2>&1 && return 0
+    jq -e --argjson now "$now" '.state == "pairing" and ((.until // 0) > $now)' "$dir/.fix.json" >/dev/null 2>&1
 }
 
 # Controller (bluetoothctl `select` takes its address) for an adapter name.
@@ -5208,41 +5222,53 @@ prewarm_cache() {
     fi
 }
 
-# Warm a slot: one Connect when a public speaker's link is down and nothing
-# else is paging it, and its first track cached in the background. The track is
-# `content_id`'s start item, else the armed cast's; with neither the hub does
-# not know what will play, so only the link is warmed. A private slot is never
-# paged (its connect plays its own queue), nor a speaker handed back to a
-# phone (.released), nor one an armed cast is already bringing up (its ladder
-# and the link keeper own that). A second call within PREWARM_DEDUPE_SEC does
-# nothing. Answers in milliseconds: both halves are detached.
-#   args: slot device_json tag [content_id]
-#   prints {"link":"connected|connecting|down","caching":bool,"deduped":bool}
+# Warm a slot: its first track cached in the background and, when asked
+# (`link`: true), one Connect for a public speaker whose link is down and that
+# nothing else is paging. The track is `content_id`'s start item, else the
+# armed cast's; with neither the hub does not know what will play, so nothing
+# is cached. Never paged: a private slot (its connect plays its own queue), a
+# speaker handed back to a phone (.released), one an armed cast is already
+# bringing up (its ladder and the link keeper own that), one under a link hold
+# (link_held: Fix or a re-pair owns it; `held`), one with no BlueZ object.
+# `link` false (someone only looked at an item) never pages: it reports what
+# it sees. A second call for the same slot, link mode and content within
+# PREWARM_DEDUPE_SEC does nothing. Answers in milliseconds: both halves are
+# detached.
+#   args: slot device_json tag [content_id] [link: true|false, default true]
+#   prints {"link":"connected|connecting|held|down","caching":bool,"deduped":bool}
 #   -> 0 warmed (or deduped), 1 refused (reason on stdout: not_supported)
 prewarm_slot() {
-    local slot="$1" device_json="$2" tag="$3" content_id="${4:-}"
-    local dir mac cls link now last queue_url="" caching=false kick=false
+    local slot="$1" device_json="$2" tag="$3" content_id="${4:-}" want_link="${5:-true}"
+    local dir mac cls link now key last_at last_key queue_url="" caching=false kick=false
     if has_profile "$slot"; then echo not_supported; return 1; fi
     dir=$(slot_dir "$slot"); mkdir -p "$dir"
     mac=$(jq -r '.mac // empty' <<< "$device_json")
     cls=$(device_class "$device_json")
+    [[ "$want_link" == false ]] || want_link=true
 
     if [[ -n "$mac" ]] && bt_connected "$mac"; then
         link=connected
-    elif [[ "$cls" != public || -z "$mac" || -f "$dir/.released" ]]; then
+    elif link_held "$slot"; then
+        link=held
+    elif [[ "$want_link" != true || "$cls" != public || -z "$mac" || -f "$dir/.released" ]] \
+        || ! device_path_for_mac "$mac" >/dev/null 2>&1; then
         link=down
     else
+        # An armed cast's ladder / the keeper are already bringing it up.
         link=connecting
         is_armed_for_play "$slot" || cast_running "$slot" || kick=true
     fi
 
+    # Dedupe per (link mode, content): a cache-only look never swallows the
+    # cast's Connect, and another item is still cached.
     now=$(date +%s)
-    last=$(cat "$dir/.prewarm_at" 2>/dev/null) || last=""
-    if [[ "$last" =~ ^[0-9]+$ ]] && (( now - last < PREWARM_DEDUPE_SEC )); then
+    key="$want_link|${content_id#plex:}"
+    { IFS= read -r last_at; IFS= read -r last_key; } < "$dir/.prewarm_at" 2>/dev/null || true
+    if [[ "${last_at:-}" =~ ^[0-9]+$ && "${last_key:-}" == "$key" ]] && (( now - last_at < PREWARM_DEDUPE_SEC )); then
         jq -nc --arg l "$link" '{link: $l, caching: false, deduped: true}'
         return 0
     fi
-    echo "$now" > "$dir/.prewarm_at"
+    printf '%s\n%s\n' "$now" "$key" > "$dir/.prewarm_at"
 
     if [[ -n "$content_id" ]]; then
         # The hub's ids are bare Plex ids (as /api/play's); `plex:` is dropped.
@@ -5261,7 +5287,7 @@ prewarm_slot() {
         ( close_inherited_fds; set +e; prewarm_cache "$slot" "$tag" "$queue_url" ) \
             >> "$dir/cast.log" 2>&1 < /dev/null &
     fi
-    logev "$tag" prewarm link="$link" kick="$kick" caching="$caching" content_id="${content_id:-}"
+    logev "$tag" prewarm link="$link" want_link="$want_link" kick="$kick" caching="$caching" content_id="${content_id:-}"
     jq -nc --arg l "$link" --argjson c "$caching" '{link: $l, caching: $c, deduped: false}'
 }
 
@@ -5269,7 +5295,7 @@ handle_cmd() {
     local action="$1" target="$2"
     shift 2 || true
     local content_id="" volume="" duration_min="" resume_previous="" shuffle="" start=""
-    local repeat="" start_seconds=""
+    local repeat="" start_seconds="" link_mode=true
     while (( $# )); do
         case "$1" in
             --volume) volume="$2"; shift 2 ;;
@@ -5281,6 +5307,9 @@ handle_cmd() {
             --start) start="$2"; shift 2 ;;
             --repeat) repeat="$2"; shift 2 ;;
             --start-seconds) start_seconds="$2"; shift 2 ;;
+            --link)
+                case "$2" in no|false) link_mode=false ;; *) link_mode=true ;; esac
+                shift 2 ;;
             *)
                 # First positional after target = content_id (for play)
                 if [[ -z "$content_id" ]]; then
@@ -5293,7 +5322,7 @@ handle_cmd() {
     done
 
     if [[ -z "$action" || -z "$target" ]]; then
-        echo "usage: $0 cmd <action> <target> [content_id] [--volume N] [--duration N] [--resume yes|no] [--shuffle yes|no] [--start <content id>] [--repeat off|all|one] [--start-seconds N]" >&2
+        echo "usage: $0 cmd <action> <target> [content_id] [--volume N] [--duration N] [--resume yes|no] [--shuffle yes|no] [--start <content id>] [--repeat off|all|one] [--start-seconds N] [--link true|false]" >&2
         return 2
     fi
 
@@ -5463,7 +5492,7 @@ handle_cmd() {
             prewarm)
                 # content_id (optional): what the cast will start with.
                 local pw
-                if pw=$(prewarm_slot "$slot" "$device_json" "$tag" "$content_id"); then
+                if pw=$(prewarm_slot "$slot" "$device_json" "$tag" "$content_id" "$link_mode"); then
                     _cmd_applied "$color"
                     prewarm_info="$pw"
                 else

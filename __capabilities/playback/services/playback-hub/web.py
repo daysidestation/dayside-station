@@ -2175,15 +2175,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return self._json({"ok": False, "error": reason or result.stderr.strip() or "command failed"}, 500)
 
     def _prewarm(self, info):
-        """POST /api/prewarm {"slot": N | "color": "...", "content_id": "..."?}.
+        """POST /api/prewarm {"slot": N | "color": "...", "content_id": "..."?, "link": bool?}.
 
         Someone picked this speaker and may cast to it: the daemon (`cmd
-        prewarm`) pages a public speaker whose link is down, once, and caches
-        the track the cast will start with (`content_id`'s start item, else the
-        armed cast's) in the background. It never starts audio. Answers at once:
-        {"ok": true, "slot", "color", "link": "connected|connecting|down",
+        prewarm`) caches the track the cast will start with (`content_id`'s
+        start item, else the armed cast's) in the background and, unless
+        `link` is false, pages a public speaker whose link is down, once (not
+        under a link hold: `held`). `link: false` (someone only looked at an
+        item) never pages. It never starts audio. Answers at once:
+        {"ok": true, "slot", "color", "link": "connected|connecting|held|down",
         "caching": bool, "deduped": bool} (`deduped`: a prewarm of this slot in
-        the last 10 s, nothing done). 400 for a bad body, 404 for an unknown
+        the last 10 s with the same link mode and content, nothing done). 400 for a bad body, 404 for an unknown
         slot or color, 409 not_supported for a wind-down profile slot."""
         try:
             body = self._read_body()
@@ -2200,6 +2202,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._json({"ok": False, "error": "slot or color required"}, 400)
         if content_id is not None and (not isinstance(content_id, str) or not CONTENT_ID_RE.match(content_id)):
             return self._json({"ok": False, "error": "content_id must be a content id"}, 400)
+        want_link = body.get("link")
+        if want_link is not None and not isinstance(want_link, bool):
+            return self._json({"ok": False, "error": "link must be true or false"}, 400)
         devices = read_devices()
         by_slot = next((d for d in devices if d.get("slot") == slot), None) if slot is not None else None
         by_color = next((d for d in devices if d.get("color") == color), None) if color is not None else None
@@ -2214,6 +2219,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         cmd = [str(BASE / "playback-hub.sh"), "cmd", "prewarm", str(device["color"])]
         if content_id:
             cmd.append(content_id)
+        if want_link is False:
+            cmd += ["--link", "false"]
+            info["want_link"] = False
         try:
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
         except subprocess.TimeoutExpired:

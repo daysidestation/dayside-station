@@ -234,6 +234,69 @@ sleep 0.3
 assert_eq "0" "$(connects)" "profile: no Connect"
 assert_eq "0" "$(media_fetches)" "profile: no fetch"
 
+# --- 11. a link hold (Fix / a re-pair owns the link): no Connect, still caches
+reset_slot 5; link_down mac-test-5
+echo "{\"misses\":0,\"hold_until\":$(( $(date +%s) + 60 ))}" > "$(slot_dir 5)/.link.json"
+out=$(answer test-a 900)
+assert_eq "held" "$(jq -r '.link' <<< "$out")" "hold: link held"
+assert_eq "true" "$(jq -r '.caching' <<< "$out")" "hold: still caches"
+wait_for '[[ -f "$CACHE_DIR/900.mp3" ]]'
+sleep 0.3
+assert_eq "0" "$(connects)" "hold: no Connect"
+# A live Fix pairing note holds it too.
+reset_slot 5; link_down mac-test-5
+echo "{\"state\":\"pairing\",\"until\":$(( $(date +%s) + 60 ))}" > "$(slot_dir 5)/.fix.json"
+out=$(answer test-a)
+sleep 0.3
+assert_eq "held" "$(jq -r '.link' <<< "$out")" "fix pairing: link held"
+assert_eq "0" "$(connects)" "fix pairing: no Connect"
+# An expired hold and a finished note do not.
+reset_slot 5; link_down mac-test-5
+echo "{\"hold_until\":$(( $(date +%s) - 5 ))}" > "$(slot_dir 5)/.link.json"
+echo "{\"state\":\"pairing\",\"until\":$(( $(date +%s) - 5 ))}" > "$(slot_dir 5)/.fix.json"
+out=$(answer test-a)
+assert_eq "connecting" "$(jq -r '.link' <<< "$out")" "expired hold: connecting"
+wait_for '[[ "$(connects)" == 1 ]]'
+assert_eq "1" "$(connects)" "expired hold: one Connect"
+
+# --- 12. --link false (intent time): cache only, never a Connect ---------------
+reset_slot 5; link_down mac-test-5
+out=$(answer test-a 900 --link false)
+assert_eq '["test-a"]' "$(jq -c '.applied' <<< "$out")" "link false: applied"
+assert_eq "down" "$(jq -r '.link' <<< "$out")" "link false: reports down, does nothing"
+assert_eq "true" "$(jq -r '.caching' <<< "$out")" "link false: caches"
+wait_for '[[ -f "$CACHE_DIR/900.mp3" ]]'
+sleep 0.5
+assert_eq "0" "$(connects)" "link false: no Connect"
+# ...a cast's link-true prewarm right after is not deduped by it: one Connect.
+out=$(answer test-a 900)
+assert_eq "false" "$(jq -r '.deduped' <<< "$out")" "link true after link false: not deduped"
+wait_for '[[ "$(connects)" == 1 ]]'
+assert_eq "1" "$(connects)" "link true: one Connect"
+reset_slot 5; link_up mac-test-5
+out=$(answer test-a --link false)
+assert_eq "connected" "$(jq -r '.link' <<< "$out")" "link false: reports connected"
+
+# --- 13. dedupe is per content: another item within 10 s is cached ------------
+reset_slot 5; link_up mac-test-5
+answer test-a 900 >/dev/null
+wait_for '[[ -f "$CACHE_DIR/900.mp3" ]]'
+out=$(answer test-a 555)
+assert_eq "false" "$(jq -r '.deduped' <<< "$out")" "other content: not deduped"
+wait_for '[[ -f "$CACHE_DIR/101.mp3" ]]'
+assert_true '[[ -f "$CACHE_DIR/101.mp3" ]]' "other content: its track cached"
+out=$(answer test-a 555)
+assert_eq "true" "$(jq -r '.deduped' <<< "$out")" "same content again: deduped"
+
+# --- 14. no BlueZ object: reported down, nothing kicked -----------------------
+reset_slot 5; link_down mac-test-5
+device_path_for_mac() { [[ "$1" == mac-test-5 ]] && return 1; echo "/org/bluez/hci0/dev_${1}"; }
+out=$(answer test-a)
+sleep 0.3
+assert_eq "down" "$(jq -r '.link' <<< "$out")" "no BlueZ object: down"
+assert_eq "0" "$(connects)" "no BlueZ object: no Connect"
+device_path_for_mac() { echo "/org/bluez/hci0/dev_${1}"; }
+
 # --- 10. unknown target / answer stays prompt --------------------------------
 out=$(answer test-zz)
 assert_eq "unknown_target" "$(jq -r '.skipped[0].reason' <<< "$out")" "unknown target"
