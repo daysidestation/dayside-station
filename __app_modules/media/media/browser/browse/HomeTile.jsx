@@ -10,6 +10,7 @@
 // long press on the disc opens the destination list for that one play
 // (search/PlayChoice.jsx).
 import React, { useState } from 'react';
+import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { Loader, UnstyledButton } from '@mantine/core';
 import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconCast, IconCheck } from '@tabler/icons-react';
 import { useUnwatchedCount } from "./unwatchedCounts.js";
@@ -87,7 +88,7 @@ export function HomeTile({
           {item?.thumbnail && !thumbnailFailed
             ? (
               <img
-                src={item.thumbnail}
+                src={normalizeImageUrl(item.thumbnail)}
                 alt=""
                 loading="lazy"
                 onLoad={(event) => {

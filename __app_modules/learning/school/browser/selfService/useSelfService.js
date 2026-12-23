@@ -247,7 +247,7 @@ const refusalHasWords = (payload) => payload?.reason !== 'unknown_code';
  * exactly the case this feature creates.
  */
 function launchTarget(action, effect) {
-  if (effect?.kind === 'bank' && effect.bankId) return { kind: 'bank', bankId: effect.bankId };
+  if (effect?.kind === 'bank' && effect.bankId) return { kind: 'bank', bankId: effect.bankId, sessionId: effect.sessionId ?? null };
   if (effect?.kind === 'companion' && effect.companionId) return {
     kind: 'companion', companionId: effect.companionId, presentation: effect.presentation ?? null,
     title: effect.title ?? null, parts: effect.parts ?? [], state: effect.state ?? {},

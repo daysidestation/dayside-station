@@ -254,11 +254,12 @@ own edit takes the fields it changes off `revisedFields`, which pins them again.
 | 400 | `DAY_INPUT_TOO_LONG` | Typed words are over the limit, refused before the parser runs |
 | 400 | `AUDIO_REF_INVALID` | `audioRef` is malformed, sent with `content`, or sent for `text` |
 | 404 | `AUDIO_NOT_FOUND` | The saved recording is gone |
+| 409 | `DAY_INPUT_NOT_SET_UP` | The household has no AI service. Retrying cannot help |
 | 422 | `DAY_INPUT_TOO_LONG` | Transcribed words are over the limit, with `audioRef` |
 | 422 | `TRANSCRIBE_EMPTY` | The recording held no words, with `audioRef` |
 | 422 | `INVALID_DAY_INSTRUCTION` | No words to act on, or an answer naming a food not on the day |
 | 502 | `TRANSCRIBE_FAILED` | Transcription failed, with `audioRef`. The message is "Could not hear that recording", since the words may be new food |
-| 503 | `DAY_INPUT_UNAVAILABLE` | The gateway, or a provider behind the capture or correction, failed or is not configured. The provider's own status is never passed on |
+| 503 | `DAY_INPUT_UNAVAILABLE` | The gateway, or a provider behind the capture or correction, failed. The provider's own status is never passed on |
 
 Other malformed requests are a plain 400. Refusals from `foods-move` and `amend` keep
 their own 400 or 409, and an unexpected failure is a 500. To retry a

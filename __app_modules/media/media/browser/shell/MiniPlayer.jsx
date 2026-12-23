@@ -7,6 +7,7 @@ import { ChapterContext, chapterTarget, useChapters } from '../../../../../__cap
 // retained queue items keeps a ready handle; an actually empty session renders
 // nothing instead of wasting phone space on dead "Idle" chrome.
 import React, { useCallback, useContext, useId, useRef, useSyncExternalStore } from 'react';
+import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { VisuallyHidden } from '@mantine/core';
 import {
   IconPlayerPlayFilled,
@@ -182,7 +183,7 @@ export function MiniPlayer() {
         </Button>
       ) : (
         displayItem.thumbnail && (
-          <img className="mini-player-thumb" src={displayItem.thumbnail} alt="" loading="lazy" />
+          <img className="mini-player-thumb" src={normalizeImageUrl(displayItem.thumbnail)} alt="" loading="lazy" />
         )
       )}
       <Button bare

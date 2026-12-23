@@ -211,6 +211,7 @@ function SchedulerIndex() {
                     >
                       <Table.Td>
                         <Anchor component={Link} to={jobLink} id={jobNameId} c="inherit" size="sm" fw={500}>{job.name || job.id}</Anchor>
+                        {job.enabled === false && <Badge color="gray" variant="outline" size="sm" ml="xs">Off</Badge>}
                         {errorMsg && (
                           <Text size="xs" c="red" lineClamp={1}>{errorMsg}</Text>
                         )}

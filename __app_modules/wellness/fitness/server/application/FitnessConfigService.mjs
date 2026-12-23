@@ -12,20 +12,20 @@ const TIMELAPSE_DEFAULTS = Object.freeze({
   title_bar: true, stat_strip: true, archive_frames: false,
 });
 
-import { resolveShowLibraries, resolveMenuLibraries, isShowInScope, itemLibraryId } from './contentScope.mjs';
+import { contentSettings, resolveShowLibraries, resolveMenuLibraries, isShowInScope, itemLibraryId } from './contentScope.mjs';
 
 export function normalizeFitnessConfig(raw, householdId) {
   if (!raw) return null;
   const governance = raw.governance || {};
-  const plex = raw.plex || {};
+  const content = contentSettings(raw);
   const timelapse = raw.timelapse || {};
   return {
     householdId,
     contentSource: raw.content_source || 'plex',
-    musicPlaylists: plex.music_playlists || [],
+    musicPlaylists: content.music_playlists || [],
     governance: { ...governance, usage_threshold_seconds: governance.usage_threshold_seconds ?? 300 },
-    governedLabels: governance.governed_labels?.length ? governance.governed_labels : plex.governed_labels || [],
-    governedTypes: governance.governed_types?.length ? governance.governed_types : plex.governed_types || ['show', 'movie'],
+    governedLabels: governance.governed_labels?.length ? governance.governed_labels : content.governed_labels || [],
+    governedTypes: governance.governed_types?.length ? governance.governed_types : content.governed_types || ['show', 'movie'],
     voice_memos: { retain_suspect_audio: raw.voice_memos?.retain_suspect_audio === true },
     users: raw.users || {},
     timelapse: {
@@ -39,7 +39,7 @@ export function normalizeFitnessConfig(raw, householdId) {
 
 export function fitnessSuggestionPolicy(raw = {}) {
   const value = raw.suggestions || {};
-  const provider = raw.plex || {};
+  const provider = contentSettings(raw);
   return {
     slots: value.grid_size || 8,
     lookbackDays: value.lookback_days ?? 10,

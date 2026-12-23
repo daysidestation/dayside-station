@@ -71,6 +71,16 @@ describe('useSelfService: the /act mount effect reaches onLaunch intact', () => 
     expect(log.error).not.toHaveBeenCalledWith('mount.refused', expect.anything());
   });
 
+  it('a quiz keeps the lesson it was opened for', async () => {
+    const onLaunch = vi.fn(async () => true);
+    h.resolve.mockResolvedValue({ ok: true, status: 200, data: { ...CARD, actions: [{ kind: 'screen' }] } });
+    h.act.mockResolvedValue(mount({ kind: 'bank', bankId: 'caps', unitId: 'u1', sessionId: 'work_1', learnerId: 'kid1' }));
+    const { result } = renderHook(() => useSelfService({ idleTimeoutSeconds: 0, claim: vi.fn(), onLaunch }));
+    await act(async () => { await result.current.submit('123456'); });
+    await act(async () => { await result.current.runAction({ kind: 'screen' }); });
+    expect(onLaunch).toHaveBeenCalledWith({ kind: 'bank', bankId: 'caps', sessionId: 'work_1' });
+  });
+
   it('gratitude grant and learner reach onLaunch intact', async () => {
     const onLaunch = vi.fn(async () => true);
     await drive({ effect: { kind: 'program', programId: 'gratitude', learnerId: 'kid1', today: '2026-11-16', gratitudeGrant: 'signed-gratitude' }, onLaunch });

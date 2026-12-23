@@ -138,6 +138,7 @@ import { CaptureResultReceiptArtifact } from "../application/usecases/CaptureRes
 import { ReprintResultReceiptArtifact } from "../application/usecases/ReprintResultReceiptArtifact.mjs";
 import { IssueCorrectedResultReceipt } from "../application/usecases/IssueCorrectedResultReceipt.mjs";
 import { OpenRemediation } from "../application/usecases/OpenRemediation.mjs";
+import { SettleScreenQuiz } from "../application/usecases/SettleScreenQuiz.mjs";
 import { ReplaceRemediation } from "../application/usecases/ReplaceRemediation.mjs";
 import { InvalidateSessionEvidence } from "../application/usecases/InvalidateSessionEvidence.mjs";
 import { RecoverMisattributedWorksheet } from "../application/usecases/RecoverMisattributedWorksheet.mjs";
@@ -1383,6 +1384,10 @@ export async function createSchoolLifecycle({
   const openRemediation = new OpenRemediation({ curriculum, sessions: stores.sessions, practiceAssessments,
     curriculumExceptions: curriculumExceptionStore, remediationMaxRounds: remediationRounds, timezone, clock, logger });
   practiceAssessments?.configurePrinting({ issueDocument, openRemediation, printDocuments });
+  const settleScreenQuiz = new SettleScreenQuiz({
+    curriculum, sessions: stores.sessions, reviewQueue: stores.reviewQueue, closeSessionOutcome, openRemediation,
+    passOverrides, assignments: stores.assignments, clock, logger,
+  });
   const replaceRemediation = new ReplaceRemediation({
     curriculum, sessions: stores.sessions, teacherGate, clock, newSessionId, timezone, logger,
   });
@@ -1813,7 +1818,7 @@ export async function createSchoolLifecycle({
 
   const useCases = {
     buildAgenda, resolveSubjectNext, issueDocument, issueComposedWorksheet, dispatchMedia, recordMediaCompletion,
-    submitPaperWork, gradeSubmission, closeSessionOutcome, openRemediation, replaceRemediation,
+    submitPaperWork, gradeSubmission, closeSessionOutcome, openRemediation, replaceRemediation, settleScreenQuiz,
     resolvePersonalCard, resolveScanAction, resolveReviewItem, resolveCardScan, reviewHeldCardScan,
     setAssignments, closeLanguageDay,
     previewAgenda, markSessionAbandoned, sweepAnswerSheets, replaceLostAnswerSheet, createLostAnswerSheetTicket,

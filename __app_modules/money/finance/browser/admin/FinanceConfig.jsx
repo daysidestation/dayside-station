@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Stack, NumberInput, TagsInput } from '@mantine/core';
+import { Anchor, Stack, NumberInput, TagsInput, Text } from '@mantine/core';
 import { SectionCard } from '../../../../../frontend/src/lib/ui/cards.jsx';
 import ConfigFormWrapper from "../../../../../frontend/src/modules/Admin/shared/ConfigFormWrapper.jsx";
+import GuardedLink from "../../../../../frontend/src/modules/Admin/shared/GuardedLink.jsx";
 import { configPath } from "../../../../../frontend/src/modules/Admin/utils/adminConfigPaths.js";
 
 function updateNested(data, path, value) {
@@ -16,6 +17,7 @@ function updateNested(data, path, value) {
   return next;
 }
 
+const BUDGET_FILE = 'household/finance/budget.config.yml';
 const CLICKUP_ID_ERROR = 'Enter a whole-number ID within the safe integer range.';
 
 function parseClickUpIds(tags, existingIds) {
@@ -73,6 +75,12 @@ function FinanceConfigContent({ data, setData }) {
 
   return (
     <Stack gap="lg">
+      <Text size="sm" c="dimmed">
+        Only for Buxfer and ClickUp, and nothing reads these fields yet: payroll takes its accounts from the
+        payroll login, and ClickUp from its connection settings. Accounts, budgets and categories are in{' '}
+        <Anchor component={GuardedLink} to={`/admin/system/config/${BUDGET_FILE}`} inherit>the budget file</Anchor>.
+      </Text>
+
       {/* Buxfer Integration */}
       <SectionCard variant="form" title="Buxfer Integration">
         <Stack gap="sm">

@@ -16,6 +16,7 @@
 // row at once, and a stop or pause the screen did not carry out brings the
 // row back with words ("Office didn't stop").
 import React, { useContext, useMemo, useSyncExternalStore } from 'react';
+import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { Button, Progress, Title } from '@mantine/core';
 import {
   IconArrowBarToDown, IconDeviceRemote, IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlayerStopFilled,
@@ -124,7 +125,7 @@ function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startin
   return (
     <li className={`home-now-row${activity ? ' home-now-row--app' : ''}`} data-testid={testId} data-app={activity ? 'true' : undefined}>
       <div className="home-now-picture" aria-hidden>
-        {entry.thumbnail ? <img src={entry.thumbnail} alt="" loading="lazy" /> : null}
+        {entry.thumbnail ? <img src={normalizeImageUrl(entry.thumbnail)} alt="" loading="lazy" /> : null}
       </div>
       <div className="home-now-body">
         <span id={titleId} className="home-now-title" title={title} data-testid={titleId}>{title}</span>

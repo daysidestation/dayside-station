@@ -68,6 +68,11 @@ export function runText(job, worker = null) {
   if (job.status === 'cancelled') return `Stopped at ${job.step || 'start'}`;
   return null;
 }
+const emptyHint = ({ narrowed, plex }) => {
+  if (narrowed) return 'Nothing matches. Clear the search or the stage.';
+  if (plex === false) return 'Filters are made for films in Plex, and Plex is not connected to this station.';
+  return 'No film has a filter yet. Start one above.';
+};
 const active = (job) => job?.status === 'queued' || job?.status === 'running';
 
 export function FilterLibrary() {
@@ -147,7 +152,7 @@ export function FilterLibrary() {
             data={Object.entries(STAGE_LABELS).map(([value, label]) => ({ value, label }))} />
           {hasResult && Array.isArray(data?.films) && !deferred ? <Text size="xs" c="dimmed">{shown.length} of {films.length} films</Text> : null}
         </Group>
-        <StartFilter />
+        {meta?.plex === false ? null : <StartFilter />}
         {loading && !hasResult ? <LoadingState label="content filter library" rows={6} data-testid="content-filter-library-loading" /> : null}
         {readBusy && hasResult && !films.length ? <LoadingState label="content filter library" rows={2} /> : null}
         {readError ? <ErrorState error={readError} onRetry={retry} label="Content filter library" /> : null}
@@ -167,7 +172,7 @@ export function FilterLibrary() {
             {fullRead.error ? <ErrorState error={fullRead.error} onRetry={fullRetry.retry} label="The rest of the library" /> : null}
           </div>
         ) : null}
-        {!shown.length && !awaitingFull && !groups.length && !unmatchedCount && hasResult && !readError && !readBusy ? <EmptyState title="No films" hint="Nothing matches. Clear the search or the stage." /> : null}
+        {!shown.length && !awaitingFull && !groups.length && !unmatchedCount && hasResult && !readError && !readBusy ? <EmptyState title="No films" hint={emptyHint({ narrowed: Boolean(needle || stage), plex: meta?.plex })} /> : null}
         {!matched.length && unmatched.length && !awaitingFull ? <Text size="sm" c="dimmed">No film matched to Plex fits. See below.</Text> : null}
         {matched.length && needle && !awaitingFull ? (
           <SimpleGrid className="cf-grid" cols={{ base: 2, sm: 4, md: 6, lg: 8 }} spacing="sm">

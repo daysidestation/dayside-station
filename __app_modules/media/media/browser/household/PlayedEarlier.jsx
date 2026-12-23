@@ -6,6 +6,7 @@ import { ResumeChapter } from '../household/ResumeChapter.jsx';
 // every start is a ledger row (GET /api/v1/media/screens/:id/played-earlier).
 // Each row has the same verbs as anywhere else, including favourites.
 import React, { useEffect, useRef, useState } from 'react';
+import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { Button, Text, UnstyledButton } from '@mantine/core';
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { ErrorState, LoadingState, useRetryRegion } from '@/lib/ui';
@@ -99,7 +100,7 @@ export function PlayedEarlier({ screenId, currentContentId = null }) {
                   onClick={() => run('open', item, { via: 'played-earlier' })}
                 >
                   {row.thumbnail
-                    ? <img className="played-earlier-thumb" src={row.thumbnail} alt="" loading="lazy" />
+                    ? <img className="played-earlier-thumb" src={normalizeImageUrl(row.thumbnail)} alt="" loading="lazy" />
                     : <span className="played-earlier-thumb" aria-hidden />}
                   <span className="played-earlier-text">
                     <span className="played-earlier-name">{title}<ResumeChapter row={row} /></span>

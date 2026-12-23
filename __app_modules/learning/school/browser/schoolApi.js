@@ -172,8 +172,8 @@ function buildSchoolApi(transport, legacy = false) {
   geoDecks: () => req('/geography/decks'),
   // `fresh: true` is the deliberate-restart flag (Task 17): the server wipes
   // any persisted mid-quiz sitting before opening, so the run starts at q1.
-  openSession: ({ userId = null, bankId, mode, learning = null, purpose = null, deckId = null, testPlan = null, fresh = false }) => req('/sessions', {
-    userId, bankId, mode, ...(learning ? { learning } : {}), ...(purpose ? { purpose } : {}), ...(deckId ? { deckId } : {}), ...(testPlan ? { testPlan } : {}), ...(fresh ? { fresh: true } : {}),
+  openSession: ({ userId = null, bankId, mode, learning = null, purpose = null, deckId = null, testPlan = null, fresh = false, workSessionId = null }) => req('/sessions', {
+    userId, bankId, mode, ...(learning ? { learning } : {}), ...(purpose ? { purpose } : {}), ...(deckId ? { deckId } : {}), ...(testPlan ? { testPlan } : {}), ...(fresh ? { fresh: true } : {}), ...(workSessionId ? { workSessionId } : {}),
   }),
   answer: (sessionId, body = {}) => req(`/sessions/${encodeURIComponent(sessionId)}/answer`, body),
   flashcardOpen: ({ userId, deckId, learning = null }) => req('/flashcards/open', { userId, deckId, ...(learning ? { learning } : {}) }),

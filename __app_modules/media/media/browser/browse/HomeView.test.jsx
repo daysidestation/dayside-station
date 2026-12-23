@@ -12,7 +12,7 @@ import { MantineProvider } from '@mantine/core';
 
 const apiMock = vi.fn();
 const startedByMock = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ normalizeImageUrl: (url) => url,
   DaysideAPI: (...args) => apiMock(...args),
   DaysideMediaPath: (p) => p,
   daysideApiResponse: async (path) => {

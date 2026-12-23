@@ -77,6 +77,8 @@ export function createSchoolApiServices(legacy = {}) {
       school: options.schoolService,
       flashcards: options.flashcardStudy ?? null,
       openCatalogLearning: options.openCatalogLearningSession ?? null,
+      screenQuiz: options.settleScreenQuiz ?? null,
+      logger: options.logger ?? console,
     }),
   };
 }

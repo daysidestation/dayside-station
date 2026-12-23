@@ -938,6 +938,7 @@ try {
     }),
     issueContinuationCode: dependencies.issueContinuationCode,
     openCatalogLearningSession,
+    settleScreenQuiz: dependencies.schoolLifecycle.useCases?.settleScreenQuiz ?? null,
     recordLearningReflection,
     recordLearningProbeInteraction: schoolLearningLoop.probeInteractions,
     remediationTutor: schoolLearningLoop.tutor,

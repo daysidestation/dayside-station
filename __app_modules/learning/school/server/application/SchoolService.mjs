@@ -350,9 +350,12 @@ export class SchoolService {
     return [...this.#sessions.values()].map((s) => ({ userId: s.userId, lastActiveAt: s.lastActiveAt }));
   }
 
-  openSession({ userId = null, bankId, mode, fresh = false }) {
+  openSession({ userId = null, bankId, mode, fresh = false, workSessionId = null }) {
     const bank = this.getBank(bankId); // throws EntityNotFoundError
-    return this.#openResolvedSession({ userId, bank, mode, learningContext: null, fresh });
+    return this.#openResolvedSession({
+      userId, bank, mode, learningContext: null, fresh,
+      provenance: workSessionId ? { kind: 'screen-quiz', workSessionId } : null,
+    });
   }
 
   /**
@@ -527,6 +530,31 @@ export class SchoolService {
       return outcome;
     }
     return this.#gradeAndRecord({ session: s, item, given, selfGrade, transport, provenance });
+  }
+
+  /**
+   * The finished answers of a quiz opened for a lesson, or null while any
+   * question is still open (or when the quiz was opened as practice). Read from
+   * the durable log, so a quiz resumed after a restart is complete too.
+   */
+  finishedLessonQuiz(sessionId) {
+    const session = this.#sessions.get(sessionId);
+    const workSessionId = session?.mode === 'quiz' ? session.provenance?.workSessionId ?? null : null;
+    if (!workSessionId) return null;
+    const byItem = new Map(effectiveAttempts(this.#ds.readAllAttempts(session.userId))
+      .filter((attempt) => attempt.sessionId === session.id && attempt.bankId === session.bankId && !isRegradeCorrection(attempt))
+      .map((attempt) => [attempt.itemId, attempt]));
+    if (session.bank.items.some((item) => !byItem.has(item.id))) return null;
+    return {
+      workSessionId,
+      answers: session.bank.items.map((item) => {
+        const attempt = byItem.get(item.id);
+        return {
+          itemId: item.id, prompt: item.prompt ?? null, given: structuredClone(attempt.given),
+          correct: attempt.correct === true, attemptId: attempt.id,
+        };
+      }),
+    };
   }
 
   /**

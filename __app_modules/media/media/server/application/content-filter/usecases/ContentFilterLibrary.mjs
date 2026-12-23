@@ -313,7 +313,7 @@ export class ContentFilterLibrary {
     const indexedAt = typeof this.#repo.getMatchIndexWrittenAt === 'function' ? await this.#repo.getMatchIndexWrittenAt() : null;
     return {
       films, worker: typeof this.#jobs.workerStatus === 'function' ? this.#jobs.workerStatus() : null,
-      meta: { indexedAt: indexedAt ?? null, total, unlinked, verified, unmatched: total - verified, ...(activeOnly ? { deferred } : {}) },
+      meta: { plex: Boolean(this.#plex), indexedAt: indexedAt ?? null, total, unlinked, verified, unmatched: total - verified, ...(activeOnly ? { deferred } : {}) },
     };
   }
 

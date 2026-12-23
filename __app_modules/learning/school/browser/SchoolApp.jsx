@@ -373,7 +373,7 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
   const justSetNoticeRef = useRef(false);
 
   const { begin: beginLocalMount, confirm: confirmLocalMount, cancel: cancelLocalMount } = useLocalMountConfirmation();
-  const start = useCallback(async (bankSummary, mode, asGuest, mountRequest = null) => {
+  const start = useCallback(async (bankSummary, mode, asGuest, mountRequest = null, workSessionId = null) => {
     if (asGuest && bankSummary.audience !== 'generic') {
       justSetNoticeRef.current = true;
       setNotice('Sign in to take this one — guests get the practice sets.');
@@ -386,7 +386,7 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
     // only in the active-change effect) so correctness never rides on
     // parent/child effect ordering.
     if (mountRequest && !mountRequest.isCurrent()) return false;
-    if (ok) { setNotice(null); setRunFresh(false); setActive({ bank: data, mode, mountRequestId: mountRequest?.id, learnerId: identityScope.current.learnerId }); }
+    if (ok) { setNotice(null); setRunFresh(false); setActive({ bank: data, mode, workSessionId, mountRequestId: mountRequest?.id, learnerId: identityScope.current.learnerId }); }
     // Reports whether a runner actually mounted. The keypad path needs this:
     // it must keep its card up and say something when the mount misses,
     // rather than closing to a bare keypad. Callers that ignore it (the
@@ -659,7 +659,7 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
     if (target?.kind === 'bank') {
       const bankSummary = banks.find((b) => b.id === target.bankId);
       if (!bankSummary) { schoolLog.bank('not-found', { bankId: target.bankId }); return false; }
-      return (await start(bankSummary, 'quiz', false, mountRequest)) === true;
+      return (await start(bankSummary, 'quiz', false, mountRequest, target.sessionId ?? null)) === true;
     }
     schoolLog.bank('launch-unroutable', { kind: target?.kind ?? null });
     return false;
@@ -1525,6 +1525,7 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
           <LocalMountCommit requestId={active?.mountRequestId} confirm={confirmLocalMount}>
             <SchoolActivityHost activityId="quiz" key={`quiz:${active.bank.id}:${runNonce}`} renderProps={{
   bank: active.bank,
+  workSessionId: active.workSessionId ?? null,
   learning: active.learning,
   purpose: active.purpose ?? null,
   deckId: active.deckId ?? null,

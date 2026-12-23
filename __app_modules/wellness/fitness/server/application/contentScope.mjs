@@ -6,6 +6,9 @@
  */
 const asKey = (v) => (v == null || v === '' ? null : String(v));
 
+/** The content settings the Fitness app uses: `content`, or `plex` when there is none. */
+export const contentSettings = (rawConfig) => rawConfig?.content || rawConfig?.plex || {};
+
 function fitnessLibrary(rawConfig) {
   const source = rawConfig?.content_source || 'plex';
   return source === 'plex' ? rawConfig?.plex?.library_id ?? 14 : rawConfig?.content?.library;

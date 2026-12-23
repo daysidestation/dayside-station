@@ -148,7 +148,11 @@ function JobDetailView({ jobId }) {
   const runtime = job?.runtime || null;
   const details = job && (
     <>
-      <Text size="xl" fw={700}>{job.name || job.id}</Text>
+      <Group gap="sm">
+        <Text size="xl" fw={700}>{job.name || job.id}</Text>
+        {job.enabled === false && <Badge color="gray" variant="outline">Off</Badge>}
+      </Group>
+      {job.enabled === false && <Text size="sm" c="dimmed">This job is off, so its schedule does not start it. Run Now still runs it once.</Text>}
 
       {actionError && (
         <Alert

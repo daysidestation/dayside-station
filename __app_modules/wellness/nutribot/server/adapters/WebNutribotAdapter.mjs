@@ -15,6 +15,8 @@
 import { FOOD_LOG_TEXT_MAX_LENGTH, FOOD_LOG_TEXT_TOO_LONG_MESSAGE } from '../../../health/server/nutrition-capture-values.mjs';
 
 const dayInputUnavailable = () => Object.assign(new Error('Day input is unavailable right now'), { status: 503, code: 'DAY_INPUT_UNAVAILABLE' });
+// A household without an AI service. Sending the words again cannot help, so this is a refusal.
+const dayInputNotSetUp = () => Object.assign(new Error('Reading a sentence needs an AI service, and none is set up here. You can still add foods to each meal below.'), { status: 409, code: 'DAY_INPUT_NOT_SET_UP' });
 // A day recording may be new food, so it is not called a correction.
 const DAY_INPUT_NOT_HEARD = 'Could not hear that recording';
 const audioNotFound = () => Object.assign(new Error('That recording is no longer available'), { code: 'AUDIO_NOT_FOUND' });
@@ -433,7 +435,7 @@ export class WebNutribotAdapter {
 
   /** One day-level instruction: new food, or a change to what is logged. */
   async processDayInput({ userId, type, content, audioRef, date, today, operationId, resolved }) {
-    if (!this.#dayInstructions?.available) throw dayInputUnavailable();
+    if (!this.#dayInstructions?.available) throw dayInputNotSetUp();
     const spoken = type === 'voice';
     if (spoken) {
       if (!this.#transcribeVoice) throw dayInputUnavailable();

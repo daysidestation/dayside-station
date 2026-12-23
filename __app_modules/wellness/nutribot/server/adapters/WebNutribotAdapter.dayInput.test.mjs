@@ -33,9 +33,9 @@ describe('WebNutribotAdapter day input', () => {
     expect(dayInstructions.execute.mock.calls[0][1].text).toBe('two eggs');
   });
 
-  it('reports 503 when day input is unavailable', async () => {
+  it('says plainly when no AI service is set up, as a refusal nobody should retry', async () => {
     const adapter = new WebNutribotAdapter({ inputRouter: {}, logger: {} });
-    await expect(adapter.processDayInput({ userId: 'u', type: 'text', content: 'x', date: '2026-11-18' })).rejects.toMatchObject({ status: 503, code: 'DAY_INPUT_UNAVAILABLE' });
+    await expect(adapter.processDayInput({ userId: 'u', type: 'text', content: 'x', date: '2026-11-18' })).rejects.toMatchObject({ status: 409, code: 'DAY_INPUT_NOT_SET_UP', message: expect.stringContaining('needs an AI service') });
   });
 
   it('replaces a failed capture with its own error, so a provider status stays inside', async () => {

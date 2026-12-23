@@ -66,8 +66,9 @@ const generateThumbnailUrl = (plexObj, timeInSeconds) => {
   }
   
   // Only Plex has a frame for every moment. Anything else shows its own picture.
-  const contentId = String(plexObj.contentId || '');
-  if (contentId.includes(':') && !contentId.startsWith('plex:')) {
+  const elsewhere = [plexObj.contentId, plexObj.assetId, plexObj.id, plexObj.plex]
+    .some((id) => /^(?!plex:)[^:]+:/.test(String(id ?? '')));
+  if (elsewhere) {
     return plexObj.image || generateFallbackThumbnail(timeInSeconds);
   }
 

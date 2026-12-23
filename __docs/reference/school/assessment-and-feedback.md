@@ -14,6 +14,13 @@ created → issued/started → submitted/scanned → graded
         → outcome_recorded → rewarded/closed
 ```
 
+A quiz answered on the screen goes from `created` straight to `submitted`,
+because nothing is issued. The card or ticket names the session it opened
+(`workSessionId` on `POST /sessions`), and the last answer hands in, grades and
+closes it (`SettleScreenQuiz`). A quiz opened without a session, or for one that
+is another learner's or uses another bank, records its answers as practice.
+Trying again after a failed quiz opens the lesson's next attempt.
+
 Retries and reprints reuse durable identities where appropriate. A GET never
 opens a session. Program units such as Sentence Ladder keep their own evidence
 and report status through the program interface instead of pretending to be a

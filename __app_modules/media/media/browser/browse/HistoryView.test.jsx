@@ -6,7 +6,7 @@ import { render, screen, fireEvent, within, waitFor } from '@testing-library/rea
 import { MantineProvider } from '@mantine/core';
 
 const apiMock = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ normalizeImageUrl: (url) => url,
   DaysideAPI: (...args) => apiMock(...args),
   DaysideMediaPath: (path) => path,
 }));

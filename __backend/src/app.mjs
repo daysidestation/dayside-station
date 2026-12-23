@@ -1418,8 +1418,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
 
   // Get nomusic overlay config from fitness app settings
   const fitnessConfig = configService.getAppConfig('fitness');
-  const nomusicLabels = fitnessConfig?.plex?.nomusic_labels || [];
-  const musicOverlayPlaylist = fitnessConfig?.plex?.music_overlay_playlist || null;
+  const fitnessContent = fitnessConfig?.content || fitnessConfig?.plex;
+  const nomusicLabels = fitnessContent?.nomusic_labels || [];
+  const musicOverlayPlaylist = fitnessContent?.music_overlay_playlist || null;
 
   // Canvas art display config - filesystem path for art images
   const canvasConfig = configService.getAppConfig('canvas') || {};

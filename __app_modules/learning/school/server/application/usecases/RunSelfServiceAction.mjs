@@ -804,6 +804,7 @@ export class RunSelfServiceAction {
         kind: 'bank',
         bankId: unit?.bank ?? null,
         unitId: unit?.unitId ?? null,
+        sessionId,
         learnerId,
       },
     };

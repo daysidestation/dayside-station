@@ -115,7 +115,8 @@ export class ProviderFitnessContentCatalog extends IFitnessContentCatalog {
    * keys and thumbnail lookup protocol behind the fitness content boundary.
    */
   async enrichConfiguredPlaylists(config) {
-    const playlists = config?.plex?.music_playlists;
+    const settings = config?.content || config?.plex;
+    const playlists = settings?.music_playlists;
     const canSummarize = typeof this.contentAdapter?.getPlaylistSummary === 'function';
     if (!Array.isArray(playlists) || playlists.length === 0 || (!canSummarize && !this.contentAdapter?.getThumbnail)) {
       return config;
@@ -147,7 +148,7 @@ export class ProviderFitnessContentCatalog extends IFitnessContentCatalog {
         const timer = this.timeout(() => reject(new Error('thumbnail enrichment timeout')), 1500);
         timer?.unref?.();
       });
-      config.plex.music_playlists = await Promise.race([enrichment, timeout]);
+      settings.music_playlists = await Promise.race([enrichment, timeout]);
     } catch (error) {
       this.logger.warn?.('fitness.config.thumbnail-enrichment-failed', { error: error.message });
     }

@@ -8,6 +8,7 @@
 // No raw source ids render: titles via displayTitle, context via
 // resultSubtitle, device names via deviceName.
 import React, { useCallback, useMemo, useState } from 'react';
+import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { useClickOutside } from '@mantine/hooks';
 import { useDevice } from "./useDevice.js";
 import { deviceName } from "./deviceDisplay.js";
@@ -180,7 +181,7 @@ export function FleetPlayPicker({ deviceId, sourceId = deviceId, displayName, on
                   {thumb && (
                     <img
                       className="fleet-play-thumb"
-                      src={thumb}
+                      src={normalizeImageUrl(thumb)}
                       alt=""
                       loading="lazy"
                       onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }}

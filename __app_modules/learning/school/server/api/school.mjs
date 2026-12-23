@@ -446,11 +446,11 @@ export function createSchoolRouter({
   router.post('/sessions', wrap(async (req, res) => {
     return res.json(await schoolApiSessions.open(req.body || {}));
   }));
-  router.post('/sessions/:sessionId/answer', wrap((req, res) => {
+  router.post('/sessions/:sessionId/answer', wrap(async (req, res) => {
     const {
       itemId, given, selfGrade, probeAttemptNumber = null, responseId = null,
     } = req.body || {};
-    res.json(schoolService.answer({
+    res.json(await schoolApiSessions.answer({
       sessionId: req.params.sessionId, itemId, given, selfGrade,
       probeAttemptNumber, responseId,
     }));

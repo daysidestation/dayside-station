@@ -86,7 +86,7 @@ describe('ContentFilterLibrary', () => {
       expect(by['2']).toMatchObject({ linked: false, thumb: null });
       expect(by['9']).toMatchObject({ linked: true, title: 'Zed' });
       expect(by['2'].year).toBeNull();
-      expect(meta).toEqual({ indexedAt: '2026-06-30T00:00:00.000Z', total: 3, unlinked: 1, verified: 2, unmatched: 1 });
+      expect(meta).toEqual({ plex: true, indexedAt: '2026-06-30T00:00:00.000Z', total: 3, unlinked: 1, verified: 2, unmatched: 1 });
     });
     it('Plex down gives linked: null for every film and never fails the list', async () => {
       const plex = { getLibrarySections: vi.fn(async () => { throw new Error('down'); }), getContainer: vi.fn() };

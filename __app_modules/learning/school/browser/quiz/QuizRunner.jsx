@@ -96,7 +96,7 @@ export default function QuizRunner(props) {
   );
 }
 
-function QuizRunnerContent({ bank, mode = 'quiz', learning = null, purpose = null, deckId = null, testPlan = null, fresh = false, onExit, onRestart = null, retakeAfterPass = true, onReview = null, onTutor = null }) {
+function QuizRunnerContent({ bank, mode = 'quiz', workSessionId = null, learning = null, purpose = null, deckId = null, testPlan = null, fresh = false, onExit, onRestart = null, retakeAfterPass = true, onReview = null, onTutor = null }) {
   const schoolApi = useSchoolApi();
   const { status, currentUser, isGuest } = useSchoolProfile();
   const [sessionId, setSessionId] = useState(null);
@@ -114,6 +114,8 @@ function QuizRunnerContent({ bank, mode = 'quiz', learning = null, purpose = nul
   // false / null (unrecorded), in question order.
   const [outcomes, setOutcomes] = useState([]);
   const [done, setDone] = useState(false);
+  // How the lesson this quiz was opened for came out; the last answer brings it.
+  const [lesson, setLesson] = useState(null);
   const resultHeading = useRef(null);
   useEffect(() => { if (done) resultHeading.current?.focus(); }, [done]);
 
@@ -145,7 +147,7 @@ function QuizRunnerContent({ bank, mode = 'quiz', learning = null, purpose = nul
     let alive = true;
     const userId = currentUser?.id ?? null;
     schoolApi.openSession({
-      userId, bankId: bank.id, mode, ...(learning ? { learning } : {}), ...(purpose ? { purpose } : {}), ...(deckId ? { deckId } : {}), ...(testPlan ? { testPlan } : {}), ...(fresh ? { fresh: true } : {}),
+      userId, bankId: bank.id, mode, ...(learning ? { learning } : {}), ...(purpose ? { purpose } : {}), ...(deckId ? { deckId } : {}), ...(testPlan ? { testPlan } : {}), ...(fresh ? { fresh: true } : {}), ...(workSessionId ? { workSessionId } : {}),
     }).then(({ ok, data }) => {
       if (!alive) return;
       if (!ok) {
@@ -204,6 +206,7 @@ function QuizRunnerContent({ bank, mode = 'quiz', learning = null, purpose = nul
     schoolLog.answer('graded', { sessionId, itemId: item.id, itemType: item.type, correct: data.correct });
     if (data.correct) setScore((s) => s + 1);
     setOutcomes((o) => [...o, data.correct]);
+    if (data.lesson) setLesson(data.lesson);
     setVerdict(data);
   };
 
@@ -232,7 +235,7 @@ function QuizRunnerContent({ bank, mode = 'quiz', learning = null, purpose = nul
   if (done) {
     const gradedCount = bank.items.length - unrecordedCount;
     const percent = gradedCount > 0 ? Math.round((score / gradedCount) * 100) : 0;
-    const passingPercent = typeof learning?.passingPercent === 'number' ? learning.passingPercent : null;
+    const passingPercent = [learning?.passingPercent, lesson?.passingPercent].find(bar => typeof bar === 'number') ?? null;
     const passed = passingPercent !== null ? percent >= passingPercent : null;
     const canReview = passed === false && learning?.unitId && onReview;
     const canRetry = onRestart && (passed !== true || (!learning?.moduleId && retakeAfterPass));

@@ -129,7 +129,7 @@ describe('fail closed', () => {
       'manageProgramDayBypass', 'markSessionAbandoned', 'openRemediation', 'previewAgenda',
       'rebuildLearnerTerm', 'recordLessonCompanionProgress', 'recordMediaCompletion', 'recoverMisattributedWorksheet', 'replaceLostAnswerSheet', 'replaceRemediation',
       'reprintIssuedArtifact', 'reprintResultReceiptArtifact', 'resolveAccessCode', 'resolveCardScan', 'resolvePersonalCard',
-      'resolveReviewItem', 'resolveScanAction', 'resolveSubjectNext', 'reviewHeldCardScan', 'runSelfServiceAction', 'setAssignments',
+      'resolveReviewItem', 'resolveScanAction', 'resolveSubjectNext', 'reviewHeldCardScan', 'runSelfServiceAction', 'setAssignments', 'settleScreenQuiz',
       'submitPaperWork', 'sweepAnswerSheets', 'teacherAgendaDispatch', 'unenrollLearner',
     ]);
   });

@@ -15,6 +15,7 @@ import { ActivityView } from '../fleet/ActivityView.jsx';
 // the same ones its handle and Peek show: the asked state at once, then the
 // screen's answer, with plain words when it did not happen.
 import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { Title, Text, Badge, Button, Progress, Group, Alert, Stack } from '@mantine/core';
 import { IconDeviceRemote, IconAlertCircle, IconPlayerPlay, IconPlayerPauseFilled, IconDevices, IconHistory, IconArrowBarToDown } from '@tabler/icons-react';
 import { useFleetContext } from "../fleet/useFleetContext.js";
@@ -149,7 +150,7 @@ function FleetCard({ device, activity, match, startStatus, startedBy }) {
       {match && <strong>Shared match</strong>}
       {activity && !useLegacyItem ? <ActivityView snapshot={activity}/> : item ? (
         <div className="fleet-card-item">
-          {item.thumbnail && <img className="fleet-card-thumb" src={item.thumbnail} alt="" loading="lazy" />}
+          {item.thumbnail && <img className="fleet-card-thumb" src={normalizeImageUrl(item.thumbnail)} alt="" loading="lazy" />}
           <div className="fleet-card-item-meta">
             <Text size="sm" fw={600} lineClamp={1}>{item.title ?? item.contentId}</Text>
             {duration > 0 && (

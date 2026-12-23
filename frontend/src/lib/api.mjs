@@ -233,14 +233,12 @@ export const DaysideMediaPath = (path) => {
     return `${getBaseUrl()}/${path}`;
 }
 
-// Normalize image URLs from API responses - ensures relative paths work correctly
-// With Vite proxy in dev, relative URLs like /api/v1/proxy/plex/... are proxied to backend
-export const normalizeImageUrl = (url) => {
-    if (!url) return url;
-    // Relative URLs work fine with Vite proxy - just return as-is
-    // Absolute URLs are returned unchanged
-    return url;
-}
+// An image address from an API response, ready for <img src>. Lists store their
+// pictures as /media/img/..., which no route serves; every other address is
+// already one the browser can load.
+export const normalizeImageUrl = (url) => (
+    typeof url === 'string' && url.startsWith('/media/') ? DaysideMediaPath(url) : url
+);
 
 export const DaysideImagePath = (key) => {
     return `${getBaseUrl()}/api/v1/static/img/${key}`;

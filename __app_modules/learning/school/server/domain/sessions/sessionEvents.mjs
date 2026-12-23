@@ -549,7 +549,9 @@ export const EVENT_TYPES = Object.freeze(Object.keys(SCHEMA));
  * session is in state K, these event types may be appended".
  */
 export const TRANSITIONS = Object.freeze({
-  created: ['issued', 'media_dispatched', 'launch_dispatched', 'program_dispatched', 'external_activity_dispatched', 'abandoned'],
+  // `submitted` straight from `created` is a lesson answered on the screen:
+  // nothing was issued, so there is no paper step to pass through.
+  created: ['issued', 'submitted', 'media_dispatched', 'launch_dispatched', 'program_dispatched', 'external_activity_dispatched', 'abandoned'],
   issued: ['submitted', 'reprinted', 'failed', 'abandoned'],
   reprinted: ['submitted', 'reprinted', 'abandoned'],
   media_dispatched: ['media_completed', 'media_stalled', 'abandoned'],

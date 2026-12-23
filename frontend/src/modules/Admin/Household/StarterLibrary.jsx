@@ -28,7 +28,7 @@ export default function StarterLibrary() {
   const [busy, setBusy] = useState(false);
 
   if (loading && !data) return <Text>Loading packs…</Text>;
-  if (error?.status === 404) return <Stack><Title order={2}>Starter Library</Title><Text>No Starter Library is set up on this station.</Text></Stack>;
+  if (error?.status === 404) return <Stack><Title order={2}>Starter Library</Title><Text>No Starter Library is set up on this station.</Text><Text c="dimmed">Packs come from a signed release, and this station's settings do not name one.</Text></Stack>;
   if (error || !data?.packs) return <Text>The Starter Library is unavailable.</Text>;
 
   const run = async action => {

@@ -47,6 +47,10 @@ function updateNested(data, path, value) {
   return next;
 }
 
+const isPlexSource = (data) => (data.content_source || 'plex') === 'plex';
+/** The section the Fitness app reads its content settings from: `content`, or `plex` when there is none. */
+const contentKeyOf = (data) => (data.content || (!data.plex && !isPlexSource(data)) ? 'content' : 'plex');
+
 /**
  * Renders key-value pairs from an object as editable TextInput rows.
  * Keys are device IDs (numbers), values are user/equipment labels.
@@ -133,6 +137,8 @@ const NAV_ITEM_COLUMNS = [
     width: 200,
     options: [
       { value: 'screen', label: 'Screen' },
+      { value: 'view_direct', label: 'View' },
+      { value: 'collection', label: 'Collection' },
       { value: 'plex_collection', label: 'Plex Collection' },
       { value: 'plex_collection_group', label: 'Collection Group' },
       { value: 'module_menu', label: 'Module Menu' },
@@ -181,20 +187,31 @@ const FRIEND_COLUMNS = [
 
 /* ── Section Components ─────────────────────────────────────── */
 
-function PlexSection({ data, update }) {
-  const plex = data.plex || {};
+function ContentSection({ data, update }) {
+  const key = contentKeyOf(data);
+  const content = data[key] || {};
+  const fromPlex = isPlexSource(data);
   return (
     <Stack gap="md">
       <SimpleGrid cols={2}>
-        <NumberInput
-          label="Library ID"
-          value={plex.library_id ?? ''}
-          onChange={(val) => update('plex.library_id', val)}
-        />
+        {fromPlex ? (
+          <NumberInput
+            label="Library ID"
+            value={content.library_id ?? ''}
+            onChange={(val) => update(`${key}.library_id`, val)}
+          />
+        ) : (
+          <TextInput
+            label="Library"
+            description="Where the workout videos are, inside the content source"
+            value={content.library ?? ''}
+            onChange={(e) => update(`${key}.library`, e.currentTarget.value)}
+          />
+        )}
         <NumberInput
           label="Voice Memo Prompt Threshold (seconds)"
-          value={plex.voice_memo_prompt_threshold_seconds ?? ''}
-          onChange={(val) => update('plex.voice_memo_prompt_threshold_seconds', val)}
+          value={content.voice_memo_prompt_threshold_seconds ?? ''}
+          onChange={(val) => update(`${key}.voice_memo_prompt_threshold_seconds`, val)}
         />
       </SimpleGrid>
       <TagsInput
@@ -207,46 +224,46 @@ function PlexSection({ data, update }) {
       <SimpleGrid cols={2}>
         <TagsInput
           label="No-Music Labels"
-          value={plex.nomusic_labels || []}
-          onChange={(vals) => update('plex.nomusic_labels', vals)}
+          value={content.nomusic_labels || []}
+          onChange={(vals) => update(`${key}.nomusic_labels`, vals)}
           placeholder="Add label..."
         />
         <TagsInput
           label="Governed Labels"
-          value={plex.governed_labels || []}
-          onChange={(vals) => update('plex.governed_labels', vals)}
+          value={content.governed_labels || []}
+          onChange={(vals) => update(`${key}.governed_labels`, vals)}
           placeholder="Add label..."
         />
         <TagsInput
           label="Resumable Labels"
-          value={plex.resumable_labels || []}
-          onChange={(vals) => update('plex.resumable_labels', vals)}
+          value={content.resumable_labels || []}
+          onChange={(vals) => update(`${key}.resumable_labels`, vals)}
           placeholder="Add label..."
         />
         <TagsInput
           label="Sequential Labels"
-          value={plex.sequential_labels || []}
-          onChange={(vals) => update('plex.sequential_labels', vals)}
+          value={content.sequential_labels || []}
+          onChange={(vals) => update(`${key}.sequential_labels`, vals)}
           placeholder="Add label..."
         />
         <TagsInput
           label="No-Capture Labels"
           description="Content whose session is never recorded — no webcam, no player frames, no recap."
-          value={plex.no_capture_labels || []}
-          onChange={(vals) => update('plex.no_capture_labels', vals)}
+          value={content.no_capture_labels || []}
+          onChange={(vals) => update(`${key}.no_capture_labels`, vals)}
           placeholder="Add label..."
         />
         <TagsInput
           label="Study UX Labels"
           description="Content that gets the study interaction model — no pause scrim, scrub footer, jog, loop."
-          value={plex.study_ux_labels || []}
-          onChange={(vals) => update('plex.study_ux_labels', vals)}
+          value={content.study_ux_labels || []}
+          onChange={(vals) => update(`${key}.study_ux_labels`, vals)}
           placeholder="Add label..."
         />
         <TagsInput
           label="Governed Types"
-          value={plex.governed_types || []}
-          onChange={(vals) => update('plex.governed_types', vals)}
+          value={content.governed_types || []}
+          onChange={(vals) => update(`${key}.governed_types`, vals)}
           placeholder="Add type..."
         />
       </SimpleGrid>
@@ -255,7 +272,8 @@ function PlexSection({ data, update }) {
 }
 
 function MusicPlaylistsSection({ data, update }) {
-  const playlists = data.plex?.music_playlists || [];
+  const key = contentKeyOf(data);
+  const playlists = data[key]?.music_playlists || [];
 
   function handleSelect(_id, item) {
     if (!item) return;
@@ -263,11 +281,11 @@ function MusicPlaylistsSection({ data, update }) {
     const numericId = Number(localId);
     // Prevent duplicates
     if (playlists.some(p => p.id === numericId)) return;
-    update('plex.music_playlists', [...playlists, { name: item.title, id: numericId }]);
+    update(`${key}.music_playlists`, [...playlists, { name: item.title, id: numericId }]);
   }
 
   function handleRemove(index) {
-    update('plex.music_playlists', playlists.filter((_, i) => i !== index));
+    update(`${key}.music_playlists`, playlists.filter((_, i) => i !== index));
   }
 
   return (
@@ -304,11 +322,12 @@ function MusicPlaylistsSection({ data, update }) {
 }
 
 function NavItemsSection({ data, update }) {
-  const navItems = data.plex?.nav_items || [];
+  const key = contentKeyOf(data);
+  const navItems = data[key]?.nav_items || [];
   return (
     <CrudTable
       items={navItems}
-      onChange={(items) => update('plex.nav_items', items)}
+      onChange={(items) => update(`${key}.nav_items`, items)}
       columns={NAV_ITEM_COLUMNS}
       createDefaults={{ name: '', type: 'screen', icon: '', order: 0 }}
       addLabel="Add Nav Item"
@@ -487,7 +506,7 @@ function GovernanceSection({ data, update }) {
 /* ── Accordion Section Definitions ──────────────────────────── */
 
 const SECTIONS = [
-  { value: 'plex', label: 'Plex Settings', icon: IconSettings, Component: PlexSection },
+  { value: 'content', label: (data) => (isPlexSource(data) ? 'Plex Settings' : 'Workout Videos'), icon: IconSettings, Component: ContentSection },
   { value: 'playlists', label: 'Music Playlists', icon: IconMusic, Component: MusicPlaylistsSection },
   { value: 'nav', label: 'Nav Items', icon: IconRoute, Component: NavItemsSection },
   { value: 'devices', label: 'Device Mappings', icon: IconDeviceGamepad, Component: DeviceMappingsSection },
@@ -508,11 +527,11 @@ function FitnessConfigContent({ data, setData }) {
   }, [setData]);
 
   return (
-    <Accordion variant="separated" multiple defaultValue={['plex']}>
+    <Accordion variant="separated" multiple defaultValue={['content', 'nav']}>
       {SECTIONS.map(({ value, label, icon: Icon, Component }) => (
         <Accordion.Item key={value} value={value}>
           <Accordion.Control icon={<Icon size={18} />}>
-            {label}
+            {typeof label === 'function' ? label(data) : label}
           </Accordion.Control>
           <Accordion.Panel>
             <Component data={data} update={update} />

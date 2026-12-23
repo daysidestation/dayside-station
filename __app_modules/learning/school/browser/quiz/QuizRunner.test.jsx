@@ -61,6 +61,20 @@ async function confirmChoice(name) {
 }
 
 describe('QuizRunner', () => {
+  it('names the lesson it was opened for, and shows how that lesson came out', async () => {
+    answerMock
+      .mockResolvedValueOnce({ ok: true, status: 200, data: { correct: false, expected: 'Olympia', attemptId: 'att_1' } })
+      .mockResolvedValueOnce({ ok: true, status: 200, data: { correct: true, expected: 'Salem', attemptId: 'att_2',
+        lesson: { sessionId: 'work_1', percent: 50, passingPercent: 80, passed: false } } });
+    render(<QuizRunner bank={bank} workSessionId="work_1" onExit={() => {}} onRestart={() => {}} />);
+    await confirmChoice('Seattle');
+    expect(openSessionMock).toHaveBeenCalledWith({ userId: 'kid1', bankId: 'caps', mode: 'quiz', workSessionId: 'work_1' });
+    fireEvent.click(await screen.findByRole('button', { name: /next/i }));
+    await confirmChoice('Salem');
+    fireEvent.click(await screen.findByRole('button', { name: /next/i }));
+    expect(await screen.findByTestId('quiz-passbar')).toHaveTextContent('Below passing score · 50% · Pass mark 80%');
+  });
+
   it('runs one pass — a wrong answer is NOT re-asked — and ends on a summary', async () => {
     answerMock
       .mockResolvedValueOnce({ ok: true, status: 200, data: { correct: false, expected: 'Olympia', attemptId: 'att_1' } })

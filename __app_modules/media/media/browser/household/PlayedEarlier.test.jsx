@@ -5,7 +5,7 @@ import { render, screen, fireEvent, within, waitFor, act } from '@testing-librar
 import { MantineProvider } from '@mantine/core';
 
 const apiMock = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => apiMock(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ normalizeImageUrl: (url) => url, DaysideAPI: (...args) => apiMock(...args) }));
 const dispatch = vi.fn(); const dispatchLeafVerb = vi.fn();
 vi.mock("../search/useContentDispatch.js", () => ({
   useContentDispatch: () => ({ dispatch, dispatchLeafVerb, playContainerAsQueue: vi.fn(), addContainerToQueue: vi.fn() }),

@@ -247,6 +247,7 @@ const FitnessPlayerFooterSeekThumbnails = ({
     // The item's own season/show art (see episodeQueueItem.js), never its launch context's.
     const posterSrc = originTileImage(currentItem) || undefined;
     const plexObj = {
+      contentId: currentItem.contentId,
       plex: currentItem.plex || currentItem.id,
       id: currentItem.id,
       thumbId: currentItem.thumbId ?

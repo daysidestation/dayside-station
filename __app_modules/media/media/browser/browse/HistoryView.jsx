@@ -17,7 +17,7 @@ import {
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
 import { useRetryDegradedResource } from "../household/useRetryDegradedResource.js";
-import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath, normalizeImageUrl } from "../../../../../frontend/src/lib/api.mjs";
 import Skeleton from '@/lib/ui/Skeleton.jsx';
 import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
 import { LoadErrorLine } from "../shared/LoadErrorLine.jsx";
@@ -64,7 +64,7 @@ function Pictures({ sitting }) {
   return (
     <span className="history-pictures" aria-hidden data-count={pictures.length}>
       {pictures.map((item) => (
-        <img key={item.contentId} className="history-picture" src={item.thumbnail} alt="" loading="lazy" />
+        <img key={item.contentId} className="history-picture" src={normalizeImageUrl(item.thumbnail)} alt="" loading="lazy" />
       ))}
     </span>
   );
@@ -105,7 +105,7 @@ function SittingItems({ sitting, testId, favourites, run, tz }) {
               data-testid={`${itemTestId}-open`}
               onClick={() => run('open', item, { via: 'history' })}>
               {row.thumbnail
-                ? <img className="history-item-thumb" src={row.thumbnail} alt="" loading="lazy" />
+                ? <img className="history-item-thumb" src={normalizeImageUrl(row.thumbnail)} alt="" loading="lazy" />
                 : <span className="history-item-thumb" aria-hidden />}
               <span className="history-text">
                 <span className="history-name">{title}<ResumeChapter row={row} /></span>
