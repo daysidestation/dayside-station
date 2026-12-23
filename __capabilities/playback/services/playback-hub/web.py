@@ -601,6 +601,8 @@ def slot_status(device, bt_records=None, bt_ok=False):
         "now_playing": now_playing,
         "volume": volume,
         "repeat": slot_repeat(slot_dir),
+        # A profile (wind-down) lane refuses repeat; the Node bridge keeps it locked there.
+        "repeat_supported": not device.get("wind_down"),
         "playlist_count": playlist_count,
         "track_id": track_id,
         "armed_source": armed_source,

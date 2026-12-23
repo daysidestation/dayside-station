@@ -3359,6 +3359,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       // The fleet bridge started before the hub existed: give it the hub's
       // queue so a speaker's session lists its tracks.
       getHubFleetBridge()?.attachQueueSource(playbackHubContainer.gateway);
+      getHubFleetBridge()?.attachFeaturesSource(() => playbackHubContainer.gateway.features);
       const plex = contentRegistry.get('plex');
       if (plex) getHubFleetBridge()?.attachTrackCredits(
         hubTrackCredits(plex),

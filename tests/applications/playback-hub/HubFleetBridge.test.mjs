@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   HubFleetBridge,
   mapLaneToSnapshot,
+  lockedControlsFor,
+  SPEAKER_LOCKED_CONTROLS,
 } from "../../../__app_modules/media/media/server/application/playback-hub/runtime/HubFleetBridge.mjs";
 import { EventBusHubFleetRealtimeAdapter } from "../../../__app_modules/media/media/server/adapters/playback-hub/EventBusHubFleetRealtimeAdapter.mjs";
 import { SlotStatus } from "../../../__app_modules/media/media/server/domain/playback-hub/value-objects/SlotStatus.mjs";
@@ -95,6 +97,44 @@ const idleLane = (color = 'white') => statusFromFixture({
   playlist_pos: null,
   playlist_count: null,
   armed_source: null,
+});
+
+describe('lockedControlsFor', () => {
+  it('unlocks only repeat, and only when the hub supports it', () => {
+    const open = lockedControlsFor({ repeat: true });
+    expect(open).not.toContain('repeat');
+    expect(open).toHaveLength(SPEAKER_LOCKED_CONTROLS.length - 1);
+    for (const c of SPEAKER_LOCKED_CONTROLS) if (c !== 'repeat') expect(open).toContain(c);
+    expect(SPEAKER_LOCKED_CONTROLS).toHaveLength(6);
+    expect(lockedControlsFor({})).toEqual([...SPEAKER_LOCKED_CONTROLS]);
+    expect(lockedControlsFor({ repeat: false })).toEqual([...SPEAKER_LOCKED_CONTROLS]);
+    expect(lockedControlsFor()).toEqual([...SPEAKER_LOCKED_CONTROLS]);
+  });
+});
+
+describe('mapLaneToSnapshot repeat', () => {
+  const nowIso = '2026-07-14T12:00:00.000Z';
+  const map = (extra, features) => mapLaneToSnapshot(playingLane('red', extra), nowIso, null, features).snapshot.config;
+
+  it('shows the lane mode and unlocks repeat when the hub supports it', () => {
+    const c = map({ repeat: 'one' }, { repeat: true });
+    expect(c.repeat).toBe('one');
+    expect(c.locked).not.toContain('repeat');
+  });
+  it('keeps repeat locked without hub support, yet still shows the lane mode', () => {
+    const c = map({ repeat: 'one' });
+    expect(c.repeat).toBe('one');
+    expect(c.locked).toContain('repeat');
+  });
+  it('defaults to all when the lane reports none or something invalid', () => {
+    expect(map({}, { repeat: true }).repeat).toBe('all');
+    expect(map({ repeat: 'sideways' }, { repeat: true }).repeat).toBe('all');
+  });
+  it('keeps repeat locked on a lane that refuses it (profile lane)', () => {
+    const c = map({ repeat: 'all', repeatSupported: false }, { repeat: true });
+    expect(c.locked).toContain('repeat');
+    expect(map({ repeatSupported: true }, { repeat: true }).locked).not.toContain('repeat');
+  });
 });
 
 describe('mapLaneToSnapshot', () => {
@@ -367,5 +407,42 @@ describe('HubFleetBridge', () => {
     bus.emitStatus([playingLane('red')]);
     const ids = bus.broadcasts.map((b) => b.payload.snapshot.sessionId);
     expect(ids).toEqual(['playback-hub-red', 'playback-hub-red']);
+  });
+});
+
+describe('HubFleetBridge features source', () => {
+  let bus, bridge, clock;
+  const make = (opts = {}) => {
+    bus = new FakeEventBus();
+    clock = new FakeClock();
+    bridge = new HubFleetBridge({
+      realtimeGateway: new EventBusHubFleetRealtimeAdapter({ eventBus: bus }),
+      logger: new RecordingLogger(), clock, heartbeatMs: 10000, ...opts,
+    });
+    bridge.start();
+  };
+  const last = () => bus.broadcasts.at(-1).payload.snapshot.config;
+
+  it('unlocks repeat from an attached source and survives a source that throws', () => {
+    make();
+    bus.emitStatus([playingLane('red', { repeat: 'one' })]);
+    expect(last().locked).toContain('repeat');
+    bridge.attachFeaturesSource(() => ['shuffle', 'repeat']);
+    bus.emitStatus([playingLane('red', { repeat: 'one' })]);
+    expect(last().locked).not.toContain('repeat');
+    bridge.attachFeaturesSource(() => { throw new Error('boom'); });
+    bus.emitStatus([playingLane('red', { repeat: 'one', playlist_pos: 4 })]);
+    expect(last().locked).toContain('repeat');
+  });
+
+  it('publishes again when only the lane repeat mode changes', () => {
+    make({ featuresSource: () => ['repeat'] });
+    bus.emitStatus([playingLane('red', { repeat: 'all' })]);
+    const n = bus.broadcasts.length;
+    bus.emitStatus([playingLane('red', { repeat: 'all' })]);
+    expect(bus.broadcasts.length).toBe(n);
+    bus.emitStatus([playingLane('red', { repeat: 'one' })]);
+    expect(bus.broadcasts.length).toBe(n + 1);
+    expect(last().repeat).toBe('one');
   });
 });

@@ -19,6 +19,16 @@ const adapterWith = (http) => new HttpPlaybackHubAdapter({
 const quietErr = (code) => Object.assign(new Error(code), { code });
 
 describe('mapHubStatus remote-control fields', () => {
+  it('carries the lane repeat mode and whether the lane supports it, dropping bad values', () => {
+    const base = { slot: 5, color: 'test', bt_connected: true, paused: false, now_playing: null,
+      volume: 30, playlist_pos: 1, playlist_count: 4, armed_source: 'api' };
+    const ok = mapHubStatus({ ...base, repeat: 'one', repeat_supported: false });
+    expect(ok.repeat).toBe('one');
+    expect(ok.repeatSupported).toBe(false);
+    const bad = mapHubStatus({ ...base, repeat: 'sideways', repeat_supported: 'yes' });
+    expect(bad.repeat).toBeNull();
+    expect(bad.repeatSupported).toBeNull();
+  });
   it('keeps the slot number and the playback seconds apart', () => {
     const s = mapHubStatus({ slot: 5, color: 'grey', bt_connected: true, paused: false, now_playing: null,
       volume: 30, playlist_pos: 1, playlist_count: 4, armed_source: 'api',

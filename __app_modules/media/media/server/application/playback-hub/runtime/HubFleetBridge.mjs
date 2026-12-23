@@ -62,6 +62,7 @@ import {
   createEmptyQueueSnapshot,
   LOCKABLE_CONTROLS,
 } from '../../../../../../../shared/contracts/media/shapes.mjs';
+import { isRepeatMode } from '../../../../../../../shared/contracts/media/commands.mjs';
 import { HUB_SPEAKER_ID_PREFIX } from '../../../../../../../shared/contracts/media/hubSpeaker.mjs';
 import { presentedMedia } from '../../../../../../../shared/contracts/media/itemMedia.mjs';
 
@@ -72,6 +73,18 @@ export const SPEAKER_DEVICE_ID_PREFIX = HUB_SPEAKER_ID_PREFIX;
  * `config.locked` so a remote can hide them: all of them.
  */
 export const SPEAKER_LOCKED_CONTROLS = Object.freeze([...LOCKABLE_CONTROLS]);
+
+/**
+ * The controls to lock given what the hub supports: everything, except repeat
+ * when the hub can loop. Pure.
+ * @param {{ repeat?: boolean }} [features]
+ * @returns {string[]}
+ */
+export function lockedControlsFor(features) {
+  return features?.repeat === true
+    ? LOCKABLE_CONTROLS.filter((c) => c !== 'repeat')
+    : [...LOCKABLE_CONTROLS];
+}
 
 /** A position this far (seconds) from where playback should have reached is a seek: publish it. */
 export const SEEK_JUMP_SEC = 5;
@@ -115,7 +128,7 @@ export function hubQueueItemId(slot, index) {
 /** A Plex track's art, as the content catalog serves it (a redirect to the image). */
 const plexArt = (trackId) => `/api/v1/display/plex/${encodeURIComponent(trackId)}`;
 
-export function mapLaneToSnapshot(lane, nowIso, hubQueue = null) {
+export function mapLaneToSnapshot(lane, nowIso, hubQueue = null, hubFeatures = null) {
   if (!isPlainObjectLike(lane)) return null;
   const color = lane.color;
   if (typeof color !== 'string' || color.length === 0) return null;
@@ -201,7 +214,11 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null) {
       position,
       queue: queueSnapshot,
       config: {
-        shuffle: false, repeat: 'off', shader: null, volume, locked: [...SPEAKER_LOCKED_CONTROLS],
+        // The lane's own mode (the hub's default is 'all'); published even while repeat is locked.
+        // Repeat unlocks only when the hub supports it and this lane does not refuse it (a profile lane).
+        shuffle: false, shader: null, volume,
+        repeat: isRepeatMode(lane.repeat) ? lane.repeat : 'all',
+        locked: lockedControlsFor({ repeat: hubFeatures?.repeat === true && lane.repeatSupported !== false }),
         // A speaker always plays at 1x unless the hub says otherwise; a remote that reads no rate shows
         // "speed unconfirmed" and drops the time left. The locked `rate` is what stops it offering speed.
         playbackRate: Number.isFinite(lane.playbackRate) && lane.playbackRate > 0 ? lane.playbackRate : 1,
@@ -227,6 +244,7 @@ export class HubFleetBridge {
   /** @type {Function|null} */ #unsubscribe = null;
   #started = false;
   /** @type {{ getQueue: (slot:number) => Promise<object> }|null} */ #queueSource = null;
+  /** @type {(() => string[])|null} */ #featuresSource = null;
   /** @type {number} */ #queueRefreshMs;
 
   /**
@@ -271,7 +289,7 @@ export class HubFleetBridge {
    *   clock?: { now: () => number }
    * }} deps
    */
-  constructor({ realtimeGateway, publishLane, logger, heartbeatMs = DEFAULT_HEARTBEAT_MS, clock, queueSource = null, queueRefreshMs = QUEUE_REFRESH_MS } = {}) {
+  constructor({ realtimeGateway, publishLane, logger, heartbeatMs = DEFAULT_HEARTBEAT_MS, clock, queueSource = null, featuresSource = null, queueRefreshMs = QUEUE_REFRESH_MS } = {}) {
     if (!realtimeGateway?.observeHubStatus || !realtimeGateway?.publishDeviceState) {
       throw new Error('HubFleetBridge: realtimeGateway required');
     }
@@ -282,6 +300,26 @@ export class HubFleetBridge {
     this.#clock = clock || Date;
     this.#queueRefreshMs = queueRefreshMs;
     this.attachQueueSource(queueSource);
+    this.attachFeaturesSource(featuresSource);
+  }
+
+  /**
+   * What the hub says it supports: a function returning the hub's feature
+   * names (`string[]`, e.g. the hub gateway's `features`). Attached afterwards
+   * like the queue source; without one, or when it throws, repeat stays locked.
+   * @param {(() => string[])|null} source
+   */
+  attachFeaturesSource(source) {
+    this.#featuresSource = typeof source === 'function' ? source : null;
+  }
+
+  #hubFeatures() {
+    try {
+      const list = this.#featuresSource?.();
+      return { repeat: Array.isArray(list) && list.includes('repeat') };
+    } catch {
+      return { repeat: false };
+    }
   }
 
   /**
@@ -392,7 +430,7 @@ export class HubFleetBridge {
     if (this.#clock.now() - nowMs >= 15000) return;
     let mapped = null;
     try {
-      mapped = mapLaneToSnapshot(lane, nowIso, this.#queueFor(lane, nowMs));
+      mapped = mapLaneToSnapshot(lane, nowIso, this.#queueFor(lane, nowMs), this.#hubFeatures());
     } catch (err) {
       this.#logger.debug?.('playback-hub.fleet-bridge.lane_map_error', {
         error: err?.message,

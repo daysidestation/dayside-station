@@ -79,6 +79,8 @@ export function mapHubStatus(json) {
     durationSec: json.duration,
     playbackRate: json.playback_rate,
     trackId: json.track_id,
+    repeat: json.repeat,
+    repeatSupported: json.repeat_supported,
     muted: json.muted,
     channels: json.channels,
     browserId: json.browser_id,

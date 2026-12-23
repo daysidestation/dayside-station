@@ -178,6 +178,10 @@ with tempfile.TemporaryDirectory() as td:
         (slots / "5" / ".repeat").unlink()
         st = web.slot_status({"slot": 5, "color": "test-a", "mac": "mac-test-5", "name": "speaker-test"})
         check(st.get("repeat") == "all", f"slot status default repeat {st.get('repeat')!r}")
+        check(st.get("repeat_supported") is True, f"plain lane supports repeat {st.get('repeat_supported')!r}")
+        st = web.slot_status({"slot": 5, "color": "test-p", "mac": "mac-test-5", "name": "speaker-test",
+                              "wind_down": {"fallback_queue": "1"}})
+        check(st.get("repeat_supported") is False, f"profile lane refuses repeat {st.get('repeat_supported')!r}")
     finally:
         web.SLOTS_DIR, web.is_connected = saved
 
