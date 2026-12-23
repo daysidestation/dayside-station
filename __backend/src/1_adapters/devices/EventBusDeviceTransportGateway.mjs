@@ -52,6 +52,8 @@ export class EventBusDeviceTransportGateway {
     if (!deviceId || typeof deviceId !== 'string') return Promise.reject(new Error('deviceId required'));
     if (typeof predicate !== 'function') return Promise.reject(new Error('predicate must be a function'));
     return this.#waitForTopic(DEVICE_STATE_TOPIC(deviceId), (payload) => {
+      // `unsure` replays a silent device's last snapshot; it cannot satisfy a wait.
+      if (payload?.reason === 'unsure') return undefined;
       const snapshot = payload?.snapshot; return snapshot && predicate(snapshot) ? snapshot : undefined;
     }, timeoutMs, `waitForStateChange timed out after ${timeoutMs}ms for ${deviceId}`, 'STATE_WAIT_TIMEOUT');
   }
@@ -86,9 +88,13 @@ export class EventBusDeviceTransportGateway {
     const publish = this.#eventBus.broadcast?.bind(this.#eventBus) ?? this.#eventBus.publish?.bind(this.#eventBus);
     return publish?.(DEVICE_START_TOPIC(deviceId), status);
   }
-  publishDeviceState({ deviceId, snapshot, reason, ts }) {
+  publishDeviceState({ deviceId, snapshot, reason, ts, ageMs }) {
     const publish = this.#eventBus.broadcast?.bind(this.#eventBus) ?? this.#eventBus.publish?.bind(this.#eventBus);
-    return publish?.(DEVICE_STATE_TOPIC(deviceId), buildDeviceStateBroadcast({ deviceId, snapshot, reason, ts }));
+    // `ageMs`: how long ago the device was last heard (server clock), as the subscribe replay carries it.
+    return publish?.(DEVICE_STATE_TOPIC(deviceId), {
+      ...buildDeviceStateBroadcast({ deviceId, snapshot, reason, ts }),
+      ...(Number.isFinite(ageMs) ? { ageMs } : {}),
+    });
   }
   subscribeHandlerActivity(listener) {
     return this.#eventBus.onClientMessage((_clientId, message) => {

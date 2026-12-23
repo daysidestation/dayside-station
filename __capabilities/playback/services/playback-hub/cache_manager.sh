@@ -4,12 +4,26 @@
 
 # Short, stable hash of a queue's ORDERED contentId membership. Two queues
 # with the same ids in the same order hash equal; reorder/add/remove differs.
+# Mode `set` hashes the sorted ids instead: a queue the backend shuffles on
+# every fetch (a cast that asked for shuffle) keeps its hash while the same
+# items come back in a new order; an added or removed item still changes it.
 # Empty or invalid JSON yields a stable (non-crashing) hash of the empty stream.
 # Portable: GNU coreutils ships `sha1sum`; macOS ships `shasum`. Try sha1sum
 # first, fall back to shasum.
-queue_membership_hash() { # queue_json -> 12-char hash of ordered contentIds
-    echo "$1" | jq -r '.items[].contentId' 2>/dev/null \
-        | { sha1sum 2>/dev/null || shasum; } | cut -c1-12
+queue_membership_hash() { # queue_json [ordered|set] -> 12-char hash of contentIds
+    if [[ "${2:-ordered}" == set ]]; then
+        echo "$1" | jq -r '.items[].contentId' 2>/dev/null | LC_ALL=C sort \
+            | { sha1sum 2>/dev/null || shasum; } | cut -c1-12
+    else
+        echo "$1" | jq -r '.items[].contentId' 2>/dev/null \
+            | { sha1sum 2>/dev/null || shasum; } | cut -c1-12
+    fi
+}
+
+# The membership mode for a queue URL: `set` when it asks the backend to
+# shuffle (the order changes on every fetch), else `ordered`.
+membership_hash_mode() { # queue_url -> ordered|set
+    if [[ "$1" =~ [?\&]shuffle=(true|1)(\&|$) ]]; then echo set; else echo ordered; fi
 }
 
 cache_path() { echo "$CACHE_DIR/$1.mp3"; }
@@ -269,23 +283,26 @@ cache_meta_backfill() { # plex_id
 # (playlist membership/order) has drifted from what we primed, and reconcile
 # the running mpv to match. Cheap no-op when nothing changed (hash compare).
 #
-# Reconcile ordering decision: there is NO .bg_done waiter here (unlike
-# start_playback / refresh_loop). After rebuild reprimes the first N tracks +
-# writes .bg_remaining, we (1) fork spawn_bg_downloader to cache+append the
-# remainder, then (2) immediately loadlist-replace the freshly primed set into
-# the live mpv (position-preserving). The full set then arrives via
-# spawn_bg_downloader's incremental `loadfile append` to live mpv. We do NOT
-# add a second .bg_done reconcile-waiter because the immediate loadlist plus the
-# bg's live appends already keep mpv in sync with the new membership — a waiter
-# would only matter if mpv could not be appended to live, which is not the case
-# once the socket exists. rebuild already rewrote .membership (baseline), so the
-# next tick is a no-op.
+# Reconcile ordering: the rebuild LEADS with the track mpv is playing (its
+# plex id, when it is still in the new queue), so with one track primed that
+# track is the primed one and survives the position-preserving loadlist instead
+# of restarting at track 1 (2026-12-22: with LAZY_PRIME_COUNT=1 a drift used to
+# put mpv on track 1 at 0:00). Nothing playing, or the playing track gone from
+# the new queue: the rebuild starts at track 1 as before. Then (1) any older
+# downloader is stopped (its appends belong to the old list), (2) the new one
+# caches + live-appends the remainder in play order, (3) the primed set is
+# loadlisted now, and (4) when the rebuild led with the playing track, once the
+# download is done (.bg_done, after playlist_restore_order put the queue order
+# back) the full list is loadlisted again around the playing track, so mpv holds the queue in its own order (an
+# `off` cast ends at the real end, prev/next follow the queue). rebuild
+# already rewrote .membership (baseline), so the next tick is a no-op.
 #   args: slot name queue_url shuffle
 reconcile_slot_membership() {
     local slot="$1" name="$2" queue_url="$3" shuffle="$4" dir; dir="$(slot_dir "$slot")"
     local qjson; qjson=$(curl_api "$queue_url") || { logev "$name" reconcile.skip slot="$slot" reason=api_down; return 0; }
     is_valid_queue_json "$qjson" || { logev "$name" reconcile.skip slot="$slot" reason=bad_json; return 0; }
-    local newhash oldhash; newhash=$(queue_membership_hash "$qjson")
+    local hmode; hmode=$(membership_hash_mode "$queue_url")
+    local newhash oldhash; newhash=$(queue_membership_hash "$qjson" "$hmode")
     oldhash=$(cat "$dir/.membership" 2>/dev/null || echo "")
     if [[ -z "$oldhash" ]]; then
         # No baseline yet (e.g. mpv started before this code shipped): establish
@@ -312,13 +329,53 @@ reconcile_slot_membership() {
         logev "$name" reconcile.skip slot="$slot" reason=lock_busy
         exec 9>&-; return 0
     fi
-    if ! rebuild_playlist_from_queue "$slot" "$name" "$qjson" "$shuffle"; then
+    # Read the playing track BEFORE anything is stopped or dropped. An empty
+    # read from a live mpv (an IPC timeout, a file switch) is not "nothing
+    # playing": retry once, and if it is still empty skip this tick, so the
+    # rebuild never leads with track 1 and restarts a working speaker. Only an
+    # mpv that answers it has nothing loaded (playlist-pos < 0) rebuilds from
+    # track 1, as does a slot with no socket.
+    local cur_id=""
+    if [[ -S "$dir/mpv-socket" ]]; then
+        cur_id=$(mpv_current_plexid "$dir/mpv-socket")
+        if [[ -z "$cur_id" ]]; then
+            sleep "${RECONCILE_CUR_RETRY_S:-0.5}"
+            cur_id=$(mpv_current_plexid "$dir/mpv-socket")
+        fi
+        if [[ -z "$cur_id" ]]; then
+            local _pp; _pp=$(mpv_get_prop "$dir/mpv-socket" playlist-pos) || _pp=""
+            if ! [[ "$_pp" =~ ^-[0-9]+$ ]]; then
+                logev "$name" reconcile.skip slot="$slot" reason=no_current
+                exec 9>&-; return 0
+            fi
+        fi
+    fi
+    local old_pid; old_pid=$(cat "$dir/downloader.pid" 2>/dev/null)
+    if [[ "$old_pid" =~ ^[0-9]+$ ]] && kill -0 "$old_pid" 2>/dev/null; then
+        kill "$old_pid" 2>/dev/null || true
+        logev "$name" bg.superseded slot="$slot" pid="$old_pid"
+    fi
+    rm -f "$dir/downloader.pid" "$dir/.playlist_order"
+    if ! rebuild_playlist_from_queue "$slot" "$name" "$qjson" "$shuffle" "" "$qjson" "$cur_id" "$hmode"; then
         logev "$name" reconcile.fail slot="$slot" reason=rebuild
         exec 9>&-; return 1
     fi
     # rebuild_playlist_from_queue rewrote playlist.m3u + .membership + .bg_remaining.
+    # It led with the playing track (.playlist_order written): the full list
+    # is reloaded in queue order once the download is done. Otherwise the
+    # order already is the queue's and nothing waits, as before.
+    local reorder=no
+    [[ -f "$dir/.playlist_order" ]] && { reorder=yes; rm -f "$dir/.bg_done"; }
     spawn_bg_downloader "$slot" "$name"
-    loadlist_replace_preserving_pos "$slot" "$name"
+    # resume_eof_if_more: an `off` cast whose track ended before the next one
+    # arrived plays on; one that finished its queue stays finished.
+    loadlist_replace_preserving_pos "$slot" "$name" resume_eof_if_more
+    if [[ "$reorder" == yes ]]; then
+        ( exec 9>&-; set +e
+          # .bg_done is left in place: warm reuse reads it.
+          for _ in $(seq 1 120); do [[ -f "$dir/.bg_done" ]] && break; sleep 1; done
+          loadlist_replace_preserving_pos "$slot" "$name" resume_eof_if_more ) &
+    fi
     logev "$name" playlist.reconciled slot="$slot" \
           file_count="$(grep -c '^/' "$dir/playlist.m3u" 2>/dev/null || echo 0)"
     exec 9>&-

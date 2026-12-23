@@ -10,7 +10,7 @@ import { fixedManifest } from './parity.mjs'
 import { firmwareSources, verifyFirmwareEntry, ownerHeader } from './firmwareEntry.mjs'
 import { deviceEvidence } from './deviceEvidence.mjs'
 import { hostEvidence } from './hostEvidence.mjs'
-import { inventory, projectFor } from './inventory.mjs'
+import { androidFeature, inventory, projectFor } from './inventory.mjs'
 
 const traverse = traverseModule.default ?? traverseModule
 const owner = path => path.match(/^(?:__app_modules\/[^/]+\/[^/]+|__(?:capabilities|platforms)\/[^/]+)/)?.[0]
@@ -45,7 +45,7 @@ const drivers = new Map([
 
 // Cross-artifact tests inspect exact counterparts. These pairs grant no
 // executable imports and do not apply to neighboring scripts or resources.
-const android = '__platforms/android/capabilities/'
+const feature = name => '__capabilities/' + (name === 'webview-host' ? 'screen-host' : name) + '/android/' + name + '/'
 const schoolFirmware = school + '/esp32/ticalc/'
 const contractReads = new Map([
   [calculator + '/tools/foreground-listener-contract.test.mjs', [
@@ -60,9 +60,9 @@ const contractReads = new Map([
     schoolFirmware + 'SchoolCalcRelaySession.h', schoolFirmware + 'CalculatorRelay.h',
   ]],
   ['__backend/src/1_adapters/devices/OrderedLockdownWire.test.mjs',
-    [android + 'lockdown/payload/src/test/resources/ordered-lockdown.json']],
+    [feature('lockdown') + 'payload/src/test/resources/ordered-lockdown.json']],
   ['__capabilities/playback/server/application/usecases/DecideQualityStep.throttle.test.mjs',
-    [android + 'media-service/shell/src/test/resources/delivery/throttle-2x-720.json']],
+    [feature('media-service') + 'shell/src/test/resources/delivery/throttle-2x-720.json']],
   ['tests/unit/device/boundaries.test.mjs', [
     '__platforms/android/tools/port-check.mjs',
     '__platforms/android/tools/verify-build.mjs',
@@ -72,7 +72,7 @@ const contractReads = new Map([
     '__app_modules/media/media/services/ytdlp-fetch/server.mjs',
   ]],
   ['tests/unit/device/dependencies.test.mjs', ['__app_modules/wellness/fitness/services/fitness-controller/Dockerfile']],
-  ['tests/unit/device/build.test.mjs', [android + 'webview-host/payload/build.gradle']],
+  ['tests/unit/device/build.test.mjs', [feature('webview-host') + 'payload/build.gradle']],
 ])
 
 const integrationTargets = new Map([
@@ -87,6 +87,11 @@ const integrationTargets = new Map([
   ['tests/integrated/device/share.test.mjs', '__app_modules/household/share/chromium/share/destination.js'],
   ['tests/integrated/device/fitnessIngress.test.mjs', '__app_modules/wellness/fitness/services/fitness-controller/src/dataPathHealth.mjs'],
 ])
+
+// An owner's Android feature builds against these platform modules. Features
+// reach each other through core/spi; a direct dependency is listed here.
+const androidKit = /^__platforms\/android\/(?:core|core-testing|shell-api|shell-kit|shell-kit-compose|gradle)(?:\/|$)/
+const featureUses = new Map([['car-actions', ['android-auto', 'quick-input']]])
 
 // The caller supplies generated only after verifying the generator's exact bytes and selections.
 export function classify({ from, to, kind, generated = false }) {
@@ -109,6 +114,9 @@ export function classify({ from, to, kind, generated = false }) {
   // A platform folder contains independent APKs and board projects. Keep
   // physical owner boundaries even when a split input shares its recipe.
   if (source && source === target && projectFor(from) === projectFor(to)) return 'allow'
+  const user = androidFeature(from)
+  if (user && ['gradle', 'jvm', 'rootFile'].includes(kind)
+      && (androidKit.test(to) || featureUses.get(user.name)?.includes(androidFeature(to + '/')?.name))) return 'allow'
   if (kind === 'path' || kind === 'process') return 'review'
   if (source && (server(to) || to.startsWith('tests/'))) return 'deny'
   if (target && server(from)) return 'deny'
@@ -493,7 +501,13 @@ export function deviceReport(files, { layout = 'current', projectRoot = process.
       return null
     }
     if (kind === 'gradle' || kind === 'rootFile') {
-      let root = dirname(file)
+      const half = /^:capabilities:([\w-]+)(?::([\w-]+))?$/.exec(spec)
+      if (kind === 'gradle' && half) {
+        const own = [...paths].find(p => p.endsWith('/capability.yml') && androidFeature(p)?.name === half[1])
+        if (own) return join(dirname(own), half[2] ?? '')
+      }
+      // An owner's feature is a module of the Android platform's Gradle project.
+      let root = androidFeature(file) ? projectFor(file).destination : dirname(file)
       while (root !== '.' && !['settings.gradle', 'settings.gradle.kts'].some(f => paths.has(join(root, f)))) root = dirname(root)
       if (kind === 'rootFile') return join(root, spec)
       if (spec.includes('$')) return null
@@ -550,7 +564,7 @@ export function deviceReport(files, { layout = 'current', projectRoot = process.
     // Only the exact reviewed comparison table may name inputs in another
     // project. Still report each side of any edited or unrecognized row.
     const reviewedPorts = portMap &&
-      createHash('sha256').update(portMap).digest('hex') === '47fc19848dcebf43dccb8a547e43a1c30f45c0b22c936e25aa74870953329594'
+      createHash('sha256').update(portMap).digest('hex') === '2a63c61a9bd511915d0596bb842ba9fce8bb805298c662851cf3779002bc9a11'
     const contract = relevant ? deviceEvidence(file, text, files, links, destination)
       : hostEvidence(file, text, files, links, device, destination, projectRoot)
     function emit(line, kind, spec, tail, parsed = false, hint = false, runtime = false, path, executableInput = false) {
@@ -561,7 +575,7 @@ export function deviceReport(files, { layout = 'current', projectRoot = process.
       if (kind === 'gradle' && (!spec || spec.includes('$')) && gradleProjects) {
         const projects = gradleProjects(file, text.split('\n')[line - 1]?.trim())
         if (projects?.length && projects.every(p => /^:[\w:-]+$/.test(p))) {
-          for (const project of projects) emit(line, kind, project)
+          for (const project of projects) emit(line, kind, project, 'device-selection')
           return
         }
       }
@@ -612,7 +626,7 @@ export function deviceReport(files, { layout = 'current', projectRoot = process.
         && resolved === board.destination + '/firmware/src/' + spec
         && drivers.get(basename(board.destination))?.includes(spec)
       const testInput = kind === 'rootFile' && tail === 'test-input'
-        && from === android + 'quick-input/shell/build.gradle'
+        && from === feature('quick-input') + 'shell/build.gradle'
         && to === '__capabilities/device-dispatch/shared/zoomInviteCases.json'
       const entry = kind === 'process' && (
         ((file === 'tests/_lib/fitness-test-utils.mjs' || proof?.type === 'simulation') && to === '__app_modules/wellness/fitness/services/fitness-controller/simulation.mjs')
@@ -649,8 +663,12 @@ export function deviceReport(files, { layout = 'current', projectRoot = process.
         (kind === 'rootFile' && externalNative?.(file, kind, spec)) ||
         (kind === 'include' && spec === 'config.h' && generatedConfig?.(file)))
       const scope = visited.size && !resolved ? 'dependency' : provisioning ? 'provisioning' : data || operation?.scope === 'data' ? 'data' : host ? 'host' : 'dependency'
-      const policyComparison = reviewedPorts && line === 21 && kind === 'read' && !visited.size && to && to === spec
-      const decision = kind === 'registration' ? 'deny' : contribution || driver || entry || testInput || policyComparison ? 'allow'
+      // The platform's reviewed build scripts include whichever features a
+      // device selected. A script that names one feature stays denied.
+      const selection = kind === 'gradle' && tail === 'device-selection'
+        && from.startsWith('__platforms/android/') && androidFeature(to + '/') && !visited.size
+      const policyComparison = reviewedPorts && [21,22].includes(line) && kind === 'read' && !visited.size && to && to === spec
+      const decision = kind === 'registration' ? 'deny' : contribution || driver || entry || testInput || selection || policyComparison ? 'allow'
         : classify({ from, to, kind, generated })
       const projected = layout === 'projected'
       edges.push({ from: projected ? from : file, line, kind, scope, spec, to: projected ? to : resolved,

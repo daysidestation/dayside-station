@@ -1,0 +1,262 @@
+[
+  {
+    "from": "installation",
+    "note": "The household connects outward",
+    "message": {
+      "type": "hello",
+      "versions": [
+        1
+      ],
+      "installation": "home-one",
+      "key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEyxLM5OrHcKJWQX6wrj0ZjTRrIyR0LjGWQZZSn6iOe9_uxPkqSXT_1wXqmmcFxiX8ENoskOmAagRQvKx9nc3G8w",
+      "nonce": "cSc_gxhpA5JMclhBW24qEA",
+      "features": []
+    }
+  },
+  {
+    "from": "relay",
+    "note": "The relay proves itself first",
+    "message": {
+      "type": "challenge",
+      "version": 1,
+      "relay": "relay.example",
+      "nonce": "Pwrn1_54nKutQY36tU2iLw",
+      "sig": "Xqnzc0nTDP4i3NN31huAeXCd6GNKbvs69KzQJ15TPZUL6txpO7ImGGr5egSNO1thphb_k7Lslxa8vvBPNBeaaw"
+    }
+  },
+  {
+    "from": "installation",
+    "note": "First connection only: `pairing`",
+    "message": {
+      "type": "prove",
+      "sig": "EtdW8fQxOMghnHD6AjX9-12r9spmuQutuYpyXvFtEF7tDft93QXdX0eY5gywqObj6j67wg8F2gw9jhCI75akpA",
+      "pairing": "Smrq94Enp2_wCgBmJbaaBCWh07wYh1U_D555xG1kFL4"
+    }
+  },
+  {
+    "from": "relay",
+    "note": "The connection is current",
+    "message": {
+      "type": "ready",
+      "epoch": 1,
+      "time": 1893456000000,
+      "frameBytes": 32768,
+      "heartbeatMs": 240000,
+      "features": []
+    }
+  },
+  {
+    "from": "guest",
+    "note": "A browser opens the invitation link",
+    "message": {
+      "type": "join",
+      "versions": [
+        1
+      ],
+      "installation": "home-one"
+    }
+  },
+  {
+    "from": "relay",
+    "note": "The household is reachable",
+    "message": {
+      "type": "status",
+      "online": true,
+      "time": 1893456000000,
+      "frameBytes": 32768
+    }
+  },
+  {
+    "from": "guest",
+    "note": "The secret itself is never sent",
+    "message": {
+      "type": "request",
+      "id": "uNZY_jhoGZhpjJHoGEzOUg",
+      "session": "none",
+      "operation": "session.open",
+      "resource": "",
+      "deadline": 1893456030000,
+      "body": "{\"invitation\":\"invitation-1\",\"key\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEVK28ArmP90eC_MsxZhxByTUajGfbDsqma1EJCML1O7yRVjsCiL4dS6pjAx7YQvPeXFcLIidwBEYzZ3a5VvYZNg\",\"proof\":\"QGiML3xbp2l-nu2D3lHemGQrRUAEv6lUAxWU3COjjos\"}",
+      "sig": "yMrJfybKJDDe64dJTui6sGaHtARNUanm_NxCsoZDHIeAeIq7y6ZESZ6Q8UAw3EcKSqQbrx6NsiyKNO0rC6VFow"
+    }
+  },
+  {
+    "from": "installation",
+    "note": "The household opens a session",
+    "message": {
+      "type": "response",
+      "id": "uNZY_jhoGZhpjJHoGEzOUg",
+      "ok": true,
+      "body": "{\"session\":\"session-1\",\"expiresAt\":1893459600000}",
+      "sig": "H3AcTc4ZKZmcEa9IdNpjpU4Df6cTtKuCfZCL7riCiF1hVHSIIYBfz0d6YtyICBhR8GFicVqIgnL1PIe24YEgAQ",
+      "via": "connection-7"
+    }
+  },
+  {
+    "from": "guest",
+    "note": "One permitted album",
+    "message": {
+      "type": "request",
+      "id": "-bkXEzZhwp__gWaSPW2HlQ",
+      "session": "session-1",
+      "operation": "albums.view",
+      "resource": "lake",
+      "deadline": 1893456030000,
+      "body": "null",
+      "sig": "-L6jrELjm4Rm7vYZ950Oa3ic6pm0X_qTeSfVN6P79ALb_lKr0ijbLLgwrzdqLnk02HdK4HfTyHJCVLpU3vRf_g"
+    }
+  },
+  {
+    "from": "installation",
+    "note": "Only the permitted fields",
+    "message": {
+      "type": "response",
+      "id": "-bkXEzZhwp__gWaSPW2HlQ",
+      "ok": true,
+      "body": "{\"title\":\"Lake\",\"photos\":12}",
+      "sig": "gxlobFGCA6WnPn4oGdawBW2IrQKKi9sgCkqjheHJBnn-LCsO9W0A9zuvSuNmCnQShHvRipuwEG5PaR6VhGvDOg",
+      "via": "connection-7"
+    }
+  },
+  {
+    "from": "installation",
+    "note": "Another album",
+    "message": {
+      "type": "response",
+      "id": "VL8XvSEqqO1ZHbHlyvalOQ",
+      "ok": false,
+      "code": "forbidden",
+      "sig": "Fg51r9cuTFk3OpATN5bpsA1QC5WAck-LY3f7n-_KD5YIJIgQxsbgUPj7Pqj0olnk62rEQ3RTmuj8quYJiCCsCg",
+      "via": "connection-7"
+    }
+  },
+  {
+    "from": "guest",
+    "note": "Live readings, room for 16",
+    "message": {
+      "type": "subscribe",
+      "id": "ZcYmt8xFTvaj5aqZ4Catgw",
+      "session": "session-1",
+      "operation": "metrics.live",
+      "resource": "workout",
+      "deadline": 1893456030000,
+      "body": "null",
+      "sig": "K_JXXA63AwLFFZYdpY1AFWSGj19CDdhNnyRpcfVspbAAdFTp9NB19yibsVXOejevLH3PFvVqXbGueEu7axupUg",
+      "credit": 16
+    }
+  },
+  {
+    "from": "installation",
+    "note": "The first event",
+    "message": {
+      "type": "event",
+      "id": "ZcYmt8xFTvaj5aqZ4Catgw",
+      "seq": 1,
+      "body": "{\"heartRate\":120}",
+      "sig": "AEDnh8tospJZ8fKhN6UP36zrbGr7IKUoBmaGEqa99QkZrpXyyTAPTw1C1M42E-1-lv44HTMVVkwcqc7V5Ry08w",
+      "via": "connection-7"
+    }
+  },
+  {
+    "from": "guest",
+    "note": "Room for 8 more",
+    "message": {
+      "type": "credit",
+      "id": "ZcYmt8xFTvaj5aqZ4Catgw",
+      "add": 8
+    }
+  },
+  {
+    "from": "installation",
+    "note": "The owner ended the session",
+    "message": {
+      "type": "close",
+      "id": "ZcYmt8xFTvaj5aqZ4Catgw",
+      "code": "session_invalid",
+      "sig": "oTStQflvnnCOJIK6RTA47oxVW2L-WcKOBgWOgIfnEDKTUWzHotdfv1YAwWvi0KCaRTCNTz6U09_a-wVp2_aMfQ",
+      "via": "connection-7"
+    }
+  },
+  {
+    "from": "guest",
+    "note": "Stop a stream",
+    "message": {
+      "type": "unsubscribe",
+      "id": "ZcYmt8xFTvaj5aqZ4Catgw"
+    }
+  },
+  {
+    "from": "guest",
+    "note": "Stop waiting",
+    "message": {
+      "type": "cancel",
+      "id": "-bkXEzZhwp__gWaSPW2HlQ"
+    }
+  },
+  {
+    "from": "relay",
+    "note": "The guest closed the page",
+    "message": {
+      "type": "gone",
+      "via": "connection-7"
+    }
+  },
+  {
+    "from": "any",
+    "note": "Still here",
+    "message": {
+      "type": "ping",
+      "t": 1893456000000
+    }
+  },
+  {
+    "from": "any",
+    "note": "So am I",
+    "message": {
+      "type": "pong",
+      "t": 1893456000000
+    }
+  },
+  {
+    "from": "installation",
+    "note": "A new household key",
+    "message": {
+      "type": "rotate",
+      "key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEapOxG5iUSc90pZ72TcI9lAnZG0xibI0YHNodT-teMyFLbios5rcBHmXfeJMuzrvApvUGGIz_6wveerDOBuWcgA",
+      "oldSig": "ThWcoDZJhIF-6EBuAyzVhlD4ob8OekUP9dH3wEfvH9D6edNDBqBVo8fDs1coMFLg2P99dwgrwXMmBroxopL0YA",
+      "newSig": "7GCJ0tverbY0v_BDup5Q9T8seFAlrAGR2kXVMWj9YQvvJ1M99ljt8vaPS27L_lLr8CLNEO080ycMUX-WQqdBFA"
+    }
+  },
+  {
+    "from": "relay",
+    "note": "In force",
+    "message": {
+      "type": "rotated"
+    }
+  },
+  {
+    "from": "relay",
+    "note": "The provider is about to close",
+    "message": {
+      "type": "goaway",
+      "reason": "expired",
+      "waitMs": 1000
+    }
+  },
+  {
+    "from": "relay",
+    "note": "Nobody to carry it to",
+    "message": {
+      "type": "error",
+      "id": "-bkXEzZhwp__gWaSPW2HlQ",
+      "code": "offline"
+    }
+  },
+  {
+    "from": "installation",
+    "note": "The end of the pairing",
+    "message": {
+      "type": "unpair"
+    }
+  }
+]

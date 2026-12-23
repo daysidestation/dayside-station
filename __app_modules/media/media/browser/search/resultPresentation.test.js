@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { displayTitle, resultSubtitle, formatDuration } from "./resultPresentation.js";
+import { displayTitle, resultSubtitle, formatDuration, rowSubtitle } from "./resultPresentation.js";
 
 describe('resultSubtitle', () => {
   it('names a household list by its kind and entry count', () => {
@@ -115,5 +115,50 @@ describe('resultSubtitle by library kind (2026-11-27: audiobooks read "Track")',
     expect(resultSubtitle({ type: 'track', metadata: { type: 'track', librarySectionTitle: 'Music' } })).toBe('Music · Song');
     expect(resultSubtitle({ type: 'movie', duration: 6000 })).toBe('Film · 1 hr 40 min');
     expect(resultSubtitle({ type: 'movie', duration: 6000, metadata: { librarySectionTitle: 'Movies' } })).toBe('Film · 1 hr 40 min');
+  });
+});
+
+describe('resultSubtitle tells same-titled tracks apart', () => {
+  // The metadata the Plex search mapper sends for a music track.
+  const plexTrack = (album) => ({
+    id: 'plex:1', title: 'Same Title', mediaType: 'audio',
+    metadata: { type: 'track', librarySectionTitle: 'Music', album, parentTitle: album, artist: 'Test Artist', grandparentTitle: 'Test Artist' },
+  });
+
+  it('names the artist and album, and spends the width on them rather than the library name', () => {
+    expect(resultSubtitle(plexTrack('Test Album A'))).toBe('Song \u00b7 Test Artist \u2014 Test Album A');
+    expect(resultSubtitle(plexTrack('Test Album A'))).not.toBe(resultSubtitle(plexTrack('Test Album B')));
+  });
+
+  it('reads the top-level copy the list API makes of a result\'s parents', () => {
+    const row = { id: 'x:1', type: 'track', parentTitle: 'Test Album', grandparentTitle: 'Test Artist' };
+    expect(resultSubtitle(row)).toBe('Song \u00b7 Test Artist \u2014 Test Album');
+  });
+
+  it('shows the album alone when no artist is carried', () => {
+    expect(resultSubtitle({ id: 'x:1', type: 'track', parentTitle: 'Test Album' })).toBe('Song \u00b7 Test Album');
+  });
+
+  it('adds no empty segment or trailing separator without a parent', () => {
+    expect(resultSubtitle({ type: 'track', metadata: { type: 'track', librarySectionTitle: 'Music' } })).toBe('Music \u00b7 Song');
+  });
+
+  it('leaves a non-track row alone even if it carries a parent', () => {
+    const row = { id: 'x:2', type: 'episode', parentTitle: 'Season 1', metadata: { librarySectionTitle: 'TV Shows' } };
+    expect(resultSubtitle(row)).not.toContain('Season 1');
+  });
+});
+
+describe('rowSubtitle', () => {
+  const row = { id: 'x:1', type: 'track', metadata: { artist: 'Test Artist', album: 'Test Album' } };
+  it('is the plain line without a status', () => {
+    expect(rowSubtitle(row, undefined)).toBe(resultSubtitle(row));
+  });
+  it('follows a track\'s artist and album with the status', () => {
+    expect(rowSubtitle(row, 'On Test Speaker')).toBe('Test Artist \u2014 Test Album \u00b7 On Test Speaker');
+  });
+  it('is the status alone for a track with no parents, or any other row', () => {
+    expect(rowSubtitle({ id: 'x:2', type: 'track' }, 'On Test Speaker')).toBe('On Test Speaker');
+    expect(rowSubtitle({ id: 'x:3', type: 'movie' }, 'On Test Speaker')).toBe('On Test Speaker');
   });
 });

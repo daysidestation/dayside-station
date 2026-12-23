@@ -9,7 +9,7 @@ import { chosenRouter, isAddressHandoff, httpMiddlewareOperations, isTerminalHtt
 
 import { registeredBindingDTO } from './registeredDispatch.mjs';
 import { inheritHttp } from './inheritedHttp.mjs';
-import { contractParentKey, dispatchContract, supportsExplorerAssumption } from './contractDispatch.mjs';
+import { contractParentKey, dispatchContract, noteOperation, supportsExplorerAssumption } from './contractDispatch.mjs';
 import { selectHttpContract } from './routerPolicies.mjs';
 import { refusalForStatus } from '#apps/auth/AccessTelemetry.mjs';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
@@ -387,12 +387,20 @@ function surveyRoutes({ root, Router, mounts, sources, binding, liveCatalog, edg
   if (binding) for (const [layer, { original, methods }] of contractLayers) {
     const legacy = layer.handle;
     const { runtime } = binding;
+    // With every owner's contract installed, a route none of them declares is a mistake. It does not run.
+    const refusesUndeclared = () => binding.enforce && runtime.contractsComplete?.() === true;
+    const undeclared = res => {
+      runtime.accessService.telemetry?.start().finish({ effect: 'deny', reason: 'unknown_operation' });
+      return res.sendStatus(403);
+    };
     layer.handle = async function contractHttp(req, res, next) {
       const candidates = [...(methods.get(req.method) ?? methods.get('*') ?? new Map()).values()];
       const selected = candidates.filter(candidate => runtime.catalog.contractVariants(candidate.parent).length);
       if (!selected.length) {
         const retired = candidates.some(({ legacyKey }) => runtime.catalog.legacySurface(legacyKey) && !runtime.catalog.surface(legacyKey));
-        return retired ? res.sendStatus(403) : legacy.call(this, req, res, next);
+        if (retired) return res.sendStatus(403);
+        // Express also visits a POST layer for HEAD. That is no use of this route.
+        return refusesUndeclared() && candidates.length ? undeclared(res) : legacy.call(this, req, res, next);
       }
       // A layer under multiple literal mounts has separate operation keys.
       // Ambiguous aliases cannot inherit another mount's contract.
@@ -407,10 +415,11 @@ function surveyRoutes({ root, Router, mounts, sources, binding, liveCatalog, edg
         if (selected.some(candidate => runtime.catalog.registeredDispatchSurface(candidate.parent))
             && (!retained || runtime.catalog.registeredDispatchSurface(legacyKey))) return res.sendStatus(403);
         if (runtime.catalog.legacySurface(legacyKey) && !retained) return res.sendStatus(403);
-        return legacy.call(this, req, res, next);
+        return refusesUndeclared() ? undeclared(res) : legacy.call(this, req, res, next);
       }
       const joined = runtime.catalog.registeredDispatchSurface(parent);
       if (joined) {
+        noteOperation(runtime.catalog, parent);
         if (runtime.catalog.legacySurface(legacyKey) !== joined || mountedGuard(legacyKey, layer) !== joined
             || req.headers['x-explorer-assumption'] !== undefined) return res.sendStatus(403);
         if (joined.surfaceId === 'finance-household'

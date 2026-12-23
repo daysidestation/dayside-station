@@ -356,9 +356,11 @@ public class DeviceCatalogTest {
 
     /** The real tree: the piano lists synth ahead of audio-guard, and the build would refuse the reverse. */
     @Test public void theRealAudioGuardDeclaresThatItStartsAfterTheSynth() throws Exception {
-        File da = new File("..").getCanonicalFile();
-        org.junit.Assume.assumeTrue(new File(da, "capabilities/audio-guard/capability.yml").isFile());
-        assertEquals(java.util.Collections.singletonList("synth"), Catalogs.load(da).capability("audio-guard").startsAfter);
+        File owners = new File("../../../__capabilities").getCanonicalFile();
+        java.util.Map<String, File> dirs = new java.util.TreeMap<>();
+        for (String name : new String[] { "audio-guard", "synth" }) dirs.put(name, new File(owners, name + "/android/" + name));
+        File none = new File(root(), "devices");
+        assertEquals(java.util.Collections.singletonList("synth"), DeviceCatalog.load(dirs, none).capability("audio-guard").startsAfter);
     }
 
     /** The app's name comes from the device file (D16); without one it is "Dayside". */

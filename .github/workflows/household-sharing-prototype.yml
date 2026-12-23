@@ -1,0 +1,34 @@
+# Started by hand. It uses made-up data and no secrets, and contacts no cloud account.
+name: Household sharing prototype
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  two-homes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+      - run: npm ci --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+      - run: npm ci --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+      - name: Cloudflare's runtime, for tests on this machine
+        run: mkdir "$RUNNER_TEMP/cf" && cd "$RUNNER_TEMP/cf" && npm init -y && npm install miniflare@5.20261217.1 esbuild
+      - name: Every relay, and two households
+        run: MINIFLARE="$RUNNER_TEMP/cf" npm run test:file -- __capabilities/connectivity __capabilities/sharing
+      - name: WireGuard, then a relay
+        run: sudo modprobe wireguard && node __capabilities/sharing/prototypes/two-homes/wireGuard.mjs

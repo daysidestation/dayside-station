@@ -19,20 +19,31 @@
  * it, a call for another item is skipped (`status: 'busy'`) rather than
  * stacking requests on a Plex that serializes them.
  *
- * A playback-hub speaker is skipped: its PLAY is the hub's own play command
- * (HubSpeakerLoad), which never uses a decision made here.
+ * A playback-hub speaker never uses a decision made here: its PLAY is the
+ * hub's own play command (HubSpeakerLoad). Its warm-up is the hub's instead
+ * (`hubSpeakers`, HubSpeakerLoad.prepare): cache the track the cast would
+ * start with, without a sound and without paging the speaker.
+ * Without `hubSpeakers` it is skipped.
  *
  * @module applications/devices/services
  */
 import { hubSpeakerColor } from './HubSpeakerLoad.mjs';
 
 export class DevicePlaybackPrepareService {
-  #prewarm; #configuration; #clock; #logger;
+  #prewarm; #hubSpeakers; #configuration; #clock; #logger;
   /** @type {Map<string, {contentId: string, promise: Promise<object>}>} */
   #inFlight = new Map();
 
-  constructor({ prewarm = null, configuration, clock = Date, logger = console } = {}) {
+  /**
+   * @param {Object} deps
+   * @param {Object|null} [deps.prewarm] - TranscodePrewarmService (screens)
+   * @param {{ owns(deviceId: string, device: Object): boolean,
+   *           prepare(deviceId: string, query: Object, ctx: {device: Object}): Promise<Object> }|null} [deps.hubSpeakers]
+   *   HubSpeakerLoad: a hub speaker's warm-up
+   */
+  constructor({ prewarm = null, hubSpeakers = null, configuration, clock = Date, logger = console } = {}) {
     this.#prewarm = prewarm?.prewarm ? prewarm : null;
+    this.#hubSpeakers = typeof hubSpeakers?.prepare === 'function' && typeof hubSpeakers?.owns === 'function' ? hubSpeakers : null;
     this.#configuration = configuration;
     this.#clock = clock;
     this.#logger = logger;
@@ -48,6 +59,9 @@ export class DevicePlaybackPrepareService {
   async prepare(deviceId, contentId) {
     const device = this.#configuration?.device?.(deviceId);
     if (!device) return { kind: 'not_found' };
+    if (this.#hubSpeakers && hubSpeakerColor(deviceId, device) && this.#hubSpeakers.owns(deviceId, device)) {
+      return this.#hubSpeakers.prepare(deviceId, { contentId }, { device });
+    }
     // A camera is a live feed, not catalog content (as in WakeAndLoad).
     if (!this.#prewarm || String(contentId).startsWith('camera:') || hubSpeakerColor(deviceId, device)) {
       return { kind: 'prepared', status: 'skipped', contentId: null, ms: 0 };

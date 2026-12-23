@@ -93,7 +93,9 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
     </>
   );
   const controlsAvailable = availability?.available !== false;
-  // A speaker's queue is the hub's own: no shuffle/repeat toggles or edits.
+  // A speaker's queue is the hub's own: what its snapshot locks (shuffle, edits;
+  // repeat only on a hub that cannot repeat) is not offered. An unlocked repeat
+  // is the speaker's own setting, sent through its controller like a screen's.
   const locked = lockedControls(snapshot);
   const dispatch = (thunk) => {
     if (controlsAvailable) fire(thunk);

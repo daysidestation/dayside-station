@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src *; base-uri 'none'; form-action 'none'">
+<title>Shared album</title>
+<style>
+  body { font: 1.125rem/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 46rem; padding: 1.5rem; color: #1d2329; background: #fbfaf7; }
+  figure { margin: 1.5rem 0; } img { width: 100%; border-radius: .5rem; display: block; background: #e6e2d9; } figcaption { margin-top: .5rem; }
+  @media (prefers-color-scheme: dark) { body { color: #ece8df; background: #17191c; } }
+</style>
+<main><h1 id="title">Opening the album</h1><p id="note" role="status"></p><div id="photos"></div></main>
+<script type="module" src="./album.mjs"></script>
+</html>

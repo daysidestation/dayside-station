@@ -17,7 +17,12 @@ Supported commands:
   loadlist <m3u> replace       -> replace in-memory playlist from m3u, pos=0
   loadfile <path> append       -> append to playlist
   set_property playlist-pos N  -> set pos
+  set_property <prop> <value>  -> stored; a later get_property <prop> reads it
+  seek <seconds> absolute      -> time-pos = seconds
   (anything else)              -> {"error":"success"}  (lenient, never crash)
+
+--log FILE appends every received command (one JSON line each) so a test can
+assert what was sent. --time-pos N gives `time-pos` a value (unset: null).
 
 State (playlist + pos) is shared across connections via module globals, so a
 test can query state through one socat call after mutating it through another.
@@ -41,6 +46,8 @@ MEDIA_TITLE = ""          # mpv `media-title`
 AUDIO_DEVICE = ""         # mpv `audio-device` (configured output sink)
 AUDIO_DEVICE_LIST = []    # mpv `audio-device-list` device names
 META = {}                 # mpv `metadata` / `metadata/by-key/<k>` (lowercase keys)
+PROPS = {}                # any other property a set_property (or seek) stored
+LOG_PATH = ""             # --log: append each received command here
 
 
 def _read_m3u(path):
@@ -94,6 +101,8 @@ def handle_command(cmd):
                     return {"data": META[key], "error": "success"}
                 # mpv reports an error for an absent tag key.
                 return {"error": "property unavailable"}
+            if prop in PROPS:
+                return {"data": PROPS[prop], "error": "success"}
             return {"data": None, "error": "success"}
 
         if op == "loadlist" and len(args) >= 2:
@@ -111,6 +120,14 @@ def handle_command(cmd):
                 POS = int(args[2])
             except (TypeError, ValueError):
                 pass
+            return {"error": "success"}
+
+        if op == "set_property" and len(args) >= 3:
+            PROPS[args[1]] = args[2]
+            return {"error": "success"}
+
+        if op == "seek" and len(args) >= 2:
+            PROPS["time-pos"] = args[1]
             return {"error": "success"}
 
     # Lenient default — unknown commands succeed but do nothing.
@@ -176,6 +193,9 @@ def _serve_conn(conn):
                 except (ValueError, UnicodeDecodeError):
                     resp = {"error": "invalid"}
                 else:
+                    if LOG_PATH:
+                        with open(LOG_PATH, "a") as fh:
+                            fh.write(json.dumps(cmd.get("command"), separators=(",", ":")) + "\n")
                     resp = handle_command(cmd)
                 # Compact separators to match real mpv's framing
                 # (`{"error":"success"}` with no spaces), which the bash
@@ -205,9 +225,16 @@ def main():
     ap.add_argument("--meta", default="",
                     help="comma-separated key=value embedded tags "
                          "(e.g. artist=Foo,album=Bar)")
+    ap.add_argument("--log", default="",
+                    help="append every received command to this file")
+    ap.add_argument("--time-pos", type=float, default=None,
+                    help="value for mpv `time-pos` (default: null)")
     args = ap.parse_args()
 
-    global PLAYLIST, POS, MEDIA_TITLE, AUDIO_DEVICE, AUDIO_DEVICE_LIST, META
+    global PLAYLIST, POS, MEDIA_TITLE, AUDIO_DEVICE, AUDIO_DEVICE_LIST, META, LOG_PATH
+    LOG_PATH = args.log
+    if args.time_pos is not None:
+        PROPS["time-pos"] = args.time_pos
     if args.playlist:
         PLAYLIST = [p for p in args.playlist.split(",") if p]
     POS = args.pos

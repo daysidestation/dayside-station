@@ -124,7 +124,7 @@ it('rejects static platform diagnostics before generation and streams explicit l
 })
 
 it('resolves a translated Android selection against its owner entry', () => {
-  const entry = '__platforms/android/capabilities/webview-host/payload/build.gradle'
+  const entry = '__capabilities/screen-host/android/webview-host/payload/build.gradle'
   const id = 'capability/screen-host/terminal'
   write(root, 'android/desk.yml', 'id: desk\npackage: org.example.desk\ncapabilities: [webview-host]')
   write(root, '__capabilities/screen-host/device-profiles/android/terminal.yml', 'schema: 1\nid: terminal\nmodule: ScreenHost')

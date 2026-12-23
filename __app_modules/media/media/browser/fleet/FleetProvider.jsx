@@ -112,10 +112,10 @@ export function FleetProvider({ children }) {
     return subscribeTopicKind('device-state', (msg) => {
       if (!msg.snapshot && msg.reason !== 'offline') return;
       // `staleAfterMs` is left at the store's default (DEVICE_STALE_AFTER_MS,
-      // 15s, §7.4's spec'd missed-heartbeat threshold). `isStale` here feeds
+      // 25s: the server's unsure threshold, so 2.5 missed beats of a 10s heartbeat). `isStale` here feeds
       // several OTHER consumers (RemoteSessionController, PeekPanel,
       // CastTargetProvider, AimLabel, useRemoteStopFeedback, FleetView's
-      // "Out of date") that all expect the 15s meaning — widening it to the
+      // "Out of date") that all expect this 25s meaning — widening it to the
       // fleet's own two-minute uncertainty window (previously done here)
       // silently widened staleness for all of them too. The two-minute
       // uncertainty re-render below is driven independently, without

@@ -39,8 +39,9 @@
  * Features: `features` is what the hub last said it supports. Read from
  * /api/status when its body carries them (an object `{slots, features}`),
  * otherwise from /api/features, fetched by getStatus() at most every
- * FEATURES_TTL_MS. Empty until seen: the hub and the backend deploy
- * separately, so nothing is assumed.
+ * FEATURES_TTL_MS (a read that got no answer: again after FEATURES_RETRY_MS).
+ * Empty until seen: the hub and the backend deploy separately, so nothing is
+ * assumed.
  */
 
 import { CommandResult } from "../../domain/playback-hub/value-objects/CommandResult.mjs";
@@ -79,6 +80,8 @@ export function mapHubStatus(json) {
     durationSec: json.duration,
     playbackRate: json.playback_rate,
     trackId: json.track_id,
+    repeat: json.repeat,
+    repeatSupported: json.repeat_supported,
     muted: json.muted,
     channels: json.channels,
     browserId: json.browser_id,
@@ -89,7 +92,7 @@ export function mapHubStatus(json) {
 }
 
 /** Remote actions `POST /api/playback/<slot>/<action>` accepts. */
-export const PLAYBACK_ACTIONS = Object.freeze(['toggle', 'play', 'pause', 'next', 'prev', 'seek', 'jump', 'volume', 'stop']);
+export const PLAYBACK_ACTIONS = Object.freeze(['toggle', 'play', 'pause', 'next', 'prev', 'seek', 'jump', 'volume', 'repeat', 'stop']);
 
 const hubMessage = (body) => {
   if (!body || typeof body !== 'object') return null;
@@ -111,6 +114,13 @@ export const COMMAND_TIMEOUT_SEC_DEFAULT = 30;
 /** How long a /api/features answer (or its absence) stands before asking again. */
 export const FEATURES_TTL_MS = 5 * 60 * 1000;
 
+/**
+ * How soon a features read that got no answer (unreachable, timeout, 5xx) is
+ * tried again. A failed read is never cached as "no features" for the TTL:
+ * until it is read, every cast starts at track 1 with repeat locked.
+ */
+export const FEATURES_RETRY_MS = 15 * 1000;
+
 const skipEntry = (color, reason, message) => (message ? { color, reason, message } : { color, reason });
 
 export class HttpPlaybackHubAdapter extends IPlaybackHubGateway {
@@ -121,6 +131,7 @@ export class HttpPlaybackHubAdapter extends IPlaybackHubGateway {
   /** @type {import('../../0_system/services/HttpClient.mjs').HttpClient} */ #httpClient;
   /** @type {string[]} */ #features = [];
   /** @type {number} epoch ms of the last features read (0 = never) */ #featuresAt = 0;
+  /** @type {boolean} whether the last features read got an answer */ #featuresAnswered = false;
   /** @type {() => number} */ #now;
 
   /**
@@ -163,21 +174,33 @@ export class HttpPlaybackHubAdapter extends IPlaybackHubGateway {
 
   /**
    * Ask the hub what it supports (GET /api/features), at most once per
-   * FEATURES_TTL_MS unless forced. A hub without the route (404) or one that
-   * cannot be reached leaves an empty list until the next try. Never throws.
+   * FEATURES_TTL_MS unless forced. An answer stands for the TTL: a list, or a
+   * hub without the route (404, an older hub: no features). A read that got
+   * no answer (unreachable, timeout, any other status) keeps what was known
+   * and is tried again after FEATURES_RETRY_MS. Never throws.
    * @param {{force?: boolean}} [opts]
    * @returns {Promise<string[]>}
    */
   async refreshFeatures({ force = false } = {}) {
-    if (!force && this.#featuresAt > 0 && this.#now() - this.#featuresAt < FEATURES_TTL_MS) {
+    const ttl = this.#featuresAnswered ? FEATURES_TTL_MS : FEATURES_RETRY_MS;
+    if (!force && this.#featuresAt > 0 && this.#now() - this.#featuresAt < ttl) {
       return this.features;
     }
+    // Stamped before the request so concurrent callers do not all ask; an
+    // unanswered read then waits only FEATURES_RETRY_MS.
     this.#featuresAt = this.#now();
     try {
       const response = await this.#request('GET', '/api/features', null);
-      const list = response.status === 200 ? response.body?.features : null;
-      this.#setFeatures(Array.isArray(list) ? list : []);
+      if (response.status === 200 || response.status === 404) {
+        const list = response.status === 200 ? response.body?.features : null;
+        this.#setFeatures(Array.isArray(list) ? list : []);
+        this.#featuresAnswered = true;
+      } else {
+        this.#featuresAnswered = false;
+        this.#logger.warn?.('playback-hub.features.unreadable', { status: response.status });
+      }
     } catch (err) {
+      this.#featuresAnswered = false;
       this.#logger.warn?.('playback-hub.features.unreadable', { error: err?.message, code: err?.code });
     }
     return this.features;
@@ -215,6 +238,7 @@ export class HttpPlaybackHubAdapter extends IPlaybackHubGateway {
     if (!Array.isArray(body) && Array.isArray(body.features)) {
       this.#setFeatures(body.features);
       this.#featuresAt = this.#now();
+      this.#featuresAnswered = true;
     } else {
       await this.refreshFeatures();
     }
@@ -346,6 +370,68 @@ export class HttpPlaybackHubAdapter extends IPlaybackHubGateway {
   }
 
   /**
+   * Set a slot's repeat mode (`POST /api/playback/<slot>/repeat {mode}`).
+   * A hub that refuses (409 `not_supported`, a profile slot) comes back as a
+   * `not_allowed` skip, like any other refusal in a CommandResult.
+   *
+   * @param {string} color
+   * @param {'off'|'one'|'all'} mode
+   * @param {number} slot - the slot the color is bound to
+   * @returns {Promise<CommandResult>}
+   */
+  async setRepeat(color, mode, slot) {
+    if (!Number.isInteger(slot) || slot < 1) {
+      throw new InfrastructureError('playback hub setRepeat: slot must be a positive integer', { code: 'INVALID_SLOT', value: slot });
+    }
+    const path = `/api/playback/${slot}/repeat`;
+    const response = await this.#request('POST', path, { mode }, this.#commandTimeoutMs);
+    if (response.status === 409 && response.body?.error === 'not_supported') {
+      return new CommandResult({ applied: [], skipped: [skipEntry(color, 'not_allowed')] });
+    }
+    const answer = this.#remoteAnswer(path, response);
+    if (answer.ok) return new CommandResult({ applied: [color], skipped: [] });
+    const reason = answer.reason === 'unknown_slot' ? 'unknown_target' : answer.reason === 'rejected' ? 'bad_request' : 'not_playing';
+    return new CommandResult({ applied: [], skipped: [skipEntry(color, reason, answer.message)] });
+  }
+
+  /**
+   * Warm a speaker someone picked (`POST /api/prewarm {slot, content_id?, link?}`):
+   * the hub caches the start track of `content_id` in the background and,
+   * unless `link` is false, pages it once if its link is down; never a sound.
+   * `link: false` is sent only when false (the hub's default is true). Refusals map as for
+   * setRepeat: 409 `not_supported` (a profile slot) is a `not_allowed` skip,
+   * 404 `unknown_target`, 400 `bad_request`.
+   *
+   * @param {string} color
+   * @param {number} slot - the slot the color is bound to
+   * @param {string|null} [contentId] - a hub content id (bare Plex id); omitted when absent
+   * @param {{link?: boolean}} [options] - `link: false`: cache only, never page
+   * @returns {Promise<CommandResult>}
+   */
+  async prewarm(color, slot, contentId = null, { link = true } = {}) {
+    if (!Number.isInteger(slot) || slot < 1) {
+      throw new InfrastructureError('playback hub prewarm: slot must be a positive integer', { code: 'INVALID_SLOT', value: slot });
+    }
+    const path = '/api/prewarm';
+    const body = { slot };
+    if (typeof contentId === 'string' && contentId.length > 0) body.content_id = contentId;
+    if (link === false) body.link = false;
+    const response = await this.#request('POST', path, body, this.#commandTimeoutMs);
+    if (response.status === 409 && response.body?.error === 'not_supported') {
+      return new CommandResult({ applied: [], skipped: [skipEntry(color, 'not_allowed')] });
+    }
+    const answer = this.#remoteAnswer(path, response);
+    if (answer.ok) {
+      this.#logger.debug?.('playback-hub.prewarm.answer', {
+        color, slot, link: answer.body?.link ?? null, caching: answer.body?.caching === true, deduped: answer.body?.deduped === true
+      });
+      return new CommandResult({ applied: [color], skipped: [] });
+    }
+    const reason = answer.reason === 'unknown_slot' ? 'unknown_target' : answer.reason === 'rejected' ? 'bad_request' : 'not_playing';
+    return new CommandResult({ applied: [], skipped: [skipEntry(color, reason, answer.message)] });
+  }
+
+  /**
    * GET /api/queue/<slot> — what the slot's player has queued.
    *
    * Answers `{ ok: true, current: number|null, items: [{index, plexId, title}] }`
@@ -423,6 +509,8 @@ export class HttpPlaybackHubAdapter extends IPlaybackHubGateway {
     }
     if (typeof playCommand.shuffle === 'boolean') body.shuffle = playCommand.shuffle;
     if (typeof playCommand.start === 'string' && playCommand.start.length > 0) body.start = playCommand.start;
+    if (typeof playCommand.repeat === 'string' && playCommand.repeat.length > 0) body.repeat = playCommand.repeat;
+    if (typeof playCommand.startSeconds === 'number') body.start_seconds = playCommand.startSeconds;
     if (playCommand.dispatchId) body.dispatch_id = playCommand.dispatchId;
     return body;
   }

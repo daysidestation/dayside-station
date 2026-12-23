@@ -79,7 +79,8 @@ export class AccessTelemetry {
     let decision;
     const emit = (value, outcome) => {
       context?.markIAMObserved?.();
-      this.observeDecision({ requestId, operationId, mode, effect: value.effect, reason: value.reason,
+      const reached = mode === 'live' ? context?.notedOperation?.() : null;
+      this.observeDecision({ requestId, operationId: operationId ?? reached, mode, effect: value.effect, reason: value.reason,
         policyRevision: value.policyRevision, outcome, durationMs: elapsedMs ?? this.now() - started });
     };
     const record = value => {

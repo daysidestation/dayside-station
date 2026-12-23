@@ -4,7 +4,6 @@ devices/*
 !devices/_example.yml
 devices/*token*
 devices/*auth*
-!capabilities/*/capability.yml
 # The repo root ignores *.sh. The port script is source.
 !tools/*.sh
 # The permission ledger read by tools/verify-build.mjs --legacy.
@@ -12,8 +11,5 @@ devices/*auth*
 # Gradle build output, anchored: buildSrc has a Java package named "build".
 /build/
 /*/build/
-/capabilities/*/build/
-/capabilities/*/payload/build/
-/capabilities/*/shell/build/
 
 /.kotlin/

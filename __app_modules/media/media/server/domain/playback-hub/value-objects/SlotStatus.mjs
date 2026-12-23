@@ -97,6 +97,8 @@ const OPTIONAL = Object.freeze({
   durationSec: (v) => { const n = finiteAtLeast(v, 0); return n !== null && n > 0 ? n : null; },
   dispatchId: (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v) ? v : null),
   dispatchPhase: (v) => (['connecting', 'started', 'failed'].includes(v) ? v : null),
+  repeat: (v) => (['off', 'one', 'all'].includes(v) ? v : null),
+  repeatSupported: (v) => (typeof v === 'boolean' ? v : null),
   trackId: (v) => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? String(v) : nonEmptyString(v)),
 });
 
@@ -263,6 +265,10 @@ export class SlotStatus {
   get playbackRate() { return this.#optional.playbackRate; }
   /** @returns {string|null} the current track's Plex id */
   get trackId() { return this.#optional.trackId; }
+  /** @returns {string|null} off|one|all, as the hub reports it */
+  get repeat() { return this.#optional.repeat; }
+  /** @returns {boolean|null} false for a lane that refuses repeat (a profile lane) */
+  get repeatSupported() { return this.#optional.repeatSupported; }
   get muted() { return this.#optional.muted; }
   get channels() { return this.#optional.channels; }
   get browserId() { return this.#optional.browserId; }

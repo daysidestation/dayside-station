@@ -198,4 +198,24 @@ describe('moving to an idle screen (no owner to capture)', () => {
     store.receive({ deviceId: 'speaker-grey', snapshot: { sessionId: 'playback-hub-grey', state: 'playing', currentItem: { contentId: 'plex:461309', format: 'audio' }, queue: { items: [], currentIndex: -1 } }, ts: new Date().toISOString() });
     await expect(pending).resolves.toEqual({ status: 'adopted' });
   });
+
+  it('a move onto a speaker sends the session repeat, its current item and its spot', async () => {
+    const store = createFleetStore();
+    const http = vi.fn(async () => ({ ok: true }));
+    const destination = createScreenMoveDestination({ deviceId: 'speaker-test', fleetStore: store, http });
+    const snapshot = published({
+      position: 73.5,
+      currentItem: { contentId: 'plex:2002', containerContentId: 'plex:461309' },
+      config: { shuffle: false, repeat: 'one', shader: null, volume: 50, playbackRate: 1 },
+    });
+    destination.adopt({ operationId: 'op', destinationId: 'speaker-test', snapshot });
+    await vi.waitFor(() => expect(http).toHaveBeenCalled());
+    const [, body, method] = http.mock.calls[0];
+    expect(method).toBe('POST');
+    // HubSpeakerLoad.speakerHandoffRequest reads these as repeat, start and startSeconds.
+    expect(body).toMatchObject({
+      mode: 'adopt',
+      snapshot: { position: 73.5, currentItem: { contentId: 'plex:2002' }, config: { repeat: 'one' } },
+    });
+  });
 });

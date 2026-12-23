@@ -182,11 +182,13 @@ export function createDefaultSessionControls() {
  */
 export function buildDeviceStartStatus({
   deviceId, dispatchId = null, phase, step = null, stepStatus = null, error = null,
-  contentId = null, lastFailure = null, updatedAt, stale = false, moveId = null,
+  contentId = null, lastFailure = null, updatedAt, stale = false, moveId = null, detail = null,
 } = {}) {
   return {
     // Present only for a move (shared/contracts/media/move.mjs).
     ...(moveId ? { moveId } : {}),
+    // The current step's own words (a speaker's "reconnecting — 1 try failed"), only when it has any.
+    ...(typeof detail === 'string' && detail ? { detail } : {}),
     topic: 'device-start',
     deviceId,
     dispatchId,
@@ -216,5 +218,6 @@ export function validateDeviceStartStatus(msg) {
   }
   if (!isStr(msg.updatedAt)) errors.push('updatedAt: ISO string');
   if (msg.stale !== undefined && !isBool(msg.stale)) errors.push('stale: boolean');
+  if (msg.detail !== undefined && !isStr(msg.detail)) errors.push('detail: string when present');
   return result(errors);
 }

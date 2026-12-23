@@ -11,7 +11,9 @@
  *
  * Phases: starting → delivered (content reached the screen) → started
  * (playback confirmed) | failed (a step failed, or playback was never
- * confirmed). `lastFailure` survives later attempts until one is started.
+ * confirmed). Steps a dispatch reports after delivery (a hub speaker's
+ * link / fetch / start) keep it delivered; `detail` carries a step's own
+ * words. `lastFailure` survives later attempts until one is started.
  *
  * @module applications/devices/services
  */
@@ -20,6 +22,8 @@ import { isDeviceStartProgressGateway } from '../ports/IDeviceTransportGateway.m
 
 const DEFAULT_STALE_AFTER_MS = 120_000;
 const TERMINAL = new Set(['failed', 'timeout', 'confirmed']);
+const STEP_CLOSED = new Set(['done', 'confirmed', 'failed', 'skipped']);
+const TIMELINE_KEEP_MS = 600_000;
 
 export class DeviceStartStatusService {
   #activityService;
@@ -27,6 +31,8 @@ export class DeviceStartStatusService {
   /** @type {Map<string, object>} */
   #statuses = new Map();
   #unsubscribe = null;
+  /** @type {Map<string, {firstAt: number, steps: Map<string, {openedAt: number, ms: number|null, observedOpen: boolean}>, logged: boolean}>} */
+  #timelines = new Map();
 
   /**
    * @param {Object} deps
@@ -68,6 +74,28 @@ export class DeviceStartStatusService {
     return [...this.#statuses.keys()];
   }
 
+  /** Fold step events per dispatch; log one timeline on its first terminal phase. */
+  #recordTimeline(deviceId, dispatchId, step, stepStatus, phase) {
+    if (!dispatchId) return;
+    const now = this.#clock.now();
+    for (const [k, t] of this.#timelines) if (now - t.firstAt > TIMELINE_KEEP_MS) this.#timelines.delete(k);
+    const key = `${deviceId}|${dispatchId}`;
+    let tl = this.#timelines.get(key);
+    if (!tl) { tl = { firstAt: now, steps: new Map(), logged: false }; this.#timelines.set(key, tl); }
+    if (step) {
+      let st = tl.steps.get(step);
+      if (!st) { st = { openedAt: now, ms: null, observedOpen: !STEP_CLOSED.has(stepStatus) }; tl.steps.set(step, st); }
+      if (st.ms === null && st.observedOpen && STEP_CLOSED.has(stepStatus)) st.ms = now - st.openedAt;
+    }
+    if (tl.logged || (phase !== 'started' && phase !== 'failed')) return;
+    tl.logged = true;
+    const stepsMs = {};
+    for (const [name, st] of tl.steps) if (st.ms !== null) stepsMs[name] = st.ms;
+    this.#logger.info?.('device-start-status.timeline', {
+      deviceId, dispatchId, totalMs: now - tl.firstAt, stepsMs, outcome: phase,
+    });
+  }
+
   #handle(deviceId, payload) {
     if (!deviceId || payload?.type !== 'wake-progress') return;
     const { dispatchId = null, step = null, status: stepStatus = null } = payload;
@@ -95,16 +123,22 @@ export class DeviceStartStatusService {
       phase = 'started';
     } else if (step === 'load' && stepStatus === 'done') {
       phase = payload.appliedAs === 'add' ? 'queued' : 'delivered';
+    } else if (previous?.phase === 'delivered' && dispatchId && previous.dispatchId === dispatchId) {
+      // What the target does after delivery (a hub speaker connecting, loading,
+      // starting) narrates the delivered start; it does not begin it again.
+      phase = 'delivered';
     }
     // An append (Add only, or a requested add) reached the queue; nothing started.
     if (stepStatus === 'confirmed' && (step === 'queue' || payload.operation === 'add')) phase = 'queued';
 
+    // The step's own words (a hub speaker's "reconnecting — 2 tries failed"), when it has any.
+    const detail = typeof payload.detail === 'string' && payload.detail ? payload.detail : null;
     let lastFailure = previous?.lastFailure ?? null;
-    if (phase === 'failed') lastFailure = { dispatchId, step, error, at };
+    if (phase === 'failed') lastFailure = { dispatchId, step, error, at, ...(detail ? { detail } : {}) };
     if (phase === 'started' || phase === 'queued') lastFailure = null;
 
     const status = buildDeviceStartStatus({
-      deviceId, dispatchId, phase, step, stepStatus, error,
+      deviceId, dispatchId, phase, step, stepStatus, error, detail,
       contentId: payload.contentId ?? payload.expectedContentId
         ?? (previous?.dispatchId === dispatchId ? previous?.contentId : null) ?? null,
       lastFailure, updatedAt: at,
@@ -119,6 +153,7 @@ export class DeviceStartStatusService {
         deviceId, dispatchId, phase, step, stepStatus, ...(error ? { error } : {}),
       });
     }
+    this.#recordTimeline(deviceId, dispatchId, step, stepStatus, phase);
     try {
       this.#gateway.publishStartStatus(deviceId, status);
     } catch (err) {

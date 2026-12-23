@@ -21,7 +21,7 @@ import { validateSessionSnapshot, validatePlayableItem } from './shapes.mjs';
 import { validateHandoffParams, validateHandoffResult } from './handoff.mjs';
 import { validateMixValue } from '../audio-mix/mixCommand.mjs';
 
-const DEVICE_STATE_REASONS = Object.freeze(['change', 'heartbeat', 'initial', 'offline']);
+const DEVICE_STATE_REASONS = Object.freeze(['change', 'heartbeat', 'initial', 'offline', 'unsure']);
 const PLAYBACK_BROADCAST_STATES = Object.freeze([
   'playing', 'paused', 'loading', 'ready', 'buffering', 'stalled', 'stopped', 'idle', 'ended', 'error',
 ]);

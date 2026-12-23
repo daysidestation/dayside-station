@@ -28,11 +28,14 @@ function contribution({ id, entry }) {
   const script = readFileSync(join(root, checkedEntry(root, entry)), 'utf8').trim()
   const name = /^ext\.daysideCapability = '([a-z][a-z0-9-]*)'$/.exec(script)?.[1]
   if (!name) throw new Error('Invalid Android contribution')
-  const base = 'capabilities/' + name + '/'
-  const meta = readYaml(join(project, checkedEntry(project, base + 'capability.yml')), 'capability')
-  const has = path => existsSync(join(project, base, path))
+  // The declaration, shell and payload sit beside the entry, under the name
+  // Gradle and the device file use.
+  if (name !== module) throw new Error('Android capability name differs from its folder')
+  const base = expected.slice(0, -'build.gradle'.length)
+  const meta = readYaml(join(root, checkedEntry(root, base + 'capability.yml')), 'capability')
+  const has = path => existsSync(join(root, base, path))
   const projects = ['shell', 'payload'].filter(half => has(half + '/build.gradle'))
-    .map(half => checkedEntry(project, base + half + '/build.gradle'))
+    .map(half => checkedEntry(root, base + half + '/build.gradle'))
   if (!projects.length || has('payload/build.gradle') !== Boolean(meta.entry))
     throw new Error('Incomplete Android capability declaration')
   // A shell half can consist entirely of resources or manifest declarations.

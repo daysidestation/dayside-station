@@ -92,12 +92,17 @@ public class NoticeRulesTest {
      * Notice.say or Notice.show, placed only by NoticeRules. The car's own toast (CarToast) is the car's, not the phone's.
      */
     @Test public void noScreenUsesAndroidsToastOrPlacesANotice() throws Exception {
-        java.nio.file.Path root = java.nio.file.Paths.get("..").toAbsolutePath().normalize();
+        // The repository: the platform's own modules and every owner's android/ folder.
+        java.nio.file.Path root = java.nio.file.Paths.get("../../..").toAbsolutePath().normalize();
         List<String> found = new ArrayList<>();
-        try (java.util.stream.Stream<java.nio.file.Path> all = java.nio.file.Files.walk(root)) {
+        int features = 0;
+        for (String tree : new String[] { "__platforms/android", "__capabilities", "__app_modules" })
+        try (java.util.stream.Stream<java.nio.file.Path> all = java.nio.file.Files.walk(root.resolve(tree))) {
             for (java.nio.file.Path f : (Iterable<java.nio.file.Path>) all::iterator) {
                 String path = f.toString();
                 if (!path.endsWith(".java") || path.contains("/build/") || path.contains("/src/test/")) continue;
+                if (!tree.equals("__platforms/android") && !path.contains("/android/")) continue;
+                if (path.contains("/cap/")) features++;
                 String src = new String(java.nio.file.Files.readAllBytes(f), java.nio.charset.StandardCharsets.UTF_8);
                 for (String banned : new String[] { "Toast.makeText", "noticeClearance", "Notice.keepClear" }) {
                     int at = src.indexOf(banned);
@@ -109,6 +114,7 @@ public class NoticeRulesTest {
                 }
             }
         }
+        assertTrue("the features' sources were read", features > 100);
         assertTrue("say it with Notice.say (placed by NoticeRules, under the top bar): " + found, found.isEmpty());
     }
 }

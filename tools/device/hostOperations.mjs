@@ -499,7 +499,7 @@ export const operations = new Map([
       'tests/_fixtures/device/selections/ci.mjs': '01658b5ae3d712d0bc488d0c394c7a2d8f348cb847aaa6888b7b7d8a424b2c60',
       'tools/device/adapters/macos.mjs': 'daec08a664ed11a68464446e75082795c1367393ebfa3357b7fde1cade305f8b',
       'tools/device/adapters/chromium.mjs': '1a45b57a3fed333d2f81b78fa4edb1d70dbe4149a628d6aedf9472455d26226c',
-      'tools/device/adapters/android.mjs': 'a5af4cdc4bc6fe7a10820e6bca3274c45ab52bd651796e01f3c009ade91d6c3d',
+      'tools/device/adapters/android.mjs': 'ba38956cd63fb99c6e0fe69ec42b2679ac6634ad303e0b7eb030da7f3d284ab0',
     },
   }],
   ['tests/_fixtures/device/selections/ci.mjs', {
@@ -827,7 +827,7 @@ export const operations = new Map([
     ],
   }],
   ['tests/unit/deviceActivity/coverage.test.mjs', {
-    digest: '767e4fa537ef4775853a80af2384187197385758c28278724e28c9dcc0a2d200',
+    digest: 'c0c33516f2595fc4fb6e34d692f205ef213fdaac6f1b2a66259e934e6ff06d99',
     type: 'tool', purpose: 'Inspect tracked activity emitters and native replay tests as text and run fixed Vitest producers against temporary evidence',
     sites: ['read:25', 'process:94:vitest/vitest.mjs'],
     targets: [
@@ -836,9 +836,9 @@ export const operations = new Map([
     ],
   }],
   ['tests/unit/deviceActivity/registry.test.mjs', {
-    digest: '151a36d26feba752c9164d6d1471fd601b851f9e6334c00005bd2abddb70b1d5',
+    digest: '3a39e822a9881cfcf3d341ce6043907fd88ceda44623b698ba1714e4ba32fce9',
     type: 'host-source', purpose: 'Match launcher, controller and game source text against the activity coverage matrix',
-    sites: ['read:90', 'read:95'],
+    sites: ['read:88', 'read:93'],
     targets: [
       'shared/contracts/device-activity/coverage.json',
       '__app_modules/games/party-games/browser/surfaces/hostPresenterRegistry.js',
@@ -848,9 +848,9 @@ export const operations = new Map([
     ],
   }],
   ['tests/unit/device/android.test.mjs', {
-    digest: 'c35855a7b66aea4f250abb122d9457705fc004120b572d88b3e2994b89b2048c',
+    digest: '405147aacfa4ea1e03fbc5b8ef91f50d5f511a111a2391e4c728756073f74377',
     type: 'inspection', purpose: 'Check generated synthetic payload and shell defaults, then inspect debug APK declarations and resources with SDK aapt2',
-    sites: ['read:90', 'process:96', 'read:199'],
+    sites: ['read:91', 'process:97', 'read:200'],
   }],
   ['tests/unit/device/build.test.mjs', {
     purpose: 'Hash and tamper with synthetic build artifacts',
@@ -1081,9 +1081,9 @@ export const operations = new Map([
     sites: ['read:75'],
   }],
   ['tools/device/adapters/android.mjs', {
-    digest: 'a5af4cdc4bc6fe7a10820e6bca3274c45ab52bd651796e01f3c009ade91d6c3d',
+    digest: 'ba38956cd63fb99c6e0fe69ec42b2679ac6634ad303e0b7eb030da7f3d284ab0',
     type: 'toolchain', purpose: 'Read checked owner declarations and verify APK, signed proof and baked DEX after isolated Gradle builds',
-    sites: ['path:13:__platforms/android', 'read:28', 'read:166', 'read:174:assets/payload-baked.jar'],
+    sites: ['path:13:__platforms/android', 'read:28', 'read:169', 'read:177:assets/payload-baked.jar'],
     targets: ['__platforms/android/gradlew'],
   }],
   ['tools/device/build.mjs', {
@@ -1094,7 +1094,7 @@ export const operations = new Map([
     ],
   }],
   ['tools/device/nativeEvidence.mjs', {
-    digest: '1b7025b15dafa98b2a3908db729455b59c5bd3e23ce1c0aa910ade53cc979b0f',
+    digest: '9baa4ee9acd78a9b0bfa1c3fb0d123a166aa3a52cb804635bde633f06c7fccf1',
     type: 'toolchain', purpose: 'JDK class inspection, C++ include discovery and offline Gradle classpath probes',
     sites: ['process:26', 'process:39', 'read:107', 'process:116', 'process:135', 'process:169', 'process:180'],
     targets: [

@@ -518,6 +518,19 @@ prefix doesn't match.
 
 ---
 
+## Code Reached From Outside the Household
+
+These rules apply to anything a guest, a peer household or a relay can reach. The [guest architecture](../../sharing/guest-architecture.md) explains them.
+
+- **The station decides.** A gateway carries messages. It never holds policy, and no domain or application code depends on which gateway carries them.
+- **Name operations, never addresses.** An outside message selects a registered operation. It cannot supply a URL, path, topic or handler name.
+- **The owner of the data registers the operation**, with its permission, input check and output projection. Registering grants nothing.
+- **Shared capabilities import no app.** Composition connects an app's operations to Sharing and Connectivity.
+- **Provider code stays in adapters.** Provider names, types and branches do not appear in domains, use cases, policy or guest pages.
+- **Guest pages are a separate build.** They import portable contracts only.
+
+---
+
 ## Repository Pattern
 
 **Repositories** abstract persistence. The domain thinks in entities; the adapter handles storage.

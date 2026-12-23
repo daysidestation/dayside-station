@@ -68,7 +68,7 @@ returns directly.
    subscribes to the `device-state` topic family and updates its store by
    `deviceId`. It handles offline events and uses `ageMs` on replay so an old
    snapshot retains its age. The store marks reports stale after 15 seconds.
-4. Android's [ScreenRemote](../../../__platforms/android/capabilities/media-service/payload/src/main/java/dev/daysidestation/dayside/cap/mediaservice/ScreenRemote.java)
+4. Android's [ScreenRemote](../../../__capabilities/media-service/android/media-service/payload/src/main/java/dev/daysidestation/dayside/cap/mediaservice/ScreenRemote.java)
    reads the backend cache over HTTP. The Devices badge and individual screen
    details use separate reads, so they can briefly disagree during transitions.
 

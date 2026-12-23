@@ -207,6 +207,8 @@ export function createDeviceApiRouter(config) {
     callControl,
     startStatusService = null,
     prewarmService = null,
+    // HubSpeakerLoad: POST /device/:id/prepare on a playback-hub speaker warms it at the hub.
+    hubSpeakerLoad = null,
     httpClient = null,
     // The shared fleet service (createDeviceFleetControlService); built here only
     // when the caller has none.
@@ -283,7 +285,7 @@ export function createDeviceApiRouter(config) {
     }),
     kioskFrictionTracker,
     startStatusService,
-    prepareService: new DevicePlaybackPrepareService({ prewarm: prewarmService, configuration, logger }),
+    prepareService: new DevicePlaybackPrepareService({ prewarm: prewarmService, hubSpeakers: hubSpeakerLoad, configuration, logger }),
     excursionGuard: new AndroidExcursionGuard({
       probeFor: createExcursionProbes({ configService, httpClient, logger }),
       policies: EXCURSION_POLICIES,

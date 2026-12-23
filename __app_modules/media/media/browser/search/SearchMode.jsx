@@ -49,7 +49,7 @@ import { useNav } from "../shell/NavProvider.jsx";
 import { applyResultRowVerb } from "./resultRowVerbs.js";
 import { collapseResultEditions } from "./collapseResultEditions.js";
 import { useRowLabels } from "./useRowLabels.js";
-import { displayTitle, resultSubtitle } from "./resultPresentation.js";
+import { displayTitle, resultSubtitle, rowSubtitle } from "./resultPresentation.js";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import mediaLog from "../logging/mediaLog.js";
 import { useDialogFocus } from '@/lib/ui/dismiss/useDialogFocus.js';
@@ -611,7 +611,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
                       <SearchResultRow
                         item={item}
                         title={displayTitle(item)}
-                        subtitle={rowLabelsFor(item)?.subtitle ?? resultSubtitle(item)}
+                        subtitle={rowSubtitle(item, rowLabelsFor(item)?.subtitle)}
                         thumbnail={item.thumbnail}
                         onTap={() => { log.info('search.recent-picked', { kind: 'continue', contentId: item.id, via: 'tap' }); handleChange(item.id, item); }}
                         onPlayAll={() => handlePlayAll(item)}
@@ -712,7 +712,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
             <SearchResultRow
               item={item}
               title={displayTitle(item)}
-              subtitle={rowLabelsFor(item)?.subtitle ?? item.line ?? resultSubtitle(item)}
+              subtitle={rowSubtitle(item, rowLabelsFor(item)?.subtitle, item.line ?? resultSubtitle(item))}
               thumbnail={item.thumbnail}
               // The shared combobox select() helper commits and closes its
               // editing machine after onChange. SearchMode is a retained work
@@ -740,7 +740,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
                   <SearchResultRow
                     item={item}
                     title={displayTitle(item)}
-                    subtitle={rowLabelsFor(item)?.subtitle ?? resultSubtitle(item)}
+                    subtitle={rowSubtitle(item, rowLabelsFor(item)?.subtitle)}
                     thumbnail={item.thumbnail}
                     onTap={() => handleChange(item.id, item)}
                     onPlayAll={() => handlePlayAll(item)}

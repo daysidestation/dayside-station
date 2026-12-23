@@ -14,7 +14,7 @@ How Dayside Station software gets onto a phone, tablet, Mac, browser or board: w
 | Device record | Which features one device gets, and its public settings | The installation's private configuration |
 | Resolver and adapters | Selection rules, and one build adapter per platform | `tools/device/` |
 
-A device gets only what its record selects, plus what those features depend on. Adding a feature to a platform should not require editing the platform. Android is a partial exception today: see [Android](#android).
+A device gets only what its record selects, plus what those features depend on. Adding a feature to a platform should not require editing the platform. Android has one exception: see [Android](#android).
 
 Peripherals that run their own stock software, such as a thermal printer, have an inventory entry but no profile and no build. `inspect` shows their protocol and port.
 
@@ -212,7 +212,11 @@ Each platform has its own rules for the code itself:
 
 ### Android
 
-The owner's `build.gradle` holds one line, `ext.daysideCapability = '<name>'`. It points to the capability's shell and payload code, which still lives in `__platforms/android/capabilities/<name>/`. So a new Android feature touches both the owner and the platform.
+An Android module holds more than its entry file. Beside `build.gradle` sit `capability.yml` (its entry class and permissions), `payload/` (logic) and `shell/` (Android declarations). The module's folder name is the capability name, and `ext.daysideCapability` in `build.gradle` must match it.
+
+An owner's module may use the platform's shared modules (`core`, `shell-api`, `shell-kit`). It may not use another owner's module directly: go through an interface in `core/spi`. The exceptions are listed in `featureUses` in `tools/device/boundaries.mjs`.
+
+One central list remains. A feature that adds an Android activity, service, receiver or provider also needs a row in `EXPECTED_COMPONENTS` in `__platforms/android/tools/verify-lib.mjs`, so that nothing new ships in an app unreviewed.
 
 To add a whole platform, follow the [platform template](../../../__platforms/README.md#template-for-a-future-dispatch-platform).
 

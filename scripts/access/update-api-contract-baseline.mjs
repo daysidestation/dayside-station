@@ -21,16 +21,18 @@ const keys = Object.keys(base.permissions[0]);
 for (const p of c.permissions) {
   const next = Object.fromEntries([...new Set([...keys, 'authority', 'owner', 'sharedWith', 'browserEntryOwners'])].filter(k => p[k] !== undefined && (k !== 'owner' || p.sharedWith || p.browserEntryOwners)).map(k => [k, p[k]]));
   const old = byId.get(p.id);
-  const ops = x => new Set((x?.operations ?? []).map(o => o.operation));
+  const ops = x => new Set((x?.operations ?? []).map(o => o.variant ? `${o.operation} (${o.variant})` : o.operation));
   const a = ops(old), b = ops(next);
   const added = [...b].filter(x => !a.has(x)), removed = [...a].filter(x => !b.has(x));
   // A changed default role, scope or sensitivity needs review as much as a
   // changed operation does.
   const fields = ['defaultRoles', 'sensitive', 'scope', 'effects', 'authority', 'resourceType']
+    // Two selectors on one URL differ only by variant, and an operation can gain a condition.
+    .concat(['operations'])
     .filter(key => JSON.stringify(old?.[key] ?? null) !== JSON.stringify(next[key] ?? null));
   if (old && !added.length && !removed.length && !fields.length) continue;
   console.log(old ? 'changed' : 'new', p.id, 'roles', JSON.stringify(p.defaultRoles), 'added', added, 'removed', removed,
-    ...(old && fields.length ? ['fields', fields.map(key => `${key}: ${JSON.stringify(old[key] ?? null)} -> ${JSON.stringify(next[key] ?? null)}`)] : []));
+    ...(old && fields.length ? ['fields', fields.map(key => key === 'operations' ? 'operations: details changed' : `${key}: ${JSON.stringify(old[key] ?? null)} -> ${JSON.stringify(next[key] ?? null)}`)] : []));
   if (old) base.permissions[base.permissions.indexOf(old)] = next; else base.permissions.push(next);
 }
 writeBaseline(base); console.log('gaps', base.gaps.length, 'retired', gone.length);

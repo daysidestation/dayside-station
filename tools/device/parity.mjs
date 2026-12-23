@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { parse } from 'yaml'
-import { projectInputs, projectPath } from './inventory.mjs'
+import { androidFeature, projectInputs, projectPath } from './inventory.mjs'
 import { resolve } from './resolve.mjs'
 import { generateRegistration } from './generateRegistration.mjs'
 
@@ -32,12 +32,12 @@ export function fixedManifest(target, variant, files) {
     const selected = new Set(Object.values(entries))
     if (!selected.has('shell/build.gradle') || !selected.has('payload/build.gradle'))
       throw new Error('Incomplete Android base')
-    const names = new Set([...selected].map(entry => entry.match(/^capabilities\/([^/]+)\//)?.[1]).filter(Boolean))
-    for (const name of names) {
+    const roots = new Set([...selected].map(entry => androidFeature(entry)?.root).filter(Boolean))
+    for (const root of roots) {
       for (const half of ['shell', 'payload']) {
-        const entry = 'capabilities/' + name + '/' + half + '/build.gradle'
+        const entry = root + '/' + half + '/build.gradle'
         if (files.has(projectPath(target, entry)) && !selected.has(entry))
-          throw new Error('Incomplete Android selection for ' + name)
+          throw new Error('Incomplete Android selection for ' + root)
       }
     }
   }
@@ -93,8 +93,8 @@ export function observe(target, files) {
   for (const variant of names) {
     const manifest = fixedManifest(target, variant, files)
     selected[variant] = digest(target.fixed.platform ? generateRegistration(manifest) : manifest)
-    const entries = new Set(manifest.modules?.map(m => m.entry.split('/capabilities/')[1]?.split('/')[0]))
-    const included = inputs.filter(([file]) => !file.startsWith('capabilities/') || entries.has(file.split('/')[1]))
+    const entries = new Set(manifest.modules?.map(m => androidFeature(m.entry)?.root))
+    const included = inputs.filter(([file]) => !androidFeature(file) || entries.has(androidFeature(file).root))
     for (const [field, values] of Object.entries(declarations(included))) {
       (fields[field] ??= {})[variant] = digest(values)
     }

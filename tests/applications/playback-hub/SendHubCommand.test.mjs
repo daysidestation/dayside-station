@@ -278,20 +278,129 @@ describe('SendHubCommand', () => {
 
   describe('supports', () => {
     it('false until the gateway has seen features', () => {
-      expect(useCase.supports).toEqual({ shuffle: false, start: false, watchlist: false });
+      expect(useCase.supports).toEqual({ shuffle: false, start: false, repeat: false, prewarm: false, watchlist: false });
     });
     it('true after the hub lists them', () => {
       gateway.setFeatures(['shuffle', 'start', 'skip_reasons', 'fast_play']);
-      expect(useCase.supports).toEqual({ shuffle: true, start: true, watchlist: false });
+      expect(useCase.supports).toEqual({ shuffle: true, start: true, repeat: false, prewarm: false, watchlist: false });
     });
     it('per feature', () => {
       gateway.setFeatures(['start']);
-      expect(useCase.supports).toEqual({ shuffle: false, start: true, watchlist: false });
+      expect(useCase.supports).toEqual({ shuffle: false, start: true, repeat: false, prewarm: false, watchlist: false });
+    });
+    it('repeat is true only once the hub lists it', () => {
+      gateway.setFeatures(['repeat']);
+      expect(useCase.supports).toEqual({ shuffle: false, start: false, repeat: true, prewarm: false, watchlist: false });
     });
     it('a gateway with no features property → false', () => {
       const bare = { sendCommand: async () => new CommandResult({}) };
       const uc = new SendHubCommand({ headsetHubGateway: bare, hubConfigRepository: repo });
-      expect(uc.supports).toEqual({ shuffle: false, start: false, watchlist: false });
+      expect(uc.supports).toEqual({ shuffle: false, start: false, repeat: false, prewarm: false, watchlist: false });
+    });
+  });
+
+  describe('repeat and startSeconds', () => {
+    beforeEach(() => repo.setConfig(makeConfig([makeDevice({ color: 'red' })])));
+
+    it('a play forwards valid repeat and startSeconds to the gateway', async () => {
+      await useCase.execute({ action: 'play', target: 'red', contentId: '670208', repeat: 'one', startSeconds: 7.3 });
+      expect(gateway.lastCall.playCommand.repeat).toBe('one');
+      expect(gateway.lastCall.playCommand.startSeconds).toBe(7.3);
+    });
+    it('absent or invalid values are left out', async () => {
+      await useCase.execute({ action: 'play', target: 'red', contentId: '670208' });
+      expect(gateway.lastCall.playCommand.repeat).toBeNull();
+      expect(gateway.lastCall.playCommand.startSeconds).toBeNull();
+      await useCase.execute({ action: 'play', target: 'red', contentId: '670208', repeat: 'forever', startSeconds: -1 });
+      expect(gateway.lastCall.playCommand.repeat).toBeNull();
+      expect(gateway.lastCall.playCommand.startSeconds).toBeNull();
+      await useCase.execute({ action: 'play', target: 'red', contentId: '670208', startSeconds: Number.NaN });
+      expect(gateway.lastCall.playCommand.startSeconds).toBeNull();
+    });
+    it('the repeat and startSeconds survive volume clamping', async () => {
+      await useCase.execute({ action: 'play', target: 'red', contentId: '670208', volume: 100, repeat: 'all', startSeconds: 2 });
+      expect(gateway.lastCall.playCommand.repeat).toBe('all');
+      expect(gateway.lastCall.playCommand.startSeconds).toBe(2);
+    });
+    it('action repeat asks the gateway for the target slot', async () => {
+      const result = await useCase.execute({ action: 'repeat', target: 'red', mode: 'one' });
+      expect(gateway.repeatCalls).toEqual([{ color: 'red', mode: 'one', slot: 1 }]);
+      expect(result.applied).toEqual(['red']);
+    });
+    it('a hub refusal comes back as a skip', async () => {
+      gateway.repeatResult = new CommandResult({ applied: [], skipped: [{ color: 'red', reason: 'not_allowed' }] });
+      const result = await useCase.execute({ action: 'repeat', target: 'red', mode: 'all' });
+      expect(result.applied).toEqual([]);
+      expect(result.skipped).toEqual([{ color: 'red', reason: 'not_allowed' }]);
+    });
+    it('a bad mode is a ValidationError and asks nothing', async () => {
+      await expect(useCase.execute({ action: 'repeat', target: 'red', mode: 'sometimes' })).rejects.toBeInstanceOf(ValidationError);
+      expect(gateway.repeatCalls).toEqual([]);
+    });
+    it('a transport failure is a skip, the loop goes on', async () => {
+      gateway.setRepeat = async () => { throw new InfrastructureError('t', { code: 'HUB_TIMEOUT' }); };
+      const result = await useCase.execute({ action: 'repeat', target: 'red', mode: 'off' });
+      expect(result.skipped).toEqual([{ color: 'red', reason: 'unreachable', cause: 'timeout' }]);
+    });
+  });
+
+  describe('prewarm', () => {
+    const speaker = (extra = {}) => makeDevice({ position: 4, color: 'test-a', mac: 'mac-test-4', cls: 'public', haEntityId: 'switch.test_a', ...extra });
+    beforeEach(() => {
+      repo.setConfig(makeConfig([speaker(), makeDevice({ position: 5, color: 'test-b', mac: 'mac-test-5' })]));
+      gateway.setFeatures(['prewarm']);
+    });
+
+    it('supports.prewarm is true only once the hub lists it', () => {
+      expect(useCase.supports.prewarm).toBe(true);
+      gateway.setFeatures(['repeat']);
+      expect(useCase.supports.prewarm).toBe(false);
+    });
+    it('asks the gateway once for the target slot, with the content id the hub takes', async () => {
+      const result = await useCase.execute({ action: 'prewarm', target: 'test-a', contentId: 'plex:900' });
+      expect(gateway.prewarmCalls).toEqual([{ color: 'test-a', slot: 4, contentId: '900', link: true }]);
+      expect(result.applied).toEqual(['test-a']);
+      expect(gateway.calls).toEqual([]);
+    });
+    it('no content id: the link alone', async () => {
+      await useCase.execute({ action: 'prewarm', target: 'test-a' });
+      expect(gateway.prewarmCalls).toEqual([{ color: 'test-a', slot: 4, contentId: null, link: true }]);
+    });
+    it('a content id it cannot read is left out, the link is still warmed', async () => {
+      await useCase.execute({ action: 'prewarm', target: 'test-a', contentId: 'plex:' });
+      expect(gateway.prewarmCalls).toEqual([{ color: 'test-a', slot: 4, contentId: null, link: true }]);
+    });
+    it('link: false (cache only) reaches the gateway; anything else pages', async () => {
+      await useCase.execute({ action: 'prewarm', target: 'test-a', contentId: '900', link: false });
+      await useCase.execute({ action: 'prewarm', target: 'test-a', contentId: '900', link: 'no' });
+      expect(gateway.prewarmCalls).toEqual([
+        { color: 'test-a', slot: 4, contentId: '900', link: false },
+        { color: 'test-a', slot: 4, contentId: '900', link: true },
+      ]);
+    });
+    it('an older hub (no prewarm feature): not_allowed, nothing sent', async () => {
+      gateway.setFeatures(['shuffle', 'start', 'repeat']);
+      const result = await useCase.execute({ action: 'prewarm', target: 'test-a', contentId: '900' });
+      expect(gateway.prewarmCalls).toEqual([]);
+      expect(result.applied).toEqual([]);
+      expect(result.skipped).toEqual([{ color: 'test-a', reason: 'not_allowed' }]);
+    });
+    it('a hub refusal comes back as a skip', async () => {
+      gateway.prewarmResult = new CommandResult({ applied: [], skipped: [{ color: 'test-a', reason: 'not_allowed' }] });
+      const result = await useCase.execute({ action: 'prewarm', target: 'test-a' });
+      expect(result.skipped).toEqual([{ color: 'test-a', reason: 'not_allowed' }]);
+    });
+    it('a transport failure is a skip with its cause; a hub error is failed', async () => {
+      gateway.prewarm = async () => { throw new InfrastructureError('t', { code: 'HUB_NETWORK_ERROR' }); };
+      let result = await useCase.execute({ action: 'prewarm', target: 'test-a' });
+      expect(result.skipped).toEqual([{ color: 'test-a', reason: 'unreachable', cause: 'network' }]);
+      gateway.prewarm = async () => { throw new InfrastructureError('t', { code: 'HUB_HTTP_ERROR', status: 500 }); };
+      result = await useCase.execute({ action: 'prewarm', target: 'test-a' });
+      expect(result.skipped[0]).toMatchObject({ color: 'test-a', reason: 'failed' });
+    });
+    it('an unknown target is EntityNotFoundError, as for any command', async () => {
+      await expect(useCase.execute({ action: 'prewarm', target: 'test-zz' })).rejects.toBeInstanceOf(EntityNotFoundError);
+      expect(gateway.prewarmCalls).toEqual([]);
     });
   });
 

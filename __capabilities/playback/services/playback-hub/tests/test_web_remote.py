@@ -377,13 +377,13 @@ with tempfile.TemporaryDirectory() as td:
     check(t.last()[1] == 400, f"empty start -> 400 {t.last()}")
 
     # features
-    check(set(web.HUB_FEATURES) == {"shuffle", "start", "skip_reasons", "fast_play", "intake", "intake_events"}, "features listed")
+    check(set(web.HUB_FEATURES) == {"shuffle", "start", "skip_reasons", "fast_play", "intake", "intake_events", "repeat", "prewarm"}, "features listed")
     h = web.Handler.__new__(web.Handler)
     got = []
     h._json = lambda d, status=200: got.append((d, status))
     h.path = "/api/features"
     h.do_GET()
-    check(got == [({"features": ["shuffle", "start", "skip_reasons", "fast_play", "intake", "intake_events"]}, 200)], f"GET /api/features {got}")
+    check(got == [({"features": ["shuffle", "start", "skip_reasons", "fast_play", "intake", "intake_events", "repeat", "prewarm"]}, 200)], f"GET /api/features {got}")
 
     # /api/fix (slot_link stubbed)
     saved_sl = (web.slot_link.load_devices, web.slot_link.open_bluez, web.slot_link.fix_slot,

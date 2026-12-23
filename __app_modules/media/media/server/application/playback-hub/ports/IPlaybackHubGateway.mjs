@@ -27,12 +27,24 @@
  *   stop. `reason` is not_playing (409) | unknown_slot (404) | rejected (400).
  *   Transport failures throw like sendCommand.
  *
+ * setRepeat(color, mode, slot): Promise<CommandResult>
+ *   Set a slot's repeat mode (`off|one|all`). A hub refusal comes back as a
+ *   skip (`not_allowed` when the slot cannot repeat), never a throw.
+ *
+ * prewarm(color, slot, contentId?, {link?}): Promise<CommandResult>
+ *   Someone picked this speaker: cache the track a cast would start with
+ *   (`contentId`, a hub content id; absent: the armed cast's, else none) and,
+ *   unless `link` is false, warm its link (one reconnect when it is down and
+ *   not held). `link: false` is cache only. Never starts audio. A hub
+ *   refusal comes back as a skip (`not_allowed` on a slot that cannot be
+ *   warmed), never a throw; transport failures throw like sendCommand.
+ *
  * getQueue(slot): Promise<{ok:true, current, items:[{index, plexId, title}]} | {ok:false, reason, message}>
  *   What the slot's player has queued (`GET /api/queue/<slot>`).
  *
  * features: string[]
- *   What the hub last said it supports (`shuffle`, `start`, `skip_reasons`,
- *   `fast_play`). Empty until seen; the base class always answers empty.
+ *   What the hub last said it supports (`shuffle`, `start`, `repeat`,
+ *   `prewarm`, `skip_reasons`, `fast_play`). Empty until seen; the base class always answers empty.
  */
 
 /**
@@ -64,6 +76,16 @@ export class IPlaybackHubGateway {
   /** @returns {Promise<object>} see the contract above */
   async playback(slot, action, body) {
     throw new Error('IPlaybackHubGateway.playback must be implemented');
+  }
+
+  /** @returns {Promise<object>} see the contract above */
+  async setRepeat(color, mode, slot) {
+    throw new Error('IPlaybackHubGateway.setRepeat must be implemented');
+  }
+
+  /** @returns {Promise<object>} see the contract above */
+  async prewarm(color, slot, contentId, options) {
+    throw new Error('IPlaybackHubGateway.prewarm must be implemented');
   }
 
   /** @returns {Promise<object>} see the contract above */

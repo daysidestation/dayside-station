@@ -40,8 +40,15 @@
  *                          The speed CONTROL is hidden by `config.locked`
  *                          holding `rate`, not by the rate being absent.
  *   - config.locked        every lockable control (shuffle, repeat,
- *                          queueEdit, rate, subtitles, input): a speaker
- *                          answers each with 422.
+ *                          queueEdit, rate, subtitles, input) except repeat
+ *                          when the hub lists `repeat` and the lane supports
+ *                          it (not a wind-down lane; lockedControlsFor): a
+ *                          speaker answers a locked one with 422.
+ *   - lane                 the hub's own status of the lane in every state:
+ *                          `{code, detail, linked, sinkLive, dispatchId}`.
+ *                          A cast reads it to tell connecting / loading /
+ *                          sounding apart (HubSpeakerLoad); `link` stays the
+ *                          idle-only words the Media app shows.
  *
   * Publish discipline:
  *   - Publish ONLY when the mapped snapshot materially changes
@@ -62,16 +69,29 @@ import {
   createEmptyQueueSnapshot,
   LOCKABLE_CONTROLS,
 } from '../../../../../../../shared/contracts/media/shapes.mjs';
+import { isRepeatMode } from '../../../../../../../shared/contracts/media/commands.mjs';
 import { HUB_SPEAKER_ID_PREFIX } from '../../../../../../../shared/contracts/media/hubSpeaker.mjs';
 import { presentedMedia } from '../../../../../../../shared/contracts/media/itemMedia.mjs';
 
 export const SPEAKER_DEVICE_ID_PREFIX = HUB_SPEAKER_ID_PREFIX;
 
 /**
- * Controls a speaker refuses (422 UNSUPPORTED), published as
- * `config.locked` so a remote can hide them: all of them.
+ * Every control a speaker can refuse (422 UNSUPPORTED). What a lane publishes
+ * as `config.locked` is lockedControlsFor(): all of these, or all but repeat.
  */
 export const SPEAKER_LOCKED_CONTROLS = Object.freeze([...LOCKABLE_CONTROLS]);
+
+/**
+ * The controls to lock given what the hub supports: everything, except repeat
+ * when the hub can loop. Pure.
+ * @param {{ repeat?: boolean }} [features]
+ * @returns {string[]}
+ */
+export function lockedControlsFor(features) {
+  return features?.repeat === true
+    ? LOCKABLE_CONTROLS.filter((c) => c !== 'repeat')
+    : [...LOCKABLE_CONTROLS];
+}
 
 /** A position this far (seconds) from where playback should have reached is a seek: publish it. */
 export const SEEK_JUMP_SEC = 5;
@@ -115,7 +135,7 @@ export function hubQueueItemId(slot, index) {
 /** A Plex track's art, as the content catalog serves it (a redirect to the image). */
 const plexArt = (trackId) => `/api/v1/display/plex/${encodeURIComponent(trackId)}`;
 
-export function mapLaneToSnapshot(lane, nowIso, hubQueue = null) {
+export function mapLaneToSnapshot(lane, nowIso, hubQueue = null, hubFeatures = null) {
   if (!isPlainObjectLike(lane)) return null;
   const color = lane.color;
   if (typeof color !== 'string' || color.length === 0) return null;
@@ -191,17 +211,37 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null) {
     ? { code: lane.status_code, detail: nonEmpty(lane.status_detail) ? lane.status_detail : '' }
     : null;
 
+  // The hub's own status of the lane, in every state, so a cast can tell a speaker
+  // that is still connecting or loading from one that is sounding. `sinkLive`: the
+  // hub says `playing` (linked, its player running, not paused); an older hub with no
+  // status words is live when linked and playing. A running player on an unlinked
+  // speaker plays to no one. `dispatchId`: the cast the hub says it is playing, when it says.
+  const code = nonEmpty(lane.status_code) ? lane.status_code : null;
+  const linked = lane.bt_connected === true;
+  const laneStatus = {
+    code,
+    detail: nonEmpty(lane.status_detail) ? lane.status_detail : '',
+    linked,
+    sinkLive: code !== null ? code === 'playing' : linked && state === 'playing',
+    dispatchId: nonEmpty(lane.dispatchId) ? lane.dispatchId : null,
+  };
+
   return {
     deviceId,
     snapshot: {
       sessionId: `playback-hub-${color}`,
       state,
       ...(link ? { link } : {}),
+      lane: laneStatus,
       currentItem,
       position,
       queue: queueSnapshot,
       config: {
-        shuffle: false, repeat: 'off', shader: null, volume, locked: [...SPEAKER_LOCKED_CONTROLS],
+        // The lane's own mode (the hub's default is 'all'); published even while repeat is locked.
+        // Repeat unlocks only when the hub supports it and this lane does not refuse it (a profile lane).
+        shuffle: false, shader: null, volume,
+        repeat: isRepeatMode(lane.repeat) ? lane.repeat : 'all',
+        locked: lockedControlsFor({ repeat: hubFeatures?.repeat === true && lane.repeatSupported !== false }),
         // A speaker always plays at 1x unless the hub says otherwise; a remote that reads no rate shows
         // "speed unconfirmed" and drops the time left. The locked `rate` is what stops it offering speed.
         playbackRate: Number.isFinite(lane.playbackRate) && lane.playbackRate > 0 ? lane.playbackRate : 1,
@@ -227,6 +267,7 @@ export class HubFleetBridge {
   /** @type {Function|null} */ #unsubscribe = null;
   #started = false;
   /** @type {{ getQueue: (slot:number) => Promise<object> }|null} */ #queueSource = null;
+  /** @type {(() => string[])|null} */ #featuresSource = null;
   /** @type {number} */ #queueRefreshMs;
 
   /**
@@ -271,7 +312,7 @@ export class HubFleetBridge {
    *   clock?: { now: () => number }
    * }} deps
    */
-  constructor({ realtimeGateway, publishLane, logger, heartbeatMs = DEFAULT_HEARTBEAT_MS, clock, queueSource = null, queueRefreshMs = QUEUE_REFRESH_MS } = {}) {
+  constructor({ realtimeGateway, publishLane, logger, heartbeatMs = DEFAULT_HEARTBEAT_MS, clock, queueSource = null, featuresSource = null, queueRefreshMs = QUEUE_REFRESH_MS } = {}) {
     if (!realtimeGateway?.observeHubStatus || !realtimeGateway?.publishDeviceState) {
       throw new Error('HubFleetBridge: realtimeGateway required');
     }
@@ -282,6 +323,26 @@ export class HubFleetBridge {
     this.#clock = clock || Date;
     this.#queueRefreshMs = queueRefreshMs;
     this.attachQueueSource(queueSource);
+    this.attachFeaturesSource(featuresSource);
+  }
+
+  /**
+   * What the hub says it supports: a function returning the hub's feature
+   * names (`string[]`, e.g. the hub gateway's `features`). Attached afterwards
+   * like the queue source; without one, or when it throws, repeat stays locked.
+   * @param {(() => string[])|null} source
+   */
+  attachFeaturesSource(source) {
+    this.#featuresSource = typeof source === 'function' ? source : null;
+  }
+
+  #hubFeatures() {
+    try {
+      const list = this.#featuresSource?.();
+      return { repeat: Array.isArray(list) && list.includes('repeat') };
+    } catch {
+      return { repeat: false };
+    }
   }
 
   /**
@@ -392,7 +453,7 @@ export class HubFleetBridge {
     if (this.#clock.now() - nowMs >= 15000) return;
     let mapped = null;
     try {
-      mapped = mapLaneToSnapshot(lane, nowIso, this.#queueFor(lane, nowMs));
+      mapped = mapLaneToSnapshot(lane, nowIso, this.#queueFor(lane, nowMs), this.#hubFeatures());
     } catch (err) {
       this.#logger.debug?.('playback-hub.fleet-bridge.lane_map_error', {
         error: err?.message,
@@ -424,6 +485,7 @@ export class HubFleetBridge {
       config: snapshot.config,
       // A new try is a change; the countdown inside the words ticks every poll and is not.
       link: snapshot.link ? { code: snapshot.link.code, detail: snapshot.link.detail.replace(/next in \d+ s/, '') } : null,
+      lane: { ...snapshot.lane, detail: snapshot.lane.detail.replace(/next in \d+ s/, '') },
     });
 
     const prev = this.#lanes.get(deviceId);

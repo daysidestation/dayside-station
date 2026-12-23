@@ -2484,9 +2484,10 @@ setAddOnly, setEndOfQueue, setStopAfterCurrent}` and sends its optional
 **Locked controls.** A session snapshot may carry `config.locked`, a list from
 `shuffle`, `repeat`, `queueEdit`, `rate`, `subtitles`, `input`; absent means
 nothing is locked, so screens are unchanged. A playback-hub speaker publishes
-all six. The Media app does not offer a locked control
-(`controller/lockedControls.js`): the queue panel hides Shuffle, Repeat,
-Clear and the row edits (move, remove; Play now stays), the remote reports
+all six, except `repeat` when its hub supports repeat and the lane is not a
+wind-down lane (the hub's `repeat_supported`). The Media app does not offer a
+locked control (`controller/lockedControls.js`): the queue panel hides Shuffle,
+Repeat (while locked), Clear and the row edits (move, remove; Play now stays), the remote reports
 speed unavailable ("This speaker plays at normal speed"), and the track menu
 offers no subtitles. A speaker's snapshot always carries
 `config.playbackRate` (1 unless the hub reports another rate), so a remote can work out
@@ -3103,10 +3104,12 @@ Payload:
   "topic": "device-state",
   "deviceId": "<id>",
   "snapshot": { /* SessionSnapshot */ },
-  "reason": "change" | "heartbeat" | "initial" | "offline",
+  "reason": "change" | "heartbeat" | "initial" | "offline" | "unsure",
   "ts": "<ISO-8601>"
 }
 ```
+
+`unsure` = the device has not been heard for 25 s: the payload is its last snapshot unchanged, `ts` is when it was last heard and `ageMs` how long ago (clients keep it, stale; `offline` follows at 45 s).
 
 **Verified by:**
 - `shared/contracts/media/envelopes.test.mjs` — `buildDeviceStateBroadcast` + `validateDeviceStateBroadcast`
@@ -3490,8 +3493,9 @@ Unknown fields MUST be ignored.
 
 ### 7.4 Backend liveness synthesis
 
-Backend tracks heartbeats per device. When a device misses heartbeats
->15 seconds, backend emits one synthesized `device-state:<id>` message with
+Backend tracks heartbeats per device. After 25 seconds without one, backend
+re-publishes the last snapshot once with `reason: "unsure"` (still online).
+After 45 seconds, it emits one synthesized `device-state:<id>` message with
 `reason: "offline"` and the last known snapshot. On reconnect, backend
 emits `reason: "initial"` with a fresh snapshot.
 
@@ -3761,11 +3765,13 @@ to `/play`. They ride `itemAction.item` to a remote Media receiver unchanged.
 {
   "topic": "device-state",
   "deviceId": "<id>",
-  "reason": "change" | "heartbeat" | "initial" | "offline",
+  "reason": "change" | "heartbeat" | "initial" | "offline" | "unsure",
   "snapshot": { /* SessionSnapshot */ },
   "ts": "<ISO-8601>"
 }
 ```
+
+`unsure` = the device has not been heard for 25 s: the payload is its last snapshot unchanged, `ts` is when it was last heard and `ageMs` how long ago (clients keep it, stale; `offline` follows at 45 s).
 
 ### 9.8 `CommandAck`
 ```json
@@ -4113,7 +4119,7 @@ dot-delimited namespaces. Every event SHOULD include `clientId`,
 | `handoff.succeeded` | info | Hand Off completed. | `deviceId`, `mode` |
 | `handoff.failed` | warn | Hand Off failed. | `deviceId`, `error` |
 | `ws.connected` / `ws.disconnected` / `ws.reconnected` | info | WS lifecycle. | `attempt?` |
-| `ws.stale` | warn | No heartbeat >15s. | `topic`, `deviceId` |
+| `ws.stale` | warn | No device-state for 25s (`DEVICE_STALE_AFTER_MS`, the server's `unsure` threshold). | `topic`, `deviceId` |
 | `external-control.received` | info | Inbound command. | `commandId`, `command` |
 | `external-control.rejected` | warn | Rejected command. | `commandId`, `reason` |
 | `url-command.processed` | info | URL param triggered action. | `param`, `value` |

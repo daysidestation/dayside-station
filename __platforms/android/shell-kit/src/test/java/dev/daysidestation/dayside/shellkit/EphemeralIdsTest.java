@@ -10,7 +10,7 @@ import java.nio.file.Paths;
 public class EphemeralIdsTest {
     @Test public void theRuleAgreesWithTheSharedFixture() throws Exception {
         int cases = 0;
-        for (String line : Files.readAllLines(Paths.get("..", "capabilities", "media-service", "ephemeral-ids.txt"))) {
+        for (String line : Files.readAllLines(Paths.get("../../../__capabilities/media-service/android/media-service/ephemeral-ids.txt"))) {
             if (line.startsWith("#") || line.trim().isEmpty()) continue;
             String[] parts = line.split(" ", 2);
             assertEquals(line, "true".equals(parts[0]), EphemeralIds.isShare(parts.length > 1 ? parts[1] : ""));

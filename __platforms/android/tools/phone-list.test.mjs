@@ -4,12 +4,13 @@
 // capability that gains a permission or exports a component changes a line here too.
 import nodeTest from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { devicesDirIfPresent } from './devices-dir.mjs';
 import { EXPECTED_COMPONENTS, isPersonal, permissionsFor } from './verify-lib.mjs';
+import { androidCapabilities } from '../../../tools/device/androidCapabilities.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DEVICES = devicesDirIfPresent();
@@ -17,9 +18,7 @@ const DEVICES = devicesDirIfPresent();
 const test = DEVICES ? nodeTest : (name) => nodeTest(name, { skip: 'no household device files' }, () => {});
 const phone = DEVICES ? parse(readFileSync(join(DEVICES, 'phone.yml'), 'utf8')) : {};
 const capabilities = Object.fromEntries(
-  readdirSync(join(root, 'capabilities'))
-    .filter((name) => existsSync(join(root, 'capabilities', name, 'capability.yml')))
-    .map((name) => [name, parse(readFileSync(join(root, 'capabilities', name, 'capability.yml'), 'utf8')) || {}]),
+  [...androidCapabilities()].map(([name, dir]) => [name, parse(readFileSync(join(root, '../..', dir, 'capability.yml'), 'utf8')) || {}]),
 );
 
 // tools/verify-build.mjs BASE_PERMISSIONS and PersonalBuild.BASE_PERMISSIONS.
@@ -313,11 +312,11 @@ test('the setup screen has direct destinations for Home and Lifelog', () => {
 });
 
 test('launcher setup reports callback confirmation and keeps installed shortcut IDs', () => {
-  const read = (...path) => readFileSync(join(root, 'capabilities', ...path), 'utf8');
-  const home = read('widgets/shell/src/main/java/dev/daysidestation/dayside/cap/widgets/shell/PhoneHomeActivity.java');
-  const provider = read('widgets/shell/src/main/java/dev/daysidestation/dayside/cap/widgets/shell/ButtonWidgetProvider.java');
-  const actions = read('one-tap-actions/payload/src/main/java/dev/daysidestation/dayside/cap/onetap/AndroidSurfaces.java');
-  const plan = read('one-tap-actions/payload/src/main/java/dev/daysidestation/dayside/cap/onetap/SurfacePlan.java');
+  const read = (path) => readFileSync(join(root, '../../__capabilities', path), 'utf8');
+  const home = read('widgets/android/widgets/shell/src/main/java/dev/daysidestation/dayside/cap/widgets/shell/PhoneHomeActivity.java');
+  const provider = read('widgets/android/widgets/shell/src/main/java/dev/daysidestation/dayside/cap/widgets/shell/ButtonWidgetProvider.java');
+  const actions = read('one-tap-actions/android/one-tap-actions/payload/src/main/java/dev/daysidestation/dayside/cap/onetap/AndroidSurfaces.java');
+  const plan = read('one-tap-actions/android/one-tap-actions/payload/src/main/java/dev/daysidestation/dayside/cap/onetap/SurfacePlan.java');
   assert.match(home, /"bookmark-" \+ id/);
   assert.match(plan, /PIN_PREFIX = "pin-"/);
   assert.match(actions, /info\(action, uri, SurfacePlan\.pinId\(action\)\), confirm/);

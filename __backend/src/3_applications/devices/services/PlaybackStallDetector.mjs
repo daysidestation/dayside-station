@@ -196,7 +196,8 @@ export class PlaybackStallDetector {
     // subscribers fire on every publish. They replay a stale snapshot, so
     // treating them as fresh observations would age a window that nobody is
     // actually reporting into.
-    if (payload.reason === 'offline') return;
+    // `unsure` is the same replay of the last snapshot, with a stale position.
+    if (payload.reason === 'offline' || payload.reason === 'unsure') return;
 
     // A hub speaker is never "a screen that is stuck" (see the module header).
     if (deviceId.startsWith(HUB_SPEAKER_ID_PREFIX)) return;

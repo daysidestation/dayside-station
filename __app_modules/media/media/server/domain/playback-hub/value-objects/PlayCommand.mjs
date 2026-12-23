@@ -3,7 +3,7 @@
  * @module domains/playback-hub/value-objects/PlayCommand
  *
  * Describes one playback intent: { action, queue?, volume?, durationMin?,
- * shuffle?, start?, dispatchId? }. `shuffle` (boolean) and `start` (a content id such as
+ * shuffle?, start?, repeat?, startSeconds?, dispatchId? }. `shuffle` (boolean) and `start` (a content id such as
  * `plex:582033`) belong to one cast: the backend shuffles, the hub never
  * reshuffles a cast that carried `shuffle`. Absent stays null (not sent).
  * The hub adapter is responsible for marshaling into the wire format; this VO
@@ -11,6 +11,7 @@
  */
 
 import { ValidationError } from '#domains/core/errors/index.mjs';
+import { isRepeatMode } from '../../../../../../../shared/contracts/media/commands.mjs';
 import { QueueRef } from "./QueueRef.mjs";
 
 const ACTIONS = Object.freeze(['play', 'stop', 'pause', 'next', 'prev', 'volume']);
@@ -26,6 +27,8 @@ export class PlayCommand {
   /** @type {boolean|null} */ #shuffle;
   /** @type {string|null} */ #start;
   /** @type {string|null} */ #dispatchId;
+  /** @type {string|null} */ #repeat;
+  /** @type {number|null} */ #startSeconds;
 
   /**
    * @param {{
@@ -35,10 +38,12 @@ export class PlayCommand {
    *   durationMin?: number|null,
    *   shuffle?: boolean|null,
    *   start?: string|null,
+   *   repeat?: 'off'|'one'|'all'|null,
+   *   startSeconds?: number|null,
    *   dispatchId?: string|null
    * }} args
    */
-  constructor({ action, queue = null, volume = null, durationMin = null, shuffle = null, start = null, dispatchId = null } = {}) {
+  constructor({ action, queue = null, volume = null, durationMin = null, shuffle = null, start = null, repeat = null, startSeconds = null, dispatchId = null } = {}) {
     if (!ACTIONS.includes(action)) {
       throw new ValidationError(
         `PlayCommand.action must be one of ${ACTIONS.join('|')}`,
@@ -98,12 +103,24 @@ export class PlayCommand {
         value: start
       });
     }
+    if (repeat !== null && repeat !== undefined && !isRepeatMode(repeat)) {
+      throw new ValidationError('repeat must be off, one or all when present', {
+        code: 'INVALID_PLAY_COMMAND', field: 'repeat', value: repeat
+      });
+    }
+    if (startSeconds !== null && startSeconds !== undefined && (typeof startSeconds !== 'number' || !Number.isFinite(startSeconds) || startSeconds < 0)) {
+      throw new ValidationError('startSeconds must be a number of seconds, 0 or more, when present', {
+        code: 'INVALID_PLAY_COMMAND', field: 'startSeconds', value: startSeconds
+      });
+    }
     if (dispatchId !== null && (action !== 'play' || typeof dispatchId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(dispatchId))) {
       throw new ValidationError('dispatchId must identify a play request', {
         code: 'INVALID_PLAY_COMMAND', field: 'dispatchId', value: dispatchId
       });
     }
     this.#dispatchId = dispatchId;
+    this.#repeat = typeof repeat === 'string' ? repeat : null;
+    this.#startSeconds = typeof startSeconds === 'number' ? startSeconds : null;
     this.#action = action;
     this.#shuffle = typeof shuffle === 'boolean' ? shuffle : null;
     this.#start = typeof start === 'string' ? start.trim() : null;
@@ -142,6 +159,12 @@ export class PlayCommand {
   get start() {
     return this.#start;
   }
+
+  /** @returns {'off'|'one'|'all'|null} null when the cast leaves repeat as it is */
+  get repeat() { return this.#repeat; }
+
+  /** @returns {number|null} seconds into the first track, or null */
+  get startSeconds() { return this.#startSeconds; }
 
   /** @returns {string|null} opaque correlation for an independently observed start */
   get dispatchId() { return this.#dispatchId; }

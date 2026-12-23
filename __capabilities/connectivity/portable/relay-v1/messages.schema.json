@@ -1,0 +1,809 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://daysidestation.dev/schemas/relay/v1/messages.json",
+  "title": "Dayside relay protocol, version 1",
+  "type": "object",
+  "required": [
+    "type"
+  ],
+  "oneOf": [
+    {
+      "$ref": "#/$defs/hello"
+    },
+    {
+      "$ref": "#/$defs/challenge"
+    },
+    {
+      "$ref": "#/$defs/prove"
+    },
+    {
+      "$ref": "#/$defs/ready"
+    },
+    {
+      "$ref": "#/$defs/rotate"
+    },
+    {
+      "$ref": "#/$defs/rotated"
+    },
+    {
+      "$ref": "#/$defs/unpair"
+    },
+    {
+      "$ref": "#/$defs/ping"
+    },
+    {
+      "$ref": "#/$defs/pong"
+    },
+    {
+      "$ref": "#/$defs/goaway"
+    },
+    {
+      "$ref": "#/$defs/join"
+    },
+    {
+      "$ref": "#/$defs/status"
+    },
+    {
+      "$ref": "#/$defs/gone"
+    },
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/subscribe"
+    },
+    {
+      "$ref": "#/$defs/credit"
+    },
+    {
+      "$ref": "#/$defs/unsubscribe"
+    },
+    {
+      "$ref": "#/$defs/cancel"
+    },
+    {
+      "$ref": "#/$defs/response"
+    },
+    {
+      "$ref": "#/$defs/event"
+    },
+    {
+      "$ref": "#/$defs/close"
+    },
+    {
+      "$ref": "#/$defs/error"
+    }
+  ],
+  "$defs": {
+    "hello": {
+      "description": "Opens a private connection. Lists every version the installation speaks.",
+      "x-from": "installation",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "versions",
+        "installation",
+        "key",
+        "nonce",
+        "features"
+      ],
+      "properties": {
+        "type": {
+          "const": "hello"
+        },
+        "versions": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maxItems": 8
+        },
+        "installation": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{100,200}$"
+        },
+        "nonce": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{22,64}$"
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+          },
+          "maxItems": 16
+        }
+      }
+    },
+    "challenge": {
+      "description": "Proves the relay's own key and asks for proof of the installation's.",
+      "x-from": "relay",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "version",
+        "relay",
+        "nonce",
+        "sig"
+      ],
+      "properties": {
+        "type": {
+          "const": "challenge"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "relay": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        },
+        "nonce": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{22,64}$"
+        },
+        "sig": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{80,100}$"
+        }
+      }
+    },
+    "prove": {
+      "description": "Fresh proof for this connection. Pairing adds a code proof, once.",
+      "x-from": "installation",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "sig"
+      ],
+      "properties": {
+        "type": {
+          "const": "prove"
+        },
+        "sig": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{80,100}$"
+        },
+        "pairing": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$"
+        }
+      }
+    },
+    "ready": {
+      "description": "The connection is current. A higher epoch fences every earlier one.",
+      "x-from": "relay",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "epoch",
+        "time",
+        "frameBytes",
+        "heartbeatMs",
+        "features"
+      ],
+      "properties": {
+        "type": {
+          "const": "ready"
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "time": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frameBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "heartbeatMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+          },
+          "maxItems": 16
+        }
+      }
+    },
+    "rotate": {
+      "description": "Replaces the installation key. Signed by the old and the new key.",
+      "x-from": "installation",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "key",
+        "oldSig",
+        "newSig"
+      ],
+      "properties": {
+        "type": {
+          "const": "rotate"
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{100,200}$"
+        },
+        "oldSig": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{80,100}$"
+        },
+        "newSig": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{80,100}$"
+        }
+      }
+    },
+    "rotated": {
+      "description": "The new key is in force.",
+      "x-from": "relay",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "rotated"
+        }
+      }
+    },
+    "unpair": {
+      "description": "Ends the pairing. The relay forgets the installation.",
+      "x-from": "installation",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "unpair"
+        }
+      }
+    },
+    "ping": {
+      "description": "Shows the connection is alive.",
+      "x-from": "any",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "t"
+      ],
+      "properties": {
+        "type": {
+          "const": "ping"
+        },
+        "t": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "pong": {
+      "description": "Answers a ping.",
+      "x-from": "any",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "t"
+      ],
+      "properties": {
+        "type": {
+          "const": "pong"
+        },
+        "t": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "goaway": {
+      "description": "The relay is about to close. Reconnect after the wait.",
+      "x-from": "relay",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "reason",
+        "waitMs"
+      ],
+      "properties": {
+        "type": {
+          "const": "goaway"
+        },
+        "reason": {
+          "enum": [
+            "unsupported_version",
+            "bad_message",
+            "too_large",
+            "not_paired",
+            "pairing_invalid",
+            "proof_invalid",
+            "replayed",
+            "expired",
+            "superseded",
+            "offline",
+            "unknown_operation",
+            "forbidden",
+            "session_invalid",
+            "rate_limited",
+            "slow_consumer",
+            "canceled",
+            "internal"
+          ]
+        },
+        "waitMs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "join": {
+      "description": "Names the household installation a guest wants to reach.",
+      "x-from": "guest",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "versions",
+        "installation"
+      ],
+      "properties": {
+        "type": {
+          "const": "join"
+        },
+        "versions": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maxItems": 8
+        },
+        "installation": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        }
+      }
+    },
+    "status": {
+      "description": "Tells a guest whether the installation is reachable. Going offline ends every subscription.",
+      "x-from": "relay",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "online",
+        "time",
+        "frameBytes"
+      ],
+      "properties": {
+        "type": {
+          "const": "status"
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "time": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frameBytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "gone": {
+      "description": "A guest connection closed.",
+      "x-from": "relay",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "via"
+      ],
+      "properties": {
+        "type": {
+          "const": "gone"
+        },
+        "via": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        }
+      }
+    },
+    "request": {
+      "description": "One typed operation. `body` is JSON text and the signature covers its exact characters. Repeating it unchanged is safe.",
+      "x-from": "guest",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "session",
+        "operation",
+        "resource",
+        "deadline",
+        "body",
+        "sig"
+      ],
+      "properties": {
+        "type": {
+          "const": "request"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        },
+        "session": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        },
+        "operation": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$",
+          "maxLength": 96
+        },
+        "resource": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "deadline": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 24576
+        },
+        "sig": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{80,100}$"
+        },
+        "via": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        }
+      }
+    },
+    "subscribe": {
+      "description": "Asks for a stream of events, with room for `credit` of them.",
+      "x-from": "guest",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "session",
+        "operation",
+        "resource",
+        "deadline",
+        "body",
+        "sig",
+        "credit"
+      ],
+      "properties": {
+        "type": {
+          "const": "subscribe"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        },
+        "session": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        },
+        "operation": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$",
+          "maxLength": 96
+        },
+        "resource": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "deadline": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 24576
+        },
+        "sig": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{80,100}$"
+        },
+        "via": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        },
+        "credit": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "credit": {
+      "description": "Makes room for more events.",
+      "x-from": "guest",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "add"
+      ],
+      "properties": {
+        "type": {
+          "const": "credit"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        },
+        "add": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "via": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        }
+      }
+    },
+    "unsubscribe": {
+      "description": "Ends a stream.",
+      "x-from": "guest",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id"
+      ],
+      "properties": {
+        "type": {
+          "const": "unsubscribe"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        },
+        "via": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        }
+      }
+    },
+    "cancel": {
+      "description": "Asks to stop waiting for a request. A write that already started still finishes.",
+      "x-from": "guest",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id"
+      ],
+      "properties": {
+        "type": {
+          "const": "cancel"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        },
+        "via": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        }
+      }
+    },
+    "response": {
+      "description": "The signed answer to a request or subscribe.",
+      "x-from": "installation",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "ok",
+        "sig"
+      ],
+      "properties": {
+        "type": {
+          "const": "response"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "code": {
+          "enum": [
+            "unsupported_version",
+            "bad_message",
+            "too_large",
+            "not_paired",
+            "pairing_invalid",
+            "proof_invalid",
+            "replayed",
+            "expired",
+            "superseded",
+            "offline",
+            "unknown_operation",
+            "forbidden",
+            "session_invalid",
+            "rate_limited",
+            "slow_consumer",
+            "canceled",
+            "internal"
+          ]
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 24576
+        },
+        "sig": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{80,100}$"
+        },
+        "via": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        }
+      }
+    },
+    "event": {
+      "description": "One signed event. `seq` rises by one. The receiver puts events in order, and ends a stream whose gap does not fill.",
+      "x-from": "installation",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "seq",
+        "body",
+        "sig"
+      ],
+      "properties": {
+        "type": {
+          "const": "event"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 24576
+        },
+        "sig": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{80,100}$"
+        },
+        "via": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        }
+      }
+    },
+    "close": {
+      "description": "The stream ended.",
+      "x-from": "installation",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "code",
+        "sig"
+      ],
+      "properties": {
+        "type": {
+          "const": "close"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        },
+        "code": {
+          "enum": [
+            "unsupported_version",
+            "bad_message",
+            "too_large",
+            "not_paired",
+            "pairing_invalid",
+            "proof_invalid",
+            "replayed",
+            "expired",
+            "superseded",
+            "offline",
+            "unknown_operation",
+            "forbidden",
+            "session_invalid",
+            "rate_limited",
+            "slow_consumer",
+            "canceled",
+            "internal"
+          ]
+        },
+        "sig": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{80,100}$"
+        },
+        "via": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        }
+      }
+    },
+    "error": {
+      "description": "A failure the relay itself reports. It is unsigned, so it says nothing about the household's decision.",
+      "x-from": "relay",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "code"
+      ],
+      "properties": {
+        "type": {
+          "const": "error"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+        },
+        "code": {
+          "enum": [
+            "unsupported_version",
+            "bad_message",
+            "too_large",
+            "not_paired",
+            "pairing_invalid",
+            "proof_invalid",
+            "replayed",
+            "expired",
+            "superseded",
+            "offline",
+            "unknown_operation",
+            "forbidden",
+            "session_invalid",
+            "rate_limited",
+            "slow_consumer",
+            "canceled",
+            "internal"
+          ]
+        }
+      }
+    }
+  }
+}

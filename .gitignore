@@ -24,7 +24,8 @@ __backend/node_modules
 !/__capabilities/*/device-profiles/*/*.yml
 !/__capabilities/*/device-profiles/*/*.yaml
 !/__platforms/**/config.example.yml
-!/__platforms/android/capabilities/*/capability.yml
+!/__capabilities/*/android/*/capability.yml
+!/__app_modules/*/*/android/*/capability.yml
 !/__platforms/android/devices/_example.yml
 !/__platforms/android/tools/legacy-permissions.yml
 # SchoolCalc GUI source assets are required to reproduce its native build.
@@ -321,7 +322,8 @@ node_modules/
 /__platforms/android/*/build/
 /__platforms/android/**/shell-api/bin/
 **/dayside-android/*/build/
-**/dayside-android/capabilities/*/*/build/
+/__capabilities/*/android/*/*/build/
+/__app_modules/*/*/android/*/*/build/
 **/audio-bridge/app/app/build/
 **/supervision-guard/build/
 **/supervision-guard/app/build/

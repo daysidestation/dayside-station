@@ -27,12 +27,16 @@
  *
  * Returns one merged CommandResult ({applied, skipped}); the API layer renders
  * 200/502 from it. `supports` says which per-cast fields (`shuffle`, `start`)
- * and which queue sources the hub has said it understands. The hub deploys
+ * and which queue sources the hub has said it understands. `prewarm` (warm a
+ * picked speaker's link and first track, no sound) goes to `gateway.prewarm`
+ * and only to a hub that lists it. The hub deploys
  * separately, so a feature is unavailable until its advertisement arrives.
  */
 
+import { isRepeatMode } from '../../../../../../../shared/contracts/media/commands.mjs';
 import { PlayCommand } from "../../../domain/playback-hub/value-objects/PlayCommand.mjs";
 import { QueueRef } from "../../../domain/playback-hub/value-objects/QueueRef.mjs";
+import { ValidationError } from '#domains/core/errors/index.mjs';
 import { CommandResult } from "../../../domain/playback-hub/value-objects/CommandResult.mjs";
 
 const GROUP_TARGETS = new Set(['all', 'all-private', 'all-public']);
@@ -70,7 +74,7 @@ export class SendHubCommand {
   /**
    * Which cast options the hub understands, from the features the gateway
    * last saw.
-   * @returns {{shuffle: boolean, start: boolean, watchlist: boolean}}
+   * @returns {{shuffle: boolean, start: boolean, repeat: boolean, prewarm: boolean, watchlist: boolean}}
    */
   get supports() {
     let features = [];
@@ -79,7 +83,7 @@ export class SendHubCommand {
     } catch {
       features = [];
     }
-    return { shuffle: features.includes('shuffle'), start: features.includes('start'), watchlist: features.includes('watchlist') };
+    return { shuffle: features.includes('shuffle'), start: features.includes('start'), repeat: features.includes('repeat'), prewarm: features.includes('prewarm'), watchlist: features.includes('watchlist') };
   }
 
   /**
@@ -92,21 +96,31 @@ export class SendHubCommand {
    *   resumePrevious?: boolean,
    *   shuffle?: boolean|null,
    *   start?: string|null,
+   *   repeat?: string|null,
+   *   startSeconds?: number|null,
+   *   mode?: string,
    *   dispatchId?: string|null
    * }} input
    * @returns {Promise<CommandResult>}
    */
   async execute({
     action, target, contentId = null, volume = null, durationMin = null, resumePrevious = false,
-    shuffle = null, start = null, dispatchId = null
+    shuffle = null, start = null, repeat = null, startSeconds = null, mode = null, dispatchId = null,
+    link = true
   } = {}) {
     const config = await this.#repo.getConfig();
     const targets = this.#expandTargets(target, config);
 
     // Build the canonical PlayCommand once — domain invariants enforced here
     // (action/queue/volume/shuffle/start validation).
+    if (action === 'repeat') return this.#executeRepeat(targets, mode);
+    if (action === 'prewarm') return this.#executePrewarm(targets, contentId, link !== false);
+
+    // Per-cast options that are not valid are left out, not sent.
+    const castRepeat = isRepeatMode(repeat) ? repeat : null;
+    const castStartSeconds = typeof startSeconds === 'number' && Number.isFinite(startSeconds) && startSeconds >= 0 ? startSeconds : null;
     const queue = contentId != null && contentId !== '' ? QueueRef.parse(contentId) : null;
-    const baseCommand = new PlayCommand({ action, queue, volume, durationMin, shuffle, start, dispatchId });
+    const baseCommand = new PlayCommand({ action, queue, volume, durationMin, shuffle, start, repeat: castRepeat, startSeconds: castStartSeconds, dispatchId });
 
     const applied = [];
     const skipped = [];
@@ -155,9 +169,97 @@ export class SendHubCommand {
       skipped: skipped.map(s => (s.cause ? `${s.color}:${s.reason}:${s.cause}` : `${s.color}:${s.reason}`)),
       shuffle: baseCommand.shuffle,
       start: baseCommand.start,
+      repeat: baseCommand.repeat,
+      startSeconds: baseCommand.startSeconds,
       ms: Date.now() - t0
     });
 
+    return new CommandResult({ applied, skipped });
+  }
+
+  /** Set each target's repeat mode; refusals and transport failures merge like any command. */
+  async #executeRepeat(targets, mode) {
+    if (!isRepeatMode(mode)) {
+      throw new ValidationError('repeat mode must be off, one or all', {
+        code: 'INVALID_REPEAT_MODE', field: 'mode', value: mode
+      });
+    }
+    const applied = [];
+    const skipped = [];
+    for (const device of targets) {
+      const color = device.color.value;
+      try {
+        const result = await this.#gateway.setRepeat(color, mode, device.position.value);
+        for (const c of result.applied) applied.push(c);
+        for (const entry of result.skipped) {
+          const out = { color: entry.color, reason: entry.reason };
+          if (entry.message) out.message = entry.message;
+          skipped.push(out);
+        }
+      } catch (err) {
+        if (err?.name !== 'InfrastructureError') throw err;
+        const cause = TRANSPORT_CAUSE[err.code];
+        this.#logger.warn?.('playback-hub.command.repeat_failed', { color, mode, code: err.code, error: err.message });
+        skipped.push(cause
+          ? { color, reason: 'unreachable', cause }
+          : { color, reason: 'failed', message: `${speakerLabel(device)}: the hub couldn't set repeat (it may need an update).` });
+      }
+    }
+    this.#logger.info?.('playback-hub.command.result', {
+      action: 'repeat', targets: targets.map(d => d.color.value), mode, applied,
+      skipped: skipped.map(s => (s.cause ? `${s.color}:${s.reason}:${s.cause}` : `${s.color}:${s.reason}`))
+    });
+    return new CommandResult({ applied, skipped });
+  }
+
+  /**
+   * Warm each target (someone picked it): the hub pages a speaker whose link
+   * is down and caches the start track of `contentId`. A hub that does not
+   * list `prewarm` is not asked (`not_allowed`, as a refusal reads). A content
+   * id that is not a queue ref is left out; the link is still warmed.
+   * `link: false` (only `false`) is cache only: the hub never pages.
+   * Refusals and transport failures merge like any command.
+   */
+  async #executePrewarm(targets, contentId, link) {
+    let hubContentId = null;
+    if (contentId != null && contentId !== '') {
+      try {
+        const ref = QueueRef.parse(contentId);
+        hubContentId = ref.source === 'plex' ? ref.id : `${ref.source}:${ref.id}`;
+      } catch {
+        hubContentId = null;
+      }
+    }
+    const supported = this.supports.prewarm;
+    const applied = [];
+    const skipped = [];
+    for (const device of targets) {
+      const color = device.color.value;
+      if (!supported) {
+        skipped.push({ color, reason: 'not_allowed' });
+        continue;
+      }
+      try {
+        const result = await this.#gateway.prewarm(color, device.position.value, hubContentId, { link });
+        for (const c of result.applied) applied.push(c);
+        for (const entry of result.skipped) {
+          const out = { color: entry.color, reason: entry.reason };
+          if (entry.message) out.message = entry.message;
+          skipped.push(out);
+        }
+      } catch (err) {
+        if (err?.name !== 'InfrastructureError') throw err;
+        const cause = TRANSPORT_CAUSE[err.code];
+        this.#logger.warn?.('playback-hub.command.prewarm_failed', { color, code: err.code, error: err.message });
+        skipped.push(cause
+          ? { color, reason: 'unreachable', cause }
+          : { color, reason: 'failed', message: `${speakerLabel(device)}: the hub couldn't warm the speaker (it may need an update).` });
+      }
+    }
+    this.#logger.info?.('playback-hub.command.result', {
+      action: 'prewarm', targets: targets.map(d => d.color.value), contentId: hubContentId, link, supported, applied,
+      skipped: skipped.map(s => (s.cause ? `${s.color}:${s.reason}:${s.cause}` : `${s.color}:${s.reason}`))
+    });
     return new CommandResult({ applied, skipped });
   }
 
@@ -209,6 +311,8 @@ export class SendHubCommand {
       durationMin: baseCommand.durationMin,
       shuffle: baseCommand.shuffle,
       start: baseCommand.start,
+      repeat: baseCommand.repeat,
+      startSeconds: baseCommand.startSeconds,
       dispatchId: baseCommand.dispatchId
     });
   }

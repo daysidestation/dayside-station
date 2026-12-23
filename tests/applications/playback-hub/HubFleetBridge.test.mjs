@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   HubFleetBridge,
   mapLaneToSnapshot,
+  lockedControlsFor,
+  SPEAKER_LOCKED_CONTROLS,
 } from "../../../__app_modules/media/media/server/application/playback-hub/runtime/HubFleetBridge.mjs";
 import { EventBusHubFleetRealtimeAdapter } from "../../../__app_modules/media/media/server/adapters/playback-hub/EventBusHubFleetRealtimeAdapter.mjs";
 import { SlotStatus } from "../../../__app_modules/media/media/server/domain/playback-hub/value-objects/SlotStatus.mjs";
@@ -95,6 +97,44 @@ const idleLane = (color = 'white') => statusFromFixture({
   playlist_pos: null,
   playlist_count: null,
   armed_source: null,
+});
+
+describe('lockedControlsFor', () => {
+  it('unlocks only repeat, and only when the hub supports it', () => {
+    const open = lockedControlsFor({ repeat: true });
+    expect(open).not.toContain('repeat');
+    expect(open).toHaveLength(SPEAKER_LOCKED_CONTROLS.length - 1);
+    for (const c of SPEAKER_LOCKED_CONTROLS) if (c !== 'repeat') expect(open).toContain(c);
+    expect(SPEAKER_LOCKED_CONTROLS).toHaveLength(6);
+    expect(lockedControlsFor({})).toEqual([...SPEAKER_LOCKED_CONTROLS]);
+    expect(lockedControlsFor({ repeat: false })).toEqual([...SPEAKER_LOCKED_CONTROLS]);
+    expect(lockedControlsFor()).toEqual([...SPEAKER_LOCKED_CONTROLS]);
+  });
+});
+
+describe('mapLaneToSnapshot repeat', () => {
+  const nowIso = '2026-07-14T12:00:00.000Z';
+  const map = (extra, features) => mapLaneToSnapshot(playingLane('red', extra), nowIso, null, features).snapshot.config;
+
+  it('shows the lane mode and unlocks repeat when the hub supports it', () => {
+    const c = map({ repeat: 'one' }, { repeat: true });
+    expect(c.repeat).toBe('one');
+    expect(c.locked).not.toContain('repeat');
+  });
+  it('keeps repeat locked without hub support, yet still shows the lane mode', () => {
+    const c = map({ repeat: 'one' });
+    expect(c.repeat).toBe('one');
+    expect(c.locked).toContain('repeat');
+  });
+  it('defaults to all when the lane reports none or something invalid', () => {
+    expect(map({}, { repeat: true }).repeat).toBe('all');
+    expect(map({ repeat: 'sideways' }, { repeat: true }).repeat).toBe('all');
+  });
+  it('keeps repeat locked on a lane that refuses it (profile lane)', () => {
+    const c = map({ repeat: 'all', repeatSupported: false }, { repeat: true });
+    expect(c.locked).toContain('repeat');
+    expect(map({ repeatSupported: true }, { repeat: true }).locked).not.toContain('repeat');
+  });
 });
 
 describe('mapLaneToSnapshot', () => {
@@ -367,5 +407,103 @@ describe('HubFleetBridge', () => {
     bus.emitStatus([playingLane('red')]);
     const ids = bus.broadcasts.map((b) => b.payload.snapshot.sessionId);
     expect(ids).toEqual(['playback-hub-red', 'playback-hub-red']);
+  });
+});
+
+describe('HubFleetBridge features source', () => {
+  let bus, bridge, clock;
+  const make = (opts = {}) => {
+    bus = new FakeEventBus();
+    clock = new FakeClock();
+    bridge = new HubFleetBridge({
+      realtimeGateway: new EventBusHubFleetRealtimeAdapter({ eventBus: bus }),
+      logger: new RecordingLogger(), clock, heartbeatMs: 10000, ...opts,
+    });
+    bridge.start();
+  };
+  const last = () => bus.broadcasts.at(-1).payload.snapshot.config;
+
+  it('unlocks repeat from an attached source and survives a source that throws', () => {
+    make();
+    bus.emitStatus([playingLane('red', { repeat: 'one' })]);
+    expect(last().locked).toContain('repeat');
+    bridge.attachFeaturesSource(() => ['shuffle', 'repeat']);
+    bus.emitStatus([playingLane('red', { repeat: 'one' })]);
+    expect(last().locked).not.toContain('repeat');
+    bridge.attachFeaturesSource(() => { throw new Error('boom'); });
+    bus.emitStatus([playingLane('red', { repeat: 'one', playlist_pos: 4 })]);
+    expect(last().locked).toContain('repeat');
+  });
+
+  it('publishes again when only the lane repeat mode changes', () => {
+    make({ featuresSource: () => ['repeat'] });
+    bus.emitStatus([playingLane('red', { repeat: 'all' })]);
+    const n = bus.broadcasts.length;
+    bus.emitStatus([playingLane('red', { repeat: 'all' })]);
+    expect(bus.broadcasts.length).toBe(n);
+    bus.emitStatus([playingLane('red', { repeat: 'one' })]);
+    expect(bus.broadcasts.length).toBe(n + 1);
+    expect(last().repeat).toBe('one');
+  });
+});
+
+// What a cast reads to tell "connecting", "loading" and "sounding" apart: the
+// hub's own status of the lane, in every state (the `link` above is idle-only).
+describe('mapLaneToSnapshot lane status (a cast reads it to know the speaker is sounding)', () => {
+  const nowIso = '2026-07-14T12:00:00.000Z';
+  const lane = (extra) => statusFromFixture({
+    slot: 4, color: 'test', bt_connected: false, paused: false, now_playing: null, volume: 40,
+    playlist_pos: null, playlist_count: null, armed_source: null, ...extra,
+  });
+
+  it('carries the hub words while it reconnects, with the sink not live', () => {
+    const { snapshot } = mapLaneToSnapshot(lane({
+      status: 'Speaker off or out of range', status_code: 'absent',
+      status_detail: 'reconnecting — 2 tries failed, next in 8 s',
+    }), nowIso);
+    expect(snapshot.lane).toEqual({
+      code: 'absent', detail: 'reconnecting — 2 tries failed, next in 8 s', linked: false, sinkLive: false, dispatchId: null,
+    });
+    expect(validateSessionSnapshot(snapshot).valid).toBe(true);
+  });
+
+  it('a running player on a lane the hub says is not connected is not sounding', () => {
+    const { snapshot } = mapLaneToSnapshot(lane({
+      playing: true, now_playing: { queue: { source: 'plex', id: '600001' } }, playlist_pos: 0, trackId: '600002',
+      status: 'Speaker off or out of range', status_code: 'absent', status_detail: 'reconnecting',
+    }), nowIso);
+    expect(snapshot.state).toBe('playing');
+    expect(snapshot.lane).toMatchObject({ code: 'absent', linked: false, sinkLive: false });
+  });
+
+  it('is live only when the hub itself says playing', () => {
+    const { snapshot } = mapLaneToSnapshot(lane({
+      bt_connected: true, playing: true, now_playing: { queue: { source: 'plex', id: '600001' } }, playlist_pos: 0,
+      trackId: '600002', status: 'Playing', status_code: 'playing', status_detail: 'Track two', dispatchId: 'd-7',
+    }), nowIso);
+    expect(snapshot.lane).toEqual({ code: 'playing', detail: 'Track two', linked: true, sinkLive: true, dispatchId: 'd-7' });
+    expect(mapLaneToSnapshot(lane({ bt_connected: true, status_code: 'idle', status_detail: '' }), nowIso).snapshot.lane)
+      .toMatchObject({ code: 'idle', linked: true, sinkLive: false });
+  });
+
+  it('an older hub with no status words: live when linked, playing and not paused', () => {
+    const live = mapLaneToSnapshot(lane({ bt_connected: true, playing: true, now_playing: { queue: { source: 'plex', id: '600001' } } }), nowIso);
+    expect(live.snapshot.lane).toMatchObject({ code: null, linked: true, sinkLive: true });
+    const paused = mapLaneToSnapshot(lane({ bt_connected: true, paused: true, playing: true, now_playing: { queue: { source: 'plex', id: '600001' } } }), nowIso);
+    expect(paused.snapshot.lane.sinkLive).toBe(false);
+  });
+
+  it('publishes when the sink goes live, even with nothing else changed', () => {
+    const bus = new FakeEventBus();
+    const bridge = new HubFleetBridge({
+      realtimeGateway: new EventBusHubFleetRealtimeAdapter({ eventBus: bus }),
+      logger: new RecordingLogger(), clock: new FakeClock(), heartbeatMs: 10000,
+    });
+    bridge.start();
+    const playing = (code) => lane({ bt_connected: code === 'playing', playing: true, now_playing: { queue: { source: 'plex', id: '600001' } },
+      playlist_pos: 0, trackId: '600002', status_code: code, status_detail: code === 'playing' ? '' : 'reconnecting' });
+    bus.emitStatus([playing('absent')]);
+    bus.emitStatus([playing('playing')]);
+    expect(bus.broadcasts.map((b) => b.payload.snapshot.lane.sinkLive)).toEqual([false, true]);
   });
 });

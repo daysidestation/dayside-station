@@ -14,7 +14,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { listenWith } from '../../_lib/memory-http/playback-hub-memory-transport.mjs';
 
-import { HttpPlaybackHubAdapter } from "../../../__app_modules/media/media/server/adapters/playback-hub/HttpPlaybackHubAdapter.mjs";
+import { HttpPlaybackHubAdapter, FEATURES_TTL_MS, FEATURES_RETRY_MS } from "../../../__app_modules/media/media/server/adapters/playback-hub/HttpPlaybackHubAdapter.mjs";
 import { SlotStatus } from "../../../__app_modules/media/media/server/domain/playback-hub/value-objects/SlotStatus.mjs";
 import { CommandResult } from "../../../__app_modules/media/media/server/domain/playback-hub/value-objects/CommandResult.mjs";
 import { PlayCommand } from "../../../__app_modules/media/media/server/domain/playback-hub/value-objects/PlayCommand.mjs";
@@ -446,6 +446,152 @@ describe('HttpPlaybackHubAdapter', () => {
     });
   });
 
+  describe('repeat and start_seconds', () => {
+    const hub = (status, payload, seen = {}) => listenWith((req, res) => {
+      let body = '';
+      req.on('data', c => { body += c; });
+      req.on('end', () => {
+        seen.path = req.url;
+        seen.body = body ? JSON.parse(body) : null;
+        res.statusCode = status;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(payload));
+      });
+    });
+    const play = (extra) => new PlayCommand({ action: 'play', queue: QueueRef.parse('670208'), ...extra });
+
+    it('puts repeat and start_seconds in the play body', async () => {
+      const seen = {};
+      server = (await hub(200, { ok: true, applied: ['red'], skipped: [] }, seen)).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      await adapter.sendCommand(play({ repeat: 'one', startSeconds: 7.3 }), [makeDevice('red')]);
+      expect(seen.body).toMatchObject({ repeat: 'one', start_seconds: 7.3 });
+    });
+
+    it('omits them when absent', async () => {
+      const seen = {};
+      server = (await hub(200, { ok: true, applied: ['red'], skipped: [] }, seen)).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      await adapter.sendCommand(play({}), [makeDevice('red')]);
+      expect(seen.body).not.toHaveProperty('repeat');
+      expect(seen.body).not.toHaveProperty('start_seconds');
+    });
+
+    it('startSeconds of 0 is sent', async () => {
+      const seen = {};
+      server = (await hub(200, { ok: true, applied: ['red'], skipped: [] }, seen)).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      await adapter.sendCommand(play({ startSeconds: 0 }), [makeDevice('red')]);
+      expect(seen.body.start_seconds).toBe(0);
+    });
+
+    it('setRepeat posts {mode} to the slot and reports applied', async () => {
+      const seen = {};
+      server = (await hub(200, { ok: true, mode: 'all' }, seen)).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      const result = await adapter.setRepeat('red', 'all', 3);
+      expect(seen.path).toBe('/api/playback/3/repeat');
+      expect(seen.body).toEqual({ mode: 'all' });
+      expect(result.applied).toEqual(['red']);
+    });
+
+    it('a 409 not_supported is a not_allowed skip', async () => {
+      server = (await hub(409, { ok: false, error: 'not_supported' })).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      const result = await adapter.setRepeat('red', 'one', 1);
+      expect(result.applied).toEqual([]);
+      expect(result.skipped).toEqual([{ color: 'red', reason: 'not_allowed' }]);
+    });
+
+    it('a 404 is an unknown_target skip; a 400 is bad_request', async () => {
+      server = (await hub(404, { error: 'unknown slot' })).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      expect((await adapter.setRepeat('red', 'one', 1)).skipped[0]).toMatchObject({ color: 'red', reason: 'unknown_target' });
+      await new Promise(resolve => server.close(resolve));
+      server = (await hub(400, { error: 'bad mode' })).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      expect((await adapter.setRepeat('red', 'one', 1)).skipped[0]).toMatchObject({ color: 'red', reason: 'bad_request' });
+    });
+
+    it('playback() accepts the repeat action', async () => {
+      const seen = {};
+      server = (await hub(200, { ok: true, mode: 'off' }, seen)).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      expect(await adapter.playback(2, 'repeat', { mode: 'off' })).toMatchObject({ ok: true });
+      expect(seen.path).toBe('/api/playback/2/repeat');
+    });
+  });
+
+  describe('prewarm', () => {
+    const hub = (status, payload, seen = {}) => listenWith((req, res) => {
+      let body = '';
+      req.on('data', c => { body += c; });
+      req.on('end', () => {
+        seen.method = req.method;
+        seen.path = req.url;
+        seen.body = body ? JSON.parse(body) : null;
+        seen.count = (seen.count ?? 0) + 1;
+        res.statusCode = status;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(payload));
+      });
+    });
+    const warm = { ok: true, slot: 4, color: 'test-a', link: 'connecting', caching: true, deduped: false };
+
+    it('posts {slot, content_id} to /api/prewarm once and reports applied', async () => {
+      const seen = {};
+      server = (await hub(200, warm, seen)).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      const result = await adapter.prewarm('test-a', 4, '900');
+      expect(seen).toMatchObject({ method: 'POST', path: '/api/prewarm', body: { slot: 4, content_id: '900' }, count: 1 });
+      expect(result).toBeInstanceOf(CommandResult);
+      expect(result.applied).toEqual(['test-a']);
+    });
+    it('omits content_id when there is none', async () => {
+      const seen = {};
+      server = (await hub(200, warm, seen)).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      await adapter.prewarm('test-a', 4);
+      expect(seen.body).toEqual({ slot: 4 });
+      await adapter.prewarm('test-a', 4, null);
+      expect(seen.body).toEqual({ slot: 4 });
+    });
+    it('link: false is sent; link true or absent is left out', async () => {
+      const seen = {};
+      server = (await hub(200, warm, seen)).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      await adapter.prewarm('test-a', 4, '900', { link: false });
+      expect(seen.body).toEqual({ slot: 4, content_id: '900', link: false });
+      await adapter.prewarm('test-a', 4, '900', { link: true });
+      expect(seen.body).toEqual({ slot: 4, content_id: '900' });
+      await adapter.prewarm('test-a', 4, null, {});
+      expect(seen.body).toEqual({ slot: 4 });
+    });
+    it('a 409 not_supported is a not_allowed skip', async () => {
+      server = (await hub(409, { ok: false, error: 'not_supported' })).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      const result = await adapter.prewarm('test-a', 4);
+      expect(result.applied).toEqual([]);
+      expect(result.skipped).toEqual([{ color: 'test-a', reason: 'not_allowed' }]);
+    });
+    it('a 404 is an unknown_target skip; a 400 is bad_request', async () => {
+      server = (await hub(404, { error: 'slot not found' })).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      expect((await adapter.prewarm('test-a', 4)).skipped[0]).toMatchObject({ color: 'test-a', reason: 'unknown_target' });
+      await new Promise(resolve => server.close(resolve));
+      server = (await hub(400, { error: 'bad body' })).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      expect((await adapter.prewarm('test-a', 4)).skipped[0]).toMatchObject({ color: 'test-a', reason: 'bad_request' });
+    });
+    it('a bad slot throws INVALID_SLOT and sends nothing', async () => {
+      const seen = {};
+      server = (await hub(200, warm, seen)).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      await expect(adapter.prewarm('test-a', 0)).rejects.toMatchObject({ code: 'INVALID_SLOT' });
+      expect(seen.count).toBeUndefined();
+    });
+  });
+
   describe('timeouts', () => {
     const slowHub = (ms) => listenWith((req, res) => {
       req.on('data', () => {});
@@ -514,6 +660,67 @@ describe('HttpPlaybackHubAdapter', () => {
       const slots = await adapter.getStatus();
       expect(slots).toHaveLength(1);
       expect(adapter.features).toEqual([]);
+    });
+
+    it('a failed features read is retried after FEATURES_RETRY_MS, not after 5 minutes', async () => {
+      const hits = [];
+      let now = 1_000_000;
+      let featuresAnswer = [503, { error: 'busy' }];
+      const listening = await listenWith((req, res) => {
+        hits.push(req.url);
+        const [status, payload] = req.url === '/api/status' ? [200, STATUS]
+          : req.url === '/api/features' ? featuresAnswer : [404, {}];
+        res.statusCode = status;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(payload));
+      });
+      server = listening.server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub', now: () => now });
+      await adapter.getStatus();
+      expect(adapter.features).toEqual([]);
+      featuresAnswer = [200, { features: ['shuffle', 'start', 'repeat'] }];
+      now += FEATURES_RETRY_MS - 1;
+      await adapter.getStatus();
+      expect(hits.filter(h => h === '/api/features')).toHaveLength(1);
+      now += 1;
+      await adapter.getStatus();
+      expect(hits.filter(h => h === '/api/features')).toHaveLength(2);
+      expect(adapter.features).toEqual(['shuffle', 'start', 'repeat']);
+      expect(FEATURES_RETRY_MS).toBeLessThan(FEATURES_TTL_MS);
+    });
+
+    it('an unreachable hub on the first read does not leave features empty for 5 minutes', async () => {
+      let now = 1_000_000;
+      let reachable = false;
+      const calls = [];
+      const httpClient = {
+        requestRaw: async (method, url) => {
+          calls.push(url);
+          if (!reachable) throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+          return { status: 200, data: JSON.stringify({ features: ['start'] }), headers: {} };
+        }
+      };
+      adapter = new HttpPlaybackHubAdapter({ httpClient, baseUrl: 'http://hub', now: () => now });
+      expect(await adapter.refreshFeatures()).toEqual([]);
+      reachable = true;
+      now += FEATURES_RETRY_MS;
+      expect(await adapter.refreshFeatures()).toEqual(['start']);
+      // An answered read stands for the full TTL.
+      now += FEATURES_RETRY_MS;
+      await adapter.refreshFeatures();
+      expect(calls).toHaveLength(2);
+    });
+
+    it('a hub without /api/features (404) is an answer: not asked again inside the TTL', async () => {
+      const hits = [];
+      let now = 1_000_000;
+      const listening = await routed({ '/api/status': [200, STATUS] }, hits);
+      server = listening.server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub', now: () => now });
+      await adapter.getStatus();
+      now += FEATURES_RETRY_MS;
+      await adapter.getStatus();
+      expect(hits.filter(h => h === '/api/features')).toHaveLength(1);
     });
 
     it('status body carrying features inline is read without /api/features', async () => {

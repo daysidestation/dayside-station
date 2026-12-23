@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   CAPABILITY_ROUTES, CORE_ROUTES, buildChecks, loadDeviceFile, main, parseOptions, resolveTarget, runAcceptance, selected, serveBadPayload,
 } from './acceptance.mjs';
+import { androidCapabilities } from '../../../tools/device/androidCapabilities.mjs';
 
 const DEVICES = devicesDirIfPresent();
 // These tests pin the household's own device files; a clone without them skips.
@@ -810,10 +811,9 @@ test('CORE_ROUTES matches the routes the core sources register', () => {
 });
 
 test('every capability that serves routes is in CAPABILITY_ROUTES, unless it is phone-only', () => {
-  const root = join(HERE, '..', 'capabilities');
   const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
-  for (const cap of readdirSync(root)) {
-    const main = join(root, cap, 'payload', 'src', 'main');
+  for (const [cap, dir] of androidCapabilities()) {
+    const main = join(HERE, '../../..', dir, 'payload', 'src', 'main');
     if (!existsSync(main)) continue;
     const serves = walk(main).some((f) => f.endsWith('.java') && /route\("(GET|POST|DELETE)"/.test(readFileSync(f, 'utf8')));
     if (serves && !PHONE_ONLY.includes(cap)) assert.ok(cap in CAPABILITY_ROUTES, `${cap} serves routes but is not in CAPABILITY_ROUTES`);
@@ -821,10 +821,10 @@ test('every capability that serves routes is in CAPABILITY_ROUTES, unless it is 
 });
 
 test('CAPABILITY_ROUTES matches the routes the capability sources register', () => {
-  const root = join(HERE, '..', 'capabilities');
+  const dirs = androidCapabilities();
   const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
   for (const [cap, expected] of Object.entries(CAPABILITY_ROUTES)) {
-    const main = join(root, cap, 'payload', 'src', 'main');
+    const main = join(HERE, '../../..', dirs.get(cap) ?? cap, 'payload', 'src', 'main');
     const found = new Set();
     if (existsSync(main)) {
       for (const f of walk(main).filter((p) => p.endsWith('.java'))) {

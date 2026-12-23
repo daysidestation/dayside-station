@@ -8,7 +8,7 @@ import { personalBinding, authorizePersonal, permitsPersonal } from './personalD
 import { Router } from 'express';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 import { admittedStationRequest, currentStationRequest } from '#api/middleware/screenIdentityResolver.mjs';
-import { contractBinding, contractParentKey } from './contractDispatch.mjs';
+import { contractBinding, contractParentKey, noteOperation } from './contractDispatch.mjs';
 import { learningAssetPolicy } from './registeredDispatch.mjs';
 import { stationBootstrapPolicy } from '#apps/auth/ActionCatalog.mjs';
 import { policyForHttp } from './routerPolicies.mjs';
@@ -258,6 +258,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
           admitted.add(req);
           return next('router');
         }
+        noteOperation(catalog, selector);
         return authorize(rules.get(method), req, res, next, () => {
           admitted.add(req);
           next('router');

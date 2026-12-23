@@ -1100,7 +1100,7 @@ export async function createDeviceServices(config) {
  * @param {Object} [config.sendHubCommand] - Playback hub SendHubCommand; loads for `speaker-*` devices go through it
  * @param {Object} [config.playLedger] - Media play ledger (nowPlaying), a second source of truth before a playback timeout
  * @param {Object} [config.logger] - Logger instance
- * @returns {{ wakeAndLoadService: WakeAndLoadService }}
+ * @returns {{ wakeAndLoadService: WakeAndLoadService, hubSpeakerLoad: HubSpeakerLoad }}
  */
 export function createWakeAndLoadService(config) {
   const {
@@ -1135,6 +1135,9 @@ export function createWakeAndLoadService(config) {
 
   // Domain policy
   const readinessPolicy = new DisplayReadinessPolicy({ powerCheck, logger });
+  // A load for a playback-hub speaker is the hub's play command, never a
+  // screen load: built without a hub too, when it refuses every speaker load.
+  const hubSpeakerLoad = new HubSpeakerLoad({ sendHubCommand, clock: { now: () => Date.now() }, logger });
   // Application service
   const wakeAndLoadService = new WakeAndLoadService({ contentRequiresCamera,
     deviceService,
@@ -1153,16 +1156,15 @@ export function createWakeAndLoadService(config) {
         .filter((entry) => entry.screenId === deviceId || entry.deviceId === deviceId)
         .map((entry) => entry.contentId)
       : null,
-    // A load for a playback-hub speaker is the hub's play command, never a
-    // screen load: built without a hub too, when it refuses every speaker load.
-    hubSpeakerLoad: new HubSpeakerLoad({ sendHubCommand, clock: { now: () => Date.now() }, logger }),
+    hubSpeakerLoad,
     clock: { now: () => Date.now() },
     createDispatchId: crypto.randomUUID,
     scheduler: new NodeApplicationScheduler(),
     logger
   });
 
-  return { wakeAndLoadService };
+  // hubSpeakerLoad also warms a picked speaker (POST /device/:id/prepare).
+  return { wakeAndLoadService, hubSpeakerLoad };
 }
 
 /**
