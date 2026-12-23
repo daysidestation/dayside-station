@@ -1,6 +1,7 @@
 import { currentRequestContext } from '#system/runtime/requestContext.mjs';
+import { currentReview, runReview } from '#system/runtime/reviewScope.mjs';
 import { AccessTelemetry } from './AccessTelemetry.mjs';
-import { resolveGrants, expandRoleGrants, rolePermissions, isCurrentExplorerAssumption } from '../../../../__capabilities/iam/server/public.mjs';
+import { resolveGrants, expandRoleGrants, rolePermissions, isCurrentExplorerAssumption, usedCapabilities } from '../../../../__capabilities/iam/server/public.mjs';
 import { checkPolicies } from '../../../../__capabilities/authorization/server/public.mjs';
 import { decideAccess } from '#domains/access/services/AccessPolicy.mjs';
 import { AccessDecision } from '#domains/access/value-objects/AccessDecision.mjs';
@@ -52,16 +53,55 @@ function audienceFor(projection, ctx) {
 }
 
 export class AccessService {
+  /** Set only in a synthetic installation (syntheticFence.mjs). */
+  harness = null;
   constructor({ audit, catalog, policies, memberships, clock, logger, approvals = null, domains = {}, strongSignIn = null, selectPolicy = null, installationAuthority = null, monotonicClock, telemetry = new AccessTelemetry({ logger, catalog, monotonicClock }) }) {
     Object.assign(this, { audit, catalog, policies, memberships, clock, logger, approvals, domains, strongSignIn, selectPolicy, installationAuthority, telemetry });
   }
 
   #decide(ctx, action, resource, policy, selected = this.selectPolicy?.({ operation: action.id }), grants = null, reviewWithoutSession = false) {
-    if (this.selectPolicy && !selected) return makeDecision('unavailable', 'policy_adapter_unavailable');
+    // The staged rollout chooses an evaluator per household operation. A test run is not part of it.
+    const direct = this.harness?.runFor(ctx)?.persona === false;
+    if (this.selectPolicy && !selected && !direct) return makeDecision('unavailable', 'policy_adapter_unavailable');
     return decideAccess(ctx, action, resource, policy, selected?.evaluator, grants ?? this.#grantResolver(ctx, policy), reviewWithoutSession);
   }
 
-  #grantResolver(ctx, policy, roleId = null) {
+  // A test run acts through its own grants and an otherwise empty policy, so the
+  // household's rules neither widen nor narrow it.
+  #harnessResolver(run, seen) {
+    return (context, action, resource, snapshot, evaluator) => {
+      const grants = this.harness.grants(run, action, rolePermissions(this.catalog), context.actor);
+      const policy = { householdId: resource.householdId, revision: snapshot.revision, grants: [] };
+      const result = resolveGrants(context, action, resource, policy, evaluator, grants);
+      if (seen) seen.sources = result.sources;
+      return result;
+    };
+  }
+
+  /** What a run's added roles allow this persona, when its own access does not. */
+  #decideFenced(ctx, action, resource, policy) {
+    const run = this.harness?.runFor(ctx);
+    if (!run?.persona || !run.held.length) return null;
+    const seen = {};
+    const decision = decideAccess(ctx, action, resource, policy, 'candidate', this.#harnessResolver(run, seen), false, true);
+    return decision.effect === 'allow' ? { decision, capability: usedCapabilities(seen.sources) } : null;
+  }
+
+  // Explaining many permissions for one member expands the same roles each time.
+  // A workload's grants also depend on its credential, so those are not shared.
+  #expandRoles(policy, ctx, roleId, review) {
+    const expand = () => expandRoleGrants(policy, rolePermissions(this.catalog), ctx, roleId);
+    if (!review || ctx.actor?.kind !== 'account' || ctx.credentialGrants) return expand();
+    if (!review.has(policy)) review.set(policy, new Map());
+    const known = review.get(policy);
+    const key = JSON.stringify([ctx.householdId, ctx.actor.id, ctx.membership?.personId ?? null, ctx.membership?.revision ?? null, roleId]);
+    if (!known.has(key)) known.set(key, expand());
+    return known.get(key);
+  }
+
+  #grantResolver(ctx, policy, roleId = null, review = null) {
+    const run = this.harness?.runFor(ctx);
+    if (run && !run.persona) return this.#harnessResolver(run);
     const assumed = ctx.assumption;
     if (assumed) {
       const deny = () => ({ effect: 'deny', reason: 'forbidden', sources: [] });
@@ -77,7 +117,7 @@ export class AccessService {
         return resolveGrants(context, action, resource, scoped, evaluator, inherited, assumed.roleId);
       };
     }
-    const inherited = policy ? expandRoleGrants(policy, rolePermissions(this.catalog), ctx, roleId) : [];
+    const inherited = policy ? this.#expandRoles(policy, ctx, roleId, review) : [];
     return (context, action, resource, snapshot, evaluator) =>
       resolveGrants(context, action, resource, snapshot, evaluator, inherited, roleId);
   }
@@ -128,8 +168,9 @@ export class AccessService {
         working.membership = this.memberships.forAccount(scope, context.deviceOwner.accountId);
       }
       policy = explanation?.policy ?? (this.policies.readForDecision ? this.policies.readForDecision(scope) : this.policies.read(scope));
-      const selected = this.selectPolicy?.({ operation: action.id }) ?? null;
-      let grants = this.#grantResolver(working, policy, explanation?.roleId);
+      const review = explanation ? currentReview() : null;
+      const selected = this.selectPolicy?.({ operation: action.id, review }) ?? null;
+      let grants = this.#grantResolver(working, policy, explanation?.roleId, review);
       // Capture the selected grant result even where a prior caller/proof check refuses access.
       // Treat it as a grant summary only, and use this same result if IAM reaches grant resolution.
       if (explanation && working.actor?.id && (!this.selectPolicy || selected) && Array.isArray(policy?.grants)) {
@@ -139,6 +180,8 @@ export class AccessService {
       if (incomplete) return { ...result, decision: makeDecision('deny', 'foreign_resource', policy?.revision) };
       if (this.approvals?.inspect && this.approvals?.consume) working.availableProofs = this.approvals.kinds ?? [];
       let decision = this.#decide(working, action, resource, policy, selected, grants, reviewWithoutSession);
+      const fenced = !explanation && decision.effect !== 'allow' ? this.#decideFenced(working, action, resource, policy) : null;
+      if (fenced) return { ...result, ...fenced, fenced: true };
       if (reviewWithoutSession) result.conditional = decision.reason === 'unauthenticated';
       const needsSession = reviewWithoutSession && result.conditional;
       if (!needsSession && decision.effect !== 'allow' && decision.effect !== 'challenge') return { ...result, decision };
@@ -161,7 +204,7 @@ export class AccessService {
           decision = this.#decide(working, action, resource, policy, selected, grants);
         }
       }
-      if (decision.effect === 'allow' && this.strongSignIn) {
+      if (decision.effect === 'allow' && this.strongSignIn && !this.harness?.runFor(working)?.strong) {
         const reason = await this.strongSignIn(working, action);
         if (reason) return { ...result, decision: makeDecision('deny', reason, policy.revision) };
       }
@@ -175,7 +218,8 @@ export class AccessService {
     }
   }
 
-  #audit(ctx, action, { resource, decision, approverId }) {
+  #audit(ctx, action, { resource, decision, approverId, capability, input }) {
+    const run = this.harness?.runFor(ctx);
     const id = candidate => isAccessIdentifier(candidate) ? candidate : null;
     const data = {
       householdId: id(ctx.householdId), actorKind: id(ctx.actor?.kind), actorId: id(ctx.actor?.id),
@@ -193,9 +237,11 @@ export class AccessService {
     // A refused decision cannot execute a mutation. An absent audit adapter
     // must not replace its reason with audit failure.
     const required = decision.effect === 'allow' && !readOnly;
-    if ((privileged || sensitiveMutation) && (this.audit || required)) {
+    if ((privileged || sensitiveMutation || run) && (this.audit || required)) {
       try {
-        const receipt = this.audit?.({ ...data, realActor: ctx.assumption?.realActor ?? data.actorId, effectiveActor: data.actorId,
+        const receipt = this.audit?.({ ...data, realActor: run?.principalId ?? ctx.assumption?.realActor ?? data.actorId, effectiveActor: data.actorId,
+          ...(run && { runId: run.runId, operation: input?.operationId, capability: capability
+            ?? (run.persona ? 'incarnatioDei' : usedCapabilities(this.harness.grants(run, descriptor ?? { id: action }, [], ctx.actor).map(row => row.id))) }),
           membershipRevision: ctx.membership?.revision });
         if (receipt?.then) Promise.resolve(receipt).catch(() => {});
         if (receipt !== true && !(typeof receipt === 'string' && receipt.length)) throw Error('Missing receipt');
@@ -227,7 +273,9 @@ export class AccessService {
     if (ctx.membership?.revision !== membership?.revision || (subject && subject.revision !== currentSubject?.revision)) {
       throw new ApplicationError('Access decision changed', { code: 'stale_revision' });
     }
-    requireAllowed(this.#decide({ ...ctx, now, membership, installationRoles }, action, resource, policy));
+    const fresh = { ...ctx, now, membership, installationRoles };
+    requireAllowed(result.fenced ? this.#decideFenced(fresh, action, resource, policy)?.decision ?? makeDecision('deny', 'forbidden')
+      : this.#decide(fresh, action, resource, policy));
   }
 
   async authorize(ctx, action, resource) {
@@ -239,6 +287,9 @@ export class AccessService {
       return evaluated.decision;
     });
   }
+
+  /** Runs a read-only review. Its explanations share lookups, and the request's own record covers them in the log. */
+  review(fn) { return runReview(fn); }
 
   /** Read-only explanation for server-resolved context and an optional internally validated policy. */
   async explain({ ctx, action, resource, policy, roleId = null, operationId = null, telemetryTrace = null }) {
@@ -256,7 +307,7 @@ export class AccessService {
       if (result.decision.reason === 'approval_required') unmetConditions.push('approval');
       if (result.decision.reason === 'strong_sign_in_required') unmetConditions.push('strong_sign_in');
       if (conditional && result.decision.reason === 'foreign_resource') unmetConditions.push('verified_resource');
-      trace.record(result.decision);
+      if (telemetryTrace || !currentReview()) trace.record(result.decision);
       return Object.freeze({
         ...result.decision,
         sources,
@@ -268,7 +319,7 @@ export class AccessService {
         matchedGrants,
       });
     };
-    return telemetryTrace ? explain() : trace.run(explain);
+    return telemetryTrace || currentReview() ? explain() : trace.run(explain);
   }
 
   async resolveDataContext(ctx, action, resource, projectionId, revalidate = null) {

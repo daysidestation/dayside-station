@@ -72,8 +72,7 @@ export class DataServiceAuthSessionStore extends IAuthSessionRepository {
     if (!this.#data.writeAtomic(PATH, { sessions })) throw unavailable();
   }
 
-  create({ username, accountId, householdId, userAgent = null, ip = null, credentialRevision = null, membershipRevision, authMethod = 'password', factorRevision = null, replaceSid = null }) {
-    const id = this.#idFn();
+  create({ id = this.#idFn(), username, accountId, householdId, userAgent = null, ip = null, credentialRevision = null, membershipRevision, authMethod = 'password', factorRevision = null, replaceSid = null }) {
     const now = Number(this.#clock());
     const at = new Date(now).toISOString();
     let row = {

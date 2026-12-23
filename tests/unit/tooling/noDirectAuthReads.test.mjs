@@ -12,7 +12,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 //   - a path built from segments:     path.join(dir, 'household', 'auth', 'plex')
 // auth/login is login STATE (moved to account/login by the migration), kept readable for
 // one release as a fallback in the account repositories; it is not a credential file.
-const AUTH_READ = /auth\/(?!login\b)[a-z0-9_.-]+\.yml|auth\/\$\{|\bread\(\s*['"`]auth\/(?!login\b)|,\s*['"`]auth['"`]\s*(?:,(?!\s*['"`]status)|\))/;
+// The access policy, its release and rollout records and the activity receipts are kept under
+// auth/ too. They say who may do what and hold no credential, so they are read directly.
+const AUTH_READ = /auth\/(?!(?:login|access|iam-release|iam-rollout|activities)\b)[a-z0-9_.-]+\.yml|auth\/\$\{|\bread\(\s*['"`]auth\/(?!(?:login|access|iam-release|iam-rollout|activities)\b)|,\s*['"`]auth['"`]\s*(?:,(?!\s*['"`](?:status|activities))|\))/;
 
 const EXCLUDED = [
   /^__backend\/src\/1_adapters\/secrets\//,
@@ -29,6 +31,8 @@ const EXCLUDED = [
   /^tools\/cli\/auth-validator\.cli\.mjs$/,
   // Decides whether the data folder is empty: it lists file names and opens none of them.
   /^__backend\/src\/0_system\/boot\/emptyInstall\.mjs$/,
+  // These write the credentials of an invented household in a temporary folder.
+  /^scripts\/(access\/preflight|harness)\//,
   /^__docs\//,
   /\.md$/,
   /^\.superpowers\//,

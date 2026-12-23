@@ -82,13 +82,17 @@ export function sensitiveBrowserAccess({ scopedAuth, browserCutover, appRoutes =
   const adminEntry = scopedAuth.catalog.surface({ channel: 'spa', surfaceId: 'admin', operation: '/admin/*' });
   const adminGuard = guard(admin, 'admin', bindAuthorizedSurface(scopedAuth, adminEntry, authenticate,
     req => ({ type: 'app', id: 'admin', householdId: req.householdId })));
+  // Once every route is enforced, these answer to permissions of their own, which a role
+  // may give to someone who is not an administrator. Until then only administrators enter.
+  const ownPermission = path => Boolean(scopedAuth.inheritedAdmission)
+    && ['/automotive', '/pressure-mats'].some(prefix => routePathWithin(path, prefix));
   const adminPrefixes = ['/admin', '/pressure-mats', '/home-assistant/admin'];
   const sensitiveApps = { admin: appRoutes.admin ?? [], finance: appRoutes.finance ?? [] };
   router.use((req, res, next) => {
     if (routePathWithin(req.path, '/automotive') && scopedAuth.routes.enabledFor(req)) {
       // Vehicle stores currently bind to the installation household at boot.
       if (req.householdId !== installationHousehold) return res.sendStatus(403);
-      return adminGuard(req, res, next);
+      return ownPermission(req.path) ? next() : adminGuard(req, res, next);
     }
     // Fixed Finance mounts take precedence over configured aliases.
     if (routePathWithin(req.path, '/finance') || routePathWithin(req.path, '/cost')) return next();
@@ -97,6 +101,7 @@ export function sensitiveBrowserAccess({ scopedAuth, browserCutover, appRoutes =
       // The older admin routers still capture the default household at boot.
       if (installationHousehold && scopedAuth.routes.enabledFor(req) && req.householdId !== installationHousehold
           && !routePathWithin(req.path, '/admin/access')) return res.status(403).json({ code: 'forbidden' });
+      if (ownPermission(req.path)) return next();
       return adminGuard(req, res, next);
     }
     return next();

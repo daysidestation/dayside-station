@@ -8,6 +8,8 @@ import { MembershipDirectory } from '#apps/auth/MembershipDirectory.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { createNutribotRouter } from '../../../../__app_modules/wellness/nutribot/server/api/routers/nutribot.mjs';
+import { createJournalistRouter } from '../../../../__app_modules/personal/journalist/server/api/journalist.mjs';
+import { createHomebotRouter } from '../../../../__app_modules/household/homebot/server/api/homebot.mjs';
 import { createPlaybackSettingsRouter } from '../../../../__capabilities/playback/server/api/playbackSettings.mjs';
 
 async function fixture() {
@@ -41,7 +43,7 @@ async function fixture() {
         next();
       });
       app.use('/api/v1', permissionGate({ requireAdmission: true,
-        appRoutes: { nutribot: ['nutribot/*'], playback: ['playback-settings/*'] },
+        appRoutes: { nutribot: ['nutribot/*'], journalist: ['journalist/*'], homebot: ['homebot/*'], playback: ['playback-settings/*'] },
         inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }));
       app.use('/api/v1/nutribot/webhook', express.json());
       app.use('/api/v1/nutribot', createNutribotRouter({ report: dispatch }, {
@@ -52,6 +54,12 @@ async function fixture() {
           admission: () => ({ allowed: true }), submit: async data => { await dispatch(data); return { kind: 'accepted' }; },
         } },
       }));
+      const bot = () => ({
+        idempotencyStore: new InMemoryRequestDeduplicationStore(), secretToken: 'fixture', webhookHandler: (req, res) => { dispatch(req.body.update_id); res.sendStatus(200); },
+        logger: { warn() {}, info() {}, debug() {}, error() {} },
+      });
+      app.use('/api/v1/journalist', express.json(), createJournalistRouter({}, bot()));
+      app.use('/api/v1/homebot', express.json(), createHomebotRouter(bot()));
       app.use('/api/v1/playback-settings', express.json(), createPlaybackSettingsRouter({
         viewerForRequest: () => ({ participant_id: 'other' }),
         recordPlaybackChoice: { execute: dispatch },
@@ -83,10 +91,13 @@ it('requires a device credential for the named meal owner and rechecks the grant
   expect(dispatch.mock.calls[0][0].username).toBe('owner');
 });
 
-it('requires the configured webhook secret before remembering the update or delivering it', async () => {
+it.each(['nutribot', 'journalist', 'homebot'])('requires the %s webhook secret before remembering the update or delivering it', async bot => {
   const { app, dispatch } = await fixture();
-  const post = token => app.post('/api/v1/nutribot/webhook').set('X-Telegram-Bot-Api-Secret-Token', token)
-    .send({ update_id: 1, message: { chat: { id: 4 }, message_id: 1, text: 'meal' } });
+  const update = { update_id: 1, message: { chat: { id: 4 }, message_id: 1, text: 'meal' } };
+  const send = () => app.post(`/api/v1/${bot}/webhook`).send(update);
+  const post = token => send().set('X-Telegram-Bot-Api-Secret-Token', token);
+  await send().expect(403);
+  await post('fixture').set('test-session', 'yes').expect(403);
   await post('wrong').expect(200);
   expect(dispatch).not.toHaveBeenCalled();
   await post('fixture').expect(200);

@@ -1,6 +1,11 @@
 // Verification ports consume opaque evidence. Neither a request body nor a
 // provider's display name is an identity.
+import { isHarnessSession } from './HarnessRuns.mjs';
+
 export class AccountSessions {
+  /** Set only in a synthetic installation, where test runs may sign members in. */
+  harness = null;
+
   constructor({ sessionStore, memberships, credentialRevision, verifyRequest, enrollment, clock = Date.now }) {
     Object.assign(this, { sessionStore, memberships, credentialRevision, verifyRequest, enrollment, clock });
   }
@@ -9,6 +14,7 @@ export class AccountSessions {
     const claims = this.verifyRequest(request);
     if (!claims?.sid || !claims.aid || !Number.isFinite(claims.exp) || claims.exp * 1000 <= this.clock()) return null;
     const { hid: householdId, aid: accountId, sid } = claims;
+    if (isHarnessSession(sid) && !this.harness?.admits(sid)) return null;
     const session = this.sessionStore.resolve({ householdId, accountId, sid });
     if (!session || !Number.isSafeInteger(session.credentialRevision)
         || this.credentialRevision(accountId) !== session.credentialRevision) return null;

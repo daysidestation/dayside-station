@@ -14,8 +14,14 @@ function delegationMatches(ctx, action, resource) {
     && matchesTarget(delegated.resource, resource);
 }
 
-/** Evaluate a single registered action over a verified caller and an owned resource. */
-export function decideAccess(ctx, action, resource, policy, evaluator, resolveGrants, reviewWithoutSession = false) {
+/**
+ * Evaluate a single registered action over a verified caller and an owned resource.
+ *
+ * `fenced` is a deliberate exception for a test run inside a synthetic installation: the
+ * grant alone decides, without the caller, authority, relationship and proof rules. The
+ * installation's fence stands in for them. Nothing in a real installation can set it.
+ */
+export function decideAccess(ctx, action, resource, policy, evaluator, resolveGrants, reviewWithoutSession = false, fenced = false) {
   const revision = Number.isSafeInteger(policy?.revision) ? policy.revision : null;
   const decision = (effect, reason) => new AccessDecision({ effect, reason, policyRevision: revision });
   if (!action?.id) return decision('deny', 'unknown_action');
@@ -26,6 +32,11 @@ export function decideAccess(ctx, action, resource, policy, evaluator, resolveGr
   if (action.scope === 'person' && !resource.ownerId) return decision('deny', 'foreign_resource');
 
   const { actor, membership } = ctx;
+  if (fenced) {
+    if (!actor?.id || !policy || !Array.isArray(policy.grants)) return decision('deny', 'forbidden');
+    const { effect, reason } = resolveGrants(ctx, action, resource, policy, evaluator);
+    return decision(effect, reason);
+  }
   if (actor?.kind === 'anonymous' && !action.callerKinds.includes('anonymous')) return decision('deny', 'unauthenticated');
   if (!actor?.id || !action.callerKinds.includes(actor.kind) || !action.surfaces.includes(ctx.surface)) {
     return decision('deny', 'invalid_caller');

@@ -33,7 +33,8 @@ A child visiting another home keeps their home membership. The design lets the h
 ## Find the right reference
 
 - [API contracts and rollout](api-contracts.md) covers runtime and CI switches, demo constraints, the latest inventory and the contributor checklist.
-- [Permission matrix](permission-matrix.md) explains inheritance, service selectors, device restrictions and the proposed synthetic test roles.
+- [Permission matrix](permission-matrix.md) explains inheritance, service selectors and device restrictions.
+- [Test-harness roles](test-harness.md) cover personas, time travel and planted states in installations made of invented data.
 - [Household administration](administration.md) covers policy preview, activation and role assignment.
 - [Managing household access](household-guide.md) is the step-by-step guide for a household administrator.
 - [Content limits](content-limits.md) covers limits on which films, shows and photos a role's holders see.

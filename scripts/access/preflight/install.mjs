@@ -8,8 +8,16 @@ import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { hashPassword } from '#system/auth/password.mjs';
 
-export async function install(root, { bridgePassword, ownerPassword } = {}) {
-  for (const port of [23113, 23114, 23115, 23116]) {
+// Every scheduled job the app can run, listed but switched off, so the capture sees who runs each.
+// The jobs a plain installation can run. configured.mjs adds the ones that need a service set up.
+const SHIPPED_JOBS = ['archive-rotation', 'budget', 'calendar-reminders', 'camera-archive', 'camera-ledger', 'clickup', 'course-sequence', 'feed-headlines', 'fitsync', 'foursquare', 
+  'freshvideo', 'gcal', 'github', 'gmail', 'goodreads', 'health', 'lastfm', 'letterboxd', 'location-history', 'media-memory-validator', 'piano-lesson-expectations', 
+  'piano-mp3', 'piano-png', 'reddit', 'strava', 'todoist', 'weather', 'withings'];
+export const jobsFor = ids => [...SHIPPED_JOBS, ...ids].map(id => ({ id, schedule: '0 3 * * *', enabled: false }));
+
+export async function install(root, { bridgePassword, ownerPassword, firstPort = 23113, broker = true, brokerHouseholds } = {}) {
+  const [appPort, serverPort, operatorPort, logPort] = [0, 1, 2, 3].map(offset => firstPort + offset);
+  for (const port of [appPort, serverPort, operatorPort, logPort]) {
     const listener = createServer().listen(port, '127.0.0.1');
     await once(listener, 'listening');
     await new Promise(resolve => listener.close(resolve));
@@ -49,11 +57,9 @@ export async function install(root, { bridgePassword, ownerPassword } = {}) {
     }));
   }
   const config = join(data, 'system/config');
-  writeFileSync(join(config, 'jobs.yml'), JSON.stringify([
-    { id: 'media:youtube', module: 'youtube', schedule: '0 3 * * *', enabled: false },
-  ]));
-  appendFileSync(join(config, 'system.yml'), '\napp:\n  port: 23113\n');
-  writeFileSync(join(config, 'domains.yml'), 'domain_mapping:\n  default.test:23114: default\n  east.test:23114: east\n  default.test: default\n  east.test: east\n  station.test: default\n');
+  writeFileSync(join(config, 'jobs.yml'), JSON.stringify(jobsFor([])));
+  appendFileSync(join(config, 'system.yml'), `\napp:\n  port: ${appPort}\n`);
+  writeFileSync(join(config, 'domains.yml'), `domain_mapping:\n  default.test:${serverPort}: default\n  east.test:${serverPort}: east\n  default.test: default\n  east.test: east\n  station.test: default\n`);
   writeFileSync(join(config, 'auth.yml'), JSON.stringify({
     ...(!bridgePassword && { station_origin: 'https://station.test' }),
     jwt: { secret: randomBytes(32).toString('hex'), issuer: 'dayside-station', expiry: '1h', algorithm: 'HS256' },
@@ -62,11 +68,11 @@ export async function install(root, { bridgePassword, ownerPassword } = {}) {
         origins: { 'https://default.test': 'default.test', 'https://east.test': 'east.test' } },
       households: { default: { sessions: 'scoped' }, east: { sessions: 'scoped' } } },
   }));
-  if (!bridgePassword) await provisionBroker(data);
+  if (!bridgePassword && broker) await provisionBroker(data, brokerHouseholds);
   if (bridgePassword) {
     rmSync(join(data, 'household-east'), { recursive: true });
     rmSync(join(data, 'users/east'), { recursive: true });
-    writeFileSync(join(config, 'domains.yml'), 'domain_mapping:\n  default.test:23114: default\n');
+    writeFileSync(join(config, 'domains.yml'), `domain_mapping:\n  default.test:${serverPort}: default\n`);
   }
   const key = name => {
     const path = join(privateDir, name);
@@ -76,15 +82,15 @@ export async function install(root, { bridgePassword, ownerPassword } = {}) {
   return {
     PATH: process.env.PATH, HOME: root, TMPDIR: root, NODE_ENV: 'test',
     DAYSIDE_BASE_PATH: base, DAYSIDE_DATA_PATH: data, DAYSIDE_LOCAL_OPERATOR_ENABLED: bridgePassword ? '0' : '1',
-    DAYSIDE_OPERATOR_URL: 'http://127.0.0.1:23115', DAYSIDE_OPERATOR_KEY_FILE: key('operator'),
-    DAYSIDE_RECOVERY_KEY_FILE: key('recovery'), DAYSIDE_LOGSTORE: 'http://127.0.0.1:23116',
+    DAYSIDE_OPERATOR_URL: `http://127.0.0.1:${operatorPort}`, DAYSIDE_OPERATOR_KEY_FILE: key('operator'),
+    DAYSIDE_RECOVERY_KEY_FILE: key('recovery'), DAYSIDE_LOGSTORE: `http://127.0.0.1:${logPort}`,
     DAYSIDE_ACCESS_EVIDENCE: join(privateDir, 'observations.json'),
     ...(existsSync('frontend/dist/index.html') && { DAYSIDE_TEST_MOUNT_FRONTEND: '1' }),
   };
 }
 
-export async function withServer(env, run) {
-  const server = spawn('python3', ['scripts/access/preflight/isolate.py', './scripts/access/preflight/bind.cjs'], {
+export async function withServer(env, run, preload = './scripts/access/preflight/bind.cjs') {
+  const server = spawn('python3', ['scripts/access/preflight/isolate.py', preload], {
     env, stdio: 'ignore',
   });
   const closed = new Promise(resolve => server.once('close', resolve));
@@ -97,7 +103,7 @@ export async function withServer(env, run) {
   }
 }
 
-export async function withBackend(env, cli, run) {
+export async function withBackend(env, cli, run, preload) {
   return withServer(env, async server => {
     for (let i = 0; i < 120; i++) {
       if (server.exitCode !== null || server.signalCode) throw new Error('Synthetic boot failed');
@@ -106,5 +112,5 @@ export async function withBackend(env, cli, run) {
       await delay(1000);
     }
     throw new Error('Synthetic boot timed out');
-  });
+  }, preload);
 }

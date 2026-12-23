@@ -135,6 +135,9 @@ export const RULES = [
 export const AST_SEMANTIC_RULES = Object.freeze([
   { rule: 'domains-no-ambient-clock' },
   { rule: 'domains-nondeterminism' },
+  // A shrinking list: existing reads are counted in the baseline and new ones fail.
+  // Take the time as a dependency (`now = () => new Date()` as a default is fine).
+  { rule: 'apps-no-ambient-clock' },
   { rule: 'apps-no-global-fetch' },
   { rule: 'apps-no-global-process' },
   { rule: 'apps-no-global-timers' },
@@ -153,6 +156,9 @@ export const AST_SEMANTIC_RULES = Object.freeze([
   { rule: 'adapters-port-not-extended' },
   { rule: 'adapters-port-contract-not-class' },
 ]);
+
+// `constructor({ now = () => new Date() })` takes the clock from its caller.
+const isInjectedDefault = path => Boolean(path.findParent(parent => parent.isAssignmentPattern()));
 
 // The application layer must describe capabilities in business language. This
 // report groups every hard rule that detects an application reaching directly
@@ -320,6 +326,13 @@ export function scanAstViolations(filePath, content) {
         }
       }
 
+      if (matchesAuditLayer(filePath, '3_applications/') && callee.type === 'MemberExpression' && !callee.computed &&
+          callee.object.type === 'Identifier' && callee.object.name === 'Date' &&
+          callee.property.type === 'Identifier' && callee.property.name === 'now' &&
+          !path.scope.getBinding('Date') && !isInjectedDefault(path)) {
+        out.push({ rule: 'apps-no-ambient-clock', file: filePath, line: path.node.loc?.start?.line ?? 1, spec: 'Date.now()' });
+      }
+
       if (matchesAuditLayer(filePath, '3_applications/') && callee.type === 'Identifier' &&
           callee.name === 'fetch' && !path.scope.getBinding('fetch')) {
         out.push({ rule: 'apps-no-global-fetch', file: filePath, line: path.node.loc?.start?.line ?? 1, spec: 'global fetch()' });
@@ -339,6 +352,11 @@ export function scanAstViolations(filePath, content) {
       }
     },
     NewExpression(path) {
+      if (matchesAuditLayer(filePath, '3_applications/') && path.node.callee.type === 'Identifier' &&
+          path.node.callee.name === 'Date' && path.node.arguments.length === 0 &&
+          !path.scope.getBinding('Date') && !isInjectedDefault(path)) {
+        out.push({ rule: 'apps-no-ambient-clock', file: filePath, line: path.node.loc?.start?.line ?? 1, spec: 'new Date()' });
+      }
       if (matchesAuditLayer(filePath, '2_domains/') && path.node.callee.type === 'Identifier' &&
           path.node.callee.name === 'Date' && path.node.arguments.length === 0 &&
           !path.scope.getBinding('Date')) {

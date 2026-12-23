@@ -321,6 +321,7 @@ import { createFoodScaleRelay } from "../../__app_modules/wellness/health/server
 import { createOmrRelay } from '#apps/hardware/omrRelay.mjs';
 import { createOmrReaderLiveness } from '#adapters/hardware/omrReaderLiveness.mjs';
 import { createAppSetup } from '#composition/appSetup.mjs';
+import { systemClock } from '#system/clock/index.mjs';
 import { createFeatures, createFeaturePermissions } from '#composition/features.mjs';
 import { createMemberAccess } from '#composition/memberAccess.mjs';
 import { CONNECTABLE_SERVICES, createServiceConnections } from '#composition/serviceConnections.mjs';
@@ -614,7 +615,7 @@ const __dirname = path.dirname(new URL(import.meta.url).pathname);
  * @param {boolean} [options.enableMqtt=true] - Whether to enable MQTT (false for toggle mode - legacy handles it)
  * @returns {Promise<express.Application>} Configured Express app
  */
-export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null, operatorEnrollment, registerHttpPolicy, registerOperatorAuthority, registerRuntimeSurfaceInventory, contractRegistry, registerRuntimeStart }) {
+export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null, operatorEnrollment, registerHttpPolicy, registerOperatorAuthority, registerRuntimeSurfaceInventory, contractRegistry, registerRuntimeStart, clock: installationClock = systemClock, harness = null }) {
   const assetProbe = new FilesystemAssetProbe();
   const isDocker = assetProbe.exists('/.dockerenv');
   // Transitional legacy consumers still expect this narrow persistence object.
@@ -783,6 +784,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     ? contractRegistry({ configService, dataService, scopedHouseholds }) : contractRegistry;
   const scopedAuthRuntime = scopedHouseholds.length ? createScopedAuthRuntime({
     browserCutover, contractRegistry: selectedContracts, deferContractInstall: Boolean(registerRuntimeStart),
+    clock: installationClock.epoch,
     operator: operatorEnrollment ? { consumeBootstrap: (...args) => operatorAuthority.consumeBootstrap(...args) } : null,
     configService, dataService, enabledHouseholds: scopedHouseholds, logger: rootLogger.child({ module: 'access' }),
   }) : null;
@@ -982,7 +984,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       next();
     }));
     app.use('/api/v1', roomAccess({
-      activitySeats: createRoomActivities({ runtime: scopedAuthRuntime, dataService, dataDir: configService.getDataDir() }),
+      activitySeats: createRoomActivities({ runtime: scopedAuthRuntime, dataService, dataDir: configService.getDataDir(), clock: installationClock.epoch }),
       registry: workloads, scopedAuth: scopedAuthRuntime, stationOrigin: authConfig?.station_origin,
       installationHousehold: configService.getDefaultHouseholdId(), appRoutes: authConfig?.app_routes,
     }));
@@ -999,7 +1001,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     app.use('/api/v1', markHttpMiddleware(identifyScreen));
     const logger = rootLogger.child({ module: 'live-browser-access' });
     app.use('/api/v1', liveBrowserAccess({
-      policy: createLiveBrowserPolicy({ dataService, configService, sessionStore: authSessionStore, logger }),
+      policy: createLiveBrowserPolicy({ dataService, configService, sessionStore: authSessionStore, logger, clock: installationClock.epoch }),
       appRoutes: authConfig?.app_routes, logger,
       screenMayRead: (id, householdId, grant) => {
         const reads = configService.getDeviceConfig(id, householdId)?.screen_reads;
@@ -1841,7 +1843,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     timezone: () => configService.getTimezone?.() || null,
     configService,
     dataPath: dataBasePath,
-    clock: null,
+    clock: installationClock,
+    recordEffect: harness?.recordEffect,
     logger: rootLogger.child({ module: 'notifications' }),
   });
   deviceTrustOwnerPush = createPushSender({
@@ -2082,7 +2085,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     configService,
     eventBus,
     householdId,
-    clock: { now: () => Date.now() },
+    clock: { now: installationClock.epoch },
     roleIds: Object.keys(authConfig.roles ?? {}),
     producerPrincipals: {
       supervision: supervisionStateGatesPrincipal,
@@ -2187,7 +2190,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     requestsPath: () => configService.getHouseholdPath('state/approvals/requests', householdId),
     historyDir: () => configService.getHouseholdPath('history/approvals', householdId),
     timezone: () => configService.getHouseholdTimezone(householdId),
-    scheduleEvery: (ms, task) => { const timer = setInterval(task, ms); timer.unref?.(); return () => clearInterval(timer); },
+    scheduleEvery: (ms, task) => installationClock.every(ms, task),
+    now: installationClock.epoch,
     // A parent's biometric approval at a kiosk goes to State Gates' parent
     // unlocks, which checks it and opens the kiosk's locked areas it was asked for.
     handoffs: {
@@ -2210,7 +2214,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // raw, so an unset value never passes for the prod container.
   const ledgerWriterRuntime={environment:process.env.DAYSIDE_ENV,hostId:hostname(),platform:process.platform,isDocker};
   const parentalSupervision=await createSupervisionRuntime({...ledgerWriterRuntime,notificationService:notificationStack.notificationService,configService,householdId,stateGatesModule,principal:supervisionStateGatesPrincipal,modePrincipal:householdPresenceStateGatesPrincipal,httpClient:axios,
-    clock:{now:()=>Date.now()},logger:rootLogger.child({module:'supervision'}),getHaGateway:()=>supervisionHaGateway,getIdentity:()=>supervisionIdentity,
+    clock:{now:installationClock.epoch},logger:rootLogger.child({module:'supervision'}),getHaGateway:()=>supervisionHaGateway,getIdentity:()=>supervisionIdentity,
     gamesCatalog:dataService.household.read('gaming/retroarch/catalog'),
     getLearners:()=> (configService.getHouseholdUsers(householdId)??[]).map(value=>typeof value==='string'?value:value.username??value.userId??value.id).filter(Boolean).map(id=>({id,label:userService.getProfile(id)?.display_name??userService.getProfile(id)?.name??id})),
     learnerName:id=>userService.getProfile(id)?.display_name??userService.getProfile(id)?.name,
@@ -5334,7 +5338,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
 
   // Register morning debrief as a scheduled task (via agents scheduler)
   const agentsScheduler = v1Routers.agents?.scheduler;
-  if (agentsScheduler && journalistServices?.journalistContainer && journalistAiGateway) {
+  if (agentsScheduler && journalistServices?.journalistContainer && journalistAiGateway && journalistTelegramAdapter) {
     const debriefCron = journalistConfig.morning_debrief?.schedule || '0 7 * * *';
     const debriefUsername = configService.getHeadOfHousehold?.() || 'user_1';
 
@@ -5445,9 +5449,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // D1: bootstrap owns which concrete camera adapters are used; the handlers
   // receive them through one semantic runtime gateway.
   await registerCameraJobs({ configService, householdAdapters, householdId, mediaExecutor, rootLogger });
-  const schedulerService = new SchedulerService({
-    timezone: 'America/Los_Angeles'
-  });
+  const schedulerService = new SchedulerService({ timezone: configService.getTimezone() });
 
   // NewsReporter — surfaces configured reporters as scheduler jobs and runs them.
   // Adapters/renderer are constructed in bootstrap (createNewsReporterServices);
@@ -5515,6 +5517,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     nutriListStore: nutribotServices.nutriListStore,
     mediaMemoryValidator,
     calendarReminders: notificationStack.calendarReminders,
+    clock: installationClock,
     resolveHouseholdId: () => defaultHouseholdId,
     resolveUsername: jobDispatch ? currentJobPersonId : () => configService.getHeadOfHousehold?.() || 'user_1',
     logger: rootLogger.child({ module: 'scheduled-applications' }),
@@ -5525,6 +5528,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     schedulerService,
     timestampCodec: new SchedulerTimestampCodec({ timezone: process.env.TZ }),
     newExecutionId: () => crypto.randomUUID(),
+    clock: installationClock.now,
     scheduler: new NodeApplicationScheduler(),
     jobStore: compositeJobStore,
     stateStore: schedulingStateStore,
@@ -5536,8 +5540,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     schoolExecutor: schoolMaintenanceExecutor,
     allowsJob: jobId => newsReporter.executor?.canHandle(jobId) ? features.isOn('newsreporter') : features.allowsJob(jobId),
     // AI spend a job causes is stamped `job:<id>` in the usage ledger.
-    runInJobContext: (jobId, work, module) => jobDispatch
-      ? schedulerDispatch(jobId, receipt => runWithOrigin(`job:${jobId}`, () => work(receipt)), module)
+    runInJobContext: (jobId, work, executor) => jobDispatch
+      ? schedulerDispatch(jobId, receipt => runWithOrigin(`job:${jobId}`, () => work(receipt)), executor)
       : runWithOrigin(`job:${jobId}`, work),
     logger: rootLogger.child({ module: 'scheduler' })
   });
@@ -5545,6 +5549,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   const scheduler = new Scheduler({
     schedulerOrchestrator,
     intervalMs: 5000,
+    clock: installationClock,
     logger: rootLogger.child({ module: 'scheduler' })
   });
 
@@ -6237,7 +6242,9 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       })),
     }));
     registerRuntimeSurfaceInventory('job', () => ({ delegatedJobs: Boolean(jobDispatch), ...inspectRuntimeJobs({
-      catalog: scopedAuthRuntime?.catalog, store: compositeJobStore,
+      catalog: scopedAuthRuntime?.catalog,
+      store: { loadedJobDescriptors: () => compositeJobStore.loadedJobDescriptors()
+        ?.map(({ id }) => ({ id, executor: schedulerOrchestrator.executorOf(id) })) ?? null },
       agents: agentsServices.scheduler, ambient: enableScheduler,
     }) }));
   }
@@ -6280,5 +6287,10 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     return inspectBrokerInputs(householdId, inputs);
   });
 
+  harness?.install({
+    scopedAuth: scopedAuthRuntime, configService, dataService, eventBus, features, schedulerOrchestrator,
+    notificationService: notificationStack.notificationService, jobStateStore: schedulingStateStore, approvals: approvalsModule,
+    app, telegramSecretFor,
+  });
   return app;
 }

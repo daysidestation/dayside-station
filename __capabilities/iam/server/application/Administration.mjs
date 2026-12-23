@@ -81,7 +81,7 @@ export function createAdministration({ hash, policies, directory, accessService,
   }
 
   function review(identity, action, effect, mode, catalogAvailable = true) {
-    return authorized(identity, action, async (_input, trace) => {
+    return authorized(identity, action, (_input, trace) => accessService.review(async () => {
       const { householdId } = identity;
       const state = reviewState(householdId);
       const { policy, members } = state;
@@ -101,7 +101,7 @@ export function createAdministration({ hash, policies, directory, accessService,
         memberContext(identity, membership), descriptor, snapshot, resource ?? await resourceFor(membership, descriptor),
         !membership.accountId || membership.ageClass !== 'adult');
       return effect({ householdId, ...state, permission, editable, resourceFor, explainFor, canChange, trace });
-    }, null, mode);
+    }), null, mode);
   }
 
   // Definitions can be assigned household-wide. Target-limited grants do not

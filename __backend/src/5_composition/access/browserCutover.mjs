@@ -27,10 +27,16 @@ export function createInstallationRollout({ ids, iam, dataService, runningBuild 
     } catch { /* Keep diagnostics available when the release is unreadable. */ }
     return {};
   }
+  // One review reads the release once. Every other decision reads it afresh.
+  function currentFor(review) {
+    if (!review) return current();
+    if (!review.has(current)) review.set(current, current());
+    return review.get(current);
+  }
   return {
     required, scopedHouseholds,
     available: () => !required || verifiedRelease(current()),
-    selectPolicy: required ? ({ operation }) => selectPolicy({ ...current(), operation }) : null,
+    selectPolicy: required ? ({ operation, review = null }) => selectPolicy({ ...currentFor(review), operation }) : null,
   };
 }
 

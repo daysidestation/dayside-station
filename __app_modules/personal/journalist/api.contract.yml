@@ -1,11 +1,14 @@
 # A member’s private journal: reading it back, and adding to it by voice or in writing.
-# Reading needs journalist.history and is limited to the member’s own journal. Recordings come only from a device assigned to the member.
+# Reading needs journalist.history and is limited to the member’s own journal. Recordings come only from a device assigned to the member. Telegram messages come through the bot’s own secret.
 # A signed-in person writing at /text needs journalist.write as well as the journalist.quick.write declared for the route.
 # The cross-origin preflight routes belong to the platform and are declared with it.
 version: 1
 owner: __app_modules/personal/journalist
 components:
+  securitySchemes:
+    telegramSecret: {"type":"apiKey","in":"header","name":"X-Telegram-Bot-Api-Secret-Token"}
   schemas:
+    JournalistWebhookSkipped: {"type":"object","properties":{"ok":{"const":true},"skipped":{"type":"boolean"},"reason":{"type":"string"}},"required":["ok"]}
     JournalistInputTaken: {"type":"object","properties":{"ok":{"const":true},"inputId":{"type":"string"},"memoId":{"type":"string"},"duplicate":{"type":"boolean"},"finalReceipt":{}},"required":["ok","duplicate"]}
     JournalistInputError: {"type":"object","properties":{"ok":{"const":false},"error":{"type":"string"},"message":{"type":"string"},"inputId":{"type":"string"},"memoId":{"type":"string"},"failure":{"type":"string"},"maxBytes":{"type":"integer"},"limit":{"type":"string"},"retryAfterSeconds":{"type":"integer"},"rejected":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["ok","error"]}
 permissions:
@@ -13,6 +16,7 @@ permissions:
 - {"id":"journalist.write","serviceId":"journalist","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
 - {"id":"journalist.intake.write","serviceId":"journalist","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["device"],"surfaces":["kiosk","room","service"],"proof":["device"],"authority":null,"relationship":null}
 - {"id":"journalist.quick.write","serviceId":"journalist","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","service"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"journalist.telegram.write","serviceId":"journalist","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["service"],"surfaces":["service"],"proof":["service"],"authority":null,"relationship":null}
 operations:
 - surfaceId: http.journalist
   channel: http
@@ -154,6 +158,20 @@ operations:
     parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:example-device","description":"The sending device’s own name"},{"name":"user","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"Sent by a device: the member it is assigned to"},{"name":"X-Dayside-Input-Id","in":"header","required":true,"schema":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},"example":"input-1","description":"The sender’s own id for this input, so a repeat is not stored twice"},{"name":"X-Dayside-Recorded-At","in":"header","required":false,"schema":{"type":"string"},"example":"1767344400000","description":"When it was recorded"},{"name":"X-Dayside-Capture-Receipt","in":"header","required":false,"schema":{"enum":["1"]},"example":"1","description":"1 asks for the final receipt"}]
     requestBody: {"required":true,"content":{"text/plain":{"schema":{"type":"string"}}}}
     responses: {"200":{"description":"Taken in, or taken in earlier","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputTaken"},"examples":{"sample":{"value":{"ok":true,"inputId":"input-1","duplicate":false}}}}}},"400":{"description":"No user, no usable input id, or an empty or unreadable body","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_input_id"}}}}}},"401":{"description":"Current session or device credential required"},"403":{"description":"The credential or grant was refused, or the sender may not write for this member","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed"}}}}}},"404":{"description":"This member has no conversation with this bot","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user"}}}}}},"413":{"description":"The body is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","maxBytes":1024}}}}}},"415":{"description":"Not one of the accepted content types","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unsupported_media_type"}}}}}},"422":{"description":"Nothing usable was found in it","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unusable_input","inputId":"input-1"}}}}}},"429":{"description":"The daily allowance is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","limit":"inputs","retryAfterSeconds":60}}}}}},"500":{"description":"It could not be processed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"processing_failed","inputId":"input-1"}}}}}},"503":{"description":"This input is unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable"}}}}}}}
+- surfaceId: http.journalist
+  channel: http
+  operation: "POST /api/v1/journalist/webhook"
+  variant: ""
+  operationId: journalist.telegram.post
+  action: journalist.telegram.write
+  access: protected
+  installed: when-configured
+  registeredDispatch: {"owner":"journalist","kind":"command","effectTarget":"journalist.telegram.write"}
+  http:
+    description: "Take a message or button press from Telegram for the journal bot, which may add to the sender’s journal and reply. A wrong secret is answered 200 and nothing is done."
+    security: [{"telegramSecret":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"update_id":{"type":"integer"},"message":{"type":"object","properties":{},"required":[]},"edited_message":{"type":"object","properties":{},"required":[]},"callback_query":{"type":"object","properties":{},"required":[]}},"required":[]},"examples":{"sample":{"value":{"update_id":1,"message":{"message_id":1,"chat":{"id":1,"type":"private"},"from":{"id":1},"text":"an apple"}}}}}}}
+    responses: {"200":{"description":"Handled, or passed over","content":{"text/plain":{"schema":{"type":"string"}},"application/json":{"schema":{"$ref":"#/components/schemas/JournalistWebhookSkipped"},"examples":{"sample":{"value":{"ok":true,"skipped":true,"reason":"duplicate"}}}}}},"403":{"description":"No secret was sent, or the caller is a signed-in person"}}
 - surfaceId: http.platform
   channel: http
   operation: "OPTIONS /api/v1/journalist/memo"

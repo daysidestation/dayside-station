@@ -35,6 +35,8 @@ import { StartupMetricSamplingPolicy } from '#apps/logging/StartupMetricSampling
 import { createLogger } from '#system/logging/logger.mjs';
 import { resolveGeneralFileSinks } from '#system/logging/generalSinks.mjs';
 import { createSecretsProvider } from '#adapters/secrets/createSecretsProvider.mjs';
+import { openSyntheticFence } from '#system/boot/syntheticFence.mjs';
+import { systemClock } from '#system/clock/index.mjs';
 import { createDeferredLogger } from '#system/logging/deferredLogger.mjs';
 
 const { envFile, repoRoot } = backendModulePaths(import.meta.url);
@@ -245,6 +247,10 @@ export async function main() {
   // Create HTTP Server and Load Backend
   // ==========================================================================
 
+  // Null unless this is a synthetic installation. Harness settings anywhere else stop the start.
+  const fence = openSyntheticFence({ env: process.env, dataDir });
+  const harness = fence && (await import('./harness/harnessRuntime.mjs')).createHarness({ fence, dispatcher });
+
   const server = createServer();
   const accessObservation = createAccessObservationCounts({ logger });
 
@@ -280,6 +286,8 @@ export async function main() {
     configPaths,
     configExists,
     accessObservation,
+    clock: harness?.clock ?? systemClock,
+    harness,
   });
   const capture = await captureExpressAssembly({
     policyRuntime: () => routeBinding,
@@ -302,6 +310,11 @@ export async function main() {
       { surfaceId: 'local-operator-cli', channel: 'cli', operation: 'identity-access ' + operation }, authority));
     server.once('close', () => operatorServer.close());
     operatorServer.unref();
+  }
+  if (harness) {
+    const harnessServer = await harness.listen({ logger });
+    server.once('close', () => harnessServer.close());
+    harnessServer.unref();
   }
   logger.info('router.backend_loaded', { message: 'DDD backend loaded' });
 

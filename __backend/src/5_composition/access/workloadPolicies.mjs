@@ -30,6 +30,8 @@ export function registerWorkloadPolicies(catalog, mounted, { delegatedJobs = fal
   const classified = mounted.map(row => {
     const operation = reviewed.get(JSON.stringify([row.channel, row.operation]));
     if (!operation) return row;
+    // Its executor is not set up here, so the job cannot run and gets no permission.
+    if (row.workloadAuthority === 'scheduler' && row.workloadExecutor === null) return row;
     if (!matchesWorkloadObservation(operation, row)) throw new Error('Workload dispatcher drift: ' + row.operation);
     const { registeredDispatch: review, action, permission, surfaceId } = operation;
     const evidence = workloadBindingEvidence(row);
@@ -59,10 +61,10 @@ export function registerWorkloadPolicies(catalog, mounted, { delegatedJobs = fal
 
 // Run only a reviewed CLI action through an independent, pinned service
 // delegation. Never accept an arbitrary scheduler ID or return a credential.
-export function allowsWorkloadDispatch(catalog, key, authority, module) {
+export function allowsWorkloadDispatch(catalog, key, authority, executor) {
   const policy = reviewedPolicies().get(JSON.stringify([key.channel, key.operation]));
   return Boolean(policy?.registeredDispatch.workloadAuthority === authority
-    && (authority !== 'scheduler' || policy.registeredDispatch.workloadModule === module)
+    && (authority !== 'scheduler' || policy.registeredDispatch.workloadExecutor === executor)
     && matchesRegisteredDispatch(policy, catalog.surface(key)));
 }
 

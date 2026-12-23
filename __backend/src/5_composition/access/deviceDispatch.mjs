@@ -1,3 +1,4 @@
+import { proofUntil } from './proofTime.mjs';
 import { createHash } from 'node:crypto';
 import { YamlServiceCredentialStore, NodeServiceCredentialSecrets } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { stationActivityVerifier } from '#api/middleware/screenIdentityResolver.mjs';
@@ -216,7 +217,7 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
             && grant.effect === 'allow' && grant.grantee?.kind === 'device' && grant.grantee.id === current.id
             && grant.resource?.type === 'device' && grant.resource.id === current.id)) return null;
       const control = await runtime.accessService.authorize({ householdId: primary, actor: { kind, id: current.id }, surface: 'service',
-        credentialGrants: screen.grants, evidence: [{ kind, expiresAt: Date.now() + 30000 }] }, 'device.control.write',
+        credentialGrants: screen.grants, evidence: [{ kind, expiresAt: proofUntil(runtime.accessService) }] }, 'device.control.write',
       { type: 'device', id: current.id, householdId: primary });
       if (control.effect !== 'allow') return null;
       // The station session can expire while the control policy is evaluated.
@@ -240,7 +241,7 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
         && req.deviceId !== 'fleet:' + principal.id)) return res.sendStatus(403);
     const ctx = {
       householdId: primary, actor: { kind, id: principal.id }, surface: 'service',
-      credentialGrants: principal.grants, evidence: [{ kind, expiresAt: Date.now() + 30000 }],
+      credentialGrants: principal.grants, evidence: [{ kind, expiresAt: proofUntil(runtime.accessService) }],
     };
     const revalidate = async () => {
       const current = await verify();
@@ -370,7 +371,7 @@ export const nfcContracts = Object.freeze({
           const revalidate = async () => Boolean(await pinned(rule.action, target));
           if (!await revalidate()) refuseContract();
           const ctx = { householdId: primary, actor: { kind: 'device', id: deviceId }, surface: 'service',
-            deviceOwner: principal.owner, evidence: [{ kind: 'device', expiresAt: Date.now() + 30000 }] };
+            deviceOwner: principal.owner, evidence: [{ kind: 'device', expiresAt: proofUntil(runtime.accessService) }] };
           return dispatch({ ctx, input: { deviceId }, revalidate, verifyPermission: pinned, invoke: effect });
         });
         return invoke();
@@ -414,7 +415,7 @@ export const nfcContracts = Object.freeze({
         const verifiedBinding = binding();
         const revalidate = async () => Boolean(await pinned(rule.action, target)) && binding() === verifiedBinding;
         const ctx = { householdId: primary, actor: { kind: 'device', id: deviceId }, surface: 'service',
-          deviceOwner: principal.owner, nfcBinding: verifiedBinding, evidence: [{ kind: 'device', expiresAt: Date.now() + 30000 }] };
+          deviceOwner: principal.owner, nfcBinding: verifiedBinding, evidence: [{ kind: 'device', expiresAt: proofUntil(runtime.accessService) }] };
         const partition = JSON.stringify([primary, principal.owner.personId, principal.owner.accountId,
           principal.credentialId, principal.bindingRevision, principal.version]);
         return dispatch({ ctx, input: { deviceId }, operationId, revalidate, verifyPermission: pinned,
@@ -472,7 +473,7 @@ async function meetingAdapter({ req, res, runtime, primary, dispatch, invoke }) 
         && await phone(req, id, member.storageKey, principal) ? current : null;
     };
     ctx = { householdId: primary, actor: { kind: 'device', id }, surface: 'service', deviceOwner: owner,
-      evidence: [{ kind: 'device', expiresAt: Date.now() + 65000 }] };
+      evidence: [{ kind: 'device', expiresAt: proofUntil(runtime.accessService, 65000) }] };
     principalId = JSON.stringify([primary, 'device', id, owner.personId]);
   }
   bindMeetingAccess(req, { principalId, authorize: async phone => {

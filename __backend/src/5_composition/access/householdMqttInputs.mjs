@@ -1,3 +1,4 @@
+import { proofUntil } from './proofTime.mjs';
 import { contractBinding, dispatchContract, refuseContract } from './contractDispatch.mjs';
 import { inspectBoundBrokerInputs } from './brokerInventory.mjs';
 import { YamlServiceCredentialStore, NodeServiceCredentialSecrets } from '#adapters/auth/YamlServiceCredentialStore.mjs';
@@ -64,7 +65,7 @@ export async function createHouseholdMqttInputs({
         version: credentialIdentity.version, usage: 'mqtt.household.connect' });
       if (!current || current.kind !== 'service' || current.id !== credentialIdentity.id) refuseContract('unauthenticated');
       const ctx = { actor: { id: current.id, kind: current.kind }, householdId, surface: 'service',
-        credentialGrants: current.grants, evidence: [{ kind: 'service', expiresAt: Date.now() + 30000 }] };
+        credentialGrants: current.grants, evidence: [{ kind: 'service', expiresAt: proofUntil(accessService) }] };
       return dispatchContract({ catalog, accessService, key, ctx, input: { topic, householdId }, invoke,
         revalidate: () => binding.isCurrent('subscribe') });
     },

@@ -69,6 +69,8 @@ export function createJournalistApiRouter(config) {
       })(req,res)
     : null;
 
+  // Every AI operation here answers in the chat, so it needs the bot as well as the AI.
+  const canReply = aiGatewayAvailable && Boolean(gateway);
   const unavailableAiOperation = {
     execute() {
       const error = new Error('Journalist AI operation is unavailable');
@@ -82,9 +84,9 @@ export function createJournalistApiRouter(config) {
   const journalConfig = configService?.getAppConfig?.('journalist') || {};
   const resolveConversationId = (username) => telegramIdentityAdapter.resolve('journalist', { username }).conversationIdString;
   const quickInputs = createJournalQuickInputs({
-    available: aiGatewayAvailable,
-    processVoiceEntry: aiGatewayAvailable ? container.getProcessVoiceEntry() : null,
-    processTextEntry: aiGatewayAvailable ? container.getProcessTextEntry() : null,
+    available: canReply,
+    processVoiceEntry: canReply ? container.getProcessVoiceEntry() : null,
+    processTextEntry: canReply ? container.getProcessTextEntry() : null,
     journalEntryRepository: container.getJournalEntryRepository?.() || null,
     ledgerStore: journalistServices.memoLedgerStore || null,
     // `quick_input: { daily_inputs, daily_megabytes }`; the earlier `voice_memo` keys still count.
@@ -98,13 +100,13 @@ export function createJournalistApiRouter(config) {
 
   const journalistApi = new JournalistApiService({
     exportJournal: journalistServices.journalistContainer.getExportJournalMarkdown?.() || null,
-    initiatePrompt: aiGatewayAvailable
+    initiatePrompt: canReply
       ? journalistServices.journalistContainer.getInitiateJournalPrompt()
       : unavailableAiOperation,
-    generateMorningDebrief: aiGatewayAvailable
+    generateMorningDebrief: canReply
       ? journalistServices.journalistContainer.getGenerateMorningDebrief()
       : unavailableAiOperation,
-    sendMorningDebrief: aiGatewayAvailable
+    sendMorningDebrief: canReply
       ? journalistServices.journalistContainer.getSendMorningDebrief()
       : unavailableAiOperation,
     submitVoiceMemo: quickInputs.submitVoiceMemo,

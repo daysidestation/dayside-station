@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto';
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
 import { isResourceId } from '#domains/access/value-objects/ResourceRef.mjs';
 import { ValidationError } from '#domains/core/errors/index.mjs';
+import { harnessRoles } from './harnessRoles.mjs';
 import { effectiveContentRules, validateContentRules } from './contentRules.mjs';
 
 const builtIns = ['owner', 'admin', 'member'];
-const harnessRoles = ['oculusDei', 'spiritusDei', 'manusDei', 'incarnatioDei', 'angelusDei', 'tempusDei', 'verbumDei', 'opusDei'];
 const ordinaryEffects = ['read', 'write', 'execute'];
 const subjectKinds = ['account', 'person', 'group', 'device', 'service'];
 const invalid = message => { throw new ValidationError(message, { code: 'invalid_binding' }); };

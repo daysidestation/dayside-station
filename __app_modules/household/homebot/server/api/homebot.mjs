@@ -4,6 +4,7 @@ import { Router } from 'express';
 
 // HTTP middleware
 import { errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
+import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import { webhookValidationMiddleware } from "#api/v1/middleware/messagingWebhookValidation.mjs";
 import { idempotencyMiddleware } from "#api/v1/middleware/messagingWebhookIdempotency.mjs";
 
@@ -28,6 +29,7 @@ export function createHomebotRouter(options = {}) {
       idempotencyMiddleware({ ttlMs: 300000, store: idempotencyStore }),
       webhookHandler,
     );
+    if (secretToken) recordEmbeddedAuthority(router, 'homebot', ['post /webhook']);
   } else {
     logger.info?.('homebot.webhook.disabled', { reason: 'No webhookHandler configured' });
   }

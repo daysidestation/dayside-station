@@ -125,8 +125,7 @@ export class SchedulerOrchestrator {
 
     const due = [];
     for (const { job, state } of jobsWithState) {
-      if (!job.enabled || !this.allowsJob(job.id)) continue;
-      if (this.harvesterExecutor?.shouldSchedule && !this.harvesterExecutor.shouldSchedule(job.id, job.options || {})) continue;
+      if (!this.#mayRun(job)) continue;
       if (!state.needsToRun(now)) continue;
 
       const deps = this.schedulerService.checkDependencies(job, states);
@@ -165,7 +164,7 @@ export class SchedulerOrchestrator {
     execution.start(timestamp);
 
     try {
-      await this.runInJobContext(job.id, receipt => this.#dispatch(job, executionId, execution, receipt), job.module);
+      await this.runInJobContext(job.id, receipt => this.#dispatch(job, executionId, execution, receipt), this.executorOf(job.id));
     } catch (err) {
       // Only the scheduler's own deadline (#runWithinDeadline) is a timeout; a
       // provider error that mentions 'timeout' is an ordinary failure.
@@ -179,6 +178,17 @@ export class SchedulerOrchestrator {
     }
 
     return execution;
+  }
+
+  /**
+   * Which built-in executor claims a job id, in the order they are asked. Null means only
+   * the module named in the job's own configuration could run it. Access review pins this
+   * name, so a job cannot keep its permission while something else runs it.
+   */
+  executorOf(jobId) {
+    return [['newsreporter', this.newsReporterExecutor], ['harvester', this.harvesterExecutor],
+      ['application', this.applicationExecutor], ['school', this.schoolExecutor], ['media', this.mediaExecutor]]
+      .find(([, executor]) => executor?.canHandle(jobId))?.[0] ?? null;
   }
 
   /**
@@ -294,6 +304,26 @@ export class SchedulerOrchestrator {
     await this.stateStore.saveState(this.stateKey(job.id), state);
 
     return execution;
+  }
+
+  /**
+   * When the next runnable job is due, in epoch milliseconds, or null with no such job.
+   * @param {Date} now - Current timestamp (required)
+   */
+  async nextDueAt(now) {
+    let next = null;
+    for (const { job, state } of await this.loadJobsWithState()) {
+      if (!this.#mayRun(job)) continue;
+      const slot = Date.parse(state.nextRun);
+      const at = Number.isNaN(slot) ? now.getTime() : slot;
+      if (next === null || at < next) next = at;
+    }
+    return next;
+  }
+
+  #mayRun(job) {
+    return job.enabled && this.allowsJob(job.id)
+      && !(this.harvesterExecutor?.shouldSchedule && !this.harvesterExecutor.shouldSchedule(job.id, job.options || {}));
   }
 
   /**

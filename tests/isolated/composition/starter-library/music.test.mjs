@@ -263,7 +263,7 @@ it('plays the synthetic album through the native browser queue and advances offl
     load(id) { if (id === '\0virtual:synthetic-music') return entry; },
     configureServer(server) { server.middlewares.use('/music-fixture', (_req, res) => { res.setHeader('Content-Type', 'text/html'); res.end('<html><div id="app"></div><script type="module" src="/@id/virtual:synthetic-music"></script></html>'); }); },
   };
-  const vite = await createViteServer({ configFile: false, root: process.cwd(), cacheDir: join(scratch, 'vite-cache'), plugins: [...viteTestConfig.plugins, virtual], resolve: viteTestConfig.resolve, esbuild: { jsx: 'automatic' }, optimizeDeps: { noDiscovery: true, include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/client', 'prop-types', 'dash-video-element', 'hls.js', 'scripture-guide'] }, server: { host: '127.0.0.1', port: 0, proxy: { '/api': origin } } });
+  const vite = await createViteServer({ configFile: false, root: process.cwd(), cacheDir: join(scratch, 'vite-cache'), plugins: [...viteTestConfig.plugins, virtual], resolve: viteTestConfig.resolve, esbuild: { jsx: 'automatic' }, optimizeDeps: { noDiscovery: true, include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client', 'prop-types', 'dash-video-element', 'hls.js', 'scripture-guide'] }, server: { host: '127.0.0.1', port: 0, proxy: { '/api': origin } } });
   let browser;
   try {
     await vite.listen();

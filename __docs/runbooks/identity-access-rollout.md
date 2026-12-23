@@ -51,6 +51,8 @@ node scripts/access/check-surface-coverage.mjs --inventory "$PRIVATE/mounted.jso
 node tools/cli/identity-access.cli.mjs inventory --build "$BUILD" --since "$SINCE" --until "$UNTIL" --evidence "$DAYSIDE_ACCESS_EVIDENCE" > "$PRIVATE/release.json"
 ```
 
+An installation with one household installs its route rules only once `iam.release_revision` is set. Without it, the coverage check lists every route as pending. In the rehearsal copy, set it to any placeholder such as `capture` and restart: no release matches, so the application answers 503 while the operator commands still work. Replace it with the published revision afterwards.
+
 Stop promotion unless both the coverage check and release inventory exit zero. Record their actual results in each household’s private acceptance record under `rehearsals.release-inventory`. Use `sourceCheckExitCode` for coverage, `exitCode` for inventory, `build` for the running image digest and `sourceDigest` for the baked source digest from preview. Mark `passed` true only after both succeed on that build. A missing source digest blocks activation.
 
 Repeat the following read-only check even when promotion is blocked. It returns redacted inventory selectors and one preview per household and surface. Missing observations count as opaque. Exit 2 means at least one gate remains closed. Set `DAYSIDE_DATA_PATH` to the absolute path of the quiescent rehearsal data tree. The check compares content and filesystem metadata before and after each preview. The `previewWrites` count measures changed entries, including directory changes. It cannot detect external effects. An unreadable snapshot or symlink produces a null count and blocks readiness.

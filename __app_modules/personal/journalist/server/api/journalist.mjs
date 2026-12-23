@@ -21,6 +21,7 @@ import { quickInputRoute, quickInputPreflight } from '../../../../../__capabilit
 // HTTP middleware
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
+import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import { webhookValidationMiddleware } from "#api/v1/middleware/messagingWebhookValidation.mjs";
 import { idempotencyMiddleware } from "#api/v1/middleware/messagingWebhookIdempotency.mjs";
 
@@ -47,6 +48,7 @@ export function createJournalistRouter(journalistApi, options = {}) {
       idempotencyMiddleware({ ttlMs: 300000, store: idempotencyStore }),
       webhookHandler,
     );
+    if (secretToken) recordEmbeddedAuthority(router, 'journalist', ['post /webhook']);
   } else {
     logger.info?.('journalist.webhook.disabled', { reason: 'No webhookHandler configured' });
   }

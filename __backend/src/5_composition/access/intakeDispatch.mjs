@@ -1,8 +1,12 @@
+import { proofUntil } from './proofTime.mjs';
 import { hasEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 import { permitsPersonal } from './personalDispatch.mjs';
 
 export const permitsIntake = permitsPersonal;
+
+// Messages from Telegram to a bot. The bot's own secret proves where they come from.
+const telegramActions = new Set(['nutrition.telegram.write', 'journalist.telegram.write', 'homebot.telegram.write']);
 
 const boundActions = new Set([
   'nutrition.intake.write', 'nutrition.report.read', 'journalist.intake.write', 'journalist.quick.write',
@@ -10,7 +14,7 @@ const boundActions = new Set([
 ]);
 
 export function intakeBinding(method, path, policy, layer) {
-  if (policy.id === 'nutrition.telegram.write') return method === 'POST' && hasEmbeddedAuthority(layer, path);
+  if (telegramActions.has(policy.id)) return method === 'POST' && hasEmbeddedAuthority(layer, path);
   return policy.scope === 'person' && boundActions.has(policy.id)
     && /^\/api\/v1\/(nutribot\/(voice|photo|text|upc|image|report(\.png)?)|journalist\/(memo|voice|text)|feed\/data\/export|playback-settings(\/choice|\/step)?)$/.test(path);
 }
@@ -22,8 +26,8 @@ export async function authorizeIntake({ runtime, primary, req, res, next, invoke
   if (!primary || req.householdId !== primary || req.screen) return res.sendStatus(403);
   const { action, policy } = rule;
   // The captured webhook middleware verifies the configured Telegram secret
-  // before idempotency, sender resolution and the sponsored nutrition grant.
-  if (action === 'nutrition.telegram.write') {
+  // before idempotency and sender resolution. The meal bot then checks its sponsored grant.
+  if (telegramActions.has(action)) {
     if (req.authIdentity || !req.get('X-Telegram-Bot-Api-Secret-Token')) return res.sendStatus(403);
     return invoke();
   }
@@ -59,7 +63,7 @@ export async function authorizeIntake({ runtime, primary, req, res, next, invoke
     if (!account && !device) return res.sendStatus(403);
     const ctx = account ? { ...identity, surface: 'browser' } : {
       actor: { kind: 'device', id: device.id }, surface: 'service', householdId: primary,
-      credentialGrants: device.grants, evidence: [{ kind: 'device', expiresAt: Date.now() + 30000 }],
+      credentialGrants: device.grants, evidence: [{ kind: 'device', expiresAt: proofUntil(runtime.accessService) }],
     };
     const revalidate = async () => {
       const owner = runtime.directory.storageOwner(primary, storageKey);

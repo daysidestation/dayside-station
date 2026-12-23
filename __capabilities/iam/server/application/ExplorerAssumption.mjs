@@ -1,5 +1,6 @@
 import { ResourceRef } from '#domains/access/value-objects/ResourceRef.mjs';
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
+import { harnessRoles } from '../domain/harnessRoles.mjs';
 import { requireRecentProof } from './RecentProof.mjs';
 
 const currentScopes = new WeakMap();
@@ -8,7 +9,6 @@ export function isCurrentExplorerAssumption(scope) {
   return currentScopes.get(scope)?.() === true;
 }
 
-const harnessRoles = ['oculusDei', 'spiritusDei', 'manusDei', 'incarnatioDei', 'angelusDei', 'tempusDei', 'verbumDei', 'opusDei'];
 const sameResource = (a, b) => ['type', 'id', 'householdId', 'ownerId', 'binding'].every(key => (a?.[key] ?? null) === (b?.[key] ?? null));
 const sameActor = (a, b) => a?.householdId === b?.householdId && a?.actor?.id === b?.actor?.id
   && a?.session?.id === b?.session?.id && a?.membership?.revision === b?.membership?.revision;

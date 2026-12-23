@@ -17,6 +17,7 @@ import { EscalateApprovalRequests } from './application/usecases/EscalateApprova
 import { ExpireApprovalRequests } from './application/usecases/ExpireApprovalRequests.mjs';
 import { PublishDailyBaselines } from './application/usecases/PublishDailyBaselines.mjs';
 import { GetApprovalRequest, ListActiveGrants } from './application/usecases/GetApprovalRequest.mjs';
+import { ApprovalRequest, assertRequestState } from './domain/ApprovalRequest.mjs';
 import { ApprovalSteps } from './application/services/ApprovalSteps.mjs';
 import { RequestLocks } from './application/services/RequestLocks.mjs';
 import {
@@ -119,6 +120,12 @@ export function createApprovalsModule({
       try { return config.current().types.has(typeId); } catch { return false; }
     },
     tick,
+    /** The stored requests as a state machine, for a synthetic installation's harness. */
+    requestStates: {
+      read: requestId => store.get(requestId),
+      check: (requestId, record) => assertRequestState({ ...record, id: requestId }, config.current().types.get(record?.typeId)),
+      write: (requestId, record) => store.save(ApprovalRequest.restore({ ...record, id: requestId })),
+    },
     /**
      * At boot: the day's baselines, every open card again (their nonces did not
      * survive the restart), expiries that came due while down, then the tick.
@@ -131,7 +138,7 @@ export function createApprovalsModule({
       } catch (error) {
         moduleLogger.error?.('approvals.start-failed', { error: error.message });
       }
-      if (scheduleEvery && !cancelTick) cancelTick = scheduleEvery(APPROVALS_TICK_MS, () => { tick(); });
+      if (scheduleEvery && !cancelTick) cancelTick = scheduleEvery(APPROVALS_TICK_MS, () => tick());
     },
     stop() {
       cancelTick?.();

@@ -64,7 +64,8 @@ export function createFrontendStaticRouter({ frontendPath, frameAncestors = null
     if (/^\/share(?:\/|$)/.test(req.path)) res.set('Referrer-Policy', 'no-referrer');
     else if (STATIC_ASSET_EXTENSION.test(lastSegment)) return next();
     setFrontendDocumentHeaders(res, { frameAncestors });
-    return res.sendFile(`${frontendPath}/index.html`);
+    // With `root`, an installation inside a dot-folder still gets its pages.
+    return res.sendFile('index.html', { root: frontendPath });
   });
   return router;
 }

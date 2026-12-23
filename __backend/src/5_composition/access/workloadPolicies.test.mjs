@@ -32,24 +32,27 @@ describe('installed workload policies', () => {
 
   it('requires installed delegated dispatch and leaves unknown jobs outside the catalog', () => {
     const { mounted: installed } = inspectRuntimeJobs({
-      store: { loadedJobDescriptors: () => [{ id: 'media:youtube', module: 'youtube' }, { id: 'new-job', module: 'new' }] },
-      agents: { list: () => ['health-coach:daily-dashboard'] },
+      store: { loadedJobDescriptors: () => [{ id: 'budget', executor: 'application' }, { id: 'new-job', executor: null },
+        { id: 'gmail', executor: null }, { id: 'morning', executor: 'newsreporter' }, { id: 'evening', executor: 'newsreporter' }] },
+      agents: { list: () => ['health-coach:daily-dashboard', 'triage:pass', 'triage:pass:2'] },
       ambient: true,
     });
     const catalog = new ActionCatalog();
 
     expect(registerWorkloadPolicies(catalog, installed).pending.map(row => row.operation))
-      .toEqual(['media:youtube', 'health-coach:daily-dashboard', 'ambient-tv']);
+      .toEqual(['budget', 'newsreporter:report', 'health-coach:daily-dashboard', 'triage:pass', 'ambient-tv']);
     expect(catalog.surfaces()).toEqual([]);
 
     const result = registerWorkloadPolicies(catalog, installed, { delegatedJobs: true });
     expect(result.pending).toEqual([]);
-    expect(catalog.surface(result.mounted[3])).toMatchObject({ action: 'job.run', effectTarget: 'job.ambient-tv' });
-    expect(result.mounted[1]).toBe(installed[1]);
+    expect(catalog.surface(result.mounted.at(-1))).toMatchObject({ action: 'job.run', effectTarget: 'job.ambient-tv' });
+    // An unknown job, and a known one whose executor is not set up here, get no permission.
+    expect(result.mounted.slice(1, 3)).toEqual(installed.slice(1, 3));
+    expect([catalog.surface(installed[1]), catalog.surface(installed[2])]).toEqual([null, null]);
     expect(catalog.surface(result.mounted[0])).toMatchObject({
-      action: 'job.run', effectTarget: 'job.media.youtube',
+      action: 'job.run', effectTarget: 'job.budget',
     });
-    expect(catalog.surface(result.mounted[2])).toMatchObject({ action: 'job.run' });
+    expect(catalog.surface(result.mounted[3])).toMatchObject({ action: 'job.run' });
     expect(registerWorkloadPolicies(catalog, installed, { delegatedJobs: true })).toEqual(result);
   });
 });
@@ -91,13 +94,13 @@ it('runs reviewed scheduled work with a real pinned service grant and refuses di
   const { createJobDispatch, dispatchForScheduler } = await import('./workloadSurfaceInventory.mjs');
   const catalog = new ActionCatalog();
   const { mounted: installed } = inspectRuntimeJobs({
-    store: { loadedJobDescriptors: () => [{ id: 'media:youtube', module: 'youtube' }] }, agents: { list: () => [] },
+    store: { loadedJobDescriptors: () => [{ id: 'budget', executor: 'application' }] }, agents: { list: () => [] },
   });
   const { mounted } = registerWorkloadPolicies(catalog, installed, { delegatedJobs: true });
   const rows = inventory({ mounted, registrations: catalog.inventory() }).rows;
   const [owner] = loadContractManifests(['__backend']);
   const manifest = { version: 1, owner: owner.owner, permissions: owner.permissions.filter(row => row.id === 'job.run'),
-    operations: owner.operations.filter(row => row.operation === 'media:youtube') };
+    operations: owner.operations.filter(row => row.operation === 'budget') };
   expect(compileContracts({ catalog, manifests: [manifest], rows }).issues).toEqual([]);
   expect(catalog.permissions()[0]).toMatchObject({ id: 'job.run', scope: 'person', defaultRoles: [], effects: ['read', 'write', 'execute'] });
   const records = new Map();
@@ -107,39 +110,39 @@ it('runs reviewed scheduled work with a real pinned service grant and refuses di
   }, secrets: new NodeServiceCredentialSecrets(), now: Date.now, runManagementAuthorized: (_request, effect) => effect() });
   const actor = { kind: 'service', id: 'runner' };
   const grants = [{ id: 'job-grant', action: 'job.run', scope: 'resource', grantee: actor,
-    resource: { type: 'job.alice', id: 'media:youtube' }, effect: 'allow' }];
+    resource: { type: 'job.alice', id: 'budget' }, effect: 'allow' }];
   const issue = await registry.issue({ ctx: { householdId: 'home' }, householdId: 'home', credentialId: 'runner',
     kind: actor.kind, id: actor.id, usages: ['job.run'], grants });
   let live = true;
-  const pin = { principalId: 'runner', ownerId: 'home', personId: 'alice', operation: 'media:youtube', revision: 1,
+  const pin = { principalId: 'runner', ownerId: 'home', personId: 'alice', operation: 'budget', revision: 1,
     credential: issue.credential };
   const create = (binding = pin) => createJobDispatch({ registry, householdId: 'home', bindings: [binding],
     runtime: { catalog, contractsReady: () => true }, resolveScope: ({ resource }) => live ? resource : null });
   const effect = vi.fn(receipt => receipt.personId);
   const dispatch = dispatchForScheduler(create(), 'scheduler');
-  await expect(dispatch('media:youtube', effect, 'youtube')).resolves.toBe('alice');
-  await expect(dispatchForScheduler(create(), 'agent_scheduler')('media:youtube', effect)).rejects.toThrow();
-  await expect(dispatch('media:youtube', effect, 'other')).rejects.toThrow();
-  await expect(dispatchForScheduler(create({ ...pin, personId: 'bob' }), 'scheduler')('media:youtube', effect, 'youtube')).rejects.toThrow();
-  await expect(dispatchForScheduler(create({ ...pin, ownerId: 'other' }), 'scheduler')('media:youtube', effect, 'youtube')).rejects.toThrow();
-  await expect(dispatchForScheduler(create({ ...pin, revision: 2 }), 'scheduler')('media:youtube', effect, 'youtube')).rejects.toThrow();
+  await expect(dispatch('budget', effect, 'application')).resolves.toBe('alice');
+  await expect(dispatchForScheduler(create(), 'agent_scheduler')('budget', effect)).rejects.toThrow();
+  await expect(dispatch('budget', effect, 'other')).rejects.toThrow();
+  await expect(dispatchForScheduler(create({ ...pin, personId: 'bob' }), 'scheduler')('budget', effect, 'application')).rejects.toThrow();
+  await expect(dispatchForScheduler(create({ ...pin, ownerId: 'other' }), 'scheduler')('budget', effect, 'application')).rejects.toThrow();
+  await expect(dispatchForScheduler(create({ ...pin, revision: 2 }), 'scheduler')('budget', effect, 'application')).rejects.toThrow();
   live = false;
-  await expect(dispatch('media:youtube', effect, 'youtube')).rejects.toThrow();
+  await expect(dispatch('budget', effect, 'application')).rejects.toThrow();
   live = true;
   await registry.revoke({ ctx: { householdId: 'home' }, householdId: 'home', credentialId: 'runner', expectedVersion: 1 });
-  await expect(dispatch('media:youtube', effect, 'youtube')).rejects.toThrow();
+  await expect(dispatch('budget', effect, 'application')).rejects.toThrow();
   expect(effect).toHaveBeenCalledOnce();
-  const drift = rows.map(row => ({ ...row, workloadModule: 'other' }));
+  const drift = rows.map(row => ({ ...row, workloadExecutor: 'other' }));
   expect(compileContracts({ catalog, manifests: [manifest], rows: drift }).issues).toContainEqual(expect.objectContaining({ code: 'invalid_registered_dispatch' }));
 });
 
 it('refuses independently installed targets and kinds changed in a fresh declaration', async () => {
   const { loadContractManifests } = await import('#system/config/apiContractLoader.mjs');
   const manifests = loadContractManifests(['tools', '__backend']);
-  const { mounted: jobs } = inspectRuntimeJobs({ store: { loadedJobDescriptors: () => [{ id: 'media:youtube', module: 'youtube' }] }, agents: { list: () => [] } });
+  const { mounted: jobs } = inspectRuntimeJobs({ store: { loadedJobDescriptors: () => [{ id: 'budget', executor: 'application' }] }, agents: { list: () => [] } });
   const { mounted: cli } = await inspectInstalledCli();
   for (const [observed, owner, operation, changes] of [
-    [jobs, '__backend', 'media:youtube', { effectTarget: 'job.school.retention-sweep' }],
+    [jobs, '__backend', 'budget', { effectTarget: 'job.school.retention-sweep' }],
     [cli, 'tools', 'dscli memory get', { projectionId: 'cli.memory.list.result' }],
     [cli, 'tools', 'dscli memory write', { effectTarget: 'cli.memory.delete' }],
     [cli, 'tools', 'dscli memory get', { kind: 'command', projectionId: undefined, effectTarget: 'cli.memory.get' }],

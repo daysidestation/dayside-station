@@ -11,8 +11,7 @@ import { NodeServiceCredentialSecrets, YamlServiceCredentialStore } from '#adapt
 
 // A private, subscribe-only MQTT 3.1.1 endpoint. The isolated backend cannot
 // connect outbound. Verify the ACL from the parent before declaring it.
-export async function provisionBroker(data) {
-  const ids = ['default', 'east'];
+export async function provisionBroker(data, ids = ['default', 'east']) {
   const auth = new Map();
   const subscriptions = new Map();
   const sockets = new Set();

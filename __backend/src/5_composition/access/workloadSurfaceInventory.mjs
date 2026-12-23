@@ -1,4 +1,5 @@
 export { currentJobPersonId } from "../../../../__capabilities/agent-runtime/server/application/framework/buildAgentRuntime.mjs";
+import { proofUntil } from './proofTime.mjs';
 import { inspectOperatorRoutes } from '#api/v1/routers/operator.mjs';
 import { allowsWorkloadDispatch } from './workloadPolicies.mjs';
 import { contractBinding, dispatchContract, refuseContract, workloadPermission } from './contractDispatch.mjs';
@@ -72,21 +73,29 @@ export async function inspectInstalledCli(catalog, { listenerConfigured = false 
   return result.report;
 }
 
+// A household names its own news reports, and mail triage adds a numbered job for each
+// further schedule. Those share one reviewed operation. Each still needs a credential
+// for its own job id.
+const jobContract = (jobId, executor) => executor === 'newsreporter' ? 'newsreporter:report'
+  : /^triage:pass:\d+$/.test(jobId) ? 'triage:pass' : jobId;
+
 export function inspectRuntimeJobs({ catalog, store, agents, ambient }) {
   const result = inventory('job', catalog);
-  function add(operation, authority, module) {
-    const moduleId = typeof module === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$/.test(module) ? module : null;
+  function add(operation, authority, executor = null) {
     result.add(operation, { source: '__backend/src/app.mjs', sourceOwner: '__backend',
       workloadOwner: operation.split(':')[0], workloadAction: 'job.run', workloadAuthority: authority, workloadKind: 'command',
-      ...(authority === 'scheduler' && { workloadModule: moduleId }),
+      ...(authority === 'scheduler' && { workloadExecutor: executor }),
     });
   }
   function collect(ids, source) {
     if (!Array.isArray(ids)) return result.missing(source + '_unavailable');
+    const added = new Set();
     for (const entry of ids) {
       const id = typeof entry === 'string' ? entry : entry?.id;
-      if (typeof id !== 'string' || !id.trim() || id.length > 256) result.missing(source + '_invalid_id');
-      else add(id, source, entry?.module);
+      if (typeof id !== 'string' || !id.trim() || id.length > 256) { result.missing(source + '_invalid_id'); continue; }
+      const operation = jobContract(id, entry?.executor);
+      if (!added.has(operation)) add(operation, source, entry?.executor);
+      added.add(operation);
     }
   }
   collect(store?.loadedJobDescriptors ? store.loadedJobDescriptors() : store?.loadedJobIds?.(), 'scheduler');
@@ -103,7 +112,7 @@ export function createJobDispatch({ registry, householdId, bindings, resolveScop
   const runDelegated = delegatedRunner({
     verifyWorkload: request => registry?.verifyWorkload(request), resolveScope,
   });
-  const dispatch = async (operation, effect, key = { surfaceId: 'delegated-job', channel: 'job', operation }, authority, module) => {
+  const dispatch = async (operation, effect, key = { surfaceId: 'delegated-job', channel: 'job', operation }, authority, executor) => {
     if (runtime?.contractsReady?.() === false) refuseContract('policy_adapter_unavailable');
     const matches = pins.filter(row => row.operation === operation);
     if (matches.length !== 1 || matches[0].ownerId !== householdId) throw new Error('Job binding unavailable');
@@ -113,9 +122,9 @@ export function createJobDispatch({ registry, householdId, bindings, resolveScop
       const binding = contractBinding(runtime.catalog, key);
       if (!binding) refuseContract('unknown_operation');
       if (binding.legacy) {
-        if (!allowsWorkloadDispatch(runtime.catalog, key, authority, module)) refuseContract('unknown_operation');
+        if (!allowsWorkloadDispatch(runtime.catalog, key, authority, executor)) refuseContract('unknown_operation');
         const registered = binding.legacy;
-        if (key.channel === 'job' ? key.operation !== operation || registered.action !== 'job.run'
+        if (key.channel === 'job' ? key.operation !== jobContract(operation, executor) || registered.action !== 'job.run'
           : key.channel !== 'cli' || registered.action !== operation) refuseContract('unknown_operation');
         if (!await revalidate()) refuseContract('unauthenticated');
         return invoke();
@@ -123,7 +132,7 @@ export function createJobDispatch({ registry, householdId, bindings, resolveScop
       const ctx = {
         householdId, actor: { kind: principal.kind, id: principal.id ?? principal.principalId },
         surface: key.channel === 'job' ? 'job' : 'service', credentialGrants: principal.grants,
-        evidence: [{ kind: 'service', expiresAt: Date.now() + 30000 }],
+        evidence: [{ kind: 'service', expiresAt: proofUntil(runtime.accessService) }],
       };
       const verifyPermission = workloadPermission(principal, (action, target) => registry.verifyWorkload({
         credential: matches[0].credential, operation: action, target,
@@ -145,5 +154,6 @@ export function createJobDispatch({ registry, householdId, bindings, resolveScop
 // borrow another scheduler's reviewed registration or the CLI delegation.
 export function dispatchForScheduler(dispatch, authority) {
   if (!dispatch) return undefined;
-  return (operation, effect, module) => dispatch(operation, effect, { surfaceId: 'delegated-job', channel: 'job', operation }, authority, module);
+  return (operation, effect, executor) => dispatch(operation, effect,
+    { surfaceId: 'delegated-job', channel: 'job', operation: jobContract(operation, executor) }, authority, executor);
 }

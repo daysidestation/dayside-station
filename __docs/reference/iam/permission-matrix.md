@@ -56,19 +56,6 @@ The [role evaluator](../../../__capabilities/iam/server/domain/roleGrants.mjs) c
 
 The server still checks scope, current membership, caller kind, resource, denials, proof and device eligibility. For enrolled NFC dispatch, check both the device and its assigned owner. See [device authentication](devices.md) and [policy administration](administration.md).
 
-## Proposed synthetic harness roles
+## Test-harness roles
 
-These names are reserved and rejected by household role policy. The following matrix describes the planned isolated harness. It grants no access on a deployed household or public demo.
-
-| Role | Selection | Intended authority within one synthetic run |
-| --- | --- | --- |
-| `oculusDei` | `*.read` | Inspect pure reads, including fixture state, logs and metrics |
-| `spiritusDei` | `*.write` | Change fixture data |
-| `manusDei` | `*.execute` | Invoke registered functions and jobs with external effects captured |
-| `incarnatioDei` | `*.impersonate` | Assume a test persona |
-| `angelusDei` | `*.inject` | Inject synthetic events and messages |
-| `tempusDei` | `*.clock` | Control the simulated clock |
-| `verbumDei` | `*.provision` | Request fixture lifecycle operations through the runner |
-| `opusDei` | Explicit union | Combine only the seven capabilities above |
-
-Require a verified isolated run, separate keys, expiry, revocation, captured outbound effects and an audit trail identifying the capability used. Persona changes must preserve ordinary access checks. A new effect category requires its own review before joining the union.
+`oculusDei`, `spiritusDei`, `manusDei`, `incarnatioDei`, `angelusDei`, `tempusDei`, `verbumDei` and `opusDei` are reserved names. Household role policy refuses them. They work only in an installation made of invented data, where they select `*.read`, `*.write`, `*.execute`, `*.impersonate`, `*.inject`, `*.clock`, `*.provision` and the union of the seven. See [test-harness roles](test-harness.md) for the fence and how to write a test with them.
