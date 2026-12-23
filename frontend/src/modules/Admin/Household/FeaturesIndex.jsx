@@ -17,6 +17,13 @@ export function groupFeatures(features) {
   return [...groups];
 }
 
+export const whatHappens = ({ jobs, note }) => [
+  'It stops for everyone right away, on every screen and phone.',
+  jobs.length > 0 && 'Its reminders and scheduled jobs stop too.',
+  'Nothing is deleted, but devices cannot save to it while it is off.',
+  note,
+].filter(Boolean).join(' ');
+
 function Covered({ label, values }) {
   if (!values.length) return null;
   return (
@@ -104,7 +111,7 @@ export default function FeaturesIndex() {
         onConfirm={() => save(turningOff, false)}
         loading={saving !== null}
         title={turningOff ? `Turn off ${turningOff.title}?` : ''}
-        message="It stops for everyone right away, on every screen and phone. Its scheduled jobs stop too. Nothing is deleted, but devices cannot save to it while it is off."
+        message={turningOff ? whatHappens(turningOff) : null}
         impact={turningOff?.usedBy.length ? `Also affects: ${turningOff.usedBy.join(', ')}.` : undefined}
         confirmLabel="Turn off"
       />

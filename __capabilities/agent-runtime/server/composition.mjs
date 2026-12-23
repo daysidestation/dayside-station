@@ -75,6 +75,7 @@ export function createAgentRuntimeServices(config) {
   // Create scheduler for cron-triggered assignments
   const scheduler = new Scheduler({
     dispatch: config.jobDispatch,
+    allowsJob: config.allowsJob,
     logger,
     enabled: agentSchedulerEnabled({
       nodeEnv: process.env.NODE_ENV,

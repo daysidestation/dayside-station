@@ -9,8 +9,11 @@
  * - `screenApps` IDs from the frontend app registry (menus, /app/:id).
  * - `admin`     Admin pages that only make sense while the app is on.
  * - `jobs`      scheduled job IDs. News reports name their own; see app.mjs.
+ *               Reminders and digests belong here. Upkeep that protects saved
+ *               data (retention, payouts) keeps running and is not listed.
  * - `services`  permission groups in the API contracts.
  * - `usedBy`    what else in the house loses something when it is off.
+ * - `note`      one more thing to know before switching it off.
  *
  * Every app is on until somebody switches it off, so adding an entry here
  * changes nothing in a running household. Shared services (sign-in, playback,
@@ -24,7 +27,8 @@ const feature = (id, title, group, description, covers) => Object.freeze({
 export const FEATURES = Object.freeze([
   feature('school', 'School', 'Learning', 'Lessons, quizzes, worksheets and the teacher console', {
     api: ['school'], pages: ['/school'], screenApps: ['school'], admin: ['/admin/school', '/school/teacher'],
-    jobs: ['school-stale-sweep'], services: ['school'], usedBy: ['Calculators', 'School book on the piano'],
+    jobs: ['school-stale-sweep', 'school:teacher-backlog-nudge', 'school:parent-digest', 'school:parent-digest-retry'],
+    services: ['school'], usedBy: ['Calculators', 'School book on the piano'],
   }),
   feature('piano', 'Piano', 'Learning', 'Lessons, games and sheet music at the piano', {
     api: ['piano', 'piano-games'], pages: ['/piano'], admin: ['/admin/content/sheet-music'],
@@ -34,7 +38,9 @@ export const FEATURES = Object.freeze([
     api: ['fitness'], pages: ['/fitness'], admin: ['/admin/apps/fitness'], services: ['fitness'], usedBy: ['Workout history in Health'],
   }),
   feature('health', 'Health', 'Health', 'Food log, weight, budget and daily health', {
-    api: ['health', 'health-dashboard'], pages: ['/health'], jobs: ['health'], services: ['health', 'nutrition'],
+    api: ['health', 'health-dashboard'], pages: ['/health'], services: ['health', 'nutrition'],
+    jobs: ['health', 'health:template-curation', 'health:catalog-audit', 'coaching:morning-brief', 'coaching:weekly-digest',
+      'health-coach:daily-dashboard', 'health-coach:morning-brief', 'health-coach:weekly-digest'],
     usedBy: ['Fitness summary'],
   }),
   feature('nutribot', 'Food chat', 'Health', 'Logging food by message or photo', {
@@ -42,15 +48,16 @@ export const FEATURES = Object.freeze([
   }),
   feature('life', 'Life', 'Personal', 'Goals, plans and reviews', {
     api: ['life'], pages: ['/life'], services: ['life'],
+    jobs: ['lifeplan:ceremony-check', 'lifeplan:drift-refresh', 'lifeplan-guide:cadence-check'],
   }),
   feature('triage', 'Triage', 'Personal', 'Sorting incoming tasks and messages', {
-    api: ['triage'], services: ['triage'], usedBy: ['Life'],
+    api: ['triage'], jobs: ['triage:pass'], services: ['triage'], usedBy: ['Life'],
   }),
   feature('notes', 'Notes', 'Personal', 'Personal notes', {
     api: ['notes'], pages: ['/notes'], services: ['notes'], usedBy: ['Saving a share as a note'],
   }),
   feature('journalist', 'Journal chat', 'Personal', 'Journaling by message or voice', {
-    api: ['journalist'], services: ['journalist'], usedBy: ['Quick journal entry on the phone'],
+    api: ['journalist'], jobs: ['journalist:morning-debrief'], services: ['journalist'], usedBy: ['Quick journal entry on the phone'],
   }),
   feature('gratitude', 'Gratitude & Hope', 'Personal', 'Family gratitude and hope lists', {
     api: ['gratitude'], screenApps: ['gratitude'], admin: ['/admin/apps/gratitude'], services: ['gratitude'],
@@ -65,6 +72,7 @@ export const FEATURES = Object.freeze([
   feature('economy', 'Economy', 'Money', 'Coins, gems, the bank and the market', {
     api: ['economy', 'earnings'], screenApps: ['bank'], admin: ['/admin/economy'], services: ['economy', 'earnings'],
     usedBy: ['School', 'Piano', 'Fitness'],
+    note: 'Weekly payouts keep running, so nobody misses coins already earned.',
   }),
   feature('finance', 'Finance', 'Money', 'Budgets, accounts and purchases', {
     api: ['finance'], pages: ['/finance', '/budget', '/finances'], admin: ['/admin/apps/finance', '/admin/apps/shopping'],

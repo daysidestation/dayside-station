@@ -45,7 +45,7 @@ export class PianoContainer {
   constructor({ studioDatastore, fitnessPlayableService = null, userVideoProgressStore = null, composerSongStore = null, configProjection, plexClient = null, learningService = null, schoolAssignments = null, logger = console } = {}) {
     this.#curriculumIndex = arguments[0]?.curriculumIndex ?? null;
     this.#timezone = arguments[0]?.timezone ?? null;
-    // Whole-piece Silver/Gold and Polish gem/diamond; the desk shows the Polish awards.
+    // Whole-piece Silver/Gold and the Polish marks and diamond; the desk shows the diamond.
     this.#pieceLog = arguments[0]?.pieceLog ?? null;
     // The score's admin-approved Learn segments; the desk follows them over saved passages.
     this.#learnSegments = arguments[0]?.learnSegments ?? null;

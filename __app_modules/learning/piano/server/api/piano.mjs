@@ -73,14 +73,14 @@ function attemptPolicyErrors(userId, body) {
  *
  *   Practice history (per-user, per-score sheet-music record; wave-3 §C):
  *   GET    /users/:userId/practice/:scoreKey → {} or the stored record, plus
- *          `polishAwards` ({gem, diamond}: the piece's Polish awards from the
- *          piece log, read-only; a PUT carrying it drops it)
+ *          `polishAwards` ({diamond}: whether the piece holds the Polish diamond,
+ *          from the piece log, read-only; a PUT carrying it drops it)
  *   PUT    /users/:userId/practice/:scoreKey → merged record (measures per-key,
  *          polish per-bucket, updatedAt server-stamped; a changed fingerprint
  *          replaces the record instead of merging — see route for detail).
  *          An optional `polishRun` (one completed Polish run's facts) is judged
  *          by PianoPolishReward after the save and answered as `polishReward`
- *          ({gem, diamond, newGem, newDiamond, reason}); neither is stored.
+ *          ({diamond, newDiamond, reason}); neither is stored.
  *
  *   Lesson progress / history:
  *   GET    /users/:userId/progress           → { collections: { [collection]: { [drillId]: {...} } } }
@@ -100,7 +100,7 @@ function attemptPolicyErrors(userId, body) {
  *
  *   Home desk:
  *   GET    /activity/recent                  → { players: [...] }  (per-player most-recent lesson-course progress)
- *   GET    /activity/desk                    → { players: [...] }  (per-player current piece, passages, next step and Polish gem/diamond)
+ *   GET    /activity/desk                    → { players: [...] }  (per-player current piece, passages, next step and Polish diamond)
  *   GET    /activity/desk/:userId            → { userId, name, pieces: [...] }  (every piece with real progress, newest first)
  *
  *   Speaker repair (the maintenance panel's speaker card; needs the bridge supervisor):
@@ -1092,8 +1092,8 @@ export function createPianoRouter({ pianoContainer, displayConfig = null, school
     if (!PRACTICE_KEY_RE.test(scoreKey)) return res.status(400).json({ error: 'Invalid score key' });
     const rec = ds.getPractice(userId, scoreKey);
     if (rec === null) return res.status(400).json({ error: 'Invalid user' });
-    // The piece's Polish gem and diamond ride along for the passage board;
-    // they live in the piece log, never in the record (a PUT drops them).
+    // The piece's Polish diamond rides along for the passage board;
+    // it lives in the piece log, never in the record (a PUT drops it).
     if (Object.keys(rec).length && typeof pianoPolishReward?.holdings === 'function') {
       return res.json({ ...rec, polishAwards: pianoPolishReward.holdings({ userId, scoreKey }) });
     }
@@ -1130,8 +1130,8 @@ export function createPianoRouter({ pianoContainer, displayConfig = null, school
     logger.info?.('piano.practice.save', { userId, scoreKey });
     // Judged only after the write it rides on is saved; the service never throws.
     if (polishRun && typeof polishRun === 'object' && pianoPolishReward) {
-      const { gem, diamond, newGem, newDiamond, reason } = pianoPolishReward.evaluate({ userId, scoreKey, run: polishRun, record: merged });
-      return res.json({ ...merged, polishReward: { gem, diamond, newGem, newDiamond, reason } });
+      const { diamond, newDiamond, reason } = pianoPolishReward.evaluate({ userId, scoreKey, run: polishRun, record: merged });
+      return res.json({ ...merged, polishReward: { diamond, newDiamond, reason } });
     }
     res.json(merged);
   }));

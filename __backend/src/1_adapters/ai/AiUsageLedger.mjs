@@ -30,7 +30,7 @@ function shortenCallerPath(path) {
   if (src.test(path)) return path.replace(src, '');
   const root = /^.*?(?:^|[\\/])((?:__app_modules|__capabilities)[\\/].*)$/.exec(path);
   if (root) return root[1];
-  return path.replace(/^.*[\\/](cli[\\/])/, '$1');
+  return path.replace(/^.*[\\/](tools[\\/]cli[\\/])/, '$1');
 }
 
 /**

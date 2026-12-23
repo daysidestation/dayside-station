@@ -1635,7 +1635,8 @@ export class CardLadderSittingService {
    *   signOffs  every word currently signed off (`state: mastered` with
    *             `typedSignedOff`, not excluded), all time. A demotion clears
    *             the stamp, so this is the PRESENT record, not a history.
-   * One unreadable package is skipped with a warning; a missing store is an error.
+   * Throws when any package cannot be read, is damaged or is empty: the words are counted across packages, so
+   * leaving one out would give a wrong count. A missing store is an error too.
    * @returns {Promise<{packages: Array<{package: string, doneDays: string[], signOffs: Array<{wordId: string, day: string}>}>}>}
    */
   async achievementRecord({ userId, from = null, to = null } = {}) {
@@ -1647,14 +1648,15 @@ export class CardLadderSittingService {
     for (const pkg of view.listPackages(userId)) {
       try {
         const doneDays = view.listDays(userId, pkg).filter(inRange)
-          .filter((day) => Boolean(view.readDay(userId, pkg, day)?.doneAt));
-        const words = view.readStatus(userId, pkg)?.words ?? {};
+          .filter((day) => Boolean(view.readDay(userId, pkg, day, { strict: true })?.doneAt));
+        const words = view.readStatus(userId, pkg, { strict: true })?.words ?? {};
         const signOffs = Object.entries(words)
           .filter(([, w]) => w?.state === 'mastered' && typeof w.typedSignedOff === 'string' && w.excluded !== true)
           .map(([wordId, w]) => ({ wordId, day: w.typedSignedOff }));
         packages.push({ package: pkg, doneDays, signOffs });
       } catch (error) {
-        this.#logger.warn?.('school.card-ladder.achievement-package-skipped', { learnerId: userId, package: pkg, error: error.message });
+        // The words are counted across packages, so a missing one gives a wrong count, not a smaller true one.
+        throw new Error(`card package '${pkg}' cannot be read: ${error?.message ?? error}`, { cause: error });
       }
     }
     return { packages };

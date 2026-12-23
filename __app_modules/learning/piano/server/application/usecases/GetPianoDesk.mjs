@@ -5,7 +5,7 @@
  *
  * The answer always comes from the same coaching policy Learn uses, so the home
  * screen and the score cannot disagree. It reads practice records, and the piece
- * log for the piece's Polish gem and diamond, with no Plex or network
+ * log for the piece's Polish diamond, with no Plex or network
  * dependency, so the home screen can paint quickly.
  *
  * When an admin has approved Learn segments for the score (cut against the same
@@ -155,15 +155,15 @@ export class GetPianoDesk {
     };
   }
 
-  /** The piece's Polish gem and diamond, from the piece log. Unreadable means none. */
+  /** Whether the piece holds the Polish diamond, from the piece log. Unreadable means it does not. */
   #polish(userId, scoreId) {
-    if (!this.#pieceLog) return { gem: false, diamond: false };
+    if (!this.#pieceLog) return { diamond: false };
     try {
       const mine = (this.#pieceLog.list(userId) ?? []).filter((entry) => entry?.scoreId === scoreId);
-      return { gem: mine.some((e) => e.level === 'polish-gem'), diamond: mine.some((e) => e.level === 'polish-diamond') };
+      return { diamond: mine.some((e) => e.level === 'polish-diamond') };
     } catch (error) {
       this.#logger.warn?.('piano.desk.polish_unreadable', { userId, scoreId, error: error.message });
-      return { gem: false, diamond: false };
+      return { diamond: false };
     }
   }
 

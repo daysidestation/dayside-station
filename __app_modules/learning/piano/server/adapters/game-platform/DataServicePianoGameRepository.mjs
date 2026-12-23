@@ -248,6 +248,10 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
    * time in its name counts when it cannot be read; an archived file may be
    * anyone's.
    *
+   * `unreadOf`: the players those files may be of: the owner of the folder, or
+   * for an archived file the player its name starts with (see `saveArchive`),
+   * and every player when the name does not say.
+   *
    * `fresh`: this process only started to read one of the folders for this
    * window in the last hour, so a file already missing then is not named.
    */
@@ -256,6 +260,12 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
     const range = { from: utcDay(fromMs - DAY_MS), to: utcDay(toMs) };
     const games = [];
     const unread = [];
+    const unreadOf = new Set();
+    const cannotRead = (name, owner) => {
+      unread.push(name);
+      const player = owner ?? /^(.+)-\d+\.ya?ml$/.exec(name)?.[1];
+      for (const id of player ? [String(player)] : wanted) if (wanted.has(id)) unreadOf.add(id);
+    };
     let fresh = false;
     for (const { folder, userId, files } of this.#gameFolders(gameId, userIds)) {
       const present = [];
@@ -267,13 +277,13 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
         const played = Number.isFinite(summary?.atMs) ? utcDay(summary.atMs) : null;
         const days = [named ?? (whole && played ? null : range.to), played].filter(Boolean);
         present.push({ name: day ? `${day}/${name}` : name, days });
-        if (!whole && days.some((d) => d >= range.from && d <= range.to)) unread.push(name);
+        if (!whole && days.some((d) => d >= range.from && d <= range.to)) cannotRead(name, userId);
       }
       const seen = this.#recent.gone(folder, range, present);
-      unread.push(...seen.gone.map((name) => path.basename(name)));
+      for (const name of seen.gone) cannotRead(path.basename(name), userId);
       fresh ||= seen.fresh;
     }
-    return { games, unread, fresh };
+    return { games, unread, unreadOf: [...unreadOf], fresh };
   }
 
   readRivalry(gameId, userId) {

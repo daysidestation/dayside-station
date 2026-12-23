@@ -30,7 +30,7 @@ const saveTab = (label) => { try { window.localStorage.setItem(TAB_KEY, label); 
  *   its tab opens first, over the remembered one, and again when that player is picked.
  *
  * With a player picked, a poster of a piece they have started carries a rail along its bottom: the
- * home strip's passage map (tomatoes, flowers, Bronze and Gold coins, the Polish gem or diamond) and
+ * home strip's passage map (tomatoes, flowers, Bronze and Gold coins, the Polish diamond) and
  * the Bronze/Gold count. A piece not started has no rail.
  */
 export default function ScoreGrid({ groups = [], onSelect, trackRef = null }) {

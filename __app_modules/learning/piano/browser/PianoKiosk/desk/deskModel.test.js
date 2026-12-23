@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { piecePolishing, quickCheckLabel, cardBadge, coinLayout, coinSize, lessonNumber, lessonTitle, nextSkill, swipeTarget, mapColumns, mapRows, nextStep, passageBars, passageFaded, pieceCount, pieceFocus, pieceLabel, relativeTime, scoreHeading, shownCard, stripCards, stripGroups } from './deskModel.js';
+import { piecePolishing, quickCheckLabel, cardBadge, coinLayout, coinSize, lessonNumber, lessonTitle, nextSkill, swipeTarget, mapColumns, mapRows, nextStep, passageBars, passageFaded, pieceCount, pieceFocus, pieceLabel, relativeTime, scoreHeading, shownCard, stripCards, stripGroups, pieceStarted } from './deskModel.js';
 
 const passages = [{ id: 'a', start: 0, end: 4, state: 'silver' }, { id: 'b', start: 5, end: 8, state: 'todo' }];
 const piece = { total: 2, silver: 1, gold: 0, practicedAt: '2026-11-18T10:00:00Z', next: { passageId: 'b' }, nextPassageId: 'a', passages };
@@ -58,13 +58,14 @@ describe('deskModel', () => {
     expect(cardBadge({ kind: 'piece', piece: { silver: 3, gold: 1, total: 3 } })).toEqual({ level: 'gold', label: 'Gold next' });
     expect(cardBadge({ kind: 'piece', piece: { silver: 3, gold: 3, total: 3, pieceSilver: true, polishReady: true } })).toEqual({ level: 'gold', label: 'Polish next' });
   });
-  it('once a piece is all Gold, badges the Polish goal: Polish next, Diamond next, then Diamond', () => {
+  it('once a piece is all Gold, badges the Polish goal: Polish next, then Diamond', () => {
     const allGold = { silver: 3, gold: 3, total: 3, pieceSilver: true, polishReady: true };
-    expect(cardBadge({ kind: 'piece', piece: { ...allGold, polish: { gem: false, diamond: false } } })).toEqual({ level: 'gold', label: 'Polish next' });
-    expect(cardBadge({ kind: 'piece', piece: { ...allGold, polish: { gem: true, diamond: false } } })).toEqual({ level: 'diamond', label: 'Diamond next' });
-    expect(cardBadge({ kind: 'piece', piece: { ...allGold, polish: { gem: true, diamond: true } } })).toEqual({ level: 'diamond', label: 'Diamond' });
+    expect(cardBadge({ kind: 'piece', piece: { ...allGold, polish: { diamond: false } } })).toEqual({ level: 'gold', label: 'Polish next' });
+    // The retired gem, in an answer kept from an older server, changes nothing.
+    expect(cardBadge({ kind: 'piece', piece: { ...allGold, polish: { gem: true, diamond: false } } })).toEqual({ level: 'gold', label: 'Polish next' });
+    expect(cardBadge({ kind: 'piece', piece: { ...allGold, polish: { diamond: true } } })).toEqual({ level: 'diamond', label: 'Diamond' });
     // Awards on a piece that is no longer all Gold (a passage added) leave the ladder badge alone.
-    expect(cardBadge({ kind: 'piece', piece: { silver: 3, gold: 2, total: 3, polish: { gem: true, diamond: false } } })).toEqual({ level: 'gold', label: 'Gold next' });
+    expect(cardBadge({ kind: 'piece', piece: { silver: 3, gold: 2, total: 3, polish: { diamond: true } } })).toEqual({ level: 'gold', label: 'Gold next' });
   });
   it('names the next step: the bars up next, or the lesson number', () => {
     expect(nextStep({ kind: 'piece', focus: { start: 0, end: 3 } })).toBe('Bars 1–4');
@@ -145,8 +146,8 @@ describe('deskModel', () => {
   });
   it('names a piece card with its Polish stone for a screen reader', () => {
     expect(pieceLabel('Kid', { silver: 3, total: 3 })).toBe('Kid: 3 of 3 Bronze');
-    expect(pieceLabel('Kid', { silver: 3, total: 3, polish: { gem: true, diamond: false } })).toBe('Kid: 3 of 3 Bronze, Polish gem');
-    expect(pieceLabel('Kid', { silver: 3, total: 3, polish: { gem: true, diamond: true } })).toBe('Kid: 3 of 3 Bronze, Polish diamond');
+    expect(pieceLabel('Kid', { silver: 3, total: 3, polish: { gem: true, diamond: false } })).toBe('Kid: 3 of 3 Bronze');
+    expect(pieceLabel('Kid', { silver: 3, total: 3, polish: { diamond: true } })).toBe('Kid: 3 of 3 Bronze, Polish diamond');
   });
   it('shows the chosen activity, else the most recent one', () => {
     const pieceCard = { kind: 'piece', at: '2026-11-18T10:00:00Z' };
@@ -219,4 +220,11 @@ describe('the Quick check card (Stage 5: due reviews across pieces)', () => {
   });
 });
 
-
+describe('pieceStarted', () => {
+  it('counts the diamond, and not the retired gem an older server may still name', () => {
+    const untouched = { bronze: 0, silver: 0, gold: 0, passages: [] };
+    expect(pieceStarted({ ...untouched, polish: { diamond: true } })).toBe(true);
+    expect(pieceStarted({ ...untouched, polish: { gem: true, diamond: false } })).toBe(false);
+    expect(pieceStarted({ ...untouched, polish: { diamond: false } })).toBe(false);
+  });
+});

@@ -378,6 +378,38 @@ describe('YamlCardLadderStore tuning + study days', () => {
     new YamlCardLadderStore({ configService, logger }).readStatus('test-learner', 'korean-vocab');
     expect(logger.error).toHaveBeenCalledWith('school.card-ladder.store-corrupt', expect.objectContaining({ kind: 'status', file: 'status' }));
   });
+  it('a damaged status or day reads as empty, and fails a strict read; a missing one is empty for both', () => {
+    fs.mkdirSync(path.join(base(), 'days'), { recursive: true });
+    fs.writeFileSync(path.join(base(), 'status.yml'), 'schema: [broken');
+    fs.writeFileSync(path.join(base(), 'days', '2026-09-22.yml'), 'schema: [broken');
+    const view = new YamlCardLadderStore({ configService, logger: { error() {} } }).readOnlyView();
+    const status = (options) => view.readStatus('test-learner', 'korean-vocab', options);
+    const day = (name, options) => view.readDay('test-learner', 'korean-vocab', name, options);
+    expect(status().words).toEqual({});
+    expect(() => status({ strict: true })).toThrow(/status.*korean-vocab/);
+    expect(day('2026-09-22').doneAt ?? null).toBeNull();
+    expect(() => day('2026-09-22', { strict: true })).toThrow(/2026-09-22.*korean-vocab/);
+    expect(day('2026-09-23', { strict: true }).day).toBe('2026-09-23');
+    expect(view.readStatus('test-learner', 'korean-3-2', { strict: true }).words).toEqual({});
+  });
+  it.each([['nothing', ''], ['only a comment', '# gone\n'], ['null', 'null\n']])('a file that holds %s fails a strict read, and is an empty record to everybody else', (_what, text) => {
+    fs.mkdirSync(path.join(base(), 'days'), { recursive: true });
+    fs.writeFileSync(path.join(base(), 'status.yml'), text);
+    fs.writeFileSync(path.join(base(), 'days', '2026-09-22.yml'), text);
+    const logger = { error: vi.fn(), info() {}, warn: vi.fn() };
+    const store = new YamlCardLadderStore({ configService, logger });
+    const view = store.readOnlyView();
+    expect(() => view.readStatus('test-learner', 'korean-vocab', { strict: true })).toThrow(/status.*korean-vocab/);
+    expect(() => view.readDay('test-learner', 'korean-vocab', '2026-09-22', { strict: true })).toThrow(/2026-09-22.*korean-vocab/);
+    // As before: it reads as empty, is not reported as damaged, and may be written.
+    expect(view.readStatus('test-learner', 'korean-vocab').words).toEqual({});
+    expect(view.readDay('test-learner', 'korean-vocab', '2026-09-22').day).toBe('2026-09-22');
+    store.transact('test-learner', 'korean-vocab', '2026-09-22', ({ status, dayFile }) => ({ status, dayFile: { ...dayFile, activeMs: 5 } }));
+    expect(view.readDay('test-learner', 'korean-vocab', '2026-09-22', { strict: true }).activeMs).toBe(5);
+    expect(view.readStatus('test-learner', 'korean-vocab', { strict: true }).words).toEqual({});
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
   it('an unknown learner reads empty tuning and cannot write', () => {
     const store = new YamlCardLadderStore({ configService });
     expect(store.readTuning('nobody', 'korean-vocab').lastTunedDay).toBeNull();

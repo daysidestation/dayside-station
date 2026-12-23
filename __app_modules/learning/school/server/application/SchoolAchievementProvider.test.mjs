@@ -70,11 +70,41 @@ describe('createSchoolAchievementProvider', () => {
     expect(out.learners.kidC.milestones['cards-mastered']).toEqual([]);
   });
 
-  it('a failing source makes only its activities unavailable, for everyone', async () => {
+  it.each([
+    ['book-finished', 'bookLog', 'listForLearner', (id) => id, ['book-finished']],
+    ['cards-mastered', 'cardLadder', 'achievementRecord', ({ userId }) => userId, ['card-goal', 'cards-mastered']],
+    ['perfect-sheet', 'sessions', 'execute', ({ learnerId }) => learnerId, ['perfect-sheet']],
+    ['story-read', 'readingLog', 'listForDay', (id) => id, ['story-read']],
+  ])('%s: a failing read is unknown for its learner alone, and everybody else is still read', async (_name, dep, method, who, activities) => {
+    for (const [bad, other] of [['kidB', 'kidC'], ['kidC', 'kidB']]) {
+      const whole = await run(deps());
+      const d = deps();
+      const real = d[dep][method];
+      d[dep][method] = vi.fn(async (...a) => { if (who(...a) === bad) throw new Error('EIO'); return real(...a); });
+      const out = await run(d);
+      expect(out.unavailable).toEqual([]);
+      expect(out.learners[bad].unavailable).toEqual(activities);
+      expect(out.learners[other]).toEqual(whole.learners[other]);
+      // What could not be read is left out, never an empty list; the rest of theirs is still there.
+      const { unavailable, ...rest } = out.learners[bad];
+      const expected = structuredClone(whole.learners[bad]);
+      for (const a of activities) { delete expected.days[a]; delete expected.milestones[a]; }
+      expect(rest).toEqual(expected);
+    }
+  });
+
+  it('several failing sources are all named, for their learner', async () => {
+    const fails = async () => { throw new Error('EIO'); };
+    const out = await run(deps({ bookLog: { listForLearner: fails }, cardLadder: { achievementRecord: fails } }));
+    expect(out.unavailable).toEqual([]);
+    for (const id of ['kidB', 'kidC']) expect([...out.learners[id].unavailable].sort()).toEqual(['book-finished', 'card-goal', 'cards-mastered']);
+  });
+
+  it('a failing source leaves that learner\'s other activities alone', async () => {
     const d = deps({ bookLog: { listForLearner: vi.fn(async (id) => { if (id === 'kidC') throw new Error('corrupt shelf'); return []; }) } });
     const out = await run(d);
-    expect(out.unavailable).toEqual(['book-finished']);
-    expect(out.learners.kidB.milestones['book-finished']).toBeUndefined();
+    expect(out.unavailable).toEqual([]);
+    expect(out.learners.kidB.milestones['book-finished']).toEqual([]);
     expect(out.learners.kidC.milestones['book-finished']).toBeUndefined();
     expect(out.learners.kidC.days['story-read']).toEqual(['2026-11-03', '2026-11-04']);
     expect(d.logger.warn).toHaveBeenCalledWith('school.achievements.source-failed', expect.objectContaining({ learnerId: 'kidC', activities: ['book-finished'] }));
@@ -84,6 +114,7 @@ describe('createSchoolAchievementProvider', () => {
     const out = await run(deps({ cardLadder: null, sessions: null }));
     expect(out.unavailable.sort()).toEqual(['card-goal', 'cards-mastered', 'perfect-sheet']);
     expect(out.learners.kidB.days['card-goal']).toBeUndefined();
+    expect(out.learners.kidB).not.toHaveProperty('unavailable');
   });
 
   it('a label lookup failing does not fail the activity', async () => {

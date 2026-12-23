@@ -17,13 +17,15 @@ export class Scheduler {
   #intervalMs;
   #running = false;
   #enabled;
+  #allowsJob;
   #recentRuns = new Map(); // key: jobKey:dateHour → timestamp
 
-  constructor({ dispatch = (_id, work) => work({}), logger = console, intervalMs = 30_000, enabled = false } = {}) {
+  constructor({ dispatch = (_id, work) => work({}), logger = console, intervalMs = 30_000, enabled = false, allowsJob = () => true } = {}) {
     this.#logger = logger;
     this.#dispatch = dispatch;
     this.#intervalMs = intervalMs;
     this.#enabled = enabled;
+    this.#allowsJob = allowsJob;
   }
 
   /**
@@ -119,6 +121,12 @@ export class Scheduler {
 
       for (const [jobKey, job] of this.#jobs) {
         if (this.#isDue(job, now)) {
+          if (!this.#allowsJob(jobKey)) {
+            // Its app is switched off. Skip this run for good: a reminder
+            // days late, when the app comes back, helps nobody.
+            job.lastRun = now;
+            continue;
+          }
           // Idempotency guard: skip if already ran this hour
           const dateHour = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}T${String(now.getHours()).padStart(2, '0')}`;
           const dedupKey = `${jobKey}:${dateHour}`;

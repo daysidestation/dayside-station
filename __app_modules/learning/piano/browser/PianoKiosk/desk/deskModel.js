@@ -122,8 +122,8 @@ export const lessonTitle = (title) => {
 
 /**
  * Why a piece card is on the strip, as its badge: Bronze next (the passages), Join next (played
- * through), Gold next, then the Polish goal once Polish is open (Polish next, Diamond next after
- * a gem a piece already holds, Diamond after the diamond). Course cards have no badge: the next
+ * through), Gold next, then the Polish goal once Polish is open (Polish next,
+ * Diamond after the diamond). Course cards have no badge: the next
  * episode's still says which lesson is next.
  */
 export function cardBadge(card) {
@@ -133,7 +133,6 @@ export function cardBadge(card) {
   const { silver, total, polish, pieceSilver } = card.piece;
   if (piecePolishing(card.piece)) {
     if (polish?.diamond === true) return { level: 'diamond', label: 'Diamond' };
-    if (polish?.gem === true) return { level: 'diamond', label: 'Diamond next' };
     return { level: 'gold', label: 'Polish next' };
   }
   // Without the join fields (an older desk payload) every Bronze passage was the piece played through.
@@ -267,4 +266,4 @@ export const pieceLabel = (name, piece) => {
  */
 export const pieceStarted = (piece) => Boolean(piece) && piece.fresh !== true && (
   (piece.passages ?? []).some((passage) => passage?.state !== 'todo' || passage?.steps?.done > 0)
-  || Boolean(piece.polish?.gem || piece.polish?.diamond));
+  || Boolean(polishStone(piece.polish)));

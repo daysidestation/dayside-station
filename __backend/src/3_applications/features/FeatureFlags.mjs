@@ -53,8 +53,9 @@ export class FeatureFlags {
     return this.#api.find(({ prefix, feature }) => this.#off.has(feature.id) && under(clean, prefix))?.feature ?? null;
   }
 
+  /** `triage:pass` also covers its numbered runs, such as `triage:pass:2`. */
   allowsJob(jobId) {
-    return !this.#features.some(({ id, jobs }) => this.#off.has(id) && jobs.includes(jobId));
+    return !this.#features.some(({ id, jobs }) => this.#off.has(id) && jobs.some(job => jobId === job || jobId.startsWith(job + ':')));
   }
 
   /** What a browser needs to hide what is off. */

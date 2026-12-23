@@ -81,8 +81,8 @@ export class YamlCardLadderStore {
       : this;
     view.#dayRecoveryChecks = this.#dayRecoveryChecks;
     return {
-      readStatus: (userId, pkg) => view.readStatus(userId, pkg),
-      readDay: (userId, pkg, day) => view.readDay(userId, pkg, day),
+      readStatus: (userId, pkg, options) => view.readStatus(userId, pkg, options),
+      readDay: (userId, pkg, day, options) => view.readDay(userId, pkg, day, options),
       readTuning: (userId, pkg) => view.readTuning(userId, pkg),
       tuningState: (userId, pkg) => view.tuningState(userId, pkg),
       listDays: (userId, pkg) => view.listDays(userId, pkg),
@@ -97,7 +97,8 @@ export class YamlCardLadderStore {
       if (!file) return { state: 'missing', value: empty() };
       // Parsed once per change of the file (School's parse cache).
       const raw = schoolYamlParseCache.readSync(file, { shared: true });
-      return { state: 'ok', value: raw == null ? empty() : parse(raw) };
+      // `empty`: a file with nothing in it. No writer leaves one, so what it held is lost (see `readStatus`).
+      return raw == null ? { state: 'ok', empty: true, value: empty() } : { state: 'ok', value: parse(raw) };
     } catch (error) {
       // One event for every file kind (`kind: status | day | tuning`).
       this.#logger.error?.('school.card-ladder.store-corrupt', { ...context, error: error.message });
@@ -280,9 +281,19 @@ export class YamlCardLadderStore {
     });
     return status;
   }
-  readStatus(userId, pkg) { return structuredClone(this.#reconcile(userId, pkg).value); }
-  readDay(userId, pkg, day) {
+  /**
+   * A damaged file reads as empty, and so does one with nothing in it; `strict` throws for both, for a reader that
+   * must not take them for "nothing done". A missing file is a new package, and empty for everybody.
+   */
+  readStatus(userId, pkg, { strict = false } = {}) {
+    const status = this.#reconcile(userId, pkg);
+    if (strict && (status.state === 'corrupt' || status.empty)) throw new InfrastructureError(`status of '${pkg}' cannot be read`, { code: 'CARD_LADDER_UNREADABLE' });
+    return structuredClone(status.value);
+  }
+  /** `strict`: see `readStatus`. */
+  readDay(userId, pkg, day, { strict = false } = {}) {
     const dayFile = this.#day(userId, pkg, day);
+    if (strict && (dayFile.state === 'corrupt' || dayFile.empty)) throw new InfrastructureError(`day ${day} of '${pkg}' cannot be read`, { code: 'CARD_LADDER_UNREADABLE' });
     if (this.#migrate && pendingWordWrites(dayFile.value).length) this.#reconcile(userId, pkg, dayFile);
     return structuredClone(dayFile.value);
   }

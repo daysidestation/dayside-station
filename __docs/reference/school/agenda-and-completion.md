@@ -674,7 +674,11 @@ files:
 clears a word's `typedSignedOff` and a later re-sign-off re-dates it, so a
 threshold's day can move. Its key does not, which is what keeps it paid once.
 
-Each source fails alone (`school.achievements.source-failed`, warn): its
-activities are listed in `unavailable` for the week, for every learner, because
-the port has no per-learner "indeterminate" and a partial read is not "nothing
-happened". An unwired dependency is unavailable the same way, never empty.
+Each source fails alone (`school.achievements.source-failed`, warn), for the
+learner it was read for: its activities go in that learner's own `unavailable`
+and are `indeterminate` for them only, because a partial read is not "nothing
+happened". An unwired dependency is unavailable for everybody, never empty.
+
+A damaged book log, or a damaged or empty flashcard status or day file, is such a failure.
+A damaged session or reading-log file is not: its store logs it and skips it, so a
+`perfect-sheet` or `story-read` in it reads as not earned.
