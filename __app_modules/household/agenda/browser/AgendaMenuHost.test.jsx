@@ -22,3 +22,9 @@ it('ignores a stale load when the requested content changes',async()=>{
  await waitFor(()=>expect(screen.queryByText('Old')).toBeNull());
  expect(screen.getByText('New')).toBeTruthy();
 });
+
+it('adds no box of its own around the menu, so an activity can fill the screen',async()=>{
+ const fetcher=vi.fn().mockResolvedValue({ok:true,json:async()=>({id:'agenda:s/plans/p',title:'Tonight',items:[]})});
+ render(<AgendaMenuHost contentId="agenda:s/current" fetcher={fetcher}/>);
+ expect((await screen.findByText('Tonight')).parentElement.style.display).toBe('contents');
+});

@@ -2,7 +2,8 @@ import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { useScreenData } from "../../../../../../__capabilities/screen-host/browser/data.mjs";
 import { useFitnessScreen } from "../../useFitnessScreen.js";
 import SuggestionCard from "./SuggestionCard.jsx";
-import { buildSuggestionPlayItem, parseContentId } from "./buildSuggestionPlayItem.js";
+import { buildSuggestionPlayItem } from "./buildSuggestionPlayItem.js";
+import { parseContentId } from "../../lib/contentRef.js";
 import "./FitnessSuggestionsWidget.scss";
 
 function SuggestionsGridSkeleton() {

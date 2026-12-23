@@ -181,9 +181,9 @@ describe('the demo household apps', () => {
     const songs = readContent('media/songs').flatMap((set) => set.songs.map((song) => `singalong:${set.id}/${song.number}`));
     const poems = readContent('media/poems').flatMap((set) => set.poems.map((poem) => `readalong:poetry/${set.id}/${poem.file}`));
     const films = readContent('media/films').map((film) => `files:${film.file}`);
-    const pictures = JSON.stringify(readContent('household/art'));
+    const { presets } = load(path.join(dataDir, 'household/art/artmode.yml'));
     for (const target of targets.filter((each) => !each.startsWith('app:'))) {
-      if (target.startsWith('art:')) expect(pictures).toContain(target.slice(4));
+      if (target.startsWith('art:')) expect(Object.keys(presets)).toContain(target.slice(4));
       else expect([...songs, ...poems, ...films]).toContain(target);
     }
   });

@@ -16,6 +16,7 @@ import { FitnessAssetResolver } from "../adapters/FitnessAssetResolver.mjs";
 import { equipmentImageMap } from "../application/equipmentImages.mjs";
 import { FolderWorkoutContentAdapter } from "../adapters/FolderWorkoutContentAdapter.mjs";
 import { ProviderFitnessContentCatalog } from "../adapters/ProviderFitnessContentCatalog.mjs";
+import { StarterFitnessCatalog } from "../adapters/StarterFitnessCatalog.mjs";
 import { FitnessConfigProjection } from "../adapters/FitnessConfigProjection.mjs";
 import { FilesystemMenuMusicCatalog } from "../adapters/FilesystemMenuMusicCatalog.mjs";
 import { FilesystemScreenshotStore } from "../adapters/FilesystemScreenshotStore.mjs";
@@ -209,6 +210,8 @@ export function createFitnessApiRouter(config) {
     logger,
   });
   suggestionsSnapshot.preload({});
+  // A pack disabled or withdrawn must not stay on the home grid.
+  installedLibrary?.subscribe?.(() => suggestionsSnapshot.invalidate('starter-library'));
 
   // Session time-lapse recap generator (background render at session end).
   const timelapseConfig = fitnessConfigService.getNormalizedConfig()?.timelapse;
@@ -595,15 +598,28 @@ export function createFitnessPlayableModule({
   const fitnessContentAdapter = contentSourceAdapter && fitnessContentSource === 'files'
     ? new FolderWorkoutContentAdapter({ files: contentSourceAdapter, library: fitnessConfig?.content?.library })
     : contentSourceAdapter;
-  const fitnessContentCatalog = fitnessContentAdapter
+  const fitnessLibraryId = fitnessConfig?.plex?.library_id || 14;
+  const householdCatalog = fitnessContentAdapter
     ? new ProviderFitnessContentCatalog({
       contentAdapter: fitnessContentAdapter,
       contentQueryService,
       source: fitnessContentSource,
-      fitnessLibraryId: fitnessConfig?.plex?.library_id || 14,
+      fitnessLibraryId,
       logger,
     })
     : null;
+  // Workout shows installed from the Starter Library join the household's own.
+  const starters = contentRegistry?.get('starter');
+  const fitnessContentCatalog = starters?.source === 'starter'
+    ? new StarterFitnessCatalog({
+      household: householdCatalog,
+      starters,
+      contentQueryService,
+      wholeLibraryIds: [
+        fitnessContentSource === 'plex' ? `library/sections/${fitnessLibraryId}/all` : fitnessContentAdapter?.library ?? fitnessConfig?.content?.library,
+      ],
+    })
+    : householdCatalog;
   const fitnessPlayableService = new FitnessPlayableService({
     contentCatalog: fitnessContentCatalog,
     // Show checkmarks use the same per-library rule as play/log's completedAt

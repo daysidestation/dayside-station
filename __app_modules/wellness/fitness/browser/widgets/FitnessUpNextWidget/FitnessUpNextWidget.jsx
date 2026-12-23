@@ -4,18 +4,12 @@ import { DaysideMediaPath } from '@/lib/api.mjs';
 import { useScreenData } from "../../../../../../__capabilities/screen-host/browser/data.mjs";
 import { useFitnessScreen } from "../../useFitnessScreen.js";
 import { DashboardCard } from "../_shared/DashboardCard.jsx";
+import { contentPath, parseContentId } from "../../lib/contentRef.js";
 import "./FitnessUpNextWidget.scss";
-
-function parseContentId(contentId) {
-  if (!contentId) return { source: 'plex', localId: '' };
-  const colonIdx = contentId.indexOf(':');
-  if (colonIdx === -1) return { source: 'plex', localId: contentId };
-  return { source: contentId.slice(0, colonIdx).trim(), localId: contentId.slice(colonIdx + 1).trim() };
-}
 
 function ContentThumbnail({ contentId }) {
   const { source, localId } = parseContentId(contentId);
-  const thumbUrl = `/api/v1/display/${source}/${localId}`;
+  const thumbUrl = `/api/v1/display/${contentPath(source, localId)}`;
   return (
     <div className="content-thumbnail">
       <img src={thumbUrl} alt="" onError={(e) => { e.target.style.display = 'none'; }} />
@@ -90,8 +84,8 @@ export default function FitnessUpNextWidget() {
       contentSource: source,
       type: 'episode',
       title: contentItem.title,
-      videoUrl: DaysideMediaPath(`api/v1/play/${source}/${localId}`),
-      image: DaysideMediaPath(`api/v1/display/${source}/${localId}`),
+      videoUrl: DaysideMediaPath(`api/v1/play/${contentPath(source, localId)}`),
+      image: DaysideMediaPath(`api/v1/display/${contentPath(source, localId)}`),
       duration: contentItem.duration,
     });
   };

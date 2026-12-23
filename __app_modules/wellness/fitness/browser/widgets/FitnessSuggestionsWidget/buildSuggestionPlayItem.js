@@ -1,11 +1,5 @@
 import { DaysideMediaPath } from '@/lib/api.mjs';
-
-function parseContentId(contentId) {
-  if (!contentId) return { source: 'plex', localId: '' };
-  const colonIdx = contentId.indexOf(':');
-  if (colonIdx === -1) return { source: 'plex', localId: contentId };
-  return { source: contentId.slice(0, colonIdx), localId: contentId.slice(colonIdx + 1) };
-}
+import { contentPath, parseContentId } from '../../lib/contentRef.js';
 
 function withMediaPath(path) {
   return path ? DaysideMediaPath(String(path).replace(/^\//, '')) : undefined;
@@ -36,8 +30,8 @@ export function buildSuggestionPlayItem(suggestion) {
     grandparentId: showLocalId || undefined,
     showId: showLocalId || undefined,
     summary: suggestion.description || null,
-    videoUrl: DaysideMediaPath(`api/v1/play/${source}/${localId}`),
-    image: withMediaPath(suggestion.thumbnail) || DaysideMediaPath(`api/v1/display/${source}/${localId}`),
+    videoUrl: DaysideMediaPath(`api/v1/play/${contentPath(source, localId)}`),
+    image: withMediaPath(suggestion.thumbnail) || DaysideMediaPath(`api/v1/display/${contentPath(source, localId)}`),
     thumbId: suggestion.thumbId ?? undefined,
     parentId: suggestion.parentId ?? undefined,
     parentImage: seasonImage,
@@ -50,5 +44,3 @@ export function buildSuggestionPlayItem(suggestion) {
       : {}),
   };
 }
-
-export { parseContentId };
