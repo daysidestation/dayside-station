@@ -160,6 +160,40 @@ describe('FileAdapter', () => {
     });
   });
 
+  describe('folder settings and covers', () => {
+    let tmp;
+    let files;
+    beforeEach(() => {
+      tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'file-adapter-covers-'));
+      files = new FileAdapter({ mediaBasePath: tmp });
+    });
+    afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+    const fill = (folder, names) => {
+      fs.mkdirSync(path.join(tmp, folder), { recursive: true });
+      for (const name of names) fs.writeFileSync(path.join(tmp, folder, name), 'x');
+    };
+    const names = (items) => items.map((item) => path.basename(item.localId)).sort();
+
+    test('a show plays only its episodes, and lists no settings or cover', async () => {
+      fill('video/show', ['metadata.yml', 'show.jpg', 'Cover.PNG', '01 One.mp4', '01 One.jpg', '02 Two.mp4']);
+      fill('video/show/extras', ['metadata.yaml', 'poster.webp', 'Bonus.mp4']);
+      expect(names(await files.getList('video/show'))).toEqual(['01 One.jpg', '01 One.mp4', '02 Two.mp4', 'extras']);
+      expect(names(await files.resolvePlayables('video/show'))).toEqual(['01 One.mp4', '02 Two.mp4', 'Bonus.mp4']);
+    });
+
+    test('an album lists its tracks', async () => {
+      fill('audio/album', ['folder.jpg', 'metadata.yml', 'a.mp3', 'b.mp3']);
+      expect(names(await files.resolvePlayables('audio/album'))).toEqual(['a.mp3', 'b.mp3']);
+    });
+
+    test('a folder of pictures keeps one named cover, and a photo beside its live clip stays', async () => {
+      fill('img/wall', ['cover.jpg', 'tree.jpg', 'metadata.yml']);
+      expect(names(await files.getList('img/wall'))).toEqual(['cover.jpg', 'tree.jpg']);
+      fill('img/phone', ['IMG_1.jpg', 'IMG_1.mov']);
+      expect(names(await files.resolvePlayables('img/phone'))).toEqual(['IMG_1.jpg', 'IMG_1.mov']);
+    });
+  });
+
   // A video's end is its timeline end (zero origins: describePlayback), so the
   // file's own probed length wins. The progress memory's duration is an
   // estimate (seconds / (percent / 100), percent rounded to 0.1): 16 s at

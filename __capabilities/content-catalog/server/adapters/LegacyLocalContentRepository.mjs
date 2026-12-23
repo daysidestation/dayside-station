@@ -140,9 +140,15 @@ export class LegacyLocalContentRepository extends ILegacyLocalContentRepository 
     return mediaAdapter?.getCoverArt ? mediaAdapter.getCoverArt(mediaKey) : null;
   }
 
-  createPlaceholder(mediaKey) {
+  /** The title in the file's own tags, or null. */
+  async getMediaTitle(mediaKey) {
+    const mediaAdapter = this.registry?.get('files') || this.registry?.get('media');
+    return (await mediaAdapter?.getItem?.(mediaKey))?.metadata?.title || null;
+  }
+
+  createPlaceholder(title) {
     if (typeof this.generatePlaceholder !== 'function') throw new TypeError('local content requires generatePlaceholder');
-    return this.generatePlaceholder(mediaKey, { fontPath: this.placeholderFontPath });
+    return this.generatePlaceholder(title, { fontPath: this.placeholderFontPath });
   }
 
   getCollectionCover(adapterName, collection, subPath) {

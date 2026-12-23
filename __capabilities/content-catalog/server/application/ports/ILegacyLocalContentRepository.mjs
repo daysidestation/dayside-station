@@ -11,7 +11,8 @@ export class ILegacyLocalContentRepository {
   resolveTalkDuration(_item) { throw new Error('Not implemented'); }
   getTalkProgress() { throw new Error('Not implemented'); }
   getCoverArt(_mediaKey) { throw new Error('Not implemented'); }
-  createPlaceholder(_mediaKey) { throw new Error('Not implemented'); }
+  getMediaTitle(_mediaKey) { throw new Error('Not implemented'); }
+  createPlaceholder(_title) { throw new Error('Not implemented'); }
   getCollectionCover(_adapter, _collection, _subPath) { throw new Error('Not implemented'); }
   getCollectionIcon(_adapter, _collection) { throw new Error('Not implemented'); }
   /** Optional: the picture embedded in a collection folder's first track, `{buffer, mimeType}` or null. */

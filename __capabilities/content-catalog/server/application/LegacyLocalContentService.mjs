@@ -1,5 +1,17 @@
 import { isNonTalkTitle } from "../domain/text/textIds.mjs";
 
+const MEDIA_EXTENSION = /\.(mp3|m4a|m4b|aac|wav|flac|ogg|opus|wma|mp4|m4v|webm|mkv|avi|mov)$/i;
+
+/** "audio/calm/01-rain-on-the-roof.wav" reads "Rain on the roof". */
+function readableFileName(mediaKey) {
+  const name = mediaKey.split('/').filter(Boolean).pop() ?? '';
+  const stem = name.replace(MEDIA_EXTENSION, '');
+  const words = stem.replace(/^\d{1,3}\s*[-._]\s*(?=\S)/, '').replace(/_/g, ' ');
+  // Hyphens stand for spaces only in a name that has none.
+  const text = (/\s/.test(words) ? words : words.replace(/-+/g, ' ')).replace(/\s+/g, ' ').trim() || stem;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** Semantic read operations used by the deprecated local-content surface. */
 export class LegacyLocalContentService {
   constructor({ repository, logger = console }) {
@@ -128,8 +140,11 @@ export class LegacyLocalContentService {
     let coverArt = null;
     try { coverArt = await this.repository.getCoverArt(mediaKey); }
     catch (error) { this.logger.error?.('[localContent] cover art extraction error:', error.message); }
-    const body = coverArt?.buffer || this.repository.createPlaceholder(mediaKey);
-    return { kind: 'found', value: { buffer: body, mimeType: coverArt?.mimeType || 'image/png' } };
+    if (coverArt?.buffer) return { kind: 'found', value: { buffer: coverArt.buffer, mimeType: coverArt.mimeType || 'image/png' } };
+    let title = null;
+    try { title = await this.repository.getMediaTitle(mediaKey); }
+    catch (error) { this.logger.warn?.('local-content.cover-title.failed', { mediaKey, error: error.message }); }
+    return { kind: 'found', value: { buffer: this.repository.createPlaceholder(title || readableFileName(mediaKey)), mimeType: 'image/png' } };
   }
 
   /**
