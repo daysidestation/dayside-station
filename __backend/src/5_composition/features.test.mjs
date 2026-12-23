@@ -44,8 +44,6 @@ it('turns an app off through Admin, refuses its API, and turns it back on', asyn
   await request(app).get('/api/v1/feed/headlines').expect(200);
 });
 
-// Mounted only with a photo library, which the contract capture runs without.
-const UNDECLARED = new Set(['weekly-review']);
 
 it('names real API paths and permission groups, each in one switch', () => {
   const { permissions } = readBaseline();
@@ -57,7 +55,7 @@ it('names real API paths and permission groups, each in one switch', () => {
     for (const prefix of api) {
       expect(seen.has(prefix), prefix).toBe(false);
       seen.add(prefix);
-      if (!UNDECLARED.has(prefix)) expect(paths.some(path => path.startsWith(`/api/v1/${prefix}`)), `${id}: ${prefix}`).toBe(true);
+      expect(paths.some(path => path.startsWith(`/api/v1/${prefix}`)), `${id}: ${prefix}`).toBe(true);
     }
     for (const service of covered) expect(services.has(service), `${id}: ${service}`).toBe(true);
   }
