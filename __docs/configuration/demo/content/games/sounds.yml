@@ -1,0 +1,29 @@
+# The sounds the party games play: written here as notes, turned into mp3 files at the first start.
+#
+# Under each pack (classic for most games, jeopardy for Quiz Night) is a sound and its tune. A note is a
+# name and its length in beats, so "C5/2" lasts two beats; "-" is a rest. `times` plays the tune again
+# and again. `rattle` is seconds of dice instead of a tune.
+
+classic:
+  ready: { bpm: 200, tune: G4/0.5 C5 }
+  correct: { bpm: 200, tune: E5/0.33 G5/0.33 C6 }
+  wrong: { bpm: 200, tune: E3/0.7 D3 }
+  handoff: { bpm: 200, tune: C5/0.6 C5 }
+  pick: { bpm: 200, tune: A4/0.3 D5/0.3 A5 }
+  time-up: { bpm: 200, tune: A4/0.8 A4/0.8 D4/2 }
+  win: { bpm: 200, tune: C5/0.5 E5/0.5 G5/0.5 C6/0.5 G5/0.5 C6/2 }
+  roll: { rattle: 0.9 }
+
+jeopardy:
+  reveal: { bpm: 200, tune: D5/0.3 A5 }
+  board-fill: { bpm: 200, tune: C5/0.33 D5/0.33 E5/0.33 G5/0.33 A5/0.33 C6 }
+  buzz: { bpm: 200, tune: F5 }
+  correct: { bpm: 200, tune: E5/0.33 G5/0.33 C6 }
+  wrong: { bpm: 200, tune: E3/0.7 D3 }
+  time-up: { bpm: 200, tune: A4/0.8 A4/0.8 D4/2 }
+  daily-double: { bpm: 200, tune: G4/0.33 B4/0.33 D5/0.33 G5/0.5 D5/0.5 G5/2 }
+  win: { bpm: 200, tune: C5/0.5 E5/0.5 G5/0.5 C6/0.5 G5/0.5 C6/2 }
+  # Repeats for as long as a round is announced.
+  theme: { bpm: 132, tune: C4 G4 E5 G4 F4 C5 A5 C5 G4 D5 F5 D5 C5 E5 G5 E5, times: 2 }
+  # Half a minute to think.
+  think: { bpm: 96, tune: A4 E5 C5 E5 G4 D5 B4 D5 F4 C5 A4 C5 E4 B4 G4 B4, times: 3 }

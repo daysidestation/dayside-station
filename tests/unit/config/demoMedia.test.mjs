@@ -57,6 +57,13 @@ describe('demo media library', () => {
     expect(listed.items.map((entry) => entry.title)).toContain('Abide with Me');
   });
 
+  withFfmpeg('has every sound the party games ask for', () => {
+    const there = (pack) => fs.readdirSync(path.join(home.mediaDir, 'games/party-games', pack)).sort();
+    const mp3 = (cues) => cues.map((cue) => `${cue}.mp3`).sort();
+    expect(there('classic')).toEqual(mp3(['correct', 'handoff', 'pick', 'ready', 'roll', 'time-up', 'win', 'wrong']));
+    expect(there('jeopardy')).toEqual(mp3(['board-fill', 'buzz', 'correct', 'daily-double', 'reveal', 'theme', 'think', 'time-up', 'win', 'wrong']));
+  });
+
   it('has poems and tagged tunes', async () => {
     const poem = await item('readalong:poetry/classics/jabberwocky');
     expect(poem.title).toBe('Jabberwocky');
