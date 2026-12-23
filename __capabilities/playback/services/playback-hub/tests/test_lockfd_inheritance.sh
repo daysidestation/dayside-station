@@ -27,8 +27,8 @@ assert_true "grep -qE '\\( *exec 9>&-; *exec python3 \"\\\$_SCRIPT_DIR/avrcp_dis
 assert_false "grep -qE '^[[:space:]]*python3 \"\\\$_SCRIPT_DIR/avrcp_dispatch.py\".*&[[:space:]]*\$' '$SCRIPT'" \
     "avrcp dispatcher is NOT a bare 'python3 ... &' (would inherit the lock)"
 # mpv and the bg downloader already drop FD 9 — keep them honest.
-assert_true "grep -qE '\\( *exec 9>&-; *exec mpv' '$SCRIPT'" \
-    "mpv spawned with FD 9 closed"
+assert_true "grep -qE '\\( *exec 7>&- 9>&-; *exec mpv' '$SCRIPT'" \
+    "mpv spawned with the arm and playback locks closed"
 assert_true "grep -qE '\\( *exec 9>&-; *set \\+e' '$SCRIPT'" \
     "bg downloader subshell closes FD 9"
 

@@ -596,12 +596,7 @@ be autoconnected, or its audio plays in a child's headset.
 hands-free unit (calls never route here). It edits `bluez_monitor`, so it goes
 in `bluetooth.lua.d/`, after `50-bluez-config` and before `90-enable-all`:
 
-```bash
-scp contrib/wireplumber/52-dayside-intake.lua \
-  {user}@{env.playback_hub_host}:~/.config/wireplumber/bluetooth.lua.d/
-ssh {env.playback_hub_host} 'sudo -u kckern XDG_RUNTIME_DIR=/run/user/1000 \
-  systemctl --user restart wireplumber'   # brief blip on connected headsets
-```
+The package installs it. An install that changes it restarts WirePlumber, a brief blip on connected headsets.
 
 **The loop.** `intake.py run` (unit `dayside-playback-hub-intake.service`) reloads the
 config, trusts each phone and starts its sink every 60 s, and every 250 ms
