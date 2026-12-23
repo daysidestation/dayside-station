@@ -2,6 +2,30 @@
 import { QueueService } from "./QueueService.mjs";
 
 /**
+ * A rotation item started within this many days has been served for the
+ * current cycle even if it was left unfinished: without it, an item the
+ * viewer skips each time stays the only unheard one and is served daily.
+ */
+export const ROTATION_SERVED_WINDOW_DAYS = 14;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A play stamp as an instant (ms), -Infinity when absent or unreadable.
+ * Media memory writes local 'YYYY-MM-DD HH:mm:ss' and sync sources write ISO,
+ * which do not order correctly as text.
+ */
+function playedAt(value) {
+  if (!value) return -Infinity;
+  const t = Date.parse(String(value).includes('T') ? String(value) : String(value).replace(' ', 'T'));
+  return Number.isNaN(t) ? -Infinity : t;
+}
+
+/** Whether an item was played at or after `servedSince` (ms); false when no window. */
+function servedSince(item, since) {
+  return Number.isFinite(since) && playedAt(item?.lastPlayed) >= since;
+}
+
+/**
  * Named strategy presets for item selection.
  * Each strategy defines filter, sort, and pick operations.
  */
@@ -96,7 +120,9 @@ const FILTER_METHODS = {
   skipAfter: (items, ctx) => QueueService.filterBySkipAfter(items, ctx.now),
   waitUntil: (items, ctx) => QueueService.filterByWaitUntil(items, ctx.now),
   hold: (items) => QueueService.filterByHold(items),
-  watched: (items) => QueueService.filterByWatched(items),
+  // ctx.servedSince is set for rotation only: an item started since then
+  // counts as heard for this cycle.
+  watched: (items, ctx) => QueueService.filterByWatched(items).filter((item) => !servedSince(item, ctx?.servedSince)),
   days: (items, ctx) => QueueService.filterByDayOfWeek(items, ctx.now)
 };
 
@@ -168,17 +194,11 @@ const SORT_METHODS = {
   },
 
   // Least-recently-played first; never-played (no lastPlayed) ahead of all.
-  // Compared as instants: media memory writes local 'YYYY-MM-DD HH:mm:ss'
-  // and sync sources write ISO, which do not order correctly as text. Ties
-  // (incl. all-unknown) shuffle rather than fall back to source order.
+  // Compared as instants (playedAt). Ties (incl. all-unknown) shuffle rather
+  // than fall back to source order.
   least_recent: (items, random) => {
-    const at = (v) => {
-      if (!v) return -Infinity;
-      const t = Date.parse(String(v).includes('T') ? String(v) : String(v).replace(' ', 'T'));
-      return Number.isNaN(t) ? -Infinity : t;
-    };
     const shuffled = typeof random === 'function' ? SORT_METHODS.random(items, random) : [...items];
-    return shuffled.sort((a, b) => at(a.lastPlayed) - at(b.lastPlayed));
+    return shuffled.sort((a, b) => playedAt(a.lastPlayed) - playedAt(b.lastPlayed));
   },
 
   title: (items) => {
@@ -366,6 +386,12 @@ export class ItemSelectionService {
    */
   static select(items, context, overrides = {}) {
     const strategy = this.resolveStrategy(context, overrides);
+    // Rotation: an item started within the served window is heard for this
+    // cycle (watched filter and exhausted check alike). Other strategies keep
+    // the plain watched rule.
+    if (strategy.name === 'rotation' && context.now instanceof Date) {
+      context = { ...context, servedSince: context.now.getTime() - ROTATION_SERVED_WINDOW_DAYS * DAY_MS };
+    }
 
     // Apply urgency promotion for watchlist-like strategies
     let processed = items;
@@ -390,7 +416,7 @@ export class ItemSelectionService {
     // fallback relaxed the watched filter): a uniform random pick there can
     // replay yesterday's item, so play the least recently played instead.
     const exhaustedRotation = strategy.name === 'rotation' && processed.length > 0
-      && processed.every((item) => QueueService.isWatched(item));
+      && processed.every((item) => QueueService.isWatched(item) || servedSince(item, context.servedSince));
     processed = this.applySort(processed, exhaustedRotation ? 'least_recent' : strategy.sort, overrides.random);
 
     // Pick
