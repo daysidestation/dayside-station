@@ -614,6 +614,7 @@ armed_expired() {
 
 disarm_slot() {
     armed_locked "$1" rm -f "$(slot_dir "$1")/.armed.json"
+    repeat_end "$1"
 }
 
 # Under the armed lock: print lit_by_play and remove .armed.json, in one step.
@@ -1922,6 +1923,7 @@ end_session() {
     local lit
     lit=$(armed_locked "$slot" _armed_take_unlocked "$(slot_dir "$slot")/.armed.json")
     stop_playback "$slot" "$name" "$mode"
+    repeat_end "$slot" "$name"
 
     # restore-detached (a `cmd stop`): the Home Assistant calls run in the
     # background so the answer does not wait on them (up to ~36 s with retries).
@@ -3363,6 +3365,14 @@ loadlist_replace_preserving_pos() { # slot name -> 0 on reconcile, 1 on skip/fai
     # playlist-pos AND time-pos to 0, so without this the surviving track would
     # audibly restart at 0:00 on every reconcile.
     cur_pos="$(mpv_get_prop "$socket" time-pos)"
+    # Repeat `off` ends paused at the end of what mpv had (keep-open). On the
+    # cold path that can be the end of the primed subset, before the rest
+    # arrived: once the full list is in, play on. Only then: a pause by the
+    # user (not at EOF), or any other mode, is left alone.
+    local _resume_after=no
+    if [[ "$(repeat_mode "$slot")" == off && "$(mpv_get_prop "$socket" eof-reached)" == true ]]; then
+        _resume_after=yes
+    fi
     mpv_ipc "$socket" "{\"command\":[\"loadlist\",\"$dir/playlist.m3u\",\"replace\"]}" >/dev/null || {
         logev "$name" reconcile.fail slot="$slot" reason=loadlist; return 1; }
     local idx; idx="$(playlist_index_of "$dir/playlist.m3u" "$cur_id")"
@@ -3374,6 +3384,10 @@ loadlist_replace_preserving_pos() { # slot name -> 0 on reconcile, 1 on skip/fai
         if [[ "$cur_pos" =~ ^[0-9]+([.][0-9]+)?$ ]] && awk "BEGIN{exit !($cur_pos > 0.5)}"; then
             mpv_ipc "$socket" "{\"command\":[\"seek\",$cur_pos,\"absolute\"]}" >/dev/null || true
         fi
+    fi
+    if [[ "$_resume_after" == yes ]]; then
+        mpv_ipc "$socket" '{"command":["set_property","pause",false]}' >/dev/null || true
+        logev "$name" reconcile.unpause slot="$slot" reason=repeat_off_eof
     fi
     local after; after="$(mpv_playlist_count "$socket")"
     logev "$name" reconcile.loadlist slot="$slot" mpv_count="${before}-${after}" cur_track_survived="$([[ $idx -ge 0 ]] && echo true || echo false)" preserved_pos="${cur_pos:-}"
@@ -4835,6 +4849,29 @@ set_repeat() {
     logev "$tag" repeat.set mode="$mode" live="$live"
 }
 
+# A repeat mode belongs to the cast that set it: when the arm ends (disarm on
+# expiry or release, end_session on stop / auto-stop / disconnect) .repeat goes,
+# so the slot's own queue starts with the default loop again. A player that
+# outlives the arm (a private slot's expiry only disarms) is put back to `all`
+# at once. A player restart inside the cast keeps the mode: only the end of
+# the arm clears it. Never fails the caller.
+#   args: slot [tag]
+repeat_end() {
+    local slot="$1" tag="${2:-$1}" dir was lf lp ko
+    dir=$(slot_dir "$slot")
+    [[ -f "$dir/.repeat" ]] || return 0
+    was=$(repeat_mode "$slot")
+    rm -f "$dir/.repeat"
+    if [[ "$was" != all && -S "$dir/mpv-socket" ]]; then
+        read -r lf lp ko <<< "$(repeat_props all)"
+        mpv_ipc "$dir/mpv-socket" "{\"command\":[\"set_property\",\"loop-file\",\"$lf\"]}" >/dev/null 2>&1 || true
+        mpv_ipc "$dir/mpv-socket" "{\"command\":[\"set_property\",\"loop-playlist\",\"$lp\"]}" >/dev/null 2>&1 || true
+        mpv_ipc "$dir/mpv-socket" "{\"command\":[\"set_property\",\"keep-open\",\"$ko\"]}" >/dev/null 2>&1 || true
+    fi
+    logev "$tag" repeat.reset from="$was" reason=arm_ended
+    return 0
+}
+
 # A cast (api play, scheduled fire) sets the slot's repeat: the mode it carried,
 # else `all`. A mode that is not off|all|one is ignored (logged), never a
 # refusal of the cast. Profile slots are left alone.
@@ -5013,6 +5050,11 @@ play_job() {
           echo "{\"command\":[\"set_property\",\"playlist-pos\",$_si]}" \
               | socat - "$sock" >/dev/null 2>&1
       fi
+      # A cast is an explicit play. A player left paused (an `off` cast that
+      # ended paused at its last track, keep-open) stays paused across
+      # loadlist, and the new cast would load and sit silent.
+      echo '{"command":["set_property","pause",false]}' \
+          | socat - "$sock" >/dev/null 2>&1
       if [[ -n "$(armed_field "$slot" start_seconds)" ]]; then
           ( exec 9>&- 5>&-; cast_seek_start_seconds "$slot" "$tag" ) &
       fi

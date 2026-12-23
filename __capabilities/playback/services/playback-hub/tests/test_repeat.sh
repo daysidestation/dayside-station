@@ -232,5 +232,87 @@ disarm_slot "$SLOT"
 cast_seek_start_seconds "$SLOT" "$SLOT" 1
 assert_false "grep -q '\"seek\"' '$FAKE_LOG' 2>/dev/null" "no arm -> no seek"
 
+# =====================================================================
+# A repeat mode ends with its cast (fix round 1, I-2)
+# =====================================================================
+flags_of() { repeat_launch_flags "$(repeat_mode "$1")" | tr '\n' ' ' | sed 's/ $//'; }
+# No HA / BlueZ from end_session's light half or stop_playback.
+ha_call_service() { return 0; }
+ha_get_state() { echo off; }
+
+# disarm (expiry, disconnect): .repeat goes, the next start is the default.
+arm_slot 7 "461309" "" "" "api"
+set_repeat 7 one 7 >/dev/null
+disarm_slot 7
+assert_false "[[ -f '$(slot_dir 7)/.repeat' ]]" "disarm_slot removes .repeat"
+assert_eq "--loop-playlist=inf" "$(flags_of 7)" "after disarm the next start uses the default loop flags"
+
+# end_session (stop, auto-stop, release): same.
+arm_slot 7 "461309" "" "" "api"
+set_repeat 7 off 7 >/dev/null
+end_session 7 7 graceful keep >/dev/null 2>&1
+assert_false "[[ -f '$(slot_dir 7)/.repeat' ]]" "end_session removes .repeat"
+assert_eq "--loop-playlist=inf" "$(flags_of 7)" "after end_session: no loop-file, no keep-open"
+
+# A live player that outlives the arm (a private slot's expiry only disarms)
+# goes back to the default loop at once.
+rm -f "$FAKE_LOG"
+start_fake --playlist /c/100.mp3,/c/200.mp3 --pos 0
+arm_slot "$SLOT" "461309" "" "" "api"
+set_repeat "$SLOT" one "$SLOT" >/dev/null
+disarm_slot "$SLOT"
+assert_eq "no" "$(prop loop-file)" "disarm resets the live mpv (loop-file)"
+assert_eq "inf" "$(prop loop-playlist)" "disarm resets the live mpv (loop-playlist)"
+assert_eq "no" "$(prop keep-open)" "disarm resets the live mpv (keep-open)"
+assert_true "last_evt $SLOT repeat.reset | grep -q '\"from\":\"one\"'" "repeat.reset logged"
+
+# Mid-cast: a player restart (BT flap: stop_playback, arm kept) keeps the mode.
+arm_slot 7 "461309" "" "" "api"
+set_repeat 7 one 7 >/dev/null
+stop_playback 7 7 fast >/dev/null 2>&1
+assert_eq "one" "$(repeat_mode 7)" "mid-cast player restart keeps .repeat"
+assert_eq "--loop-playlist=no --loop-file=inf" "$(flags_of 7)" "mid-cast restart still launches with the cast's mode"
+disarm_slot 7
+
+# =====================================================================
+# A cast reload, and an `off` reconcile at the end, unpause (fix round 1, I-1)
+# =====================================================================
+# (mpv_get_prop drops a false value through `// empty`; read pause raw.)
+pause_now() { echo '{"command":["get_property","pause"]}' | socat - "$sock" 2>/dev/null | jq -r '.data'; }
+# play_job's reload of a live player: a cast is an explicit play, so a player
+# left paused (an `off` cast that ended) starts the new cast.
+stop_fake
+start_fake --playlist /c/100.mp3,/c/200.mp3 --pos 1 --time-pos 0
+mpv_ipc "$sock" '{"command":["set_property","pause",true]}' >/dev/null
+echo "$FMPID" > "$dir/mpv.pid"
+fetch_and_cache() { printf '#EXTM3U\n/c/300.mp3\n/c/400.mp3\n' > "$(slot_dir "$1")/playlist.m3u"; }
+spawn_bg_downloader() { : > "$(slot_dir "$1")/.bg_done"; }
+arm_slot "$SLOT" "461309" "" "" "api"
+cid=$(cast_id_of "$SLOT")
+rm -f "$FAKE_LOG"
+play_job "$SLOT" "$cid" '{"slot":5,"color":"test-a","mac":"mac-test-5","name":"speaker-test","class":"private"}' "$FMPID" >/dev/null 2>&1
+li=$(grep -n '"loadlist"' "$FAKE_LOG" | head -1 | cut -d: -f1)
+pi=$(grep -n '\["set_property","pause",false\]' "$FAKE_LOG" | head -1 | cut -d: -f1)
+assert_true "[[ -n '$li' && -n '$pi' ]] && (( pi > li ))" "play_job sends pause false after the loadlist"
+assert_eq "false" "$(pause_now)" "the new cast is not left paused"
+sleep 1.5   # let the detached reconcile (bg_done already there) finish
+rm -f "$dir/mpv.pid"
+
+recon_case() { # mode eof -> prints yes when the reconcile unpaused
+    rm -f "$FAKE_LOG"
+    echo "$1" > "$dir/.repeat"
+    mpv_ipc "$sock" '{"command":["set_property","pause",true]}' >/dev/null
+    mpv_ipc "$sock" "{\"command\":[\"set_property\",\"eof-reached\",$2]}" >/dev/null
+    loadlist_replace_preserving_pos "$SLOT" "$SLOT" >/dev/null 2>&1
+    grep -q '\["set_property","pause",false\]' "$FAKE_LOG" && echo yes || echo no
+}
+printf '#EXTM3U\n/c/300.mp3\n/c/400.mp3\n/c/500.mp3\n' > "$dir/playlist.m3u"
+assert_eq "yes" "$(recon_case off true)" "off + ended paused at EOF: the reconcile unpauses"
+assert_eq "false" "$(pause_now)" "player is playing after the off-at-EOF reconcile"
+assert_eq "no" "$(recon_case off false)" "off + a user pause mid-track: the reconcile leaves it paused"
+assert_eq "no" "$(recon_case all true)" "all: the reconcile never unpauses"
+assert_eq "no" "$(recon_case one true)" "one: the reconcile never unpauses"
+rm -f "$dir/.repeat"
+
 stop_fake
 teardown_tmp; finish
