@@ -76,7 +76,7 @@
       items:
         - id: welcome
           title: Welcome to Lantern Camp
-          target: art:demo-moon-over-the-boat-shed
+          target: art:lantern-camp
         - id: lakeside
           title: The lake at dusk
           target: files:video/slow-films/Evening Tide.mp4

@@ -2,4 +2,5 @@
 presets:
   gallery: { collection: all }
   seaside: { collection: by-the-sea }
+  lantern-camp: { collection: lantern-camp }
   fresh-air: { collection: out-of-doors }
