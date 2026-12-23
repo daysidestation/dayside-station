@@ -100,11 +100,13 @@ curl_api() {
     esac
 }
 FAIL_IDS=" "      # ids whose download fails, e.g. " 7 "
+NOHOLD=" "       # ids never held by $HOME/hold, e.g. " 4 "
 get_cached_path() { # plex_id url name
     echo "gcp $1" >> "$CALLS"
     # Hold the background downloads (never the prime) while $HOME/hold exists,
     # so a test can put mpv at the end of its track before the rest arrive.
-    if grep -q '^mpv_start' "$CALLS" 2>/dev/null; then
+    # Ids in $NOHOLD are never held (the track a drift reconcile primes).
+    if grep -q '^mpv_start' "$CALLS" 2>/dev/null && [[ "$NOHOLD" != *" $1 "* ]]; then
         local _w; for _w in $(seq 1 100); do [[ -f "$HOME/hold" ]] || break; sleep 0.1; done
     fi
     [[ "$FAIL_IDS" == *" $1 "* ]] && return 1
@@ -138,7 +140,7 @@ reset_slot() {
     local p; p=$(cat "$dir/downloader.pid" 2>/dev/null); [[ -n "$p" ]] && kill "$p" 2>/dev/null
     rm -rf "$dir"; mkdir -p "$dir"
     rm -f "$CALLS" "$FAKE_LOG" "$HOME/hold"
-    FAIL_IDS=" "
+    FAIL_IDS=" "; NOHOLD=" "
 }
 trap 'stop_mpv' EXIT
 
@@ -292,6 +294,92 @@ rebuild_playlist_from_queue 6 profile-test "$(make_queue 12)" false >/dev/null 2
 assert_eq "12" "$(grep -c '^gcp' "$CALLS")" "profile: all 12 primed synchronously"
 assert_eq "1 2 3 4 5 6 7 8 9 10 11 12" "$(ids_of "$d6/playlist.m3u")" "profile: full list in order"
 assert_false "[[ -f '$d6/.bg_remaining' ]]" "profile: nothing left for the background"
+
+# =====================================================================
+# Fix round 1, I-1: the membership tick. A cast whose start is not track 1
+# must not drift against itself (its own rotation), and a real drift keeps the
+# playing track instead of restarting at track 1.
+# =====================================================================
+cold_cast_held() { # start a cold cast on 4 with every other download held
+    reset_slot
+    QUEUE_JSON=$(make_queue 12 3)
+    arm_slot "$SLOT" "461309" "" "" "api" false "" "" "plex:4"
+    touch "$HOME/hold"
+    start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+    rm -f "$FAKE_LOG"
+}
+loadlists() { local n; n=$(grep -c '"loadlist"' "$FAKE_LOG" 2>/dev/null); echo "${n:-0}"; }
+
+# Unchanged queue: no drift, nothing reloaded, 4 keeps playing.
+cold_cast_held
+assert_eq "4" "$(mpv_current_plexid "$sock")" "I-1: cast playing 4 with the rest held"
+membership_tick >/dev/null 2>&1
+assert_eq "0" "$(evts playlist.drift)" "I-1: the cast's own rotation is not a drift"
+assert_eq "0" "$(loadlists)" "I-1: no loadlist from the tick"
+assert_eq "4" "$(mpv_current_plexid "$sock")" "I-1: still on 4 after the tick"
+rm -f "$HOME/hold"; wait_evt reconcile.loadlist 20
+
+# A real drift (track 13 added) while 4 plays: reconciles, 4 survives, and the
+# order comes back to the queue order once the downloads finish.
+cold_cast_held
+mpv_ipc "$sock" '{"command":["seek",42,"absolute"]}' >/dev/null
+rm -f "$FAKE_LOG"
+QUEUE_JSON=$(make_queue 13 3)
+NOHOLD=" 4 "
+membership_tick >/dev/null 2>&1
+assert_eq "1" "$(evts playlist.drift)" "I-1b: a changed queue is a drift"
+assert_eq "4" "$(ids_of "$dir/playlist.m3u")" "I-1b: the drift rebuild primes the playing track"
+assert_eq "4" "$(mpv_current_plexid "$sock")" "I-1b: 4 survives the drift reconcile"
+assert_true "grep '\"evt\":\"reconcile.loadlist\"' '$dir/events.jsonl' | tail -1 | grep -q '\"cur_track_survived\":\"true\"'" "I-1b: cur_track_survived true"
+assert_true "grep -q '\"seek\",42' '$FAKE_LOG'" "I-1b: 4 keeps its place (not restarted)"
+assert_eq "5 6 7 8 9 10 11 12 13 1 2 3" "$(rem_ids)" "I-1b: the rest download after the playing track"
+assert_eq "1" "$(grep -c '^mpv_start' "$CALLS")" "I-1b: no respawn"
+rm -f "$HOME/hold"
+for _ in $(seq 1 100); do [[ "$(mpv_playlist_count "$sock")" == 13 && "$(mpv_get_prop "$sock" playlist-pos)" == 3 ]] && break; sleep 0.2; done
+assert_eq "1 2 3 4 5 6 7 8 9 10 11 12 13" "$(ids_of "$dir/playlist.m3u")" "I-1b: queue order restored"
+assert_eq "13" "$(mpv_playlist_count "$sock")" "I-1b: mpv holds the new queue"
+assert_eq "3" "$(mpv_get_prop "$sock" playlist-pos)" "I-1b: mpv reloaded in queue order, still on 4"
+assert_eq "4" "$(mpv_current_plexid "$sock")" "I-1b: still 4"
+rm -f "$FAKE_LOG"
+membership_tick >/dev/null 2>&1
+assert_eq "1" "$(evts playlist.drift)" "I-1b: the next tick sees no drift (baseline is the new queue)"
+
+# A real drift that removed the playing track: nothing to keep, so it plays the
+# new queue from its first track (the only case that restarts).
+cold_cast_held
+QUEUE_JSON='{"items":[{"contentId":"plex:20","mediaUrl":"/m/20","title":"T20"},{"contentId":"plex:21","mediaUrl":"/m/21","title":"T21"}]}'
+NOHOLD=" 20 "
+membership_tick >/dev/null 2>&1
+assert_eq "1" "$(evts playlist.drift)" "I-1c: drift logged"
+assert_eq "20" "$(mpv_current_plexid "$sock")" "I-1c: the playing track is gone -> first track of the new queue"
+assert_true "grep '\"evt\":\"reconcile.loadlist\"' '$dir/events.jsonl' | tail -1 | grep -q '\"cur_track_survived\":\"false\"'" "I-1c: cur_track_survived false"
+assert_false "[[ -f '$dir/.playlist_order' ]]" "I-1c: no order file when nothing was rotated"
+rm -f "$HOME/hold"; wait_evt bg.complete 20
+
+# =====================================================================
+# Fix round 1, M-1: an .mp3 start id still gets its start_seconds seek.
+# =====================================================================
+reset_slot
+QUEUE_JSON=$(make_queue 12 3)
+arm_slot "$SLOT" "461309" "" "" "api" false "" "" "4.mp3" false 25
+start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+wait_evt cast.start_seek 5
+assert_eq "4" "$(mpv_current_plexid "$sock")" "M-1: .mp3 start id plays 4"
+assert_true "grep -q '\"seek\",25,\"absolute\"' '$FAKE_LOG'" "M-1: .mp3 start id gets its start_seconds seek"
+assert_true "grep '\"evt\":\"cast.start_seek\"' '$dir/events.jsonl' | grep -q '\"result\":\"ok\"'" "M-1: start_seek ok"
+wait_evt reconcile.loadlist 20
+
+# =====================================================================
+# Fix round 1, M-3: if the id lookup's jq fails, the backend's startIndex stands.
+# =====================================================================
+reset_slot
+QUEUE_JSON=$(make_queue 12 3)
+arm_slot "$SLOT" "461309" "" "" "api" false "" "" "plex:4"
+jq() { [[ "$*" == *'as $ids'* ]] && return 5; command jq "$@"; }
+fetch_and_cache "$SLOT" "$TAG" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+unset -f jq
+assert_eq "4" "$(ids_of "$dir/playlist.m3u")" "M-3: jq failure keeps the backend startIndex (4 primed)"
+assert_eq "5 6 7 8 9 10 11 12 1 2 3" "$(rem_ids)" "M-3: rest in play order"
 
 reset_slot
 teardown_tmp; finish

@@ -2827,12 +2827,20 @@ bt_disconnect_session() {
 # LAZY_PRIME_COUNT tracks synchronously and recording the remainder to
 # .bg_remaining for spawn_bg_downloader. PURE w.r.t. mpv — no IPC, no fork.
 # Reused by Unit E (membership reconcile). Returns 1 if nothing primed.
-#   args: slot name queue_json shuffle
+#   args: slot name queue_json shuffle [bumper_url] [membership_json] [lead_id]
+# `membership_json` (default queue_json) is the queue as the API serves it, for
+# the .membership baseline: a caller that reordered the queue (a cast's start
+# rotation) passes the original, so the next membership tick does not see its
+# own rotation as a drift. `lead_id` (a plex id) puts that track first, after
+# any bumper, and records the order it came from in .playlist_order so the
+# background downloader puts it back (playlist_restore_order): a drift rebuild
+# leads with the playing track, so it is primed and survives the reload.
 rebuild_playlist_from_queue() {
     # `bumper_url` is optional and defaults empty: a membership reconcile
     # rebuilding this playlist mid-session must NOT re-prepend the lead-in,
     # which is why it is a parameter here rather than read from config.
     local slot="$1" name="$2" queue_json="$3" shuffle="${4:-false}" bumper_url="${5:-}"
+    local membership_json="${6:-$3}" lead_id="${7:-}"
     local dir; dir="$(slot_dir "$slot")"
     local playlist_tmp="$dir/playlist.m3u.tmp"
     mkdir -p "$dir"
@@ -2881,6 +2889,23 @@ rebuild_playlist_from_queue() {
         track_urls+=("${all_urls[$orig_idx]}")
         track_titles+=("${all_titles[$orig_idx]}")
     done
+
+    # Lead with `lead_id` when it is in the list and not already first: the
+    # tracks from it to the end, then the ones before it. The order it came
+    # from goes to .playlist_order for playlist_restore_order.
+    if [[ -n "$lead_id" ]]; then
+        local _li=-1 _k
+        for ((_k=0; _k<${#track_ids[@]}; _k++)); do
+            [[ "${track_ids[$_k]}" == "$lead_id" ]] && { _li=$_k; break; }
+        done
+        if (( _li > 0 )); then
+            printf '%s\n' "${track_ids[@]}" > "$dir/.playlist_order"
+            track_ids=("${track_ids[@]:$_li}" "${track_ids[@]:0:$_li}")
+            track_urls=("${track_urls[@]:$_li}" "${track_urls[@]:0:$_li}")
+            track_titles=("${track_titles[@]:$_li}" "${track_titles[@]:0:$_li}")
+            logev "$name" playlist.lead plex_id="$lead_id" index="$_li"
+        fi
+    fi
 
     # THE LEAD-IN BUMPER goes to the head of the list, after the shuffle has
     # already decided the order — that is the whole point of it: a fixed way in,
@@ -2967,7 +2992,7 @@ rebuild_playlist_from_queue() {
     # swap. This is what the membership self-heal tier (Unit E) diffs against:
     # priming establishes the baseline so the first membership tick is a no-op
     # when the server-side queue hasn't drifted.
-    queue_membership_hash "$queue_json" > "$dir/.membership"
+    queue_membership_hash "$membership_json" > "$dir/.membership"
     # Every id this playlist was built from, primed or not: with one track
     # primed, cast_start_index tells "in the queue, not downloaded yet" from
     # "not in the queue at all" by this list rather than the primed subset.
@@ -3044,17 +3069,19 @@ fetch_and_cache() {
     # way and the rest follow in play order (the items after it, then the ones
     # before it).
     rm -f "$dir/.playlist_order"
+    local natural_json="$queue_json"
     if [[ "$queue_url" =~ [?\&]start= ]]; then
-        local _si _want
+        local _si _want _bsi
         _si=$(jq -r '.startIndex // 0' <<< "$queue_json" 2>/dev/null)
         [[ "$_si" =~ ^[0-9]+$ ]] || _si=0
         _want=$(armed_field "$slot" start); _want="${_want#plex:}"; _want="${_want%.mp3}"
         if [[ -n "$_want" ]]; then
+            _bsi=$_si
             _si=$(jq -r --argjson i "$_si" --arg w "$_want" '
                 [.items[].contentId | tostring | sub("^plex:"; "") | sub("\\.mp3$"; "")] as $ids
                 | if ($ids[$i] // null) == $w then $i
                   else ([$ids | to_entries[] | select(.value == $w) | .key][0] // $i) end' \
-                <<< "$queue_json" 2>/dev/null) || _si=0
+                <<< "$queue_json" 2>/dev/null) || _si=$_bsi
         fi
         if [[ "$_si" =~ ^[0-9]+$ ]] && (( _si > 0 )); then
             jq -r '.items[].contentId | tostring | sub("plex:"; "")' <<< "$queue_json" > "$dir/.playlist_order"
@@ -3065,7 +3092,7 @@ fetch_and_cache() {
         fi
     fi
 
-    rebuild_playlist_from_queue "$slot" "$name" "$queue_json" "$shuffle" "$bumper_url" || return 1
+    rebuild_playlist_from_queue "$slot" "$name" "$queue_json" "$shuffle" "$bumper_url" "$natural_json" || return 1
     # Record the queue that built this playlist so a warm reconnect (same queue,
     # within WARM_REUSE_WINDOW) can reuse playlist.m3u instead of re-fetching +
     # rebuilding. See warm_reconnect_ok / start_playback.
@@ -4949,7 +4976,7 @@ cast_seek_start_seconds() {
     armed_locked "$slot" _armed_update_unlocked "$dir/.armed.json" 'del(.start_seconds)' || true
     st=$(armed_field "$slot" start)
     if [[ -n "$st" ]]; then
-        want="${st#plex:}"
+        want="${st#plex:}"; want="${want%.mp3}"
         if [[ "$(playlist_index_of "$dir/playlist.m3u" "$want")" == "-1" ]]; then
             logev "$tag" cast.start_seek result=skipped why=start_not_found seconds="$secs"
             return 0
