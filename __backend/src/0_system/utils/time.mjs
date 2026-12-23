@@ -31,10 +31,11 @@ export function formatLocalTimestamp(date = new Date(), timezone = DEFAULT_TIMEZ
 /**
  * Get the current date in a timezone
  * @param {string} [timezone=DEFAULT_TIMEZONE] - IANA timezone
+ * @param {Date} [now] - the moment to read, for a caller with its own clock
  * @returns {string} Date in YYYY-MM-DD format
  */
-export function getCurrentDate(timezone = DEFAULT_TIMEZONE) {
-  return getDateInTimezone(new Date(), timezone);
+export function getCurrentDate(timezone = DEFAULT_TIMEZONE, now = new Date()) {
+  return getDateInTimezone(now, timezone);
 }
 
 /**
