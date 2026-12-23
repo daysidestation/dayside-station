@@ -117,6 +117,30 @@ function sectionSays(section, label, plural) {
 }
 
 /**
+ * "Artist — Album" of a music track: what tells two same-titled results apart.
+ * Producers: metadata.artist/album/parentTitle/grandparentTitle (the Plex search
+ * mapper, PlexAdapter._hubResultToTrackItem) and the top-level parentTitle /
+ * grandparentTitle copy of the list API (api/list.mjs).
+ */
+export function trackContext(row) {
+  const artist = row?.metadata?.artist ?? row?.metadata?.grandparentTitle ?? row?.grandparentTitle;
+  const album = row?.metadata?.album ?? row?.metadata?.parentTitle ?? row?.parentTitle;
+  return [artist, album].filter(Boolean).join(' \u2014 ');
+}
+
+/**
+ * The line a result row shows. A status ("On <screen>", a start in flight) used
+ * to replace the whole line, so a track lost the album that told it from its
+ * namesakes while it was being cast. A track keeps its artist and album and
+ * the status follows; any other row keeps the status alone.
+ */
+export function rowSubtitle(row, status, base = resultSubtitle(row)) {
+  if (!status) return base;
+  const context = rawType(row) === 'track' ? trackContext(row) : '';
+  return context ? `${context} \u00b7 ${status}` : status;
+}
+
+/**
  * Context line under the title: library section + human type + count/length.
  * e.g. "Music · Album · 47 min", "TV Show · 155 episodes", "Audiobook".
  * Never a raw source id, never a mediaType slug. `context: false` leaves out a
@@ -156,13 +180,14 @@ export function resultSubtitle(row, { context: withContext = true } = {}) {
   // rows with the same title ("Hey Jude" the single vs the album cut). Show
   // it right after the type so identical titles are never ambiguous.
   if (type === 'track' && withContext) {
-    // A result names its parents in metadata, or (other providers) on the row itself.
-    const artist = row?.metadata?.artist ?? row?.metadata?.grandparentTitle
-      ?? row?.grandparentTitle ?? row?.grandparent;
-    const album = row?.metadata?.album ?? row?.metadata?.parentTitle
-      ?? row?.parentTitle ?? row?.parent;
-    const context = [artist, album].filter(Boolean).join(' — ');
-    if (context) parts.push(context);
+    const context = trackContext(row);
+    if (context) {
+      // The library's name is the first thing a one-line row cuts off at phone
+      // width, and it never tells two tracks apart; the context does. Spend
+      // the width on it.
+      if (section && typeLabel) parts.splice(parts.indexOf(section), 1);
+      parts.push(context);
+    }
   }
 
   const childCount = row?.childCount ?? row?.metadata?.childCount;
