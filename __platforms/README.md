@@ -1,5 +1,7 @@
 # Device platforms
 
+For the design, a worked example, file formats and checks, read [Device platforms](../__docs/reference/core/device-platforms.md). This page covers inspecting a selection and adding a platform.
+
 A platform owns its SDK, host, generated registration, packaging and deployment mechanics. Dispatch is a role for presenting selected owner contributions. Station authorizes each operation. Device identity, software selection and hardware bindings stay in the installation inventory.
 
 ## Inspect a selection
