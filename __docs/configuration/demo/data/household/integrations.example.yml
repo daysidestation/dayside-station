@@ -1,0 +1,15 @@
+# The outside services this household uses (media server, home automation,
+# AI, messaging, finance) and which provider serves each one. The demo
+# household uses none: it runs with no outside service and no credentials,
+# so every feature that needs one turns itself off at startup.
+#
+# A provider is added under its capability, for example:
+#
+#   media:
+#     - provider: plex
+#   home_automation:
+#     - provider: homeassistant
+#
+# Its address goes in system/config/services.yml and its credential in the
+# secrets store, never in this file.
+{}

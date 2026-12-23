@@ -51,6 +51,13 @@ describe('IntegrationDetail reconnect', () => {
     expect(await screen.findByRole('link', { name: 'Reconnect Withings' })).toBeInTheDocument();
   });
 
+  it('says an unlisted provider is not connected, without the raw answer', async () => {
+    resource.mockReturnValue({ data: null, loading: false, error: Object.assign(new Error('HTTP 404: Not Found - {}'), { status: 404 }), reload: vi.fn() });
+    renderAt('openai');
+    expect(await screen.findByText('openai is not connected')).toBeInTheDocument();
+    expect(screen.queryByText(/404/)).toBeNull();
+  });
+
   it('shows no reconnect link for other providers', async () => {
     resource.mockReturnValue({ data: { integration: { provider: 'openai', category: 'ai' } }, loading: false, error: null, reload: vi.fn() });
     renderAt('openai');

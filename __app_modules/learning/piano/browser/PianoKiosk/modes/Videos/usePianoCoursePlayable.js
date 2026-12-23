@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { isPersistentUser } from '../../pianoUser.js';
+import { idSegment } from '../../contentPaths.js';
 
 let _logger;
 function logger() {
@@ -30,7 +31,7 @@ export function usePianoCoursePlayable(courseId, userId) {
     let cancelled = false;
     setState((s) => ({ ...s, loading: true, error: null }));
 
-    const url = `api/v1/piano/courses/${courseId}/playable?userId=${encodeURIComponent(effectiveUserId)}`;
+    const url = `api/v1/piano/courses/${idSegment(courseId)}/playable?userId=${encodeURIComponent(effectiveUserId)}`;
 
     DaysideAPI(url)
       .then((r) => {

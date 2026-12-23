@@ -39,6 +39,7 @@ import EmergencyLockdownOverlay from "./player/overlays/EmergencyLockdownOverlay
 import { IdentityProvider } from "./identity/IdentityProvider.jsx";
 import { RemoteButtonsHost } from "./lib/remoteButtons/RemoteButtonsHost.jsx";
 import { useFitnessContext, useFitnessSelector } from "./context/FitnessContext.jsx";
+import { FitnessNotSetUp, isFitnessNotSetUp } from "./nav/FitnessNotSetUp.jsx";
 import ImmersiveFrame from "./nav/ImmersiveFrame.jsx";
 import { useFitnessUrlParams } from "./hooks/fitness/useFitnessUrlParams.js";
 import { useFitnessLaunch } from "./hooks/fitness/useFitnessLaunch.js";
@@ -1783,7 +1784,8 @@ const FitnessApp = () => {
                   }}
                 />
               )}
-            {fetchError && !loading && (
+            {fetchError && !loading && isFitnessNotSetUp(fetchError) && <FitnessNotSetUp />}
+            {fetchError && !loading && !isFitnessNotSetUp(fetchError) && (
               <div style={{padding:'2rem',color:'tomato',textAlign:'center'}}>
                 <Text size="lg" style={{marginBottom:'1rem'}}>Failed to load fitness configuration</Text>
                 <Text size="sm" style={{marginBottom:'0.5rem'}}>
@@ -1832,8 +1834,8 @@ const FitnessApp = () => {
                   onNavigate={handleNavigate}
                 />
               }
-              hideNav={fitnessPlayQueue.length > 0 || loading}
-              className={fitnessPlayQueue.length > 0 || loading ? 'fitness-frame--hidden' : ''}
+              hideNav={fitnessPlayQueue.length > 0 || loading || isFitnessNotSetUp(fetchError)}
+              className={fitnessPlayQueue.length > 0 || loading || isFitnessNotSetUp(fetchError) ? 'fitness-frame--hidden' : ''}
             >
               <div className={`fitness-main-content ${currentView === 'users' ? 'fitness-cam-active' : ''}`}>
                 {currentView === 'screen' && activeScreen && screensConfig[activeScreen] && (

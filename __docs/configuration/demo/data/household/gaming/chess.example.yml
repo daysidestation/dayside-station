@@ -1,0 +1,4 @@
+# Chess at the piano (household/gaming/chess.yml).
+feedback:
+  show_destination_labels: true
+  sound: true

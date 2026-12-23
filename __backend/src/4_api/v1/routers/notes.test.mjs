@@ -86,3 +86,20 @@ describe('POST /notes/notebooks', () => {
     await request(mount(adapter)).post('/notes/notebooks').set('x-test-user', 'owner').send({ title: 'Inbox' }).expect(502);
   });
 });
+
+it('serves a person their own notes by the verified sign-in, and nobody else', async () => {
+  const mine = { listNotes: vi.fn(async () => [{ id: 'a'.repeat(32) }]) };
+  const shared = { listNotes: vi.fn(async () => []) };
+  const app = express();
+  app.use((req, _res, next) => {
+    if (req.get('x-test-user')) req.user = { sub: req.get('x-test-user') };
+    next();
+  });
+  app.use('/notes', createNotesRouter({ adapter: shared, owner: 'owner', personalNotes: (name) => (name === 'me' ? mine : null) }));
+
+  await request(app).get('/notes?username=me').expect(401);
+  await request(app).get('/notes?username=me').set('x-test-user', 'other').expect(403);
+  expect(mine.listNotes).not.toHaveBeenCalled();
+  expect((await request(app).get('/notes').set('x-test-user', 'me').expect(200)).body.notes).toHaveLength(1);
+  await request(app).get('/notes').set('x-test-user', 'owner').expect(200, { notes: [] });
+});

@@ -11,6 +11,10 @@ import "../../../../../__capabilities/gaming/browser/platform/ui/fonts.js";
 
 import { getLogger } from '@/lib/logging/Logger.js';
 
+const LOAD_FAILED = 'This game could not be opened. It may have ended. Check the TV, then retry.';
+const COMMAND_FAILED = 'That did not reach the game. Retry to see where the game is now, then try again.';
+const RESTART_FAILED = 'The game could not be restarted. Retry to see where the game is now, then try again.';
+
 export default function PartyGamesHost() {
   const { sessionId } = useParams();
   const navigate = useNavigate();
@@ -53,7 +57,7 @@ export default function PartyGamesHost() {
       accept(token, value);
     } catch (cause) {
       if (identity.current !== token || request !== token.request || token.revision > revision) return;
-      logger.warn('party-games.host.load-failed', { sessionId, message: cause.message }); setError(cause.message);
+      logger.warn('party-games.host.load-failed', { sessionId, message: cause.message }); setError(LOAD_FAILED);
     }
   }, [sessionId, logger, accept]);
   useEffect(() => {
@@ -81,7 +85,7 @@ export default function PartyGamesHost() {
       const result = entry?.sendCommand ? await entry.sendCommand(sessionId, command, session) : await sendRuleCommand(sessionId, command);
       accept(token, result);
       logger.info('party-games.host.command-completed', { sessionId, type: command.type });
-    } catch (cause) { if (identity.current !== token) return; if (cause.code === 'stale_command_context' && cause.session) { accept(token, cause.session); logger.info('party-games.host.command-superseded', { sessionId, type: command.type }); return; } logger.warn('party-games.host.command-failed', { sessionId, type: command.type, message: cause.message }); setError(cause.message); }
+    } catch (cause) { if (identity.current !== token) return; if (cause.code === 'stale_command_context' && cause.session) { accept(token, cause.session); logger.info('party-games.host.command-superseded', { sessionId, type: command.type }); return; } logger.warn('party-games.host.command-failed', { sessionId, type: command.type, message: cause.message }); setError(COMMAND_FAILED); }
     finally { if (identity.current === token) { inFlight.current = false; setPending(false); } }
   }, [entry, sessionId, session, logger, accept]);
   const restart = useCallback(async () => {
@@ -93,7 +97,7 @@ export default function PartyGamesHost() {
       if (identity.current !== token) return;
       logger.info('party-games.host.restarted', { sessionId, replacementSessionId: replacement.header.session_id });
       follows(sessionId, replacement.header.session_id);
-    } catch (cause) { if (identity.current !== token) return; logger.warn('party-games.host.restart-failed', { sessionId, message: cause.message }); setError(cause.message); }
+    } catch (cause) { if (identity.current !== token) return; logger.warn('party-games.host.restart-failed', { sessionId, message: cause.message }); setError(RESTART_FAILED); }
     finally { if (identity.current === token) { inFlight.current = false; setPending(false); } }
   }, [sessionId, follows, logger]);
   const print = useCallback(async () => { const token = identity.current; setPrintStatus('printing'); try { const result = await printHostPacket(sessionId); if (identity.current === token) setPrintStatus(result.status); } catch { if (identity.current === token) setPrintStatus('failed'); } }, [sessionId]);

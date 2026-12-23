@@ -79,7 +79,7 @@ async function fetchShowLabels(startId) {
 
      
     // each parent id is only known from the previous response.
-    const res = await DaysideAPI(`api/v1/fitness/show/${id}`);
+    const res = await DaysideAPI(`api/v1/fitness/show/${encodeURIComponent(id)}`);
     const info = res?.info;
     const labels = info?.labels;
     if (!Array.isArray(labels)) {

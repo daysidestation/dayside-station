@@ -9,6 +9,9 @@ export function courseLaunchId(courseId) {
   return /^[a-z][a-z0-9-]*:/i.test(id) ? id : `plex:${id}`;
 }
 
+/** The library a content id belongs to; a bare id is Plex's. */
+const sourceOf = (contentId) => /^([a-z][a-z0-9-]*):/i.exec(String(contentId ?? ''))?.[1] ?? 'plex';
+
 /**
  * How a Piano play started, for the play ledger: the Piano app played it as
  * part of its own activity, so the Media app's start page does not file it as
@@ -41,7 +44,7 @@ export function buildWatchLogPayload({ contentId, title, seconds, duration, reas
   const naturalEnd = d > 0 && s >= d * 0.98;
   return {
     title: title || '',
-    type: 'plex',
+    type: sourceOf(contentId),
     assetId: contentId,
     seconds: Math.round(s),
     percent,

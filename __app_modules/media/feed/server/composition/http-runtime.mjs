@@ -164,8 +164,10 @@ export async function installFeedApi({ configService, dataService, userService, 
       httpClient: feedHttpClient,
       logger: rootLogger.child({ module: 'web-content' }),
     });
+    const { YamlSavedArticleStore } = await import("../adapters/persistence/YamlSavedArticleStore.mjs");
     const feedContentService = new FeedContentService({
       webContentGateway: webContentAdapter,
+      savedArticles: new YamlSavedArticleStore({ dataService }),
       logger: rootLogger.child({ module: 'feed-content' }),
     });
     const { YamlSelectionTrackingStore } = await import("#adapters/persistence/yaml/YamlSelectionTrackingStore.mjs");

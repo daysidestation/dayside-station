@@ -326,3 +326,17 @@ describe('WeeklyReview — multi-week paging', () => {
     await waitFor(() => expect(asksFor(NEWEST)).toBe(2));
   });
 });
+
+describe('when the review cannot load', () => {
+  afterEach(cleanup);
+
+  it.each([
+    [Object.assign(new Error('HTTP 404 {"error":"Not found"}'), { status: 404 }), 'The weekly review is not set up on this server yet.'],
+    [new Error('HTTP 500 {"error":"boom"}'), 'The weekly review could not be loaded. Check the connection and open it again.'],
+  ])('says so in plain words', async (error, message) => {
+    api.call.mockImplementation(async () => { throw error; });
+    render(<WeeklyReview />);
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.queryByText(/HTTP/)).toBeNull();
+  });
+});

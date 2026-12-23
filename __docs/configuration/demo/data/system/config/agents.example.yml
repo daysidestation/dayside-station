@@ -1,0 +1,9 @@
+# Settings for the AI agents (health coach, life plan guide, news reporter,
+# nutrition auditor). The demo household has no AI provider, so the agents do
+# not run. Memory stays off: that is the server's default, and turning it on
+# needs a working AI provider.
+#
+# `default` applies to every agent; `overrides` holds per-agent changes keyed
+# by agent id (for example health-coach or lifeplan-guide).
+default: {}
+overrides: {}

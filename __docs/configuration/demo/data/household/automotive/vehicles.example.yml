@@ -1,0 +1,9 @@
+# The demo household's two made-up vehicles. No device is plugged in to either;
+# the demo seeder writes their trips.
+vehicles:
+  harbor-truck:
+    label: The Dry Dock
+    tank_capacity_l: 80
+  picnic-wagon:
+    label: The Picnic Wagon
+    tank_capacity_l: 60

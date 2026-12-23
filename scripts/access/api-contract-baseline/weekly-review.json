@@ -1,0 +1,40 @@
+[
+  {
+    "id": "weekly-review.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.weekly-review","channel":"http","operation":"GET /api/v1/weekly-review/bootstrap","variant":"","operationId":"weekly-review.bootstrap.get"},
+      {"surfaceId":"http.weekly-review","channel":"http","operation":"GET /api/v1/weekly-review/extent","variant":"","operationId":"weekly-review.extent.get"},
+      {"surfaceId":"http.weekly-review","channel":"http","operation":"GET /api/v1/weekly-review/school/image","variant":"","operationId":"weekly-review.school.image.get"},
+      {"surfaceId":"http.weekly-review","channel":"http","operation":"GET /api/v1/weekly-review/school/showcase","variant":"","operationId":"weekly-review.school.showcase.get"},
+      {"surfaceId":"http.weekly-review","channel":"http","operation":"GET /api/v1/weekly-review/recording/drafts","variant":"","operationId":"weekly-review.recording.drafts.get"},
+      {"surfaceId":"http.weekly-review","channel":"http","operation":"HEAD /api/v1/weekly-review/bootstrap","variant":"","operationId":"weekly-review.bootstrap.head"},
+      {"surfaceId":"http.weekly-review","channel":"http","operation":"HEAD /api/v1/weekly-review/extent","variant":"","operationId":"weekly-review.extent.head"},
+      {"surfaceId":"http.weekly-review","channel":"http","operation":"HEAD /api/v1/weekly-review/school/image","variant":"","operationId":"weekly-review.school.image.head"},
+      {"surfaceId":"http.weekly-review","channel":"http","operation":"HEAD /api/v1/weekly-review/school/showcase","variant":"","operationId":"weekly-review.school.showcase.head"},
+      {"surfaceId":"http.weekly-review","channel":"http","operation":"HEAD /api/v1/weekly-review/recording/drafts","variant":"","operationId":"weekly-review.recording.drafts.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "weekly-review",
+    "authority": null
+  },
+  {
+    "id": "weekly-review.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.weekly-review","channel":"http","operation":"POST /api/v1/weekly-review/recording","variant":"","operationId":"weekly-review.recording.post"},
+      {"surfaceId":"http.weekly-review","channel":"http","operation":"POST /api/v1/weekly-review/recording/chunk","variant":"","operationId":"weekly-review.recording.chunk.post"},
+      {"surfaceId":"http.weekly-review","channel":"http","operation":"POST /api/v1/weekly-review/recording/finalize","variant":"","operationId":"weekly-review.recording.finalize.post"},
+      {"surfaceId":"http.weekly-review","channel":"http","operation":"DELETE /api/v1/weekly-review/recording/drafts/:sessionId","variant":"","operationId":"weekly-review.recording.drafts.session.delete"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "weekly-review",
+    "authority": null
+  }
+]

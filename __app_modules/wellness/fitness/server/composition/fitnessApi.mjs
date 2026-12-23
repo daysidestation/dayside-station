@@ -14,6 +14,7 @@ import { createFitnessRemoteButtonsRouter } from '../api/fitnessRemoteButtons.mj
 import { PlexPosterProvider } from "../../../../../__capabilities/content-catalog/server/adapters/providers/plex/PlexPosterProvider.mjs";
 import { FitnessAssetResolver } from "../adapters/FitnessAssetResolver.mjs";
 import { equipmentImageMap } from "../application/equipmentImages.mjs";
+import { FolderWorkoutContentAdapter } from "../adapters/FolderWorkoutContentAdapter.mjs";
 import { ProviderFitnessContentCatalog } from "../adapters/ProviderFitnessContentCatalog.mjs";
 import { FitnessConfigProjection } from "../adapters/FitnessConfigProjection.mjs";
 import { FilesystemMenuMusicCatalog } from "../adapters/FilesystemMenuMusicCatalog.mjs";
@@ -590,7 +591,10 @@ export function createFitnessPlayableModule({
     logger,
   });
   const fitnessContentSource = fitnessConfig?.content_source || 'plex';
-  const fitnessContentAdapter = contentRegistry?.get(fitnessContentSource);
+  const contentSourceAdapter = contentRegistry?.get(fitnessContentSource);
+  const fitnessContentAdapter = contentSourceAdapter && fitnessContentSource === 'files'
+    ? new FolderWorkoutContentAdapter({ files: contentSourceAdapter, library: fitnessConfig?.content?.library })
+    : contentSourceAdapter;
   const fitnessContentCatalog = fitnessContentAdapter
     ? new ProviderFitnessContentCatalog({
       contentAdapter: fitnessContentAdapter,

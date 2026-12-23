@@ -6,10 +6,10 @@ import PianoEmpty from '../../PianoEmpty.jsx';
 import { SkeletonPoster } from '../../Skeleton.jsx';
 import CourseTile from './CourseTile.jsx';
 import { tileScaleFor } from './tileScale.js';
+import { bareId, contentSegment, listPath } from '../../contentPaths.js';
 import '../../../components/PianoCourseTabs.scss';
 
-const ratingKeyOf = (c) => (c ? String(c).replace(/^plex:/, '') : null);
-const idOf = (raw) => String(raw || '').replace(/^plex:/, '');
+const idOf = bareId;
 
 // Pull both the collection's display title and its courses from one /list call.
 const selectCollection = (r) => ({ title: r?.title || null, items: r?.items ?? [] });
@@ -37,8 +37,7 @@ function coursesOf(items) {
 
 /** Fetches one collection's `{ title, items }` and reports it up; renders nothing. */
 function CollectionFetcher({ collection, onData }) {
-  const ratingKey = ratingKeyOf(collection);
-  const { data } = usePianoList(ratingKey ? `api/v1/list/plex/${ratingKey}` : null, selectCollection);
+  const { data } = usePianoList(collection ? listPath(collection) : null, selectCollection);
   useEffect(() => { onData(collection, data ?? null); }, [collection, data, onData]);
   return null;
 }
@@ -126,7 +125,7 @@ export default function CourseGrid({ groups = [], onSelect, sample = null }) {
     [courses],
   );
   const progressPath = progressIds.length
-    ? `api/v1/piano/courses/progress?ids=${progressIds.join(',')}`
+    ? `api/v1/piano/courses/progress?ids=${progressIds.map(contentSegment).join(',')}`
     : null;
   const { data: progressMap } = usePianoList(progressPath, (r) => r?.courses ?? {});
 

@@ -1,0 +1,11 @@
+# Barcode scanner relays: small Wi-Fi boards that pass each scan to the
+# server. The demo household has none, so the list is empty and every scan
+# that does arrive is treated as a content scan.
+#
+# A relay is listed by the id its board reports, for example:
+#
+#   relays:
+#     pantry-scanner:
+#       label: Pantry scanner
+#       route: nutribot      # content (play, queue, open) or nutribot (food barcodes)
+relays: {}

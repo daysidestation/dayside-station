@@ -11,7 +11,7 @@ import { Karaoke } from '../Karaoke/Karaoke.jsx';
  */
 export function Playalong() {
   const { config } = usePianoKioskConfig();
-  return <Karaoke showId={config.playalong?.plexShow} startFresh />;
+  return <Karaoke showId={config.playalong?.show ?? config.playalong?.plexShow} startFresh />;
 }
 
 export default Playalong;

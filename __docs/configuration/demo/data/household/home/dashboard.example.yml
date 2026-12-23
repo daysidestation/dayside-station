@@ -1,0 +1,13 @@
+# What the Home dashboard shows for the demo household. The readings come from
+# saved-readings.yml, which the demo seeder writes; no Home Assistant is needed.
+power:
+  whole_house: sensor.house_power
+  energy_today: sensor.house_energy_today
+
+timeline:
+  price_per_kwh: 0.17
+  lanes:
+    - { id: power, kind: power, label: Power, power: sensor.house_power, energy: sensor.house_energy_today }
+    - { id: kitchen, kind: occupancy, label: Kitchen, entity: binary_sensor.kitchen_occupancy }
+    - { id: front-door, kind: events, label: Front door, entity: binary_sensor.front_door }
+    - { id: television, kind: screen, label: Television, power: sensor.living_room_tv_power, on_watts: 20 }

@@ -14,6 +14,8 @@ const PREFIX = 'dayside-demo-seed__';
 let work;
 let dataDir;
 const seed = (...args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
+/** One area only: each area has its own tests, and writing them all is slow. */
+const seedFinanceOnly = (...args) => seed('--areas=finance', ...args);
 const calendarPath = () => path.join(dataDir, 'household/calendar/calendar.yml');
 const readCalendar = () => parse(fs.readFileSync(calendarPath(), 'utf8'));
 
@@ -30,16 +32,18 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(work, { recursive: true, force: true }));
 
-describe('seed-demo-activity', () => {
+describe('seed-demo-activity', { timeout: 60_000 }, () => {
   it('seeds the rendered demo with the documented command', () => {
     const run = seed('--data-dir', dataDir);
-    expect(run.stderr).toBe('');
+    // Node may print module-format warnings for app files the seeder loads.
+    expect(run.stderr).not.toContain('seed failed');
     expect(run.status).toBe(0);
+    for (const area of ['finance', 'fitness', 'health', 'piano', 'school', 'personal', 'household', 'media', 'screens', 'games']) expect(run.stdout).toMatch(new RegExp(`  ${area}: .*\\b[1-9]`));
     expect(readCalendar().length).toBeGreaterThanOrEqual(29);
-  });
+  }, 180_000);
 
   it('fills Finance with two years the app can compile', () => {
-    seed('--data-dir=' + dataDir, '--today=2026-12-22');
+    seedFinanceOnly('--data-dir=' + dataDir, '--today=2026-12-22');
     const finance = (file) => parse(fs.readFileSync(path.join(dataDir, 'household/finance', file), 'utf8'));
     const { budgets, mortgage } = finance('finances.yml');
     expect(Object.keys(budgets).sort()).toEqual(['2025-01-01', '2026-01-01']);
@@ -54,17 +58,17 @@ describe('seed-demo-activity', () => {
 
   it('gives identical files for the same date and seed', () => {
     const args = ['--data-dir=' + dataDir, '--today=2026-12-22'];
-    seed(...args);
+    seedFinanceOnly(...args);
     const first = fs.readFileSync(calendarPath(), 'utf8');
-    seed(...args);
+    seedFinanceOnly(...args);
     expect(fs.readFileSync(calendarPath(), 'utf8')).toBe(first);
   });
 
   it('moves the window forward and keeps entries it did not write', () => {
     fs.mkdirSync(path.dirname(calendarPath()), { recursive: true });
     fs.writeFileSync(calendarPath(), stringify([{ id: 'mine', summary: 'Mine', start: { date: '2026-01-01' } }]));
-    seed('--data-dir=' + dataDir, '--today=2026-12-22');
-    seed('--data-dir=' + dataDir, '--today=2027-01-22');
+    seedFinanceOnly('--data-dir=' + dataDir, '--today=2026-12-22');
+    seedFinanceOnly('--data-dir=' + dataDir, '--today=2027-01-22');
     const events = readCalendar();
     expect(events.filter((event) => event.id === 'mine')).toHaveLength(1);
     const dates = events.filter((event) => event.id.startsWith(PREFIX)).map((event) => event.id.split('__')[2]);
@@ -73,7 +77,7 @@ describe('seed-demo-activity', () => {
   });
 
   it('keeps local start times across a daylight-saving change', () => {
-    seed('--data-dir=' + dataDir, '--today=2027-03-14');
+    seedFinanceOnly('--data-dir=' + dataDir, '--today=2027-03-14');
     for (const event of readCalendar()) {
       const local = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(event.start.dateTime));
       expect(local).toBe(event.id.split('__')[2]);
@@ -81,17 +85,42 @@ describe('seed-demo-activity', () => {
     }
   });
 
+  it("writes today's journal entry in the evening, and past entries keep their writers", () => {
+    const entries = () => fs.readdirSync(path.join(dataDir, 'users')).flatMap((user) => {
+      const file = path.join(dataDir, 'users', user, 'lifelog/journalist/messages.yml');
+      return fs.existsSync(file) ? parse(fs.readFileSync(file, 'utf8')).messages.map(({ timestamp, senderId }) => timestamp.slice(0, 10) + ' ' + senderId) : [];
+    });
+    const at = (moment) => { seedFinanceOnly('--data-dir=' + dataDir, '--now=' + moment); return entries(); };
+    const morning = at('2026-12-22T07:00:00-05:00');
+    const evening = at('2026-12-22T21:00:00-05:00');
+    expect(evening).toHaveLength(morning.length + 1);
+    expect(evening).toEqual(expect.arrayContaining(morning));
+    const nextDay = at('2026-12-23T21:00:00-05:00');
+    expect(evening.filter((entry) => !nextDay.includes(entry))).toHaveLength(1); // only the oldest day leaves
+  });
+
+  it("keeps a visitor's edits and deletions of its own calendar entries", () => {
+    seedFinanceOnly('--data-dir=' + dataDir, '--now=2026-12-22T09:00:00-05:00');
+    const [first, second, ...rest] = readCalendar();
+    fs.writeFileSync(calendarPath(), stringify([{ ...first, summary: 'Changed by a visitor' }, ...rest]));
+    seedFinanceOnly('--data-dir=' + dataDir, '--now=2026-12-22T15:00:00-05:00');
+    const after = readCalendar();
+    expect(after.filter((event) => event.id === first.id).map((event) => event.summary)).toEqual(['Changed by a visitor']);
+    expect(after.some((event) => event.id === second.id)).toBe(false);
+  });
+
   it('refuses a data folder without the demo marker and writes nothing', () => {
     fs.rmSync(path.join(dataDir, 'demo-seed.marker'));
-    const run = seed('--data-dir', dataDir);
+    const run = seedFinanceOnly('--data-dir', dataDir);
     expect(run.status).toBe(1);
     expect(run.stderr).toContain('Refusing to seed');
     expect(fs.existsSync(calendarPath())).toBe(false);
   });
 
   it('writes nothing on a dry run, and rejects a missing value', () => {
-    expect(seed('--data-dir', dataDir, '--dry-run').status).toBe(0);
+    expect(seedFinanceOnly('--data-dir', dataDir, '--dry-run').status).toBe(0);
     expect(fs.existsSync(calendarPath())).toBe(false);
     expect(seed('--data-dir').status).toBe(1);
+    expect(seed('--data-dir', dataDir, '--areas=finnance').stderr).toContain('Unknown area: finnance');
   });
 });

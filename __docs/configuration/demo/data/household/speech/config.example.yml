@@ -1,0 +1,14 @@
+# The household voice: spoken clips for screens that have no voice of their
+# own. Off in the demo household: every provider is an outside text-to-speech
+# service. To turn it on, set enabled to true, pick a provider (openai needs
+# an OpenAI key in system auth; polly needs the AWS_POLLY_* secrets) and
+# restart the server.
+# Reference: __docs/reference/speech/README.md
+enabled: false
+provider: openai            # openai | polly
+voice: nova
+style: Speak warmly and slowly, like a kind teacher talking to a young child.
+# Hard dollar limits per provider account.
+budgets:
+  openai: { daily_usd: 0.50, monthly_usd: 5 }
+  polly:  { daily_usd: 0.50, monthly_usd: 5 }

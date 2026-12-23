@@ -63,14 +63,16 @@ export class ProviderFitnessContentCatalog extends IFitnessContentCatalog {
   }
 
   async listConfiguredShows() {
-    const items = await this.contentAdapter.getList(`library/sections/${this.fitnessLibraryId}/all`);
+    const items = this.contentAdapter.listShows
+      ? await this.contentAdapter.listShows()
+      : await this.contentAdapter.getList(`library/sections/${this.fitnessLibraryId}/all`);
     const shows = (items || []).map((item) => ({
       id: text(item.localId || item.id).replace(`${this.source}:`, ''),
       title: item.title,
       type: item.itemType || item.metadata?.type,
       episodeCount: item.metadata?.leafCount || item.metadata?.childCount || item.childCount || null,
     }));
-    return { shows, libraryId: this.fitnessLibraryId };
+    return { shows, libraryId: this.contentAdapter.library ?? this.fitnessLibraryId };
   }
 
   async collectionShowIds(collectionId) {

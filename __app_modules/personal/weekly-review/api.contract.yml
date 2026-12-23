@@ -1,0 +1,197 @@
+# The family’s weekly review: photos, calendar, workouts, school work and the recorded conversation.
+# Reading can also write: loading a week removes old drafts, and a school summary is saved the first time.
+version: 1
+owner: __app_modules/personal/weekly-review
+components:
+  schemas:
+    WeeklyReviewError: {"type":"object","properties":{"error":{"type":"string"},"ok":{"const":false}},"required":["error"]}
+    WeeklyReviewShowcase: {"type":"object","properties":{"learnerId":{"type":"string"},"learnerName":{"type":"string"},"bullets":{"type":"array","items":{"type":"string"}},"images":{"type":"array","items":{"type":"string"}},"source":{"type":"string"}},"required":["learnerId","learnerName","bullets","images"]}
+    WeeklyReviewDay: {"type":"object","properties":{"date":{"type":"string"},"label":{"type":"string"},"dayOfWeek":{"type":"integer"},"calendar":{"type":"array","items":{"type":"object"}},"photos":{"type":"array","items":{"type":"object"}},"photoCount":{"type":"integer"},"sessions":{"type":"array","items":{"type":"object"}},"fitness":{"type":"array","items":{"type":"object"}},"weather":{"anyOf":[{"type":"object"},{"type":"null"}]},"columnWeight":{"type":"number"}},"required":["date","label","dayOfWeek","calendar","photos","photoCount","fitness","weather"]}
+    WeeklyReviewDraft: {"type":"object","properties":{"sessionId":{"type":"string"},"week":{"type":"string"},"seq":{"type":"integer"},"totalBytes":{"type":"integer"},"startedAt":{"type":"string"},"updatedAt":{"type":"string"}},"required":["sessionId","week","seq","totalBytes"]}
+    WeeklyReviewTranscript: {"type":"object","properties":{"ok":{"const":true},"transcript":{"type":"object","properties":{"raw":{"type":"string"},"clean":{"type":"string"},"duration":{"type":"number"}},"required":["raw","clean"]}},"required":["ok","transcript"]}
+permissions:
+- {"id":"weekly-review.read","serviceId":"weekly-review","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"weekly-review.write","serviceId":"weekly-review","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.weekly-review
+  channel: http
+  operation: "GET /api/v1/weekly-review/bootstrap"
+  variant: ""
+  operationId: weekly-review.bootstrap.get
+  action: weekly-review.read
+  access: protected
+  registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  http:
+    description: "Load eight days of photos, calendar, workouts, weather and school work. Also deletes recording drafts older than 30 days."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"week","in":"query","required":false,"schema":{"type":"string"},"example":"2026-01-04","description":"First day of the window. Defaults to seven days ago"}]
+    responses: {"200":{"description":"The review window","content":{"application/json":{"schema":{"type":"object","properties":{"week":{"type":"string"},"days":{"type":"array","items":{"$ref":"#/components/schemas/WeeklyReviewDay"}},"recording":{"type":"object","properties":{"exists":{"type":"boolean"},"recordedAt":{"type":"string"},"duration":{"type":"number"},"legacyWeek":{"type":"string"}},"required":["exists"]},"schoolShowcase":{"type":"array","items":{"$ref":"#/components/schemas/WeeklyReviewShowcase"}}},"required":["week","days","recording","schoolShowcase"]},"examples":{"sample":{"value":{"week":"2026-01-04","days":[{"date":"2026-01-04","label":"Sun","dayOfWeek":0,"calendar":[],"photos":[],"photoCount":0,"sessions":[],"fitness":[],"weather":null,"columnWeight":1}],"recording":{"exists":false},"schoolShowcase":[{"learnerId":"reader","learnerName":"Reader","bullets":["Finished a chapter"],"images":[],"source":"plain"}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.weekly-review
+  channel: http
+  operation: "GET /api/v1/weekly-review/extent"
+  variant: ""
+  operationId: weekly-review.extent.get
+  action: weekly-review.read
+  access: protected
+  registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  http:
+    description: "Find the oldest day before a date that still has photos."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"before","in":"query","required":true,"schema":{"type":"string"},"example":"2026-01-04","description":"Look only before this day"},{"name":"lookbackDays","in":"query","required":false,"schema":{"type":"string"},"example":"120","description":"How many days to look back"}]
+    responses: {"200":{"description":"How far back there is something to review","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":true},"oldestContentDate":{"anyOf":[{"type":"string"},{"type":"null"}]},"hasOlder":{"type":"boolean"}},"required":["ok","oldestContentDate","hasOlder"]},"examples":{"sample":{"value":{"ok":true,"oldestContentDate":null,"hasOlder":false}}}}}},"400":{"description":"A date or number is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/WeeklyReviewError"},"examples":{"sample":{"value":{"ok":false,"error":"before must be a YYYY-MM-DD date"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.weekly-review
+  channel: http
+  operation: "GET /api/v1/weekly-review/school/image"
+  variant: ""
+  operationId: weekly-review.school.image.get
+  action: weekly-review.read
+  access: protected
+  registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  http:
+    description: "Show the picture for one school work card."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"ref","in":"query","required":true,"schema":{"type":"string"},"example":"course:sample","description":"A course, activity or program reference"}]
+    responses: {"200":{"description":"The picture","content":{"image/*":{"schema":{"type":"string","format":"binary"},"examples":{"sample":{"value":"image bytes"}}}}},"400":{"description":"The reference is not a school picture","content":{"application/json":{"schema":{"$ref":"#/components/schemas/WeeklyReviewError"},"examples":{"sample":{"value":{"ok":false,"error":"bad-ref"}}}}}},"404":{"description":"There is no picture","content":{"application/json":{"schema":{"$ref":"#/components/schemas/WeeklyReviewError"},"examples":{"sample":{"value":{"ok":false,"error":"not-found"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.weekly-review
+  channel: http
+  operation: "GET /api/v1/weekly-review/school/showcase"
+  variant: ""
+  operationId: weekly-review.school.showcase.get
+  action: weekly-review.read
+  access: protected
+  registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  http:
+    description: "Show each child’s school week. The first request for a week can write short summaries with AI and save them."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"week","in":"query","required":true,"schema":{"type":"string"},"example":"2026-01-04","description":"First day of the window"}]
+    responses: {"200":{"description":"One entry per child","content":{"application/json":{"schema":{"type":"object","properties":{"showcases":{"type":"array","items":{"$ref":"#/components/schemas/WeeklyReviewShowcase"}}},"required":["showcases"]},"examples":{"sample":{"value":{"showcases":[{"learnerId":"reader","learnerName":"Reader","bullets":["Finished a chapter"],"images":[],"source":"plain"}]}}}}}},"400":{"description":"The week is not a real date","content":{"application/json":{"schema":{"$ref":"#/components/schemas/WeeklyReviewError"},"examples":{"sample":{"value":{"ok":false,"error":"week must be YYYY-MM-DD"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.weekly-review
+  channel: http
+  operation: "GET /api/v1/weekly-review/recording/drafts"
+  variant: ""
+  operationId: weekly-review.recording.drafts.get
+  action: weekly-review.read
+  access: protected
+  registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  http:
+    description: "List unfinished recordings for a week."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"week","in":"query","required":true,"schema":{"type":"string"},"example":"2026-01-04","description":"First day of the window"}]
+    responses: {"200":{"description":"The unfinished recordings","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":true},"drafts":{"type":"array","items":{"$ref":"#/components/schemas/WeeklyReviewDraft"}}},"required":["ok","drafts"]},"examples":{"sample":{"value":{"ok":true,"drafts":[{"sessionId":"sample-session-1","week":"2026-01-04","seq":0,"totalBytes":4}]}}}}}},"400":{"description":"No week was sent","content":{"application/json":{"schema":{"$ref":"#/components/schemas/WeeklyReviewError"},"examples":{"sample":{"value":{"ok":false,"error":"week required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.weekly-review
+  channel: http
+  operation: "HEAD /api/v1/weekly-review/bootstrap"
+  variant: ""
+  operationId: weekly-review.bootstrap.head
+  action: weekly-review.read
+  access: protected
+  registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  http:
+    description: "Load eight days of photos, calendar, workouts, weather and school work. Also deletes recording drafts older than 30 days."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"week","in":"query","required":false,"schema":{"type":"string"},"example":"2026-01-04","description":"First day of the window. Defaults to seven days ago"}]
+    responses: {"200":{"description":"The review window"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.weekly-review
+  channel: http
+  operation: "HEAD /api/v1/weekly-review/extent"
+  variant: ""
+  operationId: weekly-review.extent.head
+  action: weekly-review.read
+  access: protected
+  registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  http:
+    description: "Find the oldest day before a date that still has photos."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"before","in":"query","required":true,"schema":{"type":"string"},"example":"2026-01-04","description":"Look only before this day"},{"name":"lookbackDays","in":"query","required":false,"schema":{"type":"string"},"example":"120","description":"How many days to look back"}]
+    responses: {"200":{"description":"How far back there is something to review"},"400":{"description":"A date or number is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.weekly-review
+  channel: http
+  operation: "HEAD /api/v1/weekly-review/school/image"
+  variant: ""
+  operationId: weekly-review.school.image.head
+  action: weekly-review.read
+  access: protected
+  registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  http:
+    description: "Show the picture for one school work card."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"ref","in":"query","required":true,"schema":{"type":"string"},"example":"course:sample","description":"A course, activity or program reference"}]
+    responses: {"200":{"description":"The picture"},"400":{"description":"The reference is not a school picture"},"404":{"description":"There is no picture"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.weekly-review
+  channel: http
+  operation: "HEAD /api/v1/weekly-review/school/showcase"
+  variant: ""
+  operationId: weekly-review.school.showcase.head
+  action: weekly-review.read
+  access: protected
+  registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  http:
+    description: "Show each child’s school week. The first request for a week can write short summaries with AI and save them."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"week","in":"query","required":true,"schema":{"type":"string"},"example":"2026-01-04","description":"First day of the window"}]
+    responses: {"200":{"description":"One entry per child"},"400":{"description":"The week is not a real date"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.weekly-review
+  channel: http
+  operation: "HEAD /api/v1/weekly-review/recording/drafts"
+  variant: ""
+  operationId: weekly-review.recording.drafts.head
+  action: weekly-review.read
+  access: protected
+  registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  http:
+    description: "List unfinished recordings for a week."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"week","in":"query","required":true,"schema":{"type":"string"},"example":"2026-01-04","description":"First day of the window"}]
+    responses: {"200":{"description":"The unfinished recordings"},"400":{"description":"No week was sent"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.weekly-review
+  channel: http
+  operation: "POST /api/v1/weekly-review/recording"
+  variant: ""
+  operationId: weekly-review.recording.post
+  action: weekly-review.write
+  access: protected
+  registeredDispatch: {"owner":"weekly-review","kind":"command","effectTarget":"weekly-review.write"}
+  http:
+    description: "Save a whole family recording and write its transcript with AI."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"audioBase64":{"type":"string"},"mimeType":{"type":"string"},"week":{"type":"string"},"duration":{"type":"number"}},"required":["audioBase64","week"]},"examples":{"sample":{"value":{"audioBase64":"c2FtcGxl","mimeType":"audio/webm","week":"2026-01-04","duration":60}}}}}}
+    responses: {"200":{"description":"Saved, with its transcript","content":{"application/json":{"schema":{"$ref":"#/components/schemas/WeeklyReviewTranscript"},"examples":{"sample":{"value":{"ok":true,"transcript":{"raw":"We went hiking.","clean":"We went hiking.","duration":60}}}}}}},"400":{"description":"The audio or week is missing","content":{"application/json":{"schema":{"$ref":"#/components/schemas/WeeklyReviewError"},"examples":{"sample":{"value":{"ok":false,"error":"audioBase64 required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.weekly-review
+  channel: http
+  operation: "POST /api/v1/weekly-review/recording/chunk"
+  variant: ""
+  operationId: weekly-review.recording.chunk.post
+  action: weekly-review.write
+  access: protected
+  registeredDispatch: {"owner":"weekly-review","kind":"command","effectTarget":"weekly-review.write"}
+  http:
+    description: "Add the next piece to an unfinished recording."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"sessionId":{"type":"string"},"seq":{"type":"integer"},"week":{"type":"string"},"chunkBase64":{"type":"string"}},"required":["sessionId","seq","week","chunkBase64"]},"examples":{"sample":{"value":{"sessionId":"sample-session-1","seq":0,"week":"2026-01-04","chunkBase64":"c2FtcGxl"}}}}}}
+    responses: {"200":{"description":"Saved, or already saved","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":true},"duplicate":{"type":"boolean"},"bytesWritten":{"type":"integer"},"totalBytes":{"type":"integer"},"nextSeq":{"type":"integer"}},"required":["ok","bytesWritten","totalBytes","nextSeq"]},"examples":{"sample":{"value":{"ok":true,"bytesWritten":4,"totalBytes":4,"nextSeq":1}}}}}},"400":{"description":"A field is missing or not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/WeeklyReviewError"},"examples":{"sample":{"value":{"ok":false,"error":"chunkBase64 required"}}}}}},"409":{"description":"An earlier piece is missing","content":{"application/json":{"schema":{"$ref":"#/components/schemas/WeeklyReviewError"},"examples":{"sample":{"value":{"ok":false,"error":"out-of-order chunk: expected 1, got 3"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.weekly-review
+  channel: http
+  operation: "POST /api/v1/weekly-review/recording/finalize"
+  variant: ""
+  operationId: weekly-review.recording.finalize.post
+  action: weekly-review.write
+  access: protected
+  registeredDispatch: {"owner":"weekly-review","kind":"command","effectTarget":"weekly-review.write"}
+  http:
+    description: "Turn an unfinished recording into the saved one and write its transcript with AI."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"sessionId":{"type":"string"},"week":{"type":"string"},"duration":{"type":"number"}},"required":["sessionId","week"]},"examples":{"sample":{"value":{"sessionId":"sample-session-1","week":"2026-01-04","duration":60}}}}}}
+    responses: {"200":{"description":"Saved, with its transcript","content":{"application/json":{"schema":{"$ref":"#/components/schemas/WeeklyReviewTranscript"},"examples":{"sample":{"value":{"ok":true,"transcript":{"raw":"We went hiking.","clean":"We went hiking.","duration":60}}}}}}},"400":{"description":"A field is missing","content":{"application/json":{"schema":{"$ref":"#/components/schemas/WeeklyReviewError"},"examples":{"sample":{"value":{"ok":false,"error":"sessionId and week required"}}}}}},"404":{"description":"There is no such unfinished recording","content":{"application/json":{"schema":{"$ref":"#/components/schemas/WeeklyReviewError"},"examples":{"sample":{"value":{"ok":false,"error":"draft not found: sample-session-1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+- surfaceId: http.weekly-review
+  channel: http
+  operation: "DELETE /api/v1/weekly-review/recording/drafts/:sessionId"
+  variant: ""
+  operationId: weekly-review.recording.drafts.session.delete
+  action: weekly-review.write
+  access: protected
+  registeredDispatch: {"owner":"weekly-review","kind":"command","effectTarget":"weekly-review.write"}
+  http:
+    description: "Delete one unfinished recording."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"sessionId","in":"path","required":true,"schema":{"type":"string"},"example":"sample-session-1"},{"name":"week","in":"query","required":true,"schema":{"type":"string"},"example":"2026-01-04","description":"First day of the window"}]
+    responses: {"200":{"description":"Deleted, or already gone","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":true},"existed":{"type":"boolean"}},"required":["ok","existed"]},"examples":{"sample":{"value":{"ok":true,"existed":true}}}}}},"400":{"description":"No week was sent","content":{"application/json":{"schema":{"$ref":"#/components/schemas/WeeklyReviewError"},"examples":{"sample":{"value":{"ok":false,"error":"week required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}

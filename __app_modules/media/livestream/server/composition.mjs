@@ -23,7 +23,10 @@ export async function installLivestream({ configService, rootLogger, eventBus, m
     loadProgram: (programPath) => livestreamConfigFiles.readYaml(
       path.isAbsolute(programPath) ? programPath : path.join(programsBasePath, programPath),
     ),
-    clock: () => Date.now(),
+    // The household's own channels (livestream/config.yml `channels`).
+    loadDefinitions: () => configService.getHouseholdAppConfig(null, 'livestream')?.channels ?? [],
+    // Programs compare the time of day, so they are handed a date.
+    clock: () => new Date(),
     random: Math.random,
     scheduler: new NodeApplicationScheduler(),
     logger: rootLogger.child({ module: 'livestream' }),

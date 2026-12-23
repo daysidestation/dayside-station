@@ -1,0 +1,24 @@
+# Lifelog settings. The only block today is the knowledge base, which reads
+# journal entries and asks follow-up questions over Telegram using an AI
+# model. It is off in the demo: it needs a Telegram bot and an AI provider,
+# and only one named server may write it.
+#
+# To turn it on: set enabled and write to true, set writer_env to the value
+# of DAYLIGHT_ENV on that server (docker in the container) and writer_host to
+# the container's fixed hostname, then restart. Any setting that fails its
+# check leaves the knowledge base off and the rest of the app running.
+knowledge:
+  enabled: false
+  write: false
+  writer_env: null        # must equal DAYLIGHT_ENV on the writing server
+  writer_host: null       # must equal that server's hostname
+  timezone: null          # null = each user's own time zone
+  max_runs_per_day: 4     # 1 to 4
+  post_entry_minutes: 15  # wait after an entry before reading it (1 to 60)
+  min_entry_chars: 200    # shorter entries are skipped
+  echo_enabled: true      # AI follow-up on long entries
+  echo_min_chars: 600     # must be at least min_entry_chars
+  sweep_at: '03:30'       # daily catch-up run, 24-hour HH:MM
+  quiz_max: 5             # fixed at 5
+  quiz_expiry_days: 7     # fixed at 7
+  model: null             # extraction model, e.g. openai/gpt-4o-mini

@@ -1,0 +1,25 @@
+# The house concierge: the voice and chat assistant that answers through
+# voice satellites (Home Assistant Voice devices) and the car. It needs an AI
+# provider and Home Assistant, which the demo household does not have, so no
+# satellites are listed and media search has no judge model.
+#
+# To turn it on: set up an AI provider and Home Assistant, then add one entry
+# per satellite under satellites. Each needs an id, its Home Assistant media
+# player, an area, the skills it may use, and token_ref: ENV:<variable name>
+# naming the environment variable that holds its access token. A satellite
+# whose token is missing is skipped.
+
+# Data the concierge may never read, whatever a satellite allows.
+policy:
+  scopes_denied:
+    - data:auth:**            # tokens and credentials
+    - data:finances:**        # budgets, transactions, payroll
+    - data:secrets:**
+
+satellites: []
+
+# Media requests ("play some jazz"). Used only once Home Assistant is set up.
+media:
+  # judge_model: openai/gpt-4o-mini   # optional; picks the best search match
+  # voice_sources: [plex]             # content sources voice requests search
+  max_queue_size: 50

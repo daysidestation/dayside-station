@@ -16,6 +16,8 @@ import { buildPhotoTitle, formatPhotoDate, orderPeopleByFace } from '#shared/con
 import { HouseholdHomeStateRepository } from "../adapters/HouseholdHomeStateRepository.mjs";
 import { HomeAssistantEntityGateway } from "../adapters/HomeAssistantEntityGateway.mjs";
 import { HomeAssistantHistoryGateway } from "../adapters/HomeAssistantHistoryGateway.mjs";
+import { YamlSavedHomeReadings } from "../adapters/persistence/YamlSavedHomeReadings.mjs";
+import { createNoOpGateway } from "../../../../../__capabilities/home-control/server/application/ports/IHomeAutomationGateway.mjs";
 
 /**
  * Create home automation API router
@@ -99,22 +101,23 @@ export function createHomeAutomationApiRouter(config) {
  * Create the home-dashboard Express router for /api/v1/home-dashboard.
  *
  * Composes the YAML config repository and the HomeAutomationContainer,
- * then produces a thin Express router. Returns `null` when `haGateway`
- * is unavailable (HA not configured) — caller should skip mounting.
+ * then produces a thin Express router. Without a connected Home Assistant the
+ * dashboard still opens: it reads `household/home/saved-readings.yml` when the
+ * household has one, and says that nothing is connected.
  *
  * @param {Object} config
  * @param {Object} [config.haGateway] - Home Assistant gateway
  * @param {Object} config.configService - ConfigService for household resolution
  * @param {Object} [config.logger] - Logger instance
- * @returns {import('express').Router|null}
+ * @returns {import('express').Router}
  */
 export function createHomeDashboardApiRouter(config) {
-  const { haGateway, configService, logger = console } = config;
-
-  if (!haGateway) {
-    logger.warn?.('home.dashboard.disabled', { reason: 'no haGateway' });
-    return null;
-  }
+  const { configService, logger = console } = config;
+  // An unconfigured provider arrives as null or as a stand-in that reports
+  // itself disconnected and implements only part of the port.
+  const connected = Boolean(config.haGateway) && config.haGateway.isConnected?.() !== false;
+  const haGateway = connected ? config.haGateway : createNoOpGateway();
+  if (!connected) logger.info?.('home.dashboard.not_connected', {});
 
   const configRepository = new YamlHomeDashboardConfigRepository({
     dataService,
@@ -125,11 +128,13 @@ export function createHomeDashboardApiRouter(config) {
   // One "now" for the history use cases and the history gateway: the window's
   // floored start and an open window's ceiled end come from the same clock.
   const clock = () => Date.now();
+  const saved = connected ? null : new YamlSavedHomeReadings({ dataService, configService, clock });
   const container = new HomeAutomationContainer({
     configRepository,
     haGateway,
-    entityGateway: new HomeAssistantEntityGateway({}, { gateway: haGateway, logger }),
-    historyGateway: new HomeAssistantHistoryGateway({}, { gateway: haGateway, logger, clock }),
+    connected,
+    entityGateway: saved ?? new HomeAssistantEntityGateway({}, { gateway: haGateway, logger }),
+    historyGateway: saved ?? new HomeAssistantHistoryGateway({}, { gateway: haGateway, logger, clock }),
     timeZone: configService.getHouseholdTimezone(),
     clock,
     logger,

@@ -9,6 +9,7 @@ export default function LessonApp({ itemLaunch, lessonPath, clear }) {
   const preview = useIsPreview();
   if (preview) return <p>Lesson · {lessonPath}</p>;
   if (itemLaunch) return <LessonItemExperience {...itemLaunch} />;
+  if (!lessonPath) return <p>No lesson was chosen. Open one from School or a media list.</p>;
   return <DirectLesson key={lessonPath} path={lessonPath} onExit={clear} />;
 }
 

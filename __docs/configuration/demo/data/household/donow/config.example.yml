@@ -1,0 +1,14 @@
+# Do Now: a parent sends one thing to happen right now on a household device
+# (a lesson on the piano tablet, a show on the living-room TV). The demo
+# household has no devices yet, so only the timing below is set.
+#
+# Approvals: requests wait this many seconds for a parent's answer.
+approvalTtlSeconds: 120
+
+# Turn these on once the devices exist in hardware/devices.yml:
+#   livingroomDeviceId: living-room-tv   # the TV that plays "watch this"
+#   pianoKioskDeviceParam: piano-tablet  # the piano tablet's ?device= name
+#   thermalPrinterLocation: kitchen      # the receipt printer for printed tasks
+# Approval pushes go to a parent's phone through Home Assistant; name its
+# notify service to turn them on:
+#   notifyService: notify.mobile_app_olive_phone

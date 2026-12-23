@@ -1,0 +1,14 @@
+# Where each outside service lives (Plex, Home Assistant, Immich, MQTT and so
+# on), one address per environment. The demo household reaches no outside
+# service, so none is listed; each feature that needs one logs that it is
+# disabled and carries on.
+#
+# A service is listed by name, with one URL per environment. The server uses
+# the entry for its environment (DAYLIGHT_ENV, or `env:` in system.yml) and
+# falls back to `default`:
+#
+#   plex:
+#     default: http://plex:32400
+#   homeassistant:
+#     default: http://homeassistant:8123
+{}

@@ -32,3 +32,10 @@ it('lets Close leave a pending action without applying the later acknowledgment'
   await act(async () => request.resolve({ ok: true }));
   expect(clear).toHaveBeenCalledTimes(1);
 });
+
+it('says plainly that the home controller is not connected', async () => {
+  DaysideAPI.mockClear().mockRejectedValue(Object.assign(new Error('HTTP 503: Service Unavailable - {"error":"x"}'), { status: 503 }));
+  render(<OfficeOff clear={vi.fn()} />);
+  expect(await screen.findByText(/home controller is not connected/)).toBeTruthy();
+  expect(screen.queryByText(/HTTP 503/)).toBeNull();
+});

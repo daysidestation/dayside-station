@@ -1,0 +1,8 @@
+# Device trust: which builds of the Daylight Station phone app may enroll a
+# signing key with this server (parents approve requests with these keys).
+# No phone can enroll in the demo: the list of allowed signing certificates is
+# empty. To allow your phones, add the SHA-256 digest of the certificate that
+# signs your build of the app (apksigner verify --print-certs shows it).
+allowed_packages:
+  - dev.daylightstation.daylight.phone
+allowed_signers: []

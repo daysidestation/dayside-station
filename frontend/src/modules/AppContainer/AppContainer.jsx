@@ -74,10 +74,13 @@ export default function AppContainer({ open, clear, participantLaunch, standalon
   if (!allowed) return <div role="alert">This app is unavailable on this screen.</div>;
   if (featureOff) return <FeatureOff feature={featureOff} />;
   if (!entry) {
+    const name = typeof app === 'string' && app ? `“${app}”` : 'that name';
     return (
-      <div>
-        <h2>App Container</h2>
-        <pre>{JSON.stringify({ app, param, open }, null, 2)}</pre>
+      <div className="app-container-missing" role="status">
+        <h2>There is no app here</h2>
+        <p>No app is called {name}. The address may be mistyped, or the app may open somewhere else.</p>
+        <button type="button" onClick={() => clear?.()}>Go back</button>
+        {standalone && <a href="/">Open the home page</a>}
       </div>
     );
   }

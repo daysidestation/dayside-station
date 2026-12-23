@@ -1,0 +1,20 @@
+# Party games (household/gaming/party-games/config.yml).
+# The games themselves are folders under gaming/games; the seeder writes them.
+defaults:
+  mute: false
+  timer_seconds: 15
+# Needs an AI key, so it is off.
+ai:
+  commentary: false
+  advisory_judgment: false
+team_presets:
+  - id: grown-ups-and-kids
+    name: Grown-ups against kids
+    teams:
+      - { name: The Grown-ups, color: '#3b82f6', members: [olive, popeye, sherlock] }
+      - { name: The Kids, color: '#f59e0b', members: [robin-hood, mickey, winnie, dorothy] }
+  - id: mixed
+    name: Mixed teams
+    teams:
+      - { name: Team Anchor, color: '#10b981', members: [popeye, mickey, dorothy] }
+      - { name: Team Umbrella, color: '#ef4444', members: [olive, robin-hood, winnie] }

@@ -1,0 +1,28 @@
+# Stream channels (household/livestream/config.yml): small radio stations for the
+# house. Each is listed as off until somebody presses Start; nothing here plays by
+# itself. Files are paths under the media folder.
+#
+#   ambient    silence, or file:<path> to loop when nothing is queued
+#   playlist   queued when the channel is started
+#   soundboard buttons on the channel's page: force plays now, otherwise it is queued
+
+channels:
+  - name: Kitchen Radio
+    description: Music-box tunes for cooking
+    ambient: silence
+    playlist:
+      - audio/music-box/02-kitchen-waltz.wav
+      - audio/music-box/03-counting-stairs.wav
+      - audio/music-box/01-evening-music-box.wav
+    soundboard:
+      - { label: Dinner bell, file: audio/chimes/doorbell.wav, force: true }
+      - { label: Fanfare, file: audio/chimes/fanfare.wav, force: true }
+
+  - name: Bedtime
+    description: Rain and slow surf
+    ambient: file:audio/calm/01-rain-on-the-roof.wav
+    playlist:
+      - audio/chimes/bedtime.wav
+      - audio/calm/02-slow-surf.wav
+    soundboard:
+      - { label: Bedtime chime, file: audio/chimes/bedtime.wav, force: true }

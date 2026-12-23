@@ -5,15 +5,16 @@ import ProgramStatus from "./ProgramStatus.jsx";
 
 const DJBoard = ({ channel, onBack }) => {
   const [status, setStatus] = useState(null);
+  const path = `/api/v1/livestream/${encodeURIComponent(channel)}`;
 
   const refresh = useCallback(async () => {
     try {
-      const data = await DaysideAPI(`/api/v1/livestream/${channel}`);
+      const data = await DaysideAPI(path);
       setStatus(data);
     } catch (err) {
       console.error('DJBoard refresh error:', err.message);
     }
-  }, [channel]);
+  }, [path]);
 
   useEffect(() => { refresh(); }, [refresh]);
 
@@ -37,31 +38,29 @@ const DJBoard = ({ channel, onBack }) => {
     return () => ws?.close();
   }, [channel]);
 
-  const queueFile = async () => {
-    const file = prompt('File path:');
-    if (file) {
-      await DaysideAPI(`/api/v1/livestream/${channel}/queue`, { files: [file] }, 'POST');
-      refresh();
-    }
+  const queueFile = async (file) => {
+    if (!file) return;
+    await DaysideAPI(`${path}/queue`, { files: [file] }, 'POST');
+    refresh();
   };
 
   const forcePlay = async (file) => {
-    await DaysideAPI(`/api/v1/livestream/${channel}/force`, { file }, 'POST');
+    await DaysideAPI(`${path}/force`, { file }, 'POST');
     refresh();
   };
 
   const skip = async () => {
-    await DaysideAPI(`/api/v1/livestream/${channel}/skip`, {}, 'POST');
+    await DaysideAPI(`${path}/skip`, {}, 'POST');
     refresh();
   };
 
   const stop = async () => {
-    await DaysideAPI(`/api/v1/livestream/${channel}/stop`, {}, 'POST');
+    await DaysideAPI(`${path}/stop`, {}, 'POST');
     refresh();
   };
 
   const removeFromQueue = async (index) => {
-    await DaysideAPI(`/api/v1/livestream/${channel}/queue/${index}`, {}, 'DELETE');
+    await DaysideAPI(`${path}/queue/${index}`, {}, 'DELETE');
     refresh();
   };
 
@@ -91,7 +90,7 @@ const DJBoard = ({ channel, onBack }) => {
         <div className="transport">
           <button onClick={stop}>Stop</button>
           <button onClick={skip}>Skip</button>
-          <button onClick={queueFile}>+ Add</button>
+          <button onClick={() => queueFile(prompt('File path:'))}>+ Add</button>
         </div>
 
         <ProgramStatus channel={channel} status={status} onUpdate={refresh} />
@@ -104,7 +103,7 @@ const DJBoard = ({ channel, onBack }) => {
           </div>
         ) : (
           <div className="now-playing">
-            <div className="track-name">Idle — ambient</div>
+            <div className="track-name">Nothing playing</div>
           </div>
         )}
 

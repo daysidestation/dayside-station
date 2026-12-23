@@ -1,0 +1,35 @@
+# A small exercise shelf written for the demo: words only, no pictures or video.
+version: 1
+exercises:
+  air-squat: { slug: air-squat, name: Air Squat, description: Sit back as if a chair had been promised., instructions: [Stand with feet shoulder width apart., Bend your knees and lower your hips., Press the floor away and stand tall.], targetMuscles: [thighs], groups: [legs], equipment: [body-weight] }
+  calf-raise: { slug: calf-raise, name: Calf Raise, description: Look over the hedge., instructions: [Stand near a wall for balance., Rise onto your toes., Lower slowly.], targetMuscles: [calves], groups: [legs], equipment: [body-weight] }
+  forearm-curl: { slug: forearm-curl, name: Forearm Curl, description: The sailor's favorite. The can is optional., instructions: [Hold a weight with your palm up., Curl your wrist toward you., Lower slowly.], targetMuscles: [forearms], groups: [arms], equipment: [dumbbell] }
+  plank: { slug: plank, name: Plank, description: Lie very still and call it exercise., instructions: [Rest on your forearms and toes., Keep a straight line from head to heels., Breathe.], targetMuscles: [abdominals], groups: [core], equipment: [body-weight] }
+  star-jump: { slug: star-jump, name: Star Jump, description: Pretend to be a star. Then stop. Then do it again., instructions: [Stand tall., Jump with arms and legs out wide., Jump back in.], targetMuscles: [thighs, calves], groups: [legs], equipment: [body-weight] }
+  wall-push-up: { slug: wall-push-up, name: Wall Push-Up, description: Try to move the house., instructions: [Place your hands on a wall., Bend your elbows and lean in., Push back out.], targetMuscles: [chest], groups: [arms], equipment: [body-weight] }
+muscles:
+  abdominals: { slug: abdominals, name: Abdominals, group: core }
+  calves: { slug: calves, name: Calves, group: legs }
+  chest: { slug: chest, name: Chest, group: arms }
+  forearms: { slug: forearms, name: Forearms, group: arms }
+  thighs: { slug: thighs, name: Thighs, group: legs }
+muscleGroups:
+  arms: { slug: arms, name: Arms and Chest, muscles: [chest, forearms] }
+  core: { slug: core, name: Core, muscles: [abdominals] }
+  legs: { slug: legs, name: Legs, muscles: [calves, thighs] }
+equipment:
+  body-weight: { slug: body-weight, name: No Equipment }
+  dumbbell: { slug: dumbbell, name: Dumbbell }
+byGroup:
+  arms: [forearm-curl, wall-push-up]
+  core: [plank]
+  legs: [air-squat, calf-raise, star-jump]
+byMuscle:
+  abdominals: [plank]
+  calves: [calf-raise, star-jump]
+  chest: [wall-push-up]
+  forearms: [forearm-curl]
+  thighs: [air-squat, star-jump]
+byEquipment:
+  body-weight: [air-squat, calf-raise, plank, star-jump, wall-push-up]
+  dumbbell: [forearm-curl]

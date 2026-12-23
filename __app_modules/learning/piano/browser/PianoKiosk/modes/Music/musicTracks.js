@@ -1,5 +1,7 @@
 // Pure mappers for the Music mode. No DOM.
 
+const NOT_TRACKS = new Set(['image', 'document', 'notation', 'unknown']);
+
 /**
  * Map a /api/v1/queue response to playable music tracks, dropping unplayable
  * items. Plex audio hierarchy: grandparentTitle = artist, parentTitle = album.
@@ -8,7 +10,8 @@ export function toMusicTracks(queueResponse) {
   const items = queueResponse?.items;
   if (!Array.isArray(items)) return [];
   return items
-    .filter((it) => it && it.mediaUrl)
+    // An album kept as a folder also lists its cover and settings; those are not tracks.
+    .filter((it) => it && it.mediaUrl && !NOT_TRACKS.has(it.mediaType))
     .map((it, i) => ({
       contentId: it.contentId || it.id || null,
       mediaUrl: it.mediaUrl,

@@ -1,0 +1,27 @@
+# Printable sheets: pages of QR codes that work as an input device (scan a
+# code to log something). The only sheets the code can fill today are for the
+# kitchen scale (food density, containers, scan commands), and the demo
+# household has no kitchen scale, so no sheet is defined. The page defaults
+# below apply to any sheet added later.
+#
+# A sheet is served at /api/v1/sheets/<id>.pdf. Each block names a source
+# registered in code (nutrition.density, nutrition.containers,
+# nutrition.controls, nutrition.foods), never literal codes. Example:
+#   sheets:
+#     fridge:
+#       blocks:
+#         - title: Commands
+#           source: nutrition.controls
+#           grid: { cols: 3, rows: 1 }
+#           cell: { kind: qr-icon, aspect: 1.788, max_w_pt: 132, gap_pt: 26 }
+# Read at boot: restart the backend after editing.
+
+defaults:
+  page: { size: letter, margin_pt: 28 }   # letter | a4
+  cell: { kind: qr, gap_pt: 8 }
+  # justify spreads each row across the page, so the space between codes grows
+  # and a hand scanner is less likely to catch the neighbouring code.
+  align: justify
+  title_height_pt: 14
+
+sheets: {}

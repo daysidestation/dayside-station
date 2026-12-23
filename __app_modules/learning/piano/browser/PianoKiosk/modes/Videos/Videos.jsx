@@ -26,9 +26,9 @@ import { buildWatchLogPayload, courseLaunchId } from './watchLog.js';
 import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import LessonReopenCard from './LessonReopenCard.jsx';
 import { coursesDisabledFor } from '../../courseAccessPolicy.js';
+import { bareId as idOf, childPath, contentSegment, idSegment, parentPath } from '../../contentPaths.js';
 import { getInstalledPianoIntro, pianoIntroEdition, readPianoIntro } from './installedPianoIntro.js';
 
-const idOf = (raw) => String(raw || '').replace(/^plex:/, '');
 const PianoIntro = lazy(() => import('./PianoIntro.jsx'));
 
 // How long the screen-awake hold outlives a lecture dropping out of "playing".
@@ -182,7 +182,7 @@ export function CourseGridRoute({ groups, starter = false, openIntro = false }) 
       <p className="piano-mode__placeholder" role="status">{PENDING_CAPTION}</p>
     );
   }
-  const select = (item) => { logger.info('piano.course-open', { id: item.id }); navigate(idOf(item.id)); };
+  const select = (item) => { logger.info('piano.course-open', { id: item.id }); navigate(idSegment(item.id)); };
   if (!starter) return <CourseGrid groups={groups} onSelect={select} />;
   // The starter course sits behind the same cap and lesson gate as every other
   // course, its direct URL included. It never enters the lecture player.
@@ -251,14 +251,15 @@ export function CourseDetailRoute() {
   const gate = usePianoLessonGate(currentUser);
   const capped = useVideoCapRedirect(gate, currentUser, 'course', logger);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { speakerConnected } = usePianoMidi();
   const playable = usePianoCoursePlayable(idOf(courseId), currentUser);
   const course = useMemo(() => ({ id: courseId }), [courseId]);
   const onPlay = useCallback((item) => {
     const contentId = lectureContentId(item);
     logger.info('piano.video-play', { contentId });
-    navigate(`${contentId}`);
-  }, [navigate, logger]);
+    navigate(childPath(pathname, contentSegment(contentId)));
+  }, [navigate, logger, pathname]);
 
   if (capped) return <Navigate to={basePath} replace />;
   if (isSubcourseShow(playable.info)) {
@@ -321,8 +322,8 @@ export function LecturePlayerRoute({ PlayerComponent = PianoVideoPlayer }) {
   // (an unstable onBack would defeat the memo and remount the video).
   const goBack = useCallback(() => {
     if (advancingRef.current) return;
-    navigate('..', { relative: 'path' });
-  }, [navigate]);
+    navigate(parentPath(location.pathname));
+  }, [navigate, location.pathname]);
   // "Stop for today" means out of the lesson: the piano home, not the course list.
   const stopForDay = useCallback(() => navigate(basePath), [navigate, basePath]);
 
@@ -374,7 +375,7 @@ export function LecturePlayerRoute({ PlayerComponent = PianoVideoPlayer }) {
     }
     if (!nextLecture) {
       getLogger().child({ component: 'piano-videos' }).info('piano.video.auto-advance-end-of-course', { courseId });
-      navigate('..', { relative: 'path' });
+      navigate(parentPath(location.pathname));
       return;
     }
     advancingRef.current = true;
@@ -384,7 +385,7 @@ export function LecturePlayerRoute({ PlayerComponent = PianoVideoPlayer }) {
     // the same batched commit (see advancingRef comment above); replacing
     // instead of pushing keeps that a no-op history-wise, so the natural path
     // nets exactly one new history entry instead of a spurious extra one.
-    navigate(`../${nextId}`, { relative: 'path', replace: true });
+    navigate(childPath(parentPath(location.pathname), contentSegment(nextId)), { replace: true });
   }, [checkpoint, checkpointPending, courseId, currentUser, lecture, lectureId, location.pathname, navigate, nextLecture, source]);
 
   // Keep the tablet screen awake while the lecture plays (passive playback

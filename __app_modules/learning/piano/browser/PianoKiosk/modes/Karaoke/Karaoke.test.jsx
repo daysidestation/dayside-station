@@ -74,3 +74,13 @@ describe('KaraokeBrowser — speaker gate', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 });
+
+describe('KaraokeBrowser with no song library', () => {
+  it('says so when no library is set up, and when it could not be loaded', () => {
+    const { rerender } = render(<KaraokeBrowser playable={{ items: null, parents: null, loading: false, error: null }} onSelect={() => {}} />);
+    expect(screen.getByText('No songs have been set up yet.')).toBeTruthy();
+    rerender(<KaraokeBrowser playable={{ items: null, parents: null, loading: false, error: 'HTTP 503' }} onSelect={() => {}} />);
+    expect(screen.getByText('The songs could not be loaded.')).toBeTruthy();
+    expect(screen.queryByText(/503/)).toBeNull();
+  });
+});

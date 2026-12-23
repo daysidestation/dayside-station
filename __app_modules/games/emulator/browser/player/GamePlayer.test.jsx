@@ -160,6 +160,13 @@ describe('GamePlayer calls through the host', () => {
     expect(screen.queryByTestId('console')).toBeNull();
   });
 
+  it('a library that does not load is explained in plain words', async () => {
+    api.mockRejectedValue(new Error('HTTP 404 {"error":"nope"}'));
+    render(<GamePlayer host={{ deviceId: null }} renderShell={shell} />);
+    expect(await screen.findByText(/Video games are not available right now/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('404');
+  });
+
   it('a refused admission returns to the shell with nothing mounted', async () => {
     api.mockImplementation((path) => (path === 'api/v1/emulator/library' ? Promise.resolve(library('none')) : Promise.resolve({})));
     const host = makeHost({ admission: { admit: vi.fn(() => Promise.resolve({ matched: false })) } });

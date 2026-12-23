@@ -1,0 +1,24 @@
+# Camera cold archive: daily jobs that index and keep clips from the household
+# cameras and recorder. Off in the demo household: it has no cameras, and the
+# jobs are not scheduled. To turn it on, add each camera (its id from
+# hardware/devices.yml, plus a camera-nvr device with an auth_ref), list them
+# under cameras, set archive.enabled to true, and schedule the camera-ledger
+# and camera-archive jobs.
+cameras: []                 # e.g. - { id: front-door-camera, nvrChannel: 0 }
+
+sources:
+  footageFrom: nvr
+  metadataFrom: camera
+  streamType: sub
+
+ledger:
+  dayOffset: -1             # archive the completed day, not the current one
+
+archive:
+  enabled: false
+  dayOffset: -1
+
+storage:
+  hotPath: /usr/src/app/media/archives/camera
+  workDir: /tmp/camera-archive
+  ledgerPaths: []

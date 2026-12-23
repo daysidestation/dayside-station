@@ -1,2 +1,18 @@
 // AppContainer styles
 // Art app styles removed — display content now handled by __app_modules/Displayer/
+
+// An address that names no app: words in place of the app.
+.app-container-missing {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1rem;
+  min-height: 60vh;
+  padding: 2rem;
+  text-align: center;
+
+  h2,
+  p { margin: 0; }
+  p { max-width: 34rem; }
+  button { min-height: 2.75rem; padding: 0 1.25rem; font: inherit; cursor: pointer; }
+}

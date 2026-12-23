@@ -38,6 +38,40 @@ describe('ChannelManager', () => {
     vi.clearAllMocks();
   });
 
+  describe('channels the household wrote down', () => {
+    let runtime;
+    let written;
+    beforeEach(() => {
+      runtime = makeMockRuntime();
+      written = [{ name: 'Kitchen Radio', description: 'Tunes', ambient: 'file:a/rain.wav', playlist: ['a/one.wav', 'a/two.wav'] }];
+      manager = new ChannelManager({
+        broadcastEvent: mockBroadcast, createChannelRuntime: vi.fn(() => runtime), loadProgram: vi.fn(),
+        loadDefinitions: () => written, clock: () => new Date(0), random: () => 0.5, scheduler: { after: () => () => {} }, logger: mockLogger,
+      });
+    });
+
+    it('lists them as off and starts nothing', () => {
+      expect(manager.listChannels()).toEqual([expect.objectContaining({ name: 'Kitchen Radio', status: 'off', saved: true, description: 'Tunes' })]);
+      expect(runtime.play).not.toHaveBeenCalled();
+      expect(() => manager.getStatus('Kitchen Radio')).toThrow('not found');
+    });
+
+    it('starts one with its settings and playlist, and shows it off again once stopped', () => {
+      manager.start('Kitchen Radio');
+      expect(runtime.play).toHaveBeenCalledWith('a/one.wav');
+      expect(manager.listChannels()).toEqual([expect.objectContaining({ status: 'playing', ambient: 'file:a/rain.wav', queue: ['a/two.wav'], saved: true })]);
+      manager.destroy('Kitchen Radio');
+      expect(manager.listChannels()[0].status).toBe('off');
+    });
+
+    it('lists other channels after them, and survives a file it cannot read', () => {
+      manager.start('den');
+      expect(manager.listChannels().map((channel) => channel.name)).toEqual(['Kitchen Radio', 'den']);
+      written = null;
+      expect(manager.listChannels().map((channel) => channel.name)).toEqual(['den']);
+    });
+  });
+
   describe('create', () => {
     it('creates a named channel', () => {
       manager.create('yoto', { bitrate: 96, ambient: 'silence' });

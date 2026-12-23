@@ -1,0 +1,28 @@
+# Parent approvals: a child's kiosk asks, a parent's phone answers, and a yes
+# becomes a State Gates claim. Olive Oyl and Popeye are the approvers. No request
+# types are set in the demo: each one names the kiosk that may ask, and the
+# household has no devices yet. A type also needs its entitlement and claim
+# type in state-gates/config.yml.
+schema: daylight.approvals/v1
+approver_groups:
+  parents: [olive, popeye]
+request_types: {}
+# Example, once a tablet named "tablet" is in hardware/devices.yml:
+#   tablet.games:
+#     label: play a game on the tablet
+#     entitlement: tablet.games.play
+#     claim_type: approvals.tablet-games.granted
+#     subjects: [robin-hood, mickey, winnie]
+#     requesters: [tablet]
+#     approvers: parents
+#     quorum: 1
+#     tier: low
+#     expires_after: PT20M
+#     limits: { open_per_subject: 1, per_day: 3 }
+#     conditions:
+#       default_terms: { minutes: 15 }
+#       presets:
+#         - { id: 15m, label: 15 min, terms: { minutes: 15 } }
+#         - { id: today, label: Rest of today, terms: { until: end_of_day } }
+#       custom: [minutes]
+#       minutes: { min: 5, max: 60 }

@@ -17,12 +17,15 @@ import { GetCourseProgress } from './usecases/GetCourseProgress.mjs';
 import { GetPlayableUnits } from './usecases/GetPlayableUnits.mjs';
 import { GetRecentCourseActivity } from './usecases/GetRecentCourseActivity.mjs';
 import { GetPianoDesk } from './usecases/GetPianoDesk.mjs';
+import { createCourseSources, isLocalCourseId } from './courseSources.mjs';
 
 export class PianoContainer {
   #curriculumIndex;
 
   #studioDatastore;
   #fitnessPlayableService;
+  #localCourses;
+  #courseSources;
   #userVideoProgressStore;
   #composerSongStore;
   #configProjection;
@@ -54,6 +57,11 @@ export class PianoContainer {
     this.#composerSongStore = composerSongStore;
     this.#configProjection = configProjection;
     this.#plexClient = plexClient;
+    // Courses kept as folders in the household's own media (`files:` ids); null without them.
+    this.#localCourses = arguments[0]?.localCourses ?? null;
+    this.#courseSources = this.#localCourses
+      ? createCourseSources({ playables: fitnessPlayableService, directory: plexClient, local: this.#localCourses })
+      : { playables: fitnessPlayableService, directory: plexClient };
     this.#learningService = learningService;
     // School's learner assignment store, read only to tell whether a
     // co-progress lockout is standing in front of today's assigned lesson.
@@ -72,15 +80,16 @@ export class PianoContainer {
     return this.#composerSongStore;
   }
 
-  /** Course endpoints 503 when the Plex-backed playable service isn't wired. */
-  isCourseServiceConfigured() {
-    return !!this.#fitnessPlayableService;
+  /** Course endpoints 503 when the library a course id names isn't wired (any library, with no id). */
+  isCourseServiceConfigured(courseId = null) {
+    if (courseId === null) return !!this.#courseSources.playables;
+    return isLocalCourseId(courseId) ? !!this.#localCourses : !!this.#fitnessPlayableService;
   }
 
   getCourseProgress() {
     if (!this.#getCourseProgress) {
       this.#getCourseProgress = new GetCourseProgress({
-        fitnessPlayableService: this.#fitnessPlayableService,
+        fitnessPlayableService: this.#courseSources.playables,
         userVideoProgressStore: this.#userVideoProgressStore,
         configProjection: this.#configProjection,
         logger: this.#logger,
@@ -92,7 +101,7 @@ export class PianoContainer {
   getPlayableUnits() {
     if (!this.#getPlayableUnits) {
       this.#getPlayableUnits = new GetPlayableUnits({
-        fitnessPlayableService: this.#fitnessPlayableService,
+        fitnessPlayableService: this.#courseSources.playables,
         userVideoProgressStore: this.#userVideoProgressStore,
         configProjection: this.#configProjection,
         learningService: this.#learningService,
@@ -104,9 +113,9 @@ export class PianoContainer {
     return this.#getPlayableUnits;
   }
 
-  /** Activity endpoint 503s without the Plex-backed services. */
+  /** Recent course activity needs one library with both a course list and its lessons. */
   isActivityConfigured() {
-    return !!this.#fitnessPlayableService && !!this.#plexClient;
+    return !!this.#localCourses || (!!this.#fitnessPlayableService && !!this.#plexClient);
   }
 
   getPianoDesk() {
@@ -126,10 +135,10 @@ export class PianoContainer {
   getRecentCourseActivity() {
     if (!this.#getRecentCourseActivity) {
       this.#getRecentCourseActivity = new GetRecentCourseActivity({
-        fitnessPlayableService: this.#fitnessPlayableService,
+        fitnessPlayableService: this.#courseSources.playables,
         userVideoProgressStore: this.#userVideoProgressStore,
         configProjection: this.#configProjection,
-        plexClient: this.#plexClient,
+        plexClient: this.#courseSources.directory,
         logger: this.#logger,
         schoolAssignments: this.#schoolAssignments,
       });

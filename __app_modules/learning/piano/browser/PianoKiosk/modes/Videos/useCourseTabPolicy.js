@@ -15,8 +15,7 @@ import {
   tabOwnsCourse,
   resolveEffectivePolicy,
 } from './courseTabPolicy.js';
-
-const ratingKeyOf = (c) => String(c || '').replace(/^plex:/, '');
+import { listPath } from '../../contentPaths.js';
 
 export function useCourseTabPolicy(videos, courseId, userPolicy) {
   const tabs = useMemo(() => resolveTabPolicies(videos), [videos]);
@@ -38,7 +37,7 @@ export function useCourseTabPolicy(videos, courseId, userPolicy) {
     let cancelled = false;
     Promise.all(
       pendingKey.split(',').map((c) =>
-        DaysideAPI(`api/v1/list/plex/${ratingKeyOf(c)}`)
+        DaysideAPI(listPath(c))
           .then((r) => [c, (r?.items ?? []).map((it) => it?.id).filter(Boolean)])
           // A failed lookup resolves to "no members", i.e. not a member, i.e.
           // no speed control. Failing closed beats failing open here.

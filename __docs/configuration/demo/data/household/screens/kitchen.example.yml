@@ -1,5 +1,7 @@
 # A kitchen display for the demo household: open /screen/kitchen on a tablet
-# or TV. Uses only widgets that need no outside service.
+# or TV. The songs come from the household's own list
+# (content/lists/menus/sing-together.yml). The weather is a made-up forecast the
+# demo saves; without one the panel says that weather is not connected.
 screen: kitchen
 route: /screen/kitchen
 resolution:
@@ -7,6 +9,16 @@ resolution:
   height: 720
 input:
   type: touch
+
+data:
+  weather:
+    source: /api/v1/home/weather
+    refresh: 900
+
+screensaver:
+  widget: art
+  idle: 900
+  preset: fresh-air
 
 theme:
   panel-bg: rgba(0, 0, 0, 0.6)
@@ -23,9 +35,17 @@ layout:
     - direction: column
       basis: 30%
       shrink: 0
+      gap: 1rem
       children:
         - widget: clock
+        - widget: weather
+          shrink: 0
+        - widget: calendar
+          grow: 1
     - direction: column
       grow: 1
       children:
-        - widget: calendar
+        - widget: menu
+          grow: 1
+          props:
+            source: sing-together

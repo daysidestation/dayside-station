@@ -1,0 +1,12 @@
+# Agendas: the household's planned programs (a weekly family night, a game
+# night), each a series of dated lists people launch from a screen. Agendas
+# are created in Admin > Content > Agendas; this file only turns the feature on.
+enabled: true
+
+# Keep each series' upcoming programs written in the background. Leave this on
+# for the one server that owns the data folder; a second server pointed at the
+# same folder (a development copy) should set it to false.
+program_jobs: true
+
+# `migration:` (series_id, legacy_list_id, game_definition_id) moves an older
+# menu list into an agenda series. A new household has nothing to move.

@@ -171,7 +171,7 @@ export function useDeniedShows(config) {
 
 const FitnessShow = ({ deniedShows, showId: rawShowId, episodeId: preSelectEpisodeId, onBack: _onBack, viewportRef, setFitnessPlayQueue, onPlay }) => {
   // Parse showId - strip any prefix (e.g., "plex:662027" -> "662027")
-  // The fitness API assumes plex source, so we only need the numeric ID
+  // The fitness API knows its content source, so only the source's own id is needed
   const showId = rawShowId?.replace(/^[a-z]+:/i, '') || rawShowId;
 
   const [showData, setShowData] = useState(null);
@@ -291,8 +291,8 @@ const FitnessShow = ({ deniedShows, showId: rawShowId, episodeId: preSelectEpiso
 
     try {
       setLoading(true);
-      // Fitness API assumes plex source - no need to specify it in URL
-      const response = await DaysideAPI(`/api/v1/fitness/show/${showId}/playable`);
+      // Encoded: a show from the household's own files is a folder path
+      const response = await DaysideAPI(`/api/v1/fitness/show/${encodeURIComponent(showId)}/playable`);
       if (request !== requestId.current) return;
       // If this is a playlist, create virtual seasons for pagination and
       // sort episodes by rating DESC so the top-starred ones appear first.
@@ -617,6 +617,8 @@ const FitnessShow = ({ deniedShows, showId: rawShowId, episodeId: preSelectEpiso
       if (!episodeUrl && plexId) {
         // Construct the URL using the new API proxy path
         episodeUrl = `/api/v1/stream/plex:${plexId}`;
+      } else if (!episodeUrl && /^[a-z][a-z0-9-]*:/.test(String(episode.id))) {
+        episodeUrl = `/api/v1/stream/${encodeURI(episode.id)}`;
       }
 
       const { resolvedSeconds, normalizedProgress } = deriveResumeMeta(episode);

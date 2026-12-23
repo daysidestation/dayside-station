@@ -1,0 +1,14 @@
+# When the household may be interrupted, and how often about the same thing
+# (Admin, System, Notifications). Minutes per kind of notification; anything not
+# listed uses `default`. No phone or bot is connected to the demo, so these
+# settings are shown but nothing leaves the house.
+quiet_hours:
+  enabled: true
+  start: "20:30"
+  end: "06:45"
+cooldowns:
+  default: 60
+  ceremony: 720
+  school: 180
+  approval: 5
+  household_alert: 30

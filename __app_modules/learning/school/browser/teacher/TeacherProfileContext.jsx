@@ -26,6 +26,8 @@ export function TeacherProfileProvider({ children }) {
   const schoolApi = useSchoolApi();
   const [status, setStatus] = useState('loading');
   const [configured, setConfigured] = useState(false);
+  // The server answered and has no teachers list; a failed read is not that.
+  const [notSetUp, setNotSetUp] = useState(false);
   const [teachers, setTeachers] = useState([]);
   const [currentId, setCurrentId] = useState(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -37,6 +39,7 @@ export function TeacherProfileProvider({ children }) {
       const list = teacherResponse.ok && Array.isArray(teacherResponse.data?.teachers)
         ? teacherResponse.data.teachers : [];
       setConfigured(Boolean(teacherResponse.ok && teacherResponse.data?.configured));
+      setNotSetUp(Boolean(teacherResponse.ok && !teacherResponse.data?.configured));
       setTeachers(list);
       const stored = claimStore.get();
       const storedId = list.some((teacher) => teacher.id === stored) ? stored : null;
@@ -75,6 +78,7 @@ export function TeacherProfileProvider({ children }) {
   const value = useMemo(() => ({
     status,
     configured,
+    notSetUp,
     teachers,
     currentTeacher: teachers.find((teacher) => teacher.id === currentId) ?? null,
     claim,
@@ -82,7 +86,7 @@ export function TeacherProfileProvider({ children }) {
     pickerOpen,
     openPicker,
     closePicker,
-  }), [status, configured, teachers, currentId, claim, release, pickerOpen, openPicker, closePicker]);
+  }), [status, configured, notSetUp, teachers, currentId, claim, release, pickerOpen, openPicker, closePicker]);
 
   return <TeacherProfileContext.Provider value={value}>{children}</TeacherProfileContext.Provider>;
 }

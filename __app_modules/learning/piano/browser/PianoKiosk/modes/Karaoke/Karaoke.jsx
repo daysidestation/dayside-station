@@ -8,11 +8,12 @@ import { usePianoCoursePlayable } from '../Videos/usePianoCoursePlayable.js';
 import { lectureContentId } from '../Videos/lectureMeta.js';
 import SingalongPlayer from '../Singalong/SingalongPlayer.jsx';
 import { SkeletonGrid } from '../../Skeleton.jsx';
+import PianoEmpty from '../../PianoEmpty.jsx';
+import { bareId as idOf, contentSegment } from '../../contentPaths.js';
 import { parseSongs, categoriesOf, filterSongs, categoryHue, songArt } from './karaokeBrowse.js';
 import { MaterialGlyph } from '../../producer/MaterialGlyph.jsx';
 import Icon from '../../../ui/icons/Icon.jsx';
 
-const idOf = (raw) => String(raw || '').replace(/^plex:/, '');
 
 /**
  * Karaoke — a purpose-built SONG browser for a single Plex karaoke show (its
@@ -30,7 +31,7 @@ export function Karaoke({ showId: showIdProp, startFresh = true }) {
   // Reusable song browser: defaults to the Karaoke show, but Play-along points it
   // at the Backing Tracks show (same seasons-as-tabs + song-list UX). `startFresh`
   // (true for karaoke & play-along) makes every pick start at 0 — no resume.
-  const showId = idOf(showIdProp ?? config.karaoke?.plexShow);
+  const showId = idOf(showIdProp ?? config.karaoke?.show ?? config.karaoke?.plexShow);
   const playable = usePianoCoursePlayable(showId);
   const { speakerConnected } = usePianoMidi();
 
@@ -47,7 +48,7 @@ function KaraokeBrowseRoute({ playable, speakerDisabled }) {
   const logger = useMemo(() => getLogger().child({ component: 'piano-karaoke' }), []);
   const onSelect = useCallback((song) => {
     logger.info('piano.karaoke-play', { id: song.id });
-    navigate(`${song.id}`);
+    navigate(contentSegment(song.id));
   }, [navigate, logger]);
   return <KaraokeBrowser playable={playable} onSelect={onSelect} speakerDisabled={speakerDisabled} />;
 }
@@ -71,6 +72,15 @@ export function KaraokeBrowser({ playable, onSelect, speakerDisabled }) {
   // "All" mixes categories together, so each card needs its own category label;
   // a single selected category is self-evident from the tab.
   const showCategory = category === 'All';
+
+  // Not waiting for anything: no song library is set up, or it failed to load.
+  if (items === null && playable.loading === false) {
+    return (
+      <section className="piano-mode piano-karaoke">
+        <PianoEmpty message={playable.error ? 'The songs could not be loaded.' : 'No songs have been set up yet.'} />
+      </section>
+    );
+  }
 
   if (items === null) {
     return (

@@ -1,0 +1,4 @@
+# Hot and cold storage for large lifelog files: which harvested services move
+# old entries into yearly archive files, and when. The demo household harvests
+# nothing and schedules no archive job, so no service is listed.
+services: {}

@@ -6,7 +6,7 @@ const ProgramStatus = ({ channel, status, onUpdate }) => {
   if (!status.activeProgram) return null;
 
   const sendInput = async (choice) => {
-    await DaysideAPI(`/api/v1/livestream/${channel}/input/${choice}`, {}, 'POST');
+    await DaysideAPI(`/api/v1/livestream/${encodeURIComponent(channel)}/input/${choice}`, {}, 'POST');
     onUpdate?.();
   };
 
