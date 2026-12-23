@@ -82,6 +82,13 @@ describe('FilesystemLocalMediaRepository', () => {
     expect(thumbnailGenerator.generate).toHaveBeenCalledOnce();
   });
 
+  test('uses the picture kept beside a video instead of a frame of it', async () => {
+    fs.writeFileSync(path.join(mediaBasePath, 'video', 'movie.jpg'), 'chosen');
+    const result = await repository.getThumbnailResource('video/movie.mp4');
+    expect((await readStream(result.resource.open())).toString()).toBe('chosen');
+    expect(thumbnailGenerator.generate).not.toHaveBeenCalled();
+  });
+
   test('preserves unsupported and failed-generation outcomes', async () => {
     expect(await repository.getThumbnailResource('notes.txt')).toEqual({ kind: 'unsupported' });
     thumbnailGenerator.generate.mockRejectedValueOnce(new Error('ffmpeg failed'));

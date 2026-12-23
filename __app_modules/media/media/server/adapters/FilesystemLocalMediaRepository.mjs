@@ -100,6 +100,16 @@ export class FilesystemLocalMediaRepository extends ILocalMediaRepository {
     if (resolved.kind !== 'found') return resolved;
 
     const extension = path.extname(resolved.fullPath).toLowerCase();
+    if (VIDEO_EXTENSIONS.has(extension)) {
+      // A picture kept beside a video, under the same name, was chosen for it.
+      const stem = mediaId.slice(0, -extension.length);
+      for (const pictureExtension of ['.jpg', '.jpeg', '.png', '.webp']) {
+        const picture = this.#resolve(`${stem}${pictureExtension}`);
+        if (picture.kind === 'found') {
+          return { kind: 'found', resource: mediaResource(picture.fullPath, MIME_TYPES[pictureExtension] || 'image/jpeg', picture.stat) };
+        }
+      }
+    }
     const cacheKey = crypto
       .createHash('md5')
       .update(`${resolved.fullPath}:${resolved.stat.mtimeMs}`)
