@@ -2,6 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createCanvas, loadImage } from 'canvas';
+import express from 'express';
+import request from 'supertest';
 import { TIME_ZONE, TODAY, renderDemoHousehold, snapshotTree } from '../../_lib/demoHousehold.mjs';
 import { seedMedia } from '../../../tools/config/demo/media.mjs';
 import { seedScreens } from '../../../tools/config/demo/screens.mjs';
@@ -9,6 +12,7 @@ import { seedFinance } from '../../../tools/config/demo/finance.mjs';
 import { seedHealth } from '../../../tools/config/demo/health.mjs';
 import { seedPersonal } from '../../../tools/config/demo/personal.mjs';
 import { seedArt } from '../../../tools/config/demo/household/art.mjs';
+import { createStaticApiRouter } from '../../../__backend/src/5_composition/modules/staticApi.mjs';
 import { DataService } from '../../../__backend/src/1_adapters/persistence/files/DataService.mjs';
 import { YamlWeatherDatastore } from '../../../__backend/src/1_adapters/persistence/yaml/YamlWeatherDatastore.mjs';
 import { EntropyConfigProjection } from '../../../__backend/src/1_adapters/config/ApplicationConfigProjections.mjs';
@@ -71,6 +75,64 @@ describe('demo screens', () => {
       const list = await registry.resolve('menu:x').adapter.getList(`watchlist:${menu.props.source}`);
       expect((list.children ?? list).length, id).toBeGreaterThan(2);
     }
+  });
+
+  it('has a picture for every entry of every list', async () => {
+    const withMedia = new Proxy(configService, { get: (target, key) => {
+      if (key === 'getMediaDir') return () => home.mediaDir;
+      return typeof target[key] === 'function' ? target[key].bind(target) : target[key];
+    } });
+    const { registry } = createContentRegistry(
+      { mediaBasePath: home.mediaDir, dataPath: path.join(home.dataDir, 'content'), listDataPath: home.dataDir }, { configService: withMedia, logger },
+    );
+    for (const id of ['menu:tv', 'menu:office', 'menu:sing-together', 'watchlist:poems-to-hear', 'program:evening-wind-down', 'program:music-box']) {
+      const list = await registry.resolve(id).adapter.getList(id);
+      const entries = list.children ?? list;
+      expect(entries.length, id).toBeGreaterThan(1);
+      for (const entry of entries) expect(entry.thumbnail, entry.title).toBe(`/media/img/lists/${entry.metadata.uid}.jpg`);
+    }
+    for (const film of [1, 2, 3]) expect(fs.existsSync(path.join(home.mediaDir, `img/lists/demo-film-${film}.jpg`))).toBe(true);
+  });
+
+  it('serves the fitness menu icons and the frame, plate and screw around the art', async () => {
+    const app = express().use('/static', createStaticApiRouter({ imgBasePath: path.join(home.mediaDir, 'img'), logger }));
+    const get = async (name, type) => {
+      const response = await request(app).get(`/static/img/${name}`).buffer(true);
+      expect([response.status, response.headers['content-type']], name).toEqual([200, expect.stringContaining(type)]);
+      return loadImage(response.body);
+    };
+    const { nav_items: entries } = configService.getHouseholdAppConfig(null, 'fitness').content;
+    expect(entries.length).toBeGreaterThan(4);
+    for (const { icon } of entries) expect((await get(`icons/${icon}.svg`, 'image/svg+xml')).width, icon).toBe(24);
+
+    const frame = await get('ui/artmode/frame.png', 'image/png');
+    const pen = createCanvas(frame.width, frame.height).getContext('2d');
+    pen.drawImage(frame, 0, 0);
+    const opacity = (x, y) => pen.getImageData(Math.floor(frame.width * x), Math.floor(frame.height * y), 1, 1).data[3];
+    expect(frame.width / frame.height).toBeCloseTo(16 / 9);
+    expect(opacity(0.5, 0.5)).toBe(0);
+    // Solid right up to the gallery's own window.
+    for (const [x, y] of [[0.069, 0.5], [0.936, 0.5], [0.5, 0.118], [0.5, 0.89]]) expect(opacity(x, y)).toBe(255);
+    await get('ui/artmode/brass.jpg', 'image/jpeg');
+    await get('ui/artmode/rivet.png', 'image/png');
+  });
+
+  it('draws each picture once, and keeps one somebody replaced', async () => {
+    const folder = path.join(home.mediaDir, 'img');
+    fs.writeFileSync(path.join(folder, 'lists/demo-tv-games.jpg'), 'ours');
+    fs.unlinkSync(path.join(folder, 'icons/home.svg'));
+    const times = () => Object.fromEntries(['lists', 'icons', 'ui/artmode'].flatMap((sub) => fs.readdirSync(path.join(folder, sub))
+      .map((name) => [`${sub}/${name}`, fs.statSync(path.join(folder, sub, name)).mtimeMs])));
+    const before = times();
+    const { pictures } = await seedScreens({ ...home, today: TODAY, seed: 'test', timeZone: TIME_ZONE });
+    const { 'icons/home.svg': redrawn, ...rest } = times();
+    expect(redrawn).toBeGreaterThan(0);
+    expect(rest).toEqual(before);
+    expect(Object.keys(rest)).toHaveLength(pictures - 1);
+    expect(fs.readFileSync(path.join(folder, 'lists/demo-tv-games.jpg'), 'utf8')).toBe('ours');
+    const empty = path.join(home.work, 'nothing-here');
+    await seedScreens({ ...home, mediaDir: empty, today: TODAY, seed: 'test', timeZone: TIME_ZONE, dryRun: true });
+    expect(fs.existsSync(empty)).toBe(false);
   });
 
   it('puts every panel to use except the two that need something else', async () => {

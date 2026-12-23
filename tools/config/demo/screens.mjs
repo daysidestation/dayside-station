@@ -1,14 +1,16 @@
 /**
  * What the demo's screens remember. The screens themselves are templates
  * (household/screens/*.example.yml); this adds which menu tiles were opened
- * lately, so each menu starts with what the family uses most, and a made-up
- * forecast for the weather panels, saved where a weather service would save one.
+ * lately, so each menu starts with what the family uses most, a made-up forecast
+ * for the weather panels, saved where a weather service would save one, and the
+ * pictures the menus and the art screen ask for.
  */
 import path from 'node:path';
 import { DataService } from '../../../__backend/src/1_adapters/persistence/files/DataService.mjs';
 import { YamlWeatherDatastore } from '../../../__backend/src/1_adapters/persistence/yaml/YamlWeatherDatastore.mjs';
 import { loadYamlSafe, saveYaml } from '../../../__backend/src/0_system/utils/FileIO.mjs';
 import { between, makeRandom, pick, shiftDate } from './random.mjs';
+import { makePictures } from './pictures.mjs';
 import { demoNow, localHour, localStamp, localToIso } from './localTime.mjs';
 
 // Menu entries by how recently somebody opened them: the first was last night.
@@ -63,8 +65,9 @@ async function writeWeather(options) {
   if (JSON.stringify(saved) !== JSON.stringify(forecast)) await store.save(forecast);
 }
 
-export async function seedScreens({ dataDir, today, now, seed, timeZone, dryRun = false }) {
-  if (dryRun) return { menuEntries: OPENED.length, forecastDays: FORECAST_DAYS };
+export async function seedScreens({ dataDir, mediaDir, today, now, seed, timeZone, dryRun = false }) {
+  const counts = { menuEntries: OPENED.length, forecastDays: FORECAST_DAYS, pictures: await makePictures({ mediaDir, dryRun }) };
+  if (dryRun) return counts;
   const file = path.join(dataDir, 'household/history/menu_memory');
   const memory = loadYamlSafe(file) ?? {};
   const before = JSON.stringify(memory);
@@ -76,5 +79,5 @@ export async function seedScreens({ dataDir, today, now, seed, timeZone, dryRun 
   });
   if (JSON.stringify(memory) !== before) saveYaml(file, memory);
   await writeWeather({ dataDir, today, now, seed, timeZone });
-  return { menuEntries: OPENED.length, forecastDays: FORECAST_DAYS };
+  return counts;
 }
