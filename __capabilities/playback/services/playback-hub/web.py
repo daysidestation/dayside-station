@@ -33,6 +33,9 @@ REMOTE_ACTIONS = ("seek", "jump", "volume", "stop", "repeat")
 # A slot's repeat mode. The daemon maps each to mpv properties (set_repeat in
 # playback-hub.sh); this file only validates and reports the word.
 REPEAT_MODES = ("off", "all", "one")
+# A content id the hub will put in a queue URL (bare Plex id, `plex:<id>`,
+# `<source>:<id>`): no spaces, slashes or query characters.
+CONTENT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9:_.-]{0,127}$")
 # Telemetry spool shared with the daemon; telemetry_ship.py sends it to the
 # household log store (see README "Observability").
 TELEMETRY_DIR = BASE / "telemetry"
@@ -1594,7 +1597,7 @@ def spool_event(evt, level="info", data=None, slot=None, color=None, label=None)
 # What this hub's API can do, for a caller that deploys separately (the
 # backend reads it before sending a field an older hub would ignore). Served by
 # GET /api/features; /api/status stays the bare per-slot list it always was.
-HUB_FEATURES = ("shuffle", "start", "skip_reasons", "fast_play", "intake", "intake_events", "repeat")
+HUB_FEATURES = ("shuffle", "start", "skip_reasons", "fast_play", "intake", "intake_events", "repeat", "prewarm")
 
 # Intake push: the D-Bus watcher (started in __main__, never on import, so
 # tests stay off the bus) notifies this; each /api/intake/events client
@@ -1708,6 +1711,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._service_restart()
         if path == "/api/play":
             return self._post_play()
+        if path == "/api/prewarm":
+            info = {}
+            return self._observed("web.prewarm", lambda: self._prewarm(info), info)
         if path.startswith("/api/fix/"):
             return self._fix(path[len("/api/fix/"):].strip("/"))
         if path.startswith("/api/intake/"):
@@ -2167,6 +2173,70 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if reason == "not_supported":
             return self._json({"ok": False, "error": "not_supported"}, 409)
         return self._json({"ok": False, "error": reason or result.stderr.strip() or "command failed"}, 500)
+
+    def _prewarm(self, info):
+        """POST /api/prewarm {"slot": N | "color": "...", "content_id": "..."?}.
+
+        Someone picked this speaker and may cast to it: the daemon (`cmd
+        prewarm`) pages a public speaker whose link is down, once, and caches
+        the track the cast will start with (`content_id`'s start item, else the
+        armed cast's) in the background. It never starts audio. Answers at once:
+        {"ok": true, "slot", "color", "link": "connected|connecting|down",
+        "caching": bool, "deduped": bool} (`deduped`: a prewarm of this slot in
+        the last 10 s, nothing done). 400 for a bad body, 404 for an unknown
+        slot or color, 409 not_supported for a wind-down profile slot."""
+        try:
+            body = self._read_body()
+        except Exception:
+            return self._json({"ok": False, "error": "invalid JSON body"}, 400)
+        if not isinstance(body, dict):
+            return self._json({"ok": False, "error": "body must be an object"}, 400)
+        slot, color, content_id = body.get("slot"), body.get("color"), body.get("content_id")
+        if slot is not None and (isinstance(slot, bool) or not isinstance(slot, int) or slot < 1):
+            return self._json({"ok": False, "error": "slot must be a positive integer"}, 400)
+        if color is not None and (not isinstance(color, str) or not color.strip()):
+            return self._json({"ok": False, "error": "color must be a name"}, 400)
+        if slot is None and color is None:
+            return self._json({"ok": False, "error": "slot or color required"}, 400)
+        if content_id is not None and (not isinstance(content_id, str) or not CONTENT_ID_RE.match(content_id)):
+            return self._json({"ok": False, "error": "content_id must be a content id"}, 400)
+        devices = read_devices()
+        by_slot = next((d for d in devices if d.get("slot") == slot), None) if slot is not None else None
+        by_color = next((d for d in devices if d.get("color") == color), None) if color is not None else None
+        if slot is not None and color is not None and by_slot and by_color and by_slot is not by_color:
+            return self._json({"ok": False, "error": "slot and color name different speakers"}, 400)
+        device = by_slot if slot is not None else by_color
+        if not device or not device.get("color"):
+            return self._json({"ok": False, "error": "slot not found"}, 404)
+        info.update(slot=device.get("slot"), color=device["color"])
+        if content_id:
+            info["content_id"] = content_id
+        cmd = [str(BASE / "playback-hub.sh"), "cmd", "prewarm", str(device["color"])]
+        if content_id:
+            cmd.append(content_id)
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+        except subprocess.TimeoutExpired:
+            return self._json({"ok": False, "error": "command timed out"}, 504)
+        except Exception as e:
+            return self._json({"ok": False, "error": str(e)}, 500)
+        stdout = (result.stdout or "").strip()
+        last_line = stdout.splitlines()[-1] if stdout else ""
+        try:
+            payload = json.loads(last_line) if last_line.startswith("{") else {}
+        except Exception:
+            payload = {}
+        if str(device["color"]) in (payload.get("applied") or []):
+            out = {"ok": True, "slot": device.get("slot"), "color": device["color"],
+                   "link": payload.get("link"), "caching": payload.get("caching") is True,
+                   "deduped": payload.get("deduped") is True}
+            info.update(link=out["link"], caching=out["caching"], deduped=out["deduped"])
+            return self._json(out)
+        skipped = payload.get("skipped") or []
+        reason = skipped[0].get("reason") if skipped and isinstance(skipped[0], dict) else None
+        if reason == "not_supported":
+            return self._json({"ok": False, "error": "not_supported"}, 409)
+        return self._json({"ok": False, "error": reason or (result.stderr or "").strip() or "command failed"}, 500)
 
     def _get_queue(self, slot_text):
         """GET /api/queue/<slot> — what mpv has queued, and which is playing."""

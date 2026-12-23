@@ -5178,6 +5178,93 @@ cmd_detach() {
     echo $! > "$dir/.play_job.pid"
 }
 
+# ---- Prewarm: a speaker someone has picked, before they press play ------------
+# A cast to a speaker whose link is down waits out the reconnect (40 s to first
+# sound, 2026-12-21). Picking the speaker is the earlier moment: page it then
+# and cache the track it will start with, so the cast that follows lands on a
+# live link and a cached file. Never a sound: no arm, no playlist, no mpv
+# command, no repeat or volume, no light.
+PREWARM_DEDUPE_SEC=10
+
+# Cache one track ahead: the start item of a queue URL (its startIndex, else
+# the first). Runs detached; never fails the caller.
+#   args: slot tag queue_url
+prewarm_cache() {
+    local slot="$1" tag="$2" queue_url="$3" json id url
+    if ! json=$(curl_api "$queue_url") || ! is_valid_queue_json "$json"; then
+        logev "$tag" prewarm.cache result=failed why=queue; return 0
+    fi
+    IFS=$'\x1f' read -r id url < <(jq -r '(.startIndex // 0) as $i
+        | (if ($i | type) == "number" and $i >= 0 and $i < (.items | length) then .items[$i] else .items[0] end)
+        | [(.contentId // "" | tostring | sub("^plex:"; "")), (.mediaUrl // "" | tostring)] | join("\u001f")' \
+        <<< "$json" 2>/dev/null)
+    if [[ -z "$id" || -z "$url" || "$url" == null ]]; then
+        logev "$tag" prewarm.cache result=skipped why=empty_queue; return 0
+    fi
+    if get_cached_path "$id" "${API_BASE}${url}" "$tag" >/dev/null; then
+        logev "$tag" prewarm.cache result=ok plex_id="$id"
+    else
+        logev "$tag" prewarm.cache result=failed plex_id="$id" why=download
+    fi
+}
+
+# Warm a slot: one Connect when a public speaker's link is down and nothing
+# else is paging it, and its first track cached in the background. The track is
+# `content_id`'s start item, else the armed cast's; with neither the hub does
+# not know what will play, so only the link is warmed. A private slot is never
+# paged (its connect plays its own queue), nor a speaker handed back to a
+# phone (.released), nor one an armed cast is already bringing up (its ladder
+# and the link keeper own that). A second call within PREWARM_DEDUPE_SEC does
+# nothing. Answers in milliseconds: both halves are detached.
+#   args: slot device_json tag [content_id]
+#   prints {"link":"connected|connecting|down","caching":bool,"deduped":bool}
+#   -> 0 warmed (or deduped), 1 refused (reason on stdout: not_supported)
+prewarm_slot() {
+    local slot="$1" device_json="$2" tag="$3" content_id="${4:-}"
+    local dir mac cls link now last queue_url="" caching=false kick=false
+    if has_profile "$slot"; then echo not_supported; return 1; fi
+    dir=$(slot_dir "$slot"); mkdir -p "$dir"
+    mac=$(jq -r '.mac // empty' <<< "$device_json")
+    cls=$(device_class "$device_json")
+
+    if [[ -n "$mac" ]] && bt_connected "$mac"; then
+        link=connected
+    elif [[ "$cls" != public || -z "$mac" || -f "$dir/.released" ]]; then
+        link=down
+    else
+        link=connecting
+        is_armed_for_play "$slot" || cast_running "$slot" || kick=true
+    fi
+
+    now=$(date +%s)
+    last=$(cat "$dir/.prewarm_at" 2>/dev/null) || last=""
+    if [[ "$last" =~ ^[0-9]+$ ]] && (( now - last < PREWARM_DEDUPE_SEC )); then
+        jq -nc --arg l "$link" '{link: $l, caching: false, deduped: true}'
+        return 0
+    fi
+    echo "$now" > "$dir/.prewarm_at"
+
+    if [[ -n "$content_id" ]]; then
+        # The hub's ids are bare Plex ids (as /api/play's); `plex:` is dropped.
+        queue_url=$(resolve_queue_url "${content_id#plex:}")
+    else
+        queue_url=$(armed_queue_url "$slot")
+    fi
+
+    # Detached from the caller's pipe (web.py waits for it to close): no
+    # inherited fd, stdin from /dev/null, output to the slot's cast.log.
+    if [[ "$kick" == true ]]; then
+        ( close_inherited_fds; kick_reconnect "$mac" "$dir" ) >> "$dir/cast.log" 2>&1 < /dev/null || true
+    fi
+    if [[ -n "$queue_url" ]]; then
+        caching=true
+        ( close_inherited_fds; set +e; prewarm_cache "$slot" "$tag" "$queue_url" ) \
+            >> "$dir/cast.log" 2>&1 < /dev/null &
+    fi
+    logev "$tag" prewarm link="$link" kick="$kick" caching="$caching" content_id="${content_id:-}"
+    jq -nc --arg l "$link" --argjson c "$caching" '{link: $l, caching: $c, deduped: false}'
+}
+
 handle_cmd() {
     local action="$1" target="$2"
     shift 2 || true
@@ -5211,7 +5298,8 @@ handle_cmd() {
     fi
 
     # Results: one applied color per line, one skip as a JSON object per line.
-    local applied_list="" skipped_list=""
+    # A prewarm adds what it found (link, caching, deduped) for its target.
+    local applied_list="" skipped_list="" prewarm_info=""
     _cmd_applied() { applied_list+="$1"$'\n'; }
     _cmd_skip() { # color reason label
         local m; m=$(skip_message "$2" "$3" "$action" "$1")
@@ -5372,6 +5460,16 @@ handle_cmd() {
                     _cmd_skip "$color" "$reason" "$label"
                 fi
                 ;;
+            prewarm)
+                # content_id (optional): what the cast will start with.
+                local pw
+                if pw=$(prewarm_slot "$slot" "$device_json" "$tag" "$content_id"); then
+                    _cmd_applied "$color"
+                    prewarm_info="$pw"
+                else
+                    _cmd_skip "$color" "$pw" "$label"
+                fi
+                ;;
             repeat)
                 if reason=$(set_repeat "$slot" "$content_id" "$tag"); then
                     _cmd_applied "$color"
@@ -5406,11 +5504,12 @@ handle_cmd() {
         esac
     done <<< "$targets"
 
-    jq -nc --arg a "$action" --arg ap "$applied_list" --arg sk "$skipped_list" '
+    jq -nc --arg a "$action" --arg ap "$applied_list" --arg sk "$skipped_list" --arg pw "$prewarm_info" '
         ($ap | split("\n") | map(select(length > 0))) as $applied
         | ($sk | split("\n") | map(select(length > 0) | fromjson)) as $skipped
         | {ok: true, action: $a, applied: $applied, skipped: $skipped,
-           applied_count: ($applied | length), skipped_count: ($skipped | length)}'
+           applied_count: ($applied | length), skipped_count: ($skipped | length)}
+          + (if $pw == "" then {} else ($pw | fromjson) end)'
     return 0
 }
 
