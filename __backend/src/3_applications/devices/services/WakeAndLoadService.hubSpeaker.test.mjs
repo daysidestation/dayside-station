@@ -334,7 +334,8 @@ describe('WakeAndLoadService: a load for a hub speaker', () => {
 
   it('a shuffle item action and a start reach the hub command; SendHubCommand takes them without complaint', async () => {
     const execute = vi.fn(async () => ({ applied: ['grey'], skipped: [] }));
-    const { svc } = makeService({ sendHubCommand: { execute } });
+    // A hub that honours `start` (SendHubCommand.supports): a start is sent only to one.
+    const { svc } = makeService({ sendHubCommand: { execute, supports: { start: true } } });
     const itemAction = JSON.stringify({ kind: 'shuffle', operationId: 'op-9', tappedAt: 1, item: { contentId: 'plex:461309' } });
     await play(svc, { play: 'plex:461309', itemAction, start: 'plex:2002' });
     expect(execute).toHaveBeenCalledWith(expect.objectContaining({ contentId: 'plex:461309', shuffle: true, start: 'plex:2002' }));
