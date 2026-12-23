@@ -3,6 +3,7 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { register, validate, validateReport, selectPrimary, readSnapshot, definitions } from '../../../shared/contracts/device-activity/registry.mjs';
 import { contexts, progressKinds, contextFor, registerContext } from '../../../shared/contracts/device-activity/contexts.mjs';
 import { SCREEN_APP_IDS } from '../../../__capabilities/screen-host/portable/appIds.mjs';
+import { androidCapabilities } from '../../../tools/device/androidCapabilities.mjs';
 
 const load = file => JSON.parse(readFileSync('shared/contracts/device-activity/' + file));
 const snapshot = (...activities) => ({ version:1, deviceId:'device', revision:0, observedAt:0, activities });
@@ -78,10 +79,7 @@ it('tracks launchers, routes and game manifests', () => {
   }
   const ids = owner => rows.filter(r => r.owner === owner).map(r => r.id);
   expect(ids('launcher')).toEqual(expect.arrayContaining(SCREEN_APP_IDS));
-  const android = '__platforms/android/capabilities';
-  for (const name of readdirSync(android)) {
-    if (existsSync(android + '/' + name + '/capability.yml')) expect(ids('android')).toContain(name);
-  }
+  for (const name of androidCapabilities().keys()) expect(ids('android')).toContain(name);
   for (const name of readdirSync('__backend/src/1_adapters/devices')) {
     if (/(Adapter|Launcher|Probe)\.mjs$/.test(name)) expect(ids('devices')).toContain(name.slice(0,-4));
   }

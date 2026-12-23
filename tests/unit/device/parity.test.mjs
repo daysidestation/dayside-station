@@ -78,8 +78,8 @@ it('rejects a missing half of a paired Android capability but permits actual sta
   }
   const standalone = structuredClone(android)
   Object.assign(standalone.fixed.entries.shield, {
-    'capability/accessibility/shell': 'capabilities/accessibility/shell/build.gradle',
-    'capability/volume/default': 'capabilities/volume/payload/build.gradle',
+    'capability/accessibility/shell': '__capabilities/accessibility/android/accessibility/shell/build.gradle',
+    'capability/volume/default': '__capabilities/volume/android/volume/payload/build.gradle',
   })
   expect(fixedManifest(standalone, 'shield', files).modules).toHaveLength(6)
 })

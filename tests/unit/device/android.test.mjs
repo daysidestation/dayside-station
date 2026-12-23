@@ -9,6 +9,7 @@ import { registry } from '../../../tools/device/registry.mjs'
 import { discover } from '../../../tools/device/discover.mjs'
 import { readDevice } from '../../../tools/device/inventoryReader.mjs'
 import { resolve } from '../../../tools/device/resolve.mjs'
+import { androidCapabilities } from '../../../tools/device/androidCapabilities.mjs'
 
 let dir
 const packageName = 'dev.daysidestation.daysidedispatch'
@@ -42,7 +43,7 @@ it('translates legacy records and retains configured SDK, version and case', asy
   })
   const registration = JSON.parse(readFileSync(join(dir, 'registration.json')))
   expect(registration.projects).toEqual(['shell/build.gradle', 'payload/build.gradle',
-    'capabilities/webview-host/shell/build.gradle', 'capabilities/webview-host/payload/build.gradle'])
+    '__capabilities/screen-host/android/webview-host/shell/build.gradle', '__capabilities/screen-host/android/webview-host/payload/build.gradle'])
 })
 
 it.each([{ id: 'debug' }, { id: 'test' }, { id: 'desk-one' }, { id: 'Desk' }, { variant: 'release' }, { package: 'bad-id' },
@@ -155,8 +156,8 @@ it.each([
 })
 
 it('resolves every Android capability through owner profiles with its declared Gradle halves', async () => {
-  const root = '__platforms/android/capabilities'
-  const capabilities = readdirSync(root).filter(name => readdirSync(join(root, name)).includes('capability.yml'))
+  const dirs = androidCapabilities()
+  const capabilities = [...dirs.keys()].sort()
   // The audio guard starts after the synthesizer.
   capabilities.push(...capabilities.splice(capabilities.indexOf('audio-guard'),1))
   const m = selection(undefined, { capabilities, abis: ['arm64-v8a'] })
@@ -167,8 +168,8 @@ it('resolves every Android capability through owner profiles with its declared G
   const projects = JSON.parse(readFileSync(join(dir, 'registration.json'))).projects
   for (const name of capabilities) {
     for (const half of ['shell', 'payload']) {
-      expect(projects.includes('capabilities/'+name+'/'+half+'/build.gradle'))
-        .toBe(readdirSync(join(root, name)).includes(half))
+      expect(projects.includes(dirs.get(name)+'/'+half+'/build.gradle'))
+        .toBe(readdirSync(dirs.get(name)).includes(half))
     }
   }
 })

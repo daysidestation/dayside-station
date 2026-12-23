@@ -29,37 +29,37 @@
       phone:
         capability/dayside/shell: shell/build.gradle
         capability/dayside/payload: payload/build.gradle
-        capability/notifications/default: capabilities/notifications/payload/build.gradle
-        capability/notifications/shell: capabilities/notifications/shell/build.gradle
-        capability/quick-input/capture: capabilities/quick-input/payload/build.gradle
-        capability/quick-input/shell: capabilities/quick-input/shell/build.gradle
+        capability/notifications/default: __capabilities/notifications/android/notifications/payload/build.gradle
+        capability/notifications/shell: __capabilities/notifications/android/notifications/shell/build.gradle
+        capability/quick-input/capture: __capabilities/quick-input/android/quick-input/payload/build.gradle
+        capability/quick-input/shell: __capabilities/quick-input/android/quick-input/shell/build.gradle
       piano:
         capability/dayside/shell: shell/build.gradle
         capability/dayside/payload: payload/build.gradle
-        capability/screen-host/terminal: capabilities/webview-host/payload/build.gradle
-        capability/screen-host/shell: capabilities/webview-host/shell/build.gradle
-        capability/synth/default: capabilities/synth/payload/build.gradle
-        capability/synth/shell: capabilities/synth/shell/build.gradle
-        capability/midi-bridge/default: capabilities/midi-bridge/payload/build.gradle
-        capability/midi-bridge/shell: capabilities/midi-bridge/shell/build.gradle
+        capability/screen-host/terminal: __capabilities/screen-host/android/webview-host/payload/build.gradle
+        capability/screen-host/shell: __capabilities/screen-host/android/webview-host/shell/build.gradle
+        capability/synth/default: __capabilities/synth/android/synth/payload/build.gradle
+        capability/synth/shell: __capabilities/synth/android/synth/shell/build.gradle
+        capability/midi-bridge/default: __capabilities/midi-bridge/android/midi-bridge/payload/build.gradle
+        capability/midi-bridge/shell: __capabilities/midi-bridge/android/midi-bridge/shell/build.gradle
       portal:
         capability/dayside/shell: shell/build.gradle
         capability/dayside/payload: payload/build.gradle
-        capability/screen-host/terminal: capabilities/webview-host/payload/build.gradle
-        capability/screen-host/shell: capabilities/webview-host/shell/build.gradle
-        capability/screen-power/default: capabilities/screen-power/payload/build.gradle
-        capability/screen-power/shell: capabilities/screen-power/shell/build.gradle
+        capability/screen-host/terminal: __capabilities/screen-host/android/webview-host/payload/build.gradle
+        capability/screen-host/shell: __capabilities/screen-host/android/webview-host/shell/build.gradle
+        capability/screen-power/default: __capabilities/screen-power/android/screen-power/payload/build.gradle
+        capability/screen-power/shell: __capabilities/screen-power/android/screen-power/shell/build.gradle
       shield:
         capability/dayside/shell: shell/build.gradle
         capability/dayside/payload: payload/build.gradle
-        capability/screen-host/terminal: capabilities/webview-host/payload/build.gradle
-        capability/screen-host/shell: capabilities/webview-host/shell/build.gradle
+        capability/screen-host/terminal: __capabilities/screen-host/android/webview-host/payload/build.gradle
+        capability/screen-host/shell: __capabilities/screen-host/android/webview-host/shell/build.gradle
   baseline:
-    source: 556463957c435ffe1f764d11a1fc7b4942cd21632908df7e0c8e32e98e9edad4
+    source: fc40eae51c2389daffc826098ca1292709d76dcddfc7b839aa02728cf19075ca
     permissions:
       phone: 9173d03e7de4923a83fe615649e9b24bcc1ba700f369d857e3daf98047ce6fd3
-      piano: d6bea52d96386f9baca1b5468b7b49e5b45bac7323c306fe62217775c575099f
-      portal: ec77e5a1d02da691f4f4b992ac2c100688ed2f60b46062909c2bff7fff6d77a9
+      piano: d7318340b082c227ed73290950f2f8f623c4cc434f42f4829aa8574df3c28168
+      portal: f7ecc18156fa3d5252d08ff3e022af5df3f4b59392982acebd8ace7c9982f3b4
       shield: 663512d5e25b4288d5290e4571691f15165395894dc3abdf7e9c1d9bbab296c5
     activities:
       phone: 0baa7b477fa7353114976930990a6cb49e91ba2339631d5e6b4ce8c332df49c6
@@ -81,13 +81,13 @@
       piano: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
       portal: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
       shield: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
-    commands: 68ff4b220709e51eaf3c5b45384e715f1cfd519274516f910ffaf98f48b7930a
+    commands: 56cb7a9ea51e0c032b488cb46ec9a183c1c043c7cf26b19e278d28e422088405
     recipe: 724af22de4144ea68de57ee43bd6b165b6deab73febe89f5f46105a8a872b8dd
     registration:
-      phone: 29f151bff010337a0e9542e1a54215e1ea0ece55f115dbfdae290b4699fe287d
-      piano: 5bab6552bead5ce8d48fc16515dbf6a422a686a246b7c7438ba0a6dadb918d1c
-      portal: 9c9ce6a37db1639ce695cc6a23bf104e47b3c1fd319fc6421ec51fc42aaf4172
-      shield: 5e24bf13a7ad92d4ed3f580719e8093dfb5c35cbdefd874508805a1714856599
+      phone: e33e67eadeff049907bd52d896bad39566aa612aa2dceb104e28ba1437a66aab
+      piano: 086315a107c39d124a91909b1e419330d5b7168a2a31d60ef03a38ce9980ac7a
+      portal: 559ffb2250e3f20d03b52d16239be6598796f49a8b0b54f5fb995cd083f0e3f8
+      shield: 05937d6f3ca968bb5a59d72ab9e7c9a6d10e05f5df5bae43decd2eb440a8a3e5
 - source: _extensions/audio-bridge
   destination: __platforms/android/audio-bridge
   owner: __platforms/android

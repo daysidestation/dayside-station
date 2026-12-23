@@ -17,7 +17,7 @@ allprojects {
 // Parsed and validated by buildSrc. Every module reads devices from here.
 // Device files are household data: DeviceCatalog.devicesDir says where (not in the repo).
 ext.devicesDir = dev.daysidestation.dayside.build.DeviceCatalog.devicesDir(System.getenv())
-ext.catalog = dev.daysidestation.dayside.build.DeviceCatalog.load(rootDir, ext.devicesDir)
+ext.catalog = dev.daysidestation.dayside.build.DeviceCatalog.load(gradle.ext.capabilityDirs, ext.devicesDir)
 if (gradle.ext.has('fixedAndroid')) {
     def selected = gradle.ext.fixedAndroid
     def device = catalog.device(selected.variant)
@@ -25,8 +25,8 @@ if (gradle.ext.has('fixedAndroid')) {
         throw new GradleException('Device capabilities differ from fixed registration')
     selected.names.each { name ->
         def spec = catalog.capability(name)
-        if (spec.hasShell != selected.entries.contains("capabilities/$name/shell/build.gradle".toString()) ||
-            spec.hasPayload != selected.entries.contains("capabilities/$name/payload/build.gradle".toString()))
+        def listed = { part -> selected.entries.any { it.endsWith("/android/$name/$part/build.gradle".toString()) } }
+        if (spec.hasShell != listed('shell') || spec.hasPayload != listed('payload'))
             throw new GradleException("Incomplete Android selection for $name")
     }
 }

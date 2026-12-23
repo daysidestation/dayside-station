@@ -58,7 +58,7 @@ public class KeyMapSourceTest {
     /** The build's lists are the kiosk's own: KeyRouter's names and back modes, HomePress's modes. */
     @Test public void theListsMatchTheKiosk() throws Exception {
         File dir = projectDir();
-        String pkg = "capabilities/webview-host/payload/src/main/java/dev/daysidestation/dayside/cap/webviewhost/";
+        String pkg = "../../__capabilities/screen-host/android/webview-host/payload/src/main/java/dev/daysidestation/dayside/cap/webviewhost/";
         String router = new String(Files.readAllBytes(new File(dir, pkg + "KeyRouter.java").toPath()), StandardCharsets.UTF_8);
         String home = new String(Files.readAllBytes(new File(dir, pkg + "HomePress.java").toPath()), StandardCharsets.UTF_8);
         Set<String> names = new LinkedHashSet<>();

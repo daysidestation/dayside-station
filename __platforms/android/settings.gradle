@@ -1,8 +1,27 @@
 rootProject.name = 'DaysideAndroid'
 include ':shell-api', ':shell-kit', ':shell-kit-compose', ':core', ':core-testing', ':payload', ':shell'
 
-// A directory under capabilities/ with a capability.yml is a capability.
-// Its payload/ (logic) and shell/ (Android declarations) halves are optional modules.
+// A feature lives with its owner: <owner>/android/<name>/ with a capability.yml, where the
+// owner is __capabilities/<owner> or __app_modules/<group>/<app>. Its payload/ (logic) and
+// shell/ (Android declarations) halves are optional modules. They keep the Gradle paths
+// :capabilities:<name>:payload and :capabilities:<name>:shell whoever owns them.
+def repo = new File(rootDir, '../..').canonicalFile
+def folders = { File dir -> (dir.listFiles() ?: [] as File[]).findAll { it.directory }.sort { it.name } }
+def owners = folders(new File(repo, '__capabilities')) + folders(new File(repo, '__app_modules')).collectMany { folders(it) }
+def capabilityDirs = new TreeMap<String, File>()
+owners.collectMany { folders(new File(it, 'android')) }.findAll { new File(it, 'capability.yml').file }.each { dir ->
+    if (capabilityDirs.put(dir.name, dir)) throw new GradleException("Two owners declare the Android capability ${dir.name}")
+}
+gradle.ext.capabilityDirs = capabilityDirs
+def half = { String name, String part ->
+    def path = ":capabilities:${name}:${part}"
+    include path
+    def dirs = [':capabilities': new File(repo, '__capabilities'), (":capabilities:${name}".toString()): capabilityDirs[name],
+                (path.toString()): new File(capabilityDirs[name], part)]
+    dirs.each { id, dir ->
+        project(id).projectDir = dir
+    }
+}
 // During parity builds the generated registration selects projects in root order.
 // The ordinary operator CLI continues discovering locally available modules.
 def composed = providers.gradleProperty('deviceRegistration').orNull
@@ -21,25 +40,27 @@ if (registration) {
     def entries = composed ? data.projects : data.roots.collect { id ->
         def profile = data.profiles.find { it.id == id }
         def entry = data.modules.find { it.id == profile?.module }?.entry
-        if (!entry?.startsWith(prefix)) throw new GradleException("Invalid Android entry for $id")
-        entry.substring(prefix.length())
+        if (!entry) throw new GradleException("Invalid Android entry for $id")
+        entry.startsWith(prefix) ? entry.substring(prefix.length()) : entry
     }
     if (!entries.containsAll(['shell/build.gradle', 'payload/build.gradle'])) throw new GradleException('Incomplete Android base')
     def names = []
     entries.each { entry ->
         if (entry in ['shell/build.gradle', 'payload/build.gradle']) return
-        def match = entry =~ /^capabilities\/([a-z0-9-]+)\/(payload|shell)\/build\.gradle$/
-        if (!match.matches() || !file(entry).isFile()) throw new GradleException("Invalid Android module $entry")
+        // The registration names each half by its path in the repository.
+        def match = entry =~ /^(?:__capabilities\/[\w-]+|__app_modules\/[\w-]+\/[\w-]+)\/android\/([a-z0-9-]+)\/(payload|shell)\/build\.gradle$/
+        def script = new File(repo, entry)
+        if (!match.matches() || !script.isFile() || capabilityDirs[match.group(1)] != script.parentFile.parentFile)
+            throw new GradleException("Invalid Android module $entry")
         def name = match.group(1)
         names.add(name)
-        include ":capabilities:${name}:${match.group(2)}"
+        half(name, match.group(2))
     }
     gradle.ext.fixedAndroid = [variant: composed ? data.target.id : data.target.variant, names: names.unique(), entries: entries]
     return
 }
-def capRoot = new File(rootDir, 'capabilities')
-(capRoot.listFiles() ?: [] as File[]).findAll { new File(it, 'capability.yml').exists() }.sort { it.name }.each { dir ->
-    ['payload', 'shell'].each { half ->
-        if (new File(dir, "${half}/build.gradle").exists()) include ":capabilities:${dir.name}:${half}"
+capabilityDirs.each { name, dir ->
+    ['payload', 'shell'].each { part ->
+        if (new File(dir, "${part}/build.gradle").exists()) half(name, part)
     }
 }

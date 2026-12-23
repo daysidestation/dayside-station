@@ -574,13 +574,13 @@ export const deviceOperations = new Map([
       [25, 'read', null, 'data', 'operator configuration or generated header'],
     ],
   }],
-  [android + 'capabilities/quick-input/shell/build.gradle', {
+  ['__capabilities/quick-input/android/quick-input/shell/build.gradle', {
     sha256: 'f3623414e3b6aa9956ccec9550c48323c3f4497a1bf77fc8246813efb449e6c4',
     sites: [
       [14, 'read', null, 'data', 'nested Gradle input declaration'],
     ],
   }],
-  [android + 'capabilities/webview-host/payload/src/test/resources/piano-navigation.cjs', {
+  ['__capabilities/screen-host/android/webview-host/payload/src/test/resources/piano-navigation.cjs', {
     sha256: '8df7e479529b7faad59e7e659b63268e7762d481f19ef1126ed1c44b1edc241c',
     inputs: [
       ['../java/dev/daysidestation/dayside/cap/webviewhost/BridgeScriptTest.java', '3029a49ee9c6714aff1e7b8bb1e1465223eabe7c07093b4c4f8e7b695de51e35'],
@@ -590,7 +590,7 @@ export const deviceOperations = new Map([
       [4, 'read', null, 'host', 'BridgeScript stdin fixture'],
     ],
   }],
-  [android + 'capabilities/webview-host/payload/src/test/resources/portal-input.cjs', {
+  ['__capabilities/screen-host/android/webview-host/payload/src/test/resources/portal-input.cjs', {
     sha256: '9be5234e033e76c618b9141be2c30ada81c75ac20fe2279297296d2930db8848',
     inputs: [
       ['../java/dev/daysidestation/dayside/cap/webviewhost/BridgeScriptTest.java', '3029a49ee9c6714aff1e7b8bb1e1465223eabe7c07093b4c4f8e7b695de51e35'],
@@ -601,15 +601,15 @@ export const deviceOperations = new Map([
     ],
   }],
   [android + 'cli/acceptance.test.mjs', {
-    sha256: '9cb2d2ab633d08e79d1f7b231aff4bee3cc8811ec9e5606f038a372d36e44afe',
+    sha256: '9af509bc70b42e4b30ac0e1a10d2d825ebc7e3a0236810b516ef1a9cf9f62bd6',
     inputs: [
       ['/tools/cli/androidOperator.mjs', '85c0f052973ecae104a6e6ff89afc62931f778144a37ded44c7b8d28f121bd55'],
       ['/tools/cli/dayside-acceptance.cli.mjs', '34329e0a2318b05469f78d97091787e74472736c0fd09b29c3bfc9ebc8e37a16'],
       ['/tools/cli/dayside-device.cli.mjs', '4268cc9b4309c35cd75e003193b73be1e17b2494189dffdc66e80d255f9365b5'],
     ],
     sites: [
-      [729, 'process', null, 'host', 'Node CLI token fixture'],
-      [807, 'read', null, 'data', 'local Java route assertions'],
+      [730, 'process', null, 'host', 'Node CLI token fixture'],
+      [808, 'read', null, 'data', 'local Java route assertions'],
       [818, 'read', null, 'data', 'local Java route assertions'],
       [831, 'read', null, 'data', 'local Java route assertions'],
     ],
@@ -649,23 +649,22 @@ export const deviceOperations = new Map([
   }],
   [android + 'settings.gradle', {
     requiresPath: '__platforms/android/settings.gradle',
-    sha256: '6e21dd7e250726738528b312fe8c6d0b3f30865522d634ea72c0cf1044ac6ed8',
+    sha256: 'de4fb95be34a9a407d7cab76198e507ae62a40ab2e99aaffd1d4756ec599cd61',
     sites: [
-      [11, 'read', null, 'data', 'Android registration validation'],
-      [15, 'read', null, 'data', 'composed registration output directory'],
-      [32, 'read', null, 'data', 'Android registration validation'],
+      [30, 'read', null, 'data', 'Android registration validation'],
+      [34, 'read', null, 'data', 'composed registration output directory'],
     ],
   }],
   [android + 'tools/phone-list.test.mjs', {
-    sha256: '1c335a97f0a7c7e86ee0ae176b4f205449e68c5b8725be70b0f84f416382d246',
+    sha256: 'bd3ea6fc782555d74806826819a9a1cd8e66806873e70e4f566a68bb32e090fb',
     inputs: [
-      ['../capabilities/widgets/shell/src/main/java/dev/daysidestation/dayside/cap/widgets/shell/PhoneHomeActivity.java', 'c598f22b5c84d639e8894309b8e2ab287dcc09f46c184b7d6dd9b5055667399b'],
-      ['../capabilities/widgets/shell/src/main/java/dev/daysidestation/dayside/cap/widgets/shell/ButtonWidgetProvider.java', 'a2bbf2bca7b88112dc351bee214dbb0f9ce1e0cd297f4bde0fd037ff80c35951'],
-      ['../capabilities/one-tap-actions/payload/src/main/java/dev/daysidestation/dayside/cap/onetap/AndroidSurfaces.java', '1d6b56763dae1bffbd18aeac5a3d6cf06f7540e50c9d25a76c54c685c9fca12e'],
-      ['../capabilities/one-tap-actions/payload/src/main/java/dev/daysidestation/dayside/cap/onetap/SurfacePlan.java', '7cda4e4a04466673ada0dca3341c6ea58c61c9288958ac1f893c02a407928571'],
+      ['/__capabilities/widgets/android/widgets/shell/src/main/java/dev/daysidestation/dayside/cap/widgets/shell/PhoneHomeActivity.java', 'c598f22b5c84d639e8894309b8e2ab287dcc09f46c184b7d6dd9b5055667399b'],
+      ['/__capabilities/widgets/android/widgets/shell/src/main/java/dev/daysidestation/dayside/cap/widgets/shell/ButtonWidgetProvider.java', 'a2bbf2bca7b88112dc351bee214dbb0f9ce1e0cd297f4bde0fd037ff80c35951'],
+      ['/__capabilities/one-tap-actions/android/one-tap-actions/payload/src/main/java/dev/daysidestation/dayside/cap/onetap/AndroidSurfaces.java', '1d6b56763dae1bffbd18aeac5a3d6cf06f7540e50c9d25a76c54c685c9fca12e'],
+      ['/__capabilities/one-tap-actions/android/one-tap-actions/payload/src/main/java/dev/daysidestation/dayside/cap/onetap/SurfacePlan.java', '7cda4e4a04466673ada0dca3341c6ea58c61c9288958ac1f893c02a407928571'],
     ],
     sites: [
-      [316, 'read', null, 'data', 'local Java assertions'],
+      [315, 'read', null, 'data', 'local Java assertions'],
     ],
   }],
   [android + 'tools/port.sh', {
@@ -694,7 +693,7 @@ export const deviceOperations = new Map([
       '../gradlew',
       ['roadmap-capabilities.test.mjs', 'dda620a1642fbe04bfc4a8859ebf24dd96fae83e9e5cf811770c9dbad04cc871'],
       ['/tests/_infrastructure/config/vitest.config.mjs', '7d27db284c1b03bcb037e6bdbf59e79c7018b8761cdc4890ec8206487eedfacf'],
-      ['/__backend/src/1_adapters/devices/OrderedLockdownWire.test.mjs', 'e90caba7329e4892df958116faef67145a548a8c903ee137b416ef3799bc0b15'],
+      ['/__backend/src/1_adapters/devices/OrderedLockdownWire.test.mjs', '1317c5717af5e93de9400dc6daa55140e7f66270af0e53ac75e517a863d10456'],
       ['/__app_modules/learning/piano/browser/PianoKiosk/usePianoBridgeNotes.test.js', 'b97a6fa30ef5ce69e1f496466fd11555b2253d9c3c0200e9848811261b4d3e7d'],
       ['/__app_modules/personal/weekly-review/browser/hooks/useAudioRecorder.test.js', '4f29f0e09af17bfa53f0d9399f6c3394257199e53c80ecb543af191cf5cfaca8'],
     ],
@@ -705,17 +704,17 @@ export const deviceOperations = new Map([
     ],
   }],
   [android + 'tools/verify-build.mjs', {
-    sha256: 'bd5ef035454a5a4c08451471f525b3c80c0f23d3bf1ebf7763d58f1a06736e2f',
+    sha256: '5dd968e5fc5b024f08ddfc4ab79f2748652206a92031912423663c5ffb62455c',
     inputs: [
       ['verify-lib.mjs', '3fa1e10f7de872658f70c51c2f36b21464dbbd27d01178db4e5fce2b71a6b6a5'],
     ],
     sites: [
-      [66, 'process', null, 'host', 'SDK aapt2 badging'],
-      [103, 'process', null, 'host', 'SDK aapt2 xmltree'],
-      [112, 'read', null, 'data', 'Gradle namespace'],
-      [115, 'read', null, 'data', 'manifest components'],
-      [193, 'read', null, 'data', 'payload checksum'],
-      [217, 'process', null, 'host', 'SDK apksigner'],
+      [67, 'process', null, 'host', 'SDK aapt2 badging'],
+      [104, 'process', null, 'host', 'SDK aapt2 xmltree'],
+      [113, 'read', null, 'data', 'Gradle namespace'],
+      [116, 'read', null, 'data', 'manifest components'],
+      [194, 'read', null, 'data', 'payload checksum'],
+      [218, 'process', null, 'host', 'SDK apksigner'],
     ],
   }],
   ['__capabilities/content-catalog/services/dayside-browser/test/container.test.mjs', {
