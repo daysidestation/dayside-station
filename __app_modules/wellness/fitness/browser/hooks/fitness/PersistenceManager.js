@@ -691,6 +691,9 @@ export class PersistenceManager {
     this._lastSaveAt = 0;
     this._lastSuccessfulSaveAt = 0;
     this._hasSuccessfulSave = {};
+    // Set when the server refuses this client's writes (403). Sticky for the
+    // page's life: the refusal is about the client, not the session.
+    this._writeForbidden = false;
     this._lastSavePromise = null;
 
     // Session lock state: null = unknown, true = leader, false = not leader
@@ -802,6 +805,9 @@ export class PersistenceManager {
 
   /** Acknowledged saves, including multiple commits in the same millisecond. */
   get successfulSaveRevision() { return this._successfulSaveRevision || 0; }
+
+  /** True once the server has refused this client's session writes (403). */
+  get writeForbidden() { return this._writeForbidden === true; }
 
   /** Timestamp of the last successful save (unix-ms), or 0 if none. */
   get lastSuccessfulSaveAt() {
@@ -1389,6 +1395,10 @@ export class PersistenceManager {
       seriesSample: seriesSample.map(([k, v]) => [k, typeof v, v?.substring?.(0, 50)])
     });
 
+    // A client the server refuses to let write must not claim the lock (it
+    // would shut out the client that can) and has nothing to save.
+    if (this._writeForbidden) return false;
+
     // Session lock: try to acquire/renew (fire-and-forget).
     // On the first call, _sessionLockGranted is null (unknown), so persistence
     // proceeds while the lock result resolves asynchronously. By the second
@@ -1444,9 +1454,19 @@ export class PersistenceManager {
         });
       })
       .catch(err => {
+        const message = err?.message || String(err);
         getLogger().error('fitness.persistence.failed', {
-          ...saveFields, elapsedMs: Date.now() - saveStartedAt, error: err?.message || String(err),
+          ...saveFields, elapsedMs: Date.now() - saveStartedAt, error: message,
         });
+        if (/\bHTTP 403\b/.test(message)) {
+          // Not transient: retrying every 15s for 25 minutes (2026-12-22) only
+          // hid that nothing was being saved. Stop, hand the lock back, shout.
+          this._writeForbidden = true;
+          getLogger().error('fitness.persistence.write_forbidden', {
+            sessionId: saveFields.sessionId, clientId: getClientId(),
+          });
+          this.releaseLock(saveFields.sessionId);
+        }
       })
       .finally(() => {
         this._saveTriggered = false;
