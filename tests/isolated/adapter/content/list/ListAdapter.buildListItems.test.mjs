@@ -59,7 +59,7 @@ describe('ListAdapter._buildListItems progress enrichment', () => {
 
   it('enriches each child with watch state from the bulk-loaded map', async () => {
     const memory = makeMemory([
-      { contentId: 'scripture/ch3', percent: 42, playhead: 99, lastPlayed: '2026-06-20' },
+      { contentId: 'readalong:scripture/ch3', percent: 42, playhead: 99, lastPlayed: '2026-06-20' },
     ]);
     const adapter = makeAdapter(memory);
     const items = [
@@ -83,6 +83,46 @@ describe('ListAdapter._buildListItems progress enrichment', () => {
     expect(ch1.metadata.percent).toBe(0);
     expect(ch1.metadata.playhead).toBe(0);
     expect(ch1.metadata.lastPlayed).toBeNull();
+  });
+});
+
+describe('ListAdapter watchlist places', () => {
+  const place = (contentId, percent) => ({ contentId, percent, playhead: percent * 6, lastPlayed: '2026-12-20 19:00:00' });
+  const progress = async (memory, inputs, registry) => {
+    const built = await makeAdapter(memory, registry)._buildListItems(inputs.map((input) => ({ input, title: input })), 'watchlist', 'evening', {});
+    return Object.fromEntries(built.map((item) => [item.title, [item.metadata.percent, item.metadata.priority]]));
+  };
+
+  it('finds the place of a local file', async () => {
+    const memory = makeMemory([place('files:video/show/1.mp4', 100), place('files:video/show/2.mp4', 40)]);
+    expect(await progress(memory, ['files:video/show/1.mp4', 'files:video/show/2.mp4', 'files:video/show/3.mp4'])).toEqual({
+      'files:video/show/1.mp4': [100, 'in_progress'], 'files:video/show/2.mp4': [40, 'in_progress'], 'files:video/show/3.mp4': [0, 'medium'],
+    });
+    expect(memory.listProgress).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows an alias to the source that owns the item and its store', async () => {
+    const memory = makeMemory([place('readalong:talks/a', 40)]);
+    const registry = { resolve: vi.fn((id) => ({ localId: `talks/${id.split(':')[1]}`, adapter: { source: 'readalong', getStoragePath: async () => 'talk' } })) };
+    expect(await progress(memory, ['speech:a'], registry)).toEqual({ 'speech:a': [40, 'in_progress'] });
+    expect(memory.listProgress).toHaveBeenCalledWith('talk');
+  });
+
+  it('reads every Plex library once, without asking Plex about each item', async () => {
+    const memory = { ...makeMemory(), listSourceProgress: vi.fn(async () => [place('plex:7', 40)]) };
+    const getStoragePath = vi.fn();
+    const registry = { resolve: vi.fn((id) => ({ localId: id.split(':')[1], adapter: { source: 'plex', getStoragePath } })) };
+    expect(await progress(memory, ['plex:7', 'plex:8'], registry)).toEqual({ 'plex:7': [40, 'in_progress'], 'plex:8': [0, 'medium'] });
+    expect(memory.listSourceProgress).toHaveBeenCalledTimes(1);
+    expect(getStoragePath).not.toHaveBeenCalled();
+  });
+
+  it('plays the half-watched episode and passes over the finished one', async () => {
+    const files = { source: 'files', getStoragePath: async () => 'files', getItem: vi.fn(async (id) => ({ id, mediaUrl: id, metadata: {} })) };
+    const registry = { resolve: vi.fn((id) => ({ localId: id.slice(6), adapter: files })) };
+    const adapter = makeAdapter(makeMemory([place('files:1.mp4', 100), place('files:2.mp4', 40)]), registry);
+    adapter._listCache.set('watchlists:evening', { mtime: 1, data: { metadata: {}, sections: [{ items: ['3', '1', '2'].map((n) => ({ title: n, input: `files:${n}.mp4` })) }] } });
+    expect((await adapter.resolvePlayables('watchlist:evening')).map((item) => item.id)).toEqual(['files:2.mp4', 'files:3.mp4']);
   });
 });
 
