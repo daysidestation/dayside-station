@@ -312,6 +312,16 @@ it('lets an Android feature use the platform modules and only its listed neighbo
   expect(decide('__platforms/android/core/src/main/java/Core.java', from, 'process')).toBe('review')
 })
 
+it('lets the Android platform include selected features but never name one', () => {
+  const script = '__platforms/android/payload/build.gradle'
+  const half = '__capabilities/volume/android/volume/payload'
+  const files = new Map([['__platforms/android/settings.gradle', ''], ['__capabilities/volume/android/volume/capability.yml', ''],
+    [half + '/build.gradle', ''], [script, 'add("x", project(":capabilities:${name}:payload"))\nadd("x", project(":capabilities:volume:payload"))']])
+  const gradleProjects = file => file === script ? [':capabilities:volume:payload'] : undefined
+  expect(deviceReport(files, { gradleProjects }).filter(e => e.from === script).map(e => [e.line, e.to, e.decision]))
+    .toEqual([[1, half, 'allow'], [2, half, 'deny']])
+})
+
 it('only accepts Zoom cases as quick-input test inputs', () => {
   const root = '__platforms/android'
   const file = '__capabilities/quick-input/android/quick-input/shell/build.gradle'

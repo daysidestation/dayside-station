@@ -1094,7 +1094,7 @@ export const operations = new Map([
     ],
   }],
   ['tools/device/nativeEvidence.mjs', {
-    digest: '21c6d353e6349393b1b277133769fe5e79f25dfd6d8a9aa6fc565f21656a6ac6',
+    digest: '9baa4ee9acd78a9b0bfa1c3fb0d123a166aa3a52cb804635bde633f06c7fccf1',
     type: 'toolchain', purpose: 'JDK class inspection, C++ include discovery and offline Gradle classpath probes',
     sites: ['process:26', 'process:39', 'read:107', 'process:116', 'process:135', 'process:169', 'process:180'],
     targets: [

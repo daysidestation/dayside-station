@@ -575,7 +575,7 @@ export function deviceReport(files, { layout = 'current', projectRoot = process.
       if (kind === 'gradle' && (!spec || spec.includes('$')) && gradleProjects) {
         const projects = gradleProjects(file, text.split('\n')[line - 1]?.trim())
         if (projects?.length && projects.every(p => /^:[\w:-]+$/.test(p))) {
-          for (const project of projects) emit(line, kind, project)
+          for (const project of projects) emit(line, kind, project, 'device-selection')
           return
         }
       }
@@ -663,8 +663,12 @@ export function deviceReport(files, { layout = 'current', projectRoot = process.
         (kind === 'rootFile' && externalNative?.(file, kind, spec)) ||
         (kind === 'include' && spec === 'config.h' && generatedConfig?.(file)))
       const scope = visited.size && !resolved ? 'dependency' : provisioning ? 'provisioning' : data || operation?.scope === 'data' ? 'data' : host ? 'host' : 'dependency'
+      // The platform's reviewed build scripts include whichever features a
+      // device selected. A script that names one feature stays denied.
+      const selection = kind === 'gradle' && tail === 'device-selection'
+        && from.startsWith('__platforms/android/') && androidFeature(to + '/') && !visited.size
       const policyComparison = reviewedPorts && [21,22].includes(line) && kind === 'read' && !visited.size && to && to === spec
-      const decision = kind === 'registration' ? 'deny' : contribution || driver || entry || testInput || policyComparison ? 'allow'
+      const decision = kind === 'registration' ? 'deny' : contribution || driver || entry || testInput || selection || policyComparison ? 'allow'
         : classify({ from, to, kind, generated })
       const projected = layout === 'projected'
       edges.push({ from: projected ? from : file, line, kind, scope, spec, to: projected ? to : resolved,
