@@ -189,7 +189,7 @@ export default function CameraViewport({ cameraId, mode, snapshotSrc: externalSn
         <div className="camera-viewport__title">
           <span className="camera-viewport__status-dot" />
           <span>{cameraLabel}</span>
-          {mode === 'live' && <span className="camera-viewport__live-badge">LIVE</span>}
+          {liveReady && <span className="camera-viewport__live-badge">LIVE</span>}
         </div>
         {activeDetections.length > 0 && (
           <div className="camera-viewport__detections">

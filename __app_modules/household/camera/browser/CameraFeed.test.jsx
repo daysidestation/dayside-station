@@ -4,12 +4,26 @@ import CameraFeed from './CameraFeed.jsx';
 import CameraRenderer from './CameraRenderer.jsx';
 
 vi.mock('./useSnapshotFetch.js', () => ({ default: () => ({ naturalSize: { w: 0, h: 0 } }) }));
-vi.mock('./useHlsStream.js', () => ({ default: () => ({ ready: false, videoSize: { w: 0, h: 0 } }) }));
+const stream = vi.hoisted(() => ({ ready: false }));
+vi.mock('./useHlsStream.js', () => ({ default: () => ({ ready: stream.ready, videoSize: { w: 0, h: 0 } }) }));
 
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+it('says LIVE only while live video is playing', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ controls: [], detections: [] }));
+  for (const ready of [false, true]) {
+    stream.ready = ready;
+    const { unmount } = render(<CameraFeed cameraId="porch" renderHeader={open => <button onClick={open}>Open camera</button>} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open camera' }));
+    await act(async () => {});
+    expect(Boolean(screen.queryByText('LIVE'))).toBe(ready);
+    unmount();
+  }
+  stream.ready = false;
 });
 
 describe('camera state ownership', () => {
