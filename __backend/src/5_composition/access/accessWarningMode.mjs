@@ -7,7 +7,7 @@ import { resolveScope } from '#domains/access/services/HouseholdResolution.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { runWithRequestContext } from '#system/runtime/requestContext.mjs';
 import { personalAccess } from '#api/middleware/personalAccess.mjs';
-import { roomOperation } from '#api/middleware/screenIdentityResolver.mjs';
+import { roomAccess, roomOperation } from '#api/middleware/screenIdentityResolver.mjs';
 import { isAdminPath } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { readService } from '#api/middleware/serviceAccess.mjs';
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
@@ -124,8 +124,13 @@ function answerSheet() {
   return sheet;
 }
 
-export function createJudge({ runtime, rules, appRoutes, serviceFor = async () => null }) {
+export function createJudge({ runtime, rules, appRoutes, serviceFor = async () => null, stations = null }) {
   const { primary } = runtime;
+  const { stationOrigin, registry } = stations ?? {};
+  const asScreen = stationOrigin && roomAccess({ registry, stationOrigin, scopedAuth: runtime, installationHousehold: primary, appRoutes });
+  const stationHost = stationOrigin && new URL(stationOrigin).host;
+  const fromScreen = req => stationHost && (req.get('Host')?.toLowerCase() === stationHost
+    || /(?:^|;)\s*__Host-dayside_station=/.test(req.get('Cookie') ?? ''));
   const personal = personalAccess({ scopedAuth: runtime, sessionCurrent: () => true, appRoutes });
 
   // A copy the checks may write on. Its own headers and address, everything else read through.
@@ -189,6 +194,17 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
       const known = { ...about, caller: 'service', device: service.id };
       return service.calls.some(call => call.operation === operation) ? { ...known, effect: 'allow' }
         : { ...known, effect: 'refuse', reason: 'not_on_the_service_list' };
+    }
+    // The screens' own address answers only a paired screen, and only for its areas.
+    if (fromScreen(copy) && !/^\/device\/station\//.test(copy.path)) {
+      const door = await passes((res, next) => asScreen(copy, res, next));
+      const known = { ...about, caller: 'screen', device: copy.screen?.id ?? about.device };
+      const refuse = reason => ({ ...known, effect: 'refuse', reason, screenArea: sharedScreenArea(row.mountedOperation ?? row.operation) });
+      if (door) return refuse(door >= 500 ? 'rules_unavailable' : door === 401 ? 'screen_not_paired' : 'not_open_to_this_screen');
+      if (!rule) return { ...known, effect: 'allow' };
+      if (rule.nativeContract || rule.deviceBinding === 'embedded' || rule.stationEffect || rule.stationActivity) return { ...known, effect: 'unchecked' };
+      return await passes((res, next) => rules.authorize(rule, copy, res, next, () => next(), true)) ? refuse('not_open_to_this_screen')
+        : { ...known, effect: 'allow' };
     }
     if (!rule && row.surfaceId === 'finance-household') {
       const entry = runtime.catalog.surface(row);
@@ -294,7 +310,7 @@ export function socketJudge({ runtime, warnings, signedIn }) {
  * Follows the saved switch, so warning mode starts and stops without a restart.
  * A judge that cannot be built is reported, and the house runs as before.
  */
-export function createWarningMode({ configService, dataService, clock, logger, appRoutes, advise, eventBus, signedIn, releasePinned = false,
+export function createWarningMode({ configService, dataService, clock, logger, appRoutes, advise, eventBus, signedIn, stations = null, releasePinned = false,
   setTimer = setInterval, clearTimer = clearInterval, checkEveryMs = 15_000, summaryEveryMs = 10 * minute }) {
   let active = null;
   let lastError = null;
@@ -308,7 +324,7 @@ export function createWarningMode({ configService, dataService, clock, logger, a
     const { routes, rules } = advise({ runtime, primary: runtime.primary, enforce: true });
     runtime.declarePermissions();
     const warnings = new AccessWarnings({ logger, clock });
-    const stop = watchRoutes({ routes, warnings, logger, judge: createJudge({ runtime, rules, appRoutes,
+    const stop = watchRoutes({ routes, warnings, logger, judge: createJudge({ runtime, rules, appRoutes, stations,
       serviceFor: serviceReader({ configService, dataService, clock, householdId: runtime.primary }) }) });
     const timer = setTimer(() => warnings.summarize(), summaryEveryMs);
     timer?.unref?.();

@@ -1460,7 +1460,8 @@ export function stationRouter(registry) {
   return router;
 }
 
-export function workloadManagementRouter(registry, { screensFor = () => [], stationOrigin = null } = {}) {
+/** `ahead`: enforcement is off. Screens can be paired and removed, and no other credential can be managed. */
+export function workloadManagementRouter(registry, { screensFor = () => [], stationOrigin = null, ahead = false, identify = req => req.authIdentity } = {}) {
   const router = express.Router();
   const screen = row => ({ id: row.id, name: row.name ?? row.id });
   const projected = (row, name) => ({ id: row.id, name, paired: Boolean(row.credentialId), credentialId: row.credentialId ?? null,
@@ -1468,17 +1469,18 @@ export function workloadManagementRouter(registry, { screensFor = () => [], stat
   // The screens an administrator can pair, and what each may show.
   router.post('/screens', async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    if (!req.authIdentity || req.authIdentity.householdId !== req.householdId) return res.sendStatus(403);
+    if (identify(req)?.householdId !== req.householdId) return res.sendStatus(403);
     try {
       const known = screensFor(req.householdId).map(screen);
       const rows = await registry.stations({ householdId: req.householdId, ids: known.map(row => row.id) });
-      return res.json({ stationOrigin, areas: SHARED_SCREEN_AREAS, screens: rows.map((row, i) => projected(row, known[i].name)) });
+      return res.json({ stationOrigin, ahead, areas: SHARED_SCREEN_AREAS, screens: rows.map((row, i) => projected(row, known[i].name)) });
     } catch { return res.sendStatus(503); }
   });
   for (const [path, method] of [['pair', 'pairStation'], ['areas', 'changeStation']]) {
     router.post('/' + path, async (req, res) => {
       res.set('Cache-Control', 'no-store');
-      const { householdId, authIdentity: ctx } = req;
+      const { householdId } = req;
+      const ctx = identify(req);
       if (!ctx || ctx.householdId !== householdId) return res.sendStatus(403);
       const { screenId, areas, code, expectedVersion } = req.body ?? {};
       const known = screensFor(householdId).map(screen).find(row => row.id === screenId);
@@ -1492,10 +1494,11 @@ export function workloadManagementRouter(registry, { screensFor = () => [], stat
       }
     });
   }
-  for (const method of ['issue', 'rotate', 'revoke', 'metadata', 'bindOwner']) {
+  for (const method of ahead ? ['revoke'] : ['issue', 'rotate', 'revoke', 'metadata', 'bindOwner']) {
     router.post('/' + method, async (req, res) => {
       res.set('Cache-Control', 'no-store');
-      const { householdId, authIdentity: ctx } = req;
+      const { householdId } = req;
+      const ctx = identify(req);
       if (!ctx || ctx.householdId !== householdId) return res.sendStatus(403);
       const { credentialId, expectedVersion, expectedBindingRevision, personId } = req.body ?? {};
       try {

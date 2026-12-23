@@ -3,8 +3,10 @@
 An enrolled screen can show household information and be used by whoever stands in
 front of it. Nobody has to sign in.
 
-This matters only when [enforcement](README.md) is on, which is off by default. Without
-detailed access control, screens work with no pairing and Admin says so.
+This matters only when [enforcement](README.md) is on, which is off by default. Until then
+screens work with no pairing. Pair them anyway, before you turn it on: a pairing made
+early opens nothing new, and keeps working on the day enforcement starts.
+[Warning mode](warning-mode.md) then shows what each paired screen would lose.
 
 ## Pair a screen
 
@@ -17,8 +19,10 @@ in the server's sign-in settings, for example `https://screens.example.com`.
 2. In **Admin > Household > Screens**, choose the screen, enter the code and pick what it
    may show. Leave out **People can use** for a screen that only displays.
 
-Only the installation owner can pair, change or remove a screen, with a passkey or
-authenticator sign-in from the last five minutes. A code lasts ten minutes. The list holds
+With enforcement on, only the installation owner can pair, change or remove a screen, with
+a passkey or authenticator sign-in from the last five minutes. Before that, anyone signed
+in as an administrator can. Being on the house network is not enough. Read the list of
+paired screens before you turn enforcement on. A code lasts ten minutes. The list holds
 the TVs, tablets and computers under Devices, without phones and speakers.
 
 | To | Do |

@@ -63,6 +63,16 @@ it('changes areas without a code, and removes a screen after asking', async () =
   await waitFor(() => expect(calls('revoke')).toEqual([{ credentialId: 'screen.hall', expectedVersion: 2 }]));
 });
 
+it('can pair before detailed access control is on, and says so', async () => {
+  list = { ...list, ahead: true };
+  status = 403;
+  show();
+  await screen.findByText('Pairing is optional for now');
+  fireEvent.click(screen.getByRole('button', { name: 'Change Hall tablet' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByText(/Only a signed-in administrator/);
+});
+
 it('explains when the station has no address for screens', async () => {
   list = { ...list, stationOrigin: null };
   show();

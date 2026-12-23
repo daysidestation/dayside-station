@@ -422,6 +422,7 @@ import { householdResolver } from '#api/middleware/householdResolver.mjs';
 import { createRoomActivities } from './5_composition/access/roomActivities.mjs';
 import { installedDispatch } from './5_composition/access/verifiedDispatch.mjs';
 import { createWorkloads, serviceFacts } from './5_composition/access/workloads.mjs';
+import { createPairAhead } from './5_composition/access/pairAhead.mjs';
 import { phoneOfflineBinding, phoneProgress, stationRouter, workloadManagementRouter } from '#api/v1/routers/device.mjs';
 import { deviceResolver, workloadResolver } from '#api/middleware/deviceResolver.mjs';
 
@@ -885,6 +886,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     runtime: scopedAuthRuntime, dataService, householdIds: () => scopedHouseholds,
     logger: rootLogger.child({ module: 'workloads' }),
   });
+  const pairAhead = scopedAuthRuntime || rollout.required ? null : createPairAhead({
+    dataService, householdId: configService.getDefaultHouseholdId(), clock: installationClock.epoch,
+    roles: authConfig?.roles, logger: rootLogger.child({ module: 'workloads' }),
+  });
   const jobDispatch = createJobDispatch({
     registry: workloads, householdId: configService.getDefaultHouseholdId(), runtime: scopedAuthRuntime,
     bindings: configService.getSystemAuth('dayside', 'jobs'), legacyHousehold,
@@ -909,6 +914,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     app.use('/api/v1', markHttpMiddleware(workloadResolver(workloads, workloadScope)), markHttpMiddleware(installedDispatch({
       runtime: scopedAuthRuntime, dataService, householdId: configService.getDefaultHouseholdId(),
     })));
+  } else if (pairAhead) {
+    app.use('/api/v1/device/station', stationIngress(authConfig?.station_origin), stationRouter(pairAhead.registry));
   }
 
   // 2. networkTrustResolver assigns household roles for LAN requests
@@ -5872,14 +5879,17 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     logger: adminApiLogger
   });
 
-  if (scopedAuthRuntime) {
-    const administration = createPolicyAdministration({ runtime: scopedAuthRuntime, dataService, browserCutover });
-    v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads, {
+  if (workloads || pairAhead) {
+    v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads ?? pairAhead.registry, {
+      ...(pairAhead && { ahead: true, identify: pairAhead.identify }),
       stationOrigin: authConfig?.station_origin ?? null,
       screensFor: hid => Object.entries(configService.getHouseholdDevices(hid)?.devices ?? {})
         .filter(([, row]) => (row?.content_control || row?.fleet === true) && !['phone', 'speaker'].includes(row.type))
         .map(([id, row]) => ({ id, name: row.label ?? row.name ?? id })),
     }));
+  }
+  if (scopedAuthRuntime) {
+    const administration = createPolicyAdministration({ runtime: scopedAuthRuntime, dataService, browserCutover });
     const includeCatalog = selectedContracts?.owners.includes('__capabilities/iam') === true;
     mountAdministration(v1Routers.admin, administration, { path: '/access', includeCatalog });
     if (includeCatalog) mountInspectableRouter(v1Routers.admin, '/api-explorer', createApiExplorerRouter(administration.explorer));
@@ -6305,6 +6315,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   registerWarningMode?.({
     configService, dataService, eventBus, clock: installationClock.epoch, appRoutes: authConfig?.app_routes,
     releasePinned: rollout.required,
+    stations: pairAhead && { registry: pairAhead.registry, stationOrigin: authConfig?.station_origin },
     signedIn(headers) {
       const req = { headers, householdId: configService.getDefaultHouseholdId() };
       resolveToken(req, null, () => {});

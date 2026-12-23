@@ -15,11 +15,11 @@ const AREAS = {
   fitness: { label: 'Fitness', look: 'Workouts, sessions and standings', act: 'Run a workout, the fan and the lights' },
 };
 const post = (name, data) => daysideApiResponse(path + name, { method: 'POST', data });
-const failure = status => ({
+const failure = (status, ahead) => (ahead && status === 403 ? 'Only a signed-in administrator can do this. Sign in again, then retry.' : {
   403: 'Only the installation owner can do this, with a sign-in from the last five minutes. Sign in again, then retry.',
   404: 'No screen is showing that code. Codes last ten minutes. Check the screen and try again.',
   409: 'This screen changed since the page loaded. Its current settings are shown now.',
-})[status] ?? 'The change was not saved. Try again.';
+}[status]) ?? 'The change was not saved. Try again.';
 const areaText = areas => areas.map(({ id, act }) => `${AREAS[id]?.label ?? id}${act ? '' : ' (look only)'}`).join(', ');
 
 function AreaChoice({ areas, value, onChange, disabled }) {
@@ -93,23 +93,24 @@ export default function ScreensIndex() {
     setBusy(false);
     const ok = status === 200;
     logger[ok ? 'info' : 'warn']('screens.' + name, { status, screen: body.screenId ?? body.credentialId });
-    setNotice(ok ? { text: done } : { text: failure(status), failed: true });
+    setNotice(ok ? { text: done } : { text: failure(status, state.data?.ahead), failed: true });
     if (ok) { setEditing(null); setRemoving(null); }
     if (ok || status === 409) { if (!ok) setEditing(null); void reload(); }
     else setRemoving(null);
   }
 
   if (state.loading) return <LoadingState label="screens" rows={4} />;
-  if (state.status === 404) return <StateMessage title="Detailed access control is turned off"
-    detail="Screens work without pairing until it is turned on for this station." />;
-  if (state.status === 403) return <StateMessage title="Only the installation owner can pair screens"
-    detail="Ask the person who set up this station." />;
+  if (state.status === 403) return <StateMessage title="Only an administrator can pair screens"
+    detail="Sign in as the person who set up this station." />;
   if (!state.data) return <ErrorState error={new Error('The screens could not be loaded.')} onRetry={() => { setState({ loading: true }); void reload(); }} label="Screens" />;
-  const { screens, areas, stationOrigin } = state.data;
+  const { screens, areas, stationOrigin, ahead } = state.data;
   const selected = screens.find(row => row.id === editing);
   return <Stack>
     <Title order={2}>Screens</Title>
     <Text>A paired screen shows the household with nobody signed in. Choose what each one may show.</Text>
+    {ahead && <Alert title="Pairing is optional for now">
+      Every screen works without it until detailed access control is turned on. A screen paired before then keeps working on that day.
+    </Alert>}
     {!stationOrigin && <Alert color="yellow" title="Screens need their own web address first">
       Set <code>station_origin</code> in the station's sign-in settings. Pairing works once that address opens this station.
     </Alert>}
