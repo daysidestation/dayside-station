@@ -495,10 +495,14 @@ configured_slots() {
 # are a cast's own: when set they ride on the queue URL (armed_queue_url) and a
 # present `shuffle` turns the hub's own shuffle off (effective_shuffle). Empty
 # leaves the field out of .armed.json.
+# `start_seconds` (11th, a number >= 0 or empty) is how far into the start item
+# to seek once it plays (cast_seek_start_seconds); anything else is left out.
 arm_slot() {
     local slot="$1" queue="$2" volume="$3" duration_min="$4" source="$5"
     local lit_by_play="${6:-false}" wake_sec="${7:-$CAST_PLAY_WAKE_SEC}"
     local shuffle="${8:-}" start="${9:-}" volume_explicit="${10:-false}"
+    local start_seconds="${11:-}"
+    [[ "$start_seconds" =~ ^[0-9]+([.][0-9]+)?$ ]] || start_seconds=""
     [[ "$wake_sec" =~ ^[0-9]+$ ]] || wake_sec=$CAST_PLAY_WAKE_SEC
     [[ "$volume_explicit" == "true" ]] || volume_explicit=false
     [[ "$lit_by_play" == "true" ]] || lit_by_play=false
@@ -529,13 +533,15 @@ arm_slot() {
         --arg shuffle "$shuffle" \
         --arg start "$start" \
         --argjson vx "$volume_explicit" \
+        --arg ss "$start_seconds" \
         '{queue:$queue, volume:($vol|tonumber? // null), volume_explicit: $vx,
           duration_min:($dur|tonumber? // null), source:$src,
           armed_at: ($t|tonumber),
           expires_at: (($t|tonumber) + ($ttl|tonumber)),
           played: false, lit_by_play: $lit, cast_id: $cid, wake_until: $wake}
          + (if $shuffle == "" then {} else {shuffle: ($shuffle == "true")} end)
-         + (if $start == "" then {} else {start: $start} end)')
+         + (if $start == "" then {} else {start: $start} end)
+         + (if $ss == "" then {} else {start_seconds: ($ss|tonumber)} end)')
     # cast_id names this arm: a ladder or drop hold for an earlier cast sees it
     # change and stops (a new play supersedes it).
     armed_locked "$slot" _arm_write_unlocked "$armed_path" "$payload" "$(date +%s)"
@@ -729,11 +735,13 @@ fire_scheduled() {
         # alerts and ends the wake if it still does not connect. The gdbus
         # connect handler starts playback whenever the link comes up.
         arm_slot "$slot" "$queue" "$volume" "$duration_min" "scheduled:$id" "$lit" "$BT_WAKE_TIMEOUT"
+        cast_reset_repeat "$slot" "$tag" ""
         log "scheduled" "entry $id: armed, light on; waiting up to ${BT_WAKE_TIMEOUT}s for the speaker before the reconnect ladder"
     else
         # Private — if not connected, just stay armed; whenever the
         # headset comes online it'll play.
         arm_slot "$slot" "$queue" "$volume" "$duration_min" "scheduled:$id"
+        cast_reset_repeat "$slot" "$tag" ""
         log "scheduled" "entry $id: private target, armed for next BT connect"
     fi
 
@@ -808,8 +816,9 @@ selfcheck_loop() {
 # queue, so a 30-second flap silently cancelled an explicit request.
 # Once an override has actually played, only expiry clears it.
 #
-# A public slot's expiry also ends the cast: mpv loops its playlist forever,
-# so without this a shared speaker (and the light that powers it) played on
+# A public slot's expiry also ends the cast: mpv loops its playlist forever
+# (repeat `all`, the default; `one` loops a track; `off` ends paused), so
+# without this a shared speaker (and the light that powers it) played on
 # until Bluetooth dropped. end_session stops mpv, disarms, and turns the light
 # off when the cast switched it on. Private slots only disarm, as before.
 self_check_overrides_once() {
@@ -3402,7 +3411,7 @@ resume_index_by_id() {
 start_playback() {
     local slot="$1" name="$2" mac="$3" queue="$4" shuffle="$5" resume_queue="${6:-true}" resume_track="${7:-true}" bumper="${8:-}"
     local dir=$(slot_dir "$slot")
-    local start_track=0 start_pos=0 _mid_cast=no
+    local start_track=0 start_pos=0 _mid_cast=no _fresh_cast=no
     local audio_device
     local load_scripts="no"
     local profile_state="" profile_session_id="" profile_start_phase="" profile_args=() loop_playlist=inf
@@ -3450,6 +3459,10 @@ start_playback() {
         [[ "$(device_class "$(cast_device_json "$slot")")" == "public" ]] \
             && is_armed_for_play "$slot" && [[ "$(armed_field "$slot" played)" == "true" ]] \
             && _mid_cast=yes
+        # A cast that has not reached mpv yet starts at its own start item
+        # (and start_seconds), not at a resume point left by an earlier play.
+        is_armed_for_play "$slot" && [[ "$(armed_field "$slot" played)" != "true" ]] \
+            && _fresh_cast=yes
     fi
 
     # Guardrail 2: kill any orphan mpv processes targeting this slot's
@@ -3527,6 +3540,13 @@ start_playback() {
         log "$name" "Resuming: track=$start_track pos=$start_pos"
         logev "$name" resume track="$start_track" pos="$start_pos"
     fi
+    if [[ "$_fresh_cast" == yes ]]; then
+        local _si; _si=$(cast_start_index "$slot" "$name")
+        if [[ "$_si" =~ ^[0-9]+$ ]]; then
+            start_track="$_si"; start_pos=0
+            logev "$name" cast.start_index track="$start_track"
+        fi
+    fi
 
     log "$name" "Using audio device: $audio_device"
 
@@ -3562,10 +3582,22 @@ start_playback() {
     # added, removed, or reordered. Do NOT add --audio-fallback-to-null,
     # PIPEWIRE_PROPS/node.dont-reconnect, or any ao-mute (see README "Audio
     # flow troubleshooting" — that combination silently silences mpv).
+    # Since 2026-12-22 the loop flag comes from loop_args (repeat modes): for
+    # a slot that never set repeat it is the same --loop-playlist=inf as before;
+    # `one` adds --loop-file=inf and `off` --keep-open=yes. No audio flag.
     if has_profile "$slot"; then
         profile_state=$(profile_policy "$slot" tick --session-id "$profile_session_id") || { exec 9>&-; return 1; }
         if [[ "$(jq -r '.accepted and .allowed' <<< "$profile_state")" != true ||
               "$(jq -r '.phase' <<< "$profile_state")" != "$profile_start_phase" ]]; then exec 9>&-; return 0; fi
+    fi
+    # Loop flags: a profile keeps its own (primary plays once, fallback loops);
+    # every other slot follows its repeat mode (repeat_launch_flags; `all`, the
+    # default, is the --loop-playlist=inf every start passed before).
+    local loop_args=()
+    if has_profile "$slot"; then
+        loop_args=("--loop-playlist=$loop_playlist")
+    else
+        mapfile -t loop_args < <(repeat_launch_flags "$(repeat_mode "$slot")")
     fi
     [[ -f "$dir/mpv.log" ]] && mv "$dir/mpv.log" "$dir/mpv.log.1"
     ( exec 9>&-; exec mpv --no-video --no-terminal \
@@ -3574,7 +3606,7 @@ start_playback() {
         --playlist="$dir/playlist.m3u" \
         --playlist-start="$start_track" \
         --start="+${start_pos}" \
-        --loop-playlist="$loop_playlist" \
+        "${loop_args[@]}" \
         ${profile_args[@]+"${profile_args[@]}"} \
         --pause=no \
         --volume="$vol_default" \
@@ -3614,6 +3646,11 @@ start_playback() {
         logev "$name" mpv.loaded slot="$slot" count="$(mpv_playlist_count "$dir/mpv-socket")"
     else
         logev "$name" mpv.socket_timeout slot="$slot"
+    fi
+    # A fresh cast that asked to start partway into its start item: seek once
+    # it plays, detached and off the playback lock (FD 9).
+    if [[ "$_fresh_cast" == yes && -n "$(armed_field "$slot" start_seconds)" ]]; then
+        ( exec 9>&-; set +e; cast_seek_start_seconds "$slot" "$name" ) &
     fi
     # Cold path only: playlist.m3u holds just the primed subset, so kick the bg
     # downloader for the rest and reconcile mpv once it finishes. The warm path
@@ -4713,9 +4750,11 @@ skip_message() {
             case "$action" in
                 play)   echo "A play needs something to play." ;;
                 volume) echo "A volume change needs a value." ;;
+                repeat) echo "Repeat is off, all or one." ;;
                 *)      echo "The $action command was missing a value." ;;
             esac ;;
         unknown_action) echo "The hub has no command called $action." ;;
+        not_supported)  echo "$label doesn't take the $action command." ;;
         failed)
             case "$action" in
                 disconnect) echo "$label didn't let go of its Bluetooth link." ;;
@@ -4732,6 +4771,138 @@ cmd_ipc() { # slot json -> 0 applied, 1 skipped (reason on stdout)
     local sock; sock="$(slot_dir "$1")/mpv-socket"
     [[ -S "$sock" ]] || { echo not_playing; return 1; }
     mpv_ipc "$sock" "$2" >/dev/null 2>&1 || { echo failed; return 1; }
+}
+
+# ---- Repeat: off | all | one, per slot ----------------------------------------
+# The one place a repeat mode becomes mpv properties. Prints
+# "<loop-file> <loop-playlist> <keep-open>".
+#   all: the playlist loops (what every slot did before repeat existed)
+#   one: the current track loops
+#   off: nothing loops, and keep-open makes mpv PAUSE at the end of the last
+#        track instead of exiting. Without it mpv exits at the end, the
+#        watchdog sees a connected slot with no player and respawns it from the
+#        saved position: `off` would play again instead of ending.
+repeat_props() { # mode -> "loop_file loop_playlist keep_open"
+    case "$1" in
+        off) echo "no no yes" ;;
+        one) echo "inf no no" ;;
+        *)   echo "no inf no" ;;
+    esac
+}
+
+# The slot's repeat mode, persisted in slots/<N>/.repeat so an mpv restart, a
+# reconnect or a reconcile keeps it. Absent or unreadable: all.
+repeat_mode() { # slot -> off|all|one
+    local m; m=$(head -n1 "$(slot_dir "$1")/.repeat" 2>/dev/null) || m=""
+    case "$m" in off|all|one) echo "$m" ;; *) echo all ;; esac
+}
+
+# mpv launch flags for a mode, one per line. `all` is exactly the flag every
+# start passed before repeat existed (--loop-playlist=inf); the others add only
+# what differs from mpv's defaults (loop-file=no, keep-open=no).
+repeat_launch_flags() { # mode
+    local lf lp ko
+    read -r lf lp ko <<< "$(repeat_props "$1")"
+    echo "--loop-playlist=$lp"
+    [[ "$lf" != no ]] && echo "--loop-file=$lf"
+    [[ "$ko" != no ]] && echo "--keep-open=$ko"
+    return 0
+}
+
+# Set a slot's repeat mode: persist it, then apply it to the live mpv if there
+# is one (no player: the next start reads .repeat). A wind-down profile slot
+# keeps its own loop handling and refuses. Prints the reason on a refusal.
+#   args: slot mode [tag] -> 0 set, 1 refused (bad_request|not_supported|failed)
+set_repeat() {
+    local slot="$1" mode="$2" tag="${3:-$1}" dir sock tmp lf lp ko live=no
+    case "$mode" in off|all|one) ;; *) echo bad_request; return 1 ;; esac
+    if has_profile "$slot"; then echo not_supported; return 1; fi
+    dir=$(slot_dir "$slot"); mkdir -p "$dir"
+    tmp=$(mktemp "$dir/.repeat.XXXXXX") || { echo failed; return 1; }
+    echo "$mode" > "$tmp" && mv "$tmp" "$dir/.repeat" || { rm -f "$tmp"; echo failed; return 1; }
+    sock="$dir/mpv-socket"
+    if [[ -S "$sock" ]]; then
+        read -r lf lp ko <<< "$(repeat_props "$mode")"
+        if mpv_ipc "$sock" "{\"command\":[\"set_property\",\"loop-file\",\"$lf\"]}" >/dev/null 2>&1 \
+            && mpv_ipc "$sock" "{\"command\":[\"set_property\",\"loop-playlist\",\"$lp\"]}" >/dev/null 2>&1 \
+            && mpv_ipc "$sock" "{\"command\":[\"set_property\",\"keep-open\",\"$ko\"]}" >/dev/null 2>&1; then
+            live=yes
+        else
+            logev "$tag" repeat.set mode="$mode" live=failed
+            echo failed; return 1
+        fi
+    fi
+    logev "$tag" repeat.set mode="$mode" live="$live"
+}
+
+# A cast (api play, scheduled fire) sets the slot's repeat: the mode it carried,
+# else `all`. A mode that is not off|all|one is ignored (logged), never a
+# refusal of the cast. Profile slots are left alone.
+#   args: slot tag requested_mode
+cast_reset_repeat() {
+    local slot="$1" tag="$2" mode="${3:-}"
+    case "$mode" in
+        ""|off|all|one) ;;
+        *) logev "$tag" repeat.ignored value="$mode"; mode="" ;;
+    esac
+    has_profile "$slot" && return 0
+    set_repeat "$slot" "${mode:-all}" "$tag" >/dev/null || true
+    return 0
+}
+
+# Where a fresh cast starts in the slot's playlist: the index of its armed
+# `start` item (a content id, `plex:` prefix optional). Not in the playlist:
+# logs cast.start_not_found and answers 0 (play from track 1, never refuse).
+# Prints nothing when the cast named no start.
+#   args: slot tag
+cast_start_index() {
+    local slot="$1" tag="$2" st idx
+    st=$(armed_field "$slot" start)
+    [[ -n "$st" ]] || return 0
+    idx=$(playlist_index_of "$(slot_dir "$slot")/playlist.m3u" "${st#plex:}")
+    if [[ "$idx" =~ ^[0-9]+$ ]]; then echo "$idx"; return 0; fi
+    logev "$tag" cast.start_not_found start="$st"
+    echo 0
+}
+
+# Once a cast's start item is playing, seek it to the cast's start_seconds.
+# The start item is the armed `start`, else the playlist's first track. One
+# shot: start_seconds leaves the arm first, so a reconnect later in the cast
+# resumes where it was instead of seeking again, and a start that never comes
+# up within the wait is dropped rather than applied to some later track.
+#   args: slot tag [wait_sec=15]
+cast_seek_start_seconds() {
+    local slot="$1" tag="$2" wait="${3:-15}" dir sock secs st want i tp
+    dir=$(slot_dir "$slot"); sock="$dir/mpv-socket"
+    secs=$(armed_field "$slot" start_seconds)
+    [[ "$secs" =~ ^[0-9]+([.][0-9]+)?$ ]] || return 0
+    armed_locked "$slot" _armed_update_unlocked "$dir/.armed.json" 'del(.start_seconds)' || true
+    st=$(armed_field "$slot" start)
+    if [[ -n "$st" ]]; then
+        want="${st#plex:}"
+        if [[ "$(playlist_index_of "$dir/playlist.m3u" "$want")" == "-1" ]]; then
+            logev "$tag" cast.start_seek result=skipped why=start_not_found seconds="$secs"
+            return 0
+        fi
+    else
+        want=$(basename "$(playlist_file_at "$dir/playlist.m3u" 0)" .mp3)
+    fi
+    for ((i = 0; i < wait * 5; i++)); do
+        if [[ -S "$sock" && "$(mpv_current_plexid "$sock")" == "$want" ]]; then
+            tp=$(mpv_get_prop "$sock" time-pos)
+            if [[ "$tp" =~ ^[0-9] ]]; then
+                if mpv_ipc "$sock" "{\"command\":[\"seek\",$secs,\"absolute\"]}" >/dev/null 2>&1; then
+                    logev "$tag" cast.start_seek result=ok seconds="$secs"
+                else
+                    logev "$tag" cast.start_seek result=fail seconds="$secs"
+                fi
+                return 0
+            fi
+        fi
+        sleep 0.2
+    done
+    logev "$tag" cast.start_seek result=timeout seconds="$secs"
+    return 0
 }
 
 # The slow half of a `cmd play`, run detached by cmd_detach (one per slot: a
@@ -4834,6 +5005,17 @@ play_job() {
       fi
       echo "{\"command\":[\"loadlist\",\"$dir/playlist.m3u\",\"replace\"]}" \
           | socat - "$sock" >/dev/null 2>&1
+      # loadlist starts at track 1. The backend puts the cast's start item
+      # first; one found further in is played from there, one not found at all
+      # was logged (cast.start_not_found) and track 1 plays.
+      local _si; _si=$(cast_start_index "$slot" "$tag")
+      if [[ "$_si" =~ ^[0-9]+$ ]] && (( _si > 0 )); then
+          echo "{\"command\":[\"set_property\",\"playlist-pos\",$_si]}" \
+              | socat - "$sock" >/dev/null 2>&1
+      fi
+      if [[ -n "$(armed_field "$slot" start_seconds)" ]]; then
+          ( exec 9>&- 5>&-; cast_seek_start_seconds "$slot" "$tag" ) &
+      fi
       if [[ "$play_volume" =~ ^[0-9]+$ ]]; then
           # Inside the slot's bounds, as a play that wakes the speaker is
           # (armed_start_volume). Before 2026-12-04 this path set it unclamped.
@@ -4898,6 +5080,7 @@ handle_cmd() {
     local action="$1" target="$2"
     shift 2 || true
     local content_id="" volume="" duration_min="" resume_previous="" shuffle="" start=""
+    local repeat="" start_seconds=""
     while (( $# )); do
         case "$1" in
             --volume) volume="$2"; shift 2 ;;
@@ -4907,6 +5090,8 @@ handle_cmd() {
                 case "$2" in yes|true) shuffle=true ;; no|false) shuffle=false ;; *) shuffle="" ;; esac
                 shift 2 ;;
             --start) start="$2"; shift 2 ;;
+            --repeat) repeat="$2"; shift 2 ;;
+            --start-seconds) start_seconds="$2"; shift 2 ;;
             *)
                 # First positional after target = content_id (for play)
                 if [[ -z "$content_id" ]]; then
@@ -4919,7 +5104,7 @@ handle_cmd() {
     done
 
     if [[ -z "$action" || -z "$target" ]]; then
-        echo "usage: $0 cmd <action> <target> [content_id] [--volume N] [--duration N] [--resume yes|no] [--shuffle yes|no] [--start <content id>]" >&2
+        echo "usage: $0 cmd <action> <target> [content_id] [--volume N] [--duration N] [--resume yes|no] [--shuffle yes|no] [--start <content id>] [--repeat off|all|one] [--start-seconds N]" >&2
         return 2
     fi
 
@@ -4966,6 +5151,8 @@ handle_cmd() {
                         continue
                     fi
                     # Start/resume the profile; a remote play does not replace its queues or clock.
+                    # Nor its loop handling: a repeat the play carried is skipped.
+                    [[ -n "$repeat" ]] && logev "$tag" repeat.ignored value="$repeat" reason=not_supported
                     if [[ -S "$(slot_dir "$slot")/mpv-socket" ]]; then
                         mpv_ipc "$(slot_dir "$slot")/mpv-socket" '{"command":["set_property","pause",false]}' >/dev/null || true
                     else
@@ -5004,8 +5191,16 @@ handle_cmd() {
                 # Arm only, in one locked write. A claim on the light from a
                 # play still armed carries over inside that write (arm_slot);
                 # the job below decides about the light for this play.
+                # A start_seconds that is not a number >= 0 is dropped, not refused.
+                local play_start_seconds="$start_seconds"
+                if [[ -n "$play_start_seconds" && ! "$play_start_seconds" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+                    logev "$tag" cast.start_seconds_ignored value="$play_start_seconds"
+                    play_start_seconds=""
+                fi
                 arm_slot "$slot" "$content_id" "$play_volume" "$play_duration" "api" false \
-                    "" "$shuffle" "$start" "$volume_explicit"
+                    "" "$shuffle" "$start" "$volume_explicit" "$play_start_seconds"
+                # Every cast sets the slot's repeat: the one it carried, else all.
+                cast_reset_repeat "$slot" "$tag" "$repeat"
                 local cid; cid=$(cast_id_of "$slot")
                 logev "$tag" cast.armed cast_id="$cid" queue="$content_id" shuffle="${shuffle:-device}" start="$start"
                 # The light decision and a live mpv's reload run detached.
@@ -5070,6 +5265,13 @@ handle_cmd() {
                 [[ "$action" == next ]] && has_profile "$slot" && ipc='{"command":["script-message","hub-next"]}'
                 [[ "$action" == prev ]] && ipc='{"command":["playlist-prev"]}'
                 if reason=$(cmd_ipc "$slot" "$ipc"); then
+                    _cmd_applied "$color"
+                else
+                    _cmd_skip "$color" "$reason" "$label"
+                fi
+                ;;
+            repeat)
+                if reason=$(set_repeat "$slot" "$content_id" "$tag"); then
                     _cmd_applied "$color"
                 else
                     _cmd_skip "$color" "$reason" "$label"
