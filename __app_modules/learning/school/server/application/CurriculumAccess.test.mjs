@@ -269,3 +269,65 @@ describe('CurriculumAccess — snapshot reuse while the catalog is unchanged', (
     expect(state.lists).toBe(2);
   });
 });
+
+describe('CurriculumAccess — question banks still loading', () => {
+  const quizUnit = { ...unit('quiz-1', 'approved'), bank: 'quiz-1' };
+  const catalogOf = (raws) => ({
+    listUnits: async () => ({ items: raws.map((raw) => ({ id: raw.unitId, raw })), errors: [] }),
+    listDocuments: async () => ({ items: [], errors: [] }),
+    listManifests: async () => ({ items: [], errors: [] }),
+  });
+
+  it('waits for the banks before the first read instead of dropping every quiz lesson', async () => {
+    let banks = [];
+    let loaded;
+    const loading = new Promise((resolve) => { loaded = () => { banks = ['quiz-1']; resolve(); }; });
+    const warnings = [];
+    const curriculum = new CurriculumAccess({
+      catalog: catalogOf([quizUnit]), bankIds: () => banks, banksReady: () => loading,
+      logger: { warn: (event) => warnings.push(event) },
+    });
+    const read = curriculum.listUnits();
+    await new Promise((resolve) => { setTimeout(resolve, 5); });
+    loaded();
+    expect((await read).map((u) => u.unitId)).toEqual(['quiz-1']);
+    expect(warnings).toEqual([]);
+  });
+
+  it('fails the read when the banks cannot be loaded, and tries again next time', async () => {
+    let attempts = 0;
+    const curriculum = new CurriculumAccess({
+      catalog: catalogOf([quizUnit]), bankIds: () => ['quiz-1'], logger: { warn() {} },
+      banksReady: async () => { attempts += 1; if (attempts === 1) throw new Error('disk busy'); },
+    });
+    await expect(curriculum.listUnits()).rejects.toThrow('disk busy');
+    expect(await curriculum.listUnits()).toHaveLength(1);
+  });
+
+  it('a read after invalidate() never joins, or is overwritten by, a load that began before it', async () => {
+    let banks = [];
+    const releases = [];
+    const catalog = catalogOf([quizUnit]);
+    const listUnits = catalog.listUnits;
+    catalog.listUnits = async () => { await new Promise((resolve) => { releases.push(resolve); }); return listUnits(); };
+    // The old load has read the empty bank list by the time it is released.
+    catalog.listDocuments = async () => ({ items: [], errors: [] });
+    const turn = () => new Promise((resolve) => { setTimeout(resolve, 5); });
+    const curriculum = new CurriculumAccess({ catalog, bankIds: () => banks, logger: { warn() {} } });
+    const before = curriculum.listUnits();
+    await turn();
+    curriculum.invalidate();
+    banks = ['quiz-1'];
+    const after = curriculum.listUnits();
+    await turn();
+    expect(releases).toHaveLength(2);
+    releases[1]();
+    expect(await after).toHaveLength(1);
+    banks = [];
+    releases[0]();
+    expect(await before).toHaveLength(0);
+    banks = ['quiz-1'];
+    expect(await curriculum.listUnits()).toHaveLength(1);
+    expect(releases).toHaveLength(2);
+  });
+});

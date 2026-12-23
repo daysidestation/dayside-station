@@ -52,6 +52,9 @@ export class TermVerdictService {
   #makeupPolicy = () => DEFAULT_MAKEUP_POLICY;
   #changedAt = new Map(); // learnerId -> ms of the last completion input (see `invalidate`)
   #changedAllAt = -Infinity; // ms of the last input that named no learner (see `invalidateAll`)
+  // A day that could not be judged before this is tried again without waiting
+  // for its `retryAfter`: the server has restarted, or lessons came or went.
+  #faultsVoidBefore;
   // `${learnerId}|${day}|${today}` -> {startedMs, promise}: today's/yesterday's
   // live projections, shared while they are in flight and for `freshMs` after,
   // by the same rule as a cached row. The cache only learns of a row when its
@@ -93,6 +96,7 @@ export class TermVerdictService {
     this.#window = window;
     this.#timezone = timezone;
     this.#clock = clock;
+    this.#faultsVoidBefore = clock().getTime();
     this.#freshMs = freshMs;
     this.#logger = logger;
     this.#stages = stages;
@@ -158,6 +162,18 @@ export class TermVerdictService {
   invalidateAll() {
     this.#changedAllAt = this.#clock().getTime();
     this.#completion.invalidateAll?.();
+  }
+
+  /** Lessons came or went: also void every day that could not be judged without them. */
+  curriculumChanged() {
+    this.#faultsVoidBefore = this.#clock().getTime();
+    this.invalidateAll();
+  }
+
+  #retryDue(row, nowMs) {
+    if (row?.state !== 'unknown') return false;
+    if (row.reason === 'pending' || !row.retryAfter || Date.parse(row.retryAfter) <= nowMs) return true;
+    return Date.parse(row.computedAt) < this.#faultsVoidBefore;
   }
 
   #changedAtFor(learnerId) {
@@ -252,9 +268,7 @@ export class TermVerdictService {
     const cached = await this.#cache.read(learnerId, term.termId);
     const row = cached?.version === VERDICT_VERSION ? cached.days?.[studyDay] : null;
     const nowMs = this.#clock().getTime();
-    const retryDue = row?.state === 'unknown'
-      && (row.reason === 'pending' || !row.retryAfter || Date.parse(row.retryAfter) <= nowMs);
-    if (row && !retryDue && !this.#makeupStale(studyDay, row, today)) return row;
+    if (row && !this.#retryDue(row, nowMs) && !this.#makeupStale(studyDay, row, today)) return row;
     const fresh = await this.computeDay(learnerId, studyDay, today);
     this.#enqueue(learnerId, () => this.#merge(learnerId, term.termId, { [studyDay]: fresh })).catch((err) => {
       this.#logger.warn?.('school.term-verdicts.day-cache-failed', { learnerId, studyDay, error: err?.message ?? String(err) });
@@ -295,9 +309,7 @@ export class TermVerdictService {
         liveDays.push({ day, live: this.#liveDay(learnerId, day, today, { nowMs, changedAt }) });
         continue;
       }
-      const retryDue = row?.state === 'unknown' && row.reason !== 'pending'
-        && (!row.retryAfter || Date.parse(row.retryAfter) <= nowMs);
-      if (row && !retryDue && !(row.state === 'unknown' && row.reason === 'pending')) {
+      if (row && !this.#retryDue(row, nowMs)) {
         // A row the open makeup week cannot lend from is refreshed in the
         // background; the read keeps it meanwhile rather than going pending.
         if (this.#makeupStale(day, row, today)) stale.push(day);

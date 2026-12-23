@@ -26,7 +26,7 @@ export const BASE_CONFIG = {
   metered: { settle_step_ms: 60000, blind_grace_ms: 90000, warnings: [{ remaining_ms: 180000, say: 'three' }, { remaining_ms: 60000, say: 'one' }] },
 };
 
-export function makeMarket(overrides = {}, { facts = {}, printOk = true } = {}) {
+export function makeMarket(overrides = {}, { facts = {}, printOk = true, lookEveryMs = 0 } = {}) {
   const dir = path.join(os.tmpdir(), `mkt-app-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   ensureDir(dir);
   const store = new YamlMarketStore({ baseDir: dir });
@@ -34,7 +34,7 @@ export function makeMarket(overrides = {}, { facts = {}, printOk = true } = {}) 
   const cfg = { ...BASE_CONFIG, ...overrides };
   let resolved = resolveMarketConfig(cfg);
   let n = 0;
-  const ledger = new MarketLedger({ store, getConfig: () => resolved, clock: () => clock.now, newId: () => `txn_${++n}` });
+  const ledger = new MarketLedger({ store, getConfig: () => resolved, clock: () => clock.now, newId: () => `txn_${++n}`, lookEveryMs });
   const usage = facts.usage || {};
   const factsPort = { gather: async (person) => ({ calendar: { weekday: 3, minutes: 13 * 60, dayType: 'school-day' }, gates: facts.gates || {}, usageFor: (l) => usage[`${person}:${l.per}`] ?? 0, switches: { ...(facts.switches || {}), ...store.readState('switches') }, person: { id: person } }) };
   const calendar = { at: () => ({ weekday: 3, minutes: 13 * 60, dayType: 'school-day' }), weekCloseMs: () => clock.now + 3 * 86400000, studyDayEndMs: () => clock.now + 8 * 3600000 };

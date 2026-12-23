@@ -34,6 +34,13 @@ export class YamlNotesAdapter {
     return this.#load().notebooks.map(({ id, parent_id = '', title }) => ({ id, parent_id, title }));
   }
 
+  async createNotebook({ title }) {
+    const document = this.#load();
+    const notebook = { id: this.#nextId(), parent_id: '', title };
+    this.#save({ ...document, notebooks: [...document.notebooks, notebook] });
+    return notebook;
+  }
+
   async listNotes({ summary = false } = {}) {
     return this.#present(this.#load().notes, summary);
   }
@@ -65,9 +72,8 @@ export class YamlNotesAdapter {
     const document = this.#load();
     const before = document.notes.find((row) => row.id === id);
     if (!before) throw notFound();
-    // `seed` marks text the demo wrote; an edited note belongs to the person.
-    const { seed: _seed, ...kept } = before;
-    const note = { ...kept, title, body, parent_id, updated_time: this.#clock() };
+    const { created_time, source_url } = before;
+    const note = { id, parent_id, title, body, created_time, updated_time: this.#clock(), ...(source_url && { source_url }) };
     this.#save({ ...document, notes: document.notes.map((row) => (row.id === id ? note : row)) });
     return note;
   }

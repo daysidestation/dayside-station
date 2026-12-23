@@ -5977,8 +5977,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
 
   // === Weekly Review ===
-  {  await installWeeklyReview({ configService, dataService, immichConfig, sharedAiGateway, rootLogger, householdId, userDataService, dataBasePath, mediaBasePath, fitnessServices, v1Routers, schoolLearnerWork, economyService: economyApi?.economyService ?? null, fitnessRings: fitnessRings ?? null, learners: () => schoolLearnerDirectory.listLearners() });
-}
+  await installWeeklyReview({ configService, dataService, immichConfig, sharedAiGateway, rootLogger, householdId, userDataService, dataBasePath, mediaBasePath, fitnessServices, v1Routers, schoolLearnerWork, economyService: economyApi?.economyService ?? null, fitnessRings: fitnessRings ?? null, learners: () => schoolLearnerDirectory.listLearners() });
 
   // ==========================================================================
   // Mount API v1 Router

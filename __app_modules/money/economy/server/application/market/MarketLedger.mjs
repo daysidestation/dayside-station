@@ -11,11 +11,17 @@ export class MarketError extends Error {
   constructor(code, message, details = {}) { super(message); this.name = 'MarketError'; this.code = code; this.details = details; }
 }
 
+/** Looking at every journal file takes milliseconds, and one page asks for many balances. */
+const LOOK_EVERY_MS = 1000;
+
 export class MarketLedger {
   #store; #getConfig; #clock; #newId; #events; #logger;
   #cache = null; // { txns, byRef, balances }
+  #version = null; // the journal's version the cache was read from
+  #lookedAt = 0; #lookEveryMs;
 
-  constructor({ store, getConfig, clock = () => Date.now(), newId, events = null, logger = null }) {
+  constructor({ store, getConfig, clock = () => Date.now(), newId, events = null, logger = null, lookEveryMs = LOOK_EVERY_MS }) {
+    this.#lookEveryMs = lookEveryMs;
     this.#store = store; this.#getConfig = getConfig; this.#clock = clock;
     this.#newId = newId || (() => `txn_${Math.random().toString(36).slice(2, 12)}`);
     this.#events = events; this.#logger = logger;
@@ -26,11 +32,25 @@ export class MarketLedger {
   now() { return this.#clock(); }
 
   #load({ strict = false } = {}) {
-    // This process is the journal's only writer, so a loaded cache stays true;
-    // a strict load is only needed the first time (it surfaces a corrupt shard).
-    if (this.#cache) return this.#cache;
+    // The cache stays true until a shard changes outside this ledger (a file
+    // sync, a restore, another program). A strict first load surfaces a corrupt
+    // shard; a later one keeps the last good answer until the file is whole.
+    // Reads look for changes now and then; a posting (strict) always looks.
+    const sinceLook = performance.now() - this.#lookedAt;
+    if (this.#cache && this.#version !== null && !strict && sinceLook < this.#lookEveryMs) return this.#cache;
+    const version = this.#store.journalVersion();
+    this.#lookedAt = performance.now();
+    if (this.#cache && version === this.#version) return this.#cache;
     const { config } = this.config();
-    const txns = this.#store.readJournal({ strict });
+    let txns;
+    try {
+      txns = this.#store.readJournal({ strict: strict || Boolean(this.#cache) });
+    } catch (error) {
+      if (!this.#cache) throw error;
+      this.#logger?.warn?.('economy.market.reload-failed', { error: error.message });
+      return this.#cache;
+    }
+    this.#version = version;
     const byRef = new Map(txns.map((t) => [t.ref, t]));
     const balances = foldJournal(txns, currencyTable(config));
     this.#cache = { txns, byRef, balances };
@@ -88,7 +108,9 @@ export class MarketLedger {
         this.#logger?.info?.('economy.market.dry-run', { txns: txns.map((t) => ({ type: t.type, ref: t.ref, lines: t.lines })) });
         return { txns, dryRun: true };
       }
-      await this.#store.appendTransactions(txns);
+      const { before, after } = await this.#store.appendTransactions(txns);
+      // Something else wrote since the load: the next read starts over.
+      this.#version = before === this.#version ? after : null;
       const c = this.#cache;
       c.txns.push(...txns);
       for (const t of txns) c.byRef.set(t.ref, t);

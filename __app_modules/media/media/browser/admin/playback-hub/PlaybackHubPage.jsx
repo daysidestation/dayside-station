@@ -26,7 +26,7 @@ import "./PlaybackHubPage.scss";
 export default function PlaybackHubPage() {
   const { devices: realStatus, fetchedAt: statusFetchedAt } = useHubStatus();
   const { statusView, predict, pending } = useStatusOverlay(realStatus);
-  const { config, loading, error, revalidate } = useHubConfig();
+  const { config, loading, error, notConfigured, revalidate } = useHubConfig();
   const mutations = useHubMutations({ revalidate });
   const { isStale, secondsSinceUpdate } = useStaleness(statusFetchedAt);
 
@@ -39,6 +39,9 @@ export default function PlaybackHubPage() {
         {error}
       </Alert>
     );
+  }
+  if (notConfigured) {
+    return <Text c="dimmed" p="md">No playback hub is connected to this station.</Text>;
   }
   if (!config?.devices?.length) {
     return (

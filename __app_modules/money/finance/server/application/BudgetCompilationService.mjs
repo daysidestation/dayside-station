@@ -562,9 +562,10 @@ export class BudgetCompilationService {
       // past month it is the true sum — `budget - lastBalance` is right for both.
       const spent = this.#round(budget - lastBalance);
 
-      const endOfMonth = new Date(`${month}-01`);
-      endOfMonth.setMonth(endOfMonth.getMonth() + 1);
-      endOfMonth.setDate(0);
+      // From the parts, not from `YYYY-MM-01`: that string is midnight UTC, which
+      // is still the previous month west of Greenwich.
+      const [year, monthNumber] = month.split('-').map(Number);
+      const endOfMonth = new Date(year, monthNumber, 0);
 
       const daysRemaining = isCurrentMonth
         ? Math.max(0, Math.ceil((endOfMonth - today) / (1000 * 60 * 60 * 24)))

@@ -379,3 +379,40 @@ describe('TermVerdictService.invalidateAll', () => {
     expect(completion.asked.sort()).toEqual(['2026-09-08', '2026-09-08', TODAY, TODAY]);
   });
 });
+
+describe('TermVerdictService.curriculumChanged', () => {
+  const plan = { state: 'indeterminate', sections: [], faults: [{ subject: null, reason: 'plan_error' }] };
+
+  it('a past day that could not be judged is judged again at once, not after its six-hour retry', async () => {
+    const table = { '2026-09-07': plan };
+    const completion = completionDouble(table);
+    let now = Date.parse(NOW);
+    const service = new TermVerdictService({
+      getLearnerDayCompletion: completion, cache: new MemoryCache(), academicPeriods: periods, window: { from: '2026-09-01' },
+      timezone: 'America/Los_Angeles', clock: () => new Date(now), logger: silent,
+    });
+    await service.read('kid');
+    await settle();
+    expect((await service.read('kid')).days.find((d) => d.studyDay === '2026-09-07')).toMatchObject({ state: 'unknown', reason: 'plan_error' });
+
+    delete table['2026-09-07'];
+    completion.asked.length = 0;
+    now += 60_000;
+    service.curriculumChanged();
+    await service.read('kid');
+    await settle();
+    expect((await service.read('kid')).days.find((d) => d.studyDay === '2026-09-07').state).toBe('met');
+    // Days that were judged keep their row.
+    expect(completion.asked).not.toContain('2026-09-04');
+  });
+
+  it('a fault saved by an earlier run of the server is judged again once', async () => {
+    const cache = new MemoryCache();
+    const first = build({ table: { '2026-09-07': plan }, cache });
+    await first.service.read('kid');
+    await settle();
+    const later = build({ cache, at: `${TODAY}T18:20:00.000Z`, table: { '2026-09-07': plan } });
+    for (let i = 0; i < 3; i += 1) { await later.service.read('kid'); await settle(); } // eslint-disable-line no-await-in-loop
+    expect(later.completion.asked.filter((day) => day === '2026-09-07')).toHaveLength(1);
+  });
+});

@@ -86,7 +86,8 @@ function ListCollection({ type }) {
   const groupedLists = useMemo(() => {
     const groups = {};
 
-    (data?.lists ?? []).forEach(list => {
+    // The server answers a list's settings (group, icon, active) under `metadata`.
+    (data?.lists ?? []).map(list => ({ ...list.metadata, ...list })).forEach(list => {
       const groupName = list.group || 'Ungrouped';
       if (!groups[groupName]) {
         groups[groupName] = [];
@@ -150,7 +151,7 @@ function ListCollection({ type }) {
                 description={list.description}
                 badges={(
                   <>
-                    {!list.active && (
+                    {list.active === false && (
                       <Badge color="red" variant="light" size="xs">
                         Inactive
                       </Badge>

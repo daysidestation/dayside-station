@@ -16,6 +16,7 @@ import { useEffect, useState, useCallback } from 'react';
  *   config: object | null,
  *   loading: boolean,
  *   error: string | null,
+ *   notConfigured: boolean,  // this station has no playback hub (the API is not there)
  *   revalidate: () => Promise<void>,
  * }}
  */
@@ -24,26 +25,33 @@ export function useHubConfig() {
     config: null,
     loading: true,
     error: null,
+    notConfigured: false,
   });
 
   const readConfig = useCallback(async (isCurrent, signal) => {
     setState((s) => ({ ...s, loading: true }));
     try {
       const r = await daysideApiResponse('/api/v1/playback-hub/config', { signal });
-      const body = await r.json();
+      // A refusal may be plain text; only a good answer has to be JSON.
+      const body = r.ok ? await r.json() : await r.json().catch(() => null);
       if (!isCurrent()) return;
+      if (r.status === 404) {
+        setState({ config: null, loading: false, error: null, notConfigured: true });
+        return;
+      }
       if (!r.ok || body?.ok === false) {
         setState({
           config: null,
           loading: false,
           error: body?.error || `HTTP ${r.status}`,
+          notConfigured: false,
         });
         return;
       }
-      setState({ config: body.config, loading: false, error: null });
+      setState({ config: body.config, loading: false, error: null, notConfigured: false });
     } catch (err) {
       if (!isCurrent()) return;
-      setState({ config: null, loading: false, error: err.message });
+      setState({ config: null, loading: false, error: err.message, notConfigured: false });
     }
   }, []);
 
@@ -54,6 +62,7 @@ export function useHubConfig() {
     config: state.config,
     loading: state.loading,
     error: state.error,
+    notConfigured: state.notConfigured,
     revalidate,
   };
 }

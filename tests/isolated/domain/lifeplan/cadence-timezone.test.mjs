@@ -104,3 +104,10 @@ describe('CadenceService local-day semantics', () => {
     expect(svc.isCeremonyDue('start_of_cycle', {}, new Date('2026-07-06T00:00:00Z'), null)).toBe(true);
   });
 });
+
+describe('localDay', () => {
+  it('is still today in the evening west of Greenwich', () => {
+    const service = new CadenceService({ timezone: 'America/Los_Angeles' });
+    expect(service.localDay(new Date('2026-12-23T01:00:00Z'))).toBe('2026-12-22');
+  });
+});
