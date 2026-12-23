@@ -36,7 +36,9 @@
  *   tiles-2048-score (contest)       the week's best score in a finished game
  *                                    (2048 reached, or no move left).
  *   game-variety     (played)        every game above finished, win or lose,
- *                                    per study day.
+ *                                    per study day. Unknown for a player while
+ *                                    a file that may be theirs cannot be read,
+ *                                    for as long as a contest waits for it.
  *
  * Milestones are reported only when their day falls inside the week, and a
  * key is the achievement's identity forever: the same win or rung never
@@ -128,7 +130,7 @@ function attemptPurpose(attempt) {
 
 /**
  * @param {object} deps
- * @param {{readGames(gameId, userIds, window): Promise<{games: Array, unread: Array, fresh: boolean}>}} deps.gameHistory  DataServicePianoGameRepository
+ * @param {{readGames(gameId, userIds, window): Promise<{games: Array, unread: Array, unreadOf?: string[], fresh: boolean}>}} deps.gameHistory  DataServicePianoGameRepository
  * @param {Record<string, (game: {userId, level, help, hints}) => boolean>} [deps.practiceRules]  by game: whether a win was a practice match, which leads no level contest
  * @param {{listCreatedBetween(userId, {fromMs, toMs}): Array}} deps.attemptStore  YamlPianoAttemptStore
  * @param {{list(userId): Array<{at, game, ladder, from, to}>}} deps.rungLog  PianoRungLog
@@ -200,8 +202,9 @@ export function createPianoAchievementProvider({
   function gameReader({ learnerIds, schoolMs }) {
     const reads = new Map();
     const read = async (game) => {
-      const { games: list, unread, fresh } = await gameHistory.readGames(game, learnerIds, schoolMs);
-      return { settled: !fresh && (unread.length === 0 || now() >= schoolMs.toMs + SETTLE_LIMIT_MS), list };
+      const { games: list, unread, unreadOf = [], fresh } = await gameHistory.readGames(game, learnerIds, schoolMs);
+      const waited = now() >= schoolMs.toMs + SETTLE_LIMIT_MS;
+      return { settled: !fresh && (unread.length === 0 || waited), list, unreadOf: waited ? [] : unreadOf };
     };
     return (game) => {
       if (!reads.has(game)) reads.set(game, read(game));
@@ -245,19 +248,26 @@ export function createPianoAchievementProvider({
     return { standings, closed: today != null && today > week.to, settled };
   };
 
-  /** Every finished game, once per study day. A game that cannot be read is left out and makes the list `partial`. */
-  async function gamesPlayed({ learnerIds, week, studyDay, readGame }) {
+  /**
+   * Every finished game, once per study day. A game that cannot be read is left out and makes the list `partial`. One
+   * damaged file may be a game of its player, so that player is unknown until the wait for it is over.
+   */
+  async function gamesPlayed({ learnerIds, week, studyDay, readGame, unknownFor }) {
     const played = Object.fromEntries(learnerIds.map((id) => [id, []]));
+    const damaged = new Map(); // player -> the games with a file of theirs that cannot be read
     let partial = false;
     for (const game of PIANO_GAMES) {
       let list;
-      try { ({ list } = await readGame(game)); } catch { partial = true; continue; } // its contest logs why
+      let unreadOf;
+      try { ({ list, unreadOf } = await readGame(game)); } catch { partial = true; continue; } // its contest logs why
+      for (const id of unreadOf) damaged.set(id, [...(damaged.get(id) ?? []), game]);
       for (const g of list) {
         const day = playedDay(g, studyDay);
         if (!played[g.userId] || !isFinished(g) || !inWeek(day, week)) continue;
         if (!played[g.userId].some((p) => p.game === game && p.day === day)) played[g.userId].push({ game, day });
       }
     }
+    for (const [id, names] of damaged) unknownFor(id, new Error(`unread game files: ${names.join(', ')}`));
     return { played, partial };
   }
 
@@ -409,6 +419,7 @@ export function createPianoAchievementProvider({
             contests[source.activity] = got;
           } else if (source.part === 'played') {
             for (const id of learnerIds) learners[id].played = got.played[id];
+            for (const id of unknown) (learners[id].unavailable ??= []).push(source.activity);
             if (got.partial) unavailable.push(source.activity);
           } else {
             for (const id of learnerIds) {

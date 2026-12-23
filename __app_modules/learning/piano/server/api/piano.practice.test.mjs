@@ -177,20 +177,20 @@ describe('piano practice endpoints', () => {
     expect(r.body.measures['2']).toBeTruthy();
   });
 
-  describe('the Polish gem and diamond a piece holds', () => {
+  describe('the Polish diamond a piece holds', () => {
     const holder = (held) => ({ calls: [], holdings(args) { this.calls.push(args); return held; } });
 
-    it('GET answers them as polishAwards beside a saved record', async () => {
-      const service = holder({ gem: true, diamond: false });
+    it('GET answers it as polishAwards beside a saved record', async () => {
+      const service = holder({ diamond: true });
       const a = app({ pianoPolishReward: service });
       await request(a).put('/api/v1/piano/users/kc/practice/files-x').send({ fingerprint: { contentSha256: 'sha' } });
       const r = await request(a).get('/api/v1/piano/users/kc/practice/files-x');
-      expect(r.body.polishAwards).toEqual({ gem: true, diamond: false });
+      expect(r.body.polishAwards).toEqual({ diamond: true });
       expect(service.calls[0]).toEqual({ userId: 'kc', scoreKey: 'files-x' });
     });
 
     it('a fresh score stays {}, and polishAwards sent back on a PUT is never stored', async () => {
-      const a = app({ pianoPolishReward: holder({ gem: true, diamond: true }) });
+      const a = app({ pianoPolishReward: holder({ diamond: true }) });
       expect((await request(a).get('/api/v1/piano/users/kc/practice/files-x')).body).toEqual({});
       await request(a).put('/api/v1/piano/users/kc/practice/files-x').send({ fingerprint: { contentSha256: 'sha' }, polishAwards: { gem: true, diamond: true } });
       expect(files['/data/users/kc/apps/piano/practice/files-x'].polishAwards).toBeUndefined();
@@ -201,7 +201,7 @@ describe('piano practice endpoints', () => {
     const polishRun = { scoreId: 'files:x', tempoMult: 1, metronome: true, completed: true, mixed: false, parts: [0, 1], activeParts: [0, 1], base: 97 };
     const reward = () => {
       const calls = [];
-      return { calls, evaluate: (args) => { calls.push(args); return { reason: 'qualified', gem: true, diamond: true, newGem: true, newDiamond: false }; } };
+      return { calls, evaluate: (args) => { calls.push(args); return { reason: 'qualified', diamond: true, newDiamond: false, marks: [50] }; } };
     };
 
     it('is judged by the reward service after the save, answered, and never stored', async () => {
@@ -209,7 +209,7 @@ describe('piano practice endpoints', () => {
       const r = await request(app({ pianoPolishReward: service })).put('/api/v1/piano/users/kc/practice/files-x')
         .send({ fingerprint: { contentSha256: 'sha' }, polish: { both: { full: 97 } }, polishRun });
       expect(r.status).toBe(200);
-      expect(r.body.polishReward).toEqual({ gem: true, diamond: true, newGem: true, newDiamond: false, reason: 'qualified' });
+      expect(r.body.polishReward).toEqual({ diamond: true, newDiamond: false, reason: 'qualified' });
       expect(service.calls[0]).toMatchObject({ userId: 'kc', scoreKey: 'files-x', run: polishRun });
       expect(service.calls[0].record.polish.both.full).toBe(97);
       const persisted = files['/data/users/kc/apps/piano/practice/files-x'];

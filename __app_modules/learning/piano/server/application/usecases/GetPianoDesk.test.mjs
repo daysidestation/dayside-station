@@ -148,21 +148,21 @@ test('carries the score poster when the library has one', () => {
   assert.equal(deskFor({ a: [current] }).execute().players[0].piece.cover, null);
 });
 
-test('carries the Polish gem and diamond the piece log holds for the piece', () => {
+test('carries the Polish diamond, and not the retired gem, the piece log holds for the piece', () => {
   const entries = { a: [{ at: null, scoreId: SCORE, level: 'bronze' }, { at: null, scoreId: SCORE, level: 'silver' }, { scoreId: SCORE, level: 'gold' }, { scoreId: SCORE, level: 'polish-gem' }, { scoreId: 'files:other.mxl', level: 'polish-diamond' }] };
   const pieceLog = { list: (user) => entries[user] ?? [] };
   const { piece } = deskFor({ a: [{ scoreKey: KEY, record: record() }] }, { pieceLog }).execute().players[0];
-  assert.deepEqual(piece.polish, { gem: true, diamond: false });
+  assert.deepEqual(piece.polish, { diamond: false });
   entries.a.push({ scoreId: SCORE, level: 'polish-diamond' });
-  assert.deepEqual(deskFor({ a: [{ scoreKey: KEY, record: record() }] }, { pieceLog }).execute().players[0].piece.polish, { gem: true, diamond: true });
+  assert.deepEqual(deskFor({ a: [{ scoreKey: KEY, record: record() }] }, { pieceLog }).execute().players[0].piece.polish, { diamond: true });
 });
 
 test('without a piece log, or when it cannot be read, a piece holds no Polish awards', () => {
   const desk = (pieceLog, logger) => deskFor({ a: [{ scoreKey: KEY, record: record() }] }, { pieceLog, logger }).execute().players[0].piece;
-  assert.deepEqual(desk(undefined).polish, { gem: false, diamond: false });
+  assert.deepEqual(desk(undefined).polish, { diamond: false });
   const warned = [];
   const piece = desk({ list: () => { throw new Error('disk'); } }, { warn: (event) => warned.push(event) });
-  assert.deepEqual(piece.polish, { gem: false, diamond: false });
+  assert.deepEqual(piece.polish, { diamond: false });
   assert.equal(piece.scoreId, SCORE);
   assert.deepEqual(warned, ['piano.desk.polish_unreadable']);
 });
@@ -266,14 +266,14 @@ test('forPlayer lists every piece with real progress, newest first, each project
     entry(ids[2], '2026-11-05T00:00:00Z', earned),
     entry(ids[3], '2026-11-20T00:00:00Z', {}),
   ];
-  const pieceLog = { list: () => [{ scoreId: ids[1], level: 'polish-gem' }, { scoreId: ids[1], level: 'bronze' }] };
+  const pieceLog = { list: () => [{ scoreId: ids[1], level: 'polish-diamond' }, { scoreId: ids[1], level: 'bronze' }] };
   const desk = deskFor({ a: entries, b: [] }, { ids, pieceLog });
   const player = desk.forPlayer('a');
   assert.equal(player.name, 'A');
   // The browsed piece is not offered; the rest come newest first.
   assert.deepEqual(player.pieces.map((p) => p.scoreId), [ids[1], ids[2], ids[0]]);
   assert.deepEqual({ total: player.pieces[0].total, silver: player.pieces[0].silver }, { total: 3, silver: 1 });
-  assert.deepEqual(player.pieces[0].polish, { gem: true, diamond: false });
+  assert.deepEqual(player.pieces[0].polish, { diamond: true });
   // The first is exactly the piece the home strip shows.
   assert.deepEqual(player.pieces[0], desk.execute().players.find((p) => p.userId === 'a').piece);
   assert.deepEqual(desk.forPlayer('b').pieces, []);

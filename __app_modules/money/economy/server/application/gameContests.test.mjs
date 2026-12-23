@@ -276,6 +276,58 @@ describe('game contests from records to gems', () => {
     });
   });
 
+  describe('a piano game file that is damaged may be a game the pearl counts', () => {
+    const STAMP = Date.parse('2026-11-04T18:00:00Z');
+    const TORN = 'completed: tr';
+    const put = (rel, text) => { const file = path.join(root, rel); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+    const explorers = async (afterMs) => {
+      const spy = vi.spyOn(Date, 'now').mockReturnValue(FROM + 7 * 24 * H + afterMs);
+      try {
+        const lines = await price([piano().provider], [variety(2)]);
+        return KIDS.map((kid) => lines[kid].explorer.status);
+      } finally { spy.mockRestore(); }
+    };
+
+    it.each([
+      ['a player\'s own file', `users/kid-a/apps/checkers/games/${STAMP}.yml`, ['indeterminate', 'none']],
+      ['an archived file, by the player in its name', `household/gaming/log/chess/2026-11-04/kid-a-${STAMP}.yml`, ['indeterminate', 'none']],
+      ['an archived file of a guest', `household/gaming/log/chess/2026-11-04/guest-${STAMP}.yml`, ['none', 'none']],
+      ['an archived file whose name says nobody', 'household/gaming/log/chess/2026-11-04/by-hand.yml', ['indeterminate', 'indeterminate']],
+      ['a file of another week', `users/kid-a/apps/checkers/games/${STAMP - 14 * 24 * H}.yml`, ['none', 'none']],
+    ])('%s holds its player alone, for six hours after the week', async (_name, rel, held) => {
+      put(rel, TORN);
+      expect(await explorers(H)).toEqual(held);
+      expect(await explorers(6 * H - 1)).toEqual(held);
+      expect(await explorers(6 * H)).toEqual(['none', 'none']);
+    });
+
+    it.each([
+      ['a player\'s own', `users/kid-a/apps/checkers/games/${STAMP}.yml`],
+      ['an archived', `household/gaming/log/checkers/2026-11-04/kid-a-${STAMP}.yml`],
+    ])('%s file that was there and has gone holds its player alone', async (_name, rel) => {
+      put(rel, 'completed: true\nresult: loss\nuser_id: kid-a\nended_at: "2026-11-04T18:00:00.000Z"\ncreated_at: "2026-11-04T18:00:01.000Z"\n');
+      const now = vi.spyOn(Date, 'now').mockReturnValue(FROM + 7 * 24 * H + H);
+      try {
+        const { provider } = piano();
+        const statuses = async () => { const lines = await price([provider], [variety(2)]); return KIDS.map((kid) => lines[kid].explorer.status); };
+        expect(await statuses()).toEqual(['none', 'none']);
+        fs.renameSync(path.join(root, rel), path.join(root, 'gone.yml'));
+        expect(await statuses()).toEqual(['indeterminate', 'none']);
+        now.mockReturnValue(FROM + 7 * 24 * H + 6 * H);
+        expect(await statuses()).toEqual(['none', 'none']);
+      } finally { now.mockRestore(); }
+    });
+
+    it('the other player is paid meanwhile, and a mended file counts at once', async () => {
+      const game = `completed: true\nresult: loss\nlevel: 2\nended_at: "2026-11-04T18:00:00.000Z"\ncreated_at: "2026-11-04T18:00:01.000Z"\n`;
+      for (const own of ['kid-a/apps/connect-four', 'kid-b/apps/connect-four', 'kid-b/apps/checkers']) put(`users/${own}/games/${STAMP}.yml`, game);
+      put(`users/kid-a/apps/checkers/games/${STAMP}.yml`, TORN);
+      expect(await explorers(H)).toEqual(['indeterminate', 'earned']);
+      put(`users/kid-a/apps/checkers/games/${STAMP}.yml`, game);
+      expect(await explorers(H)).toEqual(['earned', 'earned']);
+    });
+  });
+
   describe('a piano game decides the level gem only when it is ranked and in sight', () => {
     const beat = (level, more = {}) => ({ completed: true, result: 'win', level, ended_at: '2026-11-04T18:00:00.000Z', played_on: '2026-11-04', ...more });
     const statuses = async (provider, activity) => {

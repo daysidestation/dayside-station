@@ -947,6 +947,9 @@ is the preview's current study day, `currentStudyDay()`).
   unreadable, and after the wait the children whose logs read are
   judged. The wait for a record is bounded: 6 hours after the start for a session that
   never says it ended, 6 hours after the close for a file. Older weeks do none of this.
+  A damaged or missing piano game file also makes `game-variety` `indeterminate` until
+  6 hours after the close, for the child it belongs to (every child when an archived
+  file's name does not say).
   A personal best (`race-pb`) or a first act (`glider-act`, `glider-bells`) has no such
   limit: while any race or flight, however old, will not open, it is `indeterminate`.
 - **One gem per contest, whatever the rule is called.** `contest` in the record

@@ -18,10 +18,10 @@ import PianoUserContext from '../../PianoUserContext.jsx';
 
 const passage = (id, state, done) => ({ id, start: 0, end: 4, state, steps: { done, total: 4 }, due: false });
 const PIECES = [
-  { scoreId: STARTED, total: 2, silver: 1, gold: 1, polish: { gem: false, diamond: false },
+  { scoreId: STARTED, total: 2, silver: 1, gold: 1, polish: { diamond: false },
     passages: [passage('a', 'gold', 4), passage('b', 'learning', 2)] },
   // Opened but nothing earned: no rail.
-  { scoreId: OPENED, total: 2, silver: 0, gold: 0, polish: { gem: false, diamond: false },
+  { scoreId: OPENED, total: 2, silver: 0, gold: 0, polish: { diamond: false },
     passages: [passage('a', 'todo', 0), passage('b', 'todo', 0)] },
 ];
 

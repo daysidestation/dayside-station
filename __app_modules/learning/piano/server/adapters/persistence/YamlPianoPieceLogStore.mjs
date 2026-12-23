@@ -12,12 +12,13 @@ export const PIECE_LOG_SCHEMA = 'piano.piece-log/v1';
  *   seeded: ISO        # when the levels from before coins were dated were written (absent until then)
  *   entries:
  *     - { at: ISO|null, scoreId: 'files:…', level: bronze|silver|gold, passages: 12, fingerprint: '…' }
- *     - { at: ISO, scoreId: 'files:…', level: polish-gem|polish-diamond, passages: null, fingerprint: '…', tempoPercent: 92, score: 97 }
+ *     - { at: ISO, scoreId: 'files:…', level: polish-mark-50|polish-mark-75|polish-diamond, passages: null, fingerprint: '…', tempoPercent: 92, score: 97 }
  *
  * Append-only by contract. Passage certification is derived on every read and
  * carries no "the whole piece was finished on" date, so this file is the only
  * record of WHEN a piece first became all Bronze, all Silver or all Gold, and of when it
- * earned its Polish gem and diamond (written by PianoPolishReward).
+ * earned its Polish marks and diamond (written by PianoPolishReward). Old files also hold `polish-gem`,
+ * which is retired: read, never written.
  * See __docs/reference/piano/sheet-music-player.md (Piece log).
  */
 export class YamlPianoPieceLogStore {

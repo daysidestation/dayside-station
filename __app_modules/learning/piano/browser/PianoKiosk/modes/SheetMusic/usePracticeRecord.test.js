@@ -189,7 +189,7 @@ describe('usePracticeRecord', () => {
 
   it('recordPolishRun reports the run with the fingerprint and answers the server reward', async () => {
     store = { fingerprint: FP, polish: { both: { full: 98 } } };
-    mockReward = { gem: true, diamond: true, newGem: false, newDiamond: true, reason: 'qualified' };
+    mockReward = { diamond: true, newDiamond: true, reason: 'qualified' };
     const { result } = renderHook(() => usePracticeRecord({ scoreId: 'files:x.musicxml', fingerprint: FP }));
     await waitFor(() => expect(result.current.loaded).toBe(true));
     const run = { scoreId: 'files:x.musicxml', tempoMult: 1, metronome: true, completed: true, mixed: false, parts: [0, 1], activeParts: [0, 1], base: 96 };
@@ -200,23 +200,37 @@ describe('usePracticeRecord', () => {
     expect(result.current.record.polish.both.full).toBe(98); // bests stay recordTierBest's job
   });
 
-  it('keeps the piece\'s Polish awards apart from the record, and takes a new gem from a run\'s reward', async () => {
-    store = { fingerprint: FP, polish: { both: { full: 98 } }, polishAwards: { gem: false, diamond: false } };
+  it('keeps the piece\'s Polish awards apart from the record, and takes a new diamond from a run\'s reward', async () => {
+    store = { fingerprint: FP, polish: { both: { full: 98 } }, polishAwards: { diamond: false } };
     const { result } = renderHook(() => usePracticeRecord({ scoreId: 'files:x.musicxml', fingerprint: FP }));
     await waitFor(() => expect(result.current.loaded).toBe(true));
-    expect(result.current.polishAwards).toEqual({ gem: false, diamond: false });
+    expect(result.current.polishAwards).toEqual({ diamond: false });
     expect(result.current.record.polishAwards).toBeUndefined();
+    mockReward = { diamond: true, newDiamond: true, reason: 'qualified' };
+    await act(async () => { await result.current.recordPolishRun({ scoreId: 'files:x.musicxml' }); });
+    expect(result.current.polishAwards).toEqual({ diamond: true });
+    // A later run without it takes nothing back.
+    mockReward = { diamond: false, newDiamond: false, reason: 'log-unavailable' };
+    await act(async () => { await result.current.recordPolishRun({ scoreId: 'files:x.musicxml' }); });
+    expect(result.current.polishAwards).toEqual({ diamond: true });
+  });
+
+  it('drops the retired gem from an answer an older server gave', async () => {
+    store = { fingerprint: FP, polishAwards: { gem: true, diamond: false } };
+    const { result } = renderHook(() => usePracticeRecord({ scoreId: 'files:x.musicxml', fingerprint: FP }));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.polishAwards).toEqual({ diamond: false });
     mockReward = { gem: true, diamond: false, newGem: true, newDiamond: false, reason: 'qualified' };
     await act(async () => { await result.current.recordPolishRun({ scoreId: 'files:x.musicxml' }); });
-    expect(result.current.polishAwards).toEqual({ gem: true, diamond: false });
+    expect(result.current.polishAwards).toEqual({ diamond: false });
   });
 
   it('a record for another engraving still answers the piece\'s awards; a fresh score has none', async () => {
-    store = { fingerprint: { ...FP, contentSha256: 'b'.repeat(64) }, polishAwards: { gem: true, diamond: true } };
+    store = { fingerprint: { ...FP, contentSha256: 'b'.repeat(64) }, polishAwards: { diamond: true } };
     const { result } = renderHook(() => usePracticeRecord({ scoreId: 'files:x.musicxml', fingerprint: FP }));
     await waitFor(() => expect(result.current.loaded).toBe(true));
     expect(result.current.record).toEqual({});
-    expect(result.current.polishAwards).toEqual({ gem: true, diamond: true });
+    expect(result.current.polishAwards).toEqual({ diamond: true });
     store = {};
     const fresh = renderHook(() => usePracticeRecord({ scoreId: 'files:y.musicxml', fingerprint: FP }));
     await waitFor(() => expect(fresh.result.current.loaded).toBe(true));

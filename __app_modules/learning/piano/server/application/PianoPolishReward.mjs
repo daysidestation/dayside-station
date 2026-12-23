@@ -1,9 +1,9 @@
 /**
  * Polish rewards: Polish is the whole piece played in time, the final join. A completed run that is
  * all green earns a MARK at each tempo it reaches (50%, 75%) and the piece's DIAMOND at score tempo
- * (100%), once per piece each. The old 50%-tempo gem is retired: it is no longer awarded, and a gem or
- * a diamond a piece already holds stays held (a diamond earned under the old 90% / 95-point rule is
- * still a diamond).
+ * (100%), once per piece each. A diamond a piece already holds stays held (one earned under the old
+ * 90% / 95-point rule is still a diamond). The old 50%-tempo gem is retired: gems are weekly prizes now,
+ * so no answer mentions one, though its old entries stay in the piece log.
  *
  * The client reports the facts of one completed Polish run with its practice record write
  * (`polishRun`, see the practice route); this service judges them and dates what was earned in the
@@ -37,13 +37,13 @@ function tierOf(tempoMult) {
   return 'overclocked';
 }
 
-const none = (reason, { tempoPercent = null, score = null, tier = null } = {}) => ({ reason, gem: false, diamond: false, marks: [], tempoPercent, score, tier });
+const none = (reason, { tempoPercent = null, score = null, tier = null } = {}) => ({ reason, diamond: false, marks: [], tempoPercent, score, tier });
 
 /**
  * Judge one reported run on its own facts (not the piece's Gold state).
  * `base` is the plain run score (round(100 × mean measure combined)), never
  * the overclocked display score.
- * @returns {{reason: string, gem: boolean, diamond: boolean, tempoPercent: number|null, score: number|null, tier: string|null}}
+ * @returns {{reason: string, diamond: boolean, tempoPercent: number|null, score: number|null, tier: string|null}}
  */
 export function judgePolishRun(run) {
   if (!run || typeof run !== 'object') return none('invalid-run');
@@ -62,7 +62,7 @@ export function judgePolishRun(run) {
   if (run.allGreen !== true) return none('not-all-green', facts);
   const marks = POLISH_MARK_TEMPO_PERCENTS.filter((mark) => tempoPercent >= mark);
   if (!marks.length) return none('slow-tempo', facts);
-  return { reason: 'qualified', gem: false, diamond: tempoPercent >= POLISH_DIAMOND_TEMPO_PERCENT, marks, ...facts };
+  return { reason: 'qualified', diamond: tempoPercent >= POLISH_DIAMOND_TEMPO_PERCENT, marks, ...facts };
 }
 
 /**
@@ -98,34 +98,34 @@ export class PianoPolishReward {
    * @param {string} args.scoreKey  the practice record's key; the run's scoreId must map to it
    * @param {object} args.run       { scoreId, tempoMult, metronome, completed, mixed, parts, activeParts, base }
    * @param {object} [args.record]  the saved practice record (fingerprint, learnCoach summary)
-   * @returns {{reason, gem, diamond, newGem, newDiamond, tempoPercent, score, tier}}
-   *   gem/diamond: the piece holds it (earned now or before); newGem/newDiamond: this run earned it.
+   * @returns {{reason, diamond, newDiamond, marks, tempoPercent, score, tier}}
+   *   diamond: the piece holds it (earned now or before); newDiamond: this run earned it.
    */
   evaluate({ userId, scoreKey, run, record = {} }) {
     const scoreId = typeof run?.scoreId === 'string' ? run.scoreId : null;
     const result = this.#judge({ userId, scoreKey, scoreId, run, record });
     this.#logger?.info?.('piano.polish.reward', {
       userId, scoreId, tier: result.tier, tempoPercent: result.tempoPercent, score: result.score, reason: result.reason,
-      gem: result.gem, diamond: result.diamond, newGem: result.newGem, newDiamond: result.newDiamond, marks: result.marks,
+      diamond: result.diamond, newDiamond: result.newDiamond, marks: result.marks,
     });
     return result;
   }
 
   /**
-   * The Polish gem and diamond a player's piece already holds, for screens
-   * that show them (the passage board reads this through the practice GET).
+   * Whether a player's piece already holds the Polish diamond, for screens
+   * that show it (the passage board reads this through the practice GET).
    * Matched on the practice record's key, which is all that route knows.
    * Never throws: an unreadable log answers nothing held.
-   * @returns {{gem: boolean, diamond: boolean}}
+   * @returns {{diamond: boolean}}
    */
   holdings({ userId, scoreKey }) {
-    if (!userId || userId === 'guest' || !scoreKey) return { gem: false, diamond: false };
+    if (!userId || userId === 'guest' || !scoreKey) return { diamond: false };
     try {
       const mine = this.#pieceLog.list(userId).filter((entry) => typeof entry?.scoreId === 'string' && keyOfScore(entry.scoreId) === scoreKey);
-      return { gem: mine.some((e) => e.level === 'polish-gem'), diamond: mine.some((e) => e.level === 'polish-diamond') };
+      return { diamond: mine.some((e) => e.level === 'polish-diamond') };
     } catch (error) {
       this.#logger?.warn?.('piano.polish.holdings-failed', { userId, scoreKey, error: error?.message ?? String(error) });
-      return { gem: false, diamond: false };
+      return { diamond: false };
     }
   }
 
@@ -136,7 +136,7 @@ export class PianoPolishReward {
   }
 
   #judge({ userId, scoreKey, scoreId, run, record }) {
-    const quiet = { newGem: false, newDiamond: false };
+    const quiet = { newDiamond: false };
     if (!userId || userId === 'guest') return { ...none('guest'), ...quiet };
     if (!scoreId || keyOfScore(scoreId) !== scoreKey) return { ...none(scoreId ? 'wrong-score' : 'invalid-run'), ...quiet };
     const judged = judgePolishRun(run);
@@ -153,10 +153,8 @@ export class PianoPolishReward {
       const newDiamond = judged.diamond ? earn('polish-diamond') : false;
       return {
         ...judged,
-        // The gem is retired: a gem the piece already holds stays held, none is awarded now.
-        gem: holds('polish-gem'),
         diamond: newDiamond || holds('polish-diamond'),
-        newGem: false, newDiamond,
+        newDiamond,
       };
     } catch (error) {
       this.#logger?.warn?.('piano.polish.reward-failed', { userId, scoreId, error: error?.message ?? String(error) });

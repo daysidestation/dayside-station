@@ -1164,6 +1164,33 @@ describe('a piece log that is damaged', () => {
     expect(await statuses(s)).toEqual(['pending', 'pending']);
   });
 
+  it.each(['another piece is played', 'the piece is opened'])('a coin known to be owed stays owed when its save has gone and %s', async (what) => {
+    const { first: s, save } = await owing();
+    fs.renameSync(save, `${save}.gone`);
+    if (what.startsWith('another')) await pick(s, planOf({ m: [0, 3] }, 'files:sheets/march.mxl'), 'files-sheets-march-mxl');
+    else await s.service.get('kid-a', KEY);
+    expect(await statuses(s)).toEqual(['pending', 'pending']);
+    s.clock.ms = END + 6 * H; // and no longer than any other log that cannot be read
+    expect(await statuses(s)).toEqual(['none', 'earned']);
+  });
+
+  it('a save that is mended and then damaged again is reported again', async () => {
+    const { save } = await owing();
+    const whole = fs.readFileSync(save, 'utf8');
+    // Another save stays damaged, so the saves are looked through at every reading.
+    const other = path.join(root, 'users/kid-a/apps/piano/learn-coach/files-other-mxl/pending.yml');
+    fs.mkdirSync(path.dirname(other), { recursive: true });
+    fs.writeFileSync(other, 'earned: [: broken');
+    const s = server();
+    const about = () => logger.warn.mock.calls.filter(([event, data]) => event === 'piano.learn.owed-unreadable' && data.scoreKey === KEY).length;
+    for (const [text, times] of [['earned: [: broken', 1], [whole, 1], ['earned: [: still broken', 2]]) {
+      fs.writeFileSync(save, text);
+      for (let i = 0; i < 2; i += 1) expect(await statuses(s)).toEqual(['pending', 'pending']);
+      expect(about()).toBe(times);
+    }
+    expect(reported()).toBe(3); // the other one, once
+  });
+
   it('saves that cannot be listed may owe a coin too: the contest waits until they can', async () => {
     const s = await both();
     const restarted = server();

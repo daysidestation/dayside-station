@@ -262,7 +262,12 @@ export class PianoLearnCoachService {
   }
   #recover(userId, scoreKey) {
     const pending = this.receiptStore.loadPending(userId, scoreKey);
-    if (!pending) return void this.#setOwed(userId, scoreKey);
+    if (!pending) {
+      // A save that has gone does not settle what it is known to owe: the coin is still not written.
+      const owed = this.#owed.get(userId)?.get(scoreKey);
+      if (!owed || owed.unread) this.#setOwed(userId, scoreKey);
+      return;
+    }
     const current = this.#state(this.#scope(userId, scoreKey), pending.stateAfter);
     if (!current || current.revision < pending.stateAfter.revision) this.#saveState(userId, scoreKey, pending.stateAfter);
     this.receiptStore.saveReceipt(userId, scoreKey, pending.id, pending.receipt);

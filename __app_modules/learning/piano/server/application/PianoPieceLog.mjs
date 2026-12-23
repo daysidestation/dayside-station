@@ -2,9 +2,9 @@
  * Notes the moment a whole piece first becomes all Bronze, all Silver or all
  * Gold, so the economy's `piano-whole-piece` milestone (and `piano-piece`, for
  * Silver and Gold) can date it. It also dates a piece's
- * Polish gem and diamond (`polish-gem`, `polish-diamond`; see
- * PianoPolishReward), read by the `piano-polish-gem` and `piano-polish-diamond`
- * milestones. Nothing else can: passage
+ * Polish marks and diamond (`polish-mark-50`, `polish-mark-75`,
+ * `polish-diamond`; see PianoPolishReward); the `piano-polish-diamond`
+ * milestone reads the diamond. Nothing else can: passage
  * certification is re-derived on every read and has no whole-piece date.
  *
  * A piece and level are noted once. The coach service calls `note()` only when
@@ -19,6 +19,11 @@
  * Best-effort, always: `note()` never throws, because a failed append must
  * never cost a child the take they just saved. A lost append loses that gem;
  * it can never pay twice.
+ */
+/**
+ * Every level an entry may have. `polish-gem` is retired and nothing writes it any more. It stays
+ * because logs still hold such entries: they are dated history, which cannot be made again, and the
+ * `piano-polish-gem` milestone reads them when an old week is priced.
  */
 export const PIECE_LEVELS = Object.freeze(['bronze', 'silver', 'gold', 'polish-gem', 'polish-mark-50', 'polish-mark-75', 'polish-diamond']);
 const ENTRY_KEYS = new Set(['at', 'scoreId', 'level', 'passages', 'fingerprint']);
