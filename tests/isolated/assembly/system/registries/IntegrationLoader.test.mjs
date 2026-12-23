@@ -271,6 +271,30 @@ describe('IntegrationLoader', () => {
       );
     });
 
+    test('a provider another loader owns is not reported as undiscovered', async () => {
+      mockRegistry.getManifest.mockReturnValue(undefined);
+      const mockConfigService = createMockConfigService({
+        integrationsConfig: {
+          messaging: {
+            nutribot: [{ platform: 'telegram' }],
+            homebot: [{ platform: 'discord' }],
+          },
+        },
+      });
+      const loader = new IntegrationLoader({
+        registry: mockRegistry,
+        configService: mockConfigService,
+        logger: mockLogger,
+        externalProviders: { messaging: ['telegram'] },
+      });
+
+      await loader.loadForHousehold('default', {});
+
+      expect(mockLogger.warn.mock.calls).toEqual([
+        ['integration.provider-not-discovered', { capability: 'messaging', provider: 'discord' }],
+      ]);
+    });
+
     test('handles null integrationsConfig', async () => {
       const mockConfigService = createMockConfigService({
         integrationsConfig: null,

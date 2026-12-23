@@ -6,7 +6,10 @@ import { createSchoolTransport } from './runtime/schoolTransport.js';
 const BASE = '/api/v1/school';
 
 function buildSchoolApi(transport, legacy = false) {
-  const compatible = promise => legacy ? promise.then(({ ok, status, data }) => ({ ok, status, data })) : promise;
+  // `restart` (set by the transport) survives the compatible shape, so a caller can stay quiet about it.
+  const compatible = promise => legacy
+    ? promise.then(({ ok, status, data, restart }) => ({ ok, status, data, ...(restart ? { restart } : {}) }))
+    : promise;
   const req = (path, body, method, headers = {}) => compatible(transport.request(path, {
     body, method, headers: legacy ? schoolDeviceHeaders(headers) : headers,
   }));

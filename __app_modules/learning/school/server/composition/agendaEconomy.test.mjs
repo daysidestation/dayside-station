@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { createAgendaEconomyPort } from './agendaEconomy.mjs';
+import { createAgendaEconomyPort, economyWarmRead } from './agendaEconomy.mjs';
 import { YamlEconomyDatastore } from '../../../../money/economy/server/adapters/persistence/YamlEconomyDatastore.mjs';
 import { EconomyConfigProjection } from '../../../../money/economy/server/adapters/config/EconomyConfigProjection.mjs';
 import { EconomyService } from '../../../../money/economy/server/application/EconomyService.mjs';
@@ -88,6 +88,16 @@ describe('createAgendaEconomyPort', () => {
     expect(await port.bankSummary('kid1')).toBeNull();
     mode = 'live';
     expect(await port.bankSummary('kid1')).toEqual({ silver: 7, next: { title: 'Math', reward: null } });
+  });
+
+  it('offers the boot warm-up a read of the same summary, and none without a port', async () => {
+    const economy = fakeEconomy();
+    const port = createAgendaEconomyPort({ economyService: economy, previewNext: preview, economyMode: live, logger: recorder().logger });
+    const read = economyWarmRead(port);
+    expect(read.name).toBe('economy');
+    await read.read('kid1');
+    expect(economy.asked).toEqual([['peekBalance', 'kid1']]);
+    expect(economyWarmRead(null)).toBeNull();
   });
 
   it('is absent without peekBalance, so the agenda prints as before', () => {

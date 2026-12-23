@@ -532,6 +532,8 @@ try {
         // the run's lasting effect; the live rows it holds age out after
         // 15 min unless a board keeps reading them.
         termVerdicts?.read && { name: 'term', read: (learnerId) => termVerdicts.read(learnerId) },
+        // Before the PNG: its economy line is dropped if the summary is cold.
+        dependencies.schoolLifecycle?.economyWarmRead,
         agendaResource?.previewPng && agendaResource.canRender() && { name: 'agenda-png', read: (learnerId) => agendaResource.previewPng({
           learnerId, learnerName: agendaResource.learnerName(learnerId), studyDay: null, economy: true,
         }) },

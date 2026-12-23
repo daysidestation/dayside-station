@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRewardsCache } from './rewardsCache.js';
+import { schoolLog } from '../schoolLog.js';
 
 const ok = data => ({ ok: true, data });
 const week = '2026-11-09';
@@ -97,4 +98,24 @@ it('does not stamp an unaligned cold opening as a verified rewards snapshot', as
   api.earningsRoster.mockResolvedValue(ok({ windows: { school: { from: '2026-11-16' } }, learners: [{ learnerId: 'one', totals: { silver: 1 } }] }));
   const cache = createRewardsCache(api); await cache.refresh(['one']);
   expect(cache.getLearner('one')).toMatchObject({ week: null, silver: null, stale: true, updatedAt: null, lastSuccessAt: null, error: { kind: 'week-mismatch' } });
+});
+
+describe('a preload during a server restart', () => {
+  const preload = async (error) => {
+    const errors = vi.spyOn(schoolLog, 'selfServiceError').mockImplementation(() => {});
+    const api = fixture(); api.gems.mockRejectedValue(error);
+    await createRewardsCache(api).refresh(['one']);
+    const calls = errors.mock.calls.filter(([event]) => event === 'rewards.preload-failed');
+    errors.mockRestore();
+    return calls;
+  };
+
+  it('rewards.preload-failed is not logged for a restart failure', async () => {
+    expect(await preload(Object.assign(new Error('HTTP 502'), { transient: true }))).toEqual([]);
+  });
+
+  it('still logs any other rejection, an app-answered 503 included', async () => {
+    expect(await preload(new Error('boom'))).toHaveLength(1);
+    expect(await preload(Object.assign(new Error('HTTP 503'), { status: 503, transient: true, restart: false }))).toHaveLength(1);
+  });
 });

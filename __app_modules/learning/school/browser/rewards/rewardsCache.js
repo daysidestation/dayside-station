@@ -1,3 +1,4 @@
+import { isRestartFailure } from '../../../../../frontend/src/lib/backendAvailability.mjs';
 import { schoolApi } from '../schoolApi.js';
 import { schoolLog } from '../schoolLog.js';
 import { earningsByLearner, ringProgressByLearner } from '../status/agendaStatusModel.js';
@@ -14,7 +15,7 @@ function bounded(read, resource) {
     }, 15_000);
     Promise.resolve().then(read).then(result => { clearTimeout(timer); resolve(result); }, error => {
       clearTimeout(timer);
-      schoolLog.selfServiceError('rewards.preload-failed', { resource, error: error?.message });
+      if (!isRestartFailure(error)) schoolLog.selfServiceError('rewards.preload-failed', { resource, error: error?.message });
       resolve({ ok: false });
     });
   });

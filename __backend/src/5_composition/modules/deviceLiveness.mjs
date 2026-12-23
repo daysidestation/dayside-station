@@ -36,6 +36,9 @@ export function activityDeviceResolver({dataService,configService,logger}) {
 /** @type {DeviceLivenessService | null} */
 let instance = null;
 
+/** Boot has taken close to five minutes before; past that, judge anyway. */
+const BOOT_GRACE_MAX_MS = 5 * 60 * 1000;
+
 /**
  * Create and start the DeviceLivenessService, wire it into the event bus.
  *
@@ -70,6 +73,7 @@ export function createDeviceLivenessService(config) {
     clock,
     scheduler: new NodeApplicationScheduler(),
     offlineTimeoutMs,
+    bootGraceMaxMs: BOOT_GRACE_MAX_MS,
   });
 
   livenessService.start();

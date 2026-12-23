@@ -102,17 +102,25 @@ export class YamlSequenceStore extends ISequenceStore {
   /** @private */
   #build(files) {
     const index = new Map();
+    // Invalid sidecars: detail at debug, counted in the one load summary.
+    const invalid = [];
+    let sequenceFiles = 0;
+    const report = (file, problems) => {
+      invalid.push({ event: 'station.sequence.invalid', file });
+      this.logger?.debug?.('station.sequence.invalid', { file, problems });
+    };
     for (const { full, rel } of files) {
       const doc = loadYamlFromPath(full);
       if (!isPlainObject(doc) || !Object.prototype.hasOwnProperty.call(doc, 'sequence')) continue;
+      sequenceFiles += 1;
 
       const contentId = isPlainObject(doc.match) && doc.match.contentId ? String(doc.match.contentId).trim() : '';
       if (!contentId) {
-        this.logger?.warn?.('station.sequence.invalid', { file: rel, problems: ['missing-match-contentId'] });
+        report(rel, ['missing-match-contentId']);
         continue;
       }
       const { sequence, problems } = normalizeSequence(doc.sequence);
-      if (problems.length) this.logger?.warn?.('station.sequence.invalid', { file: rel, problems });
+      if (problems.length) report(rel, problems);
       if (!sequence) continue;
 
       const prior = index.get(contentId);
@@ -122,6 +130,11 @@ export class YamlSequenceStore extends ISequenceStore {
       index.set(contentId, { sequence, file: rel });
     }
     this.logger?.info?.('station.sequence.indexed', { count: index.size });
+    this.logger?.info?.('station.sequences.loaded', {
+      files: sequenceFiles,
+      problems: invalid.length ? { 'station.sequence.invalid': invalid.length } : {},
+      sample: invalid.slice(0, 10),
+    });
     return index;
   }
 }

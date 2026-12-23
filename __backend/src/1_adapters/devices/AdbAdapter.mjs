@@ -15,6 +15,12 @@ const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 /** How often a device that stays away is reported again (a warning). */
 const UNREACHABLE_REPORT_MS = 60 * 60 * 1000;
+const COMMAND_TIMEOUT_MS = 10_000;
+/**
+ * The `adb start-server` in flight or done, per command runner: every adapter in
+ * the process shares the default runner, so the process starts one server.
+ */
+const serverStarts = new WeakMap();
 
 export class AdbAdapter {
   #serial;
@@ -25,6 +31,8 @@ export class AdbAdapter {
   #metrics;
   #execCommand;
   #execFileCommand;
+  #serverRunner;
+  #startServer;
 
   /**
    * @param {Object} config
@@ -47,6 +55,12 @@ export class AdbAdapter {
     this.#logger = deps.logger || console;
     this.#execCommand = deps.execCommand || execAsync;
     this.#execFileCommand = deps.execFileCommand || execFileAsync;
+    // Start through whichever seam was injected, so a stubbed adapter never runs the real adb.
+    const argvOnly = deps.execFileCommand && !deps.execCommand;
+    this.#serverRunner = argvOnly ? this.#execFileCommand : this.#execCommand;
+    this.#startServer = argvOnly
+      ? () => this.#execFileCommand('adb', ['start-server'], { timeout: COMMAND_TIMEOUT_MS })
+      : () => this.#execCommand('adb start-server', { timeout: COMMAND_TIMEOUT_MS });
 
     this.#now = deps.now || Date.now;
     this.#metrics = {
@@ -212,17 +226,36 @@ export class AdbAdapter {
   // ===========================================================================
 
   /**
+   * Start the local ADB server before the first command, once. Concurrent cold
+   * calls otherwise each try to start it and all but one fail. A failed or timed
+   * out start is forgotten (the next command tries again) and never blocks the
+   * command itself, which can start the server on its own.
+   */
+  #ensureServer() {
+    let starting = serverStarts.get(this.#serverRunner);
+    if (!starting) {
+      starting = (async () => this.#startServer())().catch((error) => {
+        serverStarts.delete(this.#serverRunner);
+        this.#logger.warn?.('adb.server.startFailed', { error: error.message });
+      });
+      serverStarts.set(this.#serverRunner, starting);
+    }
+    return starting;
+  }
+
+  /**
    * Execute an ADB command
    * @private
    */
   async #exec(command, { logFailure = true, answered = true } = {}) {
+    await this.#ensureServer();
     this.#metrics.commands++;
     const startTime = Date.now();
 
     this.#logger.debug?.('adb.exec.start', { command, serial: this.#serial });
 
     try {
-      const { stdout, stderr } = await this.#execCommand(command, { timeout: 10_000 });
+      const { stdout, stderr } = await this.#execCommand(command, { timeout: COMMAND_TIMEOUT_MS });
       const elapsedMs = Date.now() - startTime;
 
       this.#logger.debug?.('adb.exec.success', { command, elapsedMs, stdout: stdout?.trim() });
@@ -291,6 +324,7 @@ export class AdbAdapter {
    * @private
    */
   async #execArgs(args) {
+    await this.#ensureServer();
     this.#metrics.commands++;
     const startTime = Date.now();
     const fullArgs = ['-s', this.#serial, ...args];
@@ -298,7 +332,7 @@ export class AdbAdapter {
     this.#logger.debug?.('adb.execArgs.start', { args: fullArgs });
 
     try {
-      const { stdout, stderr } = await this.#execFileCommand('adb', fullArgs, { timeout: 10_000 });
+      const { stdout, stderr } = await this.#execFileCommand('adb', fullArgs, { timeout: COMMAND_TIMEOUT_MS });
       const elapsedMs = Date.now() - startTime;
       this.#logger.debug?.('adb.execArgs.success', { elapsedMs, stdout: stdout?.trim() });
       this.#markReachable();

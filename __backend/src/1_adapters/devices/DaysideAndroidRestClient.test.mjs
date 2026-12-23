@@ -260,6 +260,46 @@ describe('DaysideAndroidRestClient', () => {
     await expect(client.get('/status')).resolves.toMatchObject({ ok: false, code: 'AUTH_REJECTED' });
   });
 
+  // The device's control server drops a connection idle for 5 s, and the
+  // shutdown reconciler posts every 5 s. A pooled keep-alive socket was then
+  // reused just as the device closed it: "socket hang up" on about every
+  // second post. Each request gets its own connection.
+  it('asks for a fresh connection on every request', async () => {
+    const { client, httpClient } = build();
+    await client.get('/lockdown');
+    await client.post('/lockdown/input', { locked: false, lockedUntil: null });
+    await client.delete('/x');
+    expect(httpClient.get.mock.calls[0][1].headers.Connection).toBe('close');
+    expect(httpClient.post.mock.calls[0][2].headers.Connection).toBe('close');
+    expect(httpClient.delete.mock.calls[0][1].headers.Connection).toBe('close');
+  });
+
+  it('never reuses a pooled socket against a real server', async () => {
+    const http = await import('node:http');
+    const { default: axios } = await import('axios');
+    const server = http.createServer((req, res) => {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ ok: true }));
+    });
+    let connections = 0;
+    server.on('connection', () => { connections += 1; });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const agent = new http.Agent({ keepAlive: true });
+      const httpClient = axios.create({ httpAgent: agent });
+      const client = new DaysideAndroidRestClient(
+        { host: '127.0.0.1', port: server.address().port, token: TOKEN },
+        { httpClient, logger: { debug() {}, warn() {} } },
+      );
+      expect((await client.post('/lockdown/input', { locked: false, lockedUntil: null })).ok).toBe(true);
+      expect((await client.post('/lockdown/input', { locked: false, lockedUntil: null })).ok).toBe(true);
+      expect(connections).toBe(2);
+      agent.destroy();
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
+  });
+
   it('never repeats the token when a transport error message echoes request config', async () => {
     const error = new Error(`connect ECONNREFUSED headers X-Dayside-Token: ${TOKEN}`);
     const { client, logger } = build(() => { throw error; });

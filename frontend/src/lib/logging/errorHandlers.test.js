@@ -110,3 +110,32 @@ describe('window.onerror', () => {
     expect(onerrors()[0].data.source).toBe('https://example.test/app.js');
   });
 });
+
+describe('a rejection from a restarting server', () => {
+  const rejectWith = (reason) => window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason, promise: 'promise' }));
+
+  it('unhandledrejection is not logged for a restart failure', () => {
+    const reason = Object.assign(new Error('HTTP 502: Bad Gateway'), { status: 502, transient: true, restart: true });
+    rejectWith(reason);
+    expect(rejections()).toEqual([]);
+    expect(logged).toContainEqual({ level: 'info', event: 'unhandledrejection.restart', data: { reason: reason.message, stack: reason.stack } });
+  });
+
+  it('does not feed the network-error suppressor', () => {
+    for (let i = 0; i < 6; i += 1) {
+      rejectWith(Object.assign(new Error('Network error: Failed to fetch'), { transient: true, restart: true }));
+    }
+    vi.advanceTimersByTime(5000);
+    expect(suppressionRollups()).toEqual([]);
+  });
+
+  it.each([
+    ['an app-answered 502', { status: 502, transient: true, restart: false }],
+    ['a bare status with no verdict', { status: 502 }],
+    ['an ordinary error', {}],
+  ])('stays an error for %s', (_name, fields) => {
+    rejectWith(Object.assign(new Error('HTTP 502'), fields));
+    expect(rejections()).toHaveLength(1);
+    expect(rejections()[0].level).toBe('error');
+  });
+});

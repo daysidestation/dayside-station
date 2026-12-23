@@ -67,3 +67,15 @@ export function createAgendaEconomyPort({ economyService, previewNext, economyMo
     },
   };
 }
+
+/**
+ * The boot warm-up's economy read (`WarmSchoolDayReads`). A learner's first
+ * summary after a start is slower than the agenda's 2 s deadline for it, so the
+ * warm-up takes that cost once, unbounded, before the previews that carry the line.
+ *
+ * @param {{bankSummary: Function}|null} port - `createAgendaEconomyPort`'s answer
+ * @returns {{name: string, read: (learnerId: string) => Promise<unknown>}|null}
+ */
+export function economyWarmRead(port) {
+  return port ? { name: 'economy', read: (learnerId) => port.bankSummary(learnerId) } : null;
+}

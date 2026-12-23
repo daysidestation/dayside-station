@@ -23,6 +23,12 @@ export class YamlSatelliteRegistry {
     this.#all = [];
 
     for (const entry of entries) {
+      // `enabled: false` is a deliberate off switch; a missing token is not.
+      if (entry.enabled === false) {
+        this.#logger.info?.('concierge.satellite.disabled', { id: entry.id });
+        continue;
+      }
+
       // An in-process satellite (the car) is reached only from inside the backend:
       // it has no token, so no HTTP caller can ever act as it.
       const inProcess = entry.in_process === true;

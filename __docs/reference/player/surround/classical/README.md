@@ -790,8 +790,15 @@ curl -s "http://{host}:{backend_port}/api/v1/play/plex:10003" | jq '.surround.id
 
 `null` means no sidecar matched. `surround.index.built` (info) is the other quick
 check: it carries `pieces`, `skipped`, `composers` and `definitions`, so a corpus
-folder that failed to load shows up as a count that is one too low. Look at the
-warnings before touching code — they name the file and the reason:
+folder that failed to load shows up as a count that is one too low.
+
+Then read `surround.store.loaded` (info): `{files, problems: {event: count},
+sample: [up to 10 {event, file}]}`. It is written on the first load and again
+when a rebuild finds something different. `surround.sidecar.invalid`,
+`surround.segments.none`, `surround.segments.untimed`,
+`surround.titles.ambiguous` and `surround.match.rebound` are `debug` lines
+(rebound is not counted: it healed itself); the rest below warn. Both name the
+file:
 
 ```bash
 curl -s https://logs.{env.domain}/select/logsql/query \

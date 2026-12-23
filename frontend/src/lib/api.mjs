@@ -2,6 +2,7 @@ import { getToken } from './auth.js';
 import {readRequestContextHeaders} from './requestContextHeaders.mjs';
 import getLogger from './logging/Logger.js';
 import { getDeviceId } from './deviceIdentity.js';
+import { isRestartFailure, noteFailure, noteSuccess } from './backendAvailability.mjs';
 
 /**
  * Headers every call from this module carries.
@@ -78,6 +79,7 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
     const requestPage = window.location.pathname;
     const token = requestToken();
     const requestPath = path.replace(/^\/+|\/+$/g, '');
+    const episodePath = requestPath.split('?')[0]; // groups the episode's top paths
     const { url, options } = prepareApiRequest(path, {
         method,
         data: method === 'GET' ? undefined : data,
@@ -90,9 +92,10 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
         response = await fetch(url, options);
     } catch (err) {
         if (err?.name === 'AbortError') throw err;
-        getLogger().warn('api.network.error', { path, error: err?.message });
+        noteFailure({ path: episodePath, network: true });
         const error = new Error(`Network error: ${err?.message || 'request failed'}`);
         error.transient = true;
+        error.restart = true;
         throw error;
     }
 
@@ -106,17 +109,24 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
             && token === requestToken()) {
             window.dispatchEvent(new Event('dayside:phone-sign-in-needed'));
         }
-        const transient = TRANSIENT_STATUSES.has(response.status);
-        getLogger()[transient ? 'warn' : 'error']('api.response.error', { path, status: response.status, statusText: response.statusText });
+        // A restarting server (the proxy's HTML page, or nothing) is logged
+        // once per episode. A 502/503/504 the app answered itself is a failed
+        // upstream: logged per call, and like any other refusal it says nothing
+        // about the episode either way.
+        const detail = errorBodyDetail(errorText); // '' for an empty or HTML body
+        const transient = isRestartFailure(response.status);
+        const restart = transient && !detail;
+        if (restart) noteFailure({ path: episodePath, status: response.status });
+        else getLogger()[transient ? 'warn' : 'error']('api.response.error', { path, status: response.status, statusText: response.statusText });
         // `status` is attached (not just embedded in the message string) so a
         // caller can distinguish e.g. a permanent 409 (retrying will never
         // help) from a transient 5xx/network failure without parsing prose.
         // The body stays in the message (callers parse its JSON after " - "),
         // except a proxy's HTML page, which is noise on screen.
-        const detail = errorBodyDetail(errorText);
         const error = new Error(`HTTP ${response.status}: ${response.statusText}${detail ? ` - ${detail}` : ''}`);
         error.status = response.status;
         error.transient = transient;
+        error.restart = restart;
         // The parsed body as well, so a caller reading a refusal's fields
         // (`code`, `shortfall`) need not re-parse the message. Only when the
         // body is JSON and at most 4 KB; the message above is unchanged either way.
@@ -126,6 +136,7 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
         throw error;
     }
 
+    noteSuccess();
     if (response.status === 204) return null;
     try {
         return await response.json();
@@ -134,6 +145,7 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
         getLogger().warn('api.response.unreadable', { path, status: response.status });
         const error = new Error(`Unreadable response (HTTP ${response.status})`);
         error.status = response.status;
+        error.restart = false;
         throw error;
     }
 };
@@ -146,9 +158,6 @@ function announceFeatureOff(feature) {
     window.dispatchEvent(new Event('dayside:feature-off'));
 }
 
-// A proxy answering for a backend that is restarting or briefly unreachable:
-// the same request is expected to succeed shortly.
-const TRANSIENT_STATUSES = new Set([502, 503, 504]);
 const MAX_ERROR_DETAIL = 300;
 // The console interceptor copies every own property of an Error into the
 // log line, so `error.body` is attached only when the body is small.

@@ -99,4 +99,16 @@ describe('WebSocketService coalesced transport recovery', () => {
     vi.advanceTimersByTime(1000);
     expect(service.connect).toHaveBeenCalledTimes(1);
   });
+
+  it('close and error during reconnect log at info', () => {
+    const sockets = [];
+    class Socket { static OPEN = 1; static CONNECTING = 0; constructor() { this.readyState = 0; this.send = vi.fn(); this.close = vi.fn(); sockets.push(this); } }
+    vi.stubGlobal('WebSocket', Socket);
+    service.connect();
+    sockets[0].onerror({});
+    sockets[0].onclose({ code: 1006 });
+    expect(service.logger.info).toHaveBeenCalledWith('websocket.error', { reason: 'socket_error', reconnectTier: 0 });
+    expect(service.logger.info).toHaveBeenCalledWith('websocket.disconnected', { code: 1006 });
+    expect(service.logger.warn).not.toHaveBeenCalled();
+  });
 });

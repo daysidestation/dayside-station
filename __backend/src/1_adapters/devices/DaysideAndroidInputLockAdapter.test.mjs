@@ -1,6 +1,7 @@
 import {describe, expect, it, vi} from 'vitest';
 import {ShutdownService} from '../../3_applications/shutdown/ShutdownService.mjs';
 import {createPortalInputLock} from '../../5_composition/modules/supervision.mjs';
+import {DaysideAndroidInputLockAdapter} from './DaysideAndroidInputLockAdapter.mjs';
 
 function fixture(provider) {
   const httpClient = { get: vi.fn(), post: vi.fn(), delete: vi.fn() };
@@ -66,6 +67,14 @@ describe('Portal input lock selection at startup', () => {
     expect((await actuator.probe()).capabilities).toEqual([]);
     httpClient.get.mockResolvedValue({data:{ok:true,inputLock:{inputReady:true,inputLocked:false,revision:12}}});
     expect(await actuator.probe()).toEqual({capabilities:['input-lock'],locked:false,commandRevision:12});
+  });
+  it.each(['UNREACHABLE','TIMEOUT'])('keeps the transport code %s of a request that got no answer', async code => {
+    const adapter = new DaysideAndroidInputLockAdapter({post: async () => ({ok:false, code, error:'socket hang up'})});
+    await expect(adapter.release({})).rejects.toMatchObject({code, contacted:false});
+  });
+  it('reports a refusal with a status as rejected', async () => {
+    const adapter = new DaysideAndroidInputLockAdapter({post: async () => ({ok:false, code:'AUTH_REJECTED', status:401})});
+    await expect(adapter.release({})).rejects.toMatchObject({code:'NATIVE_LOCKDOWN_REJECTED', contacted:true});
   });
   it.each(['unsupported-provider','websocket',undefined])('reports provider %s unavailable without contacting the device', async provider => {
     const {actuator,httpClient} = fixture(provider);

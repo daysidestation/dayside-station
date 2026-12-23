@@ -125,7 +125,8 @@ The rule itself is pure: `__capabilities/content-catalog/server/domain/utils/sta
 | `station.sequence.applied` | info | `containerId, path (queue\|list), shuffle, head, songs, idents` |
 | `station.ident.unresolved` | warn | `containerId, id` |
 | `station.sequence.failed` | warn | `containerId, error` |
-| `station.sequence.invalid` | warn | `file, problems` |
+| `station.sequence.invalid` | debug | `file, problems` |
+| `station.sequences.loaded` | info | `files, problems: {event: count}, sample: [up to 10 {event, file}]` |
 | `station.sequence.duplicate` | warn | `contentId, keptFile, droppedFile` |
 
 ```bash

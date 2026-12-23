@@ -119,7 +119,7 @@ describe('YamlSurroundStore totality', () => {
   it('emits surround.index.built with the documented payload', () => {
     const logger = makeLogger();
     new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
-    expect(logger.info).toHaveBeenCalledTimes(1);
+    expect(logger.info.mock.calls.map((c) => c[0])).toEqual(['surround.index.built', 'surround.store.loaded']);
     const [event, payload] = logger.info.mock.calls[0];
     expect(event).toBe('surround.index.built');
     expect(payload).toMatchObject({ pieces: 1, skipped: 0, composers: 1, definitions: 1 });
@@ -131,7 +131,7 @@ describe('YamlSurroundStore totality', () => {
       'match: { contentId: plex:757556, title: FM100 }\nsequence:\n  head: 1\n');
     const logger = makeLogger();
     const store = new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
-    expect(logger.warn).not.toHaveBeenCalledWith('surround.sidecar.invalid', expect.anything());
+    expect(logger.debug).not.toHaveBeenCalledWith('surround.sidecar.invalid', expect.anything());
     expect(logger.info.mock.calls[0][1]).toMatchObject({ pieces: 1, skipped: 0 });
     expect(store.lookup('plex:757556', 'FM100')).toBeNull();
     expect(store.lookup('plex:663134', '')).not.toBeNull();
@@ -170,7 +170,7 @@ describe('YamlSurroundStore — sidecar-walk isolation', () => {
       'work: beethoven/symphony-3-eroica\nsurround: concert-hall\nmatch: { contentId: plex:bad }\n');
     const badFile = 'classical/beethoven/bad.yml';
     const logger = makeLogger();
-    logger.warn.mockImplementation((event, data) => {
+    logger.debug.mockImplementation((event, data) => {
       if (event === 'surround.sidecar.invalid' && data?.file === badFile) {
         throw new Error('logger exploded mid-warn');
       }
@@ -193,7 +193,7 @@ describe('YamlSurroundStore — sidecar-walk isolation', () => {
       'work: beethoven/symphony-3-eroica\nsurround: concert-hall\nmatch: { contentId: plex:bad }\n');
     const badFile = 'classical/beethoven/bad.yml';
     const logger = makeLogger();
-    logger.warn.mockImplementation((event, data) => {
+    logger.debug.mockImplementation((event, data) => {
       if (event === 'surround.sidecar.invalid' && data?.file === badFile) {
         throw new Error('logger exploded mid-warn');
       }
@@ -207,7 +207,7 @@ describe('YamlSurroundStore — sidecar-walk isolation', () => {
       'work: beethoven/symphony-3-eroica\nsurround: concert-hall\nmatch: { contentId: plex:bad }\n');
     const badFile = 'classical/beethoven/bad.yml';
     const logger = makeLogger();
-    logger.warn.mockImplementation((event, data) => {
+    logger.debug.mockImplementation((event, data) => {
       if (event === 'surround.sidecar.invalid' && data?.file === badFile) {
         throw new Error('logger exploded mid-warn');
       }
@@ -344,7 +344,8 @@ describe('YamlSurroundStore logging identity', () => {
 
     const kid = parent.children[0];
     expect(kid.context).toMatchObject({ source: 'backend', app: 'surround', module: 'surround-store' });
-    expect(kid.calls.map((c) => c.event)).toEqual(['surround.index.built', 'surround.lookup.miss']);
+    expect(kid.calls.map((c) => c.event))
+      .toEqual(['surround.index.built', 'surround.store.loaded', 'surround.lookup.miss']);
   });
 
   it('falls back to a logger without child(), such as bare console', () => {
@@ -386,7 +387,7 @@ describe('YamlSurroundStore title rebind', () => {
     const r = store.lookup('plex:999999', 'Beethoven: 3. Sinfonie (»Eroica«) ∙ hr-Sinfonieorchester ∙ Andrés Orozco-Estrada');
     expect(r).not.toBeNull();
     expect(r.piece.title).toBe('Symphony No. 3');
-    const warned = logger.warn.mock.calls.find(c => c[0] === 'surround.match.rebound');
+    const warned = logger.debug.mock.calls.find(c => c[0] === 'surround.match.rebound');
     expect(warned).toBeDefined();
     expect(warned[1].staleContentId).toBe('plex:999999');
   });
@@ -404,14 +405,14 @@ describe('YamlSurroundStore title rebind', () => {
     const store = new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
 
     expect(store.lookup('plex:622243', 'Spring')).toBeNull();
-    expect(logger.warn).not.toHaveBeenCalledWith('surround.match.rebound', expect.anything());
+    expect(logger.debug).not.toHaveBeenCalledWith('surround.match.rebound', expect.anything());
   });
 
   it('names the sidecar file and the live contentId in the rebound warning', () => {
     const logger = makeLogger();
     new YamlSurroundStore({ rootDir: root, libraryDir: library, logger })
       .lookup('plex:999999', 'Beethoven: 3. Sinfonie ∙ hr-Sinfonieorchester');
-    const [, data] = logger.warn.mock.calls.find((c) => c[0] === 'surround.match.rebound');
+    const [, data] = logger.debug.mock.calls.find((c) => c[0] === 'surround.match.rebound');
     expect(data.file).toContain('symphony-3-eroica.yml');
     expect(data.matchedTitle).toBe('Beethoven: 3. Sinfonie');
     expect(data.contentId).toBe('plex:663134');
@@ -494,7 +495,7 @@ describe('YamlSurroundStore title rebind — another composer\'s numbered work',
     // Even with the maker named, `no 10` is not `no 1`.
     expect(store.lookup('plex:663108', 'Symphony No. 10 in G Major, K. 74',
       { grandparentTitle: 'Sibelius' })).toBeNull();
-    expect(logger.warn).not.toHaveBeenCalledWith('surround.match.rebound', expect.anything());
+    expect(logger.debug).not.toHaveBeenCalledWith('surround.match.rebound', expect.anything());
   });
 
   it('refuses another composer\'s work of the same number', () => {
@@ -503,7 +504,7 @@ describe('YamlSurroundStore title rebind — another composer\'s numbered work',
     const store = new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
     const live = 'Symphony No. 1 in E-flat Major, K. 16';
     expect(store.lookup('plex:663100', live, mozart(live))).toBeNull();
-    expect(logger.warn).not.toHaveBeenCalledWith('surround.match.rebound', expect.anything());
+    expect(logger.debug).not.toHaveBeenCalledWith('surround.match.rebound', expect.anything());
     const [, data] = logger.debug.mock.calls.find((c) => c[0] === 'surround.match.creator-mismatch');
     expect(data.refused[0].file).toBe('classical/sibelius/symphony-1.hr-2021.yml');
   });
@@ -535,7 +536,7 @@ describe('YamlSurroundStore title rebind — another composer\'s numbered work',
       'work: mahler/symphony-1\nsurround: concert-hall\nmatch:\n  contentId: plex:5\n  title: "Symphony No. 1"\n');
     const logger = makeLogger();
     const store = new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
-    expect(logger.warn).not.toHaveBeenCalledWith('surround.titles.ambiguous', expect.anything());
+    expect(logger.debug).not.toHaveBeenCalledWith('surround.titles.ambiguous', expect.anything());
     expect(store.lookup('plex:9', 'Symphony No. 1', { grandparentTitle: 'Mahler' }).piece.title)
       .toBe('Symphony No. 1 in D major');
   });
@@ -558,7 +559,7 @@ describe('YamlSurroundStore rebind ambiguity', () => {
     const logger = makeLogger();
     const store = new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
     expect(store.lookup('plex:999999', 'Vivaldi: The Four Seasons ∙ Il Giardino Armonico')).toBeNull();
-    expect(logger.warn).not.toHaveBeenCalledWith('surround.match.rebound', expect.anything());
+    expect(logger.debug).not.toHaveBeenCalledWith('surround.match.rebound', expect.anything());
     const [, data] = logger.warn.mock.calls.find((c) => c[0] === 'surround.match.ambiguous');
     expect(data.staleContentId).toBe('plex:999999');
     expect(data.liveTitle).toBe('Vivaldi: The Four Seasons ∙ Il Giardino Armonico');
@@ -590,7 +591,8 @@ describe('YamlSurroundStore rebind ambiguity', () => {
     const store = new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
     expect(store.lookup('plex:999999', 'Beethoven: 3. Sinfonie ∙ hr-Sinfonieorchester').piece.title)
       .toBe('Symphony No. 3');
-    expect(logger.warn.mock.calls.map((c) => c[0])).toEqual(['surround.match.rebound']);
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(logger.debug.mock.calls.map((c) => c[0])).toEqual(['surround.match.rebound']);
   });
 
   it('leaves the exact-contentId fast path untouched by an ambiguous title', () => {
@@ -600,6 +602,7 @@ describe('YamlSurroundStore rebind ambiguity', () => {
     // The build already pre-warned `surround.titles.ambiguous` about this pair;
     // the assertion is that the fast path itself adds nothing.
     const afterBuild = logger.warn.mock.calls.length;
+    logger.debug.mockClear();
     const r = store.lookup('plex:1', 'Vivaldi: The Four Seasons ∙ Il Giardino Armonico');
     expect(r.piece.title).toBe('The Four Seasons');
     expect(logger.warn.mock.calls.length).toBe(afterBuild);
@@ -609,8 +612,9 @@ describe('YamlSurroundStore rebind ambiguity', () => {
   it('logs ambiguity instead of a plain miss, so the refusal is not mistaken for no sidecar', () => {
     twoSeasons();
     const logger = makeLogger();
-    new YamlSurroundStore({ rootDir: root, libraryDir: library, logger })
-      .lookup('plex:999999', 'The Four Seasons', { grandparentTitle: 'Vivaldi' });
+    const store = new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
+    logger.debug.mockClear();
+    store.lookup('plex:999999', 'The Four Seasons', { grandparentTitle: 'Vivaldi' });
     expect(logger.debug).not.toHaveBeenCalled();
   });
 });
@@ -619,7 +623,7 @@ describe('YamlSurroundStore sidecar validation', () => {
   // Every one of these files is dropped or coerced today with no signal at all.
   // The assertions are on the warning, because the drop itself is invisible.
   const invalidWarns = (logger) =>
-    logger.warn.mock.calls.filter((c) => c[0] === 'surround.sidecar.invalid').map((c) => c[1]);
+    logger.debug.mock.calls.filter((c) => c[0] === 'surround.sidecar.invalid').map((c) => c[1]);
 
   it('warns with the offending file and a reason when the YAML will not parse', () => {
     write('classical/beethoven/broken.yml', 'surround: concert-hall\nmatch: [unclosed\n');
@@ -814,7 +818,7 @@ describe('YamlSurroundStore index-time title ambiguity', () => {
   // A pre-warning. Once #byTitle is built the collision is knowable, so nobody
   // should have to play the video to discover the rebind lane will refuse.
   const ambiguousWarns = (logger) =>
-    logger.warn.mock.calls.filter((c) => c[0] === 'surround.titles.ambiguous').map((c) => c[1]);
+    logger.debug.mock.calls.filter((c) => c[0] === 'surround.titles.ambiguous').map((c) => c[1]);
 
   const twoSeasons = () => {
     writeLib('classical/vivaldi/four-seasons.yml', 'title: The Four Seasons\n');
@@ -921,9 +925,12 @@ describe('YamlSurroundStore warning totality', () => {
     const logger = makeLogger();
     new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
     expect(new Set(logger.warn.mock.calls.map((c) => c[0]))).toEqual(new Set([
-      'surround.sidecar.invalid',
       'surround.definition.missing',
-      'surround.sidecar.duplicate',
+      'surround.sidecar.duplicate'
+    ]));
+    // Content problems are detail at debug and a count in the load summary.
+    expect(new Set(logger.debug.mock.calls.map((c) => c[0]))).toEqual(new Set([
+      'surround.sidecar.invalid',
       'surround.titles.ambiguous',
       // `four-seasons.yml` is a title and nothing else, so the two sidecars
       // pointing at it resolve to an empty rail — the family added after a
@@ -974,8 +981,8 @@ describe('YamlSurroundStore freshness', () => {
     vi.useFakeTimers();
     const logger = makeLogger();
     const store = new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
-    const warnsAfterBuild = logger.warn.mock.calls.length;
-    expect(warnsAfterBuild).toBeGreaterThan(0);
+    const reportedByBuild = logger.debug.mock.calls.filter((c) => c[0] === 'surround.sidecar.invalid').length;
+    expect(reportedByBuild).toBeGreaterThan(0);
 
     for (let i = 0; i < 10; i += 1) {
       vi.advanceTimersByTime(3000);
@@ -983,7 +990,7 @@ describe('YamlSurroundStore freshness', () => {
     }
 
     expect(logger.info.mock.calls.filter((c) => c[0] === 'surround.index.built')).toHaveLength(1);
-    expect(logger.warn.mock.calls).toHaveLength(warnsAfterBuild);
+    expect(logger.debug.mock.calls.filter((c) => c[0] === 'surround.sidecar.invalid')).toHaveLength(reportedByBuild);
   });
 
   it('holds an edit until the window expires, rather than stat-ing every lookup', () => {
@@ -996,11 +1003,12 @@ describe('YamlSurroundStore freshness', () => {
 
     vi.advanceTimersByTime(1000);
     expect(store.lookup('plex:663134', '').pieceSegments[0].start).toBe(0);
-    expect(logger.info.mock.calls).toHaveLength(1);
+    const builds = () => logger.info.mock.calls.filter((c) => c[0] === 'surround.index.built');
+    expect(builds()).toHaveLength(1);
 
     vi.advanceTimersByTime(1500);
     expect(store.lookup('plex:663134', '').pieceSegments[0].start).toBe(42);
-    expect(logger.info.mock.calls).toHaveLength(2);
+    expect(builds()).toHaveLength(2);
   });
 
   it('picks up a sidecar file that did not exist when the index was built', () => {
@@ -1040,7 +1048,7 @@ describe('YamlSurroundStore freshness', () => {
     vi.useFakeTimers();
     const logger = makeLogger();
     const store = new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
-    const invalid = () => logger.warn.mock.calls.filter((c) => c[0] === 'surround.sidecar.invalid');
+    const invalid = () => logger.debug.mock.calls.filter((c) => c[0] === 'surround.sidecar.invalid');
     const before = invalid().length;
 
     // A different file changes; the broken one is untouched and still broken.
@@ -1233,7 +1241,7 @@ describe('YamlSurroundStore library resolution', () => {
     const logger = makeLogger();
     const store = new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
     expect(store.lookup('plex:noref', '')).toBeNull();
-    expect(logger.warn).toHaveBeenCalledWith('surround.sidecar.invalid',
+    expect(logger.debug).toHaveBeenCalledWith('surround.sidecar.invalid',
       expect.objectContaining({ file: 'classical/beethoven/noref.yml', reason: 'missing-work' }));
   });
 
@@ -1322,7 +1330,7 @@ describe('YamlSurroundStore library resolution', () => {
     expect(r.pieceSegments.map((m) => m.start)).toEqual([undefined, undefined, undefined, 900]);
     // ...and no cue is synthesized at a dropped index.
     expect(r.cues).toEqual([{ at: 900, render: 'docked', text: 'Fourth.' }]);
-    expect(logger.warn).toHaveBeenCalledWith('surround.sidecar.invalid',
+    expect(logger.debug).toHaveBeenCalledWith('surround.sidecar.invalid',
       expect.objectContaining({
         file: 'classical/beethoven/symphony-3-eroica.yml',
         reasons: expect.arrayContaining(['starts-entry-invalid'])
@@ -1371,7 +1379,7 @@ describe('YamlSurroundStore library resolution', () => {
     const r = store.lookup('plex:663134', '');
     expect(r.pieceSegments[0].start).toBe(0);
     expect(r.cues).toEqual([{ at: 0, render: 'docked', text: 'Opens here.' }]);
-    expect(logger.warn).not.toHaveBeenCalledWith('surround.sidecar.invalid',
+    expect(logger.debug).not.toHaveBeenCalledWith('surround.sidecar.invalid',
       expect.objectContaining({ reasons: expect.arrayContaining(['starts-entry-invalid']) }));
   });
 
@@ -1968,7 +1976,7 @@ describe('YamlSurroundStore — the authored list reads under all three key name
       const logger = makeLogger();
       new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
 
-      expect(logger.warn).toHaveBeenCalledWith('surround.segments.none', expect.objectContaining({
+      expect(logger.debug).toHaveBeenCalledWith('surround.segments.none', expect.objectContaining({
         file: 'classical/beethoven/symphony-3-eroica.yml',
         work: 'beethoven/symphony-3-eroica',
         // No recognised key carried a list, which is the whole message: this is
@@ -2009,7 +2017,7 @@ describe('YamlSurroundStore — the authored list reads under all three key name
       const logger = makeLogger();
       new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
 
-      expect(logger.warn).not.toHaveBeenCalledWith('surround.segments.none', expect.anything());
+      expect(logger.debug).not.toHaveBeenCalledWith('surround.segments.none', expect.anything());
     });
   });
 
@@ -2501,7 +2509,7 @@ describe('YamlSurroundStore — parts timed inline', () => {
     const logger = makeLogger();
     const store = new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
 
-    expect(logger.warn).toHaveBeenCalledWith('surround.sidecar.invalid',
+    expect(logger.debug).toHaveBeenCalledWith('surround.sidecar.invalid',
       expect.objectContaining({ reasons: expect.arrayContaining(['parts-not-a-list']) }));
     // Warn-then-continue: it still resolves down the single-item path.
     expect(store.lookup('plex:663134', '').segments).toHaveLength(1);
@@ -2668,7 +2676,7 @@ describe('YamlSurroundStore — untimed segments', () => {
 
     const logger = makeLogger();
     new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
-    expect(logger.warn).toHaveBeenCalledWith('surround.segments.untimed',
+    expect(logger.debug).toHaveBeenCalledWith('surround.segments.untimed',
       expect.objectContaining({
         file: 'classical/chopin/season.yml',
         untimed: 2,
@@ -2682,7 +2690,7 @@ describe('YamlSurroundStore — untimed segments', () => {
     // all of them would bury the cases that matter.
     const logger = makeLogger();
     new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
-    expect(logger.warn).not.toHaveBeenCalledWith('surround.segments.untimed', expect.anything());
+    expect(logger.debug).not.toHaveBeenCalledWith('surround.segments.untimed', expect.anything());
   });
 
   it('warns for a piece whose timings were never authored at all', () => {
@@ -2693,7 +2701,7 @@ describe('YamlSurroundStore — untimed segments', () => {
 
     const logger = makeLogger();
     new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
-    expect(logger.warn).toHaveBeenCalledWith('surround.segments.untimed',
+    expect(logger.debug).toHaveBeenCalledWith('surround.segments.untimed',
       expect.objectContaining({ file: 'classical/beethoven/symphony-3-eroica.yml', untimed: 3, segments: 3 }));
   });
 });
@@ -2765,5 +2773,66 @@ describe('YamlSurroundStore — a definition\'s set', () => {
     expect(store.lookup('plex:663134', '').definition.set).toEqual({
       backdrop: '_sets/tv/room.jpg', screen: { x: 0.3, y: 0.2, w: 0.4, h: 0.45 },
     });
+  });
+});
+
+describe('YamlSurroundStore load summary', () => {
+  const summaries = (logger) => logger.info.mock.calls.filter((c) => c[0] === 'surround.store.loaded');
+
+  const twoProblems = () => {
+    write('classical/beethoven/broken.yml', 'surround: concert-hall\n');
+    writeLib('classical/beethoven/two.yml', 'title: Two\nsegments:\n  - { n: 1, name: A }\n  - { n: 2, name: B }\n');
+    write('classical/beethoven/two.yml',
+      'work: beethoven/two\nsurround: concert-hall\nmatch: { contentId: plex:two, title: Two Movements }\n');
+  };
+
+  it('reports content problems as one info summary and no warnings', () => {
+    twoProblems();
+    const logger = makeLogger();
+    new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(summaries(logger)).toHaveLength(1);
+    const [, data] = summaries(logger)[0];
+    expect(data.files).toBe(3);
+    expect(data.problems).toEqual({ 'surround.sidecar.invalid': 1, 'surround.segments.untimed': 1 });
+    expect(data.sample).toEqual(expect.arrayContaining([
+      { event: 'surround.sidecar.invalid', file: 'classical/beethoven/broken.yml' },
+      { event: 'surround.segments.untimed', file: 'classical/beethoven/two.yml' }
+    ]));
+    expect(logger.debug).toHaveBeenCalledWith('surround.sidecar.invalid', expect.objectContaining({ reason: 'missing-work' }));
+  });
+
+  it('caps the sample at ten and still names every kind of problem', () => {
+    for (let i = 10; i < 22; i += 1) write(`classical/beethoven/broken-${i}.yml`, 'surround: concert-hall\n');
+    writeLib('classical/zed/none.yml', 'title: None\n');
+    write('classical/zed/none.yml', 'work: zed/none\nsurround: concert-hall\nmatch: { contentId: plex:none, title: Nothing Here }\n');
+    const logger = makeLogger();
+    new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
+    const [, data] = summaries(logger)[0];
+    expect(data.problems['surround.sidecar.invalid']).toBe(12);
+    expect(data.sample).toHaveLength(10);
+    expect(data.sample.map((s) => s.event)).toContain('surround.segments.none');
+  });
+
+  it('summarizes a reload once when something changed, and not at all per lookup', () => {
+    vi.useFakeTimers();
+    try {
+      const logger = makeLogger();
+      const store = new YamlSurroundStore({ rootDir: root, libraryDir: library, logger });
+      // A future-dated file (a synced folder keeps its source machine's clock)
+      // makes every freshness window rebuild.
+      const later = new Date(Date.now() + 86_400_000);
+      utimesSync(path.join(root, 'classical/beethoven/symphony-3-eroica.yml'), later, later);
+      for (let i = 0; i < 5; i += 1) { vi.advanceTimersByTime(3000); store.lookup('plex:663134', ''); }
+      expect(summaries(logger)).toHaveLength(1);
+
+      write('classical/beethoven/broken.yml', 'surround: concert-hall\n');
+      vi.advanceTimersByTime(3000);
+      store.lookup('plex:663134', '');
+      expect(summaries(logger)).toHaveLength(2);
+      expect(summaries(logger)[1][1].problems).toEqual({ 'surround.sidecar.invalid': 1 });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -25,6 +25,31 @@ describe('ConfigDeviceBlueprintFactory screen path', () => {
     expect(await build('yellow-room-tablet', { ...content, location: 'Yellow Room' })).toBe('/screen/living-room');
   });
 
+  const logged = async (source) => {
+    const events = [];
+    const record = (event) => events.push(event);
+    const logger = { ...silent, info: record, warn: record };
+    const factory = new ConfigDeviceBlueprintFactory({
+      screenAddressResolver: new ScreenAddressResolver({ screens }), logger,
+      factories: { phoneInbox: () => null }, httpClient: {}, wsBus: {},
+    });
+    const { descriptor } = await factory.createBlueprint('yellow-room-tablet', source);
+    return { path: descriptor.screenPath, events: events.filter((e) => e.startsWith('deviceFactory.screenPath')) };
+  };
+
+  it('gives a phone inbox no screen and says nothing', async () => {
+    expect(await logged({ content_control: { provider: 'phone-inbox' } })).toEqual({ path: null, events: [] });
+  });
+
+  it('keeps the screen an Android panel declares', async () => {
+    expect(await logged({ content_control: { provider: 'daylight-android' }, screen_path: '/screen/portal' }))
+      .toEqual({ path: '/screen/portal', events: [] });
+  });
+
+  it('still warns when a screen-rendering device falls back to the default', async () => {
+    expect(await logged(content)).toEqual({ path: '/screen/living-room', events: ['deviceFactory.screenPath.default'] });
+  });
+
   it('leaves devices that load no content alone', async () => {
     expect(await build('office-speaker', {})).toBeUndefined();
   });

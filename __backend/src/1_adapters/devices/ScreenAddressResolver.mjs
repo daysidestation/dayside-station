@@ -1,5 +1,9 @@
 const SCREEN_ROUTE = /^\/screen\/[^/]+\/?$/;
 const MIN_MATCH_LENGTH = 3;
+/** Content providers that play without loading a screen page. */
+const SCREENLESS_PROVIDERS = new Set(['phone-inbox']);
+
+const rendersScreen = (contentControl) => !!contentControl && !SCREENLESS_PROVIDERS.has(contentControl.provider);
 
 const normalize = (value) => String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -12,6 +16,9 @@ const normalize = (value) => String(value ?? '').toLowerCase().replace(/[^a-z0-9
  *   2. a fuzzy match of the device id / location against the known screens
  *      (`office-tv` → `/screen/office`, location "Living Room" → `living-room`)
  *   3. the legacy default screen (`living-room`)
+ *
+ * Steps 2 and 3 apply only to a device that renders a screen; one with no
+ * `content_control`, or a screenless provider, resolves to no path at all.
  *
  * Only web screens take part in the match: e-ink screens route to an image
  * endpoint (`/api/eink/panel`), which no kiosk can load.
@@ -61,12 +68,14 @@ export class ScreenAddressResolver {
   }
 
   /**
-   * @returns {{path: string, name: string, source: 'configured'|'fuzzy'|'default'}}
+   * @param {{id?: string, location?: string, screenPath?: string, content_control?: {provider?: string}}} device
+   * @returns {{path: string|null, name: string|null, source: 'configured'|'fuzzy'|'default'|'none'}}
    */
   resolve(device) {
     if (device?.screenPath) {
       return { path: device.screenPath, name: device.screenPath.replace(/^\/screen\//, ''), source: 'configured' };
     }
+    if (!rendersScreen(device?.content_control)) return { path: null, name: null, source: 'none' };
     const matched = this.match(device);
     if (matched) return { ...matched, source: 'fuzzy' };
     const path = `/screen/${this.defaultScreen}`;

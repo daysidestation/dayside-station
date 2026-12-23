@@ -53,6 +53,35 @@ describe('YamlSatelliteRegistry', () => {
     assert.strictEqual(await registry.findById('lost'), null);
   });
 
+  it('skips a disabled satellite without a warning', async () => {
+    const calls = [];
+    const logger = {
+      warn: (event, data) => calls.push(['warn', event, data]),
+      info: (event, data) => calls.push(['info', event, data]),
+    };
+    const cfg = makeFakeConfigService(
+      {
+        satellites: [
+          { id: 'off', enabled: false, allowed_skills: ['memory'], token_ref: 'ENV:T' },
+          { id: 'off-car', enabled: false, in_process: true, allowed_skills: ['memory'] },
+          { id: 'lost', enabled: true, allowed_skills: ['memory'], token_ref: 'ENV:MISSING_SATELLITE_TOKEN' },
+        ],
+      },
+      { T: 'tok' },
+    );
+    const registry = new YamlSatelliteRegistry({ configService: cfg, logger });
+    await registry.load();
+
+    assert.strictEqual(await registry.findByToken('tok'), null);
+    assert.strictEqual(await registry.findById('off-car'), null);
+    assert.deepStrictEqual(calls, [
+      ['info', 'concierge.satellite.disabled', { id: 'off' }],
+      ['info', 'concierge.satellite.disabled', { id: 'off-car' }],
+      ['warn', 'concierge.satellite.missing_token', { id: 'lost', token_ref: 'ENV:MISSING_SATELLITE_TOKEN' }],
+      ['info', 'concierge.satellite.config_reload', { count: 0 }],
+    ]);
+  });
+
   it('returns null for unknown token', async () => {
     const cfg = makeFakeConfigService({ satellites: [] });
     const registry = new YamlSatelliteRegistry({ configService: cfg, logger: console });

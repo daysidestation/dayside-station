@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {DaysideAPI} from '@/lib/api.mjs';
 import {wsService} from '@/services/WebSocketService.js';
+import {pollDelayMs,subscribe as subscribeBackend} from '@/lib/backendAvailability.mjs';
 import {readLocalStop,clearLocalStop,LOCAL_STOP_EVENT} from './localStop.js';
 const monotonicClock={now:()=>performance.now()};
 const liveSubscribe=handler=>wsService.subscribe(['state-gates','supervision.changed'],handler);
@@ -77,10 +78,22 @@ export function useSupervisionAccess({deviceId,activityId,learnerId,requestId,se
       if((value.decision??value.to?.decision)==='granted')void refresh();
       else void refresh({invalidate:true,forceEnforcement:true});
     };
-    const unsubscribe=subscribe(onEvent);const poll=setInterval(()=>{void refresh();},1000);
+    const unsubscribe=subscribe(onEvent);
+    // The next poll is booked before this one runs, so a hung or failed check never ends the loop.
+    // While the server restarts it backs off, capped at 5s so a blocked screen reopens promptly.
+    let poll;
+    const schedule=()=>{
+      clearTimeout(poll);
+      // A live finite lease keeps the 1s poll: backing off would let it lapse on a short blip.
+      const leased=Number.isFinite(leaseDeadline.current)&&clock.now()<leaseDeadline.current;
+      poll=setTimeout(()=>{schedule();void refresh();},leased?1000:pollDelayMs(1000,{maxMs:5000}));
+    };
+    schedule();
+    // DaysideAPI reports each outcome; when any caller sees the server return, check at once.
+    const unwatch=subscribeBackend(({unavailable})=>{if(!unavailable){schedule();void refresh();}});
     window.addEventListener('focus',recheck);document.addEventListener('visibilitychange',visibility);window.addEventListener(LOCAL_STOP_EVENT,stop);
     void refresh({invalidate:true});
-    return()=>{mounted.current=false;generation.current++;inFlight.current=false;clearInterval(poll);clearTimeout(leaseTimer.current);unsubscribe?.();window.removeEventListener('focus',recheck);document.removeEventListener('visibilitychange',visibility);window.removeEventListener(LOCAL_STOP_EVENT,stop);};
+    return()=>{mounted.current=false;generation.current++;inFlight.current=false;clearTimeout(poll);unwatch();clearTimeout(leaseTimer.current);unsubscribe?.();window.removeEventListener('focus',recheck);document.removeEventListener('visibilitychange',visibility);window.removeEventListener(LOCAL_STOP_EVENT,stop);};
   },[refresh,subscribe,clock]);
   const sameContext=access.contextKey===context;
   return {...access,allowed:access.allowed && (access.enabled===false || sameContext),reason:sameContext?access.reason:'checking',refresh};

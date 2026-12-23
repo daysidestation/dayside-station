@@ -439,13 +439,20 @@ export async function initializeIntegrations(config) {
   // Piano curriculum files live in the data volume (content/piano/curriculum).
   configurePianoCurriculum(configService);
 
+  // Bot platforms are built by SystemBotLoader from system/bots.yml, not from a
+  // manifest; the integration loader is told so it does not report them missing.
+  const botAdapterFactories = {
+    telegram: (deps) => new TelegramAdapter(deps)
+  };
+
   // Create integration loader (singleton)
   if (!integrationLoaderInstance) {
     integrationLoaderInstance = new IntegrationLoader({
       registry: adapterRegistryInstance,
       providerDependencies: { plex: { curriculumEnrichment: pianoCurriculumEnrichment } },
       configService,
-      logger
+      logger,
+      externalProviders: { messaging: Object.keys(botAdapterFactories) }
     });
   }
 
@@ -454,9 +461,7 @@ export async function initializeIntegrations(config) {
     systemBotLoaderInstance = new SystemBotLoader({
       configService,
       logger,
-      adapterFactories: {
-        telegram: (deps) => new TelegramAdapter(deps)
-      }
+      adapterFactories: botAdapterFactories
     });
     logger.info?.('integrations.systemBotLoader.created');
   }

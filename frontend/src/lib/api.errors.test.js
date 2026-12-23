@@ -4,6 +4,21 @@
 // every ErrorState printed.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { DaysideAPI, daysideApiResponse } from './api.mjs';
+import { noteFailure, noteSuccess, isUnavailable, __resetForTests } from './backendAvailability.mjs';
+
+const logger = vi.hoisted(() => {
+  const spy = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+  spy.child = () => spy;
+  return spy;
+});
+vi.mock('./logging/Logger.js', () => ({ default: () => logger, getLogger: () => logger }));
+// The real episode, with its two reporting calls observable.
+vi.mock('./backendAvailability.mjs', async importOriginal => {
+  const actual = await importOriginal();
+  return { ...actual, noteFailure: vi.fn(actual.noteFailure), noteSuccess: vi.fn(actual.noteSuccess) };
+});
+const logged = event => ['debug', 'info', 'warn', 'error']
+  .filter(level => logger[level].mock.calls.some(([name]) => name === event));
 
 const response = ({ status = 200, statusText = 'OK', body = '', json } = {}) => ({
   ok: status >= 200 && status < 300,
@@ -123,6 +138,122 @@ describe('DaysideAPI failures', () => {
     fetchMock.mockResolvedValue(response({ body: '<!doctype html><html></html>' }));
     const err = await failure();
     expect(err.message).toBe('Unreadable response (HTTP 200)');
+    expect(err.restart).toBe(false);
     expect(err.status).toBe(200);
+  });
+});
+
+describe('DaysideAPI and the server-restart episode', () => {
+  let fetchMock;
+  beforeEach(() => {
+    __resetForTests();
+    vi.clearAllMocks();
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const call = path => DaysideAPI(path).then(value => value, err => err);
+  const down = () => fetchMock.mockResolvedValue(response({ status: 502, statusText: 'Bad Gateway', body: NGINX_502 }));
+
+  it.each([502, 503, 504])('a %i does not log api.response.error; it notes a failure', async status => {
+    fetchMock.mockResolvedValue(response({ status, statusText: 'Unavailable' }));
+    const err = await call('/api/v1/health/day?date=2026-09-25');
+    expect(err.transient).toBe(true);
+    expect(err.restart).toBe(true);
+    expect(logged('api.response.error')).toEqual([]);
+    expect(noteFailure).toHaveBeenCalledTimes(1);
+    expect(noteFailure).toHaveBeenCalledWith({ path: 'api/v1/health/day', status });
+  });
+
+  it('a network failure does not log api.network.error; it notes a failure', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    const err = await call('api/v1/health/day?date=2026-09-25');
+    expect(err.transient).toBe(true);
+    expect(err.restart).toBe(true);
+    expect(logged('api.network.error')).toEqual([]);
+    expect(noteFailure).toHaveBeenCalledTimes(1);
+    expect(noteFailure).toHaveBeenCalledWith({ path: 'api/v1/health/day', network: true });
+  });
+
+  const upstream = '{"error":"upstream unavailable"}';
+
+  it('a proxy HTML page is a restart', async () => {
+    down();
+    const err = await call('api/v1/example');
+    expect(err.restart).toBe(true);
+    expect(noteFailure).toHaveBeenCalledTimes(1);
+    expect(logged('api.response.error')).toEqual([]);
+  });
+
+  it.each([
+    [502, upstream],
+    [503, upstream],
+    [504, upstream],
+    [503, JSON.stringify({ error: 'upstream unavailable', detail: 'y'.repeat(5000) })],
+    [503, 'upstream unavailable'],
+  ])('an app-answered %i is logged at warn and is not a restart', async (status, body) => {
+    fetchMock.mockResolvedValue(response({ status, statusText: 'Unavailable', body }));
+    const err = await call('api/v1/example');
+    expect(logged('api.response.error')).toEqual(['warn']);
+    expect(noteFailure).not.toHaveBeenCalled();
+    expect(noteSuccess).not.toHaveBeenCalled();
+    expect(isUnavailable()).toBe(false);
+    expect(err.transient).toBe(true);
+    expect(err.restart).toBe(false);
+  });
+
+  it('an app-answered 503 keeps its parsed body', async () => {
+    fetchMock.mockResolvedValue(response({ status: 503, statusText: 'Unavailable', body: upstream }));
+    expect((await call('api/v1/example')).body).toEqual({ error: 'upstream unavailable' });
+  });
+
+  it('an app-answered 503 during an open episode leaves it open', async () => {
+    down();
+    await call('api/v1/health/day');
+    vi.clearAllMocks();
+    fetchMock.mockResolvedValue(response({ status: 503, statusText: 'Unavailable', body: upstream }));
+    await call('api/v1/example');
+    expect(noteFailure).not.toHaveBeenCalled();
+    expect(noteSuccess).not.toHaveBeenCalled();
+    expect(isUnavailable()).toBe(true);
+  });
+
+  it('a refusal is not a restart', async () => {
+    fetchMock.mockResolvedValue(response({ status: 404, statusText: 'Not Found' }));
+    expect((await call('api/v1/example')).restart).toBe(false);
+  });
+
+  it('an abort is never reported', async () => {
+    fetchMock.mockRejectedValue(new DOMException('The operation was aborted.', 'AbortError'));
+    await call('api/v1/example');
+    expect(noteFailure).not.toHaveBeenCalled();
+    expect(noteSuccess).not.toHaveBeenCalled();
+  });
+
+  it.each([404, 500])('a %i during an open episode still logs at error and leaves the episode open', async status => {
+    down();
+    await call('api/v1/health/day');
+    vi.clearAllMocks();
+    fetchMock.mockResolvedValue(response({ status, statusText: 'Nope' }));
+    const err = await call('api/v1/example');
+    expect(err.transient).toBe(false);
+    expect(logged('api.response.error')).toEqual(['error']);
+    expect(noteFailure).not.toHaveBeenCalled();
+    expect(noteSuccess).not.toHaveBeenCalled();
+    expect(isUnavailable()).toBe(true);
+  });
+
+  it.each([
+    ['a 200', { body: '{"ok":true}' }],
+    ['a 204', { status: 204, statusText: 'No Content' }],
+    ['an unreadable 200', { body: '<!doctype html>' }],
+  ])('%s calls noteSuccess and closes the episode', async (_label, reply) => {
+    down();
+    await call('api/v1/health/day');
+    expect(isUnavailable()).toBe(true);
+    fetchMock.mockResolvedValue(response(reply));
+    await call('api/v1/example');
+    expect(noteSuccess).toHaveBeenCalledTimes(1);
+    expect(isUnavailable()).toBe(false);
   });
 });

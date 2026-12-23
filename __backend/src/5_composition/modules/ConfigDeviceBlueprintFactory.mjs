@@ -43,7 +43,10 @@ export class ConfigDeviceBlueprintFactory extends IDeviceBlueprintFactory {
     if (source.screen_path || !source.content_control || !this.#screenAddressResolver) {
       return source.screen_path;
     }
-    const resolved = this.#screenAddressResolver.resolve({ id: deviceId, location: source.location });
+    const resolved = this.#screenAddressResolver.resolve({
+      id: deviceId, location: source.location, content_control: source.content_control,
+    });
+    if (resolved.source === 'none') return null;
     const log = resolved.source === 'default' ? this.#logger.warn : this.#logger.info;
     log?.call(this.#logger, `deviceFactory.screenPath.${resolved.source}`, { deviceId, path: resolved.path });
     return resolved.path;

@@ -116,7 +116,7 @@ class WebSocketService {
     };
 
     this.ws.onclose = (event) => {
-      this.logger.warn('websocket.disconnected', { code: event.code });
+      this.logger.info('websocket.disconnected', { code: event.code });
       this.connected = false;
       this.connecting = false;
       this.ws = null;
@@ -126,10 +126,10 @@ class WebSocketService {
     };
 
     this.ws.onerror = (error) => {
-      // Warn, not error: 99.7% of these followed a backend restart and healed
-      // on reconnect (2,736 "errors" a week). A socket that stays down is
-      // `websocket.degraded-mode`, which is the error.
-      this.logger.warn('websocket.error', { reason: error?.message || 'socket_error', reconnectTier: this.reconnectTier });
+      // Info: a backend restart is expected, and these heal on reconnect
+      // (99.7% of 2,736 a week). A socket that stays down is
+      // `websocket.degraded-mode`, which is the alarm.
+      this.logger.info('websocket.error', { reason: error?.message || 'socket_error', reconnectTier: this.reconnectTier });
       this.connected = false;
       this.connecting = false;
       this._notifyStatusListeners();
