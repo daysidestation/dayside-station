@@ -2,6 +2,7 @@
 /** Five things a visitor can do in the demo household, done through the app's own services and routes. */
 import { afterAll, beforeAll, describe, vi } from 'vitest';
 import { at, runGenerator, seedHouseholdAt } from '../../_lib/demoStories.mjs';
+import { choreStory } from './demoStories/chore.mjs';
 import { pianoStory } from './demoStories/piano.mjs';
 import { schoolStory } from './demoStories/school.mjs';
 import { tvStory } from './demoStories/tv.mjs';
@@ -19,3 +20,4 @@ describe('a workout', () => workoutStory(story));
 describe('a piano lesson', () => pianoStory(story));
 describe('a school quiz', () => schoolStory(story));
 describe('a TV show', () => tvStory(story));
+describe('a Saturday job', () => choreStory(story));
