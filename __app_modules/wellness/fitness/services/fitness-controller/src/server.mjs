@@ -5,7 +5,7 @@ import { randomUUID, sign } from 'crypto';
 import { unlink, readdir, stat } from 'fs/promises';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'url';
-import { ANTPlusManager } from "./ant.mjs";
+import { createFitnessAntReceiver } from "./fitnessAntRuntime.mjs";
 import { BLEManager } from "./ble.mjs";
 import { selectSimCandidate } from "./unlockSim.mjs";
 import { confirmUnlock } from "./unlockRule.mjs";
@@ -20,6 +20,7 @@ import { startDecoderRefresh } from "./remote-input/decoderConfig.mjs";
 import { handleBtPairRequest, handleBtRemoveRequest, isPairingWindowOpen } from "./btPairing.mjs";
 import { handleBtScanRequest, stopScanWindow } from "./btScan.mjs";
 import { createDataPathHealth, createFitnessDataBroadcaster } from "./dataPathHealth.mjs";
+import { createFitnessReceiverControl } from "./receiverControl.mjs";
 import { buildBridgeHealth, createWebSocketSupervisor } from "./webSocketSupervisor.mjs";
 import { createFitnessConfigLoader } from "./fitnessConfigLoader.mjs";
 import { startBleStatusBroadcast, createBleStatusSender } from "./bleStatusBroadcast.mjs";
@@ -174,6 +175,12 @@ const serviceIdentity = Object.freeze({
   buildId: process.env.FITNESS_BUILD_ID || 'unknown',
 });
 const dataPathHealth = createDataPathHealth({ bootId: randomUUID() });
+// Recording takes: off unless this host names a private control directory.
+const recordingRoot = process.env.FITNESS_RECORDING_ROOT;
+const recordingCollector = process.env.FITNESS_RECORDING_COLLECTOR;
+const receiverControl = recordingRoot || recordingCollector
+  ? createFitnessReceiverControl({ root: recordingRoot, collectorId: recordingCollector })
+  : undefined;
 // Handle for the BlueZ bt_inventory broadcast loop (identity/inventory only).
 let btInventoryBroadcast = null;
 // Handle for the per-device Bluetooth remote input (src/remote-input/), and
@@ -210,6 +217,7 @@ const broadcastFitnessData = createFitnessDataBroadcaster({
   health: dataPathHealth,
   getSocket: () => websocketClient,
   openState: WebSocket.OPEN,
+  homeAdmission: receiverControl?.homeAdmission,
   logEvent: logToStore,
 });
 
@@ -238,8 +246,10 @@ function logToStore(level, event, data) {
 }
 
 // Initialize managers with broadcast callback
-const antManager = new ANTPlusManager(broadcastFitnessData, { logEvent: logToStore });
-const bleManager = new BLEManager(broadcastFitnessData, { logEvent: logToStore });
+const antManager = createFitnessAntReceiver({
+  mode: process.env.FITNESS_RECORDING_ANT_MODE, receiverControl, broadcast: broadcastFitnessData, logEvent: logToStore,
+});
+const bleManager = new BLEManager(broadcastFitnessData, { ...receiverControl, logEvent: logToStore });
 
 async function handleWebSocketMessage(data) {
       let message;
@@ -679,6 +689,7 @@ process.on('SIGINT', async () => {
   websocketSupervisor.stop();
   
   // Close ANT+ device
+  await receiverControl?.close();
   await antManager.cleanup();
   
   // Close BLE monitors
@@ -708,6 +719,7 @@ process.on('SIGTERM', async () => {
   websocketSupervisor.stop();
   
   // Close ANT+ device
+  await receiverControl?.close();
   await antManager.cleanup();
   
   // Close BLE monitors
@@ -720,6 +732,7 @@ process.on('SIGTERM', async () => {
 
 // Startup sequence
 async function startServer() {
+  await receiverControl?.listen();
   console.log('🚀 Starting Fitness Controller Server...');
   console.log(`📡 DaysideStation WebSocket: ${DAYSIDE_PORT == 443 ? 'wss' : 'ws'}://${DAYSIDE_HOST}:${DAYSIDE_PORT}/ws`);
   console.log(`📺 TV Control Device: ${SERIAL_DEVICE}`);

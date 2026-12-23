@@ -55,6 +55,7 @@ export function createHrBeatGate({
   const state = new Map();
 
   return {
+    forget: deviceId => state.delete(deviceId),
     /**
      * @param {string} deviceId
      * @param {{heartRate: number|null, beatCount: number|null|undefined, beatTime: number|null|undefined, now: number}} sample
