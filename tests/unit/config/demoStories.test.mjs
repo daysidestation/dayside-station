@@ -1,11 +1,17 @@
 // @vitest-environment node
 /** Five things a visitor can do in the demo household, done through the app's own services and routes. */
 import { afterAll, beforeAll, describe, vi } from 'vitest';
-import { at, seedHouseholdAt } from '../../_lib/demoStories.mjs';
+import { at, runGenerator, seedHouseholdAt } from '../../_lib/demoStories.mjs';
+import { pianoStory } from './demoStories/piano.mjs';
 import { workoutStory } from './demoStories/workout.mjs';
 
 const story = { home: null };
-beforeAll(() => { story.home = seedHouseholdAt(at('17:00')); }, 180_000);
+beforeAll(() => {
+  story.home = seedHouseholdAt(at('17:00'));
+  // Making the hundreds of workout clips takes minutes, and no story plays one.
+  runGenerator(story.home, at('17:00'), ['--areas', 'piano,media']);
+}, 300_000);
 afterAll(() => { vi.useRealTimers(); story.home?.dispose(); });
 
 describe('a workout', () => workoutStory(story));
+describe('a piano lesson', () => pianoStory(story));
