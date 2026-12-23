@@ -50,8 +50,8 @@ function snapshot(folder) {
 }
 
 /** The production School composition over the seeded files, at a chosen instant. */
-async function openSchool(home, now = `${TODAY}T17:00:00.000Z`) {
-  const clock = () => new Date(now);
+async function openSchool(home, now = `${TODAY}T17:00:00.000Z`, { warm = true } = {}) {
+  const clock = () => new Date(typeof now === 'function' ? now() : now);
   const household = relative => path.join(home.dataDir, 'household', relative);
   const config = parse(fs.readFileSync(household('school/school.yml'), 'utf8'));
   const profile = id => home.profiles.find(entry => entry.username === id) ?? null;
@@ -64,7 +64,7 @@ async function openSchool(home, now = `${TODAY}T17:00:00.000Z`) {
   const userService = { getHouseholdRoster: () => roster, getProfile: profile };
   const datastore = new YamlSchoolDatastore({ configService });
   const schoolService = new SchoolService({ datastore, userService, logger: noLogs, now: () => clock().getTime() });
-  await schoolService.warmBanks({ force: true });
+  if (warm) await schoolService.warmBanks({ force: true });
   const learnerDirectory = createSchoolLearnerDirectory({ userService, configService, householdId: null, logger: noLogs });
   const lifecycle = await createSchoolLifecycle({
     configService, householdId: null, schoolService, attemptDatastore: datastore, userService,
@@ -163,6 +163,45 @@ describe('demo School', () => {
     expect(await seed(other, { dryRun: true })).toMatchObject({ courses: 4, learners: 3, returned: 1, waitingForReview: 1 });
     expect(snapshot(other.work)).toEqual(before);
   });
+
+  it('reads the lessons right from the first request after a start, and again when a course is added', async () => {
+    const other = render();
+    await seed(other);
+    // Two courses arrive after the server has listed the question banks.
+    const shelf = path.join(other.dataDir, 'content/school');
+    const parked = path.join(other.work, 'parked');
+    fs.renameSync(shelf, parked);
+    fs.mkdirSync(shelf);
+    let now = Date.parse(`${TODAY}T17:00:00.000Z`);
+    const early = await openSchool(other, () => now, { warm: false });
+    const preview = open => open.lifecycle.agendaResource.previewData({ learnerId: learner2, learnerName: 'x', studyDay: TODAY, economy: false });
+    const term = async (open) => {
+      await open.lifecycle.termVerdicts.read(learner2);
+      await new Promise((resolve) => { setTimeout(resolve, 1500); });
+      return (await open.lifecycle.termVerdicts.read(learner2)).days;
+    };
+    await preview(early);
+    expect((await term(early)).every(day => day.state === 'unknown')).toBe(true);
+    fs.rmdirSync(shelf);
+    fs.renameSync(parked, shelf);
+    now += 60_000;
+    await early.schoolService.warmBanks({ force: true });
+    const cold = await openSchool(other, `${TODAY}T17:00:00.000Z`, { warm: false });
+    expect(JSON.stringify(await preview(early))).toBe(JSON.stringify(await preview(cold)));
+    expect(JSON.stringify(await preview(cold))).toContain('kitchen-garden-botany-01');
+    expect((await term(early)).filter(day => day.state === 'met').length).toBeGreaterThan(12);
+  }, 120_000);
+
+  it('shows two believable past weeks for both learners', async () => {
+    for (const learnerId of [learner1, learner2]) {
+      await school.lifecycle.termVerdicts.read(learnerId);
+      await new Promise((resolve) => { setTimeout(resolve, 1500); });
+      const { days } = await school.lifecycle.termVerdicts.read(learnerId);
+      const past = days.filter(day => day.studyDay >= '2026-12-08' && day.studyDay < TODAY);
+      expect(past.every(day => day.state !== 'unknown')).toBe(true);
+      expect(past.filter(day => day.state === 'met').length).toBeGreaterThanOrEqual(9);
+    }
+  }, 120_000);
 
   it('follows the clock through one day', async () => {
     const other = render();
