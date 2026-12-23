@@ -70,12 +70,13 @@ function heartRates(role, ticks, random) {
   });
 }
 
-/** The video a planned workout follows along with: another show each week, and its next video each time round. */
+/** The video a planned workout follows along with: a show for a few weeks, one video a week, then the next show. */
 function videoFor(date, { videos }) {
   if (!videos) return null;
-  const week = weekNumber(date);
+  // A show starts at its first video. Each weekday changes shows in its own week.
+  const week = weekNumber(date) + weekday(date);
   const show = WORKOUT_SHOWS[videos[Math.floor(week / PROGRAM_WEEKS) % videos.length]];
-  return { show, video: show.videos[week % show.videos.length] };
+  return { show, video: show.videos[week % PROGRAM_WEEKS] };
 }
 
 /** One planned workout, in memory only. */
