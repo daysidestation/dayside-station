@@ -187,15 +187,14 @@ that video ends or is replaced, and a cast asks "Replace it?" before interruptin
 ## Enrollment & management
 
 Enrollment captures a finger into an on-box libfprint template and registers its uuid
-against the user. It runs **entirely in the garage `dayside-fitness` container** (libfprint
-+ the GObject-introspection fprint binding + python3-gi baked into the image). The host
-carries **no** fingerprint stack — it only passes the USB reader through and bind-mounts the
-template store. Host `fprintd` is **masked** so the container is the sole libfprint claimant
+against the user. It runs **entirely in the garage box's `dayside-sensor-bridge` service**, using the
+box's own libfprint, its GObject-introspection binding and python3-gi (listed in the
+service's `module.yml`). `fprintd` is **masked** so the service is the sole libfprint claimant
 (the reader allows one claimant at a time).
 
 ### Storage
 - **Template:** `<uuid>.tpl` in the on-box template store — the libfprint-serialized print,
-  written on the garage box (host bind mount → survives image rebuilds). The uuid is baked
+  written on the garage box, outside the release folder, so it survives updates. The uuid is baked
   into the template, so an identify match resolves straight back to the uuid (and thus the
   user) with no side lookup.
 - **Registry:** `data/users/<username>/profile.yml → identities.fingerprints[]` (see Data
@@ -260,7 +259,7 @@ badge, but never writes it. There is no in-app path to grant or revoke admin.
   from the profile and the on-box template is deleted.
 
 #### WebSocket contract (management)
-Enroll and delete are correlated requests relayed to the garage container over the existing
+Enroll and delete are correlated requests relayed to the garage service over the existing
 socket, mirroring the targeted unlock request:
 
 - `fitness.enroll.request` → `fitness.enroll.progress` (rebroadcast per stage, tagged with
@@ -331,7 +330,7 @@ open/closes the device — thousands of USB claim/release per day). Guardrails:
   consecutive-streak count (never a blind "identify-error"), and a periodic heartbeat proves
   the loop is alive over long uptime.
 - **One-time wedge alert.** Once a streak crosses ~10 consecutive faults the loop emits a
-  single prominent "reader likely wedged — restart the container" alert.
+  single prominent "reader likely wedged — restart the service" alert.
 - **Reset on progress.** Any real reader progress (match / sensed touch / clean preempt)
   resets the streak and backoff.
 
@@ -344,12 +343,12 @@ process so Docker's `restart: unless-stopped` policy supplies the final recovery
 `GET /health` returns 503 whenever this event channel is unavailable; a running HTTP
 server without an event channel is not a healthy fitness bridge.
 
-Recovery from a true wedge is a `dayside-fitness` container restart. Judge reader health
+Recovery from a true wedge is `systemctl restart dayside-sensor-bridge`. Judge reader health
 from the loop's logs, not from a manual probe — a raw helper `identify` returns "Resource
 busy" on a *healthy* reader because the always-on loop already holds it.
 
 ## Hardware-free testing
-Set the simulation env on the garage container and drive scans without a physical reader:
+Set the simulation env on the garage service and drive scans without a physical reader:
 `auto-match` / `auto-deny` resolve every request a fixed way; `interactive` holds requests
 until a CLI resolves them. The continuous loop, enroll, and delete all short-circuit the
 reader in sim mode. See `__docs/runbooks/fingerprint-unlock-simulation.md`.
@@ -369,8 +368,8 @@ reader in sim mode. See `__docs/runbooks/fingerprint-unlock-simulation.md`.
 - Frontend gated surfaces: `frontend/src/modules/Fitness/nav/` (menu) and
   `frontend/src/modules/Fitness/player/` (show + player).
 - Frontend manager: `frontend/src/modules/Fitness/widgets/FingerprintManager/`.
-- On-box (all in the `dayside-fitness` container — host keeps no fingerprint stack):
+- On-box (all in the `dayside-sensor-bridge` service):
   `__app_modules/wellness/fitness/services/fitness-controller/src/` — the WS server (subscribes to the request topics), the
   libfprint enroll/identify helper, the continuous scan loop, the single-reader arbiter, and
-  the hardware-free sim. The image carries the libfprint runtime + fprint GI binding +
-  python3-gi; compose bind-mounts the template store.
+  the hardware-free sim. `FINGERPRINT_STORE` in
+  `/etc/dayside/sensor-bridge.env` names the template store.

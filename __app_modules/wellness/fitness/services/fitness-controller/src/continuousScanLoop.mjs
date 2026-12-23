@@ -39,7 +39,7 @@ export function faultBackoffMs(streak) {
 // (each scan opens+closes the device — thousands of USB claim/release per day). So
 // this loop logs every identify-error with its underlying message and a consecutive
 // streak, and emits a periodic heartbeat: a rising error rate is the early signal
-// that the reader is degrading and the container should be restarted.
+// that the reader is degrading and the service should be restarted.
 export function createContinuousScanLoop({
   runScan,
   sendBus,
@@ -65,7 +65,7 @@ export function createContinuousScanLoop({
         logger.error?.(
           `🚨 scan-loop: ${consecutiveErrors} consecutive reader faults — reader likely wedged `
           + `(USB claim leak / device busy). Backing off to ${ERROR_BACKOFF_CAP_MS / 1000}s probes; `
-          + `restart the dayside-fitness container to recover.`
+          + `restart dayside-sensor-bridge to recover.`
         );
       }
     };

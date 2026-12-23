@@ -44,7 +44,7 @@ const FINGERPRINT_SIM_ACTIVE = ['auto-match', 'auto-deny', 'interactive'].includ
 
 // On-box libfprint helper (sibling of this file) + its template store. The store
 // MUST be a persistent bind mount — otherwise enrolled .tpl templates vanish on
-// every container recreate. `--store` is a top-level helper arg (precedes the
+// every update. `--store` is a top-level helper arg (precedes the
 // subcommand). Both overridable via env for non-standard deployments.
 const FINGERPRINT_HELPER = process.env.FINGERPRINT_HELPER
   || fileURLToPath(new URL("./fingerprint_helper.py", import.meta.url));
@@ -234,7 +234,7 @@ const sendBleStatus = createBleStatusSender({
 
 // Ship a structured event to the app's log store via the backend's log
 // ingestion (topic 'logging', no `source`, so it is not relayed as sensor
-// data). This container's stdout never reaches the store. Dropped, not
+// data). This service's stdout never reaches the store. Dropped, not
 // queued, while the socket is down.
 function logToStore(level, event, data) {
   if (!websocketClient || websocketClient.readyState !== WebSocket.OPEN) return;
@@ -818,7 +818,7 @@ async function startServer() {
   // Per-device Bluetooth remote input, tagged with the remote's address:
   // logged to the store (bt.remote.*) and sent as `bt.remote.key`. Read-only —
   // keys still reach the browser. A press while the socket is down is dropped
-  // silently (it is still in this container log). Two adapters: kernel keys,
+  // silently (it is still in this service log). Two adapters: kernel keys,
   // and input reports the kernel drops, decoded by input.yml `report_decoder`
   // specs fetched from the app.
   const gattReports = new BluezGattReportSource();

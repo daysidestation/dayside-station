@@ -51,11 +51,11 @@ it('runs each public firmware generator in isolation, including the pressure mat
 it('pins public host recipes and rejects an unrelated package or changed generator', async () => {
   const { hostProvider, firmwareProvider } = await import('../../../tools/device/dependencies.mjs')
   const base = '__app_modules/wellness/fitness/services/fitness-controller/'
-  const docker = base + 'Dockerfile'
-  const files = new Map([[docker, readFileSync(docker)]])
+  const recipe = '__app_modules/wellness/fitness/linux/sensor-bridge/build-scorer.sh'
+  const files = new Map([[recipe, readFileSync(recipe)]])
   expect(hostProvider(files, base + 'src/bz3score.c', 'bozorth.h')).toBeTruthy()
   expect(hostProvider(files, base + 'src/bz3score.c', 'bogus.h')).toBeFalsy()
-  files.set(docker, 'FROM scratch')
+  files.set(recipe, 'exit 0')
   expect(hostProvider(files, base + 'src/bz3score.c', 'bozorth.h')).toBeFalsy()
   const [board] = inventory(['__platforms/esp32/targets/obd-relay/firmware/platformio.ini'])
   const file = board.fixed.moves['firmware/src/VehicleTelemetry.h']

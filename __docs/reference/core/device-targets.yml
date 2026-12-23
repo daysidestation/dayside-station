@@ -329,7 +329,7 @@
   fixed:
     common: src/signScan.mjs
   baseline:
-    source: 996f5fe7db60d23cc34e9b8bf02cb5333842306118751bbddefe26e2ed650ccb
+    source: 408fce90da9e3e24d3c8eb7b404e809d73eaa1fc545e40e0c52d58df3afa475a
     commands: b8f9c1fac72a13e6fc94837f4be1279e53855d4d85ccd9e8e02027fec897a7df
     recipe: 20551b61980612762ed899969dc0f2c5c5f2aacbb32f27d4636ef0fd32e80da8
     registration:
@@ -431,8 +431,8 @@
   fixed:
     common: src/server.mjs
   baseline:
-    source: 9d5ec158967f75497a0d9852c612f67612451b77a325f04c65771d62b9b0f23e
-    commands: 9ab8d8fffd640dc6583110b0568b2ab0dc6501887c13e11d6128a835accfc89a
+    source: 607ece685bb297a59f58d4ef2ee5312ede58250de35f3b61093fe070eac34a4a
+    commands: fa8a99ea8a52573302c94acfb9b0a225b491ba6739018dd6f1483ef3cce3f96b
     recipe: ce28a9854bed25ab943b80e77ad34c8a55bc1a8831b91c40ceefa1520c11ac7a
     registration:
       controller: 790760481593f87b2add245a3ad6f8dc9c4f8be595c77132167261c8dc969a5d

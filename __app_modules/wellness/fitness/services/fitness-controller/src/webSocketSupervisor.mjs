@@ -75,7 +75,7 @@ export function createWebSocketSupervisor({
       exitTimer = null;
       if (stopped || outageStartedAt == null || exitInvoked) return;
       exitInvoked = true;
-      logger.error?.('WebSocket unavailable for 120s; exiting for container recovery');
+      logger.error?.('WebSocket unavailable for 120s; exiting so the service manager starts it again');
       exit(1);
     }, options.exitAfterMs);
   }
