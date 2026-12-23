@@ -79,7 +79,7 @@ export class SchedulerAdminService {
    * @throws {ConflictError} duplicate id
    */
   createJob(body = {}) {
-    const { id, name, module, schedule, dependencies, window } = body;
+    const { id, name, schedule, dependencies, window } = body;
 
     if (!id || typeof id !== 'string') {
       throw new ValidationError('Field "id" is required and must be a string', { field: 'id' });
@@ -102,7 +102,6 @@ export class SchedulerAdminService {
 
     // Build the new job object (preserve field ordering from the router)
     const newJob = { id, name };
-    if (module !== undefined) newJob.module = module;
     newJob.schedule = schedule;
     if (dependencies !== undefined) newJob.dependencies = dependencies;
     if (window !== undefined) newJob.window = window;
@@ -153,10 +152,9 @@ export class SchedulerAdminService {
       throw new NotFoundError(`Job "${jobId}" not found`);
     }
 
-    const { name, module, schedule, dependencies, window } = body;
+    const { name, schedule, dependencies, window } = body;
 
     if (name !== undefined) jobs[index].name = name;
-    if (module !== undefined) jobs[index].module = module;
     if (schedule !== undefined) jobs[index].schedule = schedule;
     if (dependencies !== undefined) jobs[index].dependencies = dependencies;
     if (window !== undefined) jobs[index].window = window;

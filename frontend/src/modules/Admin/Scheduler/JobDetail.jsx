@@ -73,7 +73,7 @@ function JobDetailView({ jobId }) {
 
   // Edit modal state
   const [editOpen, setEditOpen] = useState(false);
-  const [editForm, setEditForm] = useState({ name: '', module: '', schedule: '', dependencies: '', window: 0 });
+  const [editForm, setEditForm] = useState({ name: '', schedule: '', dependencies: '', window: 0 });
   const closeEdit = () => setEditOpen(false);
   const { submit: submitEdit, saving: editSaving, failure: editFailure, clearFailure: clearEditFailure } = useSheetSubmission(() => {
     closeEdit();
@@ -119,7 +119,6 @@ function JobDetailView({ jobId }) {
     if (!job) return;
     setEditForm({
       name: job.name || '',
-      module: job.module || '',
       schedule: job.schedule || '',
       dependencies: Array.isArray(job.dependencies) ? job.dependencies.join(', ') : (job.dependencies || ''),
       window: job.window || 0
@@ -172,9 +171,6 @@ function JobDetailView({ jobId }) {
         <Stack gap="xs">
           <InfoRow label="ID">
             <Text size="sm"><Code>{job.id}</Code></Text>
-          </InfoRow>
-          <InfoRow label="Module">
-            <Text size="sm">{job.module || 'N/A'}</Text>
           </InfoRow>
           <InfoRow label="Schedule">
             <Group gap="xs">
@@ -281,12 +277,6 @@ function JobDetailView({ jobId }) {
             value={editForm.name}
             readOnly={editSaving}
             onChange={event => setEditField('name', event.currentTarget.value)}
-          />
-          <TextInput
-            label="Module"
-            value={editForm.module}
-            readOnly={editSaving}
-            onChange={event => setEditField('module', event.currentTarget.value)}
           />
           <TextInput
             label="Schedule (cron)"

@@ -4,9 +4,7 @@ import { SchedulerOrchestrator } from '#apps/scheduling/SchedulerOrchestrator.mj
 /**
  * Newsreporter dispatch in SchedulerOrchestrator.executeJob.
  *
- * Reporter jobs have NO `module` field — if they fell through to the legacy
- * dynamic-import branch they would throw INVALID_MODULE. The newsreporter
- * executor must be checked FIRST, before harvester/media/legacy.
+ * The newsreporter executor is asked first, before harvester and media.
  */
 
 const TIMESTAMP = '2026-06-21T12:00:00.000Z';

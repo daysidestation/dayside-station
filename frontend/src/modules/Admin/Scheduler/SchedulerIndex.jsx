@@ -59,7 +59,7 @@ function SchedulerIndex() {
   }, [visit, navigationType, focusJobs, rosterRef]);
   const jobs = Array.isArray(data) ? data : (data?.jobs ?? EMPTY_JOBS);
   const [createModalOpen, setCreateModalOpen] = useState(false);
-  const [createForm, setCreateForm] = useState({ id: '', name: '', module: '', schedule: '' });
+  const [createForm, setCreateForm] = useState({ id: '', name: '', schedule: '' });
   const [createErrors, setCreateErrors] = useState({});
   const [creating, setCreating] = useState(false);
   const { pending: triggeringIds, run: submitRun } = useKeyedSubmission();
@@ -117,11 +117,10 @@ function SchedulerIndex() {
       await createJob({
         id: createForm.id.trim(),
         name: createForm.name.trim(),
-        module: createForm.module.trim() || undefined,
         schedule: createForm.schedule.trim()
       });
       setCreateModalOpen(false);
-      setCreateForm({ id: '', name: '', module: '', schedule: '' });
+      setCreateForm({ id: '', name: '', schedule: '' });
       setCreateErrors({});
       invalidateAfterWrite();
     } catch {
@@ -295,12 +294,6 @@ function SchedulerIndex() {
             value={createForm.name}
             onChange={(e) => handleCreateFormChange('name', e.currentTarget.value)}
             error={createErrors.name}
-          />
-          <TextInput
-            label="Module"
-            placeholder="path/to/module.mjs"
-            value={createForm.module}
-            onChange={(e) => handleCreateFormChange('module', e.currentTarget.value)}
           />
           <TextInput
             label="Schedule"

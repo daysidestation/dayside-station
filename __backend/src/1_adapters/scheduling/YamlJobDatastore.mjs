@@ -6,7 +6,7 @@
  * Job execution is handled by:
  * - HarvesterJobExecutor for jobs with matching harvester serviceId
  * - MediaJobExecutor for media jobs (youtube, etc.)
- * - Legacy module import for remaining jobs without executors
+ * - The other built-in executors; a job no executor claims cannot run
  *
  * Uses DataService for filesystem abstraction - adapter does not
  * interact with filesystem directly.

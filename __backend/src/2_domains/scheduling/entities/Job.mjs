@@ -39,7 +39,6 @@ export class Job {
    */
   validate() {
     if (!this.id) throw new ValidationError('Job requires id', { code: 'MISSING_ID', field: 'id' });
-    if (!this.module) throw new ValidationError('Job requires module', { code: 'MISSING_MODULE', field: 'module' });
     if (!this.schedule) throw new ValidationError('Job requires schedule', { code: 'MISSING_SCHEDULE', field: 'schedule' });
     return true;
   }

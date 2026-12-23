@@ -1,10 +1,9 @@
-import { importHostModule } from '#system/modules/importHostModule.mjs';
 /**
  * SchedulerOrchestrator - I/O orchestration for scheduled job execution
  *
  * Coordinates:
  * - Loading jobs and state from stores
- * - Executing jobs via executors or dynamic module import
+ * - Handing each job to the built-in executor that claims its id
  * - Persisting state after execution
  * - Runtime tracking of running jobs
  *
@@ -28,7 +27,6 @@ export class SchedulerOrchestrator {
     scheduler,
     jobStore,
     stateStore,
-    moduleLoader = null,
     harvesterExecutor = null,
     applicationExecutor = null,
     mediaExecutor = null,
@@ -49,10 +47,6 @@ export class SchedulerOrchestrator {
     this.scheduler = scheduler;
     this.jobStore = jobStore;
     this.stateStore = stateStore;
-    this.moduleLoader = moduleLoader || {
-      resolve: (moduleRef) => moduleRef,
-      load: (moduleRef) => importHostModule(import.meta.resolve(moduleRef)),
-    };
     this.harvesterExecutor = harvesterExecutor;
     this.applicationExecutor = applicationExecutor;
     this.mediaExecutor = mediaExecutor;
@@ -67,16 +61,6 @@ export class SchedulerOrchestrator {
     // context (the AI usage ledger's origin). Identity when absent.
     this.stateKey = stateKey;
     this.runInJobContext = typeof runInJobContext === 'function' ? runInJobContext : (_jobId, work) => work();
-  }
-
-  /**
-   * Resolve a legacy module reference through the injected loader.
-   * Only used for legacy jobs without executors (fitsync, archive-rotation, media-memory-validator).
-   * @param {string} modulePath - Path from job config (e.g., "../lib/fitsync.mjs")
-   * @returns {string} Absolute path or file URL for dynamic import
-   */
-  resolveModulePath(modulePath) {
-    return this.moduleLoader.resolve(modulePath);
   }
 
   /**
@@ -181,8 +165,8 @@ export class SchedulerOrchestrator {
   }
 
   /**
-   * Which built-in executor claims a job id, in the order they are asked. Null means only
-   * the module named in the job's own configuration could run it. Access review pins this
+   * Which built-in executor claims a job id, in the order they are asked. Null means
+   * nothing can run it. Access review pins this
    * name, so a job cannot keep its permission while something else runs it.
    */
   executorOf(jobId) {
@@ -192,7 +176,7 @@ export class SchedulerOrchestrator {
   }
 
   /**
-   * Hand a job to the executor that owns it (or the legacy module import) and
+   * Hand a job to the executor that owns it and
    * mark the execution succeeded. Errors propagate to executeJob.
    */
   async #dispatch(job, executionId, execution, receipt) {
@@ -200,9 +184,6 @@ export class SchedulerOrchestrator {
         (job.options?.username !== undefined && job.options.username !== receipt.personId))) {
       throw new Error('Scheduled job owner mismatch');
     }
-    // Check newsreporter executor FIRST. Reporter jobs have no `module`, so if
-    // they fell through to the legacy dynamic-import branch they would throw
-    // INVALID_MODULE.
     if (this.newsReporterExecutor?.canHandle(job.id)) {
       await this.#runWithinDeadline(this.newsReporterExecutor.execute(job.id, job.options || {}, { executionId }), job);
 
@@ -230,27 +211,8 @@ export class SchedulerOrchestrator {
 
       execution.succeed(this.#stamp());
     } else {
-      // Fall back to dynamic module import (legacy)
-      const resolvedPath = this.resolveModulePath(job.module);
-      const module = await this.moduleLoader.load(job.module);
-      const handler = module.default;
-
-      if (typeof handler !== 'function') {
-        throw new ValidationError(`Job module ${job.module} (resolved: ${resolvedPath}) does not export a default function`, { code: 'INVALID_MODULE', field: 'module' });
-      }
-
-      // Execute with timeout - legacy handlers may expect (logger, executionId) or just (executionId)
-      // Provide no-op logger to prevent crashes if legacy handlers call logger methods
-      const noopLogger = { info: () => {}, debug: () => {}, warn: () => {}, error: () => {}, child: () => noopLogger };
-      const promise = handler.length >= 2
-        ? handler(noopLogger, executionId)
-        : handler.length === 1
-          ? handler(executionId)
-          : handler(noopLogger, executionId);
-
-      await this.#runWithinDeadline(promise, job);
-
-      execution.succeed(this.#stamp());
+      // Configuration names a job; it never supplies the code that runs.
+      throw new ValidationError(`Nothing in this installation runs a job called "${job.id}"`, { code: 'NO_JOB_EXECUTOR', field: 'id' });
     }
   }
 

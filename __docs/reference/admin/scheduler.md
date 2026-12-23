@@ -48,7 +48,6 @@ A job definition carries these fields (only `id`, `name`, and `schedule` are req
 | `id` | string | Unique identifier; no spaces; immutable once created |
 | `name` | string | Human-friendly display name |
 | `schedule` | string | Standard 5-field cron expression |
-| `module` | string | Optional path to the module the job runs |
 | `dependencies` | string[] | Optional list of job ids this job depends on |
 | `window` | number | Optional execution window, in minutes |
 
