@@ -11,7 +11,7 @@ const navPush = vi.fn();
 let backDestination = 'Browse';
 let contentState;
 const apiMock = vi.fn(() => Promise.resolve({ items: [] }));
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => apiMock(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ normalizeImageUrl: (url) => url, DaysideAPI: (...args) => apiMock(...args) }));
 // "Keep on Phone": a phone in the roster only when a test puts one there.
 let devicesOverride = null;
 vi.mock("../fleet/useDevices.js", async (importOriginal) => {

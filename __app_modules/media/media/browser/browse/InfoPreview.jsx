@@ -30,6 +30,7 @@
 // (Back) stops it too. Stopping pauses, removes `src` and calls load(), which
 // aborts the download.
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { Button, Image, UnstyledButton } from '@mantine/core';
 import { IconMovie, IconPlayerStop, IconVolume, IconVolumeOff } from '@tabler/icons-react';
 import { itemKind } from "../habits/mediaHabits.js";
@@ -105,7 +106,7 @@ export const InfoPreview = forwardRef(function InfoPreview({ item, onStart, onSt
   }, [playing]);
 
   if (!src) {
-    return item?.thumbnail ? <Image src={item.thumbnail} alt="" className="detail-poster" radius="md" /> : null;
+    return item?.thumbnail ? <Image src={normalizeImageUrl(item.thumbnail)} alt="" className="detail-poster" radius="md" /> : null;
   }
 
   const start = () => {
@@ -132,7 +133,7 @@ export const InfoPreview = forwardRef(function InfoPreview({ item, onStart, onSt
                 disableRemotePlayback
                 preload="auto"
                 onError={(e) => fail(e.currentTarget?.error || e)}
-                poster={item.thumbnail || undefined}
+                poster={normalizeImageUrl(item.thumbnail) || undefined}
               />
               <span className="detail-preview-label" data-testid="detail-preview-label">Preview</span>
               <UnstyledButton
@@ -146,7 +147,7 @@ export const InfoPreview = forwardRef(function InfoPreview({ item, onStart, onSt
               </UnstyledButton>
             </>
           ) : (
-            <Image src={item.thumbnail} alt="" className="detail-poster" radius="md" />
+            <Image src={normalizeImageUrl(item.thumbnail)} alt="" className="detail-poster" radius="md" />
           )}
         </div>
       )}

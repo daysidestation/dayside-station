@@ -178,7 +178,7 @@ export function MiniPlayer() {
           <div
             ref={dockRef}
             className={`mini-player-video-dock-host${displayItem.thumbnail ? ' mini-player-video-dock-host--poster' : ''}`}
-            style={displayItem.thumbnail ? { backgroundImage: `url("${displayItem.thumbnail}")` } : undefined}
+            style={displayItem.thumbnail ? { backgroundImage: `url("${normalizeImageUrl(displayItem.thumbnail)}")` } : undefined}
           />
         </Button>
       ) : (

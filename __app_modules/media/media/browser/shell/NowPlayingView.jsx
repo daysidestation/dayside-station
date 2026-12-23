@@ -12,6 +12,7 @@
 // navigation away releases the host and audio continues from the hidden
 // mount. Playback-speed control goes through the session controller only.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { ActionIcon, Tooltip, UnstyledButton } from '@mantine/core';
 import { IconArrowsMaximize, IconArrowsMinimize } from '@tabler/icons-react';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
@@ -273,12 +274,12 @@ export function NowPlayingView({ destinationControlRef = null }) {
               data-testid="now-playing-host"
               ref={hostRef}
               className={`now-playing-host${posterBehindHost ? ' now-playing-host--poster' : ''}`}
-              style={posterBehindHost ? { backgroundImage: `url("${item.thumbnail}")` } : undefined}
+              style={posterBehindHost ? { backgroundImage: `url("${normalizeImageUrl(item.thumbnail)}")` } : undefined}
             />
             {((shown?.thumbnail && !isVideo) || !expanded) && (
               <div className="np-head">
                 {shown?.thumbnail && !isVideo && (
-                  <img className="np-art" data-testid="np-meta-art" src={shown.thumbnail} alt="" loading="lazy" />
+                  <img className="np-art" data-testid="np-meta-art" src={normalizeImageUrl(shown.thumbnail)} alt="" loading="lazy" />
                 )}
                 {!expanded && titleBlock}
               </div>

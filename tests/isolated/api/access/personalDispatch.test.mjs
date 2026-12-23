@@ -72,7 +72,9 @@ async function fixture(personId = 'p') {
       app.use('/api/v1/school', createSchoolRouter({
         schoolService: {
           sessionLearner(id) { return id === 'mine' ? 'player' : 'other'; },
-          answer({ sessionId }) { dispatch(sessionId); return { ok: true }; },
+        },
+        schoolApiSessions: {
+          async answer({ sessionId }) { dispatch(sessionId); return { ok: true }; },
         },
         cardLadderStudy: {
           async get({ userId, sittingId }) { dispatch(userId, sittingId); return { userId, sittingId }; },

@@ -5,7 +5,7 @@ import { MantineProvider } from '@mantine/core';
 import { resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 
 const apiMock = vi.fn(() => Promise.resolve({ items: [] }));
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => apiMock(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ normalizeImageUrl: (url) => url, DaysideAPI: (...args) => apiMock(...args) }));
 const log = vi.hoisted(() => ({ started: vi.fn(), stopped: vi.fn(), failed: vi.fn() }));
 vi.mock("../logging/mediaLog.js", async (importOriginal) => {
   const real = await importOriginal();
