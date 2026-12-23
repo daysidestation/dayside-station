@@ -468,9 +468,11 @@ export function policyForHttp(method, path) {
   if (family === 'piano-games' && route === 'users') {
     return policy(family, kind, { action: 'piano-games.participant', scope: 'person', credential: room, delegated: true });
   }
-  if (family === 'journalist' && ['webhook', 'voice', 'memo'].includes(group)) {
-    return policy(family, kind, { action: 'journalist.intake', scope: 'person',
-      credential: group === 'webhook' ? service : device, delegated: true });
+  if (method === 'POST' && ['/api/v1/journalist/webhook', '/api/v1/homebot/webhook'].includes(path)) {
+    return policy(family, 'command', { action: family + '.telegram', credential: service, delegated: true });
+  }
+  if (family === 'journalist' && ['voice', 'memo'].includes(group)) {
+    return policy(family, kind, { action: 'journalist.intake', scope: 'person', credential: device, delegated: true });
   }
   if (family === 'journalist' && group === 'trigger') {
     return policy(family, 'command', { scope: 'person', delegated: true });

@@ -151,7 +151,7 @@ export class IntegrationLoader {
   #buildAdapterConfig(householdId, provider, serviceConfig, useInstallationConfig) {
     const auth = this.#configService.getHouseholdAuth?.(provider, householdId) ?? {};
     if (!useInstallationConfig) return this.#normalizeConfig(provider, { ...serviceConfig, ...auth });
-    // Shared provider credentials (notably system/auth/openai.yml) predate the
+    // Shared provider credentials (notably the installation's OpenAI key) predate the
     // household auth tree and remain the canonical production location.
     // Include the common scalar API key so config-driven loading does not make
     // a configured provider disappear while legacy consumers still work.

@@ -139,7 +139,7 @@ it('only an approved household can pair, rotate and address its own display', as
     grants: [{ id: 'read', action, scope: 'resource', grantee: { kind: 'device', id: 'hall' }, resource: target }] };
   const runtime = {
     routes: { isCurrent: () => true }, eligibilityConflicts: () => false, sessionStore: { resolve: () => true },
-    accessService: { runAuthorized({ revalidate }, effect) {
+    accessService: { clock: Date.now, runAuthorized({ revalidate }, effect) {
       if (!revalidate()) throw new Error('denied');
       return effect();
     } },

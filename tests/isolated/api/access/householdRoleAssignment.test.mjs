@@ -12,9 +12,7 @@ const verify = (permissions, held = () => true) => createAssignmentTargets({
   accessService: {}, householdWide: row => row.resourceType === 'router',
 }).verify(identity, {}, {}, assignment, { future: [], permissions }, { newGrant: true });
 
-it('assigns a household service role across the household', async () => {
-  expect(await verify([calendar])).toMatchObject({ people: [sam], assignment: { resource: null, subjectAccountId: 'sam-account' } });
-});
+// A household-wide assignment that is allowed runs on an installed server: see testHarness.test.mjs.
 
 it('refuses a household-wide grant of a device permission, alone or mixed in', async () => {
   expect(await verify([tags])).toEqual({ status: 403 });

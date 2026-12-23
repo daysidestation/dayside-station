@@ -12,5 +12,18 @@
     "effects": ["read"],
     "serviceId": "homebot",
     "authority": null
+  },
+  {
+    "id": "homebot.telegram.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.homebot","channel":"http","operation":"POST /api/v1/homebot/webhook","variant":"","operationId":"homebot.telegram.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "homebot",
+    "authority": null
   }
 ]

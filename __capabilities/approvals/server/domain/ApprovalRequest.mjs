@@ -60,6 +60,26 @@ function text(value, max, code) {
   return trimmed;
 }
 
+const moment = value => Number.isSafeInteger(value) && value >= 0;
+
+/** Whether the workflow could have produced this record for this request type. */
+export function assertRequestState(props, type) {
+  const refuse = why => { throw new ApprovalError('STATE_INVALID', why); };
+  if (!isRequestId(props?.id) || !REQUEST_STATUSES.includes(props.status)) refuse('the id or the status is unknown');
+  if (!type) refuse('the request type is not configured');
+  if (!type.subjects.includes(props.subjectId) || !type.requesters.includes(props.deviceId)) refuse('the subject or the device may not use this type');
+  if (!moment(props.raisedAt) || !moment(props.expiresAt) || props.expiresAt <= props.raisedAt) refuse('a request expires after it is raised');
+  const approvals = (props.decisions ?? []).filter(decision => decision.via !== 'deny');
+  if (!(props.decisions ?? []).every(decision => DECISION_VIAS.includes(decision.via))) refuse('a decision has an unknown form');
+  const closed = props.closedAt != null;
+  if (props.status === 'pending' ? closed : !moment(props.closedAt) || props.closedAt < props.raisedAt) refuse('only a closed request has a closing time');
+  if (props.status === 'granted') {
+    if (!props.terms || !moment(props.validUntil) || props.validUntil <= props.raisedAt) refuse('a grant needs terms and an end');
+    if (!approvals.length && type.onExpiry !== 'approve') refuse('a grant needs an approval');
+  } else if (props.validUntil != null || props.grantEnded === true) refuse('only a grant has an end');
+  if (props.status === 'denied' && approvals.length === (props.decisions ?? []).length) refuse('a denial needs a decision');
+}
+
 export class ApprovalRequest {
   /** Use raise() or restore(). */
   constructor(props) {

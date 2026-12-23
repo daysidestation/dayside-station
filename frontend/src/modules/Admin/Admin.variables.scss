@@ -3,6 +3,12 @@
 //   text-high/mid/low, background, surface, surface-alt, border, space-sm/lg,
 //   accent, success/warning/danger/info. What is left here has no shared role
 //   and is derived from one, so a pack change still reaches it.
+// Mantine's own dimmed grey is 4.4:1 on a panel. Small text needs 4.5:1. Mantine
+// sets it on the theme's id, so this rule has to name the id too.
+#admin-theme.admin-theme[data-mantine-color-scheme] {
+  --mantine-color-dimmed: var(--ds-text-mid);
+}
+
 .admin-theme {
   --admin-bg-overlay:       color-mix(in srgb, var(--ds-surface-alt) 96%, white);
 

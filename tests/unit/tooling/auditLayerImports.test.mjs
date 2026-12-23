@@ -130,6 +130,14 @@ describe('audit-layer-imports', () => {
       'function make(Date) { return new Date(); }');
     expect(v.some(r => r.rule === 'domains-no-ambient-clock')).toBe(false);
   });
+  it('counts direct clock reads in applications, but not a clock the caller may replace', () => {
+    const reads = scanAstViolations('__backend/src/3_applications/x/Svc.mjs',
+      'const a = new Date(); const b = Date.now(); const c = new Date(value);');
+    const injected = scanAstViolations('__backend/src/3_applications/x/Svc.mjs',
+      'class Svc { constructor({ now = () => new Date(), clock = () => Date.now() }) { this.at = now(); } }');
+    expect(reads.filter(r => r.rule === 'apps-no-ambient-clock')).toHaveLength(2);
+    expect(injected.some(r => r.rule === 'apps-no-ambient-clock')).toBe(false);
+  });
   it('reports domain entropy separately from ambient time', () => {
     const v = scanAstViolations('__backend/src/2_domains/x/Foo.mjs',
       'const a = Math.random(); const b = randomUUID(); const c = randomBytes(4); const d = crypto.getRandomValues(buf);');
@@ -279,6 +287,7 @@ describe('audit-layer-imports', () => {
   it('AST semantic discovery rules are represented', () => {
     expect(AST_SEMANTIC_RULES.map(r => r.rule)).toEqual(expect.arrayContaining([
       'domains-no-ambient-clock',
+      'apps-no-ambient-clock',
       'apps-no-global-fetch',
       'domains-no-application-ports',
       'ports-zero-importers',

@@ -8,17 +8,20 @@
  */
 
 import { fileExists } from '../utils/FileIO.mjs';
+import { systemClock } from '../clock/SystemClock.mjs';
 
 export class Scheduler {
   constructor({
     schedulerOrchestrator,
     intervalMs = 5000,
+    clock = systemClock,
     logger = console
   }) {
     this.schedulerOrchestrator = schedulerOrchestrator;
     this.intervalMs = intervalMs;
+    this.clock = clock;
     this.logger = logger;
-    this.intervalId = null;
+    this.cancel = null;
     this.running = false;
     this.enabled = false;
   }
@@ -35,7 +38,7 @@ export class Scheduler {
    * Start the scheduler
    */
   start() {
-    if (this.intervalId) {
+    if (this.cancel) {
       this.logger.warn?.('scheduler.already_started');
       return;
     }
@@ -52,7 +55,10 @@ export class Scheduler {
 
     // Initialize job states
     this.initialize().then(() => {
-      this.intervalId = setInterval(() => this.tick(), this.intervalMs);
+      // A controlled clock asks when the next job is due and goes straight there.
+      this.cancel = this.clock.source
+        ? this.clock.source({ name: 'scheduler', next: () => this.schedulerOrchestrator.nextDueAt(this.clock.now()), run: () => this.tick() })
+        : this.clock.every(this.intervalMs, () => this.tick());
       this.logger.info?.('scheduler.started', {
         intervalMs: this.intervalMs
       });
@@ -65,9 +71,9 @@ export class Scheduler {
    * Stop the scheduler
    */
   stop() {
-    if (this.intervalId) {
-      clearInterval(this.intervalId);
-      this.intervalId = null;
+    if (this.cancel) {
+      this.cancel();
+      this.cancel = null;
       this.logger.info?.('scheduler.stopped');
     }
   }
@@ -78,7 +84,7 @@ export class Scheduler {
   async initialize() {
     try {
       const jobsWithState = await this.schedulerOrchestrator.loadJobsWithState();
-      const now = new Date();
+      const now = this.clock.now();
       await this.schedulerOrchestrator.initializeStates(jobsWithState, now);
       this.logger.info?.('scheduler.initialized', {
         jobCount: jobsWithState.length
@@ -101,7 +107,7 @@ export class Scheduler {
     this.running = true;
 
     try {
-      const now = new Date();
+      const now = this.clock.now();
       const executions = await this.schedulerOrchestrator.runDueJobs(now);
       if (executions.length > 0) {
         this.logger.debug?.('scheduler.tick_complete', {
@@ -123,7 +129,7 @@ export class Scheduler {
       enabled: this.enabled,
       running: this.running,
       intervalMs: this.intervalMs,
-      active: !!this.intervalId
+      active: !!this.cancel
     };
   }
 }

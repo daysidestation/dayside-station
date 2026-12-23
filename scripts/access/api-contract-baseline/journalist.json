@@ -45,6 +45,19 @@
     "authority": null
   },
   {
+    "id": "journalist.telegram.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.journalist","channel":"http","operation":"POST /api/v1/journalist/webhook","variant":"","operationId":"journalist.telegram.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "journalist",
+    "authority": null
+  },
+  {
     "id": "journalist.write",
     "resourceType": "person",
     "scope": "person",

@@ -11,9 +11,11 @@ const DURATION_MS = {
   minutes: 60000,
 };
 
-export function parseDuration(str) {
-  const match = str.match(/^(\d+)\s*(\w+)$/);
-  if (!match) throw new Error(`Invalid duration: ${str}`);
+/** Milliseconds, from a number of milliseconds or a phrase such as "2 days". */
+export function parseDuration(value) {
+  if (Number.isSafeInteger(value) && value >= 0) return value;
+  const match = String(value).match(/^(\d+)\s*(\w+)$/);
+  if (!match) throw new Error(`Invalid duration: ${value}`);
   const [, amount, unit] = match;
   const ms = DURATION_MS[unit.toLowerCase()];
   if (!ms) throw new Error(`Unknown duration unit: ${unit}`);
@@ -29,12 +31,31 @@ export class Clock {
     return new Date(Date.now() + this.#offset);
   }
 
+  epoch() {
+    return this.now().getTime();
+  }
+
   today() {
     return this.now().toISOString().slice(0, 10);
   }
 
-  freeze(dateOrString) {
+  freeze(dateOrString = this.now()) {
     this.#frozen = new Date(dateOrString).getTime();
+  }
+
+  /** Time runs on from where it was frozen. */
+  resume() {
+    if (this.#frozen === null) return;
+    this.#offset = this.#frozen - Date.now();
+    this.#frozen = null;
+  }
+
+  /** Changes what time it is. A frozen clock stays frozen, a running one runs on. */
+  set(dateOrString) {
+    const at = new Date(dateOrString).getTime();
+    if (!Number.isFinite(at)) throw new Error('Invalid time');
+    if (this.#frozen !== null) this.#frozen = at;
+    else this.#offset = at - Date.now();
   }
 
   advance(duration) {

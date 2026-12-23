@@ -290,7 +290,7 @@ it('opens through the native player offline and closes the open book after disab
         configFile: false, root: process.cwd(), cacheDir: join(root, 'vite-cache'),
         plugins: [...plugins, bookBrowserEntry()], resolve, esbuild, oxc,
         optimizeDeps: { noDiscovery: true, include: [
-          'react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/client',
+          'react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client',
           'prop-types', 'dash-video-element', 'hls.js', 'scripture-guide',
         ] },
         server: { host: '127.0.0.1', port: 0, proxy: { '/api': origin } },

@@ -205,7 +205,7 @@ it('plays the native descriptor through SinglePlayer with poster, captions and c
   };
   const vite = await createViteServer({
     configFile: false, root: process.cwd(), cacheDir: join(scratch, 'vite-cache'), plugins: [...viteTestConfig.plugins, virtual], resolve: viteTestConfig.resolve,
-    esbuild: { jsx: 'automatic' }, optimizeDeps: { noDiscovery: true, include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/client', 'prop-types', 'dash-video-element', 'hls.js', 'scripture-guide'] }, server: { host: '127.0.0.1', port: 0, proxy: { '/api': origin } },
+    esbuild: { jsx: 'automatic' }, optimizeDeps: { noDiscovery: true, include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client', 'prop-types', 'dash-video-element', 'hls.js', 'scripture-guide'] }, server: { host: '127.0.0.1', port: 0, proxy: { '/api': origin } },
   });
   let browser;
   try {

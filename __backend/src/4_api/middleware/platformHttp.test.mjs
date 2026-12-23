@@ -59,13 +59,15 @@ describe('platform HTTP middleware', () => {
     });
 
     it('the static router sends it for index.html and SPA routes, not for assets', async () => {
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frontend-'));
+      // An installation may sit inside a dot-folder.
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), '.frontend-'));
       fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html>');
       fs.writeFileSync(path.join(dir, 'app.js'), '1');
       const app = express();
       app.use(createFrontendStaticRouter({ frontendPath: dir, frameAncestors: "frame-ancestors 'self'" }));
       for (const url of ['/', '/index.html', '/fitness', '/share/https://example.org/file.pdf']) {
         const res = await request(app).get(url);
+        expect(res.status, url).toBe(200);
         expect(res.headers['content-security-policy'], url).toBe("frame-ancestors 'self'");
       }
       expect((await request(app).get('/app.js')).headers['content-security-policy']).toBeUndefined();

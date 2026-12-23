@@ -1,12 +1,30 @@
-# Home bot health check. Only an enrolled service may read it.
+# The home bot: its health check, which only an enrolled service may read, and the messages Telegram sends it.
 version: 1
 owner: __app_modules/household/homebot
 components:
+  securitySchemes:
+    telegramSecret: {"type":"apiKey","in":"header","name":"X-Telegram-Bot-Api-Secret-Token"}
   schemas:
+    HomebotWebhookSkipped: {"type":"object","properties":{"ok":{"const":true},"skipped":{"type":"boolean"},"reason":{"type":"string"}},"required":["ok"]}
     HomebotHealth: {"type":"object","properties":{"status":{"enum":["ok"]},"bot":{"enum":["homebot"]}},"required":["status","bot"]}
 permissions:
 - {"id":"homebot.read","serviceId":"homebot","resourceType":"bot","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["service"],"surfaces":["service"],"proof":["service"],"authority":null,"relationship":null}
+- {"id":"homebot.telegram.write","serviceId":"homebot","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["service"],"surfaces":["service"],"proof":["service"],"authority":null,"relationship":null}
 operations:
+- surfaceId: http.homebot
+  channel: http
+  operation: "POST /api/v1/homebot/webhook"
+  variant: ""
+  operationId: homebot.telegram.post
+  action: homebot.telegram.write
+  access: protected
+  installed: when-configured
+  registeredDispatch: {"owner":"homebot","kind":"command","effectTarget":"homebot.telegram.write"}
+  http:
+    description: "Take a message or button press from Telegram for the home bot, which may record what the sender is thankful for and reply. A wrong secret is answered 200 and nothing is done."
+    security: [{"telegramSecret":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"update_id":{"type":"integer"},"message":{"type":"object","properties":{},"required":[]},"edited_message":{"type":"object","properties":{},"required":[]},"callback_query":{"type":"object","properties":{},"required":[]}},"required":[]},"examples":{"sample":{"value":{"update_id":1,"message":{"message_id":1,"chat":{"id":1,"type":"private"},"from":{"id":1},"text":"sunshine"}}}}}}}
+    responses: {"200":{"description":"Handled, or passed over","content":{"text/plain":{"schema":{"type":"string"}},"application/json":{"schema":{"$ref":"#/components/schemas/HomebotWebhookSkipped"},"examples":{"sample":{"value":{"ok":true,"skipped":true,"reason":"duplicate"}}}}}},"403":{"description":"No secret was sent, or the caller is a signed-in person"}}
 - surfaceId: http.homebot
   channel: http
   operation: "GET /api/v1/homebot/health"

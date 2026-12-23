@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { jobsFor } from './install.mjs';
 
 const secret = () => randomBytes(32).toString('hex');
 
@@ -23,14 +24,25 @@ export function configureEverything(env) {
   write('household/auth/immich', { token: secret() });
   write('household/auth/homeassistant', { token: secret() });
   write('household/auth/plex', { token: secret() });
-  // The broker already wrote its own entry here.
-  const integrations = join(data, 'household/integrations.yml');
-  write('household/integrations', { ...(existsSync(integrations) && JSON.parse(readFileSync(integrations, 'utf8'))), media: [{ provider: 'plex' }] });
+  // The broker and the meal bot already wrote their own entries.
+  const saved = path => {
+    const file = join(data, path + '.yml');
+    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  };
+  write('household/integrations', { ...saved('household/integrations'), media: [{ provider: 'plex' }],
+    ai: [{ provider: 'openai' }], finance: [{ provider: 'buxfer' }],
+    messaging: { journalist: [{ platform: 'telegram' }], nutribot: [{ platform: 'telegram' }], homebot: [{ platform: 'telegram' }] } });
+  write('system/config/bots', { ...saved('system/config/bots'), journalist: { telegram: { bot_id: '1', secret_token: secret() } },
+    homebot: { telegram: { bot_id: '2', secret_token: secret() } } });
+  write('system/auth/telegram', { journalist: secret(), nutribot: secret(), homebot: secret() });
+  write('household/auth/openai', { api_key: secret() });
+  write('household/auth/buxfer', { email: 'sample@example.test', password: secret() });
   env.DAYLIGHT_STARTER_LIBRARY_POLICY_ROOT = join(data, 'starter-library-policy');
   mkdirSync(env.DAYLIGHT_STARTER_LIBRARY_POLICY_ROOT);
   write('system/auth/withings', { client_id: 'sample', client_secret: secret() });
   // The den is the screen a scanned book opens on.
-  write('household/hardware/devices', { devices: { den: { type: 'screen', screen_path: '/screens/den' }, piano: { type: 'screen' } } });
+  write('household/hardware/devices', { devices: { den: { type: 'screen', screen_path: '/screens/den' }, piano: { type: 'screen' },
+    'midi-recorder': { host: '127.0.0.1' } } });
   write('household/screens/den', { layout: { widget: 'school' } });
   write('household/playback-hub/config', { devices: [{ slot: 1, color: 'red', mac: 'AA:BB:CC:00:00:01', class: 'private' }] });
   write('household/school/school', {
@@ -42,4 +54,11 @@ export function configureEverything(env) {
   write('household/supervision/config', { enabled: true, writer: { writer_env: 'rehearsal' }, scopes: { 'child-public': ['den'] },
     devices: [{ id: 'den', required_capabilities: ['browser'] }] });
   write('household/auth/supervision', { secret: secret() });
+  // Scheduled work that exists only once somebody sets it up. Nothing here comes due.
+  env.ENABLE_CRON = 'true';
+  write('system/config/jobs', jobsFor(['buxfer', 'jamcorder', 'school-stale-sweep', 'shopping']));
+  write('system/auth/strava', { client_id: 'sample', client_secret: secret() });
+  write('household/economy/config', { week_close: { cron: '0 3 1 1 *' }, digest: { cron: '0 3 1 1 *' } });
+  write('household/newsreporter/config', { sample: { schedule: '0 3 1 1 *' } });
+  write('household/triage/config', { triage: { enabled: true, users: { admin: { schedule: '0 3 1 1 *' } } } });
 }

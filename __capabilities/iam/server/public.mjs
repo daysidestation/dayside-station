@@ -10,3 +10,6 @@ export { contentRulesFor } from './domain/roleGrants.mjs';
 export { decideContent } from './domain/contentRules.mjs';
 export { expandRoleGrants, describeRoles, validateRolePolicy, rolePermissions, isDelegableRolePermission } from './domain/roleGrants.mjs';
 export { ExplorerAssumption, isCurrentExplorerAssumption } from './application/ExplorerAssumption.mjs';
+export { HarnessRuns, isHarnessSession } from './application/HarnessRuns.mjs';
+export { HarnessControl } from './application/HarnessControl.mjs';
+export { harnessActions, usedCapabilities } from './domain/harnessRoles.mjs';

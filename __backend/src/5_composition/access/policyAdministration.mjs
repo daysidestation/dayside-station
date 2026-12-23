@@ -117,7 +117,7 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
       && entries.filter(other => other.credentialId === row.credentialId).length === 1).flatMap(row => {
       const principal = repository.read(householdId, row.credentialId);
       const device = row.kind === 'device' ? devices.find(device => device.principal.credentialId === row.credentialId) : null;
-      const grants = workloadEnrollmentGrants(principal, row, Date.now()).filter(grant => {
+      const grants = workloadEnrollmentGrants(principal, row, runtime.accessService.clock()).filter(grant => {
         const permission = permissions.get(grant.action);
         const action = runtime.catalog.action(grant.action);
         return permission && permission.resourceType === grant.resource.type && action?.callerKinds.includes(row.kind)
@@ -145,7 +145,7 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
       if (share.hostId !== identity.householdId) continue;
       const member = runtime.directory.member(share.homeId, share.personId);
       if (member?.accountId !== accountId || member.householdId === identity.householdId) continue;
-      if (role.permissions.every(entry => runtime.delegation.participationFor(member.personId, identity.householdId, entry.id, Date.now(), resource.id))) {
+      if (role.permissions.every(entry => runtime.delegation.participationFor(member.personId, identity.householdId, entry.id, runtime.accessService.clock(), resource.id))) {
         return { ...member, external: true };
       }
     }
@@ -295,7 +295,7 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
   });
   runtime.explorerAssumption = assumption;
   const administration = createAdministration({
-    ...runtime, history, eligibleTargets, externalSubject, workloadTargets, enrolledWorkloads,
+    ...runtime, clock: runtime.accessService.clock, history, eligibleTargets, externalSubject, workloadTargets, enrolledWorkloads,
     // A registered service checks its own records and offers no target to pick,
     // so a role made of these permissions is assigned across the household.
     householdWide: entry => entry.resourceType === 'household' || entry.operations.length > 0
@@ -307,7 +307,7 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
       const subjects = new Map();
       for (const share of runtime.delegation.snapshot()?.shares ?? []) {
         if (share.hostId !== identity.householdId || !runtime.delegation.participationFor(
-          share.personId, identity.householdId, share.action, Date.now(), share.resource)) continue;
+          share.personId, identity.householdId, share.action, runtime.accessService.clock(), share.resource)) continue;
         const member = runtime.directory.member(share.homeId, share.personId);
         if (member?.ageClass === 'adult' && member.accountId && member.accountId !== identity.actor.id) {
           subjects.set(member.accountId, { kind: 'account', id: member.accountId, label: member.personId + ' (external)' });
@@ -325,7 +325,7 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
           binding: nfcDeviceBinding(principal), version: principal.version, grants: principal.grants,
           enrollment, label, nfcAdmin,
         })),
-        shares.map(share => [share, runtime.directory.member(share.homeId, share.personId), share.expiresAt > Date.now()]),
+        shares.map(share => [share, runtime.directory.member(share.homeId, share.personId), share.expiresAt > runtime.accessService.clock()]),
       ];
     },
     matrixActions(householdId) {

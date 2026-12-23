@@ -26,6 +26,7 @@
   "no-deep-relative-layer-cross": 0,
   "domains-no-ambient-clock": 0,
   "domains-nondeterminism": 0,
+  "apps-no-ambient-clock": 367,
   "apps-no-global-fetch": 0,
   "apps-no-global-process": 0,
   "apps-no-global-timers": 0,

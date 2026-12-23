@@ -44,6 +44,8 @@ export class LogDispatcher {
     this.defaultLevel = config.defaultLevel || 'info';
     this.componentLevels = config.componentLevels || {};
     this.metrics = { sent: 0, dropped: 0, errors: 0 };
+    /** Set in a synthetic installation, so a line shows the simulated time beside the real one. */
+    this.simulatedNow = null;
     
     // Set global timezone for timestamp formatting
     if (config.timezone) {
@@ -119,6 +121,7 @@ export class LogDispatcher {
     const data = event.data || {};
     return {
       ts: event.ts || getLocalTimestamp(),
+      ...(this.simulatedNow && { simulatedTs: this.simulatedNow().toISOString() }),
       level,
       event: event.event,
       message: event.message,

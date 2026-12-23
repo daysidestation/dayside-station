@@ -110,7 +110,7 @@ export function matchesWorkloadObservation(operation, observation) {
   return Boolean(evidence && matchesRegisteredDispatch(operation, evidence) && review?.workloadAuthority && observation?.workloadAuthority === review.workloadAuthority
     && observation.source === review.source && observation.sourceOwner === operation.owner
     && observation.workloadOwner === review.owner && observation.workloadAction === operation.action
-    && (review.workloadAuthority !== 'scheduler' || review.workloadModule === observation.workloadModule && typeof review.workloadModule === 'string')
+    && (review.workloadAuthority !== 'scheduler' || review.workloadExecutor === observation.workloadExecutor && typeof review.workloadExecutor === 'string')
     && (operation.channel !== 'cli' || typeof observation.workloadListenerConfigured === 'boolean'
       && typeof observation.workloadListenerListening === 'boolean'
       && (!observation.workloadListenerListening || observation.workloadListenerConfigured)));

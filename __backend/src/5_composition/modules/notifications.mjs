@@ -12,6 +12,7 @@ import { AppNotificationAdapter } from '#adapters/notification/AppNotificationAd
 import { TelegramNotificationAdapter } from '#adapters/notification/TelegramNotificationAdapter.mjs';
 import { PushNotificationAdapter } from '#adapters/notification/PushNotificationAdapter.mjs';
 import { AndroidAppPushAdapter } from '#adapters/notification/AndroidAppPushAdapter.mjs';
+import { CapturedNotificationAdapter } from '#adapters/notification/CapturedNotificationAdapter.mjs';
 import { InMemoryPushDeviceRegistry } from '#adapters/notification/InMemoryPushDeviceRegistry.mjs';
 import { attachAndroidPushBusListener } from '#adapters/notification/AndroidPushBusListener.mjs';
 import { InboxTokenPushDeviceAuth } from '#adapters/notification/InboxTokenPushDeviceAuth.mjs';
@@ -67,6 +68,8 @@ export const DEFAULT_PREFERENCES = DEFAULT_NOTIFICATION_PREFERENCES;
  *   file (`current/calendar` is what GCalHarvester saves). Without it there are no
  *   calendar reminders.
  * @param {Function} [deps.timezone] - () => the household's IANA zone, for reminder times.
+ * @param {Function} [deps.recordEffect] - synthetic installations only: every channel keeps
+ *   its messages here and delivers none.
  * @param {Object} [deps.logger]
  * @returns {Object} { container, notificationService, ledgerStore, pushDevices,
  *   notificationActions, calendarReminders, dismissPush, carMessageText }
@@ -77,7 +80,7 @@ export function bootstrapNotifications(deps = {}) {
     haGateway, resolveNotifyService, resolveDefaultRecipient,
     preferences, logger,
     configService, dataPath, clock,
-    checkDeviceToken, deviceOwner, deviceProofs, loadCurrent, timezone,
+    checkDeviceToken, deviceOwner, deviceProofs, loadCurrent, timezone, recordEffect,
   } = deps;
 
   // Push: the DaysideStation Android app when one of the recipient's devices is
@@ -112,7 +115,7 @@ export function bootstrapNotifications(deps = {}) {
     // `deliveryRequired: 'push-android'` (approval cards): the app or nothing, never
     // Home Assistant, whose press could not carry a device proof.
     ...(androidPush ? [androidPush] : []),
-  ];
+  ].map(adapter => (recordEffect ? new CapturedNotificationAdapter({ channel: adapter.channel, record: recordEffect }) : adapter));
 
   const preference = new NotificationPreference(preferences || DEFAULT_PREFERENCES);
 

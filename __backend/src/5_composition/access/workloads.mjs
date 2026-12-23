@@ -15,7 +15,7 @@ export function createWorkloads({ runtime, dataService, householdIds, logger }) 
   };
   return new ServiceCredentialRegistry({
     repository: new YamlServiceCredentialStore({ dataService, householdIds, logger }),
-    secrets: new NodeServiceCredentialSecrets(), now: Date.now, logger,
+    secrets: new NodeServiceCredentialSecrets(), now: () => runtime.accessService.clock(), logger,
     resolveMembership: member, resolveEnrollment: enrollment,
     resolveWorkloadEnrollment(householdId, credentialId) {
       const entries = dataService.household.readStrictEntry('auth/workloads', householdId).value?.entries ?? [];
@@ -29,7 +29,7 @@ export function createWorkloads({ runtime, dataService, householdIds, logger }) 
         resource: { type: 'policy', id: householdId, householdId },
         revalidate: () => ctx.actor?.kind === 'account' && ctx.membership?.householdId === householdId
           && ctx.membership.roles.some(role => role === 'admin' || role === 'owner')
-          && requireRecentProof(ctx.session, 'grants.change', Date.now()) === 'allow'
+          && requireRecentProof(ctx.session, 'grants.change', runtime.accessService.clock()) === 'allow'
           && runtime.routes.isCurrent(ctx) && !runtime.eligibilityConflicts(householdId, ctx.membership)
           && !!runtime.sessionStore.resolve({ householdId, accountId: ctx.actor.id, sid: ctx.session.id })
           && (!publication?.owner || publication.revoked ||
