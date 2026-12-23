@@ -10,8 +10,8 @@
 ARG BASE=ghcr.io/daysidestation/dayside-station:beta
 FROM ${BASE}
 
-# render-examples.sh is a bash script.
-RUN apk add --no-cache bash
+# render-examples.sh is a bash script; the demo cameras make a certificate with openssl.
+RUN apk add --no-cache bash openssl
 
 COPY --chown=node:node tools/config/ ./tools/config/
 COPY --chown=node:node __docs/configuration/demo/data/ ./demo-household/

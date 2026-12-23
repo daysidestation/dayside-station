@@ -41,6 +41,8 @@ keep_running() {
 keep_running tools/config/demo-finger-reader.mjs &
 # Vouchers and agendas are printed; this printer takes every job.
 keep_running tools/config/demo-receipt-printer.mjs &
+# The front door and the harbor, drawn for the time of day.
+keep_running tools/config/demo-cameras.mjs &
 # The Feed Reader reads from a FreshRSS server. This is a small one of our own.
 keep_running tools/config/demo-feed-server.mjs &
 
