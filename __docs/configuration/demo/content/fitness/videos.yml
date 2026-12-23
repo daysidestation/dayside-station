@@ -1,14 +1,13 @@
-# The workout videos: each show in a folder of its own name. The videos and posters are
-# drawn, a shape keeping the beat over a plain color.
+# The made-up workout shows. Only the covers are their own; every one has the placeholder
+# episodes in episodes.yml.
 #
 # category: the folder it is kept in, which is also its place in the menu.
-# minutes: how long each video runs; without it, somewhere between 12 and 35.
+# minutes: how long every episode runs, in place of the usual lengths.
 # labels: Resumable marks a show people come back to partway through.
-# background, accent: the show's two colors. The accent is the moving shape.
-# figure: who is on the poster: cyclist, runner, jumper, reacher, bee, sleeper,
-#   sitter, sitting, dancer, fighter, strongman, lifter, swimmer, sweeper, hooper, climber or cat. One video may have its own.
+# background, accent: the cover's two colors.
+# figure: who is on the cover: cyclist, runner, jumper, reacher, bee, sleeper,
+#   sitter, sitting, dancer, fighter, strongman, lifter, swimmer, sweeper, hooper, climber or cat.
 # scenery: what is behind them: waves, trees, honeycomb or floor.
-# beats: how many a minute the shape keeps.
 
 sea-legs-cycling:
   category: cycling
@@ -18,19 +17,6 @@ sea-legs-cycling:
   accent: '#f4d35e'
   figure: cyclist
   scenery: waves
-  videos:
-    01-cast-off:
-      title: Cast Off
-      summary: An easy spin out of the harbor.
-      beats: 40
-    02-choppy-water:
-      title: Choppy Water
-      summary: Quicker feet and a loose grip.
-      beats: 60
-    03-full-steam:
-      title: Full Steam
-      summary: The big push. Hold on to your hat.
-      beats: 80
 
 greenwood-circuit:
   category: conditioning
@@ -40,16 +26,6 @@ greenwood-circuit:
   accent: '#f28f3b'
   figure: runner
   scenery: trees
-  videos:
-    01-over-the-log:
-      title: Over the Log
-      summary: Step up and over, both sides.
-      beats: 40
-      figure: jumper
-    02-outrun-the-sheriff:
-      title: Outrun the Sheriff
-      summary: Quick feet. He is not far behind.
-      beats: 80
 
 honey-pot-stretches:
   category: stretch
@@ -59,13 +35,6 @@ honey-pot-stretches:
   accent: '#ffd166'
   figure: reacher
   scenery: floor
-  videos:
-    01-reach-for-the-shelf:
-      title: Reach for the Shelf
-      summary: Up on your toes, then down again.
-      beats: 20
-
-# The rest make fun of kinds of workout program. Everything in them is made up and drawn here.
 
 b80x:
   category: strength
@@ -75,19 +44,6 @@ b80x:
   accent: '#ffc21a'
   figure: bee
   scenery: honeycomb
-  videos:
-    01-buzz-and-back:
-      title: Buzz & Back
-      summary: Flap until you leave the ground. Most people do not.
-      beats: 80
-    02-plyo-bee-trics:
-      title: Plyo Bee Trics
-      summary: Jump from flower to flower. Mind the flowers.
-      beats: 90
-    03-ab-hiver-x:
-      title: Ab Hiver X
-      summary: Sixteen minutes of holding very still near a hive.
-      beats: 40
 
 inanity:
   category: cardio
@@ -97,21 +53,6 @@ inanity:
   accent: '#ff5a36'
   figure: runner
   scenery: floor
-  videos:
-    01-max-interval-pacing:
-      title: Max Interval Pacing
-      summary: Up and down the hall while the phone rings out.
-      beats: 90
-    02-pure-fidgeting:
-      title: Pure Fidgeting
-      summary: Full intensity from the waist up, in a waiting room.
-      beats: 100
-      figure: sitter
-    03-looking-for-your-keys:
-      title: Looking for Your Keys
-      summary: Total body. They were in your hand.
-      beats: 70
-      figure: reacher
 
 sweatin-to-the-moldies:
   category: dance
@@ -121,19 +62,6 @@ sweatin-to-the-moldies:
   accent: '#ff8fc7'
   figure: dancer
   scenery: floor
-  videos:
-    01-gregorian-cardio:
-      title: Gregorian Cardio
-      summary: One long note. Hold it, and hold the squat.
-      beats: 30
-    02-lute-camp:
-      title: Lute Camp
-      summary: Drop and give me twenty verses.
-      beats: 70
-    03-minuet-to-win-it:
-      title: Minuet to Win It
-      summary: Tiny steps, enormous wig.
-      beats: 60
 
 couch-to-5-feet:
   category: easy
@@ -143,20 +71,6 @@ couch-to-5-feet:
   accent: '#8ecae6'
   figure: sitter
   scenery: floor
-  videos:
-    01-sit-up-just-the-once:
-      title: Sit Up (Just the Once)
-      summary: Week one. Well done. Lie back down.
-      beats: 12
-    02-the-remote-is-over-there:
-      title: The Remote Is Over There
-      summary: Lean. Lean more. Consider a stick.
-      beats: 16
-    03-standing-a-review:
-      title: "Standing: A Review"
-      summary: A look back at how it went.
-      beats: 20
-      figure: reacher
 
 spinach-body-fix:
   category: strength
@@ -166,19 +80,6 @@ spinach-body-fix:
   accent: '#9bd770'
   figure: strongman
   scenery: floor
-  videos:
-    01-forearms:
-      title: Forearms
-      summary: Open the can by squeezing it.
-      beats: 50
-    02-more-forearms:
-      title: More Forearms
-      summary: The same can, with the other hand.
-      beats: 60
-    03-leg-day-cancelled:
-      title: Leg Day (Cancelled)
-      summary: See Forearms.
-      beats: 20
 
 namaste-in-bed:
   category: stretch
@@ -188,19 +89,6 @@ namaste-in-bed:
   accent: '#c9b6ff'
   figure: sleeper
   scenery: floor
-  videos:
-    01-downward-doug:
-      title: Downward Doug
-      summary: Doug has gone back under the covers. Breathe with Doug.
-      beats: 12
-    02-childs-pose-with-actual-child:
-      title: Child's Pose (With Actual Child)
-      summary: Fold forward. Someone is on your back. Accept this.
-      beats: 16
-    03-corpse-pose-extended-edition:
-      title: "Corpse Pose: Extended Edition"
-      summary: The director's cut. Nothing was cut.
-      beats: 10
 
 tap-out-early:
   category: mma
@@ -210,21 +98,6 @@ tap-out-early:
   accent: '#f25f4c'
   figure: fighter
   scenery: floor
-  videos:
-    01-pillow-fight-round-one:
-      title: "Pillow Fight: Round One"
-      summary: Jab, cross, fluff.
-      beats: 80
-    02-ground-and-pout:
-      title: Ground and Pout
-      summary: Take it to the mat, then sulk there.
-      beats: 50
-      figure: sitter
-    03-submit-to-a-nap:
-      title: Submit to a Nap
-      summary: You are caught. There is no way out. Good night.
-      beats: 12
-      figure: sleeper
 
 crossfitful:
   category: conditioning
@@ -234,16 +107,6 @@ crossfitful:
   accent: '#ff9f1c'
   figure: lifter
   scenery: floor
-  videos:
-    01-workout-of-the-sigh:
-      title: "Workout of the Sigh"
-      summary: "As many rounds as you can be bothered with."
-      beats: 60
-    02-burpees-allegedly:
-      title: "Burpees, Allegedly"
-      summary: "Down, up, and a strongly worded letter."
-      beats: 80
-      figure: jumper
 
 buns-of-steal:
   category: cardio
@@ -253,15 +116,6 @@ buns-of-steal:
   accent: '#ffcf8a'
   figure: runner
   scenery: floor
-  videos:
-    01-grab-and-go:
-      title: "Grab & Go"
-      summary: "Two buns, one exit."
-      beats: 90
-    02-the-baker-gives-chase:
-      title: "The Baker Gives Chase"
-      summary: "Interval training, set by the baker."
-      beats: 100
 
 tae-faux:
   category: mma
@@ -271,15 +125,6 @@ tae-faux:
   accent: '#2ec4b6'
   figure: fighter
   scenery: floor
-  videos:
-    01-jab-cross-apologize:
-      title: "Jab, Cross, Apologize"
-      summary: "Three moves, one of them sincere."
-      beats: 70
-    02-roundhouse-square-house:
-      title: "Roundhouse, Square House"
-      summary: "A tour of kicks and floor plans."
-      beats: 60
 
 zoomba:
   category: dance
@@ -289,15 +134,6 @@ zoomba:
   accent: '#7ad0ff'
   figure: dancer
   scenery: floor
-  videos:
-    01-youre-on-mute:
-      title: "You're on Mute"
-      summary: "Eight counts nobody can hear."
-      beats: 80
-    02-can-everyone-see-my-hips:
-      title: "Can Everyone See My Hips"
-      summary: "Waiting for two more people to join."
-      beats: 70
 
 jazzercries:
   category: dance
@@ -307,15 +143,6 @@ jazzercries:
   accent: '#ffa8d8'
   figure: dancer
   scenery: floor
-  videos:
-    01-grapevine-of-wrath:
-      title: "Grapevine of Wrath"
-      summary: "To the left, bitterly."
-      beats: 70
-    02-step-touch-sob:
-      title: "Step, Touch, Sob"
-      summary: "It is fine. Keep moving."
-      beats: 60
 
 pilates-of-the-harbor:
   category: stretch
@@ -325,16 +152,6 @@ pilates-of-the-harbor:
   accent: '#ffe066'
   figure: sitting
   scenery: waves
-  videos:
-    01-walk-the-plank:
-      title: "Walk the Plank"
-      summary: "Hold it. Hold it. Now walk it."
-      beats: 30
-      figure: lifter
-    02-yo-ho-hundreds:
-      title: "Yo Ho Hundreds"
-      summary: "A hundred small pulses and a parrot."
-      beats: 60
 
 soul-recycle:
   category: cycling
@@ -344,15 +161,6 @@ soul-recycle:
   accent: '#b5e48c'
   figure: cyclist
   scenery: trees
-  videos:
-    01-paper-or-plastic:
-      title: "Paper or Plastic"
-      summary: "Climb. Sort. Climb."
-      beats: 70
-    02-leave-it-at-the-curb:
-      title: "Leave It at the Curb"
-      summary: "Whatever you are carrying. Tuesdays only."
-      beats: 80
 
 pelotonne:
   category: cycling
@@ -363,16 +171,6 @@ pelotonne:
   accent: '#ef4444'
   figure: cyclist
   scenery: floor
-  videos:
-    01-getting-it-upstairs:
-      title: "Getting It Upstairs"
-      summary: "Four friends, forty minutes, one landing."
-      beats: 40
-      figure: lifter
-    02-clothes-rack-ride:
-      title: "Clothes Rack Ride"
-      summary: "Move the shirts. Pedal. Put the shirts back."
-      beats: 80
 
 butter-lift:
   category: strength
@@ -382,16 +180,6 @@ butter-lift:
   accent: '#ffe27a'
   figure: lifter
   scenery: floor
-  videos:
-    01-one-pat-two-pats:
-      title: "One Pat, Two Pats"
-      summary: "Start small. Use a knife."
-      beats: 50
-    02-spread-eagle:
-      title: "Spread Eagle"
-      summary: "Arms wide. Toast wider."
-      beats: 60
-      figure: hooper
 
 hip-op-abs:
   category: strength
@@ -401,15 +189,6 @@ hip-op-abs:
   accent: '#ffb703'
   figure: sitter
   scenery: floor
-  videos:
-    01-drop-it-like-its-not:
-      title: "Drop It Like It's Not"
-      summary: "A slow lower to a firm chair."
-      beats: 30
-    02-the-electric-recliner:
-      title: "The Electric Recliner"
-      summary: "It's electric. Mind the cord."
-      beats: 24
 
 barre-none:
   category: strength
@@ -419,17 +198,6 @@ barre-none:
   accent: '#ffd6e0'
   figure: dancer
   scenery: floor
-  videos:
-    01-first-position:
-      title: "First Position"
-      summary: "Beside the kettle."
-      beats: 40
-      figure: reacher
-    02-second-breakfast-position:
-      title: "Second Breakfast Position"
-      summary: "Beside the toaster."
-      beats: 40
-      figure: reacher
 
 chai-chi:
   category: easy
@@ -439,16 +207,6 @@ chai-chi:
   accent: '#e8b67a'
   figure: sitting
   scenery: trees
-  videos:
-    01-pour-the-river:
-      title: "Pour the River"
-      summary: "Both hands on the pot."
-      beats: 16
-    02-grasp-the-biscuit:
-      title: "Grasp the Biscuit"
-      summary: "Dip. Breathe. Do not over-dip."
-      beats: 16
-      figure: reacher
 
 dry-land-swimming:
   category: conditioning
@@ -458,15 +216,6 @@ dry-land-swimming:
   accent: '#90e0ef'
   figure: swimmer
   scenery: floor
-  videos:
-    01-rug-freestyle:
-      title: "Rug Freestyle"
-      summary: "Eight lengths of the living room."
-      beats: 60
-    02-belly-flop-basics:
-      title: "Belly Flop Basics"
-      summary: "Cushions first. Please, cushions first."
-      beats: 40
 
 hot-yogurt:
   category: stretch
@@ -476,16 +225,6 @@ hot-yogurt:
   accent: '#ef9fb8'
   figure: sitting
   scenery: floor
-  videos:
-    01-active-cultures:
-      title: "Active Cultures"
-      summary: "Sit very still and ferment."
-      beats: 16
-    02-fruit-at-the-bottom:
-      title: "Fruit at the Bottom"
-      summary: "Reach all the way down for it."
-      beats: 20
-      figure: reacher
 
 seven-minute-naps:
   category: short
@@ -496,15 +235,6 @@ seven-minute-naps:
   accent: '#a8b8ff'
   figure: sleeper
   scenery: floor
-  videos:
-    01-power-down:
-      title: "Power Down"
-      summary: "Feel the burn of the pillow seam."
-      beats: 12
-    02-snooze-ladder:
-      title: "Snooze Ladder"
-      summary: "Five more minutes. Then five more."
-      beats: 12
 
 worlds-strongest-nan:
   category: strength
@@ -514,15 +244,6 @@ worlds-strongest-nan:
   accent: '#f7b2d9'
   figure: strongman
   scenery: floor
-  videos:
-    01-all-the-bags-at-once:
-      title: "All the Bags at Once"
-      summary: "Two trips are for other people."
-      beats: 50
-    02-jar-lid-finals:
-      title: "Jar Lid Finals"
-      summary: "Tap it. Twist it. Hand it back."
-      beats: 50
 
 hula-whoops:
   category: kids
@@ -532,16 +253,6 @@ hula-whoops:
   accent: '#ff7f51'
   figure: hooper
   scenery: waves
-  videos:
-    01-around-once:
-      title: "Around Once"
-      summary: "A personal best."
-      beats: 60
-    02-retrieval-cardio:
-      title: "Retrieval Cardio"
-      summary: "It has rolled into the road."
-      beats: 80
-      figure: runner
 
 cat-cow-cat-cat:
   category: kids
@@ -551,15 +262,6 @@ cat-cow-cat-cat:
   accent: '#f6bd60'
   figure: cat
   scenery: floor
-  videos:
-    01-knock-it-off-the-shelf:
-      title: "Knock It Off the Shelf"
-      summary: "Slow, controlled, eye contact throughout."
-      beats: 30
-    02-3-am-sprints:
-      title: "3 AM Sprints"
-      summary: "Down the hall. No reason given."
-      beats: 100
 
 housework-of-pain:
   category: cardio
@@ -569,16 +271,6 @@ housework-of-pain:
   accent: '#f6d55c'
   figure: sweeper
   scenery: floor
-  videos:
-    01-sweep-the-leg-room:
-      title: "Sweep the Leg Room"
-      summary: "Under the sofa counts double."
-      beats: 70
-    02-fitted-sheet-wrestling:
-      title: "Fitted Sheet Wrestling"
-      summary: "Four corners. No winner."
-      beats: 60
-      figure: fighter
 
 free-so-so:
   category: conditioning
@@ -588,12 +280,30 @@ free-so-so:
   accent: '#9ad1d4'
   figure: climber
   scenery: trees
-  videos:
-    01-the-top-shelf:
-      title: "The Top Shelf"
-      summary: "A daring route by way of the counter."
-      beats: 30
-    02-coming-back-down:
-      title: "Coming Back Down"
-      summary: "Harder than it looked."
-      beats: 24
+
+jane-fondue:
+  category: dance
+  title: "Jane Fondue's Original Meltdown"
+  summary: "Feel the churn. Legs up, bread in, no double dipping."
+  background: '#7a3b10'
+  accent: '#ffcf4d'
+  figure: dancer
+  scenery: floor
+
+mixed-medieval-arts:
+  category: mma
+  title: "Mixed Medieval Arts"
+  summary: "Knight against samurai. Five rounds, four hundred years apart."
+  background: '#2b1111'
+  accent: '#d9a441'
+  figure: fighter
+  scenery: floor
+
+all-for-one-two:
+  category: mma
+  title: "All for One-Two"
+  summary: "Three musketeers, six gloves, one combination."
+  background: '#1c2f5a'
+  accent: '#e8d9a8'
+  figure: fighter
+  scenery: floor

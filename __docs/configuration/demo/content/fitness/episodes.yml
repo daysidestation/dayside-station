@@ -1,95 +1,19 @@
-# The rest of each show's episodes, by season. The first few of season 1 are in videos.yml.
-# Each line is "Title | summary". They reuse the drawings of the show's first videos.
-# A season called Specials comes last, as it does everywhere else.
-
-sea-legs-cycling:
-  Season 1: ["Becalmed | No wind, no hurry. Spin anyway.", "Against the Tide | Twice the pedaling, half the harbor.", "Barnacle Climb | Slow, stuck and proud of it.", "Man Overboard Sprints | Someone fell in. Again.", "Lighthouse Loop | Round and round, looking for the light."]
-  Season 2: ["Storm Warning | Stay low and hold the bars.", "Seagull Intervals | Sprint whenever one wants your lunch.", "Drop Anchor | The hill you cannot shift.", "Shore Leave | A gentle roll home."]
-greenwood-circuit:
-  Season 1: ["Bow Arms | Draw, hold, do not let go yet.", "Quarterstaff Shuffle | Side steps on a very thin bridge.", "Tree Pose, Actual Tree | Balance. Mind the squirrel.", "Rob the Rich Rows | Pull. It is heavier than it looks.", "Give to the Poor Press | And push it all back out.", "Merry Lunges | Cheerful for the first ten."]
-  Season 2: ["Friar's Tuck Jumps | Knees up, robe down.", "Castle Wall Climb | Quietly, please.", "Split the Arrow Squats | Aim small, sit low."]
-honey-pot-stretches:
-  Season 1: ["Stuck in the Doorway | Breathe out. Further out.", "Cloud Reach | Pretend to be a small black rain cloud.", "Toe Touch, Eventually | They are down there somewhere.", "The Long Think | Sit. Tap your head. Think.", "Balloon Arms | Up you go.", "Tummy Twist | Left for lunch, right for second lunch."]
-  Season 2: ["Blustery Day Bends | Lean into it.", "Bee Avoidance Flow | Slow arms. Very slow arms.", "Nearly Bedtime | One last reach for the light."]
-b80x:
-  Season 1: ["Legs & Legs & Legs | Six of them. Plan ahead.", "Pollen Press | Heavier than the brochure says.", "Waggle Dance Cardio | Directions to a good flower, at speed.", "Core Comb | Hexagons for your middle.", "Queen's Orders | She says ten more."]
-  Season 2: ["Drone Day | Low effort. Somebody has to.", "Wing It | There was a plan. Nobody read it.", "Smoke Break | Everyone calm down and stretch.", "Honeycomb Hold | Hold. It is all wax and willpower."]
-  Specials: ["Day Eighty | You made it. The bee is asleep."]
-inanity:
-  Season 1: ["Plyometric Queueing | Jump each time the line moves.", "Cardio Recoveries | Lie down, but briskly.", "Upstairs for What | Go up. Forget why. Repeat.", "Power Shrugs | Whatever. Whatever. Whatever.", "Max Interval Scrolling | Thumb day.", "Pointless Point Taps | Tap the point. There is no point."]
-  Season 2: ["Circuit of Errands | Everything is shut.", "Insincere Lunges | Deep, but do you mean it?", "The Final Meeting | It could have been a stretch."]
-sweatin-to-the-moldies:
-  Season 1: ["Maypole Mayhem | Round, under, tangled.", "Knight Fever | Full armor. Bring a towel.", "Plainsong and Dance | One tune, many squats.", "Troubadour de France | Pedal and ballad.", "Hey Nonny No More | The last chorus. It is not the last chorus.", "Madrigal Mambo | Four parts, two left feet."]
-  Season 2: ["Harpsichord Hustle | Plucky.", "Crumhorn Crunches | It sounds like that on purpose.", "Black Death Metal | Loud, then very still."]
-couch-to-5-feet:
-  Season 1: ["Look at the Rug | Get to know the course.", "One Foot on the Floor | The other foot is for moral support.", "Halfway, Turn Back | You left the biscuits.", "Hill Work: The Footstool | Do not look down.", "Taper Week | Do less. Somehow."]
-  Season 2: ["Race Day | Arrive early. Sit down.", "Personal Worst | It still counts.", "Couch to Couch | The there-and-back.", "Six Feet: An Ultra | For the few."]
-spinach-body-fix:
-  Season 1: ["Forearms Again | You will know the can by now.", "Anchor Curls | Lift with the tattoo.", "Pipe Breathing | In, out, toot.", "Swab the Deck Planks | Hold it above the deck.", "Biceps, Briefly | We were asked to include them.", "Forearms: The Reunion | All the old favorites."]
-  Season 2: ["The Heavier Can | Now with creamed.", "Right Hook Rows | Pull like you mean it.", "Forearms Forever | You are what you are."]
-namaste-in-bed:
-  Season 1: ["Mountain of Laundry Pose | Do not disturb the mountain.", "Warrior None | At ease.", "Half Pillow, Full Lotus | The cold side, please.", "Sun Salutation, Curtains Closed | Hello from in here.", "Cocoon Flow | Left roll. Tighter. Good.", "Pigeon Pose, Actual Pigeon | It is on the windowsill. Be cool."]
-  Season 2: ["Snooze-yasa | Nine more minutes of breath.", "The Bridge to Breakfast | Lift. Smell toast. Lower.", "Lie-In Pose | Advanced. Requires a Sunday."]
-tap-out-early:
-  Season 1: ["Guard Pass, Hall Pass | Sorry, may I just get by?", "Rear Naked Joke | You will not see it coming.", "The Octagonal Rug | Shoes off at the edge.", "Clinch Me, I'm Dreaming | It is mostly a hug.", "Weigh-In and Lunch | In that order.", "Sprawl and Drawl | Down slow, y'all."]
-  Season 2: ["Pillow Fight: Round Two | It is personal now.", "Arm Bar, Snack Bar | Extend. Reach. Crisps.", "Split Decision | Both of you did very well."]
-crossfitful:
-  Season 1: ["Kettle, Bell | Put it on. Wait for the ring.", "Box Jumps (Flat Pack) | Assemble. Regret. Jump.", "Tire Flip-Flop | Turn it over. Change your mind.", "Rope Climb Down | Start wherever you like.", "Thrusters and Mutters | Under your breath on the way up.", "Every Minute on the Minute, Ish | Give or take."]
-  Season 2: ["Wall Ball, Wall Bill | You will be paying for that.", "Double Unders, Triple Blunders | The rope wins.", "Rest Day Discourse | Talk about it. At length."]
-buns-of-steal:
-  Season 1: ["Croissant Crunches | Flaky, but committed.", "Hot Cross Runs | One a penny, two a mile.", "Cinnamon Rolls | Forward, then sideways.", "Dough Not Stop | Keep kneading.", "Baguette Lunges | Long. Very long.", "Up the Drainpipe | Nobody saw anything."]
-  Season 2: ["Return to the Scene | They have new pastries.", "Sourdough Starters | Slow start. Suspicious smell.", "The Bun Is Returned | A cool-down and an apology."]
-tae-faux:
-  Season 1: ["Uppercut, Haircut | Just a trim.", "Front Kick, Back Seat | Buckle up.", "Air Punches Only | The air had it coming.", "Speed Bag Lunch | Sandwich drills.", "Karate Chopping Board | Onions first.", "Bob and Weave a Basket | Under, over, under."]
-  Season 2: ["Black Belt, Brown Shoes | A question of balance.", "The Stunt Double | Someone else does this one.", "Nobody Was Hurt | By design."]
-zoomba:
-  Season 1: ["You're Frozen | Hold it. Hold it. You are back.", "Share Your Shimmy | Host has disabled shimmying.", "Merengue Meeting | Could have been an email.", "Breakout Rumba | Three minutes in small groups.", "Salsa, No Chips | Left, right, look at the clock.", "Background Blur | Dance like nobody can see the kitchen."]
-  Season 2: ["Waiting Room Cha-Cha | You will be let in soon.", "Your Camera Is a Shoe | Tilt it up. More.", "Leave Meeting for All | Big finish. Wave. Keep waving."]
-jazzercries:
-  Season 1: ["Kick, Ball, Change My Mind | It is a lot right now.", "Pas de Boohoo | Three small steps and a sniff.", "Jazz Hands, Damp Tissue | Sparkle through it.", "Chassé Away | They will be back. Chassé back.", "Pivot, Do Not Pry | Turn around. We are not discussing it.", "Leg Warmers for the Heart | Pull them right up."]
-  Season 2: ["Happy Tears Finale | It was a good song, all right?", "The Ugly Cry Hustle | Full body. Waterproof.", "One Good Sniff | Breathe in. There we go."]
-pilates-of-the-harbor:
-  Season 1: ["Ship Shape Roll-Ups | One bone at a time, sailor.", "The Hook | Point and flex. The other one.", "Crow's Nest Teaser | Up high and wobbling.", "Buried Pleasure | Dig in. Deeper than that.", "Davy Jones's Lock-Out | Straight arms, soft knees.", "Scurvy Scoop | An orange for everyone after."]
-  Season 2: ["X Marks the Mat | Lie on it.", "Mutiny of the Hamstrings | They have a list of demands.", "Parrot on Your Shoulder Bridge | Lift slowly. It bites."]
-soul-recycle:
-  Season 1: ["Glass Half Empty | So it goes in the green one.", "Rinse and Repeat | Lids off, heads down.", "Find Your Inner Tube | It has a slow puncture.", "Compost Yourself | Settle. Get warm.", "Tap It Back, Take It Back | Nineteen bottles, one ride.", "Reduce | A shorter class."]
-  Season 2: ["Reuse | The same class again.", "The Bin Lorry Sprint | You can hear it on the corner.", "Cardboard Hill | Flatten everything."]
-pelotonne:
-  Season 1: ["Instruction Leaflet Climb | Steps 4 to 19 are missing.", "The Allen Key Interval | Tighten. Loosen. Sigh.", "Subscription Hill | It goes up every month.", "Leaderboard of One | You are first. You are last.", "Towel on the Handlebars | Technically in use.", "It Lives Here Now | Ride around it."]
-  Season 2: ["Selling It Online | No holds. No time wasters.", "Getting It Downstairs | The same four friends.", "One Careful Owner | A victory lap."]
-butter-lift:
-  Season 1: ["Clarified Goals | Skim off the rest.", "Churn, Baby, Churn | Both arms. Longer.", "The Knob | A small, rich movement.", "Margarine of Error | Close, but no.", "Salted Squats | A pinch is plenty.", "Melt Into It | Stand near the pan."]
-  Season 2: ["Croissant Conditioning | Fold, turn, chill.", "Unsalted Truths | We need to talk about form.", "Butterfingers | Grip work. Sorry about the plate."]
-hip-op-abs:
-  Season 1: ["Cane Step | Boogie with support.", "Physio Remix | The same six moves, louder.", "Titanium in the Place to Be | Beeps at the airport.", "Walk This Way, Slowly | Heel, toe, handrail.", "New Joint, Old School | It is a very good joint.", "Six-Week Check-Up Six-Pack | Doctor is pleased."]
-  Season 2: ["Pop, Lock and Stop It | Only the lock was planned.", "Ice Ice Maybe | Twenty minutes, wrapped in a towel.", "Cleared for Stairs | Up with the good."]
-barre-none:
-  Season 1: ["Plié It Again | Down by the dishwasher.", "Tendu the Fridge | Point. It is open.", "Relevé for the Biscuits | They keep moving them higher.", "Arabesque and Dust | One leg out, one cloth in hand.", "Demi, Then Demi More | Halfway, twice.", "Port de Bras, Pass the Salt | Graceful, with reach."]
-  Season 2: ["Pirouette Near Crockery | Do not.", "The Island | For kitchens with one.", "Curtain Call | Bow. Wipe the counter."]
-chai-chi:
-  Season 1: ["Wave Hands Like Steam | Too hot. Wait.", "Part the Milk Skin | With calm and a spoon.", "The Saucer Turns | Slowly, to the handle.", "Cinnamon Falls | Let it.", "Repulse the Monkey, Offer a Bun | Peace at last.", "Single Whip, Double Sugar | Stir clockwise."]
-  Season 2: ["The Second Cup | The same as the first, but wiser.", "White Crane Spreads Jam | Wide wings, thin layer.", "Return to the Kettle | It all begins again."]
-dry-land-swimming:
-  Season 1: ["Carpet Burn Butterfly | Long sleeves advised.", "Backstroke to the Fridge | You will know it when you hit it.", "Doggy Paddle, With Dog | She is faster.", "Tumble Turn at the Bookcase | Mind the atlas.", "Synchronized Hoovering | Smile. Legs up.", "Water Break | The only water in it."]
-  Season 2: ["Open Hallway Swim | Strong currents near the door.", "The Deep End of the Sofa | Feet do not touch.", "Towel Off | You are dry. Do it anyway."]
-hot-yogurt:
-  Season 1: ["Greek Style Warrior | Thick and strained.", "Sour Dough-ga | It is all fermentation.", "Peel the Lid | Slowly. It flicks.", "The Skinny Pot | Balance on something small.", "Granola Crunch | A few loud ones.", "Shake Before Opening | Shoulders first."]
-  Season 2: ["Best Before | Do it today.", "Whey of the Warrior | Let it separate.", "Back in the Fridge | The long cool-down."]
-seven-minute-naps:
-  Season 1: ["Desk Drift | Eyes open. Nobody home.", "The Train Lean | Not on them. Not on them.", "Couch Collapse | Commit to it.", "Sunbeam Shift | Move when it moves. Ask the cat.", "Post-Lunch Plunge | Resistance is useless.", "Resting My Eyes | A classic, from grandfathers everywhere."]
-  Season 2: ["Hammock Entry | Harder than the nap.", "Just Sitting Here | For a minute.", "Nap of the Champions | Undefeated. Unaware."]
-worlds-strongest-nan:
-  Season 1: ["Sofa Lift and Hoover | One hand each.", "Pram Pull | Uphill, with twins.", "Christmas Turkey Carry | Oven to table, no gloves.", "Cheek Pinch Grip | Look how you have grown.", "The Handbag Deadlift | Nobody knows what is in it.", "Wardrobe Walk | A little to the left, love."]
-  Season 2: ["Sunday Roast Medley | Six pans, four rings.", "Pull Yourself Together | Up you get.", "Have You Eaten | The final. You have not eaten enough."]
-hula-whoops:
-  Season 1: ["Around Twice | Nobody will believe you.", "Knee Whoops | Lower than planned.", "Elbow Whoops | Watch the lamp.", "Two Whoops | One each way, both down.", "Whoops, Dog | He has it now.", "Neck and Neck | Gently."]
-  Season 2: ["The Long Whoop | Eleven seconds. Eleven.", "Whoops in the Pond | It floats, at least.", "Everybody Whoops | All together. Clear the shelf."]
-cat-cow-cat-cat:
-  Season 1: ["If I Fits, I Sits | Small box. Deep breath.", "The Long Stretch | Front half first. Then forget the back.", "Laser Point Intervals | You will never catch it. Go.", "Loaf Hold | Paws in. Look away.", "Slow Blink Meditation | It means they like you.", "Lap Sit | You cannot move now. That is the class."]
-  Season 2: ["Cow, Briefly | A guest teacher. She was not consulted.", "Door Open, Door Closed | In. Out. In. Decide.", "Curtain Climb | We do not talk about it."]
-housework-of-pain:
-  Season 1: ["Mop Till You Drop | Start at the far wall. Think ahead.", "Bin Day Dash | In a dressing gown.", "Dish Rack Stack | Core, nerve, balance.", "The Duvet Goes In | And so do you.", "Polish and Punish | Circles. Smaller circles.", "Lost Sock Search Party | Low crawl."]
-  Season 2: ["Behind the Fridge | You will want a torch.", "Ironing Man | Swim, bike, shirt.", "They Are Coming in Ten Minutes | Everything. Under. The. Bed."]
-free-so-so:
-  Season 1: ["Base Camp: The Kitchen Floor | Check your socks.", "The Counter Traverse | Around the toaster, no hands.", "Loft Hatch | A push, a wriggle, a spider.", "Top Bunk, No Ladder | The north face.", "Chalk Everywhere | Mostly on the sofa.", "Changing the Bulb | Many have turned back."]
-  Season 2: ["The Garden Wall | A five-foot giant.", "Shed Roof at Dawn | For the ball.", "Asking Somebody Tall | The rescue."]
+# Placeholder episodes. Every made-up show in videos.yml has these same ones, by season:
+# the demo needs a full page to look at, not thirty programs. Each plays a card that says
+# it is a sample. Workouts with something real in them belong in the starter library.
+#
+# minutes: how long it runs. figure: who is in its picture (see videos.yml).
+Season 1:
+  01-warm-up: { title: Warm-Up, summary: Loosen up before you start., minutes: 12, figure: jumper }
+  02-full-body-basics: { title: Full Body Basics, summary: A little of everything at an easy pace., minutes: 25, figure: lifter }
+  03-upper-body: { title: Upper Body, summary: "Arms, shoulders and back.", minutes: 28, figure: strongman }
+  04-lower-body: { title: Lower Body, summary: "Squats, lunges and steps.", minutes: 30, figure: runner }
+  05-core: { title: Core, summary: Slow and steady through the middle., minutes: 18, figure: sitting }
+  06-intervals: { title: Intervals, summary: "Work, rest, repeat.", minutes: 22, figure: runner }
+  07-balance: { title: Balance, summary: One foot at a time., minutes: 20, figure: dancer }
+  08-long-session: { title: Long Session, summary: The whole program in one go., minutes: 35, figure: lifter }
+Season 2:
+  09-step-it-up: { title: Step It Up, summary: "The basics again, a bit quicker.", minutes: 26, figure: jumper }
+  10-strength-and-stretch: { title: Strength and Stretch, summary: Half of each., minutes: 30, figure: strongman }
+  11-short-and-sharp: { title: Short and Sharp, summary: For a busy day., minutes: 14, figure: fighter }
+  12-cool-down: { title: Cool Down, summary: Breathe and stretch., minutes: 12, figure: reacher }

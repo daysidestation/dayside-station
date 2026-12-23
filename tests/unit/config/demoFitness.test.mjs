@@ -48,8 +48,7 @@ const TODAY = '2026-12-22'; // a Tuesday
 const WEEKLY_RIDE_GOAL = 3; // the main rider's
 const PEOPLE = Object.fromEntries(Object.entries(readContent('fitness/people')).map(([role, { user }]) => [role, user]));
 const { zones: ZONES, courses: COURSES } = readContent('fitness/rules');
-const CLIPS = Object.values(readContent('fitness/videos')).flatMap((show) => Object.keys(show.videos)).length
-  + Object.values(readContent('fitness/episodes')).flatMap((seasons) => Object.values(seasons).flat()).length;
+const CLIPS = Object.keys(readContent('fitness/videos')).length * Object.values(readContent('fitness/episodes')).flatMap((season) => Object.keys(season)).length;
 const noLog = { debug() {}, info() {}, warn() {}, error() {} };
 
 let work;
@@ -286,6 +285,15 @@ describe('a household with no Fitness settings', () => {
 });
 
 describe('workout videos', () => {
+  it('are made up, say so, and never reach the starter library', () => {
+    const packs = path.join(ROOT, '__capabilities/starter-library/packs');
+    const library = fs.readdirSync(packs).map((pack) => fs.readFileSync(path.join(packs, pack, 'pack.json'), 'utf8')).join('\n').toLowerCase();
+    for (const [id, { title }] of Object.entries(readContent('fitness/videos'))) {
+      expect(library, id).not.toContain(`"${id}"`);
+      expect(library, title).not.toContain(`"${title.toLowerCase()}"`);
+    }
+  });
+
   it('are skipped, and counted, without a media folder or ffmpeg', () => {
     expect(counts).toMatchObject({ clips: 0, clipsSkipped: CLIPS });
   });
@@ -352,6 +360,7 @@ describe('workout videos', () => {
       const show = await request(app).get(`/show/${encodeURIComponent(card.id.replace('files:', ''))}/playable`);
       expect(show.status).toBe(200);
       expect(show.body.info.type).toBe('show');
+      expect(fs.readFileSync(path.join(mediaDir, card.id.replace('files:', ''), 'metadata.yml'), 'utf8')).toContain('placeholder: true');
       // Enough to fill the page, every one under a season with the show's poster.
       expect(show.body.items.length, card.label).toBeGreaterThanOrEqual(10);
       expect(Object.keys(show.body.parents).length, card.label).toBeGreaterThan(1);
@@ -369,7 +378,7 @@ describe('workout videos', () => {
     }
     const outside = path.join(mediaDir, 'video/home-movies');
     fs.mkdirSync(outside, { recursive: true });
-    fs.copyFileSync(path.join(mediaDir, CLIP_LIBRARY, 'stretch/honey-pot-stretches/01-reach-for-the-shelf.mp4'), path.join(outside, 'birthday.mp4'));
+    fs.copyFileSync(path.join(mediaDir, CLIP_LIBRARY, 'stretch/honey-pot-stretches/01-warm-up.mp4'), path.join(outside, 'birthday.mp4'));
     expect((await request(app).get(`/show/${encodeURIComponent('video/home-movies')}/playable`)).status).toBe(403);
 
     vi.useFakeTimers({ now: new Date(TODAY + 'T23:00:00Z'), toFake: ['Date'] });
