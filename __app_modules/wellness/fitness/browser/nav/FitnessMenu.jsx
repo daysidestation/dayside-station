@@ -3,6 +3,7 @@ import { Alert, Text } from '@mantine/core';
 import MenuGridSkeleton, { MenuGridSkeletonCards } from './MenuGridSkeleton.jsx';
 import { DaysideAPI, normalizeImageUrl } from '@/lib/api.mjs';
 import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
+import { bareContentId } from "../lib/contentRef.js";
 import FitnessModuleMenu from "./FitnessModuleMenu.jsx";
 import { FitnessNotSetUp, isFitnessNotSetUp } from "./FitnessNotSetUp.jsx";
 import "./FitnessMenu.scss";
@@ -270,7 +271,7 @@ const FitnessMenu = ({ deniedShows, activeCollection, onContentSelect, setFitnes
 
   const shows = menuItems.filter(item => {
     if (item.type && item.type !== 'show') return true;
-    const id = String(item.contentId || item.plex || item.id).replace(/^[a-z]+:/i, '');
+    const id = bareContentId(item.contentId || item.plex || item.id);
     return !deniedShows?.has(id);
   });
   const collectionName = selectedCollection?.name || 'Fitness Shows';

@@ -1,6 +1,8 @@
 /** Opaque public-resource references projected into URLs at an outer boundary. */
-export const displayImageRef = (source, id) => ({ kind: 'display-image', source, id: String(id) });
-export const contentImageRef = (source, id) => ({ kind: 'content-image', source, id: String(id) });
+// An id may carry its own source (`starter:fitness/x`); the reference names it once.
+const localPart = (source, id) => (String(id).startsWith(`${source}:`) ? String(id).slice(`${source}:`.length) : String(id));
+export const displayImageRef = (source, id) => ({ kind: 'display-image', source, id: localPart(source, id) });
+export const contentImageRef = (source, id) => ({ kind: 'content-image', source, id: localPart(source, id) });
 export const userAvatarRef = (userId) => ({ kind: 'user-avatar', userId: String(userId) });
 export const feedbackItemRef = (app, id) => ({ kind: 'feedback-item', app: String(app), id: String(id) });
 export const schoolArtifactRef = (artifactId, variant) => ({ kind: 'school-artifact', artifactId: String(artifactId), variant });

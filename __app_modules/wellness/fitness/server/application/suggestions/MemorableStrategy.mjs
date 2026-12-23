@@ -92,6 +92,8 @@ export class MemorableStrategy {
           item = await contentCatalog.describeItem(cid);
           description = item?.description || null;
         } catch { /* proceed without description */ }
+        // An installed show that was withdrawn or disabled is not offered again.
+        if (contentCatalog.readsLive?.(cid) && !item?.title) continue;
         if (item && !isSuggestibleEpisode(item, suggestionPolicy)) continue;
         if (showRef) {
           try {

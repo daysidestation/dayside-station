@@ -342,7 +342,8 @@ describe('workout videos', () => {
 
     const everything = settings.content.nav_items.find((item) => item.type === 'collection_group').target.collection_ids;
     const categories = settings.content.nav_items.filter((item) => item.type === 'collection').map((item) => item.target.collection_id);
-    expect(everything).toEqual(categories);
+    // Workout shows installed from the Starter Library come last.
+    expect(everything).toEqual([...categories, 'starter:fitness']);
     // The app opens a group by asking for each of its folders.
     const cards = [];
     for (const category of categories) {

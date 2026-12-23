@@ -70,7 +70,7 @@ content:
   voice_memo_prompt_threshold_seconds: 480
   nav_items:
     - { name: Home, type: screen, icon: home, order: 0, target: { screen_id: home } }
-    - { name: All Shows, type: collection_group, icon: star, order: 10, target: { collection_ids: [video/workouts/strength, video/workouts/cardio, video/workouts/mma, video/workouts/short, video/workouts/cycling, video/workouts/conditioning, video/workouts/dance, video/workouts/stretch, video/workouts/easy, video/workouts/kids] } }
+    - { name: All Shows, type: collection_group, icon: star, order: 10, target: { collection_ids: [video/workouts/strength, video/workouts/cardio, video/workouts/mma, video/workouts/short, video/workouts/cycling, video/workouts/conditioning, video/workouts/dance, video/workouts/stretch, video/workouts/easy, video/workouts/kids, "starter:fitness"] } } # starter:fitness: workout shows installed from the Starter Library
     - { name: Strength, type: collection, icon: weights, order: 20, target: { collection_id: video/workouts/strength } }
     - { name: Cardio, type: collection, icon: cardio, order: 30, target: { collection_id: video/workouts/cardio } }
     - { name: MMA, type: collection, icon: mma, order: 40, target: { collection_id: video/workouts/mma } }

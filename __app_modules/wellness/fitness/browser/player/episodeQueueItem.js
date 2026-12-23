@@ -19,6 +19,7 @@
  */
 
 import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
+import { bareContentId } from '../lib/contentRef.js';
 
 /** Containers whose items belong to other shows. */
 const AGGREGATE_TYPES = new Set(['playlist', 'collection']);
@@ -26,7 +27,7 @@ const AGGREGATE_TYPES = new Set(['playlist', 'collection']);
 /** The grid group an item is listed under: a playlist page, else its season. */
 export const gridGroupIdOf = (item) => item?.groupId ?? item?.parentId ?? null;
 
-const stripSource = (id) => (id == null ? null : String(id).replace(/^[a-z]+:/i, ''));
+const stripSource = (id) => (id == null ? null : bareContentId(id));
 
 /**
  * @param {Object} args

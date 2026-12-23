@@ -1,4 +1,5 @@
 import { queueStartsWith } from './lib/castReplace.js';
+import { bareContentId, compoundContentId, contentPath, isStarterId } from './lib/contentRef.js';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { PlaybackSurfaceProvider } from '../../../../__capabilities/playback/browser/public.mjs';
 import { MantineProvider, Text } from '@mantine/core';
@@ -931,9 +932,12 @@ const FitnessApp = () => {
     const handoff = givenHandoff
       ?? (castHandoffRef.current?.plexId === String(episodeId) ? castHandoffRef.current.start : null);
     if (castHandoffRef.current?.plexId === String(episodeId)) castHandoffRef.current = null;
+    // An installed starter show is not from the household's own source.
+    const itemSource = isStarterId(episodeId) ? 'starter' : contentSource;
+    const itemPath = contentPath(contentSource, episodeId);
     try {
       // Fetch episode metadata from API to get labels for governance
-      const response = await DaysideAPI(`api/v1/info/${contentSource}/${episodeId}`);
+      const response = await DaysideAPI(`api/v1/info/${itemPath}`);
 
       if (!response || response.error) {
         logger.warn('fitness-play-url-no-metadata', { episodeId, error: response?.error });
@@ -941,18 +945,18 @@ const FitnessApp = () => {
         const contentId = String(episodeId);
         const fallbackItem = {
           id: contentId,
-          contentId: contentSource ? `${contentSource}:${contentId}` : null,
-          contentSource,
+          contentId: contentSource ? compoundContentId(contentSource, contentId) : null,
+          contentSource: itemSource,
           type: 'episode',
           title: `Episode ${episodeId}`,
-          videoUrl: DaysideMediaPath(`api/v1/play/${contentSource}/${episodeId}`),
+          videoUrl: DaysideMediaPath(`api/v1/play/${itemPath}`),
           thumbId: episodeId,
-          image: DaysideMediaPath(`api/v1/display/${contentSource}/${episodeId}`),
+          image: DaysideMediaPath(`api/v1/display/${itemPath}`),
           ...(schoolSegment ? { schoolSegment } : {}),
           ...handoffFields(handoff),
         };
         setFitnessPlayQueue((previous) => append ? [...previous, fallbackItem] : [fallbackItem]);
-        logger.info('fitness-play-url-started-fallback', { episodeId, contentSource });
+        logger.info('fitness-play-url-started-fallback', { episodeId, contentSource: itemSource });
         return true;
       }
 
@@ -976,15 +980,17 @@ const FitnessApp = () => {
       const contentId = String(response.key || episodeId);
       const queueItem = {
         id: contentId,
-        contentId: contentSource ? `${contentSource}:${contentId}` : null,
-        contentSource,
+        contentId: contentSource ? compoundContentId(contentSource, contentId) : null,
+        contentSource: itemSource,
         type: response.type || 'episode',
         title: response.title || `Episode ${episodeId}`,
         grandparentTitle: response.metadata?.grandparentTitle || null,
         parentTitle: response.metadata?.parentTitle || null,
-        videoUrl: response.mediaUrl || DaysideMediaPath(`api/v1/play/${contentSource}/${episodeId}`),
+        // The session save fills in a Plex item's show later; a starter item brings its own.
+        ...(itemSource === 'starter' ? { grandparentId: response.metadata?.grandparentId } : {}),
+        videoUrl: response.mediaUrl || DaysideMediaPath(`api/v1/play/${itemPath}`),
         thumbId: response.metadata?.thumbId || response.thumbId || episodeId,
-        image: response.image || DaysideMediaPath(`api/v1/display/${contentSource}/${episodeId}`),
+        image: response.image || DaysideMediaPath(`api/v1/display/${itemPath}`),
         labels: response.labels || response.metadata?.labels || [],
         summary: response.metadata?.summary || null,
         duration: Number(response.duration ?? response.metadata?.duration ?? 0) || null,
@@ -995,10 +1001,10 @@ const FitnessApp = () => {
       };
 
       setFitnessPlayQueue((previous) => append ? [...previous, queueItem] : [queueItem]);
-      logger.info('fitness-play-url-started', { episodeId, contentSource, hasLabels: queueItem.labels.length > 0 });
+      logger.info('fitness-play-url-started', { episodeId, contentSource: itemSource, hasLabels: queueItem.labels.length > 0 });
       return true;
     } catch (err) {
-      logger.error('fitness-play-url-error', { episodeId, contentSource, error: err.message });
+      logger.error('fitness-play-url-error', { episodeId, contentSource: itemSource, error: err.message });
       navigate('/fitness', { replace: true });
       return false;
     }
@@ -1209,7 +1215,7 @@ const FitnessApp = () => {
                       : null))
         };
     setFitnessPlayQueue(prev => [...prev, normalized]);
-    const episodeId = String(queueItem.id).replace(/^[a-z]+:/i, '');
+    const episodeId = bareContentId(queueItem.id);
     if (episodeId) {
       navigate(`/fitness/play/${episodeId}`, { replace: true });
     }
@@ -1319,7 +1325,7 @@ const FitnessApp = () => {
 
       case 'show': {
         // Extract local ID from contentId or legacy plex key
-        const showId = String(target.contentId || target.plex || target.id).replace(/^[a-z]+:/i, '');
+        const showId = bareContentId(target.contentId || target.plex || target.id);
         setSelectedShow(showId);
         setSelectedEpisodeId(target.episodeId || null);
         setCurrentView('show');
@@ -1329,7 +1335,7 @@ const FitnessApp = () => {
 
       case 'movie': {
         //send directly to player queue
-        const movieId = String(target.contentId || target.plex || target.id).replace(/^[a-z]+:/i, '');
+        const movieId = bareContentId(target.contentId || target.plex || target.id);
         // Boundary normalize: prefer existing prefixed id, else synthesize from plex
         // field, else from a bare numeric id. Otherwise leave null and rely on the
         // read-side fallback chain.
@@ -1879,7 +1885,7 @@ const FitnessApp = () => {
                     viewportRef={viewportRef}
                     setFitnessPlayQueue={setFitnessPlayQueue}
                     onPlay={(episode) => {
-                      const episodeId = String(episode.contentId || episode.plex || episode.id).replace(/^[a-z]+:/i, '');
+                      const episodeId = bareContentId(episode.contentId || episode.plex || episode.id);
                       if (episodeId) {
                         navigate(`/fitness/play/${episodeId}`, { replace: true });
                       }

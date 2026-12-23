@@ -16,6 +16,10 @@ export class FitnessContentService {
     return config;
   }
 
+  async #unserved(contentId) {
+    return !this.contentCatalog || await this.contentCatalog.serves?.(contentId) === false;
+  }
+
   async getGovernedContent(householdId, limit) {
     if (!this.contentAccessAvailable) return { kind: 'registry_unconfigured' };
     const config = this.fitnessConfigService?.getNormalizedConfig(householdId);
@@ -27,7 +31,7 @@ export class FitnessContentService {
         body: { items: [], governanceConfig: { labels: [], types: governedTypes }, message: 'No governed labels configured' },
       };
     }
-    if (!this.contentCatalog) return { kind: 'adapter_unconfigured' };
+    if (await this.#unserved()) return { kind: 'adapter_unconfigured' };
     const items = await this.contentCatalog.getGovernedItems(governedLabels, { types: governedTypes, limit });
     return {
       kind: 'found',
@@ -37,7 +41,7 @@ export class FitnessContentService {
 
   async getShow(id) {
     if (!this.contentAccessAvailable) return { kind: 'registry_unconfigured' };
-    if (!this.contentCatalog) return { kind: 'adapter_unconfigured' };
+    if (await this.#unserved(id)) return { kind: 'adapter_unconfigured' };
     const compoundId = this.contentCatalog.canonicalize(id).contentId;
     const item = await this.contentCatalog.getItem(compoundId);
     if (!item) return { kind: 'not_found' };
@@ -47,7 +51,7 @@ export class FitnessContentService {
 
   async listMenu(id) {
     if (!this.contentAccessAvailable) return { kind: 'registry_unconfigured' };
-    if (!this.contentCatalog) return { kind: 'adapter_unconfigured' };
+    if (await this.#unserved(id)) return { kind: 'adapter_unconfigured' };
     return { kind: 'found', items: await this.contentCatalog.listCollectionItems(id) };
   }
 }

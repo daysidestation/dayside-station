@@ -18,6 +18,7 @@ import { useGamepadKeys } from "../lib/useGamepadKeys.js";
 import getLogger from '@/lib/logging/Logger.js';
 import { isGovernedContainer } from "../hooks/fitness/governedContent.js";
 import { gridBadge } from "../lib/episodeHistory.js";
+import { bareContentId } from "../lib/contentRef.js";
 import { RiderStack } from "./EpisodeHistory.jsx";
 import EpisodePanel from "./EpisodePanel.jsx";
 
@@ -170,9 +171,9 @@ export function useDeniedShows(config) {
 }
 
 const FitnessShow = ({ deniedShows, showId: rawShowId, episodeId: preSelectEpisodeId, onBack: _onBack, viewportRef, setFitnessPlayQueue, onPlay }) => {
-  // Parse showId - strip any prefix (e.g., "plex:662027" -> "662027")
+  // Parse showId - strip the source (e.g., "plex:662027" -> "662027"); a starter id stays whole
   // The fitness API knows its content source, so only the source's own id is needed
-  const showId = rawShowId?.replace(/^[a-z]+:/i, '') || rawShowId;
+  const showId = rawShowId ? bareContentId(rawShowId) : rawShowId;
 
   const [showData, setShowData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -337,7 +338,7 @@ const FitnessShow = ({ deniedShows, showId: rawShowId, episodeId: preSelectEpiso
       
       // Auto-select pre-specified episode or fall back to first
       if (response.items && response.items.length > 0) {
-        const preSelectLocalId = preSelectEpisodeId?.replace(/^[a-z]+:/i, '');
+        const preSelectLocalId = preSelectEpisodeId ? bareContentId(preSelectEpisodeId) : null;
         const preSelected = preSelectLocalId
           ? response.items.find(ep => ep.localId === preSelectLocalId || ep.id === preSelectEpisodeId)
           : null;
@@ -388,7 +389,7 @@ const FitnessShow = ({ deniedShows, showId: rawShowId, episodeId: preSelectEpiso
     if (typeof window === 'undefined') return undefined;
     const handleRefresh = (event) => {
       const targetId = event?.detail?.showId || event?.detail?.id || null;
-      if (targetId && String(targetId).replace(/^[a-z]+:/i, '') !== String(showId)) return;
+      if (targetId && bareContentId(targetId) !== String(showId)) return;
       fetchShowData();
       setHistoryRefresh((n) => n + 1);
     };

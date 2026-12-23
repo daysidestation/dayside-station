@@ -64,6 +64,33 @@ it('opens by folder path and plays from the files source, asking Plex for nothin
   expect(fetchSpy.mock.calls.filter(([url]) => String(url).includes('plex'))).toEqual([]);
 });
 
+it('opens an installed starter show by its whole id and queues its episode', async () => {
+  const show = 'starter:fitness/drills';
+  const episode = `${show}/s01/e01`;
+  DaysideAPI.mockClear();
+  DaysideAPI.mockImplementation(async (url) => (url.includes('/playable') ? {
+    info: { type: 'show', title: 'Drills', labels: [] },
+    parents: { [`${show}/s01`]: { index: 1, title: 'Block 1', thumbnail: '/block-1.png', type: 'season' } },
+    items: [{
+      id: episode, label: 'Drill 1', type: 'episode', itemIndex: 1, duration: 60, image: 'drill.png',
+      parentId: `${show}/s01`, parentIndex: 1, parentTitle: 'Block 1',
+      grandparentId: show, grandparentTitle: 'Drills', play: { contentId: episode, starter: episode },
+    }],
+  } : { episodes: {} }));
+  const setFitnessPlayQueue = vi.fn();
+  const { container } = render(<FitnessShow showId={show} setFitnessPlayQueue={setFitnessPlayQueue} onPlay={vi.fn()} onBack={() => {}} />);
+  await waitFor(() => expect(container.querySelector('[data-testid="play-episode-button"]')).toBeTruthy());
+  expect(DaysideAPI.mock.calls[0][0]).toBe('/api/v1/fitness/show/starter%3Afitness%2Fdrills/playable');
+  const button = container.querySelector('[data-testid="play-episode-button"]');
+  fireEvent.pointerDown(button);
+  if (!setFitnessPlayQueue.mock.calls.length) fireEvent.click(button);
+  const [queued] = setFitnessPlayQueue.mock.calls[0][0];
+  expect(queued).toMatchObject({
+    id: episode, contentId: episode, mediaUrl: `/api/v1/stream/${episode}`,
+    showId: show, showImage: `display:${show}`, seasonImage: '/block-1.png', launchContext: { type: 'show', id: show },
+  });
+});
+
 it('shows the season with the show poster it was given', async () => {
   const season = (index) => ({ parentId: `files:${FOLDER}/season-${index}`, parentIndex: index, parentTitle: `Season ${index}`, parentThumb: '/poster.jpg' });
   DaysideAPI.mockImplementation(async (url) => (url.includes('/playable') ? {
