@@ -112,7 +112,7 @@ function showcaseStation(base) {
 
 async function fixture(onDispose) {
   vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected external fixture request'));
-  const base = realpathSync(mkdtempSync('/tmp/rc08-'));
+  const base = realpathSync(mkdtempSync('/tmp/ri-'));
   const root = path.join(base, 'control');
   mkdirSync(root, { mode: 0o700 });
   const receivers = [];

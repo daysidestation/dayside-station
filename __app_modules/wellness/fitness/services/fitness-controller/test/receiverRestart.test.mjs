@@ -180,12 +180,12 @@ test('collector startup bounds an unresponsive socket lock helper and reaps it',
   mkdirSync(bin, { mode: 0o700 });
   writeFileSync(path.join(bin, 'python3'), [
     '#!/bin/sh',
-    'echo "$$" > "$RC06_FIXTURE_HELPER_PID"',
+    'echo "$$" > "$FIXTURE_HELPER_PID"',
     'exec /bin/sleep 30',
     '',
   ].join('\n'), { mode: 0o700 });
   try {
-    const failed = await launch('', { ...process.env, PATH: bin, RC06_FIXTURE_HELPER_PID: pidFile });
+    const failed = await launch('', { ...process.env, PATH: bin, FIXTURE_HELPER_PID: pidFile });
     assert.equal(failed.ready, false);
     assert.deepEqual(await failed.exited, [0, null]);
     assert.throws(() => lstatSync(socket), { code: 'ENOENT' });
