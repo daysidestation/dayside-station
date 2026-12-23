@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { provisionRecordingRuntime } from '../../../__app_modules/wellness/recording/server/composition-runtime.mjs';
 import { jobsFor } from './install.mjs';
 
 const secret = () => randomBytes(32).toString('hex');
@@ -61,4 +62,10 @@ export function configureEverything(env) {
   write('household/economy/config', { week_close: { cron: '0 3 1 1 *' }, digest: { cron: '0 3 1 1 *' } });
   write('household/newsreporter/config', { sample: { schedule: '0 3 1 1 *' } });
   write('household/triage/config', { triage: { enabled: true, users: { admin: { schedule: '0 3 1 1 *' } } } });
+  // Simulated recording only. Its directory stays outside the data tree.
+  const recordingRoot = join(realpathSync(env.HOME), 'recording');
+  mkdirSync(recordingRoot, { mode: 0o700 });
+  const recording = { mode: 'synthetic', root: recordingRoot, participantId: 'admin', instanceId: 'rehearsal', screenId: 'den', displayPort: 23117 };
+  provisionRecordingRuntime(recording, recording);
+  appendFileSync(join(data, 'system/config/system.yml'), '\nrecording: ' + JSON.stringify(recording) + '\n');
 }
