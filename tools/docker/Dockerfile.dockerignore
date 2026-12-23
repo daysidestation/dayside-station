@@ -101,6 +101,13 @@ __app_modules/wellness/fitness/services/*
 !__app_modules/wellness/fitness/services/fitness-controller/
 __app_modules/wellness/fitness/services/fitness-controller/*
 !__app_modules/wellness/fitness/services/fitness-controller/simulation.mjs
+# The station's recording runtime shares the controller's receiver protocol:
+# these three files import only Node built-ins and each other.
+!__app_modules/wellness/fitness/services/fitness-controller/src/
+__app_modules/wellness/fitness/services/fitness-controller/src/*
+!__app_modules/wellness/fitness/services/fitness-controller/src/receiverControl.mjs
+!__app_modules/wellness/fitness/services/fitness-controller/src/receiverSocket.mjs
+!__app_modules/wellness/fitness/services/fitness-controller/src/recordingSampleProjection.mjs
 __app_modules/*/*/integrations/
 __app_modules/*/*/android/
 __app_modules/*/*/macos/
