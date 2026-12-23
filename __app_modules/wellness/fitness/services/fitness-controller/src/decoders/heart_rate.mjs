@@ -21,31 +21,11 @@ export class BleHeartRateDecoder {
   }
 
   processPacket(data) {
-    if (!data || data.length < 2) return null;
+    const reading = decodeBleHeartRate(data);
+    if (!reading) return null;
 
-    const flags = data[0];
-    const isUint16 = flags & 0x01;
-    const sensorContactSupported = (flags >> 1) & 0x01;
-    const sensorContactDetected = (flags >> 2) & 0x01;
-
-    // A strap that can sense skin contact and says it has none is not reading a
-    // heart: whatever value it sends is a held/replayed number, not a beat.
-    if (sensorContactSupported && !sensorContactDetected) return null;
-
-    let hr;
-    if (isUint16) {
-      if (data.length < 3) return null;
-      hr = data[1] | (data[2] << 8);
-    } else {
-      hr = data[1];
-    }
-
-    // Reject physiologically implausible HR (dropped contact reads 0; phantom
-    // straps emit junk lows like 10/11). Keep in sync with ant.mjs HR gate.
-    if (hr < 50 || hr > 230) return null;
-
-    this.lastHR = hr;
-    this.sensorContact = sensorContactSupported ? !!sensorContactDetected : true;
+    this.lastHR = reading.hr;
+    this.sensorContact = reading.sensorContact;
     this.lastPacketTime = Date.now();
 
     return {
@@ -76,4 +56,31 @@ export class BleHeartRateDecoder {
     this.sensorContact = false;
     this.lastPacketTime = null;
   }
+}
+
+export function decodeBleHeartRate(data) {
+  if (!data || data.length < 2) return null;
+
+  const flags = data[0];
+  const isUint16 = flags & 0x01;
+  const sensorContactSupported = (flags >> 1) & 0x01;
+  const sensorContactDetected = (flags >> 2) & 0x01;
+
+  // A strap that can sense skin contact and says it has none is not reading a
+  // heart: whatever value it sends is a held/replayed number, not a beat.
+  if (sensorContactSupported && !sensorContactDetected) return null;
+
+  let hr;
+  if (isUint16) {
+    if (data.length < 3) return null;
+    hr = data[1] | (data[2] << 8);
+  } else {
+    hr = data[1];
+  }
+
+  // Reject physiologically implausible HR (dropped contact reads 0; phantom
+  // straps emit junk lows like 10/11). Keep in sync with ant.mjs HR gate.
+  if (hr < 50 || hr > 230) return null;
+
+  return { hr, sensorContact: sensorContactSupported ? !!sensorContactDetected : true };
 }

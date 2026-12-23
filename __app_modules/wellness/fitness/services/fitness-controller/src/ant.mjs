@@ -6,9 +6,12 @@
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import { createRequire } from 'module';
+import { allowsHomeSample } from "./dataPathHealth.mjs";
+import { createExactAntSources } from './exactAntSources.mjs';
 import { createCadenceGate } from "./cadenceGate.mjs";
 import { createHrBeatGate } from "./hrBeatGate.mjs";
 import { createHrSpikeGate } from "./hrSpikeGate.mjs";
+import { normalizeRecordingAntCounter, recordingAntCounterAdvances } from './recordingSampleProjection.mjs';
 
 // Raw ANT+ HR fields kept on a spike line: they tell a corrupt packet
 // (BeatCount advancing normally) from a beat misdetection.
@@ -24,6 +27,19 @@ function rawHrFields(data) {
 const execAsync = promisify(exec);
 const require = createRequire(import.meta.url);
 
+function loadExactHardware() {
+  if (require('incyclist-ant-plus/package.json').version !== '0.3.5') {
+    throw new Error('Unsupported ANT driver version for exact reception');
+  }
+  const { AntDevice } = require('incyclist-ant-plus/lib/bindings/index.js');
+  const { HeartRateSensor, CadenceSensor, Messages } = require('incyclist-ant-plus');
+  return {
+    createDevice: deviceNo => new AntDevice({ deviceNo, startupTimeout: 5000 }),
+    profiles: { HR: HeartRateSensor, CAD: CadenceSensor },
+    commands: Messages,
+  };
+}
+
 export class ANTPlusManager {
   /**
    * @param {Function} broadcastCallback
@@ -31,12 +47,19 @@ export class ANTPlusManager {
    *   logEvent ships a structured event to the app's log store. This
    *   container's own stdout never reaches it, which is how a spike packet
    *   went unrecorded on 2026-10-22.
+   *   The remaining options come from the recording receiver control. Without
+   *   them every sensor goes to home, as it always has.
    */
-  constructor(broadcastCallback, { logEvent = null } = {}) {
+  constructor(broadcastCallback, {
+    logEvent = null, allowsHome, homeAdmission, acquireHomeSource, registerReceiver, projectRecordingSample, exactInventory, antHardware,
+  } = {}) {
     this.devices = new Map(); // Map of device index -> AntDevice
     this.sensors = new Map();
     this.scanInterval = null;
     this.broadcastCallback = broadcastCallback;
+    Object.assign(this, { allowsHome, homeAdmission, acquireHomeSource, registerReceiver, projectRecordingSample, exactInventory, antHardware });
+    this.exactPools = [];
+    this.releaseReceivers = new Set();
     this._logEvent = typeof logEvent === 'function' ? logEvent : null;
     this._lastLogTime = new Map(); // Throttle logging per device
 
@@ -109,6 +132,11 @@ export class ANTPlusManager {
   _sweepPresence() {
     const now = Date.now();
     for (const [deviceId, seen] of this._presence.entries()) {
+      if (!allowsHomeSample(this.allowsHome, { transport: 'ant', deviceId, profile: seen.profile })) {
+        this._presence.delete(deviceId);
+        this._missingPulse.delete(deviceId);
+        continue;
+      }
       const outage = this._missingPulse.get(deviceId);
       if (outage && now - outage.start >= 60000) this._flushMissingPulse(deviceId, now);
       if (now - seen.lastSeen < this._absentAfterMs) continue;
@@ -132,6 +160,7 @@ export class ANTPlusManager {
   }
 
   async initialize() {
+    if (this.exactInventory) return this.initializeExact();
     console.log('🔍 Initializing ANT+ devices...');
     
     // First, check for USB devices that might be ANT+ dongles
@@ -240,14 +269,124 @@ export class ANTPlusManager {
       const channel = device.getChannel();
       console.log(`✅ ANT+ channel reserved for device ${deviceIndex}`);
 
-      // Track detected devices
-      const detectedDevices = new Map();
-      let rawDetectionCount = 0;
-      let rawDataCount = 0;
+      let ready = false;
+      const { unregister, detect, handleData } = this.createSourceHandler(deviceIndex, {
+        key: `ant:${deviceIndex}`, ready: () => ready, acquireHomeSource: this.acquireHomeSource,
+      });
+      if (unregister) {
+        const release = () => { unregister(); this.releaseReceivers.delete(release); };
+        this.releaseReceivers.add(release);
+        channel.once('close', release);
+        channel.once('error', release);
+        device.once?.('disconnect', release);
+      }
+      channel.on('detect', detect);
+      channel.on('data', (profile, deviceId, data) => handleData(profile, deviceId, data));
+
+      // Attach all available sensors dynamically (without hardcoding names)
+      const sensorEntries = Object.entries(ant)
+        .filter(([name, ctor]) => typeof ctor === 'function' && /Sensor$/.test(name));
+
+      if (sensorEntries.length === 0) {
+        console.log(`⚠️  No sensor classes found in incyclist-ant-plus export; proceeding with raw scanner`);
+      } else {
+        for (const [name, SensorClass] of sensorEntries) {
+          try {
+            const sensorInstance = new SensorClass();
+            channel.attach(sensorInstance);
+            console.log(`🔗 Attached ${name} on device ${deviceIndex}`);
+          } catch (attachErr) {
+            console.log(`⚠️  Failed to attach ${name} on device ${deviceIndex}: ${attachErr.message}`);
+          }
+        }
+      }
+      
+      console.log(`🔍 Starting ANT+ scanner for device ${deviceIndex}...`);
+      console.log(`💡 Device ${deviceIndex} ready for ANT+ devices!`);
+      
+      // Start scanning (indefinitely)
+      const started = await channel.startScanner();
+      if (started === false && unregister) throw new Error('ANT+ scanner did not start');
+      ready = true;
+      unregister?.changed();
+      await unregister?.resumeHomeInputs();
+      console.log(`✅ Scanning active on device ${deviceIndex} - waiting for broadcasts...`);
+      
+    } catch (error) {
+      console.error(`❌ Sensor setup failed on device ${deviceIndex}:`, error.message);
+      console.log(`💡 ANT+ scanning disabled on device ${deviceIndex} due to initialization failure`);
+    }
+  }
+
+  /** Handles one receiver's frames: home delivery, or the take that fences the sensor. */
+  createSourceHandler(deviceIndex, { key, ready, acquireHomeSource, sensorKind, canRenew }) {
+    // An exact channel names its sensor, so its diagnostics stay out of the logs.
+    const exact = Boolean(sensorKind);
+    const report = !exact;
+    // Track detected devices
+    const detectedDevices = new Map();
+    const recordingCounters = new Map();
+    const unregister = this.registerReceiver?.({
+      transport: 'ant', key, ready, sensorKind, canRenew,
+      ...(acquireHomeSource && {
+        // The producer opens a source-scoped subscription and retains its
+        // callback when it queues an observation. The wildcard scanner
+        // cannot relabel any of its earlier frames with this authority.
+        acquireHomeInput: (sourceKey, acquisition, signal) => {
+          const deviceId = Number(sourceKey.slice(4));
+          return acquireHomeSource({ deviceIndex, deviceId, signal, observe: (profile, data) =>
+            source.handleData(profile, deviceId, data, acquisition) });
+        },
+      }),
+      discardRecordingState: keys => {
+        for (const sourceKey of keys) {
+          const deviceId = Number(sourceKey.slice(4));
+          for (const state of [detectedDevices, recordingCounters, this._presence, this._missingPulse]) state.delete(deviceId);
+          for (const gate of [this._cadenceGate, this._hrBeatGate, this._hrSpikeGate]) gate.forget(deviceId);
+          for (const cache of [this._lastBroadcast, this._lastLogTime]) {
+            for (const entry of cache.keys()) if (entry.startsWith(`${deviceId}-`)) cache.delete(entry);
+          }
+        }
+      },
+    });
+
+    function advancingRecordingCounter(deviceId, grant, kind, counter) {
+      if (counter === null) return false;
+      const grantId = grant.acquisition.grantId;
+      const previous = recordingCounters.get(deviceId);
+      if (previous?.grantId !== grantId) {
+        recordingCounters.set(deviceId, { grantId, counter });
+        return false;
+      }
+      if (!recordingAntCounterAdvances(kind, previous.counter, counter)) return false;
+      previous.counter = counter;
+      return true;
+    }
+
+    function measureForTake(profile, deviceId, data, grant) {
+      const measuredAt = Date.now();
+      if (profile === 'HR') {
+        const kind = 'heart-rate';
+        const counter = normalizeRecordingAntCounter(kind, data?.BeatCount);
+        if (advancingRecordingCounter(deviceId, grant, kind, counter)) {
+          return { kind, measuredAt, counter, values: { bpm: data?.ComputedHeartRate ?? data?.heartRate } };
+        }
+      } else if (profile === 'CAD') {
+        const kind = 'cadence';
+        const counter = normalizeRecordingAntCounter(kind, data?.CumulativeCadenceRevolutionCount);
+        if (advancingRecordingCounter(deviceId, grant, kind, counter)) {
+          return { kind, measuredAt, counter, values: { rpm: data?.CalculatedCadence ?? data?.cadence } };
+        }
+      }
+      return null;
+    }
+
+    const source = {
+      unregister,
 
       // Enhanced event listeners with more detail (like hardware diagnostic)
-      channel.on('detect', (profile, deviceId) => {
-        rawDetectionCount++;
+      detect: (profile, deviceId) => {
+        if (!allowsHomeSample(this.allowsHome, { transport: 'ant', profile, deviceId })) return;
         const timestamp = new Date().toISOString().split('T')[1].slice(0, -5);
         
         console.log(`[${timestamp}] DETECTED ${deviceId} ${profile} (Dongle ${deviceIndex})`);
@@ -260,10 +399,15 @@ export class ANTPlusManager {
             dongleIndex: deviceIndex
           });
         }
-      });
+      },
 
-      channel.on('data', (profile, deviceId, data) => {
-        rawDataCount++;
+      handleData: (profile, deviceId, data, acquisition) => {
+        const origin = { transport: 'ant', profile, deviceId, receiverRegistration: unregister, acquisition };
+        const admission = this.homeAdmission ? this.homeAdmission(origin) : allowsHomeSample(this.allowsHome, origin);
+        if (!admission) {
+          if (!acquisition || exact) this.projectRecordingSample?.(unregister, origin, grant => measureForTake(profile, deviceId, data, grant));
+          return;
+        }
         const timestamp = new Date().toISOString().split('T')[1].slice(0, -5);
 
         // Update device data packet count
@@ -288,10 +432,10 @@ export class ANTPlusManager {
             if ('ComputedHeartRate' in data) data.ComputedHeartRate = null;
             if ('heartRate' in data) data.heartRate = null;
           }
-          if (beat.openedAfterMs !== undefined) {
+          if (report && beat.openedAfterMs !== undefined) {
             console.log(`[${timestamp}] ${deviceId} HR beat-gate open after ${beat.openedAfterMs}ms (wake; first value ${packetHr} bpm)`);
           }
-          if (beat.resumedAfterMs !== undefined) {
+          if (report && beat.resumedAfterMs !== undefined) {
             console.log(`[${timestamp}] ${deviceId} HR beat-gate kept open across a ${beat.resumedAfterMs}ms gap (beats counted through it; ${packetHr} bpm)`);
           }
         }
@@ -299,7 +443,7 @@ export class ANTPlusManager {
           const now = Date.now();
           const outage = this._missingPulse.get(deviceId) ?? { start: now, count: 0 };
           outage.count++;
-          this._missingPulse.set(deviceId, outage);
+          if (report) this._missingPulse.set(deviceId, outage);
           if (now - outage.start >= 60000) this._flushMissingPulse(deviceId, now);
           rawHr = null;
           if ('ComputedHeartRate' in data) data.ComputedHeartRate = null;
@@ -314,8 +458,8 @@ export class ANTPlusManager {
         if (rawHr !== null && hr === null) {
           if ('ComputedHeartRate' in data) data.ComputedHeartRate = null;
           if ('heartRate' in data) data.heartRate = null;
-          console.log(`[${timestamp}] ${deviceId} HR rejected: ${rawHr} bpm outside ${this._minHr}-${this._maxHr}`);
-          this._logEvent?.('warn', 'fitness.ant.hr_range_rejected', {
+          if (report) console.log(`[${timestamp}] ${deviceId} HR rejected: ${rawHr} bpm outside ${this._minHr}-${this._maxHr}`);
+          if (report) this._logEvent?.('warn', 'fitness.ant.hr_range_rejected', {
             deviceId, hr: rawHr, min: this._minHr, max: this._maxHr, raw: rawHrFields(data)
           });
         }
@@ -329,7 +473,7 @@ export class ANTPlusManager {
           beatCount: Number.isFinite(data.BeatCount) ? data.BeatCount : null,
           rangeRejected: rawHr !== null && hr === null
         });
-        if (spike.verdict === 'held' || spike.verdict === 'confirmed' || spike.verdict === 'rejected') {
+        if (report && (spike.verdict === 'held' || spike.verdict === 'confirmed' || spike.verdict === 'rejected')) {
           const raw = rawHrFields(data);
           console.log(`[${timestamp}] ${deviceId} HR spike ${spike.verdict}: held ${spike.heldHr} bpm, previous ${spike.previousHr} bpm (${spike.previousAgeMs}ms ago) raw=${JSON.stringify(raw)}`);
           this._logEvent?.(spike.verdict === 'confirmed' ? 'info' : 'warn', `fitness.ant.hr_spike_${spike.verdict}`, {
@@ -366,7 +510,7 @@ export class ANTPlusManager {
         });
         // Make downstream consumers (the app's DeviceManager) see the gated value.
         if (cadence !== null) data.CalculatedCadence = cadence;
-        if (rawCadence !== null && rawCadence > 0 && cadence === 0) {
+        if (report && rawCadence !== null && rawCadence > 0 && cadence === 0) {
           console.log(`[${timestamp}] ${deviceId} cadence revolution-stall → 0 (was ${Math.round(rawCadence)}, revs=${revolutionCount})`);
         }
 
@@ -385,13 +529,13 @@ export class ANTPlusManager {
         this._lastBroadcast.set(dedupeKey, { ts: now, hr, cadence, power });
 
         // Presence: the arrival/departure trail this bridge never kept.
-        this._notePresence(deviceId, profile, now);
+        if (report) this._notePresence(deviceId, profile, now);
 
         // Only log meaningful changes (throttle to reduce spam)
         const lastLog = this._lastLogTime.get(dedupeKey) || 0;
 
         // Log at most once per second per device
-        if (now - lastLog > 1000) {
+        if (report && now - lastLog > 1000) {
           this._lastLogTime.set(dedupeKey, now);
 
           // Build compact log line
@@ -412,41 +556,49 @@ export class ANTPlusManager {
           deviceId,
           dongleIndex: deviceIndex,
           data
-        });
-      });
-
-      // Attach all available sensors dynamically (without hardcoding names)
-      const sensorEntries = Object.entries(ant)
-        .filter(([name, ctor]) => typeof ctor === 'function' && /Sensor$/.test(name));
-
-      if (sensorEntries.length === 0) {
-        console.log(`⚠️  No sensor classes found in incyclist-ant-plus export; proceeding with raw scanner`);
-      } else {
-        for (const [name, SensorClass] of sensorEntries) {
-          try {
-            const sensorInstance = new SensorClass();
-            channel.attach(sensorInstance);
-            console.log(`🔗 Attached ${name} on device ${deviceIndex}`);
-          } catch (attachErr) {
-            console.log(`⚠️  Failed to attach ${name} on device ${deviceIndex}: ${attachErr.message}`);
-          }
-        }
-      }
-      
-      console.log(`🔍 Starting ANT+ scanner for device ${deviceIndex}...`);
-      console.log(`💡 Device ${deviceIndex} ready for ANT+ devices!`);
-      
-      // Start scanning (indefinitely)
-      await channel.startScanner();
-      console.log(`✅ Scanning active on device ${deviceIndex} - waiting for broadcasts...`);
-      
-    } catch (error) {
-      console.error(`❌ Sensor setup failed on device ${deviceIndex}:`, error.message);
-      console.log(`💡 ANT+ scanning disabled on device ${deviceIndex} due to initialization failure`);
-    }
+        }, origin);
+      },
+    };
+    return source;
   }
 
-  broadcastFitnessData(data) {
+  async initializeExact() {
+    const hardware = this.antHardware ?? loadExactHardware();
+    for (const { deviceIndex, sources } of this.exactInventory) {
+      let device;
+      try {
+        device = hardware.createDevice(deviceIndex);
+        if (await device.open() !== true) continue;
+        const pool = createExactAntSources({ device, equipment: sources, profiles: hardware.profiles, commands: hardware.commands });
+        this.devices.set(deviceIndex, device);
+        this.exactPools.push(pool);
+        for (const { deviceId, profile } of sources) {
+          const onUnexpectedClose = () => unregister?.invalidate();
+          const { unregister, handleData } = this.createSourceHandler(deviceIndex, {
+            key: `ant:device:${deviceId}`,
+            ready: () => pool.isLive(deviceId),
+            sensorKind: profile === 'HR' ? 'heart-rate' : 'cadence',
+            canRenew: () => pool.canRenew(deviceId),
+            acquireHomeSource: ({ deviceId, signal, observe }) => pool.acquire(deviceId, observe, { signal, onUnexpectedClose }),
+          });
+          if (unregister) this.releaseReceivers.add(unregister);
+          try {
+            await pool.acquire(deviceId, (actualProfile, data) => handleData(actualProfile, deviceId, data), { onUnexpectedClose });
+            unregister?.changed();
+            await unregister?.resumeHomeInputs();
+          } catch {
+            this._logEvent?.('warn', 'fitness.ant.exact_source_unavailable');
+          }
+        }
+      } catch {
+        if (device && !this.devices.has(deviceIndex)) await device.close().catch(() => {});
+        this._logEvent?.('warn', 'fitness.ant.exact_receiver_unavailable');
+      }
+    }
+    return this.devices.size > 0;
+  }
+
+  broadcastFitnessData(data, origin) {
     const message = {
       topic: 'fitness',
       source: 'fitness',
@@ -457,14 +609,19 @@ export class ANTPlusManager {
 
     // Call the broadcast callback
     if (this.broadcastCallback) {
-      this.broadcastCallback(message);
+      this.broadcastCallback(message, origin);
     }
   }
 
   // Cleanup method
   async cleanup() {
     this.stopPresenceSweep();
-    for (const id of this._missingPulse.keys()) this._flushMissingPulse(id, Date.now());
+    for (const id of this._missingPulse.keys()) {
+      if (allowsHomeSample(this.allowsHome, { transport: 'ant', deviceId: id })) this._flushMissingPulse(id, Date.now());
+    }
+    for (const release of this.releaseReceivers) release();
+    this.releaseReceivers.clear();
+    await Promise.all(this.exactPools.splice(0).map(pool => pool.close()));
     for (const [deviceIndex, device] of this.devices) {
       try {
         await device.close();

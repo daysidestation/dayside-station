@@ -21,6 +21,7 @@ export function createCadenceGate({ revStaleMs = 5000, maxRevStaleMs = 6000 } = 
   const state = new Map(); // deviceId -> { lastRevCount, lastRevChangeTs }
 
   return {
+    forget: deviceId => state.delete(deviceId),
     /**
      * @param {string} deviceId
      * @param {{calculatedCadence: number|null, revolutionCount: number|null|undefined, now: number}} sample

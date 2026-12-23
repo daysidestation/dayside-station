@@ -23,10 +23,26 @@ export function createDataPathHealth({ bootId, now = () => performance.now() }) 
   };
 }
 
+export function allowsHomeSample(policy, origin) {
+  if (policy === undefined) return true;
+  try {
+    return policy(origin) === true;
+  } catch {
+    return false;
+  }
+}
+
 /** The server and synthetic relay tests use this same real sample boundary. */
-export function createFitnessDataBroadcaster({ health, getSocket, openState, logEvent = () => {} }) {
-  return function broadcastFitnessData(message) {
-    const metadata = health.received();
+export function createFitnessDataBroadcaster({ health, getSocket, openState, allowsHome, homeAdmission, logEvent = () => {} }) {
+  return function broadcastFitnessData(message, origin) {
+    let admission;
+    try {
+      admission = homeAdmission ? homeAdmission(origin) : allowsHomeSample(allowsHome, origin);
+    } catch {
+      return;
+    }
+    if (!admission) return;
+    const metadata = { ...health.received(), ...(admission.homeSessionId && { homeSessionId: admission.homeSessionId }) };
     const socket = getSocket();
     if (!socket || socket.readyState !== openState) return;
     const failed = () => {

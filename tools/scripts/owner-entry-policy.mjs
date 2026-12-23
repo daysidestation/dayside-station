@@ -713,6 +713,8 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/wellness/fitness/server/application-services-session-service.mjs': 'application',
   '__app_modules/wellness/fitness/server/application-session-records.mjs': 'application',
   '__app_modules/wellness/fitness/server/composition-fitness-api.mjs': 'composition',
+  '__app_modules/wellness/fitness/server/composition-receiver-acquisition.mjs': 'composition',
+  '__app_modules/wellness/fitness/server/domain-recording-sample.mjs': 'domain',
   '__app_modules/wellness/fitness/server/domain-services-activity-session-match.mjs': 'domain',
   '__app_modules/wellness/fitness/server/domain-services-select-primary-media.mjs': 'domain',
   '__app_modules/wellness/fitness/server/domain-services-session-integrity.mjs': 'domain',
