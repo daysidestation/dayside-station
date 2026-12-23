@@ -40,8 +40,10 @@
  *                          The speed CONTROL is hidden by `config.locked`
  *                          holding `rate`, not by the rate being absent.
  *   - config.locked        every lockable control (shuffle, repeat,
- *                          queueEdit, rate, subtitles, input): a speaker
- *                          answers each with 422.
+ *                          queueEdit, rate, subtitles, input) except repeat
+ *                          when the hub lists `repeat` and the lane supports
+ *                          it (not a wind-down lane; lockedControlsFor): a
+ *                          speaker answers a locked one with 422.
  *   - lane                 the hub's own status of the lane in every state:
  *                          `{code, detail, linked, sinkLive, dispatchId}`.
  *                          A cast reads it to tell connecting / loading /
@@ -74,8 +76,8 @@ import { presentedMedia } from '../../../../../../../shared/contracts/media/item
 export const SPEAKER_DEVICE_ID_PREFIX = HUB_SPEAKER_ID_PREFIX;
 
 /**
- * Controls a speaker refuses (422 UNSUPPORTED), published as
- * `config.locked` so a remote can hide them: all of them.
+ * Every control a speaker can refuse (422 UNSUPPORTED). What a lane publishes
+ * as `config.locked` is lockedControlsFor(): all of these, or all but repeat.
  */
 export const SPEAKER_LOCKED_CONTROLS = Object.freeze([...LOCKABLE_CONTROLS]);
 
