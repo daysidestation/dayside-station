@@ -1,0 +1,2055 @@
+{
+  "id": "fitness-shows",
+  "version": "1",
+  "category": "fitness",
+  "bytes": 552054779,
+  "requires": [],
+  "releaseStatus": "pending-rights",
+  "items": [
+    {
+      "id": "astronaut-workout",
+      "kind": "show",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/astronaut-workout",
+      "metadata": {
+        "title": "Astronaut Workout",
+        "description": "NASA astronaut Mike Hopkins trains on the ground and in orbit. Public domain footage from NASA."
+      },
+      "assets": [
+        {
+          "id": "astronaut-workout-poster",
+          "editionId": "astronaut-workout-poster-edition-1",
+          "path": "astronaut-workout.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 351621,
+          "sha256": "e2c36d87e3124a3c45c18ccebb86c74231654ad52a01c587c9c7bf7c33eb0678",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            "source": "https://commons.wikimedia.org/wiki/File:ISS_Expedition_30_Burbank_exercises.jpg",
+            "sourceSha1": "51586668cce50895585676605437e0de223c5f26",
+            "creator": "NASA",
+            "attribution": "Photo: NASA. Public domain.",
+            "parts": [
+              "one photograph, with a title added"
+            ],
+            "modified": true,
+            "changes": "Cropped to 2:3, darkened toward the bottom, and the show title and a tagline set over it.",
+            "notes": "No NASA logo or insignia is used on its own, and no endorsement is claimed."
+          }
+        }
+      ]
+    },
+    {
+      "id": "astronaut-workout-s01",
+      "kind": "season",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/astronaut-workout/s01",
+      "metadata": {
+        "title": "In Orbit",
+        "showId": "starter:fitness/astronaut-workout",
+        "showTitle": "Astronaut Workout",
+        "index": 1
+      },
+      "assets": [
+        {
+          "id": "astronaut-workout-s01-poster",
+          "editionId": "astronaut-workout-s01-poster-edition-1",
+          "path": "astronaut-workout-s01.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 351621,
+          "sha256": "e2c36d87e3124a3c45c18ccebb86c74231654ad52a01c587c9c7bf7c33eb0678",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            "source": "https://commons.wikimedia.org/wiki/File:ISS_Expedition_30_Burbank_exercises.jpg",
+            "sourceSha1": "51586668cce50895585676605437e0de223c5f26",
+            "creator": "NASA",
+            "attribution": "Photo: NASA. Public domain.",
+            "parts": [
+              "one photograph, with a title added"
+            ],
+            "modified": true,
+            "changes": "Cropped to 2:3, darkened toward the bottom, and the show title and a tagline set over it.",
+            "notes": "No NASA logo or insignia is used on its own, and no endorsement is claimed."
+          }
+        }
+      ]
+    },
+    {
+      "id": "astronaut-workout-s01-e01",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/astronaut-workout/s01/e01",
+      "metadata": {
+        "title": "Workout in Space 1",
+        "creator": "NASA Johnson",
+        "duration": 140,
+        "showId": "starter:fitness/astronaut-workout",
+        "seasonId": "starter:fitness/astronaut-workout/s01",
+        "showTitle": "Astronaut Workout",
+        "seasonTitle": "In Orbit",
+        "index": 1,
+        "parentIndex": 1
+      },
+      "assets": [
+        {
+          "id": "astronaut-workout-s01-e01-video",
+          "editionId": "astronaut-workout-s01-e01-video-edition-1",
+          "path": "astronaut-workout-02-workout-in-space-1.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "astronaut-workout-s01-e01-poster"
+          ],
+          "bytes": 51760998,
+          "sha256": "2436b0cbe99ac8dbd6065bbaa22e4b82ad4ac8410c39713bc04c92d076972a91",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_1.webm",
+            "sourceSha1": "f6849c77e4c7c393f17cefa7f932081c66cb93c9",
+            "creator": "NASA Johnson",
+            "attribution": "Workout in Space 1, NASA Johnson. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "astronaut-workout-s01-e01-poster",
+          "editionId": "astronaut-workout-s01-e01-poster-edition-1",
+          "path": "astronaut-workout-02-workout-in-space-1.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 40440,
+          "sha256": "7cb3c9c1fd7aa339f5790a7394744925326da9f1d2166059fe3408b10d164933",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_1.webm",
+            "sourceSha1": "f6849c77e4c7c393f17cefa7f932081c66cb93c9",
+            "creator": "NASA Johnson",
+            "attribution": "Workout in Space 1, NASA Johnson. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "astronaut-workout-s01-e01-video-edition-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "astronaut-workout-s01-e02",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/astronaut-workout/s01/e02",
+      "metadata": {
+        "title": "Workout in Space 2",
+        "creator": "NASA Johnson",
+        "duration": 42,
+        "showId": "starter:fitness/astronaut-workout",
+        "seasonId": "starter:fitness/astronaut-workout/s01",
+        "showTitle": "Astronaut Workout",
+        "seasonTitle": "In Orbit",
+        "index": 2,
+        "parentIndex": 1
+      },
+      "assets": [
+        {
+          "id": "astronaut-workout-s01-e02-video",
+          "editionId": "astronaut-workout-s01-e02-video-edition-1",
+          "path": "astronaut-workout-03-workout-in-space-2.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "astronaut-workout-s01-e02-poster"
+          ],
+          "bytes": 8535758,
+          "sha256": "fede4983d05f5900ee6d71237797bcc23f4d1977fd5fcb1b8673226ca7bddbc6",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_2.webm",
+            "sourceSha1": "dfc000088cfff728b57fe0c8ae38a7266410caeb",
+            "creator": "NASA Johnson",
+            "attribution": "Workout in Space 2, NASA Johnson. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "astronaut-workout-s01-e02-poster",
+          "editionId": "astronaut-workout-s01-e02-poster-edition-1",
+          "path": "astronaut-workout-03-workout-in-space-2.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 72826,
+          "sha256": "0f75283b267debfc41a019e4290b7d81951e5f107d81dcab1a8b25a7d07a7269",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_2.webm",
+            "sourceSha1": "dfc000088cfff728b57fe0c8ae38a7266410caeb",
+            "creator": "NASA Johnson",
+            "attribution": "Workout in Space 2, NASA Johnson. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "astronaut-workout-s01-e02-video-edition-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "astronaut-workout-s01-e03",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/astronaut-workout/s01/e03",
+      "metadata": {
+        "title": "Workout in Space 3",
+        "creator": "NASA Johnson",
+        "duration": 74,
+        "showId": "starter:fitness/astronaut-workout",
+        "seasonId": "starter:fitness/astronaut-workout/s01",
+        "showTitle": "Astronaut Workout",
+        "seasonTitle": "In Orbit",
+        "index": 3,
+        "parentIndex": 1
+      },
+      "assets": [
+        {
+          "id": "astronaut-workout-s01-e03-video",
+          "editionId": "astronaut-workout-s01-e03-video-edition-1",
+          "path": "astronaut-workout-04-workout-in-space-3.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "astronaut-workout-s01-e03-poster"
+          ],
+          "bytes": 23763023,
+          "sha256": "1d83504d1d0ddc448ab92e2dfc8818cc55681634169b4f1b2154a5f19d78ab93",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_3.webm",
+            "sourceSha1": "3c7aaf75d36614dc3346f79a63a7afa2dbe523e3",
+            "creator": "NASA Johnson",
+            "attribution": "Workout in Space 3, NASA Johnson. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "astronaut-workout-s01-e03-poster",
+          "editionId": "astronaut-workout-s01-e03-poster-edition-1",
+          "path": "astronaut-workout-04-workout-in-space-3.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 78572,
+          "sha256": "7d6cd29271fc751ce31ae3cbe72374cb4b1cbf5f2074b097f98000931c5cb57a",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_3.webm",
+            "sourceSha1": "3c7aaf75d36614dc3346f79a63a7afa2dbe523e3",
+            "creator": "NASA Johnson",
+            "attribution": "Workout in Space 3, NASA Johnson. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "astronaut-workout-s01-e03-video-edition-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "astronaut-workout-s01-e04",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/astronaut-workout/s01/e04",
+      "metadata": {
+        "title": "Workout in Space 4",
+        "creator": "NASA Johnson",
+        "duration": 132,
+        "showId": "starter:fitness/astronaut-workout",
+        "seasonId": "starter:fitness/astronaut-workout/s01",
+        "showTitle": "Astronaut Workout",
+        "seasonTitle": "In Orbit",
+        "index": 4,
+        "parentIndex": 1
+      },
+      "assets": [
+        {
+          "id": "astronaut-workout-s01-e04-video",
+          "editionId": "astronaut-workout-s01-e04-video-edition-1",
+          "path": "astronaut-workout-05-workout-in-space-4.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "astronaut-workout-s01-e04-poster"
+          ],
+          "bytes": 60964663,
+          "sha256": "d96e38a21d8cc34dfec98d585369bca086a23e3a5e5b599306ad8a788333cb16",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_4.webm",
+            "sourceSha1": "cc6c9803b18fee46da37a5e955c8ec53441dfee3",
+            "creator": "NASA Johnson",
+            "attribution": "Workout in Space 4, NASA Johnson. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "astronaut-workout-s01-e04-poster",
+          "editionId": "astronaut-workout-s01-e04-poster-edition-1",
+          "path": "astronaut-workout-05-workout-in-space-4.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 88850,
+          "sha256": "cdf82e59ccae8e084b2ccbe5a2a1a8d59338fa01899d87fbd44b32c2e291b49b",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_4.webm",
+            "sourceSha1": "cc6c9803b18fee46da37a5e955c8ec53441dfee3",
+            "creator": "NASA Johnson",
+            "attribution": "Workout in Space 4, NASA Johnson. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "astronaut-workout-s01-e04-video-edition-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "astronaut-workout-s01-e05",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/astronaut-workout/s01/e05",
+      "metadata": {
+        "title": "Workout in Space 5",
+        "creator": "NASA Johnson",
+        "duration": 68,
+        "showId": "starter:fitness/astronaut-workout",
+        "seasonId": "starter:fitness/astronaut-workout/s01",
+        "showTitle": "Astronaut Workout",
+        "seasonTitle": "In Orbit",
+        "index": 5,
+        "parentIndex": 1
+      },
+      "assets": [
+        {
+          "id": "astronaut-workout-s01-e05-video",
+          "editionId": "astronaut-workout-s01-e05-video-edition-1",
+          "path": "astronaut-workout-06-workout-in-space-5.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "astronaut-workout-s01-e05-poster"
+          ],
+          "bytes": 22164700,
+          "sha256": "16467cd8653b087f7ee4412d5a31aa458f551ea09750f2c34cf874d339abd369",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_5.webm",
+            "sourceSha1": "0873ae13f8bad8c400d8055b611f467865de7978",
+            "creator": "NASA Johnson",
+            "attribution": "Workout in Space 5, NASA Johnson. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "astronaut-workout-s01-e05-poster",
+          "editionId": "astronaut-workout-s01-e05-poster-edition-1",
+          "path": "astronaut-workout-06-workout-in-space-5.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 82385,
+          "sha256": "66317173c6475f4ca6c925d52e661ac0cac2bc3cc9455d631a377b0d710ecc64",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_5.webm",
+            "sourceSha1": "0873ae13f8bad8c400d8055b611f467865de7978",
+            "creator": "NASA Johnson",
+            "attribution": "Workout in Space 5, NASA Johnson. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "astronaut-workout-s01-e05-video-edition-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "astronaut-workout-s01-e06",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/astronaut-workout/s01/e06",
+      "metadata": {
+        "title": "How Do Astronauts Exercise in Space",
+        "creator": "NASA Johnson Space Center",
+        "duration": 89,
+        "showId": "starter:fitness/astronaut-workout",
+        "seasonId": "starter:fitness/astronaut-workout/s01",
+        "showTitle": "Astronaut Workout",
+        "seasonTitle": "In Orbit",
+        "index": 6,
+        "parentIndex": 1
+      },
+      "assets": [
+        {
+          "id": "astronaut-workout-s01-e06-video",
+          "editionId": "astronaut-workout-s01-e06-video-edition-1",
+          "path": "astronaut-workout-08-how-do-astronauts-exercise-in-space.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "astronaut-workout-s01-e06-poster"
+          ],
+          "bytes": 61281193,
+          "sha256": "cf6922f39626504a0d0f5a8886988ff2fed2a0c8fa0e61a7204e4888e608f9d8",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            "source": "https://images.nasa.gov/details/jsc2025m000002_How_Do_Astronauts_Exercise_in_Space_250106-MP4",
+            "sourceSha1": "963dac7c60f41cd821346a0549d54b6356051fa7",
+            "creator": "NASA Johnson Space Center",
+            "attribution": "How Do Astronauts Exercise in Space, NASA Johnson Space Center. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "astronaut-workout-s01-e06-poster",
+          "editionId": "astronaut-workout-s01-e06-poster-edition-1",
+          "path": "astronaut-workout-08-how-do-astronauts-exercise-in-space.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 108753,
+          "sha256": "ac2b5c839ef704c57e583d15dfe5cc2032a2f182d02436f27aeacebb7527ce12",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            "source": "https://images.nasa.gov/details/jsc2025m000002_How_Do_Astronauts_Exercise_in_Space_250106-MP4",
+            "sourceSha1": "963dac7c60f41cd821346a0549d54b6356051fa7",
+            "creator": "NASA Johnson Space Center",
+            "attribution": "How Do Astronauts Exercise in Space, NASA Johnson Space Center. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "astronaut-workout-s01-e06-video-edition-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "astronaut-workout-s02",
+      "kind": "season",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/astronaut-workout/s02",
+      "metadata": {
+        "title": "On the Ground",
+        "showId": "starter:fitness/astronaut-workout",
+        "showTitle": "Astronaut Workout",
+        "index": 2
+      },
+      "assets": [
+        {
+          "id": "astronaut-workout-s02-poster",
+          "editionId": "astronaut-workout-s02-poster-edition-1",
+          "path": "astronaut-workout-s02.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 351621,
+          "sha256": "e2c36d87e3124a3c45c18ccebb86c74231654ad52a01c587c9c7bf7c33eb0678",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            "source": "https://commons.wikimedia.org/wiki/File:ISS_Expedition_30_Burbank_exercises.jpg",
+            "sourceSha1": "51586668cce50895585676605437e0de223c5f26",
+            "creator": "NASA",
+            "attribution": "Photo: NASA. Public domain.",
+            "parts": [
+              "one photograph, with a title added"
+            ],
+            "modified": true,
+            "changes": "Cropped to 2:3, darkened toward the bottom, and the show title and a tagline set over it.",
+            "notes": "No NASA logo or insignia is used on its own, and no endorsement is claimed."
+          }
+        }
+      ]
+    },
+    {
+      "id": "astronaut-workout-s02-e01",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/astronaut-workout/s02/e01",
+      "metadata": {
+        "title": "Train Like Mike",
+        "creator": "NASA Johnson",
+        "duration": 73,
+        "showId": "starter:fitness/astronaut-workout",
+        "seasonId": "starter:fitness/astronaut-workout/s02",
+        "showTitle": "Astronaut Workout",
+        "seasonTitle": "On the Ground",
+        "index": 1,
+        "parentIndex": 2
+      },
+      "assets": [
+        {
+          "id": "astronaut-workout-s02-e01-video",
+          "editionId": "astronaut-workout-s02-e01-video-edition-1",
+          "path": "astronaut-workout-01-train-like-mike.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "astronaut-workout-s02-e01-poster"
+          ],
+          "bytes": 24031826,
+          "sha256": "bfb99151240907d2e71b8b97b716e9618e48c46a6973cf8cfc51b3bb4bada57d",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            "source": "https://commons.wikimedia.org/wiki/File:Train_Like_An_Astronaut,_Train_Like_Mike_Kick-Off.webm",
+            "sourceSha1": "31bfe38595203ec9caf40035a99288debf8e25d2",
+            "creator": "NASA Johnson",
+            "attribution": "Train Like Mike, NASA Johnson. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "astronaut-workout-s02-e01-poster",
+          "editionId": "astronaut-workout-s02-e01-poster-edition-1",
+          "path": "astronaut-workout-01-train-like-mike.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 89380,
+          "sha256": "2906996117f7c89bd8ee50c62bfce2ce2ecd4b34ed5dac4ea327736c82148578",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            "source": "https://commons.wikimedia.org/wiki/File:Train_Like_An_Astronaut,_Train_Like_Mike_Kick-Off.webm",
+            "sourceSha1": "31bfe38595203ec9caf40035a99288debf8e25d2",
+            "creator": "NASA Johnson",
+            "attribution": "Train Like Mike, NASA Johnson. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "astronaut-workout-s02-e01-video-edition-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "astronaut-workout-s02-e02",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/astronaut-workout/s02/e02",
+      "metadata": {
+        "title": "Designing an Exercise Program for Space",
+        "creator": "NASA",
+        "duration": 473,
+        "showId": "starter:fitness/astronaut-workout",
+        "seasonId": "starter:fitness/astronaut-workout/s02",
+        "showTitle": "Astronaut Workout",
+        "seasonTitle": "On the Ground",
+        "index": 2,
+        "parentIndex": 2
+      },
+      "assets": [
+        {
+          "id": "astronaut-workout-s02-e02-video",
+          "editionId": "astronaut-workout-s02-e02-video-edition-1",
+          "path": "astronaut-workout-07-designing-an-exercise-program-for-space.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "astronaut-workout-s02-e02-poster"
+          ],
+          "bytes": 33713492,
+          "sha256": "ddd65b9fa632b98097e65ed8ce4a4b54134ce079b920361a0abe2328c3a80797",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            "source": "https://commons.wikimedia.org/wiki/File:Space_Station_Live-_Designing_an_Exercise_Program_for_Space.webm",
+            "sourceSha1": "f4f41d30b850e14b03b20df852d7057a7caeef4c",
+            "creator": "NASA",
+            "attribution": "Designing an Exercise Program for Space, NASA. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "astronaut-workout-s02-e02-poster",
+          "editionId": "astronaut-workout-s02-e02-poster-edition-1",
+          "path": "astronaut-workout-07-designing-an-exercise-program-for-space.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 44964,
+          "sha256": "5bae1d0ab1d6f43c6f3d1b3fa61eb5001cafc798b5fff3a01b6e0137bf0fb8f6",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+            "source": "https://commons.wikimedia.org/wiki/File:Space_Station_Live-_Designing_an_Exercise_Program_for_Space.webm",
+            "sourceSha1": "f4f41d30b850e14b03b20df852d7057a7caeef4c",
+            "creator": "NASA",
+            "attribution": "Designing an Exercise Program for Space, NASA. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "astronaut-workout-s02-e02-video-edition-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "army-fitness-drills",
+      "kind": "show",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/army-fitness-drills",
+      "metadata": {
+        "title": "Army Fitness Drills",
+        "description": "Lifts, throws, push-ups and jumps from the Army Combat Fitness Test. Public domain footage from the U.S. Army."
+      },
+      "assets": [
+        {
+          "id": "army-fitness-drills-poster",
+          "editionId": "army-fitness-drills-poster-edition-1",
+          "path": "army-fitness-drills.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 386717,
+          "sha256": "fc2820143738c6fad7d8de30f3cc2f93120f9ed125263e6fccb82ef6d00fc3b8",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test_2023_(8091007).jpg",
+            "sourceSha1": "c431c07b04e4c516394dd7c17ec47cd31e8fbf95",
+            "creator": "U.S. Army Reserve photo by Spc. Andrew Mendoza",
+            "attribution": "Photo: U.S. Army Reserve photo by Spc. Andrew Mendoza. Public domain.",
+            "parts": [
+              "one photograph, with a title added"
+            ],
+            "modified": true,
+            "changes": "Cropped to 2:3, darkened toward the bottom, and the show title and a tagline set over it.",
+            "notes": "No U.S. Army logo or insignia is used on its own, and no endorsement is claimed."
+          }
+        }
+      ]
+    },
+    {
+      "id": "army-fitness-drills-s01",
+      "kind": "season",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/army-fitness-drills/s01",
+      "metadata": {
+        "title": "Combat Fitness Test",
+        "showId": "starter:fitness/army-fitness-drills",
+        "showTitle": "Army Fitness Drills",
+        "index": 1
+      },
+      "assets": [
+        {
+          "id": "army-fitness-drills-s01-poster",
+          "editionId": "army-fitness-drills-s01-poster-edition-1",
+          "path": "army-fitness-drills-s01.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 386717,
+          "sha256": "fc2820143738c6fad7d8de30f3cc2f93120f9ed125263e6fccb82ef6d00fc3b8",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test_2023_(8091007).jpg",
+            "sourceSha1": "c431c07b04e4c516394dd7c17ec47cd31e8fbf95",
+            "creator": "U.S. Army Reserve photo by Spc. Andrew Mendoza",
+            "attribution": "Photo: U.S. Army Reserve photo by Spc. Andrew Mendoza. Public domain.",
+            "parts": [
+              "one photograph, with a title added"
+            ],
+            "modified": true,
+            "changes": "Cropped to 2:3, darkened toward the bottom, and the show title and a tagline set over it.",
+            "notes": "No U.S. Army logo or insignia is used on its own, and no endorsement is claimed."
+          }
+        }
+      ]
+    },
+    {
+      "id": "army-fitness-drills-s01-e01",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/army-fitness-drills/s01/e01",
+      "metadata": {
+        "title": "Maximum Deadlift",
+        "creator": "Army Combat Fitness Test",
+        "duration": 76,
+        "showId": "starter:fitness/army-fitness-drills",
+        "seasonId": "starter:fitness/army-fitness-drills/s01",
+        "showTitle": "Army Fitness Drills",
+        "seasonTitle": "Combat Fitness Test",
+        "index": 1,
+        "parentIndex": 1
+      },
+      "assets": [
+        {
+          "id": "army-fitness-drills-s01-e01-video",
+          "editionId": "army-fitness-drills-s01-e01-video-edition-1",
+          "path": "army-fitness-drills-01-maximum-deadlift.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "army-fitness-drills-s01-e01-poster"
+          ],
+          "bytes": 41427496,
+          "sha256": "96f5c877fe9d7d316639ef07e1a237cd83be47f26416235abb137063f2416525",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_3_Repetition_Maximum_Deadlift_(MDL)_(Event_1).webm",
+            "sourceSha1": "09f05ecaaaa5af78827b0207ea2d34f403f74656",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Maximum Deadlift, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "army-fitness-drills-s01-e01-poster",
+          "editionId": "army-fitness-drills-s01-e01-poster-edition-1",
+          "path": "army-fitness-drills-01-maximum-deadlift.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 75619,
+          "sha256": "c75f63dff674a9104eeab0c5f984b1ea02eecaac670a23da08a3717080cf8d00",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_3_Repetition_Maximum_Deadlift_(MDL)_(Event_1).webm",
+            "sourceSha1": "09f05ecaaaa5af78827b0207ea2d34f403f74656",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Maximum Deadlift, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "army-fitness-drills-s01-e01-video-edition-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "army-fitness-drills-s01-e02",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/army-fitness-drills/s01/e02",
+      "metadata": {
+        "title": "Standing Power Throw",
+        "creator": "Army Combat Fitness Test",
+        "duration": 64,
+        "showId": "starter:fitness/army-fitness-drills",
+        "seasonId": "starter:fitness/army-fitness-drills/s01",
+        "showTitle": "Army Fitness Drills",
+        "seasonTitle": "Combat Fitness Test",
+        "index": 2,
+        "parentIndex": 1
+      },
+      "assets": [
+        {
+          "id": "army-fitness-drills-s01-e02-video",
+          "editionId": "army-fitness-drills-s01-e02-video-edition-1",
+          "path": "army-fitness-drills-02-standing-power-throw.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "army-fitness-drills-s01-e02-poster"
+          ],
+          "bytes": 29218189,
+          "sha256": "70d60e48339a86f85aa152817eeea1eba5594bddb465c9a947b673ecf4adece5",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_Standing_Power_Throw_(SPT)_(Event_2).webm",
+            "sourceSha1": "538dba395de48a8daf0d7ad05eb344fc6546ce66",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Standing Power Throw, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "army-fitness-drills-s01-e02-poster",
+          "editionId": "army-fitness-drills-s01-e02-poster-edition-1",
+          "path": "army-fitness-drills-02-standing-power-throw.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 65773,
+          "sha256": "735ded7aab2004b514dfcd06cbcb728478260e5b7faeac87905177196850f455",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_Standing_Power_Throw_(SPT)_(Event_2).webm",
+            "sourceSha1": "538dba395de48a8daf0d7ad05eb344fc6546ce66",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Standing Power Throw, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "army-fitness-drills-s01-e02-video-edition-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "army-fitness-drills-s01-e03",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/army-fitness-drills/s01/e03",
+      "metadata": {
+        "title": "Hand-Release Push-Up",
+        "creator": "Army Combat Fitness Test",
+        "duration": 86,
+        "showId": "starter:fitness/army-fitness-drills",
+        "seasonId": "starter:fitness/army-fitness-drills/s01",
+        "showTitle": "Army Fitness Drills",
+        "seasonTitle": "Combat Fitness Test",
+        "index": 3,
+        "parentIndex": 1
+      },
+      "assets": [
+        {
+          "id": "army-fitness-drills-s01-e03-video",
+          "editionId": "army-fitness-drills-s01-e03-video-edition-1",
+          "path": "army-fitness-drills-03-hand-release-push-up.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "army-fitness-drills-s01-e03-poster"
+          ],
+          "bytes": 33700754,
+          "sha256": "93145eeaba8de4f2bab1349fd67ddd87df42586247d461bad334553e4463dc7a",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_Hand-Release_Push-Up_(HRP)_(Event_3).webm",
+            "sourceSha1": "cfb6132d02545849b41054098c093f0448c6e851",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Hand-Release Push-Up, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "army-fitness-drills-s01-e03-poster",
+          "editionId": "army-fitness-drills-s01-e03-poster-edition-1",
+          "path": "army-fitness-drills-03-hand-release-push-up.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 89899,
+          "sha256": "08967109a1bc1384ebdd8d29e26f1431bc5ec540378984977fd45f48fe2a87b2",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_Hand-Release_Push-Up_(HRP)_(Event_3).webm",
+            "sourceSha1": "cfb6132d02545849b41054098c093f0448c6e851",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Hand-Release Push-Up, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "army-fitness-drills-s01-e03-video-edition-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "army-fitness-drills-s01-e04",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/army-fitness-drills/s01/e04",
+      "metadata": {
+        "title": "Sprint-Drag-Carry",
+        "creator": "Army Combat Fitness Test",
+        "duration": 100,
+        "showId": "starter:fitness/army-fitness-drills",
+        "seasonId": "starter:fitness/army-fitness-drills/s01",
+        "showTitle": "Army Fitness Drills",
+        "seasonTitle": "Combat Fitness Test",
+        "index": 4,
+        "parentIndex": 1
+      },
+      "assets": [
+        {
+          "id": "army-fitness-drills-s01-e04-video",
+          "editionId": "army-fitness-drills-s01-e04-video-edition-1",
+          "path": "army-fitness-drills-04-sprint-drag-carry.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "army-fitness-drills-s01-e04-poster"
+          ],
+          "bytes": 53939362,
+          "sha256": "12a64bbcc17d17c6fb7c26fad1ae4b93e47050ea7a334cb46014230f335f40e3",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_Sprint-Drag-Carry_(SDC)_(Event_4).webm",
+            "sourceSha1": "e90caf70c0bd0ee1541d9bbdf38b58aba5984874",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Sprint-Drag-Carry, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "army-fitness-drills-s01-e04-poster",
+          "editionId": "army-fitness-drills-s01-e04-poster-edition-1",
+          "path": "army-fitness-drills-04-sprint-drag-carry.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 41126,
+          "sha256": "1414613d6e049b2e688b4f8f299375bc0f3e630086b1d40f98bcd82c6184bd48",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_Sprint-Drag-Carry_(SDC)_(Event_4).webm",
+            "sourceSha1": "e90caf70c0bd0ee1541d9bbdf38b58aba5984874",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Sprint-Drag-Carry, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "army-fitness-drills-s01-e04-video-edition-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "army-fitness-drills-s01-e05",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/army-fitness-drills/s01/e05",
+      "metadata": {
+        "title": "Leg Tuck",
+        "creator": "Army Combat Fitness Test",
+        "duration": 45,
+        "showId": "starter:fitness/army-fitness-drills",
+        "seasonId": "starter:fitness/army-fitness-drills/s01",
+        "showTitle": "Army Fitness Drills",
+        "seasonTitle": "Combat Fitness Test",
+        "index": 5,
+        "parentIndex": 1
+      },
+      "assets": [
+        {
+          "id": "army-fitness-drills-s01-e05-video",
+          "editionId": "army-fitness-drills-s01-e05-video-edition-1",
+          "path": "army-fitness-drills-05-leg-tuck.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "army-fitness-drills-s01-e05-poster"
+          ],
+          "bytes": 26983535,
+          "sha256": "e32d900500bf738169f68703d49f3e7e24a0579f7e9dfbbc69b8a3a090a06bd7",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_Leg_Tuck_(LTK)_(Event_5).webm",
+            "sourceSha1": "ec292f975123dfa71e22851625f16609e265ee4f",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Leg Tuck, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "army-fitness-drills-s01-e05-poster",
+          "editionId": "army-fitness-drills-s01-e05-poster-edition-1",
+          "path": "army-fitness-drills-05-leg-tuck.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 61082,
+          "sha256": "c8e25a4c763f30b21b250858c4e6929136e67719919afb4a06226b91ef12d80b",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_Leg_Tuck_(LTK)_(Event_5).webm",
+            "sourceSha1": "ec292f975123dfa71e22851625f16609e265ee4f",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Leg Tuck, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "army-fitness-drills-s01-e05-video-edition-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "army-fitness-drills-s02",
+      "kind": "season",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/army-fitness-drills/s02",
+      "metadata": {
+        "title": "Conditioning Drills",
+        "showId": "starter:fitness/army-fitness-drills",
+        "showTitle": "Army Fitness Drills",
+        "index": 2
+      },
+      "assets": [
+        {
+          "id": "army-fitness-drills-s02-poster",
+          "editionId": "army-fitness-drills-s02-poster-edition-1",
+          "path": "army-fitness-drills-s02.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 386717,
+          "sha256": "fc2820143738c6fad7d8de30f3cc2f93120f9ed125263e6fccb82ef6d00fc3b8",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test_2023_(8091007).jpg",
+            "sourceSha1": "c431c07b04e4c516394dd7c17ec47cd31e8fbf95",
+            "creator": "U.S. Army Reserve photo by Spc. Andrew Mendoza",
+            "attribution": "Photo: U.S. Army Reserve photo by Spc. Andrew Mendoza. Public domain.",
+            "parts": [
+              "one photograph, with a title added"
+            ],
+            "modified": true,
+            "changes": "Cropped to 2:3, darkened toward the bottom, and the show title and a tagline set over it.",
+            "notes": "No U.S. Army logo or insignia is used on its own, and no endorsement is claimed."
+          }
+        }
+      ]
+    },
+    {
+      "id": "army-fitness-drills-s02-e01",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/army-fitness-drills/s02/e01",
+      "metadata": {
+        "title": "Power Jump",
+        "creator": "Army Combat Fitness Test",
+        "duration": 51,
+        "showId": "starter:fitness/army-fitness-drills",
+        "seasonId": "starter:fitness/army-fitness-drills/s02",
+        "showTitle": "Army Fitness Drills",
+        "seasonTitle": "Conditioning Drills",
+        "index": 1,
+        "parentIndex": 2
+      },
+      "assets": [
+        {
+          "id": "army-fitness-drills-s02-e01-video",
+          "editionId": "army-fitness-drills-s02-e01-video-edition-1",
+          "path": "army-fitness-drills-06-power-jump.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "army-fitness-drills-s02-e01-poster"
+          ],
+          "bytes": 10642033,
+          "sha256": "34f232f44ffc6b7d7d5b209ef3f5c4c8290681d8b75fe8f31086e72d94b644c1",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Conditioning_Drill_1-_Power_Jump.webm",
+            "sourceSha1": "1d198e2f94eab50eea8361d602bd5db3850707b9",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Power Jump, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "army-fitness-drills-s02-e01-poster",
+          "editionId": "army-fitness-drills-s02-e01-poster-edition-1",
+          "path": "army-fitness-drills-06-power-jump.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 12344,
+          "sha256": "d3b900596205de6752346e2c86da44cf7a2b29f4e36a77ac1738cb1bc615f97e",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Conditioning_Drill_1-_Power_Jump.webm",
+            "sourceSha1": "1d198e2f94eab50eea8361d602bd5db3850707b9",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Power Jump, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "army-fitness-drills-s02-e01-video-edition-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "army-fitness-drills-s02-e02",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/army-fitness-drills/s02/e02",
+      "metadata": {
+        "title": "Alternate Staggered Squat Jump",
+        "creator": "Army Combat Fitness Test",
+        "duration": 52,
+        "showId": "starter:fitness/army-fitness-drills",
+        "seasonId": "starter:fitness/army-fitness-drills/s02",
+        "showTitle": "Army Fitness Drills",
+        "seasonTitle": "Conditioning Drills",
+        "index": 2,
+        "parentIndex": 2
+      },
+      "assets": [
+        {
+          "id": "army-fitness-drills-s02-e02-video",
+          "editionId": "army-fitness-drills-s02-e02-video-edition-1",
+          "path": "army-fitness-drills-07-alternate-staggered-squat-jump.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "army-fitness-drills-s02-e02-poster"
+          ],
+          "bytes": 11153688,
+          "sha256": "c6c722ca8e772dfca02950ffd09666837822c537572c7fc24cefac49eccf4330",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Conditioning_Drill_3-_Alternate_Staggered_Squat_Jump.webm",
+            "sourceSha1": "cc523a950b6caccc5e06391030e82502c3466a6d",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Alternate Staggered Squat Jump, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "army-fitness-drills-s02-e02-poster",
+          "editionId": "army-fitness-drills-s02-e02-poster-edition-1",
+          "path": "army-fitness-drills-07-alternate-staggered-squat-jump.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 11770,
+          "sha256": "d4ef6003b076edceefaebeb794df950717430ac48a0d6e3fc98218cc3ef40a58",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Conditioning_Drill_3-_Alternate_Staggered_Squat_Jump.webm",
+            "sourceSha1": "cc523a950b6caccc5e06391030e82502c3466a6d",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Alternate Staggered Squat Jump, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "army-fitness-drills-s02-e02-video-edition-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "army-fitness-drills-s02-e03",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/army-fitness-drills/s02/e03",
+      "metadata": {
+        "title": "Tuck Jump",
+        "creator": "Army Combat Fitness Test",
+        "duration": 49,
+        "showId": "starter:fitness/army-fitness-drills",
+        "seasonId": "starter:fitness/army-fitness-drills/s02",
+        "showTitle": "Army Fitness Drills",
+        "seasonTitle": "Conditioning Drills",
+        "index": 3,
+        "parentIndex": 2
+      },
+      "assets": [
+        {
+          "id": "army-fitness-drills-s02-e03-video",
+          "editionId": "army-fitness-drills-s02-e03-video-edition-1",
+          "path": "army-fitness-drills-08-tuck-jump.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "army-fitness-drills-s02-e03-poster"
+          ],
+          "bytes": 10418983,
+          "sha256": "fd412e0b78b1fb30994418ffd224b6c5b883cb854aaa4c51112959d1417beb63",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Conditional_Drill-_Tuck_Jump.webm",
+            "sourceSha1": "e668d3ffe7154a9a2d0e812d42c33c18207a4da0",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Tuck Jump, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "army-fitness-drills-s02-e03-poster",
+          "editionId": "army-fitness-drills-s02-e03-poster-edition-1",
+          "path": "army-fitness-drills-08-tuck-jump.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 10111,
+          "sha256": "32623f153dd43098346f817055f275e5aa56ffe77e530748db1e0126425379fe",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Conditional_Drill-_Tuck_Jump.webm",
+            "sourceSha1": "e668d3ffe7154a9a2d0e812d42c33c18207a4da0",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Tuck Jump, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "army-fitness-drills-s02-e03-video-edition-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "army-fitness-drills-s02-e04",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/army-fitness-drills/s02/e04",
+      "metadata": {
+        "title": "Eight Count T Push-Up",
+        "creator": "Army Combat Fitness Test",
+        "duration": 73,
+        "showId": "starter:fitness/army-fitness-drills",
+        "seasonId": "starter:fitness/army-fitness-drills/s02",
+        "showTitle": "Army Fitness Drills",
+        "seasonTitle": "Conditioning Drills",
+        "index": 4,
+        "parentIndex": 2
+      },
+      "assets": [
+        {
+          "id": "army-fitness-drills-s02-e04-video",
+          "editionId": "army-fitness-drills-s02-e04-video-edition-1",
+          "path": "army-fitness-drills-09-eight-count-t-push-up.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "army-fitness-drills-s02-e04-poster"
+          ],
+          "bytes": 11253073,
+          "sha256": "0b0d62829b87faf6b7b2673bec8195fbd44e15653689a1224577bd5176ceb749",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Conditioning_Drill-_Eight_Count_T_Push-Up.webm",
+            "sourceSha1": "aa00cf63214907d8875daed14c12f16428fd7798",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Eight Count T Push-Up, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "army-fitness-drills-s02-e04-poster",
+          "editionId": "army-fitness-drills-s02-e04-poster-edition-1",
+          "path": "army-fitness-drills-09-eight-count-t-push-up.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 15149,
+          "sha256": "2383cceafa1c509cfad8deae2a12ea76174457a542f714b2ebf2c08bbefc4ce2",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Conditioning_Drill-_Eight_Count_T_Push-Up.webm",
+            "sourceSha1": "aa00cf63214907d8875daed14c12f16428fd7798",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Eight Count T Push-Up, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "army-fitness-drills-s02-e04-video-edition-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "army-fitness-drills-s03",
+      "kind": "season",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/army-fitness-drills/s03",
+      "metadata": {
+        "title": "Strength Circuit",
+        "showId": "starter:fitness/army-fitness-drills",
+        "showTitle": "Army Fitness Drills",
+        "index": 3
+      },
+      "assets": [
+        {
+          "id": "army-fitness-drills-s03-poster",
+          "editionId": "army-fitness-drills-s03-poster-edition-1",
+          "path": "army-fitness-drills-s03.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 386717,
+          "sha256": "fc2820143738c6fad7d8de30f3cc2f93120f9ed125263e6fccb82ef6d00fc3b8",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test_2023_(8091007).jpg",
+            "sourceSha1": "c431c07b04e4c516394dd7c17ec47cd31e8fbf95",
+            "creator": "U.S. Army Reserve photo by Spc. Andrew Mendoza",
+            "attribution": "Photo: U.S. Army Reserve photo by Spc. Andrew Mendoza. Public domain.",
+            "parts": [
+              "one photograph, with a title added"
+            ],
+            "modified": true,
+            "changes": "Cropped to 2:3, darkened toward the bottom, and the show title and a tagline set over it.",
+            "notes": "No U.S. Army logo or insignia is used on its own, and no endorsement is claimed."
+          }
+        }
+      ]
+    },
+    {
+      "id": "army-fitness-drills-s03-e01",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/army-fitness-drills/s03/e01",
+      "metadata": {
+        "title": "Forward Lunge",
+        "creator": "Army Combat Fitness Test",
+        "duration": 68,
+        "showId": "starter:fitness/army-fitness-drills",
+        "seasonId": "starter:fitness/army-fitness-drills/s03",
+        "showTitle": "Army Fitness Drills",
+        "seasonTitle": "Strength Circuit",
+        "index": 1,
+        "parentIndex": 3
+      },
+      "assets": [
+        {
+          "id": "army-fitness-drills-s03-e01-video",
+          "editionId": "army-fitness-drills-s03-e01-video-edition-1",
+          "path": "army-fitness-drills-10-forward-lunge.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "army-fitness-drills-s03-e01-poster"
+          ],
+          "bytes": 10800725,
+          "sha256": "aad31f78c285980228c17636ef88618970cad2926bfecd49e01cf9974937f766",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Strength_Training_Circuit-_Forward_Lunge.webm",
+            "sourceSha1": "01cf3b5fedef10e67d676ac9bf8bbd9cca68160f",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Forward Lunge, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "army-fitness-drills-s03-e01-poster",
+          "editionId": "army-fitness-drills-s03-e01-poster-edition-1",
+          "path": "army-fitness-drills-10-forward-lunge.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 12817,
+          "sha256": "1983e67635055a0e025b3a56bd01ea08ae1df9f609050de4ef1e7949188861a4",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Strength_Training_Circuit-_Forward_Lunge.webm",
+            "sourceSha1": "01cf3b5fedef10e67d676ac9bf8bbd9cca68160f",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Forward Lunge, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "army-fitness-drills-s03-e01-video-edition-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "army-fitness-drills-s03-e02",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/army-fitness-drills/s03/e02",
+      "metadata": {
+        "title": "Overhead Push Press",
+        "creator": "Army Combat Fitness Test",
+        "duration": 50,
+        "showId": "starter:fitness/army-fitness-drills",
+        "seasonId": "starter:fitness/army-fitness-drills/s03",
+        "showTitle": "Army Fitness Drills",
+        "seasonTitle": "Strength Circuit",
+        "index": 2,
+        "parentIndex": 3
+      },
+      "assets": [
+        {
+          "id": "army-fitness-drills-s03-e02-video",
+          "editionId": "army-fitness-drills-s03-e02-video-edition-1",
+          "path": "army-fitness-drills-11-overhead-push-press.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "army-fitness-drills-s03-e02-poster"
+          ],
+          "bytes": 9469087,
+          "sha256": "e8e6db1038c76f6e45b7ff2bd47b4606676471e0739af4405681e2dd73bc915d",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Strength_Training_Circuit-_Overhead_Push_Press.webm",
+            "sourceSha1": "5d84315cb95c4fa32f731a0491ce207196bc41b5",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Overhead Push Press, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "army-fitness-drills-s03-e02-poster",
+          "editionId": "army-fitness-drills-s03-e02-poster-edition-1",
+          "path": "army-fitness-drills-11-overhead-push-press.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 21015,
+          "sha256": "72ddae85c8b77b94347accce913f00edaa791ed65847d1a5d38353e0c5bf81f1",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Strength_Training_Circuit-_Overhead_Push_Press.webm",
+            "sourceSha1": "5d84315cb95c4fa32f731a0491ce207196bc41b5",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Overhead Push Press, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "army-fitness-drills-s03-e02-video-edition-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "army-fitness-drills-s03-e03",
+      "kind": "episode",
+      "reader": "media",
+      "readerVersion": "1",
+      "alias": "starter:fitness/army-fitness-drills/s03/e03",
+      "metadata": {
+        "title": "Sumo Deadlift",
+        "creator": "Army Combat Fitness Test",
+        "duration": 80,
+        "showId": "starter:fitness/army-fitness-drills",
+        "seasonId": "starter:fitness/army-fitness-drills/s03",
+        "showTitle": "Army Fitness Drills",
+        "seasonTitle": "Strength Circuit",
+        "index": 3,
+        "parentIndex": 3
+      },
+      "assets": [
+        {
+          "id": "army-fitness-drills-s03-e03-video",
+          "editionId": "army-fitness-drills-s03-e03-video-edition-1",
+          "path": "army-fitness-drills-12-sumo-deadlift.mp4",
+          "role": "video",
+          "mime": "video/mp4",
+          "children": [
+            "army-fitness-drills-s03-e03-poster"
+          ],
+          "bytes": 13190649,
+          "sha256": "40cd39f8160b440810c3ce45a40e6ae7fb5790a76bc06af689b8c42679fd68d0",
+          "reviewCandidate": {
+            "kind": "video",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Free_Weight_Training_Assistive_Exercise-_Assistive_Sumo_Deadlift.webm",
+            "sourceSha1": "7dac9a063859947c37ee75b757937c3f38a33a76",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Sumo Deadlift, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "the complete video including its embedded sound",
+              "any music in the soundtrack still has to be checked"
+            ],
+            "modified": true,
+            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+          }
+        },
+        {
+          "id": "army-fitness-drills-s03-e03-poster",
+          "editionId": "army-fitness-drills-s03-e03-poster-edition-1",
+          "path": "army-fitness-drills-12-sumo-deadlift.jpg",
+          "role": "poster",
+          "mime": "image/jpeg",
+          "children": [],
+          "bytes": 16946,
+          "sha256": "4d534a6898e5be6d33812878c3766b1bd31f0443705a476fe1161d5fb535c805",
+          "reviewCandidate": {
+            "kind": "poster",
+            "projectAuthored": false,
+            "grantEvidence": null,
+            "releaseLicense": null,
+            "reviewStatus": "pending-edition-review",
+            "territories": [
+              "US"
+            ],
+            "statedSourceLicense": "Public domain",
+            "licenseUrl": "https://www.usa.gov/government-copyright",
+            "source": "https://commons.wikimedia.org/wiki/File:Free_Weight_Training_Assistive_Exercise-_Assistive_Sumo_Deadlift.webm",
+            "sourceSha1": "7dac9a063859947c37ee75b757937c3f38a33a76",
+            "creator": "Army Combat Fitness Test",
+            "attribution": "Sumo Deadlift, Army Combat Fitness Test. Public domain.",
+            "parts": [
+              "one frame of the video"
+            ],
+            "modified": true,
+            "changes": "Single frame saved as JPEG.",
+            "sourceEditionId": "army-fitness-drills-s03-e03-video-edition-1"
+          }
+        }
+      ]
+    }
+  ]
+}

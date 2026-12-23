@@ -177,13 +177,15 @@ it('reconciles Media routes and checks mounted queue, filter worker, media sourc
   const prov = await auth(call.get('/api/v1/provenance/42')).expect(200);
   validate('get', 'provenance/{ratingKey}', null, prov);
   const opens = media.effects.resourceOpens;
+  // A shared screen with the media area plays local files. It cannot operate the sources.
   await call.get(local).set('Host', 'station.example').set('X-Forwarded-Proto', 'https')
-    .set('Cookie', '__Host-dayside_station=station-fixture').expect(403);
+    .set('Cookie', '__Host-dayside_station=station-fixture').expect(200);
+  expect(media.effects.resourceOpens).toBe(opens + 1);
   await call.post('/api/v1/media-source/check').set('Host', 'station.example').set('X-Forwarded-Proto', 'https')
     .set('Cookie', '__Host-dayside_station=station-fixture').send(source).expect(403);
   expect(media.effects.heals).toHaveLength(healCount);
   await call.get(local).expect(401);
-  expect(media.effects.resourceOpens).toBe(opens);
+  expect(media.effects.resourceOpens).toBe(opens + 1);
   const reindex = await auth(call.post('/api/v1/local/reindex')).expect(200);
   validate('post', 'local/reindex', null, reindex);
   expect(media.effects.rebuilds).toBe(1);

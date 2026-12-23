@@ -55,6 +55,10 @@ warnings within a few seconds, so roles can be corrected while warning mode runs
 | `no_permission_for_topic` | A live-update topic has no reviewed permission. Roles and enrollment cannot fix this: the topic needs one in code. |
 | `rules_unavailable` | The rules could not decide, and enforcement would answer 503. |
 
+`screenArea` names the [shared screen area](shared-screens.md) that would allow the
+request once the screen is enrolled. `any` means every enrolled screen has it. No
+value means enrollment does not help.
+
 Entries hold route patterns, permission and role names, a device label and the app.
 They never hold a person's name, an address with its values, a body or a credential.
 
@@ -77,6 +81,9 @@ period. Then follow the [rollout runbook](../../runbooks/identity-access-rollout
   meeting and phone tag routes) count as `unchecked`.
 - Scheduled jobs, command-line tools and MQTT inputs are not judged.
 - Roles that limit photos and films are not applied, so hidden items are not listed.
+- Playback rules are not applied. Under enforcement each video, picture and queue item
+  from the media proxy also needs a matching rule in the household's `auth/media`, for
+  people and for screens. Without rules, nothing from the proxy is served.
 - A request already refused today is not logged.
 - Enforcement also asks for a secure connection, a recent sign-in for some changes
   and the right address. Warning mode does not report those.

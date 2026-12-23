@@ -163,6 +163,7 @@ async function installed() {
   const scenarios = {
     'meal-capture': result.meal,
     'shared-tv': stations?.['shared-tv'],
+    'shared-screen': stations?.['shared-screen'],
     'visiting-child': stations?.['visiting-child'],
     'idle-piano': stations?.['idle-piano'],
     'sole-owner-repair': result.recovery.passed && scoped?.repair.passed,

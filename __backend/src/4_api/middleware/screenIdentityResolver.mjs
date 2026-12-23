@@ -1,6 +1,7 @@
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
 import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
+import { sharedScreenMatches } from '#apps/auth/sharedScreen.mjs';
 
 // __backend/src/4_api/middleware/screenIdentityResolver.mjs
 
@@ -108,6 +109,23 @@ export async function currentStationRequest(req, action) {
   } catch { return false; }
 }
 
+/** Whether this request was let in as a shared screen, by its reviewed list. */
+export const isSharedScreenRequest = req => Boolean(stationRequests.get(req)?.shared);
+
+/**
+ * The second check, at the handler: `operations` are the mounted routes the
+ * handler serves. Grants are read again, so a revoked screen stops here.
+ */
+export async function currentSharedScreen(req, operations) {
+  const admission = stationRequests.get(req);
+  const unchanged = () => admission?.shared && admittedStationRequest(req) && !req.authIdentity && !req.user;
+  if (!unchanged()) return false;
+  try {
+    const allowed = await admission.shared();
+    return unchanged() && allowed.some(row => operations.includes(row.operation));
+  } catch { return false; }
+}
+
 // Only the content-trim dispatcher can request workload proof from a station
 // admission. Both targets are fixed by the verified station and its household.
 export async function verifyStationContentTrim(req, action, resource) {
@@ -154,7 +172,7 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
       .filter(s => s.startsWith('__Host-dayside_station='));
     const dedicated = origin && req.get('Host')?.toLowerCase() === origin.host;
     let station;
-    const admit = (action = null, verifyActivity = null, verifyContentTrim = null) => {
+    const admit = (action = null, verifyActivity = null, verifyContentTrim = null, shared = null) => {
       if (dedicated && req.screen) {
         const screen = Object.freeze(req.screen);
         const { id, credentialId, version } = station;
@@ -169,7 +187,7 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
             && g.effect !== 'deny' && g.resource.type === type && g.resource.id === target);
         };
         stationRequests.set(req, { screen, action, method: req.method, url: req.originalUrl, householdId,
-          current: verifyContentTrim ? null : current, verifyActivity, verifyContentTrim, target: req.baseUrl + req.url });
+          current: verifyContentTrim || shared ? null : current, shared, verifyActivity, verifyContentTrim, target: req.baseUrl + req.url });
       }
       admitScopedApplication(req, resolveRouteApp(req.path, appRoutes));
       return next();
@@ -305,6 +323,27 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
             || (operation === 'POST /supervision/consumer-ack' && sameOrigin)) {
           req.screen = { id: station.id, householdId, stationCredential: station.credentialId };
           return admit(req.method === 'GET' ? 'supervision.read' : 'supervision.write');
+        }
+      }
+      // The reviewed list for screens that nobody signs in on. The older
+      // operations above keep their own checks.
+      if (householdId === installationHousehold && req.get('Authorization') === undefined) {
+        const { method, path } = req;
+        const matches = grants => sharedScreenMatches({ method, path, screenId: station.id, grants });
+        const acts = matches(station.grants);
+        const foreign = [req.query, req.body].some(data => [data?.hid, data?.household, data?.householdId, data?.homeId]
+          .some(id => id !== undefined && id !== householdId));
+        // A page elsewhere could load an image from a GET that operates something.
+        const ownPage = req.get('Origin') === stationOrigin || (method === 'GET' && req.get('Sec-Fetch-Site') === 'same-origin');
+        if (acts.length && !foreign && (acts.every(row => row.kind === 'view') || ownPage)) {
+          const { id, credentialId, version } = station;
+          req.screen = { id, householdId };
+          return admit(null, null, null, async () => {
+            const latest = await registry.verifyStation(cookies[0].slice('__Host-dayside_station='.length), householdId);
+            return latest?.kind === 'device' && latest.id === id && latest.householdId === householdId
+              && latest.credentialId === credentialId && latest.version === version && scopedAuth.routes.enabledFor(req)
+              ? matches(latest.grants) : [];
+          });
         }
       }
       if (req.method !== 'GET') return res.sendStatus(403);
