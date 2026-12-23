@@ -58,7 +58,7 @@ They never hold a person's name, an address with its values, a body or a credent
 To see what remains, group by kind in the log store:
 
 ```
-_time:24h _msg:="iam.warning.would_refuse" | stats by (data.permission, data.reason, data.caller) count() n | sort by (n desc)
+_time:24h event:iam.warning.would_refuse | stats by (data.permission, data.reason, data.caller) count() n | sort by (n desc)
 ```
 
 ## When it is safe to turn enforcement on

@@ -32,10 +32,12 @@ export function withRequestContext(handler, onRefusal = null, { monotonicClock =
   const wrapped = function requestContextHandler(req, res, next) {
     if (!req[requestStore]) {
       const started = now();
-      let observed = false;
+      let observed = false, operation = null;
       const requestId = randomUUID();
       const context = { requestId, userAgent: header(req, 'User-Agent'), device: header(req, 'X-Dayside-Device'),
-        markIAMObserved: () => { observed = true; } };
+        markIAMObserved: () => { observed = true; },
+        // The catalog operation this request reached, for its log lines only.
+        noteOperation: id => { operation = id; }, notedOperation: () => operation };
       Object.defineProperty(req, requestStore, { value: context });
       res.setHeader('X-Request-Id', requestId);
       if (onRefusal) res.once('finish', () => {

@@ -11,7 +11,7 @@ export function call(base, { method = 'GET', path, token, body, host, headers = 
       res.setEncoding('utf8').on('data', part => { answer += part; }).on('end', () => {
         let value = answer;
         try { value = answer ? JSON.parse(answer) : null; } catch { /* not JSON */ }
-        resolve({ status: res.statusCode, body: value });
+        resolve({ status: res.statusCode, body: value, headers: res.headers });
       });
     });
     req.once('error', reject);

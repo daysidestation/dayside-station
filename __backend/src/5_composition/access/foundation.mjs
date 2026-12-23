@@ -140,6 +140,7 @@ export function createAccessFoundation({
   contractRegistry = emptyContracts, contractRows, deferContractInstall = false,
 }) {
   let ready = !deferContractInstall && !contractRegistry.owners.length;
+  let everyOwner = false;
   function installContracts(rows) {
     const complete = contractRegistry.owners.includes('__backend');
     const manifests = loadContractManifests(contractRegistry.owners)
@@ -160,6 +161,9 @@ export function createAccessFoundation({
     if (compiled.issues.length) throw new Error('Invalid API contracts: ' + JSON.stringify(compiled.issues));
     if (compiled.absent.length) logger?.info?.('access.contracts.not_installed', {
       operations: compiled.absent.length, owners: [...new Set(compiled.absent.map(row => row.owner))].sort() });
+    const undeclared = !complete ? [] : rows.filter(row => row.channel === 'http' && row.observed && !catalog.contractVariants(row).length).map(row => row.operation);
+    if (undeclared.length) logger?.warn?.('access.contracts.undeclared_routes', { count: undeclared.length, operations: undeclared.slice(0, 50) });
+    everyOwner = complete;
     contractRegistry.onInstall?.({ catalog, directory: membershipRuntime.directory, policies });
     ready = true;
     return compiled;
@@ -198,5 +202,5 @@ export function createAccessFoundation({
   if (contractRows) installContracts(contractRows);
   const authorization = ({ authenticate, loaders }) => createAuthorization({ catalog, accessService, authenticate, loaders });
   return { ...membershipRuntime, audit, catalog, policies, accessService, bindings, authorization, installContracts,
-    nfcAssignmentDevices: createNfcAssignmentDirectory({ configService, dataService, directory: membershipRuntime.directory }), contractsReady: () => ready, contractHttpAdapters: contractRegistry.httpAdapters ?? {} };
+    nfcAssignmentDevices: createNfcAssignmentDirectory({ configService, dataService, directory: membershipRuntime.directory }), contractsReady: () => ready, contractsComplete: () => everyOwner, contractHttpAdapters: contractRegistry.httpAdapters ?? {} };
 }

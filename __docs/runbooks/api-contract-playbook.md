@@ -16,16 +16,15 @@ npm run build --prefix frontend
 
 Capture against the outbound-fenced disposable installation prepared by the existing rehearsal harness. It uses loopback ports 23113–23116. Run one installed capture at a time.
 
-```sh
-node scripts/access/rehearse-installed.mjs --capture-only /tmp/api-surface-capture.json
-npm run api:inventory -- --capture /tmp/api-surface-capture.json --out /tmp/api-inventory.json
-```
-
-Inside that isolated operator environment, the harness runs the exact CLI command below and saves the last of four captures. It checks disabled, starter and reviewed NFC startup, then starts once more with [every optional feature set up](../../scripts/access/preflight/configured.mjs) in the synthetic household, because many routes exist only when a feature is configured. It cleans up the fixture afterward. When you add a feature that needs a setting before its routes appear, set it up in that file too. Use the harness to provision the operator environment before using the CLI.
+Use a private folder for these files. Other work on the same machine may use the default `/tmp/api-inventory.json`, so always pass `--inventory`.
 
 ```sh
-node tools/cli/identity-access.cli.mjs surface-inventory > /tmp/api-surface-capture.json
+work=$(mktemp -d)
+node scripts/access/rehearse-installed.mjs --capture-only "$work/capture.json"
+npm run api:inventory -- --capture "$work/capture.json" --out "$work/inventory.json"
 ```
+
+The harness saves the last of four captures. It checks disabled, starter and reviewed NFC startup, then starts once more with [every optional feature set up](../../scripts/access/preflight/configured.mjs) in the synthetic household, because many routes exist only when a feature is configured. It removes the installation afterward. When you add a feature that needs a setting before its routes appear, set it up in that file too. A capture takes about two minutes.
 
 Inspect the inventory's `rows`, `issues`, `coverage` and `ownerIndex`. Each row identifies a surface, channel, literal operation, variant, action, source and owner. Use the registered owner root rather than deriving directory names from route labels. Review duplicate, opaque, unmounted and unmapped observations.
 
@@ -34,13 +33,15 @@ Inspect the inventory's `rows`, `issues`, `coverage` and `ownerIndex`. Each row 
 Use the owner ID or registered owner directory. For example, the NFC dispatch capability owns its canonical native contract. Run the same commands with `--owner __backend` for a backend-owned route.
 
 ```sh
-npm run api:scaffold -- --owner __capabilities/device-dispatch --inventory /tmp/api-inventory.json --dry-run
-npm run api:scaffold -- --owner __capabilities/device-dispatch --inventory /tmp/api-inventory.json --write
+npm run api:scaffold -- --owner __capabilities/device-dispatch --inventory "$work/inventory.json" --dry-run
+npm run api:scaffold -- --owner __capabilities/device-dispatch --inventory "$work/inventory.json" --write
 ```
 
-The scaffold and checker require populated installed inventory and default to `/tmp/api-inventory.json`. Specify `--inventory` for separate CI or rehearsal workspaces.
+The scaffold and checker require populated installed inventory and default to `/tmp/api-inventory.json`. When the owner already has a manifest, write mode writes nothing and lists both files under `collisions`. `proposals` then holds every operation of that owner, so search it for the new path or variant.
 
 Dry-run reports the proposed files, their sources, collisions and skipped operations. Write mode creates only absent `api.contract.yml` and `api.contract.test.mjs` files, grouped by registered owner directory. It preserves existing files byte for byte. Merge proposals manually into existing declarations and integration tests. Generated operations have stable proposed IDs and `access: unresolved`, with the permission, resolver, scope, effects and default-role decisions left for review. The generated tests are TODOs. Stubs cannot pass CI or execute unguarded through contract dispatch.
+
+With contracts enforced, the server refuses a route that no contract declares with 403 and logs `access.contracts.undeclared_routes` at startup. With contracts off, such a route runs under whatever check its router has, or none. The contract check catches it in both cases.
 
 An incomplete native selector registry can block the reviewed installation at compilation. In this case use the last valid isolated capture to scaffold the owner and complete the handler, selector and declarations together before recapturing.
 
@@ -124,7 +125,7 @@ For a new variant, implement the bounded action and register its selector. Add i
 
 For a changed variant, keep the stable ID when its meaning stays the same. Update the executed code, selector, schemas, semantic effects and reviewed authorization constraints together. Review any wider scope, privilege or effect change explicitly.
 
-For retirement, remove the mounted selector and handler, declaration and schema value together. Check all remaining operations and secondary references before removing a permission. Check persisted grant compatibility before removing an action ID. Retire an exact legacy allowance only when its gap has been resolved.
+For retirement, remove the mounted selector and handler, declaration and schema value together. Check all remaining operations and secondary references before removing a permission. Remove its entry from `scripts/access/api-contract-baseline/` too. A leftover entry appears only in `permissionDeltas` and is not an error. Check persisted grant compatibility before removing an action ID. Retire an exact legacy allowance only when its gap has been resolved.
 
 ## 5. Test, recapture and inspect discovery
 
@@ -144,13 +145,18 @@ npm run test:file -- __backend/api.contract.test.mjs
 Recapture after changing the mounted selector, action registry or manifest, then run both check modes.
 
 ```sh
-node scripts/access/rehearse-installed.mjs --capture-only /tmp/api-surface-capture.json
-npm run api:inventory -- --capture /tmp/api-surface-capture.json --out /tmp/api-inventory.json
-npm run api:contracts:check -- --inventory /tmp/api-inventory.json
-npm run api:contracts:ci -- --inventory /tmp/api-inventory.json
+node scripts/access/rehearse-installed.mjs --capture-only "$work/capture.json"
+npm run api:inventory -- --capture "$work/capture.json" --out "$work/inventory.json"
+npm run api:contracts:check -- --inventory "$work/inventory.json"
+npm run api:contracts:ci -- --inventory "$work/inventory.json"
 ```
 
-Local mode prints warnings with the operation's source and a concrete remediation command. Inspect the issues even when local exit is zero. The static route source audit compares literal registrations to HEAD. An added route can therefore be reported as source-unverified until the reviewed source is committed. Repeat capture and comparison from the corresponding clean revision for the CI result. CI rejects new omissions in both directions, undeclared variants, invalid bindings, invalid examples, unresolved proposals and unreviewed permission changes. It runs registered integration tests and writes `/tmp/api-contract-coverage.json`. Review counts by owner, authentication, scopes, examples, test results, `permissionDeltas`, `roleDeltas`, `pureReadChanges` and `retiredGaps`. Existing exact legacy allowances remain visible as warnings. The baseline is reviewed metadata and a shrinking list of existing gaps. Updating it cannot authorize an operation.
+Each mode runs every owner's integration tests and takes five to seven minutes. CI mode always writes `/tmp/api-contract-coverage.json`, so run one at a time. Local mode prints warnings with the operation's source, the permission in brackets and a remediation command. Tests do not run while declarations fail to compile. A changed default role appears in `roleDeltas`, not in `permissionDeltas`. Inspect the issues even when local exit is zero. The static route source audit compares literal registrations to HEAD. An added route can therefore be reported as source-unverified until the reviewed source is committed. Repeat capture and comparison from the corresponding clean revision for the CI result. CI rejects new omissions in both directions, undeclared variants, invalid bindings, invalid examples, unresolved proposals and unreviewed permission changes. It runs registered integration tests and writes `/tmp/api-contract-coverage.json`. Review counts by owner, authentication, scopes, examples, test results, `permissionDeltas`, `roleDeltas`, `pureReadChanges` and `retiredGaps`. Existing exact legacy allowances remain visible as warnings. The baseline is reviewed metadata and a shrinking list of existing gaps. Updating it cannot authorize an operation. After you have reviewed a permission change, update the snapshot and read its diff:
+
+```sh
+node scripts/access/update-api-contract-baseline.mjs "$work/inventory.json"
+git diff scripts/access/api-contract-baseline
+```
 
 With reviewed contracts selected, use an authorized synthetic member to visit **Admin → Household → Access** (`GET /api/v1/admin/access/catalog`) and **Admin → Developer → API Explorer** (`GET /api/v1/admin/api-explorer/catalog`). Compare the permission's operation IDs and variants to the compiler output and OpenAPI `x-dayside-iam`. Admin shows reviewed catalog permissions. Explorer shows the caller's eligible operations and target choices, subject to scope and restricted effects. Explain a prospective operation and test its actual mounted invocation. No second hand-maintained operation list should need updating.
 
@@ -169,15 +175,15 @@ test -s __docs/runbooks/api-contract-playbook.md
 - In `__backend/src/4_api/v1/routers/household.mjs`, extract the existing roster handler into a named function and add `GET /roster-preview` to the same router with that function. In `__backend/api.contract.yml`, copy the roster GET and HEAD operations with the new literal paths and distinct IDs `household.roster-preview.get` and `household.roster-preview.head`. Keep `household.read`, its verified resolver and its empty defaults.
 - In the browser NFC router, add an `inspect` entry to the registered command map. For this read-only exercise, pass a copy of the command with `op: read` to the existing manager, while retaining the real selected `inspect` value on the original request for authorization. Refuse inspect with 403 when the checked NFC contract adapter has not bound the request. The existing adapter requires the additional read permission for commands other than read.
 - In the NFC manifest, copy the household read permission as `nfc.household.inspect`, with `defaultRoles: []` and the same read effect, resolver, scope, service and authority. Add the inspect variant under the existing POST with `selector: {in: body, name: op, value: inspect}` and `additionalActions: [nfc.household.read]`. Extend the shared web command enum to include inspect.
-- Exercise roster GET and HEAD with the existing `householdFixture` (expect two more selectors) and verify refusal for an anonymous caller. Extend the existing NFC composition test's selector assertions and exercise inspect before and after an explicit fixture grant. Verify that it returns the existing list and leaves persisted mappings unchanged. Confirm denial on revocation. Verify the catalog and filtered Explorer OpenAPI contain the newly declared IDs when the caller is eligible.
+- Exercise roster GET and HEAD with the existing `householdFixture` (change both `toHaveLength(29)` assertions to 31). For an anonymous caller, set `state.actor` to an unknown ID and expect 401 for GET and HEAD. Extend the existing NFC composition test's selector assertions and exercise inspect before and after an explicit fixture grant. Verify that it returns the existing list and leaves persisted mappings unchanged. Confirm denial on revocation. Verify the catalog and filtered Explorer OpenAPI contain the newly declared IDs when the caller is eligible.
 
-Capture the completed assembly again, then run the dry-run and write scaffold commands and inspect the proposals and skipped paths. To test drift in the disposable checkout, save the completed manifest copies, remove only the two alias declarations and the inspect declaration and permission, and run both checker commands from section 5 against the completed assembly's captured inventory. Keep the captured action and selector registry unchanged for this test. Local mode should locate the three omissions and print the owner-specific scaffold command. CI should fail. Restore the completed manifests, run the focused tests, and repeat the check. Review the three permission metadata changes (the alias, the inspect permission and its conditional read reference), the admin/owner effective-operation deltas and the four new pure-read entries for three selectors before updating the temporary reviewed permission snapshot. Do not add gap allowances. Commit the reviewed sample and metadata snapshot locally in the disposable checkout, regenerate the inventory from the captured assembly and repeat CI with the prior revision in `API_CONTRACT_BASELINE_REF`. This preserves the effective before/after review while checking against the new reviewed snapshot.
+Capture the completed assembly again, then run the dry-run and write scaffold commands and inspect the proposals and collisions. To test drift in the disposable checkout, save the completed manifest copies, remove only the two alias declarations and the inspect declaration and permission, and run both checker commands from section 5 against the completed assembly's captured inventory. Keep the captured action and selector registry unchanged for this test. Local mode exits 0 and prints eight warnings: three `missing-declaration`, three `orphan-binding`, one `variant_coverage` and one `source-unverified`. CI prints the same as errors and exits 1. Restore the completed manifests, run the focused tests, and repeat the check. Until the source and snapshot are committed, expect local exit 0 and CI exit 1 with one `source-unverified` and three `unreviewed-permission-change`. Review the three permission metadata changes (the alias, the inspect permission and its conditional read reference), the admin/owner effective-operation deltas and the four new pure-read entries for three selectors before updating the temporary reviewed permission snapshot. Do not add gap allowances. Commit the reviewed sample and metadata snapshot locally in the disposable checkout, regenerate the inventory from the captured assembly and repeat CI with the prior revision in `API_CONTRACT_BASELINE_REF`. This preserves the effective before/after review while checking against the new reviewed snapshot.
 
 ```sh
-npm run api:inventory -- --capture /tmp/api-surface-capture.json --out /tmp/api-inventory.json
-API_CONTRACT_BASELINE_REF="$base_revision" npm run api:contracts:ci -- --inventory /tmp/api-inventory.json
+npm run api:inventory -- --capture "$work/capture.json" --out "$work/inventory.json"
+API_CONTRACT_BASELINE_REF="$base_revision" npm run api:contracts:ci -- --inventory "$work/inventory.json"
 ```
 
-Verify that the sample's diagnostics are resolved.
+CI should exit 0 with no issues.
 
 The exercise changes only a disposable checkout and fixture. It is safe to repeat without altering an installed household.

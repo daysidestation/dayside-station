@@ -67,3 +67,28 @@ it('lists an address once when a router in front of its owner answers only some 
     expect(['owner', 'starter', 'extra']).not.toContain(response.text);
   }
 });
+
+it('refuses a route no contract declares once every owner is installed, and leaves partial rollouts alone', async () => {
+  const run = async ({ complete, enforce = true }) => {
+    const catalog = new ActionCatalog([]), ran = [], refusals = [];
+    const capture = await captureExpressAssembly({ Router: express.Router, catalog,
+      policyRuntime: () => ({ primary: 'fixture', enforce, runtime: { catalog, contractsComplete: () => complete, contractHttpAdapters: {}, routes: { enabledFor: () => true, isCurrent: () => true },
+        accessService: { telemetry: { start: () => ({ finish: result => refusals.push(result) }) } } } }),
+      assemble() {
+        const app = express();
+        app.post('/api/v1/unreviewed', (_req, res) => { ran.push('POST'); res.json({ ran: true }); });
+        app.get('/api/v1/unreviewed', (_req, res) => { ran.push('GET'); res.json({ ran: true }); });
+        app.use((_req, res) => res.sendStatus(404));
+        return app;
+      } });
+    const call = request(capture.result);
+    const statuses = [(await call.post('/api/v1/unreviewed')).status, (await call.get('/api/v1/unreviewed')).status, (await call.head('/api/v1/unreviewed')).status, (await call.get('/api/v1/nothing')).status];
+    return { statuses, ran, refusals };
+  };
+  const refused = await run({ complete: true });
+  expect(refused.statuses).toEqual([403, 403, 403, 404]);
+  expect(refused.ran).toEqual([]);
+  expect(refused.refusals).toEqual(Array(3).fill({ effect: 'deny', reason: 'unknown_operation' }));
+  expect((await run({ complete: false })).statuses).toEqual([200, 200, 200, 404]);
+  expect((await run({ complete: true, enforce: false })).statuses).toEqual([200, 200, 200, 404]);
+});

@@ -705,6 +705,40 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   dataService.household.writeAtomic('auth/workloads', { entries: [] }, 'home');
   await post('admin', pinnedMap).expect(403);
   dataService.household.writeAtomic('auth/workloads', { entries: [phoneEnrollment] }, 'home');
+  // An owner does the same from Admin: a Teacher role that may map tags, for
+  // one person on one phone. Every step is a request to the mounted routes.
+  setBrowser(['admin', 'owner']);
+  session.proofAt = Date.now();
+  const clean = runtime.policies.read('home');
+  runtime.policies.activate('home', clean.revision, { ...clean, roles: [], assignments: [],
+    grants: [...grants.filter(g => g.grantee.kind !== 'person' || g.action.startsWith('nfc.household.')), grant('nfc.tags.read', 'device', 'phone'),
+      ...['admin.enter', 'access.policy.read', 'access.policy.write', 'grants.change'].filter(id => catalog.action(id)).map(action => ({ id: 'owner.' + action, action, scope: 'household',
+        effect: 'allow', grantee: { kind: 'role', id: 'owner' } }))] });
+  const send = (suffix, payload) => request(app).post('/api/v1/admin/access' + suffix).set('Cookie', 'sid=x').send(payload);
+  const publish = async candidate => {
+    const revision = runtime.policies.read('home').revision;
+    const draft = await send('/preview', { candidate: { householdId: 'home', ...candidate }, revision });
+    expect(draft.status, draft.text).toBe(200);
+    const saved = await send('/activate', { digest: draft.body.digest, revision });
+    expect(saved.status, saved.text).toBe(200);
+  };
+  const lessonMap = { ...body, uid: '04fb0011', requestId: 'req-lesson-map' };
+  await post('admin', lessonMap).expect(403);
+  await publish({ kind: 'saveRole', role: { id: 'teacher', name: 'Teacher', direct: ['nfc.tags.map', 'nfc.tags.read'], parents: [], selectors: [] } });
+  await publish({ kind: 'assign', assignment: { id: 'lesson-phone', roleId: 'teacher',
+    subject: { kind: 'person', id: member.personId }, resource: { type: 'device', id: 'phone' } } });
+  expect((await post('admin', lessonMap).expect(200)).body.status).toBe('mapped');
+  expect(h.repo.describeNfcTag('04fb0011').content.contentId).toBe('plex:111');
+  const lessonDisk = structuredClone(h.disk);
+  await post('admin', { op: 'remove', uid: '04fb0011', requestId: 'req-lesson-remove', lockState: 'unlocked' }).expect(403);
+  await post('admin', { ...lessonMap, requestId: 'req-lesson-other' }, otherIssue.credential, 'other-phone').expect(403);
+  // Another household cannot be changed from here.
+  await send('/preview?household=elsewhere', { candidate: { householdId: 'elsewhere', kind: 'revoke', assignmentId: 'lesson-phone' },
+    revision: runtime.policies.read('home').revision }).expect(res => expect([400, 403, 404]).toContain(res.status));
+  expect(h.disk).toEqual(lessonDisk);
+  await publish({ kind: 'revoke', assignmentId: 'lesson-phone' });
+  await post('admin', { ...lessonMap, requestId: 'req-lesson-again' }).expect(403);
+  expect(h.disk).toEqual(lessonDisk);
   await registry.revoke({ ctx: { householdId: 'home' }, householdId: 'home', credentialId: 'phone-key', expectedVersion: 1 });
   await post('admin', body).expect(403);
   await post('taps', tap).expect(403);

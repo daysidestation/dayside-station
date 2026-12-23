@@ -250,14 +250,17 @@ export function createApiExplorerRouter({ catalog, accessService, resolveTarget,
       .find(row => row.operationId === rule.operationId);
     const transports = operation?.security ?? [];
     const browserTransport = transports.some(requirement => Object.keys(requirement).every(scheme => ['session', 'sessionCookie'].includes(scheme)));
+    // The grant covers the whole service here, but the request can still name something the handler refuses.
+    const namesTarget = binding => binding.registeredDispatch && rule.operation.includes(':') ? ['verified_resource'] : [];
     const missingTransport = browserTransport ? [] : [...new Set(transports.flatMap(requirement => Object.keys(requirement)))];
     async function explainPermission(binding, target, telemetryTrace) {
       const { matchedGrants, ...decision } = await telemetryTrace.run(() => accessService.explain({
         ctx, action: binding.action, policy, roleId: input.roleId ?? null, telemetryTrace,
         resource: target ?? { type: binding.resourceType, id: null, householdId: ctx.householdId },
       }));
-      return { ...decision, conditional: decision.conditional || missingTransport.length > 0,
-        unmetConditions: [...new Set([...decision.unmetConditions, ...missingTransport])] };
+      const open = [...missingTransport, ...namesTarget(binding)];
+      return { ...decision, conditional: decision.conditional || open.length > 0,
+        unmetConditions: [...new Set([...decision.unmetConditions, ...open])] };
     }
     const primary = await explainPermission(rule, resource, trace);
     const result = { ...primary, mode: 'simulation' };

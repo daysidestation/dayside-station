@@ -52,7 +52,7 @@ function roleChanges(before, after, syntheticRoles) {
   });
 }
 
-export function checkApiContracts({ inventory, compiled, baseline = {}, previousBaseline = baseline, mode = 'local', tests = {}, syntheticRoles = [] }) {
+export function checkApiContracts({ inventory, compiled, baseline = {}, previousBaseline = baseline, mode = 'local', tests = {}, syntheticRoles = [], inventoryPath = null }) {
   if (!Array.isArray(inventory?.rows) || !inventory.rows.length) throw new Error('Empty API inventory');
   if (!['local', 'ci'].includes(mode)) throw new Error('Mode must be local or ci');
   const issues = [];
@@ -71,6 +71,11 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
   const permissions = new Map((compiled.permissions ?? []).map(row => [row.id, row]));
   const legacy = new Map((baseline.gaps ?? []).map(entry => [JSON.stringify(entry.key), entry.count]));
   const counts = new Map();
+  // A new selector on a URL belongs with that URL's other selectors, not with the router that mounts it.
+  const declaringOwner = row => {
+    const owners = new Set([...declarations.values()].filter(one => one.surfaceId === row.surfaceId && one.channel === row.channel && one.operation === row.operation).map(one => one.owner));
+    return owners.size === 1 ? [...owners][0] : null;
+  };
   function report(code, row, legacyEligible = false, detail = undefined) {
     const [owner, surfaceId, channel, operation, variant, action, source] = tuple(row);
     const location = source ?? (owner?.includes('/') ? `${owner}/api.contract.yml` : 'installed surface inventory');
@@ -81,7 +86,9 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
     counts.set(key, count);
     const known = legacyEligible && count <= (legacy.get(key) ?? 0);
     issues.push({ ...issue, location, legacyEligible, legacy: known, severity: known || mode === 'local' ? 'warning' : 'error',
-      remediation: code === 'missing-declaration' && owner ? `npm run api:scaffold -- --owner ${JSON.stringify(owner)} --dry-run`
+      remediation: code === 'missing-declaration' && owner ? `npm run api:scaffold -- --owner ${JSON.stringify(declaringOwner(row) ?? owner)}${inventoryPath ? ` --inventory ${inventoryPath}` : ''} --dry-run`
+        : code === 'orphan-declaration' ? `Remove this operation from ${location}, or restore its route; npm run api:contracts:check`
+        : code === 'unreviewed-permission-change' ? `Review ${action} in ${row.declaredIn ?? 'its manifest'}, then node scripts/access/update-api-contract-baseline.mjs ${inventoryPath ?? 'INVENTORY.json'}`
         : code === 'baseline-retired' ? `Remove or reduce the resolved allowance in ${location}; npm run api:contracts:check`
           : `Review ${location}; npm run api:contracts:check` });
   }
@@ -268,7 +275,8 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
     const previous = reviewed.get(permission.id);
     if (!previous || JSON.stringify(identity(previous)) !== JSON.stringify(identity(permission))
         || (permission.defaultRoles ?? []).some(role => !previous.defaultRoles?.includes(role))) {
-      report('unreviewed-permission-change', { source: BASELINE_DIR, action: permission.id }, false,
+      const owner = permission.owner ?? declarations.get(operationKey(permission.operations?.[0] ?? {}))?.owner;
+      report('unreviewed-permission-change', { source: BASELINE_DIR, action: permission.id, declaredIn: owner && `${owner}/api.contract.yml` }, false,
         { before: previous ?? null, after: permission, reviewRequired: true });
     }
   }
@@ -325,9 +333,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       previousBaseline = readBaselineAt(ref) ?? baseline;
     }
     const compiled = compileInventory(inventory);
-    const result = checkApiContracts({ inventory, compiled, baseline, previousBaseline, mode: values.mode, tests: runIntegrationTests(compiled.operations ?? []) });
+    const result = checkApiContracts({ inventory, compiled, baseline, previousBaseline, mode: values.mode, inventoryPath: values.inventory === '/tmp/api-inventory.json' ? null : values.inventory, tests: runIntegrationTests(compiled.operations ?? []) });
     if (values.out) writeFileSync(values.out, JSON.stringify(result, null, 2) + '\n');
-    for (const issue of result.issues) process.stderr.write(`${issue.severity} ${issue.code} ${issue.owner ?? '(unknown)'} ${issue.operation ?? ''} ${issue.variant} ${issue.location} — ${issue.remediation}\n`);
+    for (const issue of result.issues) process.stderr.write(`${issue.severity} ${issue.code} ${issue.owner ?? '(unknown)'} ${issue.operation ?? ''} ${issue.variant}${issue.action ? ` [${issue.action}]` : ''} ${issue.location} — ${issue.remediation}\n`);
     process.stdout.write(JSON.stringify({ exitCode: result.exitCode, reviewRequired: result.reviewRequired, pureReadChanges: result.pureReadChanges, roleDeltas: result.roleDeltas, permissionDeltas: result.permissionDeltas, services: result.services }, null, 2) + '\n');
     process.exitCode = result.exitCode;
   } catch (error) {

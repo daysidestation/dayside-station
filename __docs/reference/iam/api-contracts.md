@@ -13,6 +13,12 @@ For a new installation or public demo, leave both settings unset. Each accepts t
 
 Restart the backend after an environment change. Existing authentication, ACLs, household policy, device eligibility and proof checks remain active. This setting does not change the [browser policy switch](browser-policy.md), deploy the frontend or disable decision telemetry. The separate layer audit warnings for `api-no-apps` and `apps-no-global-timers` can be enforced locally with `npm run audit:layers -- --strict`.
 
+### Routes without a contract
+
+With `DAYSIDE_IAM_CONTRACTS=1` and enforcement on, the server refuses a route that no contract declares: 403, nothing runs, and the decision log records `unknown_operation`. At startup it logs `access.contracts.undeclared_routes` with the first 50. In [warning mode](warning-mode.md) the same requests run and are reported as `no_rule_for_route`. With contracts off, or in a household that is not enforced, such a route keeps the check its router has.
+
+Handlers mounted with `app.use()` for a whole path are checked by their router and by the contract check in CI, not by this refusal.
+
 ### NFC activation and rollback
 
 The [startup selector](../../../__backend/src/5_composition/access/foundation.mjs) checks system data in this order.

@@ -5,6 +5,7 @@ import { createAdministration, bindCatalogDispatch, takeCatalogDispatch, describ
 import { YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { workloadEnrollmentGrants } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { nfcDeviceBinding } from './deviceDispatch.mjs';
+import { registeredResolver } from './registeredDispatch.mjs';
 
 const catalogPaths = ['/api/v1/admin/access/catalog', '/api/v1/admin/access/targets', '/api/v1/admin/api-explorer/catalog'];
 const catalogOperations = [...catalogPaths.flatMap(path => ['GET', 'HEAD'].map(method => [method, path])), ['POST', '/api/v1/admin/access/effective'], ['POST', '/api/v1/admin/api-explorer/explain'], ['POST', '/api/v1/admin/api-explorer/assumption'], ['DELETE', '/api/v1/admin/api-explorer/assumption']];
@@ -365,6 +366,10 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
       .filter(target => target.ownerId === ctx.membership.personId);
   }
   async function resolveTarget(ctx, rule, params) {
+    // The same resource the installed dispatcher checks for a household-wide operation.
+    if (rule.resolver === registeredResolver && rule.scope === 'household' && rule.resourceType === 'router' && rule.registeredDispatch) {
+      return { type: 'router', id: rule.registeredDispatch.owner, householdId: ctx.householdId };
+    }
     const resolver = runtime.catalog.contractResolver(rule.resolver);
     if (!resolver) return null;
     if (rule.resolver === 'nfc.device') {

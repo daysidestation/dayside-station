@@ -1,3 +1,4 @@
+import { currentRequestContext } from '#system/runtime/requestContext.mjs';
 import { ResourceRef } from '#domains/access/value-objects/ResourceRef.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 
@@ -29,6 +30,12 @@ export function contractBinding(catalog, key) {
   if (catalog.contractVariants(key).length) return null;
   const legacy = catalog.surface(key);
   return legacy ? { legacy } : null;
+}
+
+/** Name the reached operation on the request, so every decision it causes can be found by it. */
+export function noteOperation(catalog, selector) {
+  const [rule] = catalog.contractVariants(selector);
+  if (rule?.registeredDispatch) currentRequestContext()?.noteOperation?.(rule.operationId);
 }
 
 // Workload verification returns grants filtered to one action and resource.

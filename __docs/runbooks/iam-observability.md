@@ -51,3 +51,15 @@ curl -fsS {env.log_store_url}/select/logsql/query \
 | stale | Check for policy or membership changes between evaluation and effect. Start a new operation against the current policy revision. |
 
 Confirm recovery by running the same window query after the fix and checking the resulting counts and latency. A failed required audit blocks privileged mutations. A telemetry logger fault does not change access decisions. Use an isolated fixture to reproduce failures and keep restricted audit receipts in their designated store.
+
+## Rehearse a trace
+
+[The decision trace test](../../tests/isolated/api/access/decisionTrace.test.mjs) follows one operation on an installed synthetic household: simulated in the API Explorer, then denied, allowed and revoked for a signed-in person. It finds each request's log lines by the server's request ID and the catalog operation ID, and checks that caller-supplied text stays out. It then takes the audit store away, sees a policy change refused with `audit_failed`, and sees the next change succeed once the store returns.
+
+```bash
+npm run test:file -- tests/isolated/api/access/decisionTrace.test.mjs
+```
+
+A live decision carries the operation ID of the route the request reached. A refusal before any route is matched has none.
+
+In a simulation, `verified_resource` under the unmet conditions means that the role covers the service, and the request can still name something its handler refuses.
