@@ -498,7 +498,7 @@ export const deviceOperations = new Map([
     ],
   }],
   [fitness + 'src/btInventory.mjs', {
-    sha256: '688bed034020ae35d8e10be3bbb715b9398073e8bdcc180f85176da9ea245aac',
+    sha256: '2844199f13669ea36b12966aacb78ff7e0de2fd678f577fa44c7af3fbaa191c7',
     sites: [
       [148, 'read', '/proc/bus/input/devices', 'data', 'Linux input inventory'],
     ],

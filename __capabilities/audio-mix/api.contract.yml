@@ -31,8 +31,8 @@ operations:
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.control.read.response"}
   permissionRef: {"owner": "__backend", "action": "device.control.read"}
   http:
-    description: "Read the mix; first read seeds configured defaults and persists them. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
-    security: [{"device": []}]
+    description: "Read the mix; first read seeds configured defaults and persists them. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"session": []}, {"device": []}]
     responses:
       "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AudioMixView"}, "examples": {"sample": {"value": {"deviceId": "screen-a", "revision": 1, "curve": {"kind": "db", "rangeDb": 60}, "step": 5, "channels": {"master": {"level": 50, "muted": false}}, "locks": [], "updatedAt": "2026-01-01T00:00:00Z", "updatedBy": {"origin": "system"}, "migrated": false, "importVersion": 0, "contentTrims": {}, "advertisement": {"channels": ["master"], "step": 5, "locks": [], "phoneVolume": "master"}}}}}}}
       "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
@@ -49,8 +49,8 @@ operations:
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.control.read.response"}
   permissionRef: {"owner": "__backend", "action": "device.control.read"}
   http:
-    description: "Read the mix; first read seeds configured defaults and persists them. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
-    security: [{"device": []}]
+    description: "Read the mix; first read seeds configured defaults and persists them. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"session": []}, {"device": []}]
     responses:
       "200": {"description": "Successful response"}
       "401": {"description": "Current transport proof required"}
@@ -67,8 +67,8 @@ operations:
   registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
   permissionRef: {"owner": "__backend", "action": "device.control.write"}
   http:
-    description: "Seed device mix and shared legacy trim values once per version; a newer version may repair values left by the previous import. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
-    security: [{"device": []}]
+    description: "Seed device mix and shared legacy trim values once per version; a newer version may repair values left by the previous import. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"session": []}, {"device": []}]
     responses:
       "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "seeded": {"type": "boolean"}, "view": {"$ref": "#/components/schemas/AudioMixView"}}, "required": ["ok", "seeded", "view"]}, "examples": {"sample": {"value": {"ok": true, "seeded": true, "view": {"deviceId": "screen-a", "revision": 1, "curve": {"kind": "db", "rangeDb": 60}, "step": 5, "channels": {"master": {"level": 50, "muted": false}}, "locks": [], "updatedAt": "2026-01-01T00:00:00Z", "updatedBy": {"origin": "system"}, "migrated": false, "importVersion": 0, "contentTrims": {}, "advertisement": {"channels": ["master"], "step": 5, "locks": [], "phoneVolume": "master"}}}}}}}}
       "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
@@ -87,8 +87,8 @@ operations:
   registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
   permissionRef: {"owner": "__backend", "action": "device.control.write"}
   http:
-    description: "Apply a mix change; the scoped dispatcher refuses explicit body origin on this route, so the handler uses remote. Supports revision and command ID. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
-    security: [{"device": []}]
+    description: "Apply a mix change; the scoped dispatcher refuses explicit body origin on this route, so the handler uses remote. Supports revision and command ID. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"session": []}, {"device": []}]
     responses:
       "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "appliedAs": {"type": "object", "properties": {"channel": {"type": "string"}, "level": {"type": "integer"}, "muted": {"type": "boolean"}, "revision": {"type": "integer"}}, "required": ["channel", "level", "muted", "revision"]}}, "required": ["ok", "appliedAs"]}, "examples": {"sample": {"value": {"ok": true, "appliedAs": {"channel": "master", "level": 55, "muted": false, "revision": 2}}}}}}}
       "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
@@ -129,8 +129,8 @@ operations:
   registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
   permissionRef: {"owner": "__backend", "action": "device.control.write"}
   http:
-    description: "Declare active app and available channels; persist the mix and return its view. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
-    security: [{"device": []}]
+    description: "Declare active app and available channels; persist the mix and return its view. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"session": []}, {"device": []}]
     responses:
       "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AudioMixView"}, "examples": {"sample": {"value": {"deviceId": "screen-a", "revision": 1, "curve": {"kind": "db", "rangeDb": 60}, "step": 5, "channels": {"master": {"level": 50, "muted": false}}, "locks": [], "updatedAt": "2026-01-01T00:00:00Z", "updatedBy": {"origin": "system"}, "migrated": false, "importVersion": 0, "contentTrims": {}, "advertisement": {"channels": ["master"], "step": 5, "locks": [], "phoneVolume": "master"}}}}}}}
       "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}

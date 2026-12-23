@@ -80,8 +80,11 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
   // The owner holds all four, so signing in is all that is missing. Requests refused today are not news.
   for (const path of ['health/day', 'calendar/events']) expect(about('GET /api/v1/' + path, 'member'), path).toBeUndefined();
   expect(refused.filter(entry => /admin|finance/.test(entry.route))).toEqual([]);
-  // A screen that is not enrolled, or a person, asking for what only a device may read.
-  expect(about('GET /api/v1/device/config', 'member')).toMatchObject({ reason: 'needs_enrolled_device_or_service' });
+  // The owner may use the screens. A caller with no session needs to sign in or be an
+  // enrolled device, and enrolling as a shared screen would not open this list.
+  expect(about('GET /api/v1/device/config', 'member')).toBeUndefined();
+  expect(about('GET /api/v1/device/config', 'nobody signed in')).toMatchObject({
+    reason: 'sign_in_or_enrolled_device_required', screenArea: null });
   expect(about('WS connect', 'nobody signed in')).toMatchObject({ reason: 'sign_in_required' });
   expect(refused.filter(entry => entry.route.startsWith('WS subscribe'))).toEqual([
     expect.objectContaining({ route: 'WS subscribe device-state', reason: 'no_permission_for_topic' })]);

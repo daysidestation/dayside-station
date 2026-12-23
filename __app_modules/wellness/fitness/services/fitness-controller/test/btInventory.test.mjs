@@ -9,6 +9,7 @@ import {
   startBtInventoryBroadcast,
   hasInputDevice,
   nextReconnectDelay,
+  everyMinute,
   shouldReconnect,
 } from "../src/btInventory.mjs";
 
@@ -230,6 +231,24 @@ test('startBtInventoryBroadcast: reconnects a trusted, asleep gamepad with backo
   t = 500000; await handle.resend();  // paused (pairing window) → nothing
   assert.equal(connects.length, 2);
   handle.stop();
+});
+
+test('a listed pad is retried every minute; others back off', async () => {
+  const pages = {};
+  let t = 0;
+  const pad = (address) => `Device ${address} (public)\n\tName: Pad\n\tIcon: input-gaming\n\tPaired: yes\n\tBonded: yes\n\tTrusted: yes\n\tConnected: no\n`;
+  const exec = async (cmd) => {
+    const address = /([0-9A-F]{2}:){5}[0-9A-F]{2}/.exec(cmd)?.[0];
+    if (/ connect /.test(cmd)) { pages[address] = (pages[address] || 0) + 1; throw new Error('asleep'); }
+    if (/ info /.test(cmd)) return { stdout: pad(address) };
+    return { stdout: 'Device AA:00:00:00:00:01 Pad\nDevice AA:00:00:00:00:02 Pad\n' };
+  };
+  const b = startBtInventoryBroadcast({ send() {}, exec, readInputDevices: () => '', intervalMs: 1, now: () => t,
+    logger: null, often: everyMinute(' aa:00:00:00:00:01 ,') });
+  for (let i = 0; i < 60; i++) { t += 60000; await new Promise((r) => setTimeout(r, 4)); }
+  b.stop();
+  assert.ok(pages['AA:00:00:00:00:01'] > 30, JSON.stringify(pages));
+  assert.ok(pages['AA:00:00:00:00:02'] < 12, JSON.stringify(pages));
 });
 
 test('nextReconnectDelay: 30s then doubles, capped at 10 min', () => {

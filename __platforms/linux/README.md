@@ -39,7 +39,7 @@ These live in `/etc/dayside`. `check` names any that are missing.
 | --- | --- |
 | `device.env` | `DEVICE_USER`, the account that is signed in to the desktop, or that owns the sound server on a device with no screen |
 | `kiosk.env` | `KIOSK_URL`, and optionally `KIOSK_OUTPUT`, `KIOSK_MODE`, `KIOSK_RATE`, `KIOSK_DEVICE`, `SCREENSHOT_URL`. Browser settings for the machine's graphics go here too. For hardware video on Intel: `MOZ_X11_EGL=1`, `MOZ_ENABLE_WAYLAND=0`, `MOZ_DISABLE_RDD_SANDBOX=1`, `LIBVA_DRIVER_NAME=iHD` |
-| `sensor-bridge.env` | `DAYSIDE_HOST`, `DAYSIDE_PORT`, `SERIAL_DEVICE`, `FINGERPRINT_STORE`, TV commands |
+| `sensor-bridge.env` | `DAYSIDE_HOST`, `DAYSIDE_PORT`, `SERIAL_DEVICE`, `FINGERPRINT_STORE`, TV commands, and optionally `BT_RECONNECT_EVERY_MINUTE`, the addresses of gamepads to retry every minute |
 | `sensor-bridge/` | Optional local `ble-devices.json` |
 | `playback-hub.env` | See [the playback hub](../../__capabilities/playback/services/playback-hub/README.md#deployment) |
 | `keypad.yml` | The keypad's serial and what each key does |
