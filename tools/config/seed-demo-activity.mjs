@@ -408,8 +408,11 @@ async function main() {
     today, now: moment, seed: options.seed, timeZone, users, dryRun: options.dryRun,
   };
   const areas = {};
+  const failed = [];
   for (const [name, write] of Object.entries(AREAS)) {
-    if (options.areas.includes(name)) areas[name] = await write(context);
+    if (!options.areas.includes(name)) continue;
+    // One broken area leaves the others with today's data.
+    try { areas[name] = await write(context); } catch (error) { failed.push(name + ': ' + error.message); }
   }
 
   console.log((options.dryRun ? 'Would write' : 'Wrote') + ' rolling demo activity');
@@ -420,6 +423,7 @@ async function main() {
     console.log('  ' + name + ': ' + describeCounts(counts));
   }
   console.log('  seed: ' + options.seed);
+  if (failed.length) throw new Error(failed.join('; '));
 }
 
 try {

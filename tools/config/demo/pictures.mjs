@@ -49,7 +49,7 @@ const LINES = {
   cup: 'M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4Z M16 10.5h1.5a2.5 2.5 0 0 1 0 5H16 M8.5 3.5v2.5 M12.5 3.5v2.5',
 };
 
-const icon = (name, { size = 24, color = 'currentColor', stroke = 1.75 } = {}) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round"><path d="${LINES[name]}"/></svg>`;
+const icon = (name) => `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${LINES[name]}"/></svg>`;
 
 // The fitness menu names these; it turns them white itself.
 const ICONS = ['home', 'heart', 'movie', 'target', 'timeline', 'calendar'];
@@ -77,7 +77,54 @@ const TILES = {
   'demo-music-1': ['musicBox', NIGHT], 'demo-music-2': ['cup', RUST], 'demo-music-3': ['stairs', GREEN],
 };
 
-async function drawTile({ createCanvas, loadImage }, [name, [light, dark]]) {
+/**
+ * Traces an SVG path (the M L H V C S A Z commands used above; arcs are circular)
+ * on a canvas. The server's canvas library is built without SVG support.
+ */
+function tracePath(pen, d) {
+  const sizes = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, A: 7, Z: 0 };
+  const tokens = d.match(/[a-z]|-?(?:\d+\.?\d*|\.\d+)/gi);
+  let [x, y, startX, startY, command] = [0, 0, 0, 0, ''];
+  let handle = null; // the last curve's second handle, which S mirrors
+  for (let i = 0; i < tokens.length;) {
+    if (/[a-z]/i.test(tokens[i])) command = tokens[i++];
+    const kind = command.toUpperCase();
+    const size = sizes[kind];
+    if (size === undefined) throw new Error(`Path command ${command} is not drawn here`);
+    const n = tokens.slice(i, i + size).map(Number);
+    i += size;
+    const [fromX, fromY] = command === kind ? [0, 0] : [x, y];
+    if (kind !== 'S') handle = null;
+    if (kind === 'Z') { pen.closePath(); [x, y] = [startX, startY]; continue; }
+    if (kind === 'H') x = fromX + n[0];
+    else if (kind === 'V') y = fromY + n[0];
+    else if (kind === 'C' || kind === 'S') {
+      const first = kind === 'C' ? [fromX + n[0], fromY + n[1]] : handle ? [2 * x - handle[0], 2 * y - handle[1]] : [x, y];
+      const [bendX, bendY, endX, endY] = n.slice(-4);
+      handle = [fromX + bendX, fromY + bendY];
+      pen.bezierCurveTo(...first, ...handle, fromX + endX, fromY + endY);
+      [x, y] = [fromX + endX, fromY + endY];
+      continue;
+    } else if (kind === 'A') {
+      const [endX, endY] = [fromX + n[5], fromY + n[6]];
+      const [halfX, halfY] = [(endX - x) / 2, (endY - y) / 2];
+      const half = Math.hypot(halfX, halfY);
+      const radius = Math.max(n[0], half);
+      const away = Math.sqrt(radius ** 2 - half ** 2) / (half || 1) * (n[3] === n[4] ? -1 : 1);
+      const [centerX, centerY] = [x + halfX - away * halfY, y + halfY + away * halfX];
+      pen.arc(centerX, centerY, radius, Math.atan2(y - centerY, x - centerX), Math.atan2(endY - centerY, endX - centerX), n[4] === 0);
+      [x, y] = [endX, endY];
+      continue;
+    } else [x, y] = [fromX + n[0], fromY + n[1]];
+    if (kind === 'M') {
+      pen.moveTo(x, y);
+      [startX, startY] = [x, y];
+      command = command === 'M' ? 'L' : 'l';
+    } else pen.lineTo(x, y);
+  }
+}
+
+function drawTile({ createCanvas }, [name, [light, dark]]) {
   const size = 480;
   const canvas = createCanvas(size, size);
   const pen = canvas.getContext('2d');
@@ -90,7 +137,12 @@ async function drawTile({ createCanvas, loadImage }, [name, [light, dark]]) {
   pen.beginPath();
   pen.arc(size / 2, size / 2, 172, 0, 2 * Math.PI);
   pen.fill();
-  pen.drawImage(await loadImage(Buffer.from(icon(name, { size: 230, color: '#fff8ea', stroke: 1.4 }))), 125, 125);
+  pen.translate(125, 125);
+  pen.scale(230 / 24, 230 / 24);
+  Object.assign(pen, { strokeStyle: '#fff8ea', lineWidth: 1.4, lineCap: 'round', lineJoin: 'round' });
+  pen.beginPath();
+  tracePath(pen, LINES[name]);
+  pen.stroke();
   return canvas.toBuffer('image/jpeg', { quality: 0.88 });
 }
 
