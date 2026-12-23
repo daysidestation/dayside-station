@@ -1057,7 +1057,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const { readAiWireConfig } = await import('#composition/aiWireConfig.mjs');
   const aiWire = readAiWireConfig(configService.getIntegrationsConfig?.(defaultHouseholdId));
   const aiWireLogger = rootLogger.child({ module: 'ai-wire' });
-  const wrapAiWire = (adapter) => (adapter ? new StructuredWireLayer(adapter, { ...aiWire, logger: aiWireLogger }) : adapter);
+  const wrapAiWire = (adapter, logger = aiWireLogger) => (adapter ? new StructuredWireLayer(adapter, { ...aiWire, logger }) : adapter);
   rootLogger.info('ai.wire.config', aiWire);
 
   try {
@@ -4699,11 +4699,12 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       runtime: scopedAuthRuntime,
       async analyze(apiKey, text) {
         const { OpenAIAdapter } = await import('#adapters/ai/OpenAIAdapter.mjs');
-        const provider = new OpenAIAdapter({ apiKey }, {
+        // Nothing about a sponsored meal is logged: neither its text nor an error.
+        const estimator = scopedGateway(wrapAiWire(new OpenAIAdapter({ apiKey }, {
           httpClient: axios, logger: {},
           aiUsageLedger: { record({ error, ...usage }) { aiUsageLedger?.record(usage); } },
-        });
-        return provider.chat([
+        }), {}), { app: 'nutribot', feature: 'sponsored-meal' });
+        return estimator.chat([
           { role: 'system', content: 'Estimate calories and macronutrients for the described meal.' },
           { role: 'user', content: text },
         ]);
