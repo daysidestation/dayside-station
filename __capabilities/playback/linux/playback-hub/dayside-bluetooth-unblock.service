@@ -1,0 +1,11 @@
+[Unit]
+Description=Turn Bluetooth radios on at boot
+Before=bluetooth.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/rfkill unblock bluetooth
+RemainAfterExit=yes
+
+[Install]
+WantedBy=bluetooth.service

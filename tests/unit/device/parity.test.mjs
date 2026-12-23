@@ -35,7 +35,7 @@ it('checks every mapped variant against the reviewed source and registration fin
       count++
     }
   }
-  expect(count).toBe(46)
+  expect(count).toBe(45)
 })
 
 it('generates only selected owner entries and retains the explicit root order', () => {

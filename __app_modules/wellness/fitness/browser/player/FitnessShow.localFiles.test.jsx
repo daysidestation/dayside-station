@@ -64,6 +64,24 @@ it('opens by folder path and plays from the files source, asking Plex for nothin
   expect(fetchSpy.mock.calls.filter(([url]) => String(url).includes('plex'))).toEqual([]);
 });
 
+it('shows the season with the show poster it was given', async () => {
+  const season = (index) => ({ parentId: `files:${FOLDER}/season-${index}`, parentIndex: index, parentTitle: `Season ${index}`, parentThumb: '/poster.jpg' });
+  DaysideAPI.mockImplementation(async (url) => (url.includes('/playable') ? {
+    info: { type: 'show', title: 'Sea Legs', labels: [] },
+    parents: Object.fromEntries([1, 2].map((index) => [`files:${FOLDER}/season-${index}`, { index, title: `Season ${index}`, thumbnail: '/poster.jpg', type: 'season' }])),
+    items: [1, 2].map((index) => ({
+      id: `files:${FOLDER}/0${index}.mp4`, label: `Video ${index}`, type: 'episode', itemIndex: 1, duration: 60, ...season(index),
+      grandparentId: `files:${FOLDER}`, grandparentTitle: 'Sea Legs', play: { contentId: `files:${FOLDER}/0${index}.mp4` },
+    })),
+  } : { episodes: {} }));
+  const { container } = render(<FitnessShow showId={`files:${FOLDER}`} setFitnessPlayQueue={vi.fn()} onPlay={vi.fn()} onBack={() => {}} />);
+  await waitFor(() => expect(container.querySelectorAll('.season-item')).toHaveLength(2));
+  const second = container.querySelectorAll('.season-item')[1];
+  fireEvent.pointerDown(second);
+  fireEvent.click(second);
+  await waitFor(() => expect(container.querySelector('.season-info .info-image')?.getAttribute('src')).toBe('/poster.jpg'));
+});
+
 it('reads a folder path back out of the address bar', () => {
   expect(parseFitnessUrl('/fitness/show/video/workouts/sea%20legs', new URLSearchParams()).id).toBe(FOLDER);
   expect(parseFitnessUrl('/fitness/show/100%', new URLSearchParams()).id).toBe('100%');

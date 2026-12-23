@@ -82,7 +82,7 @@ class Harness:
 
 DEVICES = [{"slot": 5, "color": "test-a"},
            {"slot": 6, "color": "test-p", "wind_down": {"fallback_queue": "1"}}]
-HUB = str(web.BASE / "playback-hub.sh")
+HUB = str(web.CODE / "playback-hub.sh")
 
 with tempfile.TemporaryDirectory() as td:
     slots = Path(td)

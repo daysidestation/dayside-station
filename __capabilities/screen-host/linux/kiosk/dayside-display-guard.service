@@ -4,10 +4,10 @@ After=graphical.target
 StartLimitIntervalSec=0
 
 [Service]
-User=@DESKTOP_USER@
+User=@DEVICE_USER@
 EnvironmentFile=/etc/dayside/kiosk.env
-Environment=HOME=@DESKTOP_HOME@ DISPLAY=:0 XAUTHORITY=@DESKTOP_HOME@/.Xauthority
-Environment=XDG_RUNTIME_DIR=/run/user/@DESKTOP_UID@ DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/@DESKTOP_UID@/bus
+Environment=HOME=@DEVICE_HOME@ DISPLAY=:0 XAUTHORITY=@DEVICE_HOME@/.Xauthority
+Environment=XDG_RUNTIME_DIR=/run/user/@DEVICE_UID@ DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/@DEVICE_UID@/bus
 ExecStart=/bin/bash @RELEASE@/kiosk/display-guard.sh
 Restart=always
 RestartSec=5
