@@ -88,9 +88,13 @@ export class EventBusDeviceTransportGateway {
     const publish = this.#eventBus.broadcast?.bind(this.#eventBus) ?? this.#eventBus.publish?.bind(this.#eventBus);
     return publish?.(DEVICE_START_TOPIC(deviceId), status);
   }
-  publishDeviceState({ deviceId, snapshot, reason, ts }) {
+  publishDeviceState({ deviceId, snapshot, reason, ts, ageMs }) {
     const publish = this.#eventBus.broadcast?.bind(this.#eventBus) ?? this.#eventBus.publish?.bind(this.#eventBus);
-    return publish?.(DEVICE_STATE_TOPIC(deviceId), buildDeviceStateBroadcast({ deviceId, snapshot, reason, ts }));
+    // `ageMs`: how long ago the device was last heard (server clock), as the subscribe replay carries it.
+    return publish?.(DEVICE_STATE_TOPIC(deviceId), {
+      ...buildDeviceStateBroadcast({ deviceId, snapshot, reason, ts }),
+      ...(Number.isFinite(ageMs) ? { ageMs } : {}),
+    });
   }
   subscribeHandlerActivity(listener) {
     return this.#eventBus.onClientMessage((_clientId, message) => {

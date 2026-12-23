@@ -16,7 +16,12 @@ export const TIMING = {
   PLAYBACK_HEARTBEAT_MS: 5_000,         // C10.3 — playback_state heartbeat while playing
   BROWSER_HEARTBEAT_MS: 30_000,         // HOUSE.3a — open browsers report even while idle
   BROWSER_UNCERTAIN_AFTER_MS: 120_000,  // HOUSE.3a — silence becomes uncertain after 2m
-  DEVICE_STALE_AFTER_MS: 15_000,        // §7.4 — missed device heartbeats → stale
+  // §7.4 — silence before a device is stale. Equal to the server's
+  // DeviceLivenessService DEFAULT_UNSURE_AFTER_MS (25s): a 10s heartbeat gets
+  // 2.5 missed beats before the client calls the device stale, so one stalled
+  // event loop does not flap the phone's session. Offline comes from the
+  // server at 45s.
+  DEVICE_STALE_AFTER_MS: 25_000,
   NATIVE_MEDIA_BIND_INTERVAL_MS: 200,   // PlayerBridge: detect a replacement exposed by the accessor
   SEARCH_DEBOUNCE_MS: 250,
   ACTION_FLASH_MS: 600,                 // row feedback flash after a queue action

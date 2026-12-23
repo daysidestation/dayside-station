@@ -206,6 +206,15 @@ describe('EventBusDeviceTransportGateway — wake-and-load screen slice (one top
     await expect(waited).resolves.toEqual({ state: 'stopped' });
   });
 
+  it('publishDeviceState carries ageMs through to the bus', () => {
+    const broadcast = vi.fn();
+    const gateway = new EventBusDeviceTransportGateway({ eventBus: { broadcast } });
+    gateway.publishDeviceState({ deviceId: 'tv', snapshot: { state: 'idle' }, reason: 'unsure', ts: '2026-12-22T12:00:00.000Z', ageMs: 25000 });
+    expect(broadcast).toHaveBeenCalledWith('device-state:tv', expect.objectContaining({ reason: 'unsure', ageMs: 25000 }));
+    gateway.publishDeviceState({ deviceId: 'tv', snapshot: { state: 'idle' }, reason: 'offline' });
+    expect(broadcast.mock.calls[1][1]).not.toHaveProperty('ageMs');
+  });
+
   it('deliverQueue goes on screen:<id> and waits on the shared ack', async () => {
     const broadcastEvent = vi.fn(); let handler;
     const eventBus = { subscribePattern: vi.fn((_p, h) => { handler = h; return () => {}; }) };

@@ -318,27 +318,29 @@ export class DeviceLivenessService {
     return this.#scheduler.after(this.#unsureAfterMs, () => {
       const entry = this.#entries.get(deviceId);
       if (!entry || entry.online === false || entry.unsure) return;
-      if (this.#graceRemainingMs() > 0) { this.#held.add(deviceId); return; }
+      if (this.#graceRemainingMs(this.#unsureAfterMs) > 0) { this.#held.add(deviceId); return; }
       entry.unsure = true;
       entry.cancelUnsure = null;
       this.#logger.info?.('device-liveness.unsure', {
         deviceId,
         sinceMs: this.#clock.now() - entry.lastSeenAt,
       });
-      // `ts` is when the device was last heard, so "as of" reads true.
+      // `ts` is when the device was last heard, so "as of" reads true;
+      // `ageMs` (server clock) keeps clients from reading it as freshly heard.
       this.#safePublish({
         deviceId, snapshot: entry.snapshot, reason: 'unsure',
         ts: new Date(entry.lastSeenAt).toISOString(),
+        ageMs: Math.max(0, this.#clock.now() - entry.lastSeenAt),
       });
     });
   }
 
   /** How much longer the boot grace holds an offline verdict. @private */
-  #graceRemainingMs() {
+  #graceRemainingMs(windowMs = this.#offlineTimeoutMs) {
     if (!this.#bootGraceMaxMs) return 0;
     const end = this.#readyAt === null
       ? this.#startedAt + this.#bootGraceMaxMs
-      : this.#readyAt + this.#offlineTimeoutMs;
+      : this.#readyAt + windowMs;
     return Math.max(0, end - this.#clock.now());
   }
 

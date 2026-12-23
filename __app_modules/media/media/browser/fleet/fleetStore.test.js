@@ -47,7 +47,7 @@ describe('fleetStore', () => {
   it('a device goes stale when heartbeats stop; fresh broadcasts clear it', () => {
     const store = createFleetStore();
     store.receive({ deviceId: 'tv', snapshot: snap('playing') });
-    vi.advanceTimersByTime(16_000);
+    vi.advanceTimersByTime(26_000);
     expect(store.getEntry('tv').isStale).toBe(true);
     store.receive({ deviceId: 'tv', snapshot: snap('playing') });
     expect(store.getEntry('tv').isStale).toBe(false);
@@ -113,7 +113,7 @@ describe('fleetStore', () => {
   it('arms the stale timer from receipt time, not from a skewed sender clock', () => {
     // A kiosk whose clock runs 20s behind stamps every heartbeat `ts` 20s in
     // the past. Staleness is about how long WE have gone without hearing
-    // from it, so each heartbeat must buy a full 15s from its arrival.
+    // from it, so each heartbeat must buy a full 25s from its arrival.
     vi.setSystemTime(new Date('2026-09-22T12:00:00.000Z'));
     const store = createFleetStore();
     store.receive({ deviceId: 'tv', snapshot: snap('playing'), ts: '2026-09-22T11:59:40.000Z' });
@@ -121,7 +121,7 @@ describe('fleetStore', () => {
     expect(store.getEntry('tv').isStale).toBe(false);
     expect(store.getEntry('tv').lastSeenAt).toBe('2026-09-22T11:59:40.000Z');
     expect(store.getEntry('tv').receivedAt).toBe('2026-09-22T12:00:00.000Z');
-    vi.advanceTimersByTime(14_998);
+    vi.advanceTimersByTime(24_998);
     expect(store.getEntry('tv').isStale).toBe(false);
     vi.advanceTimersByTime(2);
     expect(store.getEntry('tv').isStale).toBe(true);
@@ -142,5 +142,42 @@ describe('fleetStore', () => {
     expect(store.getEntry('tv').isStale).toBe(false);
     vi.advanceTimersByTime(14_999);
     expect(store.getEntry('tv').isStale).toBe(false);
+  });
+
+  describe('staleness matches the server unsure threshold (25s)', () => {
+    it('a 20s gap is not stale; 26s is stale and stays stale', () => {
+      const store = createFleetStore();
+      store.receive({ deviceId: 'tv', snapshot: snap('playing'), reason: 'heartbeat' });
+      vi.advanceTimersByTime(20000);
+      expect(store.getEntry('tv').isStale).toBe(false);
+      vi.advanceTimersByTime(6000);
+      expect(store.getEntry('tv').isStale).toBe(true);
+    });
+
+    it('unsure with its ageMs keeps the entry stale and replayed, and never flips back to live', () => {
+      const store = createFleetStore();
+      store.receive({ deviceId: 'tv', snapshot: snap('playing'), reason: 'heartbeat' });
+      vi.advanceTimersByTime(25000);
+      expect(store.getEntry('tv').isStale).toBe(true);
+      store.receive({ deviceId: 'tv', snapshot: snap('playing'), reason: 'unsure', ts: 't0', ageMs: 25000 });
+      expect(store.getEntry('tv')).toMatchObject({ isStale: true, replayed: true, offline: false, reason: 'unsure' });
+      vi.advanceTimersByTime(30000);
+      expect(store.getEntry('tv')).toMatchObject({ isStale: true, offline: false });
+    });
+
+    it('unsure arriving before the client timer fires marks stale at once', () => {
+      const store = createFleetStore();
+      store.receive({ deviceId: 'tv', snapshot: snap('playing'), reason: 'heartbeat' });
+      vi.advanceTimersByTime(24000);
+      store.receive({ deviceId: 'tv', snapshot: snap('playing'), reason: 'unsure', ageMs: 25000 });
+      expect(store.getEntry('tv')).toMatchObject({ isStale: true, replayed: true });
+    });
+
+    it('a live reason after unsure returns the entry to live', () => {
+      const store = createFleetStore();
+      store.receive({ deviceId: 'tv', snapshot: snap('playing'), reason: 'unsure', ageMs: 25000 });
+      store.receive({ deviceId: 'tv', snapshot: snap('playing'), reason: 'initial' });
+      expect(store.getEntry('tv')).toMatchObject({ isStale: false, replayed: false });
+    });
   });
 });

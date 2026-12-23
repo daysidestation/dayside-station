@@ -109,10 +109,10 @@ describe('DeviceLivenessService unsure buffer', () => {
       ...opts,
     });
     service.start();
-    service.ready();
+    if (opts.ready !== false) service.ready();
     return {
       service, published,
-      beat: (reason = 'heartbeat', snapshot = SNAP) => handler({ deviceId: 'speaker-a', reason, snapshot }),
+      beat: (reason = 'heartbeat', snapshot = SNAP, deviceId = 'speaker-a') => handler({ deviceId, reason, snapshot }),
       reasons: () => published.map((p) => p.reason),
     };
   }
@@ -150,7 +150,7 @@ describe('DeviceLivenessService unsure buffer', () => {
     const heardAt = new Date(Date.now()).toISOString();
     t.beat();
     vi.advanceTimersByTime(26000);
-    expect(t.published[0]).toMatchObject({ deviceId: 'speaker-a', reason: 'unsure', snapshot: SNAP, ts: heardAt });
+    expect(t.published[0]).toMatchObject({ deviceId: 'speaker-a', reason: 'unsure', snapshot: SNAP, ts: heardAt, ageMs: 25000 });
     expect(t.published[0].snapshot).toBe(SNAP);
   });
 
@@ -210,6 +210,36 @@ describe('DeviceLivenessService unsure buffer', () => {
     vi.advanceTimersByTime(13000);
     expect(t.reasons()).toEqual(['unsure']);
     vi.advanceTimersByTime(17000);
+    expect(t.reasons()).toEqual(['unsure', 'offline']);
+  });
+
+  it('stop() clears the pending unsure and offline timers', () => {
+    const t = rig();
+    t.beat();
+    t.service.stop();
+    vi.advanceTimersByTime(120000);
+    expect(t.published).toHaveLength(0);
+  });
+
+  it('one device\'s silence publishes nothing for another that keeps beating', () => {
+    const t = rig();
+    const beatB = () => t.beat('heartbeat', SNAP, 'speaker-b');
+    t.beat(); beatB();
+    for (let i = 0; i < 3; i += 1) { vi.advanceTimersByTime(10000); beatB(); }
+    expect(t.published.map((p) => [p.deviceId, p.reason])).toEqual([['speaker-a', 'unsure']]);
+  });
+
+  it('boot grace holds unsure, and ready() re-arms both from boot completion', () => {
+    const t = rig({ bootGraceMaxMs: 300000, ready: false });
+    t.beat();
+    vi.advanceTimersByTime(60000);
+    expect(t.published).toHaveLength(0);
+    t.service.ready();
+    vi.advanceTimersByTime(24000);
+    expect(t.published).toHaveLength(0);
+    vi.advanceTimersByTime(2000);
+    expect(t.reasons()).toEqual(['unsure']);
+    vi.advanceTimersByTime(20000);
     expect(t.reasons()).toEqual(['unsure', 'offline']);
   });
 });

@@ -3103,10 +3103,12 @@ Payload:
   "topic": "device-state",
   "deviceId": "<id>",
   "snapshot": { /* SessionSnapshot */ },
-  "reason": "change" | "heartbeat" | "initial" | "offline",
+  "reason": "change" | "heartbeat" | "initial" | "offline" | "unsure",
   "ts": "<ISO-8601>"
 }
 ```
+
+`unsure` = the device has not been heard for 25 s: the payload is its last snapshot unchanged, `ts` is when it was last heard and `ageMs` how long ago (clients keep it, stale; `offline` follows at 45 s).
 
 **Verified by:**
 - `shared/contracts/media/envelopes.test.mjs` — `buildDeviceStateBroadcast` + `validateDeviceStateBroadcast`
@@ -3761,11 +3763,13 @@ to `/play`. They ride `itemAction.item` to a remote Media receiver unchanged.
 {
   "topic": "device-state",
   "deviceId": "<id>",
-  "reason": "change" | "heartbeat" | "initial" | "offline",
+  "reason": "change" | "heartbeat" | "initial" | "offline" | "unsure",
   "snapshot": { /* SessionSnapshot */ },
   "ts": "<ISO-8601>"
 }
 ```
+
+`unsure` = the device has not been heard for 25 s: the payload is its last snapshot unchanged, `ts` is when it was last heard and `ageMs` how long ago (clients keep it, stale; `offline` follows at 45 s).
 
 ### 9.8 `CommandAck`
 ```json

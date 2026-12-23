@@ -1541,6 +1541,9 @@ export class WakeAndLoadService {
 
     const evaluate = (payload, { at = this.#clock.now(), fromScreen = true } = {}) => {
       if (resolved || payload?.deviceId !== deviceId) return;
+      // `unsure` replays a silent screen's last snapshot: neither a report from
+      // the screen nor evidence of the outcome.
+      if (payload?.reason === 'unsure') return;
       const snapshot = payload?.snapshot;
       if (fromScreen) {
         lastSeen = {
