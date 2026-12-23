@@ -2841,7 +2841,7 @@ bt_disconnect_session() {
 # LAZY_PRIME_COUNT tracks synchronously and recording the remainder to
 # .bg_remaining for spawn_bg_downloader. PURE w.r.t. mpv — no IPC, no fork.
 # Reused by Unit E (membership reconcile). Returns 1 if nothing primed.
-#   args: slot name queue_json shuffle [bumper_url] [membership_json] [lead_id]
+#   args: slot name queue_json shuffle [bumper_url] [membership_json] [lead_id] [hash_mode]
 # `membership_json` (default queue_json) is the queue as the API serves it, for
 # the .membership baseline: a caller that reordered the queue (a cast's start
 # rotation) passes the original, so the next membership tick does not see its
@@ -2849,12 +2849,15 @@ bt_disconnect_session() {
 # any bumper, and records the order it came from in .playlist_order so the
 # background downloader puts it back (playlist_restore_order): a drift rebuild
 # leads with the playing track, so it is primed and survives the reload.
+# `hash_mode` (ordered|set, default ordered) is how the .membership baseline is
+# hashed: `set` for a queue URL that asks the backend to shuffle
+# (membership_hash_mode), so its reshuffles are not drifts.
 rebuild_playlist_from_queue() {
     # `bumper_url` is optional and defaults empty: a membership reconcile
     # rebuilding this playlist mid-session must NOT re-prepend the lead-in,
     # which is why it is a parameter here rather than read from config.
     local slot="$1" name="$2" queue_json="$3" shuffle="${4:-false}" bumper_url="${5:-}"
-    local membership_json="${6:-$3}" lead_id="${7:-}"
+    local membership_json="${6:-$3}" lead_id="${7:-}" hash_mode="${8:-ordered}"
     local dir; dir="$(slot_dir "$slot")"
     local playlist_tmp="$dir/playlist.m3u.tmp"
     mkdir -p "$dir"
@@ -3006,7 +3009,7 @@ rebuild_playlist_from_queue() {
     # swap. This is what the membership self-heal tier (Unit E) diffs against:
     # priming establishes the baseline so the first membership tick is a no-op
     # when the server-side queue hasn't drifted.
-    queue_membership_hash "$membership_json" > "$dir/.membership"
+    queue_membership_hash "$membership_json" "$hash_mode" > "$dir/.membership"
     # Every id this playlist was built from, primed or not: with one track
     # primed, cast_start_index tells "in the queue, not downloaded yet" from
     # "not in the queue at all" by this list rather than the primed subset.
@@ -3106,7 +3109,8 @@ fetch_and_cache() {
         fi
     fi
 
-    rebuild_playlist_from_queue "$slot" "$name" "$queue_json" "$shuffle" "$bumper_url" "$natural_json" || return 1
+    rebuild_playlist_from_queue "$slot" "$name" "$queue_json" "$shuffle" "$bumper_url" "$natural_json" "" \
+        "$(membership_hash_mode "$queue_url")" || return 1
     # Record the queue that built this playlist so a warm reconnect (same queue,
     # within WARM_REUSE_WINDOW) can reuse playlist.m3u instead of re-fetching +
     # rebuilding. See warm_reconnect_ok / start_playback.
@@ -3422,8 +3426,9 @@ drop_bumper_if_passed() { # slot name
     logev "$name" bumper.dropped slot="$slot" plex_id="$b_id"
 }
 
-loadlist_replace_preserving_pos() { # slot name -> 0 on reconcile, 1 on skip/fail
-    local slot="$1" name="$2" dir; dir="$(slot_dir "$slot")"
+# `resume` (3rd arg): only `resume_eof` may unpause; see below.
+loadlist_replace_preserving_pos() { # slot name [resume_eof] -> 0 on reconcile, 1 on skip/fail
+    local slot="$1" name="$2" resume="${3:-}" dir; dir="$(slot_dir "$slot")"
     local socket="$dir/mpv-socket"
     [[ -S "$socket" ]] || { logev "$name" reconcile.skip slot="$slot" reason=no_socket; return 1; }
     local cur_id before cur_pos; cur_id="$(mpv_current_plexid "$socket")"; before="$(mpv_playlist_count "$socket")"
@@ -3433,10 +3438,13 @@ loadlist_replace_preserving_pos() { # slot name -> 0 on reconcile, 1 on skip/fai
     cur_pos="$(mpv_get_prop "$socket" time-pos)"
     # Repeat `off` ends paused at the end of what mpv had (keep-open). On the
     # cold path that can be the end of the primed subset, before the rest
-    # arrived: once the full list is in, play on. Only then: a pause by the
-    # user (not at EOF), or any other mode, is left alone.
+    # arrived: once the full list is in, play on. Only the cold-path waiters
+    # ask for this (`resume_eof`): a drift reconcile, a bumper drop or a stall
+    # revalidate on a cast that really finished must leave it finished. A pause
+    # by the user (not at EOF), or any other mode, is always left alone.
     local _resume_after=no
-    if [[ "$(repeat_mode "$slot")" == off && "$(mpv_get_prop "$socket" eof-reached)" == true ]]; then
+    if [[ "$resume" == resume_eof && "$(repeat_mode "$slot")" == off \
+          && "$(mpv_get_prop "$socket" eof-reached)" == true ]]; then
         _resume_after=yes
     fi
     mpv_ipc "$socket" "{\"command\":[\"loadlist\",\"$dir/playlist.m3u\",\"replace\"]}" >/dev/null || {
@@ -3748,7 +3756,7 @@ start_playback() {
         ( exec 9>&-; set +e
           for _ in $(seq 1 120); do [[ -f "$dir/.bg_done" ]] && break; sleep 1; done
           rm -f "$dir/.bg_done"
-          loadlist_replace_preserving_pos "$slot" "$name"
+          loadlist_replace_preserving_pos "$slot" "$name" resume_eof
           logev "$name" playback.reconciled slot="$slot" \
                 mpv_count="$(mpv_playlist_count "$dir/mpv-socket")" \
                 file_count="$(grep -c '^/' "$dir/playlist.m3u" 2>/dev/null || echo 0)" ) &
@@ -3850,7 +3858,7 @@ refresh_loop() {
                     # cheap hash exit in reconcile_slot_membership.
                     local _rqj _rnh _roh
                     if _rqj=$(curl_api "$queue") && is_valid_queue_json "$_rqj"; then
-                        _rnh=$(queue_membership_hash "$_rqj")
+                        _rnh=$(queue_membership_hash "$_rqj" "$(membership_hash_mode "$queue")")
                         _roh=$(cat "$dir/.membership" 2>/dev/null || echo "")
                         if [[ -n "$_roh" && "$_rnh" == "$_roh" ]]; then
                             logev "$tag" refresh.skip slot="$slot" reason=membership_unchanged
@@ -4923,8 +4931,17 @@ set_repeat() {
 # the arm clears it. Never fails the caller.
 #   args: slot [tag]
 repeat_end() {
-    local slot="$1" tag="${2:-$1}" dir was lf lp ko
+    local slot="$1" tag="${2:-$1}"
+    # Under the armed lock, and only when no arm exists: a new cast that armed
+    # the slot after the old arm ended keeps the mode it set.
+    armed_locked "$slot" _repeat_end_unlocked "$slot" "$tag" || true
+    return 0
+}
+
+_repeat_end_unlocked() {
+    local slot="$1" tag="$2" dir was lf lp ko
     dir=$(slot_dir "$slot")
+    [[ -f "$dir/.armed.json" ]] && return 0
     [[ -f "$dir/.repeat" ]] || return 0
     was=$(repeat_mode "$slot")
     rm -f "$dir/.repeat"
@@ -5150,7 +5167,7 @@ play_job() {
       ( exec 9>&- 5>&-
         for _ in $(seq 1 120); do [[ -f "$dir/.bg_done" ]] && break; sleep 1; done
         rm -f "$dir/.bg_done"
-        loadlist_replace_preserving_pos "$slot" "$tag" ) &
+        loadlist_replace_preserving_pos "$slot" "$tag" resume_eof ) &
       logev "$tag" cast.play_job result=loaded
     ) 5>"$dir/.play_job.lock"
 }

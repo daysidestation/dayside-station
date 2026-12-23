@@ -4,12 +4,26 @@
 
 # Short, stable hash of a queue's ORDERED contentId membership. Two queues
 # with the same ids in the same order hash equal; reorder/add/remove differs.
+# Mode `set` hashes the sorted ids instead: a queue the backend shuffles on
+# every fetch (a cast that asked for shuffle) keeps its hash while the same
+# items come back in a new order; an added or removed item still changes it.
 # Empty or invalid JSON yields a stable (non-crashing) hash of the empty stream.
 # Portable: GNU coreutils ships `sha1sum`; macOS ships `shasum`. Try sha1sum
 # first, fall back to shasum.
-queue_membership_hash() { # queue_json -> 12-char hash of ordered contentIds
-    echo "$1" | jq -r '.items[].contentId' 2>/dev/null \
-        | { sha1sum 2>/dev/null || shasum; } | cut -c1-12
+queue_membership_hash() { # queue_json [ordered|set] -> 12-char hash of contentIds
+    if [[ "${2:-ordered}" == set ]]; then
+        echo "$1" | jq -r '.items[].contentId' 2>/dev/null | LC_ALL=C sort \
+            | { sha1sum 2>/dev/null || shasum; } | cut -c1-12
+    else
+        echo "$1" | jq -r '.items[].contentId' 2>/dev/null \
+            | { sha1sum 2>/dev/null || shasum; } | cut -c1-12
+    fi
+}
+
+# The membership mode for a queue URL: `set` when it asks the backend to
+# shuffle (the order changes on every fetch), else `ordered`.
+membership_hash_mode() { # queue_url -> ordered|set
+    if [[ "$1" =~ [?\&]shuffle=(true|1)(\&|$) ]]; then echo set; else echo ordered; fi
 }
 
 cache_path() { echo "$CACHE_DIR/$1.mp3"; }
@@ -287,7 +301,8 @@ reconcile_slot_membership() {
     local slot="$1" name="$2" queue_url="$3" shuffle="$4" dir; dir="$(slot_dir "$slot")"
     local qjson; qjson=$(curl_api "$queue_url") || { logev "$name" reconcile.skip slot="$slot" reason=api_down; return 0; }
     is_valid_queue_json "$qjson" || { logev "$name" reconcile.skip slot="$slot" reason=bad_json; return 0; }
-    local newhash oldhash; newhash=$(queue_membership_hash "$qjson")
+    local hmode; hmode=$(membership_hash_mode "$queue_url")
+    local newhash oldhash; newhash=$(queue_membership_hash "$qjson" "$hmode")
     oldhash=$(cat "$dir/.membership" 2>/dev/null || echo "")
     if [[ -z "$oldhash" ]]; then
         # No baseline yet (e.g. mpv started before this code shipped): establish
@@ -314,15 +329,34 @@ reconcile_slot_membership() {
         logev "$name" reconcile.skip slot="$slot" reason=lock_busy
         exec 9>&-; return 0
     fi
+    # Read the playing track BEFORE anything is stopped or dropped. An empty
+    # read from a live mpv (an IPC timeout, a file switch) is not "nothing
+    # playing": retry once, and if it is still empty skip this tick, so the
+    # rebuild never leads with track 1 and restarts a working speaker. Only an
+    # mpv that answers it has nothing loaded (playlist-pos < 0) rebuilds from
+    # track 1, as does a slot with no socket.
+    local cur_id=""
+    if [[ -S "$dir/mpv-socket" ]]; then
+        cur_id=$(mpv_current_plexid "$dir/mpv-socket")
+        if [[ -z "$cur_id" ]]; then
+            sleep "${RECONCILE_CUR_RETRY_S:-0.5}"
+            cur_id=$(mpv_current_plexid "$dir/mpv-socket")
+        fi
+        if [[ -z "$cur_id" ]]; then
+            local _pp; _pp=$(mpv_get_prop "$dir/mpv-socket" playlist-pos) || _pp=""
+            if ! [[ "$_pp" =~ ^-[0-9]+$ ]]; then
+                logev "$name" reconcile.skip slot="$slot" reason=no_current
+                exec 9>&-; return 0
+            fi
+        fi
+    fi
     local old_pid; old_pid=$(cat "$dir/downloader.pid" 2>/dev/null)
     if [[ "$old_pid" =~ ^[0-9]+$ ]] && kill -0 "$old_pid" 2>/dev/null; then
         kill "$old_pid" 2>/dev/null || true
         logev "$name" bg.superseded slot="$slot" pid="$old_pid"
     fi
     rm -f "$dir/downloader.pid" "$dir/.playlist_order"
-    local cur_id=""
-    [[ -S "$dir/mpv-socket" ]] && cur_id=$(mpv_current_plexid "$dir/mpv-socket")
-    if ! rebuild_playlist_from_queue "$slot" "$name" "$qjson" "$shuffle" "" "$qjson" "$cur_id"; then
+    if ! rebuild_playlist_from_queue "$slot" "$name" "$qjson" "$shuffle" "" "$qjson" "$cur_id" "$hmode"; then
         logev "$name" reconcile.fail slot="$slot" reason=rebuild
         exec 9>&-; return 1
     fi

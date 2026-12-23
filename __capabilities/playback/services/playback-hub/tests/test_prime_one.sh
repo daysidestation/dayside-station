@@ -381,5 +381,174 @@ unset -f jq
 assert_eq "4" "$(ids_of "$dir/playlist.m3u")" "M-3: jq failure keeps the backend startIndex (4 primed)"
 assert_eq "5 6 7 8 9 10 11 12 1 2 3" "$(rem_ids)" "M-3: rest in play order"
 
+# =====================================================================
+# Final fix wave, item 1: a drift reconcile reads the playing track BEFORE it
+# stops the downloader or drops .playlist_order. An empty read while mpv is up
+# (a socat timeout, a file switch) is retried once; still empty, the tick is
+# skipped, so a working speaker is never restarted at track 1.
+# =====================================================================
+RECONCILE_CUR_RETRY_S=0
+eval "real_mpv_current_plexid() $(declare -f mpv_current_plexid | tail -n +2)"
+EMPTY_READS="$HOME/empty_reads"
+mpv_current_plexid() { # the first $(cat $EMPTY_READS) reads come back empty
+    local n; n=$(cat "$EMPTY_READS" 2>/dev/null || echo 0)
+    if [[ "$n" =~ ^[0-9]+$ ]] && (( n > 0 )); then
+        echo $(( n - 1 )) > "$EMPTY_READS"; return 0
+    fi
+    real_mpv_current_plexid "$@"
+}
+
+# Empty twice with a live mpv: nothing is touched.
+cold_cast_held
+mpv_ipc "$sock" '{"command":["seek",42,"absolute"]}' >/dev/null
+dl_pid=$(cat "$dir/downloader.pid" 2>/dev/null)
+order_before=$(cat "$dir/.playlist_order" 2>/dev/null)
+rm -f "$FAKE_LOG"
+QUEUE_JSON=$(make_queue 13 3)
+NOHOLD=" 4 "
+echo 2 > "$EMPTY_READS"
+membership_tick >/dev/null 2>&1
+assert_eq "1" "$(evts playlist.drift)" "W1a: the drift is seen"
+assert_true "grep '\"evt\":\"reconcile.skip\"' '$dir/events.jsonl' | grep -q '\"reason\":\"no_current\"'" "W1a: reconcile.skip reason=no_current"
+assert_eq "0" "$(loadlists)" "W1a: no loadlist"
+assert_true "[[ -n '$dl_pid' ]] && kill -0 '$dl_pid' 2>/dev/null" "W1a: the downloader is not killed"
+assert_eq "$dl_pid" "$(cat "$dir/downloader.pid" 2>/dev/null)" "W1a: downloader.pid untouched"
+assert_eq "$order_before" "$(cat "$dir/.playlist_order" 2>/dev/null)" "W1a: .playlist_order untouched"
+assert_eq "4" "$(ids_of "$dir/playlist.m3u")" "W1a: no rebuild"
+assert_eq "0" "$(evts bg.superseded)" "W1a: no bg.superseded"
+assert_eq "4" "$(mpv_current_plexid "$sock")" "W1a: 4 still playing"
+assert_false "grep -q '\"seek\",0' '$FAKE_LOG' 2>/dev/null" "W1a: no restart"
+assert_true "{ exec 9>'$dir/playback.lock'; flock -n 9; r=\$?; exec 9>&-; [[ \$r == 0 ]]; }" "W1a: the playback lock is released"
+rm -f "$HOME/hold"; wait_evt bg.complete 20
+
+# Empty once, then the id: reconciles around the playing track.
+cold_cast_held
+mpv_ipc "$sock" '{"command":["seek",42,"absolute"]}' >/dev/null
+rm -f "$FAKE_LOG"
+QUEUE_JSON=$(make_queue 13 3)
+NOHOLD=" 4 "
+echo 1 > "$EMPTY_READS"
+membership_tick >/dev/null 2>&1
+assert_eq "0" "$(grep '"evt":"reconcile.skip"' "$dir/events.jsonl" | grep -c '"reason":"no_current"')" "W1b: no skip when the retry answers"
+assert_eq "4" "$(ids_of "$dir/playlist.m3u")" "W1b: the rebuild leads with the playing track"
+assert_eq "4" "$(mpv_current_plexid "$sock")" "W1b: 4 survives"
+assert_true "grep -q '\"seek\",42' '$FAKE_LOG'" "W1b: 4 keeps its place"
+rm -f "$HOME/hold"; wait_evt bg.complete 20
+for _ in $(seq 1 50); do [[ "$(mpv_playlist_count "$sock")" == 13 ]] && break; sleep 0.2; done
+
+# mpv answers that nothing is loaded (playlist-pos -1): nothing playing, so the
+# rebuild starts at track 1 as before.
+cold_cast_held
+mpv_ipc "$sock" '{"command":["set_property","playlist-pos",-1]}' >/dev/null
+QUEUE_JSON=$(make_queue 13 3)
+NOHOLD=" 1 "
+echo 0 > "$EMPTY_READS"
+membership_tick >/dev/null 2>&1
+assert_eq "0" "$(grep '"evt":"reconcile.skip"' "$dir/events.jsonl" | grep -c '"reason":"no_current"')" "W1c: nothing loaded -> no skip"
+assert_eq "1" "$(ids_of "$dir/playlist.m3u")" "W1c: nothing loaded -> rebuild from track 1"
+rm -f "$HOME/hold"; wait_evt bg.complete 20
+
+# No socket: today's behavior (rebuild from track 1).
+cold_cast_held
+stop_mpv
+QUEUE_JSON=$(make_queue 13 3)
+NOHOLD=" 1 "
+reconcile_slot_membership "$SLOT" "$TAG" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+assert_eq "1" "$(evts playlist.drift)" "W1d: drift logged"
+assert_eq "0" "$(grep '"evt":"reconcile.skip"' "$dir/events.jsonl" | grep -c '"reason":"no_current"')" "W1d: no socket -> no no_current skip"
+assert_eq "1" "$(ids_of "$dir/playlist.m3u")" "W1d: no socket -> rebuild from track 1"
+rm -f "$HOME/hold"; wait_evt bg.complete 20
+rm -f "$EMPTY_READS"
+
+# =====================================================================
+# Final fix wave, item 2: only the cold-path waiters resume an `off` cast that
+# ended paused at EOF. A drift reconcile, a bumper drop or a stall revalidate
+# on a finished `off` cast leaves it paused.
+# =====================================================================
+finished_off_cast() { # off cast of 12, all in mpv, paused at EOF on the last track
+    # Earlier sections leave cold-path waiters polling for .bg_done (up to
+    # 120 s); one would answer this cast's .bg_done with its own resume. Reap them.
+    pkill -P $$ 2>/dev/null; sleep 0.3
+    reset_slot
+    QUEUE_JSON=$(make_queue 12)
+    arm_slot "$SLOT" "461309" "" "" "api"
+    echo off > "$dir/.repeat"
+    start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+    wait_evt reconcile.loadlist 20
+    for _ in $(seq 1 50); do [[ "$(mpv_playlist_count "$sock")" == 12 ]] && break; sleep 0.2; done
+    mpv_ipc "$sock" '{"command":["set_property","playlist-pos",11]}' >/dev/null
+    mpv_ipc "$sock" '{"command":["set_property","eof-reached",true]}' >/dev/null
+    mpv_ipc "$sock" '{"command":["set_property","pause",true]}' >/dev/null
+    rm -f "$FAKE_LOG"
+}
+
+# Drift: track 1 removed from the queue while the finished cast sits at EOF.
+finished_off_cast
+u0=$(evts reconcile.unpause)
+QUEUE_JSON='{"items":['$(for i in 2 3 4 5 6 7 8 9 10 11 12; do printf '{"contentId":"plex:%s","mediaUrl":"/m/%s","title":"Track %s"},' $i $i $i; done | sed 's/,$//')']}'
+l0=$(evts reconcile.loadlist)
+membership_tick >/dev/null 2>&1
+assert_eq "1" "$(evts playlist.drift)" "W2a: the drift is reconciled"
+for _ in $(seq 1 100); do (( $(evts reconcile.loadlist) >= l0 + 2 )) && break; sleep 0.1; done
+assert_true "(( \$(evts reconcile.loadlist) >= l0 + 2 ))" "W2a: the drift and its reorder reload both ran"
+assert_eq "$u0" "$(evts reconcile.unpause)" "W2a: drift on a finished off cast does not unpause"
+assert_eq "true" "$(pause_now)" "W2a: still paused at the end"
+assert_eq "12" "$(mpv_current_plexid "$sock")" "W2a: still on the last track"
+
+# Bumper drop on a finished off cast.
+finished_off_cast
+u0=$(evts reconcile.unpause)
+echo 1 > "$dir/.bumper_pending"
+drop_bumper_if_passed "$SLOT" "$TAG" >/dev/null 2>&1
+assert_eq "1" "$(evts bumper.dropped)" "W2b: the bumper drop reloaded"
+assert_eq "$u0" "$(evts reconcile.unpause)" "W2b: bumper drop does not unpause"
+assert_eq "true" "$(pause_now)" "W2b: still paused"
+
+# A stall revalidate's reload (the plain two-argument call) does not unpause.
+finished_off_cast
+u0=$(evts reconcile.unpause)
+loadlist_replace_preserving_pos "$SLOT" "$TAG" >/dev/null 2>&1
+assert_eq "$u0" "$(evts reconcile.unpause)" "W2c: a plain reload does not unpause"
+assert_eq "true" "$(pause_now)" "W2c: still paused"
+
+# =====================================================================
+# Final fix wave, item 4: a shuffled cast's queue comes back in a new order on
+# every fetch. Its membership is the set of ids: a reshuffle is not a drift; an
+# added or removed item is. An unshuffled queue's reorder still is.
+# =====================================================================
+wait_count() { # evt n -> 0 once evt has been logged n times
+    local _i; for _i in $(seq 1 200); do (( $(evts "$1") >= $2 )) && return 0; sleep 0.1; done; return 1; }
+perm_queue() { # ids... -> queue JSON in that order
+    local items="" i
+    for i in "$@"; do items+="{\"contentId\":\"plex:$i\",\"mediaUrl\":\"/m/$i\",\"title\":\"Track $i\"},"; done
+    echo "{\"items\":[${items%,}]}"
+}
+reset_slot
+QUEUE_JSON=$(perm_queue 5 2 9 1 12 7 3 11 4 8 6 10)
+arm_slot "$SLOT" "461309" "" "" "api" false "" true
+start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+wait_evt bg.complete 20
+QUEUE_JSON=$(perm_queue 8 1 3 12 6 10 2 5 9 11 4 7)
+membership_tick >/dev/null 2>&1
+assert_eq "0" "$(evts playlist.drift)" "W4a: a shuffled cast reshuffled by the backend is not a drift"
+QUEUE_JSON=$(perm_queue 8 1 3 12 6 10 2 5 9 11 4 7 13)
+membership_tick >/dev/null 2>&1
+assert_eq "1" "$(evts playlist.drift)" "W4b: a shuffled cast with an added item drifts"
+wait_count bg.complete 2
+QUEUE_JSON=$(perm_queue 8 1 3 6 10 2 5 9 11 4 7 13)
+membership_tick >/dev/null 2>&1
+assert_eq "2" "$(evts playlist.drift)" "W4c: a shuffled cast with a removed item drifts"
+wait_count bg.complete 3
+
+reset_slot
+QUEUE_JSON=$(make_queue 12)
+arm_slot "$SLOT" "461309" "" "" "api"
+start_playback "$SLOT" "$TAG" "mac-test-5" "$(armed_queue_url "$SLOT")" false >/dev/null 2>&1
+wait_evt bg.complete 20
+QUEUE_JSON=$(perm_queue 2 1 3 4 5 6 7 8 9 10 11 12)
+membership_tick >/dev/null 2>&1
+assert_eq "1" "$(evts playlist.drift)" "W4d: an unshuffled queue reordered is still a drift"
+wait_count bg.complete 2
+
 reset_slot
 teardown_tmp; finish

@@ -274,6 +274,22 @@ assert_eq "one" "$(repeat_mode 7)" "mid-cast player restart keeps .repeat"
 assert_eq "--loop-playlist=no --loop-file=inf" "$(flags_of 7)" "mid-cast restart still launches with the cast's mode"
 disarm_slot 7
 
+# Final fix wave, item 8: an old arm's end never wipes a newer cast's mode.
+# repeat_end runs after the arm is gone; if a new cast has armed the slot by
+# then, its .repeat and the live mpv are left alone.
+rm -f "$FAKE_LOG"
+arm_slot "$SLOT" "461309" "" "" "api"
+set_repeat "$SLOT" one "$SLOT" >/dev/null
+rm -f "$FAKE_LOG"
+repeat_end "$SLOT" "$SLOT"
+assert_eq "one" "$(repeat_mode "$SLOT")" "W8: an arm exists -> repeat_end leaves .repeat"
+assert_false "grep -q 'loop-' '$FAKE_LOG' 2>/dev/null" "W8: an arm exists -> the live mpv is untouched"
+armed_locked "$SLOT" rm -f "$(slot_dir "$SLOT")/.armed.json"
+repeat_end "$SLOT" "$SLOT"
+assert_false "[[ -f '$(slot_dir "$SLOT")/.repeat' ]]" "W8: no arm -> repeat_end removes .repeat"
+assert_eq "inf" "$(prop loop-playlist)" "W8: no arm -> the live mpv goes back to all"
+assert_eq "no" "$(prop loop-file)" "W8: no arm -> loop-file reset"
+
 # =====================================================================
 # A cast reload, and an `off` reconcile at the end, unpause (fix round 1, I-1)
 # =====================================================================
@@ -303,7 +319,7 @@ recon_case() { # mode eof -> prints yes when the reconcile unpaused
     echo "$1" > "$dir/.repeat"
     mpv_ipc "$sock" '{"command":["set_property","pause",true]}' >/dev/null
     mpv_ipc "$sock" "{\"command\":[\"set_property\",\"eof-reached\",$2]}" >/dev/null
-    loadlist_replace_preserving_pos "$SLOT" "$SLOT" >/dev/null 2>&1
+    loadlist_replace_preserving_pos "$SLOT" "$SLOT" ${3:-resume_eof} >/dev/null 2>&1
     grep -q '\["set_property","pause",false\]' "$FAKE_LOG" && echo yes || echo no
 }
 printf '#EXTM3U\n/c/300.mp3\n/c/400.mp3\n/c/500.mp3\n' > "$dir/playlist.m3u"
@@ -312,6 +328,8 @@ assert_eq "false" "$(pause_now)" "player is playing after the off-at-EOF reconci
 assert_eq "no" "$(recon_case off false)" "off + a user pause mid-track: the reconcile leaves it paused"
 assert_eq "no" "$(recon_case all true)" "all: the reconcile never unpauses"
 assert_eq "no" "$(recon_case one true)" "one: the reconcile never unpauses"
+# Final fix wave, item 2: only a caller that asks (the cold-path waiters) resumes.
+assert_eq "no" "$(recon_case off true -)" "off + EOF, a reload that did not ask to resume: stays paused"
 rm -f "$dir/.repeat"
 
 stop_fake

@@ -46,4 +46,24 @@ assert_eq "$i1" "$i2" "invalid json hashes stably"
 # Empty-stream and invalid-json both hash the empty input -> equal to each other.
 assert_eq "$e1" "$i1" "empty and invalid both hash the empty contentId stream"
 
+# Final fix wave, item 4: a shuffled cast's queue is reshuffled on every fetch,
+# so its membership is the SET of ids ("set" mode).
+s1=$(queue_membership_hash "$(q plex:1 plex:2 plex:3)" set)
+s2=$(queue_membership_hash "$(q plex:3 plex:1 plex:2)" set)
+assert_eq "$s1" "$s2" "set mode: same ids reshuffled -> same hash"
+assert_eq "12" "${#s1}" "set mode: hash is 12 chars"
+s3=$(queue_membership_hash "$(q plex:3 plex:1 plex:2 plex:4)" set)
+assert_false "[[ '$s1' == '$s3' ]]" "set mode: added item -> different hash"
+s4=$(queue_membership_hash "$(q plex:3 plex:1)" set)
+assert_false "[[ '$s1' == '$s4' ]]" "set mode: removed item -> different hash"
+assert_false "[[ '$a' == '$c' ]]" "ordered mode (default) still sees a reorder"
+
+# The mode follows the queue URL: a URL that asks for shuffle hashes the set.
+assert_eq "set" "$(membership_hash_mode 'http://x/api/v1/queue/plex/1?shuffle=true')" "shuffle=true URL -> set"
+assert_eq "set" "$(membership_hash_mode 'http://x/q/1?start=plex%3A4&shuffle=true')" "shuffle=true after another param -> set"
+assert_eq "set" "$(membership_hash_mode 'http://x/q/1?shuffle=1')" "shuffle=1 -> set"
+assert_eq "ordered" "$(membership_hash_mode 'http://x/q/1?shuffle=false')" "shuffle=false -> ordered"
+assert_eq "ordered" "$(membership_hash_mode 'http://x/q/1')" "no shuffle -> ordered"
+assert_eq "ordered" "$(membership_hash_mode 'http://x/q/1?noshuffle=true')" "a param that only ends in shuffle -> ordered"
+
 teardown_tmp; finish
