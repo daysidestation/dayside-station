@@ -38,6 +38,10 @@ The Latin and Latin Extended WOFF2 subsets are self-hosted in
 their accompanying `OFL-Cormorant-Garamond.txt` and `OFL-EB-Garamond.txt`
 preserve the license texts. ArtMode uses these local files for plaque text.
 
+The interface fonts, Roboto Condensed, Inter, IBM Plex Sans, JetBrains Mono and Cormorant
+Garamond, are under the SIL Open Font License 1.1. Their files and licence texts are in
+[`frontend/public/fonts/ui/`](../../frontend/public/fonts/ui/).
+
 ## Dashboard service icons
 
 The service icons listed in [`integrations/SOURCES.md`](integrations/SOURCES.md)

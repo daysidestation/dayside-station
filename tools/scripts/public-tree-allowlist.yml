@@ -8,6 +8,7 @@
 # wrappers, tiny synthetic fixtures (several "binaries" below are 8-byte text stubs).
 keep:
   - frontend/public/fonts/surround/*.woff2
+  - frontend/public/fonts/ui/*.woff2
   - frontend/public/fonts/atkinson-hyperlegible-next/*.woff2
   - frontend/public/fonts/kongtext.ttf
   # Skyline games' pixel faces; licences beside them (OFL-Press-Start-2P.txt, LICENSE-SNES-Mario-Paint.txt).
