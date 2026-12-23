@@ -31,10 +31,15 @@ generate() {
 
 generate
 while sleep 900; do generate --server-running; done &
+keep_running() {
+    while true; do
+        su-exec node node --no-warnings "$1" data || true
+        sleep 10
+    done
+}
 # Visitors have no fingerprint reader, so this touches one for them at the bank.
-while true; do
-    su-exec node node --no-warnings tools/config/demo-finger-reader.mjs data || true
-    sleep 10
-done &
+keep_running tools/config/demo-finger-reader.mjs &
+# The Feed Reader reads from a FreshRSS server. This is a small one of our own.
+keep_running tools/config/demo-feed-server.mjs &
 
 exec /usr/src/app/entrypoint.sh

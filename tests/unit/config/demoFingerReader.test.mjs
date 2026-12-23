@@ -53,6 +53,21 @@ describe('the reader', () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 
+  it('connects again after the server refused it, though the refused socket still says "connecting"', () => {
+    household(true);
+    const opened = [];
+    class Socket {
+      constructor() { this.readyState = 0; this.on = {}; opened.push(this); }
+      addEventListener(name, fn) { this.on[name] = fn; }
+      close() {}
+    }
+    reader = startReader({ dataDir: dir, url: 'ws://x', WebSocketClass: Socket, now: () => NOW, log() {} });
+    reader.look(); reader.look();
+    expect(opened).toHaveLength(1);
+    opened[0].on.error(); reader.look();
+    expect(opened).toHaveLength(2);
+  });
+
   it('refuses a household that is not the demo', () => {
     household(false);
     expect(() => startReader({ dataDir: dir, url: 'ws://x' })).toThrow('not a demo household');

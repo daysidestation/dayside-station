@@ -6,41 +6,24 @@ import { NewspaperRenderer } from '../../../__app_modules/media/newsreporter/ser
 import { buildLayout, fitLayout } from '../../../__app_modules/media/newsreporter/server/application/edition/editionLayout.mjs';
 import { parseEditionConfig } from '../../../__app_modules/media/newsreporter/server/application/edition/editionConfig.mjs';
 import { readContent } from './content.mjs';
+import { PAPERS, linkFor, paragraphs, published, storiesOn } from './articles.mjs';
 import { PREFIX, SEED_MARK, dayNumber, hexId, isoAt, noLogger, sameContent, writeChanged } from './personal-files.mjs';
 import { historyDates, scriptDay } from './script.mjs';
 import { makeRandom, pick, shiftDate } from './random.mjs';
 
-const { papers: PAPERS, articles: ARTICLES } = readContent('personal/articles');
 const FEED = readContent('personal/feed');
-const { press_times: PRESS_TIMES, ...PRINTED } = readContent('personal/newspaper');
-/** Days of news in the feed before the articles come round again. */
-const FEED_DAYS = Math.floor(ARTICLES.length / PRESS_TIMES.length);
+const { press_times: _, ...PRINTED } = readContent('personal/newspaper');
 const EDITIONS = 14;
 const PAPER_TIME = '05:30';
 export const PAPER = 'village-lantern';
 
-/** Three stories a day, in a fixed order, so a day's news never changes. */
-const storiesOn = (date) => PRESS_TIMES.map((_, index) => ARTICLES[(dayNumber(date) * PRESS_TIMES.length + index) % ARTICLES.length]);
-const linkFor = (source, date, slug) => `https://${PAPERS[source].host}/${date}/${slug}`;
-const paragraphs = (article) => article.text.split('\n');
-const htmlOf = (article) => paragraphs(article).map((text) => `<p>${text}</p>`).join('');
-
-/** Everything printed up to now. Article text is kept as long as a newspaper may link to it. */
-function publish({ today, timeZone, happened }) {
+/** What the headline page and the saved articles hold. */
+function publish(context) {
   const bySource = Object.fromEntries(Object.keys(PAPERS).map((id) => [id, []]));
   const saved = [];
-  const add = (source, article, title, date, time, listed) => {
-    const timestamp = isoAt(date, time, timeZone);
-    if (!happened(timestamp)) return;
-    const link = linkFor(source, date, article.slug);
-    if (listed) bySource[source].push({ id: `${PREFIX}${hexId(link)}`, source, title, desc: article.summary, link, timestamp });
-    saved.push({ id: link, title, description: article.summary, html: htmlOf(article), seed: SEED_MARK });
-  };
-  for (const [back, date] of historyDates(today, EDITIONS + 2).reverse().entries()) {
-    storiesOn(date).forEach((article, index) => {
-      add(article.paper, article, article.title, date, PRESS_TIMES[index].first, back < FEED_DAYS);
-      if (article.also) add(article.also.paper, article, article.also.title, date, PRESS_TIMES[index].second, back < FEED_DAYS);
-    });
+  for (const { source, title, summary, html, link, timestamp, listed } of published(context)) {
+    if (listed) bySource[source].push({ id: `${PREFIX}${hexId(link)}`, source, title, desc: summary, link, timestamp });
+    saved.push({ id: link, title, description: summary, html, seed: SEED_MARK });
   }
   return { bySource, saved };
 }
@@ -83,6 +66,8 @@ async function seedFeed(context) {
       writeChanged(before, merge(before, `${username}/${file}`), (value) => data.user.write(file, value, username));
     };
     writeOnce('config/feed', FEED_CONFIG);
+    // The Reader asks tools/config/demo-feed-server.mjs, which only knows who is asking by this.
+    writeOnce('auth/freshrss', { key: `demo-${username}` });
     for (const [key, query] of Object.entries(FEED.queries)) writeOnce(`config/queries/${key}`, query);
     for (const [source, items] of Object.entries(bySource)) {
       const existing = await store.loadSource(source, username);

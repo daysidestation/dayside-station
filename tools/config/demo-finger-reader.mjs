@@ -53,8 +53,13 @@ export function startReader({ dataDir, url, WebSocketClass = WebSocket, now = Da
   const touchedAt = new Map();
   const look = () => {
     if (!socket || socket.readyState > 1) {
-      socket = new WebSocketClass(url);
-      socket.addEventListener('error', () => {}); // the server is still starting; the next look tries again
+      const opened = new WebSocketClass(url);
+      // The server is still starting: try again at the next look. A refused
+      // socket keeps saying "connecting", so it has to be let go here.
+      const letGo = () => { if (socket === opened) socket = null; };
+      opened.addEventListener('error', letGo);
+      opened.addEventListener('close', letGo);
+      socket = opened;
       return;
     }
     if (socket.readyState !== 1) return;

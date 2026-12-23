@@ -1,7 +1,8 @@
 # Where each outside service lives (Plex, Home Assistant, Immich, MQTT and so
 # on), one address per environment. The demo household reaches no outside
-# service, so none is listed; each feature that needs one logs that it is
-# disabled and carries on.
+# service; each feature that needs one logs that it is disabled and carries on.
+# The one listed is the demo's own stand-in for a FreshRSS server, inside the
+# same container.
 #
 # A service is listed by name, with one URL per environment. The server uses
 # the entry for its environment (DAYSIDE_ENV, or `env:` in system.yml) and
@@ -11,4 +12,5 @@
 #     default: http://plex:32400
 #   homeassistant:
 #     default: http://homeassistant:8123
-{}
+freshrss:
+  default: http://127.0.0.1:3180
