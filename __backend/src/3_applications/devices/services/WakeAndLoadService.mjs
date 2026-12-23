@@ -25,6 +25,7 @@
  */
 
 import { isMoveId } from '#shared-contracts/media/move.mjs';
+import { normalizeCastIntent } from '#shared-contracts/media/castIntent.mjs';
 import { decodeItemAction } from '#shared-contracts/media/item-action.mjs';
 import { isLoadContentQueueOp } from '#shared-contracts/media/commands.mjs';
 import { commandAllowed } from '#shared-contracts/media/capabilities.mjs';
@@ -245,7 +246,13 @@ export class WakeAndLoadService {
       const now = this.#clock.now();
       for (const [key, seen] of this.#recentMoves) if (now - seen.at > RECENT_MOVE_MS) this.#recentMoves.delete(key);
       const loaded = this.#recentMoves.get(moveKey);
-      if (loaded) {
+      // ...unless the target reports another item than the one the move starts at:
+      // then the first load never landed (a speaker answers before it plays), so send it again.
+      const elsewhere = loaded ? this.#moveLandedElsewhere(deviceId, query) : null;
+      if (elsewhere) {
+        this.#recentMoves.delete(moveKey);
+        this.#logger.info?.('wake-and-load.move-resent', { deviceId, moveId: query.moveId, firstDispatchId: loaded.result?.dispatchId ?? null, ...elsewhere });
+      } else if (loaded) {
         this.#logger.info?.('wake-and-load.move-repeated', { deviceId, moveId: query.moveId, firstDispatchId: loaded.result?.dispatchId ?? null });
         return { ...loaded.result, repeated: true };
       }
@@ -1724,6 +1731,21 @@ export class WakeAndLoadService {
       });
     });
     return true;
+  }
+
+  /**
+   * `{ startItem, currentItem }` when a move names its start item and the target,
+   * online, reports a different current item; else null (same item, or nothing known).
+   */
+  #moveLandedElsewhere(deviceId, query) {
+    const startItem = normalizeCastIntent(query).start ?? null;
+    if (!startItem) return null;
+    let live = null;
+    try { live = this.#deviceLivenessService?.getLastSnapshot?.(deviceId) ?? null; } catch { live = null; }
+    if (!live || live.online === false) return null;
+    const currentItem = live.snapshot?.currentItem?.contentId;
+    if (typeof currentItem !== 'string' || !currentItem || currentItem === startItem) return null;
+    return { startItem, currentItem };
   }
 
   /** Content ids the play ledger holds as playing on the screen now (never throws). */
