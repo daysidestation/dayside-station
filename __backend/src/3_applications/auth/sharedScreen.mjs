@@ -119,9 +119,11 @@ const AREA_ACTIONS = ['room.view', 'activity.record'];
 export function sharedScreenGrants(screenId, chosen) {
   if (!Array.isArray(chosen) || !chosen.length || new Set(chosen.map(row => row?.id)).size !== chosen.length
       || !chosen.every(row => Object.hasOwn(areas, row?.id ?? '') && typeof row.act === 'boolean')) return null;
-  return chosen.flatMap(({ id, act }) => AREA_ACTIONS.slice(0, act ? 2 : 1).map(action => ({
-    id: `screen.${id}.${action}`, action, scope: 'resource', effect: 'allow',
-    grantee: { kind: 'device', id: screenId }, resource: { type: 'app', id } })));
+  const allow = (name, action, resource) => ({ id: `screen.${name}.${action}`, action, scope: 'resource', effect: 'allow',
+    grantee: { kind: 'device', id: screenId }, resource });
+  // Every screen reports what it is showing, and only for itself.
+  return [...['device.read', 'device.write'].map(action => allow('self', action, { type: 'device', id: screenId })),
+    ...chosen.flatMap(({ id, act }) => AREA_ACTIONS.slice(0, act ? 2 : 1).map(action => allow(id, action, { type: 'app', id })))];
 }
 
 /** The areas a screen holds, in the form an administrator chooses them. */

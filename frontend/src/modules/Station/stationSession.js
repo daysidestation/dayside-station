@@ -92,6 +92,9 @@ export async function openStationSession() {
  * A page that started without a session reloads once it has one.
  */
 export async function startStation({ reload = () => window.location.reload(), logger = null } = {}) {
+  // Requests then name this screen, not an anonymous browser. A screen may only speak for itself.
+  const id = (await readStation().catch(() => null))?.id;
+  if (id) window.__DAYSIDE_DEVICE_ID = id;
   let started = false;
   let timer;
   const renew = async () => {

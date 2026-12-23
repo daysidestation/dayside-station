@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { YamlServiceCredentialStore, NodeServiceCredentialSecrets } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
+import { sharedScreenGrants } from '#apps/auth/sharedScreen.mjs';
 import { createMembershipRuntime } from '#composition/access/memberships.mjs';
 
 const householdId = 'default';
@@ -118,9 +119,10 @@ export async function prepareStations(env) {
       return effect();
     },
   });
-  const grants = [['room.view', 'party-games'], ['room.view', 'piano'], ['room.view', 'fitness'], ['activity.record', 'fitness'], ['room.view', 'home']]
-    .map(([action, id]) => ({ id: action + '-' + id, action, scope: 'resource',
-      grantee: { kind: 'device', id: stationId }, resource: { type: 'app', id } }));
+  // The grants Admin gives a paired screen, plus two apps the shared TV and piano checks need.
+  const paired = sharedScreenGrants(stationId, [{ id: 'fitness', act: true }, { id: 'home', act: false }]);
+  const grants = paired.concat([['room.view', 'party-games'], ['room.view', 'piano']].map(([action, id]) => ({ id: action + '-' + id, action, scope: 'resource',
+      grantee: { kind: 'device', id: stationId }, resource: { type: 'app', id } })));
   const { credential: claim } = await registry.issue({ ctx, householdId, credentialId,
     kind: 'device', id: stationId, usages: ['station'], grants });
 
@@ -137,6 +139,9 @@ export async function prepareStations(env) {
       const admin = await send('admin');
       const wall = await send('home/weather');
       const wallRefusals = await Promise.all(['finance/data/daytoday', 'health/daily', 'home/ha/state/fixture', 'list/plex/1'].map(path => send(path)));
+      const report = { protocol: 'device-activities.v1', action: 'open', slot: 'browser', instanceId: 'fixture' };
+      const own = await send('device/den/activities?version=1', report);
+      const other = await send('device/other/activities?version=1', report);
       const first = await send(piano);
       const visited = await visit(send, reader, delegation.snapshot().revision, data);
       const refreshed = await send(piano);
@@ -149,7 +154,8 @@ export async function prepareStations(env) {
           && room.value.householdId === householdId && room.value.appId === 'party-games'
           && wrong.status === 403 && admin.status === 403,
         // The weather itself is not configured here. Reaching the handler is what counts.
-        'shared-screen': ![401, 403].includes(wall.status) && wallRefusals.every(answer => answer.status === 403),
+        'shared-screen': ![401, 403].includes(wall.status) && wallRefusals.every(answer => answer.status === 403)
+          && own.status === 200 && Boolean(own.value?.lease) && other.status === 403,
         'idle-piano': Boolean(displayed(first) && displayed(refreshed)),
         'visiting-child': visited && !directory.member(householdId, participantId),
         'station-revoked': Boolean(displayed(refreshed) && refreshed.socket === revoked.socket

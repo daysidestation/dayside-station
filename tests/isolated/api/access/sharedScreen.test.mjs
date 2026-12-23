@@ -5,7 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { policyForHttp } from '#composition/access/routerPolicies.mjs';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
-import { SHARED_SCREEN_AREAS, sharedScreenMatches, sharedScreenOperations } from '#apps/auth/sharedScreen.mjs';
+import { sharedScreenAreas, sharedScreenGrants, SHARED_SCREEN_AREAS, sharedScreenMatches, sharedScreenOperations } from '#apps/auth/sharedScreen.mjs';
 import { roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 
@@ -119,4 +119,13 @@ it('lists only operations that have a permission, and none that are personal or 
   expect(paths('GET', '/device/aXb')).toBe(0);
   expect(paths('GET', '/config/player')).toBe(1);
   expect(paths('GET', '/config/status')).toBe(0);
+});
+
+it('gives a paired screen its chosen areas and its own record, nothing else', () => {
+  const grants = sharedScreenGrants('den', [{ id: 'home', act: false }, { id: 'fitness', act: true }]);
+  expect(grants.map(row => [row.action, row.resource.type, row.resource.id])).toEqual([
+    ['device.read', 'device', 'den'], ['device.write', 'device', 'den'], ['room.view', 'app', 'home'],
+    ['room.view', 'app', 'fitness'], ['activity.record', 'app', 'fitness']]);
+  expect(grants.every(row => row.scope === 'resource' && row.grantee.id === 'den')).toBe(true);
+  expect(sharedScreenAreas(grants)).toEqual([{ id: 'home', act: false }, { id: 'fitness', act: true }]);
 });

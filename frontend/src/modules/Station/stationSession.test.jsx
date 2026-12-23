@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { createPublicKey, verify, webcrypto } from 'node:crypto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { getDeviceId } from '../../lib/deviceIdentity.js';
 import PairPage, { pageAfterPairing } from './PairPage.jsx';
 import { askToPair, isPairedScreen, openStationSession, pairingKey, startStation } from './stationSession.js';
 
@@ -108,11 +109,13 @@ it('renews every minute, and reloads a page that started before the station was 
   const sessions = () => posts.filter(([name]) => name === 'session').length;
   const count = sessions();
   const stopAgain = await startStation({ reload });
+  expect(getDeviceId()).toBe('fleet:den');
   expect(sessions()).toBe(count + 1);
   vi.advanceTimersByTime(60000);
   await vi.waitFor(() => expect(sessions()).toBe(count + 2));
   expect(reload).toHaveBeenCalledTimes(1);
   stopAgain();
+  delete window.__DAYSIDE_DEVICE_ID;
 });
 
 it('goes only to a page of this site', () => {
