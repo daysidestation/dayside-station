@@ -52,7 +52,7 @@ it('Prove installed acceptance', async () => {
   expect(result.unverified).toEqual([]);
   expect(result.scenariosPassed).toBe(true);
   expect(result.scenarios).toEqual({
-    'meal-capture': true, 'shared-tv': true, 'visiting-child': true, 'idle-piano': true,
+    'meal-capture': true, 'shared-tv': true, 'shared-screen': true, 'visiting-child': true, 'idle-piano': true,
     'sole-owner-repair': true, 'on-off-on': true, 'post-revocation-delivery': true, 'bridge-parity': true,
   });
   expect(output).not.toMatch(/password_hash|secretDigest|dayside_station=|v1_[A-Za-z0-9_-]{43}/);

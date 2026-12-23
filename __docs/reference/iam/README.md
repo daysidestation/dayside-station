@@ -43,6 +43,7 @@ A child visiting another home keeps their home membership. The design lets the h
 - [Decision observability](../../runbooks/iam-observability.md) traces a request from authorization to outcome.
 
 - [HTTP enforcement and verification results](enforcement.md) explains how to interpret the inventory and test a route.
-- [Devices and shared screens](devices.md) covers station identity and credential changes.
+- [Devices](devices.md) covers station identity and credential changes.
+- [Shared screens](shared-screens.md) covers what an enrolled screen shows with nobody signed in.
 - [CLI and scheduled work](workloads.md) covers non-browser authority.
 - [Rollout and rollback runbook](../../runbooks/identity-access-rollout.md) gives commands for operators.

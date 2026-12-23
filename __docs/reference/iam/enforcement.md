@@ -6,7 +6,7 @@ The [December 20 contract check](api-contracts.md#verification-at-merge) found o
 
 On December 16, 2026 the [installed rehearsal](../../../scripts/access/rehearse-installed.mjs) captured **2,506 operations** across a disposable two-household installation with a built frontend. The coverage check passed with zero unclassified operations, zero pending enforcement bindings and zero opaque surfaces. There were no duplicate operations, missing owners, missing projections or missing command targets. The [original backlog](pending.md) records the earlier 811 gaps.
 
-A binding identifies the control at dispatch. The eight scenarios below exercise representative paths. The inventory includes fixed refusals and deliberately public endpoints. Counts vary with installed integrations, jobs and frontend assets.
+A binding identifies the control at dispatch. The nine scenarios below exercise representative paths. The inventory includes fixed refusals and deliberately public endpoints. Counts vary with installed integrations, jobs and frontend assets.
 
 ## Reproduce the checks
 
@@ -16,7 +16,7 @@ Use the [isolated Linux setup](../../runbooks/identity-access-rollout.md#reprodu
 node scripts/access/rehearse-installed.mjs --verify-scenarios
 ```
 
-Exit 0 requires coverage, all eight installed scenarios, component checks, unchanged data during anonymous probes and restart persistence. Exit 1 means the harness could not finish. Exit 2 indicates incomplete verification or the default promotion check. The JSON reports `scenariosPassed` and `promotion` separately.
+Exit 0 requires coverage, all nine installed scenarios, component checks, unchanged data during anonymous probes and restart persistence. Exit 1 means the harness could not finish. Exit 2 indicates incomplete verification or the default promotion check. The JSON reports `scenariosPassed` and `promotion` separately.
 
 ## What passed
 

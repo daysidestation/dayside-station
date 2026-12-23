@@ -118,7 +118,7 @@ export async function prepareStations(env) {
       return effect();
     },
   });
-  const grants = [['room.view', 'party-games'], ['room.view', 'piano'], ['room.view', 'fitness'], ['activity.record', 'fitness']]
+  const grants = [['room.view', 'party-games'], ['room.view', 'piano'], ['room.view', 'fitness'], ['activity.record', 'fitness'], ['room.view', 'home']]
     .map(([action, id]) => ({ id: action + '-' + id, action, scope: 'resource',
       grantee: { kind: 'device', id: stationId }, resource: { type: 'app', id } }));
   const { credential: claim } = await registry.issue({ ctx, householdId, credentialId,
@@ -135,6 +135,8 @@ export async function prepareStations(env) {
       const room = await send(tv);
       const wrong = await send('screens/other/apps/party-games');
       const admin = await send('admin');
+      const wall = await send('home/weather');
+      const wallRefusals = await Promise.all(['finance/data/daytoday', 'health/daily', 'home/ha/state/fixture', 'list/plex/1'].map(path => send(path)));
       const first = await send(piano);
       const visited = await visit(send, reader, delegation.snapshot().revision, data);
       const refreshed = await send(piano);
@@ -146,6 +148,8 @@ export async function prepareStations(env) {
         'shared-tv': anonymous.status === 401 && room.status === 200 && room.value?.stationId === stationId
           && room.value.householdId === householdId && room.value.appId === 'party-games'
           && wrong.status === 403 && admin.status === 403,
+        // The weather itself is not configured here. Reaching the handler is what counts.
+        'shared-screen': ![401, 403].includes(wall.status) && wallRefusals.every(answer => answer.status === 403),
         'idle-piano': Boolean(displayed(first) && displayed(refreshed)),
         'visiting-child': visited && !directory.member(householdId, participantId),
         'station-revoked': Boolean(displayed(refreshed) && refreshed.socket === revoked.socket

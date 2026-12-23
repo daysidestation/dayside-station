@@ -7,7 +7,7 @@ import { deviceBinding, authorizeDevice, permitsDevice, nfcContracts } from './d
 import { personalBinding, authorizePersonal, permitsPersonal } from './personalDispatch.mjs';
 import { Router } from 'express';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
-import { admittedStationRequest, currentStationRequest } from '#api/middleware/screenIdentityResolver.mjs';
+import { admittedStationRequest, currentSharedScreen, currentStationRequest, isSharedScreenRequest } from '#api/middleware/screenIdentityResolver.mjs';
 import { contractBinding, contractParentKey, noteOperation } from './contractDispatch.mjs';
 import { learningAssetPolicy } from './registeredDispatch.mjs';
 import { stationBootstrapPolicy } from '#apps/auth/ActionCatalog.mjs';
@@ -162,6 +162,12 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     if (rule && !rule.keys.some(key => contractBinding(catalog, key))) return res.sendStatus(403);
     if (rule?.satellite) return authorizeSatellite({ req, res, invoke, primary });
     if (!rule || !runtime.routes.enabledFor(req)) return res.sendStatus(403);
+    // Before the bindings below: each of those asks for a person or a device token.
+    if (isSharedScreenRequest(req)) {
+      if (!await currentSharedScreen(req, rule.keys.map(key => key.operation))) return res.sendStatus(403);
+      res.set('Cache-Control', 'private, no-store');
+      return invoke();
+    }
     if (rule.assetBinding) return authorizeLearningAsset({ runtime, primary, req, res, next, invoke, preview, rule });
     if (rule.boundIntake) return authorizeIntake({ runtime, primary, req, res, next, invoke, preview, rule });
     if (rule.stationEffect) {
