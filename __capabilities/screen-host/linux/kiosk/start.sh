@@ -1,5 +1,5 @@
 #!/bin/bash
-# Start the browser once the display, network and sound are ready.
+# Start the terminal once the display, network and sound are ready.
 # Settings come from /etc/dayside/kiosk.env.
 set -u
 : "${KIOSK_URL:?}"
@@ -11,11 +11,13 @@ xrandr --output "${KIOSK_OUTPUT:-HDMI-1}" --mode "${KIOSK_MODE:-1920x1080}"
 
 until ping -c 1 -W 2 "$HOST" >/dev/null 2>&1; do echo "waiting for $HOST"; sleep 2; done
 
-# With no sound output at launch, Firefox's audio fails and games freeze on a
+# With no sound output at launch, a browser's audio fails and games freeze on a
 # white screen. Restart sound once if needed, then start anyway after 20s.
 sound() { pactl list short sinks 2>/dev/null | grep -q .; }
 sound || systemctl --user restart pipewire pipewire-pulse wireplumber 2>/dev/null || true
 for _ in $(seq 1 20); do sound && break; sleep 1; done
 sound || echo "no sound output after 20s; starting anyway"
 
-exec firefox --kiosk "$KIOSK_URL"
+unset ELECTRON_RUN_AS_NODE NODE_OPTIONS
+HERE=$(dirname "$0")
+exec "$HERE/electron/electron" "$HERE/terminal"

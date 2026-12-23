@@ -1,5 +1,11 @@
-# One full-screen browser, and a guard that restores the display mode when a
-# television is switched off and on.
-packages: [curl, firefox, pulseaudio-utils, scrot, x11-xserver-utils]
+# Dayside's own full-screen window, and a guard that restores the display mode
+# when a television is switched off and on.
+terminal: true
+packages: [curl, pulseaudio-utils, scrot, unzip, x11-xserver-utils]
 units: [dayside-display-guard.service, dayside-kiosk.service]
 needs: [kiosk.env]
+sources:
+  - to: electron.zip
+    url: https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-linux-x64.zip
+    sha256: fac4e412c83c71d4fe78c098aba46486db84e76e7511bce28dfe914ee2c737a3
+prepare: unpack.sh

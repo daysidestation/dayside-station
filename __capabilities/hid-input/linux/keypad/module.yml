@@ -1,4 +1,5 @@
-# Turns keys on one USB keypad into system shortcuts or commands.
+# Bindings for chosen USB pads and remotes, and a guard that keeps other
+# keyboards from leaving the kiosk.
 packages: [python3-evdev, python3-yaml]
 units: [dayside-keypad.service]
 needs: [keypad.yml]

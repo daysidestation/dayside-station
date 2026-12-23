@@ -76,9 +76,8 @@ const contractReads = new Map([
 ])
 
 const integrationTargets = new Map([
-  ['tests/runtime/device/terminal.runtime.test.mjs', '__platforms/chromium/terminal/policy.mjs'],
-  ['tests/unit/device/terminal.test.mjs', '__platforms/chromium/terminal/policy.mjs'],
-  ['tests/unit/device/terminalControl.test.mjs', '__capabilities/screen-host/chromium/terminal/index.js'],
+  ['tests/unit/device/terminal.test.mjs', '__platforms/linux/terminal/policy.mjs'],
+  ['tests/unit/device/terminalControl.test.mjs', '__platforms/linux/terminal/control.mjs'],
   ['tools/device/adapters/chromium.mjs', '__platforms/chromium/shell/package.mjs'],
   ['tools/device/adapters/macos.mjs', '__platforms/macos/tools/generate-package.mjs'],
   ['tests/unit/device/macos.test.mjs', '__platforms/macos/tools/generate-package.mjs'],

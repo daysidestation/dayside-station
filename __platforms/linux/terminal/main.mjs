@@ -1,0 +1,125 @@
+import { app, BrowserWindow, Menu, session } from 'electron'
+import { control } from './control.mjs'
+import { hold, lock, mayUse, policy, watchdog } from './policy.mjs'
+
+const env = process.env
+const config = policy({
+  url: env.KIOSK_URL, ready: env.KIOSK_READY || undefined,
+  timeout: env.KIOSK_TIMEOUT ? Number(env.KIOSK_TIMEOUT) : undefined,
+  scale: env.KIOSK_SCALE ? Number(env.KIOSK_SCALE) : undefined,
+})
+const log = (...parts) => console.log('[terminal]', ...parts)
+
+for (const [name, value] of Object.entries({
+  'autoplay-policy': 'no-user-gesture-required',
+  'force-device-scale-factor': String(config.scale),
+  'overscroll-history-navigation': '0',
+  'enable-features': 'AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL,VaapiIgnoreDriverChecks',
+})) app.commandLine.appendSwitch(name, value)
+app.commandLine.appendSwitch('ignore-gpu-blocklist')
+app.enableSandbox()
+
+if (!app.requestSingleInstanceLock()) app.exit(1)
+app.on('window-all-closed', () => {})
+let quitting = false
+app.on('before-quit', () => { quitting = true })
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { quitting = true; app.exit(0) })
+
+// Electron becomes ready only after this file has loaded, so nothing here may wait for it.
+app.whenReady().then(start).catch(error => { log(error.message); app.exit(1) })
+
+function start() {
+  Menu.setApplicationMenu(null)
+  // Kept between starts: the page stores this display's identity and volume here.
+  const store = session.fromPartition('persist:terminal')
+  // Station tells its own displays from other browsers by this name.
+  store.setUserAgent(store.getUserAgent().replace(/ (Electron|dayside-terminal)\/\S+/g, '') + ' DaysideTerminal/1')
+  store.setPermissionRequestHandler((_contents, permission, done, details) =>
+    done(mayUse(config, permission, details.securityOrigin || details.requestingUrl)))
+  store.setPermissionCheckHandler((_contents, permission, origin) => mayUse(config, permission, origin))
+  store.on('will-download', event => event.preventDefault())
+  store.webRequest.onBeforeRequest((details, done) =>
+    done({ cancel: details.resourceType === 'mainFrame' && !config.allowed(details.url) }))
+
+  let win = null, shown = true, healthy = false, probing = false
+  const watch = watchdog(config.timeout, () => { log('page is not healthy; starting it again'); open() })
+
+  function open() {
+    const previous = win
+    healthy = probing = false
+    shown = true
+    const next = win = new BrowserWindow({
+      kiosk: true, fullscreen: true, frame: false, autoHideMenuBar: true, backgroundColor: '#000000',
+      webPreferences: {
+        session: store, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false,
+        devTools: false, navigateOnDragDrop: false, backgroundThrottling: false, spellcheck: false,
+      },
+    })
+    next.setVisibleOnAllWorkspaces(true)
+    hold(next, () => quitting || !shown || win !== next)
+    const contents = next.webContents
+    lock(contents, config)
+    contents.on('render-process-gone', (_event, { reason }) => {
+      if (win === next && !contents.isDestroyed()) {
+        log('page process ended:', reason)
+        setTimeout(() => { if (win === next) watch.failed() }, 1000)
+      }
+    })
+    contents.on('did-navigate-in-page', (_event, url, main) => {
+      if (main && win === next && !config.allowed(url)) watch.failed()
+    })
+    contents.on('did-finish-load', () => contents.setVisualZoomLevelLimits(1, 1).catch(() => {}))
+    contents.loadURL(config.start, { extraHeaders: 'Cache-Control: no-cache\n' }).catch(error => log('load failed:', error.code))
+    previous?.destroy()
+  }
+
+  const actions = {
+    status: () => ({ healthy, shown, open: win !== null, url: win?.webContents.getURL() ?? null, gpu: app.getGPUFeatureStatus() }),
+    reload() {
+      if (!win || !healthy) return watch.failed()
+      show()
+      healthy = false
+      win.webContents.reloadIgnoringCache()
+    },
+    // Step aside for the desktop underneath, or come back.
+    desktop() {
+      if (!win) return watch.failed()
+      if (!shown) return show()
+      shown = false
+      win.hide()
+    },
+    // Stay closed, with the page unloaded, until another command or a restart.
+    close() {
+      const old = win
+      win = null
+      shown = healthy = false
+      old?.destroy()
+    },
+  }
+  function show() {
+    shown = true
+    win.show()
+    win.setKiosk(true)
+    win.focus()
+  }
+
+  control(env.KIOSK_SOCKET, actions).on('error', error => { log(error.message); app.exit(1) })
+  open()
+
+  setInterval(() => {
+    if (!win) return
+    watch.tick()
+    const contents = win?.webContents
+    if (!contents || probing) return
+    if (contents.isLoadingMainFrame()) { healthy = false; return }
+    probing = true
+    contents.executeJavaScriptInIsolatedWorld(1001, [{ code: '!!document.querySelector(' + JSON.stringify(config.ready) + ')' }])
+      .catch(() => false).then(ok => {
+        if (contents !== win?.webContents) return
+        probing = false
+        if (ok && !healthy) log('page is ready')
+        healthy = ok
+        if (ok) watch.healthy()
+      })
+  }, 1500)
+}

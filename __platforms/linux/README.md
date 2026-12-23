@@ -10,7 +10,8 @@ The target is Ubuntu 24.04 or Linux Mint 22 on a 64-bit Intel or AMD machine, wi
 | --- | --- |
 | Feature code and services | The owner's `linux/<module>/` folder |
 | Node and Python libraries, with their compiled parts | The package. Versions and hashes are pinned |
-| Drivers, Bluetooth service, fingerprint library, browser | The operating system |
+| The full-screen window, [Dayside terminal](terminal/README.md) | The package, with its own pinned Electron |
+| Drivers, Bluetooth service, fingerprint library | The operating system |
 | Addresses, keypad serials, saved fingerprints | The device. Never packaged |
 
 Kernel drivers stay with the operating system. A driver built for one kernel stops loading after a kernel update, and Secure Boot refuses one that is not signed. ANT+ sticks and the fingerprint reader are opened directly over USB and need no driver of their own.
@@ -38,11 +39,11 @@ These live in `/etc/dayside`. `check` names any that are missing.
 | File | Holds |
 | --- | --- |
 | `device.env` | `DEVICE_USER`, the account that is signed in to the desktop, or that owns the sound server on a device with no screen |
-| `kiosk.env` | `KIOSK_URL`, and optionally `KIOSK_OUTPUT`, `KIOSK_MODE`, `KIOSK_RATE`, `KIOSK_DEVICE`, `SCREENSHOT_URL`. Browser settings for the machine's graphics go here too. For hardware video on Intel: `MOZ_X11_EGL=1`, `MOZ_ENABLE_WAYLAND=0`, `MOZ_DISABLE_RDD_SANDBOX=1`, `LIBVA_DRIVER_NAME=iHD` |
+| `kiosk.env` | `KIOSK_URL`, and optionally `KIOSK_SCALE`, `KIOSK_READY`, `KIOSK_TIMEOUT`, `KIOSK_OUTPUT`, `KIOSK_MODE`, `KIOSK_RATE`, `KIOSK_DEVICE`, `SCREENSHOT_URL`. See [the terminal](terminal/README.md#settings). For hardware video on Intel add `LIBVA_DRIVER_NAME=iHD` |
 | `sensor-bridge.env` | `DAYSIDE_HOST`, `DAYSIDE_PORT`, `SERIAL_DEVICE`, `FINGERPRINT_STORE`, TV commands, and optionally `BT_RECONNECT_EVERY_MINUTE`, the addresses of gamepads to retry every minute |
 | `sensor-bridge/` | Optional local `ble-devices.json` |
 | `playback-hub.env` | See [the playback hub](../../__capabilities/playback/services/playback-hub/README.md#deployment) |
-| `keypad.yml` | The keypad's serial and what each key does |
+| `keypad.yml` | Which pads have bindings, what each key does, and whether the keyboard guard is on. See [the keypad runbook](../../__docs/runbooks/fitness-keypad-remap.md) |
 
 ## Install
 
@@ -75,6 +76,7 @@ Put `module.yml` in `<owner>/linux/<module>/` beside its code, and a profile in 
 | `npm` | Folder with a `package-lock.json` to install |
 | `wheels` | A `requirements.txt` with hashes |
 | `sources` | Files to download, each with a `sha256` |
+| `terminal` | `true` to include the Dayside terminal app |
 | `prepare` | A script to run on the device before the switch |
 | `links` | Folders in the package that point to a folder in `/etc/dayside` |
 
