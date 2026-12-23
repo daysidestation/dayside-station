@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Dayside Station
+Comment=Open the full-screen app
+Exec=/bin/sh /opt/dayside/current/kiosk/open.sh
+Icon=dayside-terminal
+Terminal=false
+StartupNotify=false
+StartupWMClass=dayside-terminal
+Categories=Utility;

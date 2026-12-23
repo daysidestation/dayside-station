@@ -8,11 +8,10 @@ const esp = '__platforms/esp32/targets/'
 const fitness = '__app_modules/wellness/fitness/services/fitness-controller/'
 
 export const deviceOperations = new Map([
-  ['__platforms/chromium/terminal/main.mjs', {
-    sha256: '066cdd08e12aefe7f714960e56c7a06b548702d1495822d5ff63d4613772e697',
+  ['__platforms/linux/terminal/main.mjs', {
+    sha256: '186d3185c0622c2b109e6f211a6a708c8cf92bf2a8233254c011123b4f532132',
     sites: [
       [1, 'import', 'electron', 'host', 'Electron built-in from the SHA-256 pinned Linux runtime'],
-      [13, 'read', null, 'data', 'Operator-bound local bearer file read by the main process only'],
     ],
   }],
   ['__platforms/esp32/tools/config.mjs', {

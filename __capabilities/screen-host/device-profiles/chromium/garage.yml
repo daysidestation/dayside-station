@@ -1,7 +1,0 @@
-schema: 1
-id: garage
-module: terminal
-constraints: { target: terminal }
-defaults: { app: fitness, timeout: 12000 }
-overrides:
-  timeout: { type: integer, min: 8000, max: 24000 }

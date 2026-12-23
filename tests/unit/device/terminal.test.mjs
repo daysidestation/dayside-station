@@ -1,62 +1,72 @@
 import { expect, it, vi } from 'vitest'
-import { chromium } from '../../../tools/device/adapters/chromium.mjs'
-import { discover } from '../../../tools/device/discover.mjs'
-import { resolve } from '../../../tools/device/resolve.mjs'
-import { policy, watchdog, lock } from '../../../__platforms/chromium/terminal/policy.mjs'
+import { hold, lock, mayUse, policy, watchdog } from '../../../__platforms/linux/terminal/policy.mjs'
 
-const origin = 'https://station.test'
-function selection(...names) {
-  return resolve({ id:'test', platform:'chromium', variant:'terminal', buildable:true,
-    profiles:names.map(n => 'screen-host/'+n), include:[], exclude:[], settings:{} },
-    discover('.', 'chromium'), new Map(), [])
-}
-it('requires one terminal profile and isolates it from MV3', () => {
-  for (const name of ['office','garage']) {
-    const m = selection(name)
-    expect(chromium.validate(m)).toEqual([])
-    expect(chromium.validate({...m, target:{...m.target, variant:'extension'}})).not.toEqual([])
+const url = 'https://station.test/fitness?device=fixture-1'
+
+it('stays on the start page and below it', () => {
+  const p = policy({ url })
+  for (const path of ['/fitness', '/fitness?device=fixture-1', '/fitness/play/12', '/fitness/menu/1,2?x=y']) {
+    expect(p.allowed('https://station.test' + path)).toBe(true)
+  }
+  for (const bad of ['https://station.test.evil/fitness', 'https://station.test/admin', 'https://station.test/fitness-other',
+    'https://station.test/fitness/../admin', 'http://station.test/fitness', 'https://a@station.test/fitness', 'file:///fitness', 'about:blank']) {
+    expect(p.allowed(bad)).toBe(false)
+  }
+  for (const settings of [{ url: 'file:///x' }, { url: 'https://a:b@station.test' }, { url, scale: 9 }, { url, timeout: 10 }]) {
+    expect(() => policy(settings)).toThrow()
   }
 })
-it('locks origin, supported routes, popups and context menus', () => {
-  const p = policy({ app:'fitness', timeout:12000 }, { origin, device:'fixture' })
-  expect(p.allowed(origin+'/fitness/play/12')).toBe(true)
-  for (const url of ['https://station.test.evil/fitness',origin+'/admin','file:///fitness',
-    origin+'/fitness/other',origin+'/fitness?redirect=x','https://a@station.test/fitness'])
-    expect(p.allowed(url)).toBe(false)
-  const events = {}
-  const preventDefault = vi.fn()
-  lock({on:(k,v)=>events[k]=v,setWindowOpenHandler:f=>events.popup=f},p)
-  expect(events.popup()).toEqual({action:'deny'})
-  for(const key of ['will-navigate','will-redirect','context-menu'])
-    events[key]({ preventDefault, url:origin+'/admin', isMainFrame:true })
-  expect(preventDefault).toHaveBeenCalledTimes(3)
-  const office = policy({app:'screen',timeout:18000},{ origin, screen:'example' })
-  expect(office.start).toBe(origin+'/screen/example')
-  expect(office.allowed(origin+'/screen/other')).toBe(false)
-})
-it('resets timeout on healthy probes and recovers crashes and off-app immediately', () => {
-  const recover = vi.fn()
-  const watch = watchdog(12000,recover,0)
-  watch.tick(11000)
-  watch.health(true,11000)
-  watch.tick(22000)
-  expect(recover).not.toHaveBeenCalled()
-  watch.tick(23000)
-  watch.failed(24000)
-  watch.health(false,25000)
-  expect(recover).toHaveBeenCalledTimes(3)
+
+it('lets only its own page use the camera and microphone', () => {
+  const p = policy({ url })
+  expect(mayUse(p, 'media', 'https://station.test/')).toBe(true)
+  expect(mayUse(p, 'media', 'https://other.test/')).toBe(false)
+  expect(mayUse(p, 'geolocation', 'https://station.test/')).toBe(false)
+  expect(mayUse(p, 'media', '')).toBe(false)
 })
 
-it('allows only bound fitness identity, configured screens and supported menu forms', () => {
-  const settings = { app:'fitness', timeout:12000 }
-  const p = policy(settings,{ origin, device:'fixture-1', screens:'training,history' })
-  expect(p.start).toBe(origin+'/fitness?device=fixture-1')
-  expect(p.allowed(p.start)).toBe(true)
-  for (const path of ['home','training','history/session-123','menu/123,456','menu/workouts','users','ambience/party-1'])
-    expect(p.allowed(origin+'/fitness/'+path)).toBe(true)
-  for (const path of ['?device=other','?device=fixture-1&x=y','?device=fixture-1#x',
-    '/home?device=fixture-1','/admin','/menu/1,,2','/training/settings','/menu/a/b','/users/1','/ambience','/ambience/x/y','/ambience/x?q=1'])
-    expect(p.allowed(origin+'/fitness'+path)).toBe(false)
-  for (const device of [undefined,'','foo&redirect=x'])
-    expect(()=>policy(settings,{origin,device})).toThrow()
+it('blocks new windows, other pages and browser shortcuts, and leaves typing alone', () => {
+  const events = {}
+  lock({ on: (name, run) => { events[name] = run }, setWindowOpenHandler: run => { events.popup = run } }, policy({ url }))
+  expect(events.popup()).toEqual({ action: 'deny' })
+  const stopped = (name, ...args) => {
+    const event = { preventDefault: vi.fn(), url: 'https://station.test/admin', isMainFrame: true }
+    events[name](event, ...args)
+    return event.preventDefault.mock.calls.length > 0
+  }
+  for (const name of ['will-navigate', 'will-redirect', 'context-menu']) expect(stopped(name)).toBe(true)
+  for (const input of [{ key: 'F11' }, { key: 'r', control: true }, { key: 'W', control: true }, { key: 'Left', alt: true }, { key: '-', control: true }]) {
+    expect(stopped('before-input-event', input)).toBe(true)
+  }
+  for (const input of [{ key: 'f' }, { key: 'Enter' }, { key: 'ArrowLeft' }, { key: 'v', control: true }]) {
+    expect(stopped('before-input-event', input)).toBe(false)
+  }
+})
+
+it('refuses to close, minimise or leave full screen until the app lets go', () => {
+  const events = {}, win = { on: (name, run) => { events[name] = run }, restore: vi.fn(), setKiosk: vi.fn(), focus: vi.fn() }
+  let released = false
+  hold(win, () => released)
+  const event = { preventDefault: vi.fn() }
+  events.close(event)
+  events.minimize()
+  events['leave-full-screen']()
+  expect(event.preventDefault).toHaveBeenCalledOnce()
+  expect(win.setKiosk.mock.calls).toEqual([[true], [true]])
+  released = true
+  events.close(event)
+  events.minimize()
+  expect(event.preventDefault).toHaveBeenCalledOnce()
+  expect(win.restore).toHaveBeenCalledTimes(2)
+})
+
+it('recovers a page that stops being healthy', () => {
+  const recover = vi.fn(), watch = watchdog(30000, recover, 0)
+  watch.tick(29000)
+  watch.healthy(29000)
+  watch.tick(58000)
+  expect(recover).not.toHaveBeenCalled()
+  watch.tick(59000)
+  watch.failed(60000)
+  expect(recover).toHaveBeenCalledTimes(2)
 })
