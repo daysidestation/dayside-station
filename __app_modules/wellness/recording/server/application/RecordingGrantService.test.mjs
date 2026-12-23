@@ -241,7 +241,7 @@ describe('recording grants', () => {
       { id: selection.programId, title: 'Fixture program', durationSeconds: 60, approved: true },
     ] }), { mode: 0o600 });
     const runtime = createRecordingRuntime({
-      recording: { mode: 'synthetic', root: storeRoot }, workspaceStorage: station1.hooked,
+      recording: { mode: 'synthetic', root: storeRoot, participantId: 'popeye' }, workspaceStorage: station1.hooked,
       receiverPort: {
         withDeadline: (_timeout, operation) => operation(new AbortController().signal),
         enumerateReceivers: async () => [{ id: 'receiver-1', registrationId: 'registration-1', returnCapable: true }],

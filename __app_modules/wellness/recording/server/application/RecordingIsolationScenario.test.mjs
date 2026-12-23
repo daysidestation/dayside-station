@@ -124,7 +124,7 @@ async function fixture(onDispose) {
   const homeRoot = path.join(base, 'home');
   mkdirSync(homeRoot);
   writeFileSync(path.join(homeRoot, 'ordinary-workout.json'), '{"fixture":true}');
-  const recording = { mode: 'synthetic', root };
+  const recording = { mode: 'synthetic', root, participantId: 'popeye' };
   provisionRecordingRuntime(recording, { instanceId: 'fixture-station', generation: 'fixture-generation' });
   await publishRecordingPrograms(root, Buffer.from(JSON.stringify({ version: 1, programs: [
     { id: selection.programId, title: 'Synthetic bike ride', durationSeconds: 1200, approved: true },
