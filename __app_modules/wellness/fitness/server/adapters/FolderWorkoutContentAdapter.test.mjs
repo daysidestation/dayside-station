@@ -54,6 +54,24 @@ describe('workout videos in a folder', () => {
     expect(await adapter.resolvePlayables(episodes[1].id)).toMatchObject([{ title: 'The Last One' }]);
   });
 
+  it('gives every video a season, which the show page draws its grid from', async () => {
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'workout-seasons-'));
+    try {
+      const show = path.join(other, 'video/workouts/rowing');
+      fs.mkdirSync(show, { recursive: true });
+      for (const name of ['1', '2', '3', '4']) fs.writeFileSync(path.join(show, `${name}.mp4`), '');
+      fs.writeFileSync(path.join(show, 'show.jpg'), '');
+      const rowing = new FolderWorkoutContentAdapter({ files: new FileAdapter({ mediaBasePath: other }), library: 'video/workouts' });
+      const seasons = async () => (await rowing.resolvePlayables('video/workouts/rowing')).map(({ metadata: m }) => [m.parentIndex, m.parentTitle, m.itemIndex]);
+      expect(await seasons()).toEqual([1, 2, 3, 4].map((n) => [1, 'Season 1', n]));
+      fs.writeFileSync(path.join(show, 'metadata.yml'), 'seasons:\n  - { title: On Water, episodes: ["1", "3"] }\n  - { title: Specials, episodes: ["4"] }\n');
+      expect(await seasons()).toEqual([[1, 'On Water', 1], [1, 'Season 1', 2], [1, 'On Water', 2], [0, 'Specials', 1]]);
+      const [first] = await rowing.resolvePlayables('video/workouts/rowing');
+      expect(first.metadata.parentId).toBe('files:video/workouts/rowing/season-1');
+      expect(decodeURIComponent(first.metadata.parentThumb)).toContain('rowing/show.jpg');
+    } finally { fs.rmSync(other, { recursive: true, force: true }); }
+  });
+
   it('puts nothing outside the library folder in scope, however it is spelled', async () => {
     expect(isShowInScope(await adapter.getItem('video/workouts/rope-skills'), allowed)).toBe(true);
     for (const id of ['video/home-movies', 'video/workouts/../home-movies', 'home-movies', 'video/home-movies/birthday.mp4', 'video/workouts']) {

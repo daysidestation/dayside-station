@@ -26,6 +26,20 @@ const getItemKey = (item) => {
   return getPlexId(item) || item?.id || null;
 };
 
+const idsOf = (selection) => (Array.isArray(selection) ? selection : [selection]).map(String);
+
+/**
+ * The menu entry somebody chose. A group can hold the same collections as the
+ * entries beside it, so an entry with exactly these comes before one that
+ * merely includes them.
+ */
+export function findCollection(collections, selection) {
+  const wanted = idsOf(selection);
+  const same = (ids) => ids.length === wanted.length && ids.every((id) => wanted.includes(id));
+  return collections.find(({ id }) => same(idsOf(id)))
+    ?? collections.find(({ id }) => idsOf(id).some((one) => wanted.includes(one)));
+}
+
 const FitnessMenu = ({ deniedShows, activeCollection, onContentSelect, setFitnessPlayQueue }) => {
   const [menuItems, setShows] = useState([]);
   const [loading, setLoading] = useState(true); // initial config loading
@@ -176,19 +190,7 @@ const FitnessMenu = ({ deniedShows, activeCollection, onContentSelect, setFitnes
 
         let normalizedSelection = collectionsFromConfig[0];
         if (activeCollection != null) {
-          normalizedSelection = collectionsFromConfig.find(c => {
-            const cid = c.id;
-            if (Array.isArray(activeCollection)) {
-              if (Array.isArray(cid)) {
-                return cid.some(colId => activeCollection.some(selId => String(selId) === String(colId)));
-              }
-              return activeCollection.some(selId => String(selId) === String(cid));
-            }
-            if (Array.isArray(cid)) {
-              return cid.some(colId => String(colId) === String(activeCollection));
-            }
-            return String(cid) === String(activeCollection);
-          }) || collectionsFromConfig[0];
+          normalizedSelection = findCollection(collectionsFromConfig, activeCollection) || collectionsFromConfig[0];
         }
 
         if (!normalizedSelection) return;

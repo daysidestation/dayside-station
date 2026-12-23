@@ -7,6 +7,19 @@ const titleFrom = (file) => path.posix.basename(file, path.posix.extname(file))
   .replace(/^\d+[-_. ]+/, '').replace(/[-_]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 const labelsOf = (settings) => (Array.isArray(settings?.labels) ? settings.labels.map(String) : []);
 
+/** Which season each named video is in, and its place there. */
+function seasonsOf(settings) {
+  const seasons = Array.isArray(settings.seasons) ? settings.seasons : [];
+  const placed = new Map();
+  let number = 0;
+  for (const season of seasons) {
+    const title = season?.title ? String(season.title) : null;
+    const index = title?.toLowerCase() === 'specials' ? 0 : (number += 1);
+    (season?.episodes ?? []).forEach((name, at) => placed.set(String(name), { index, title: title ?? `Season ${index}`, itemIndex: at + 1 }));
+  }
+  return placed;
+}
+
 /**
  * Workout videos kept in the household's own media folder, seen as Fitness
  * shows. Wraps the `files` content source: each folder inside the library
@@ -16,6 +29,9 @@ const labelsOf = (settings) => (Array.isArray(settings?.labels) ? settings.label
  * A show folder may hold `show.jpg` (its poster), `<video name>.jpg` (an
  * episode's picture) and `metadata.yml`:
  *   title, summary, labels: [...], episodes: { <video name>: { title, summary } }
+ *   seasons: [{ title, episodes: [<video name>, ...] }]
+ * Without `seasons`, and for a video none of them names, it is all one season.
+ * One called Specials is season 0, which every season list puts last.
  *
  * Items inside the library folder carry `metadata.contentLibraryId`, which
  * contentScope.mjs checks. Anything outside carries none, so it is refused.
@@ -51,19 +67,25 @@ export class FolderWorkoutContentAdapter {
     };
   }
 
-  #episode(item, { folder, settings, index }) {
+  #episode(item, { folder, settings, seasons, index }) {
     const localId = clean(item.localId);
     const name = path.posix.basename(localId, path.posix.extname(localId));
     const own = settings.episodes?.[name] || {};
     const picture = `${path.posix.dirname(localId)}/${name}.jpg`;
     const pictureFile = this.files.getFullPath(picture);
+    const season = seasons.get(name) ?? { index: 1, title: 'Season 1', itemIndex: index + 1 };
+    const poster = `${folder}/show.jpg`;
+    const posterFile = this.files.getFullPath(poster);
     return {
       ...item, id: `files:${localId}`, localId, itemType: 'leaf',
       title: own.title || titleFrom(localId),
       thumbnail: pictureFile && fileExists(pictureFile)
         ? `/api/v1/proxy/media/stream/${encodeURIComponent(picture)}` : item.thumbnail,
       metadata: {
-        type: 'episode', summary: own.summary ?? null, itemIndex: index + 1, labels: labelsOf(settings),
+        type: 'episode', summary: own.summary ?? null, itemIndex: season.itemIndex, labels: labelsOf(settings),
+        // The show page draws its grid season by season, so every episode names one.
+        parentId: `files:${folder}/season-${season.index}`, parentIndex: season.index, parentTitle: season.title, parentType: 'season',
+        parentThumb: posterFile && fileExists(posterFile) ? `/api/v1/proxy/media/stream/${encodeURIComponent(poster)}` : null,
         // With its source, so whoever draws the show's picture asks the right one.
         grandparentId: `files:${folder}`, grandparentTitle: settings.title || titleFrom(folder), grandparentType: 'show',
         contentLibraryId: this.#libraryOf(localId),
@@ -75,7 +97,8 @@ export class FolderWorkoutContentAdapter {
     const videos = (await this.files.resolvePlayables(folder)).filter((item) => item.mediaType === 'video');
     videos.sort((a, b) => a.localId.localeCompare(b.localId, 'en', { numeric: true }));
     const settings = this.#settings(folder);
-    return videos.map((item, index) => this.#episode(item, { folder, settings, index }));
+    const seasons = seasonsOf(settings);
+    return videos.map((item, index) => this.#episode(item, { folder, settings, seasons, index }));
   }
 
   async getItem(id) {
