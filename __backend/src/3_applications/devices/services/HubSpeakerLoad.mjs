@@ -30,6 +30,13 @@
  *    (shared/contracts/media/hubSpeaker.mjs). A reason code is never the error.
  * Nothing here retries.
  *
+ * After delivery, when WakeAndLoadService passes a `watch` (the speaker's
+ * device-state and its timer), the cast is watched until the speaker sounds
+ * it: steps `link` / `fetch` / `start` narrate the hub's own stages, then
+ * `playback: confirmed`, or `playback: failed` with `error: 'not-sounding'`
+ * after CONFIRM_TIMEOUT_MS. The result returned to the caller is the same with
+ * or without it; a newer cast to the speaker ends the earlier watch.
+ *
  * The progress stream is the screen one (`wake-progress` steps on
  * `homeline:<deviceId>`), so the Media app's progress line and the
  * device-start status work unchanged; the steps a speaker does not have are
@@ -70,6 +77,9 @@ const HUB_SPEAKER_TYPE = 'speaker';
 const PLAY_ITEM_KINDS = new Set(['playNow', 'shuffle']);
 const QUEUE_OPS = new Set(['add', 'play-next', 'playNext', 'playFirst']);
 const NOT_APPLICABLE = ['power', 'verify', 'volume', 'prepare', 'prewarm'];
+
+/** How long a delivered cast waits for the speaker to sound the requested item. */
+export const CONFIRM_TIMEOUT_MS = 30000;
 
 /** The hub lane colour of a speaker device, or null for anything else. */
 export function hubSpeakerColor(deviceId, device) {
@@ -179,6 +189,8 @@ function thrownRefusalCode(err) {
 
 export class HubSpeakerLoad {
   #sendHubCommand; #clock; #logger;
+  /** deviceId -> the watch of its newest delivered cast ({ dispatchId, end }) */
+  #watches = new Map();
 
   /**
    * @param {Object} deps
@@ -198,6 +210,12 @@ export class HubSpeakerLoad {
     this.#logger = logger;
   }
 
+  /** Ends every watch: no timer, no subscription, nothing more reported. */
+  stop() {
+    for (const watch of [...this.#watches.values()]) watch.end();
+    this.#watches.clear();
+  }
+
   /** Whether this device's loads go to the hub. */
   owns(deviceId, device) {
     return hubSpeakerColor(deviceId, device) !== null;
@@ -214,10 +232,20 @@ export class HubSpeakerLoad {
    * @param {(step: string, status: string, extra?: Object) => void} ctx.emit - wake-progress for this dispatch
    * @param {Object|null} [ctx.adoptSnapshot]
    * @param {() => boolean} [ctx.isCancelled]
+   * @param {{ observe(listener: (payload: object) => void): Function,
+   *           after(ms: number, task: Function): Function }|null} [ctx.watch]
+   *   the speaker's device-state and a timer: with them a delivered cast is
+   *   watched until it sounds (see #watch); without, `delivered` is the end.
    * @returns {Promise<Object>} the wake-and-load result shape
    */
-  async load(deviceId, query, { device, dispatchId, startTime, emit, adoptSnapshot = null, isCancelled = null, requirePlaybackConfirmation = false }) {
+  async load(deviceId, query, { device, dispatchId, startTime, emit, adoptSnapshot = null, isCancelled = null, requirePlaybackConfirmation = false, watch = null }) {
     const color = hubSpeakerColor(deviceId, device);
+    // A newer cast to this speaker is the one that matters: the earlier one stops waiting.
+    const earlier = this.#watches.get(deviceId);
+    if (earlier) {
+      earlier.end();
+      this.#logger.info?.('wake-and-load.hub-speaker.watch-superseded', { deviceId, dispatchId: earlier.dispatchId, by: dispatchId });
+    }
     const result = { ok: false, deviceId, dispatchId, delivery: 'playback-hub', steps: {}, canProceed: false, allowOverride: false, coldWake: false, cameraAvailable: true };
     const finish = () => { result.totalElapsedMs = this.#clock.now() - startTime; return result; };
     const refuse = (code, { message = null, detail = null } = {}) => {
@@ -305,7 +333,142 @@ export class HubSpeakerLoad {
     this.#logger.info?.('wake-and-load.hub-speaker.sent', {
       deviceId, dispatchId, color, contentId: request.contentId, hubAck, totalElapsedMs: result.totalElapsedMs,
     });
+    if (watch && typeof watch.observe === 'function' && typeof watch.after === 'function') {
+      // Observation only, after delivery: the command above was never held for it.
+      try {
+        this.#watch(deviceId, {
+          dispatchId, emit, observe: watch.observe, after: watch.after,
+          containerId: hubPlayableContentId(request.contentId),
+          startItem: request.start && hubStarts ? hubPlayableContentId(request.start) : null,
+        });
+      } catch (err) {
+        this.#logger.warn?.('wake-and-load.hub-speaker.watch-failed', { deviceId, dispatchId, error: err?.message ?? String(err) });
+      }
+    }
     return result;
+  }
+
+  /**
+   * Watch a delivered cast on the speaker's own published state (HubFleetBridge's
+   * `device-state:<id>` snapshot and its `lane`, the hub's status of the speaker)
+   * and narrate it on the cast's progress stream:
+   *  - `link` running while the speaker is not linked, with the hub's own words
+   *    (`lane.detail`, "reconnecting — 2 tries failed, next in 8 s"); done once linked;
+   *  - `fetch` running while linked with the player not yet running (the hub
+   *    primes the playlist); done once the player runs;
+   *  - `start` running while the player runs but the requested item is not yet
+   *    sounding; done when it is.
+   * It lands on `playback: confirmed` when a LIVE snapshot shows the sink live
+   * (`lane.sinkLive`), playing, the current item the requested start item (or,
+   * with none, the first item of the speaker's queue, or the container itself
+   * while the hub cannot name the track), and no other dispatch named by the lane.
+   * After CONFIRM_TIMEOUT_MS without that: `playback: failed`, `error:
+   * 'not-sounding'`, with the hub's last words and what plays instead.
+   *
+   * Not evidence: an `unsure` replay or any snapshot carrying `ageMs` (a replay
+   * of an old one), a snapshot stamped before delivery, another device's.
+   */
+  #watch(deviceId, { dispatchId, emit, observe, after, containerId, startItem }) {
+    const deliveredAt = this.#clock.now();
+    const steps = new Map(); // step -> { status, detail }
+    let ended = false; let unsubscribe = null; let cancelTimer = null;
+    let last = null; // the last live snapshot
+    const watch = {
+      dispatchId,
+      end: () => {
+        if (ended) return;
+        ended = true;
+        try { cancelTimer?.(); } catch { /* best effort */ }
+        try { unsubscribe?.(); } catch { /* best effort */ }
+        if (this.#watches.get(deviceId) === watch) this.#watches.delete(deviceId);
+      },
+    };
+    this.#watches.set(deviceId, watch);
+
+    const step = (name, status, detail = null) => {
+      const prev = steps.get(name);
+      if (prev && prev.status === status && prev.detail === detail) return;
+      steps.set(name, { status, detail });
+      emit(name, status, { method: 'playback-hub', ...(detail ? { detail } : {}) });
+    };
+    const close = (name) => { if (steps.get(name)?.status === 'running') step(name, 'done'); };
+
+    const matchedBy = (snapshot) => {
+      const lane = snapshot.lane;
+      if (lane?.sinkLive !== true || snapshot.state !== 'playing') return null;
+      if (lane.dispatchId && lane.dispatchId !== dispatchId) return null;
+      const current = hubPlayableContentId(snapshot.currentItem?.contentId);
+      if (!current) return null;
+      if (startItem) return current === startItem ? 'start-item' : null;
+      const first = hubPlayableContentId(snapshot.queue?.items?.[0]?.contentId);
+      if (first && current === first) return 'first-item';
+      // The hub names the playlist, not the track, until it knows the track.
+      return containerId && current === containerId && !snapshot.currentItem?.queueItemId ? 'container' : null;
+    };
+
+    const evaluate = (payload) => {
+      if (ended || !payload || typeof payload !== 'object') return;
+      if (payload.deviceId && payload.deviceId !== deviceId) return;
+      if (payload.reason === 'unsure' || payload.reason === 'offline' || Number.isFinite(payload.ageMs)) return;
+      const at = typeof payload.ts === 'string' ? Date.parse(payload.ts) : NaN;
+      if (Number.isFinite(at) && at < deliveredAt) return;
+      const snapshot = payload.snapshot;
+      if (!snapshot || typeof snapshot !== 'object') return;
+      last = snapshot;
+      const lane = snapshot.lane ?? null;
+      const linked = lane ? lane.linked === true : snapshot.state !== 'idle';
+      if (!linked) { step('link', 'running', lane?.detail || null); return; }
+      step('link', 'done');
+      if (snapshot.state === 'idle') { step('fetch', 'running'); return; }
+      close('fetch');
+      const by = matchedBy(snapshot);
+      if (!by) { step('start', 'running'); return; }
+      step('start', 'done');
+      watch.end();
+      const contentId = snapshot.currentItem.contentId;
+      this.#logger.info?.('wake-and-load.hub-speaker.confirmed', {
+        deviceId, dispatchId, contentId, matchedBy: by, startItem, ms: this.#clock.now() - deliveredAt,
+      });
+      emit('playback', 'confirmed', { method: 'playback-hub', operation: 'play-now', contentId, matchedBy: by });
+    };
+
+    const notSounding = () => {
+      if (ended) return;
+      watch.end();
+      const lane = last?.lane ?? null;
+      const current = last?.state && last.state !== 'idle' ? last.currentItem ?? null : null;
+      const playing = current?.contentId
+        ? { contentId: current.contentId, ...(current.title ? { title: current.title } : {}) } : null;
+      const hubStatus = lane ? { code: lane.code ?? null, detail: lane.detail ?? '' } : null;
+      const parts = [];
+      if (!last) parts.push('the speaker reported nothing after the cast');
+      if (hubStatus && hubStatus.code !== 'playing' && (hubStatus.detail || hubStatus.code)) {
+        parts.push(`the hub says: ${hubStatus.detail || hubStatus.code}`);
+      }
+      if (playing) {
+        const wanted = startItem ?? containerId;
+        const verb = last.state === 'paused' ? 'paused on' : 'playing';
+        parts.push(`it is ${verb} ${playing.title ? `"${playing.title}" ` : ''}(${playing.contentId})${wanted ? `, not ${wanted}` : ''}`);
+      }
+      const detail = parts.join('; ') || 'the speaker never started sounding it';
+      this.#logger.warn?.('wake-and-load.hub-speaker.not-sounding', {
+        deviceId, dispatchId, startItem, containerId, timeoutMs: CONFIRM_TIMEOUT_MS, playing, hubStatus,
+        lastState: last?.state ?? null, sinkLive: lane?.sinkLive ?? null,
+      });
+      emit('playback', 'failed', {
+        method: 'playback-hub', error: 'not-sounding', detail, timeoutMs: CONFIRM_TIMEOUT_MS,
+        ...(playing ? { playing } : {}), ...(hubStatus ? { hubStatus } : {}),
+      });
+    };
+
+    unsubscribe = observe((payload) => {
+      try { evaluate(payload); } catch (err) {
+        this.#logger.warn?.('wake-and-load.hub-speaker.watch-failed', { deviceId, dispatchId, error: err?.message ?? String(err) });
+      }
+    });
+    if (ended) { try { unsubscribe?.(); } catch { /* best effort */ } return; }
+    cancelTimer = after(CONFIRM_TIMEOUT_MS, notSounding);
+    this.#logger.info?.('wake-and-load.hub-speaker.watching', { deviceId, dispatchId, startItem, containerId, timeoutMs: CONFIRM_TIMEOUT_MS });
   }
 }
 

@@ -181,4 +181,38 @@ describe('DeviceStartStatusService', () => {
       expect(timelines(logger)).toHaveLength(0);
     });
   });
+  describe('a start narrated after delivery (a hub speaker connects, loads, then sounds)', () => {
+    it('stays delivered through later steps and carries each step\'s own words', () => {
+      const { bus, service, logger } = setup();
+      bus.emit('homeline:speaker-test', progress('d1', 'load', 'done', { method: 'playback-hub' }));
+      bus.emit('homeline:speaker-test', progress('d1', 'link', 'running', { detail: 'reconnecting — 1 try failed, next in 12 s' }));
+      expect(service.get('speaker-test')).toMatchObject({ phase: 'delivered', step: 'link', stepStatus: 'running',
+        detail: 'reconnecting — 1 try failed, next in 12 s' });
+      bus.emit('homeline:speaker-test', progress('d1', 'link', 'done'));
+      expect(service.get('speaker-test')).not.toHaveProperty('detail');
+      bus.emit('homeline:speaker-test', progress('d1', 'fetch', 'running'));
+      bus.emit('homeline:speaker-test', progress('d1', 'start', 'done'));
+      bus.emit('homeline:speaker-test', progress('d1', 'playback', 'confirmed', { contentId: 'plex:2' }));
+      const phases = bus.broadcasts.filter((b) => b.topic === 'device-start:speaker-test').map((b) => b.payload.phase);
+      expect(phases).toEqual(['delivered', 'delivered', 'delivered', 'delivered', 'delivered', 'started']);
+      for (const b of bus.broadcasts) expect(validateDeviceStartStatus(b.payload).valid).toBe(true);
+      expect(logger.info.mock.calls.filter(([n]) => n === 'device-start-status.changed').map(([, d]) => d.phase))
+        .toEqual(['delivered', 'started']);
+    });
+
+    it('a failure keeps its plain words in the detail, the last failure too', () => {
+      const { bus, service } = setup();
+      bus.emit('homeline:speaker-test', progress('d1', 'load', 'done'));
+      bus.emit('homeline:speaker-test', progress('d1', 'playback', 'failed', { error: 'not-sounding', detail: 'hub: reconnecting' }));
+      expect(service.get('speaker-test')).toMatchObject({ phase: 'failed', error: 'not-sounding', detail: 'hub: reconnecting',
+        lastFailure: { dispatchId: 'd1', step: 'playback', error: 'not-sounding', detail: 'hub: reconnecting' } });
+    });
+
+    it('a new dispatch starts again from starting', () => {
+      const { bus, service } = setup();
+      bus.emit('homeline:speaker-test', progress('d1', 'load', 'done'));
+      bus.emit('homeline:speaker-test', progress('d2', 'load', 'running'));
+      expect(service.get('speaker-test')).toMatchObject({ dispatchId: 'd2', phase: 'starting' });
+    });
+  });
 });

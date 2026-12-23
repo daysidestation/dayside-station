@@ -113,3 +113,195 @@ describe('HubSpeakerLoad refusals', () => {
     expect(sendHubCommand.execute).not.toHaveBeenCalled();
   });
 });
+
+// After the hub takes a cast, the speaker's own published state narrates it
+// (link → fetch → start) and lands it on `playback: confirmed` once the lane
+// sounds the requested item, or `failed: not-sounding` after 30 s.
+describe('HubSpeakerLoad watches a delivered cast until the speaker sounds it', () => {
+  const sounding = (current, { title, queue = [], lane = {} } = {}) => ({
+    sessionId: 'playback-hub-test', state: 'playing', position: 0,
+    currentItem: { contentId: current, format: 'audio', ...(title ? { title } : {}) },
+    queue: { items: queue.map((contentId, i) => ({ queueItemId: `hub:4:${i}`, contentId, format: 'audio' })), currentIndex: 0, upNextCount: 0 },
+    config: {},
+    lane: { code: 'playing', detail: title ?? '', linked: true, sinkLive: true, dispatchId: null, ...lane },
+  });
+  const idle = (lane) => ({
+    sessionId: 'playback-hub-test', state: 'idle', position: 0, currentItem: null,
+    queue: { items: [], currentIndex: -1, upNextCount: 0 }, config: {},
+    lane: { code: 'idle', detail: '', linked: true, sinkLive: false, dispatchId: null, ...lane },
+  });
+  const reconnecting = (detail) => idle({ code: 'absent', detail, linked: false });
+
+  function watchSetup({ supports = { start: true } } = {}) {
+    let t = 1_000_000;
+    const clock = { now: () => t };
+    const timers = [];
+    const after = vi.fn((ms, fn) => {
+      const timer = { at: t + ms, fn, cancelled: false, fired: false };
+      timers.push(timer);
+      return () => { timer.cancelled = true; };
+    });
+    const advance = (ms) => {
+      t += ms;
+      for (const timer of timers) if (!timer.cancelled && !timer.fired && timer.at <= t) { timer.fired = true; timer.fn(); }
+    };
+    const listeners = new Set();
+    const observe = vi.fn((listener) => { listeners.add(listener); return () => listeners.delete(listener); });
+    const publish = (snapshot, extra = {}) => {
+      for (const listener of [...listeners]) {
+        listener({ topic: 'device-state', deviceId: DEVICE_ID, snapshot, reason: 'change', ts: new Date(t).toISOString(), ...extra });
+      }
+    };
+    const sendHubCommand = { execute: vi.fn().mockResolvedValue({ applied: ['test'], skipped: [] }), supports };
+    const logger = { info: vi.fn(), warn: vi.fn() };
+    const load = new HubSpeakerLoad({ sendHubCommand, clock, logger });
+    const events = [];
+    const cast = (query, { dispatchId = 'd1', requirePlaybackConfirmation = false, watch = { observe, after } } = {}) =>
+      load.load(DEVICE_ID, query, {
+        device: DEVICE, dispatchId, startTime: t, requirePlaybackConfirmation, watch,
+        emit: (step, status, extra = {}) => events.push({ dispatchId, step, status, ...extra }),
+      });
+    const after_ = (dispatchId = 'd1') => {
+      const mine = events.filter((e) => e.dispatchId === dispatchId);
+      return mine.slice(mine.findIndex((e) => e.step === 'load' && e.status === 'done') + 1);
+    };
+    const live = () => timers.filter((x) => !x.cancelled && !x.fired).length;
+    return { load, cast, publish, advance, events, after: after_, listeners, live, logger, sendHubCommand, observe };
+  }
+  const steps = (events) => events.map((e) => `${e.step}:${e.status}`);
+  const QUERY = { queue: 'plex:617243', startItem: '617794' };
+
+  it('narrates link (in the hub\'s words), fetch and start, then confirms the requested start item', async () => {
+    const w = watchSetup();
+    const result = await w.cast(QUERY);
+    expect(result).toMatchObject({ ok: true, hubAck: 'applied' });
+    w.advance(1000); w.publish(reconnecting('reconnecting — 1 try failed, next in 12 s'));
+    w.advance(3000); w.publish(reconnecting('reconnecting — 1 try failed, next in 12 s'));
+    w.advance(3000); w.publish(idle());
+    w.advance(3000); w.publish(sounding('plex:617794', { title: 'Track two', lane: { code: 'absent', linked: false, sinkLive: false, detail: 'reconnecting' } }));
+    w.advance(1000); w.publish(sounding('plex:617794', { title: 'Track two', queue: ['plex:617793', 'plex:617794'] }));
+    expect(steps(w.after())).toEqual([
+      'link:running', 'link:done', 'fetch:running', 'link:running', 'link:done', 'fetch:done', 'start:done', 'playback:confirmed',
+    ]);
+    expect(w.after()[0].detail).toBe('reconnecting — 1 try failed, next in 12 s');
+    expect(w.after().at(-1)).toMatchObject({ contentId: 'plex:617794', matchedBy: 'start-item' });
+    expect(w.listeners.size).toBe(0);
+    expect(w.live()).toBe(0);
+    w.advance(60_000);
+    expect(steps(w.after()).filter((s) => s.startsWith('playback'))).toEqual(['playback:confirmed']);
+  });
+
+  it('a lane playing another item never confirms, and fails not-sounding at 30 s naming what plays', async () => {
+    const w = watchSetup();
+    await w.cast(QUERY);
+    w.advance(2000); w.publish(sounding('plex:617795', { title: 'Another track' }));
+    w.advance(27_999);
+    expect(steps(w.after())).not.toContain('playback:failed');
+    expect(steps(w.after())).not.toContain('playback:confirmed');
+    w.advance(1);
+    const failed = w.after().at(-1);
+    expect(failed).toMatchObject({ step: 'playback', status: 'failed', error: 'not-sounding' });
+    expect(failed.detail).toMatch(/Another track/);
+    expect(failed.detail).toMatch(/plex:617795/);
+    expect(failed.playing).toEqual({ contentId: 'plex:617795', title: 'Another track' });
+    expect(w.listeners.size).toBe(0);
+  });
+
+  it('the failure carries the hub\'s last link words when the speaker never connected', async () => {
+    const w = watchSetup();
+    await w.cast(QUERY);
+    w.publish(reconnecting('reconnecting — 3 tries failed, next in 4 s'));
+    w.advance(30_000);
+    const failed = w.after().at(-1);
+    expect(failed).toMatchObject({ step: 'playback', status: 'failed', error: 'not-sounding' });
+    expect(failed.detail).toMatch(/reconnecting — 3 tries failed/);
+    expect(failed.hubStatus).toEqual({ code: 'absent', detail: 'reconnecting — 3 tries failed, next in 4 s' });
+  });
+
+  it('a lane that names another dispatch never confirms this one', async () => {
+    const w = watchSetup();
+    await w.cast(QUERY, { dispatchId: 'd1', requirePlaybackConfirmation: true });
+    w.publish(sounding('plex:617794', { lane: { dispatchId: 'd-other' } }));
+    expect(steps(w.after('d1'))).not.toContain('playback:confirmed');
+    w.publish(sounding('plex:617794', { lane: { dispatchId: 'd1' } }));
+    expect(steps(w.after('d1'))).toContain('playback:confirmed');
+  });
+
+  it('an unsure replay, an aged snapshot, a sink not live, or a state from before delivery never confirms', async () => {
+    const w = watchSetup();
+    await w.cast(QUERY);
+    w.publish(sounding('plex:617794'), { reason: 'unsure' });
+    w.publish(sounding('plex:617794'), { reason: 'heartbeat', ageMs: 4000 });
+    w.publish(sounding('plex:617794'), { ts: new Date(1_000_000 - 1).toISOString() });
+    w.publish(sounding('plex:617794', { lane: { sinkLive: false } }));
+    w.publish({ ...sounding('plex:617794'), state: 'paused' });
+    expect(steps(w.after())).not.toContain('playback:confirmed');
+    w.publish(sounding('plex:617794'), { reason: 'heartbeat' });
+    expect(steps(w.after())).toContain('playback:confirmed');
+  });
+
+  it('with no start item, confirms on the first item of the cast\'s queue (or the container itself)', async () => {
+    const w = watchSetup();
+    await w.cast({ queue: 'plex:617243' });
+    w.publish(sounding('plex:617794', { queue: ['plex:617793', 'plex:617794'] }));
+    expect(steps(w.after())).not.toContain('playback:confirmed');
+    w.publish(sounding('plex:617793', { queue: ['plex:617793', 'plex:617794'] }));
+    expect(w.after().at(-1)).toMatchObject({ step: 'playback', status: 'confirmed', matchedBy: 'first-item' });
+
+    const older = watchSetup();
+    await older.cast({ queue: 'plex:617243' });
+    older.publish(sounding('plex:617243'));
+    expect(older.after().at(-1)).toMatchObject({ step: 'playback', status: 'confirmed', matchedBy: 'container' });
+  });
+
+  it('a start item the hub cannot honour is not required: the first item confirms', async () => {
+    const w = watchSetup({ supports: {} });
+    await w.cast(QUERY);
+    w.publish(sounding('plex:617793', { queue: ['plex:617793', 'plex:617794'] }));
+    expect(w.after().at(-1)).toMatchObject({ step: 'playback', status: 'confirmed', matchedBy: 'first-item' });
+  });
+
+  it('a second cast to the speaker supersedes the first: it stops waiting and never flips later', async () => {
+    const w = watchSetup();
+    await w.cast(QUERY, { dispatchId: 'd1' });
+    await w.cast({ queue: 'plex:617243', startItem: '617795' }, { dispatchId: 'd2' });
+    expect(w.listeners.size).toBe(1);
+    w.publish(sounding('plex:617794'));
+    w.advance(30_000);
+    expect(steps(w.after('d1'))).toEqual([]);
+    expect(w.after('d2').at(-1)).toMatchObject({ step: 'playback', status: 'failed', error: 'not-sounding' });
+  });
+
+  it('stop() ends every watch: no timer left, no listener, nothing reported', async () => {
+    const w = watchSetup();
+    await w.cast(QUERY);
+    expect(w.live()).toBe(1);
+    w.load.stop();
+    expect(w.live()).toBe(0);
+    expect(w.listeners.size).toBe(0);
+    w.advance(60_000);
+    expect(w.after()).toEqual([]);
+  });
+
+  it('the cast result is the same with or without confirmation asked, and with or without a watch', async () => {
+    const a = watchSetup();
+    const b = watchSetup();
+    const c = watchSetup();
+    const plain = await a.cast(QUERY, { watch: null });
+    const watched = await b.cast(QUERY);
+    const confirming = await c.cast(QUERY, { requirePlaybackConfirmation: true });
+    expect(watched).toEqual(plain);
+    expect(confirming).toEqual(plain);
+    expect(a.observe).not.toHaveBeenCalled();
+    expect(steps(a.after())).toEqual([]);
+  });
+
+  it('a refused cast is not watched', async () => {
+    const w = watchSetup();
+    w.sendHubCommand.execute.mockResolvedValue({ applied: [], skipped: [{ color: 'test', reason: 'contention' }] });
+    const result = await w.cast(QUERY);
+    expect(result.ok).toBe(false);
+    expect(w.observe).not.toHaveBeenCalled();
+    expect(w.live()).toBe(0);
+  });
+});

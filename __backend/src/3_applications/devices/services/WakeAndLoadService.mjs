@@ -411,9 +411,17 @@ export class WakeAndLoadService {
 
     // A playback-hub speaker has no screen to wake or load: its load is the
     // hub's play command (HubSpeakerLoad). Same progress stream, no retry.
+    // Its outcome is watched like a screen's: on its device-state, with this
+    // service's timer, after delivery (HubSpeakerLoad narrates link / fetch /
+    // start and confirms or fails `not-sounding`).
     if (this.#hubSpeakerLoad?.owns(deviceId, device)) {
+      const gateway = this.#screenGateway;
+      const watch = gateway?.canObserveDeviceState?.() ? {
+        observe: (listener) => gateway.subscribeDeviceState(deviceId, listener),
+        after: (ms, task) => this.#scheduler.after(ms, task),
+      } : null;
       return this.#hubSpeakerLoad.load(deviceId, query, {
-        device, dispatchId, startTime, adoptSnapshot,
+        device, dispatchId, startTime, adoptSnapshot, watch,
         requirePlaybackConfirmation: options.requirePlaybackConfirmation === true,
         isCancelled: options.isCancelled ?? null,
         emit: (step, status, extra) => this.#emitProgress(deviceId, dispatchId, step, status, extra),

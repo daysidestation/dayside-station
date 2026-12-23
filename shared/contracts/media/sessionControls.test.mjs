@@ -195,4 +195,14 @@ describe('device start status (RQ-HOUSE-04)', () => {
     expect(validateDeviceStartStatus({ ...failed, lastFailure: { step: 'load' } }).valid).toBe(false);
     expect(validateDeviceStartStatus({ ...failed, phase: 'exploded' }).valid).toBe(false);
   });
+  it('carries a step\'s own words only when it has some', () => {
+    const base = { deviceId: 'speaker-test', dispatchId: 'd1', phase: 'delivered', step: 'link', stepStatus: 'running',
+      updatedAt: '2026-10-02T10:00:00.000Z' };
+    const withWords = buildDeviceStartStatus({ ...base, detail: 'reconnecting' });
+    expect(withWords.detail).toBe('reconnecting');
+    expect(validateDeviceStartStatus(withWords).valid).toBe(true);
+    expect(buildDeviceStartStatus({ ...base, detail: '' })).not.toHaveProperty('detail');
+    expect(buildDeviceStartStatus(base)).not.toHaveProperty('detail');
+    expect(validateDeviceStartStatus({ ...withWords, detail: 3 }).valid).toBe(false);
+  });
 });

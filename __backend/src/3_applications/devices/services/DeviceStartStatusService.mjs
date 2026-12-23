@@ -11,7 +11,9 @@
  *
  * Phases: starting → delivered (content reached the screen) → started
  * (playback confirmed) | failed (a step failed, or playback was never
- * confirmed). `lastFailure` survives later attempts until one is started.
+ * confirmed). Steps a dispatch reports after delivery (a hub speaker's
+ * link / fetch / start) keep it delivered; `detail` carries a step's own
+ * words. `lastFailure` survives later attempts until one is started.
  *
  * @module applications/devices/services
  */
@@ -121,16 +123,22 @@ export class DeviceStartStatusService {
       phase = 'started';
     } else if (step === 'load' && stepStatus === 'done') {
       phase = payload.appliedAs === 'add' ? 'queued' : 'delivered';
+    } else if (previous?.phase === 'delivered' && dispatchId && previous.dispatchId === dispatchId) {
+      // What the target does after delivery (a hub speaker connecting, loading,
+      // starting) narrates the delivered start; it does not begin it again.
+      phase = 'delivered';
     }
     // An append (Add only, or a requested add) reached the queue; nothing started.
     if (stepStatus === 'confirmed' && (step === 'queue' || payload.operation === 'add')) phase = 'queued';
 
+    // The step's own words (a hub speaker's "reconnecting — 2 tries failed"), when it has any.
+    const detail = typeof payload.detail === 'string' && payload.detail ? payload.detail : null;
     let lastFailure = previous?.lastFailure ?? null;
-    if (phase === 'failed') lastFailure = { dispatchId, step, error, at };
+    if (phase === 'failed') lastFailure = { dispatchId, step, error, at, ...(detail ? { detail } : {}) };
     if (phase === 'started' || phase === 'queued') lastFailure = null;
 
     const status = buildDeviceStartStatus({
-      deviceId, dispatchId, phase, step, stepStatus, error,
+      deviceId, dispatchId, phase, step, stepStatus, error, detail,
       contentId: payload.contentId ?? payload.expectedContentId
         ?? (previous?.dispatchId === dispatchId ? previous?.contentId : null) ?? null,
       lastFailure, updatedAt: at,
