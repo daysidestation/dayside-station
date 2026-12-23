@@ -329,7 +329,11 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
       // operations above keep their own checks.
       if (householdId === installationHousehold && req.get('Authorization') === undefined) {
         const { method, path } = req;
-        const matches = grants => sharedScreenMatches({ method, path, screenId: station.id, grants });
+        // A picked name must be someone in this household. `guest` keeps no records.
+        const isPerson = person => person === 'guest' || (typeof person === 'string'
+          && [scopedAuth.directory?.member(householdId, person), scopedAuth.directory?.storageOwner(householdId, person)].some(row => row?.active));
+        const inputs = [req.query, req.body];
+        const matches = grants => sharedScreenMatches({ method, path, screenId: station.id, grants, inputs, isPerson });
         const acts = matches(station.grants);
         const foreign = [req.query, req.body].some(data => [data?.hid, data?.household, data?.householdId, data?.homeId]
           .some(id => id !== undefined && id !== householdId));
@@ -337,7 +341,7 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
         const ownPage = req.get('Origin') === stationOrigin || (method === 'GET' && req.get('Sec-Fetch-Site') === 'same-origin');
         if (acts.length && !foreign && (acts.every(row => row.kind === 'view') || ownPage)) {
           const { id, credentialId, version } = station;
-          req.screen = { id, householdId };
+          req.screen = { id, householdId, shared: true };
           return admit(null, null, null, async () => {
             const latest = await registry.verifyStation(cookies[0].slice('__Host-dayside_station='.length), householdId);
             return latest?.kind === 'device' && latest.id === id && latest.householdId === householdId

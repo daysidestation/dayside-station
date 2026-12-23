@@ -108,6 +108,10 @@ export async function prepareStations(env) {
   if (!delegation.update(state, state.revision, { id: 'fixture' }, { shares: [...(state.shares ?? []), share] }).ok) {
     throw new Error('Visitor delegation failed');
   }
+  // Activity reports have their own list of devices, read at start.
+  if (!dataService.household.writeAtomic('hardware/device-activity', { version: 1, publishers: [stationId], readers: [] }, householdId)) {
+    throw new Error('Activity list unavailable');
+  }
   const proof = readFileSync(env.DAYSIDE_OPERATOR_KEY_FILE);
   const ctx = { householdId, proof };
   const registry = new ServiceCredentialRegistry({

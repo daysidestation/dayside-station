@@ -154,7 +154,7 @@ it('keeps household policy and installation credentials behind their separate ad
   const key = () => generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
   const ask = async publicKey => (await registry.requestPairing({ householdId: 'home', publicKey })).code;
   const look = [{ id: 'home', act: false }];
-  expect(await post('screens', {})).toEqual({ stationOrigin: 'https://station.example', areas: ['media', 'home', 'fitness'], screens: [
+  expect(await post('screens', {})).toEqual({ stationOrigin: 'https://station.example', areas: ['media', 'home', 'fitness', 'piano', 'school'], screens: [
     { id: 'den', name: 'Den screen', paired: false, credentialId: null, version: null, areas: [] },
     { id: 'hall', name: 'hall', paired: false, credentialId: null, version: null, areas: [] }] });
   const code = await ask(key());

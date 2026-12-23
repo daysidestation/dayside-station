@@ -48,7 +48,9 @@ screen can also act there.
 | `home` | Weather, upcoming events, chores and reminders, the household roster | Runs configured scripts and the keypad |
 | `media` | What can be played, artwork, lyrics, saved text | Records plays |
 | `fitness` | Workouts, sessions, races, standings, the emergency lock | Runs and saves a workout, controls the fan and lights |
-| Every screen | Its own state, profile pictures and icons | Its own volume |
+| `piano` | Lessons, songs, games, each player's progress | Saves practice, recordings and games; asks a parent for more time |
+| `school` | Lessons, books, each learner's work and report | Does and saves school work, prints |
+| Every screen | The layout that names it, its own state, profile pictures and icons | Its own volume, and reports what it is showing |
 
 The exact list is [`sharedScreen.mjs`](../../../__backend/src/3_applications/auth/sharedScreen.mjs).
 A route that is not listed is refused.
@@ -58,6 +60,16 @@ Videos, artwork and photos also play for a screen with the `media` area. See
 
 **Never listed:** money and wallets, health and weight, life history, messages,
 administration, and other devices. A person signs in for those.
+
+At the piano and at school a child picks a name and nobody signs in, so anyone at that
+screen can open any child's work there. The name must belong to an active member of this
+household, or be `guest`. Program assignments, game settings, the school calendar, filed report
+cards, teacher tools and coin balances still need a person to sign in.
+
+A piano or school screen usually needs `media` as well, for its videos and songs.
+
+A screen reads a layout when its `websocket.guardrails.device` is that screen. The layout may
+hold cards the screen cannot open. Those cards stay empty.
 
 Upcoming events come from the household calendar, so everyone in the room can read
 their titles.

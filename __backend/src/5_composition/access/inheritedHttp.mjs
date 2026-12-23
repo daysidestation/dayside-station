@@ -168,7 +168,8 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     if (isSharedScreenRequest(req)) {
       if (!await currentSharedScreen(req, rule.keys.map(key => key.operation))) return res.sendStatus(403);
       res.set('Cache-Control', 'private, no-store');
-      return invoke();
+      // A lesson picture may still be a private draft. That check decides.
+      if (!rule.assetBinding) return invoke();
     }
     if (rule.assetBinding) return authorizeLearningAsset({ runtime, primary, req, res, next, invoke, preview, rule });
     if (rule.boundIntake) return authorizeIntake({ runtime, primary, req, res, next, invoke, preview, rule });

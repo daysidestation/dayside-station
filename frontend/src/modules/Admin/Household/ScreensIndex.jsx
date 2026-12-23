@@ -10,6 +10,8 @@ const logger = createAppLogger('admin').child('screens');
 const AREAS = {
   home: { label: 'Home', look: 'Weather, events, chores and the family list', act: 'Run scripts and the keypad' },
   media: { label: 'Media', look: 'Videos, music, artwork and lyrics', act: 'Save what was played' },
+  piano: { label: 'Piano', look: 'Lessons, songs, games and each player\'s progress', act: 'Pick a name, practise and save progress' },
+  school: { label: 'School', look: 'Lessons, books and each learner\'s work', act: 'Pick a name, do school work and print' },
   fitness: { label: 'Fitness', look: 'Workouts, sessions and standings', act: 'Run a workout, the fan and the lights' },
 };
 const post = (name, data) => daysideApiResponse(path + name, { method: 'POST', data });

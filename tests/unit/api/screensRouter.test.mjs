@@ -109,4 +109,22 @@ describe('screens router HTTP translation', () => {
     expect(res.statusCode).toBe(500);
     expect(res.body).toEqual({ error: 'screen read failed' });
   });
+
+  it('gives a paired screen the layout that names it, and no other', async () => {
+    const layouts = { 'living-room': 'den', office: 'desk', den: undefined };
+    const router = createScreensRouter({ screensQueryService: { getScreen: async id => ({ outcome: 'found',
+      screen: { screen: id, widgets: true, websocket: { guardrails: { device: layouts[id] } } } }) } });
+    const status = async (screenId, screen) => {
+      const res = response();
+      res.sendStatus = code => { res.statusCode = code; return res; };
+      await getHandler(router, '/:screenId')({ params: { screenId }, screen }, res, error => { if (error) throw error; });
+      return res.statusCode;
+    };
+    const den = { id: 'den', shared: true };
+    expect(await status('living-room', den)).toBe(200);
+    expect(await status('den', den)).toBe(200);
+    expect(await status('office', den)).toBe(403);
+    // Without enforcement a screen is only recognized by name, and nothing changes.
+    expect(await status('office', { id: 'den' })).toBe(200);
+  });
 });

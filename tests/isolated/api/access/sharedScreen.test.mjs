@@ -17,7 +17,9 @@ let app, current, atHandler;
 const routes = ['GET /home/weather', 'GET /home/events', 'POST /home/ha/script/:scriptId', 'GET /home/keyboard{/:keyboard_id}', 'POST /home/ha/call',
   'GET /finance/data/daytoday', 'GET /economy/users/:userId/bank', 'GET /lifelog/weight', 'GET /health/daily', 'GET /admin/apps',
   'GET /fitness/sessions/:sessionId', 'DELETE /fitness/sessions/:sessionId', 'GET /fitness/sessions/dates', 'POST /play/log', 'GET /list/:source{/*splat}',
-  'GET /device/:deviceId/mix', 'PUT /device/:deviceId/mix/surface', 'GET /device/config', 'GET /home/calendar', 'GET /static/img/*splat'];
+  'GET /device/:deviceId/mix', 'PUT /device/:deviceId/mix/surface', 'GET /device/config', 'GET /home/calendar', 'GET /static/img/*splat',
+  'GET /piano/users/:userId/progress', 'PUT /piano/users/:userId/preferences', 'PUT /piano/users/:userId/program-assignments',
+  'GET /school/report', 'POST /school/self-service/act', 'GET /school/teacher/today', 'PUT /school/calendar', 'GET /economy/users/:userId/wallet'];
 
 beforeEach(async () => {
   ran.mockClear();
@@ -25,7 +27,9 @@ beforeEach(async () => {
   current = { kind: 'device', householdId: 'home', id: 'den', credentialId: 'key', version: 1,
     grants: [grant('room.view', 'home'), grant('activity.record', 'home')] };
   const catalog = createFoundationActionCatalog();
-  const runtime = { catalog, routes: { enabledFor: () => true } };
+  const people = [{ personId: 'pat', storageKey: 'patrick', active: true }, { personId: 'gone', storageKey: 'gone', active: false }];
+  const find = field => (household, value) => household === 'home' ? people.find(row => row[field] === value) ?? null : null;
+  const runtime = { catalog, routes: { enabledFor: () => true }, directory: { member: find('personId'), storageOwner: find('storageKey') } };
   const appRoutes = { home: ['home/*'], fitness: ['fitness/*'], admin: ['admin/*', 'device/*'], finance: ['finance/*'] };
   const { result } = await captureExpressAssembly({ Router: express.Router, catalog,
     policyRuntime: () => ({ runtime, primary: 'home', enforce: true }),
@@ -99,6 +103,29 @@ it('stops a screen that was revoked, changed or re-paired after it was let in', 
   expect(ran).not.toHaveBeenCalled();
 });
 
+it('lets a child pick a name at the piano and at school, but only someone of this household', async () => {
+  current = { ...current, grants: ['piano', 'school'].flatMap(id => [grant('room.view', id), grant('activity.record', id)]) };
+  for (const person of ['pat', 'patrick', 'guest']) await call('get', `/piano/users/${person}/progress`).expect(200);
+  await call('put', '/piano/users/pat/preferences', own).send({ metronome: true }).expect(200);
+  await call('get', '/school/report?learnerId=pat').expect(200);
+  await call('post', '/school/self-service/act', own).send({ learnerId: 'pat' }).expect(200);
+  for (const person of ['stranger', 'gone', '%E0%A4%A', 'pat%2F..']) {
+    expect([400, 403]).toContain((await call('get', `/piano/users/${person}/progress`)).status);
+  }
+  await call('get', '/school/report?learnerId=stranger').expect(403);
+  await call('get', '/school/report?learnerId=pat&learnerId=stranger').expect(403);
+  await call('post', '/school/self-service/act', own).send({ learnerId: 'stranger' }).expect(403);
+  await call('put', '/piano/users/pat/preferences', own).send({ userId: 'stranger' }).expect(403);
+  // What children may do, and who decides it, stays with a parent or teacher.
+  await call('put', '/piano/users/pat/program-assignments', own).expect(403);
+  for (const path of ['/school/teacher/today', '/economy/users/pat/wallet']) await call('get', path).expect(403);
+  await call('put', '/school/calendar', own).expect(403);
+  current = { ...current, grants: [grant('room.view', 'piano')] };
+  await call('get', '/piano/users/pat/progress').expect(200);
+  await call('put', '/piano/users/pat/preferences', own).expect(403);
+  await call('get', '/school/report?learnerId=pat').expect(403);
+});
+
 it('refuses a deny grant and a caller with a second identity', async () => {
   current = { ...current, grants: [{ ...grant('room.view', 'home'), effect: 'deny' }] };
   await call('get', '/home/weather').expect(403);
@@ -107,11 +134,12 @@ it('refuses a deny grant and a caller with a second identity', async () => {
 });
 
 it('lists only operations that have a permission, and none that are personal or administrative', () => {
-  expect(SHARED_SCREEN_AREAS).toEqual(['media', 'home', 'fitness']);
+  expect(SHARED_SCREEN_AREAS).toEqual(['media', 'home', 'fitness', 'piano', 'school']);
   for (const { method, operation } of sharedScreenOperations()) {
     const policy = policyForHttp(method, operation.split(' ')[1]);
     expect(policy, operation).toBeTruthy();
     expect(policy.id, operation).not.toMatch(/^(finance|economy|health|life|lifelog|triage|feed|notes|journalist|admin|access|installation(?!\.config\.read)|agents|nutrition)\b/);
+    expect(policy.id, operation).not.toMatch(/teacher|\.manage\./);
   }
   const all = SHARED_SCREEN_AREAS.flatMap(id => [grant('room.view', id), grant('activity.record', id)]);
   const paths = (method, path) => sharedScreenMatches({ method, path, screenId: 'a.b', grants: all }).length;
