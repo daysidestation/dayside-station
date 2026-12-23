@@ -39,3 +39,16 @@ Content limits apply only where the household uses scoped access. They change no
 - A file link works for a limited caller only after they have been shown the item. After a server restart, a player that resumes an old file link must reopen the item.
 - Tag and film records are kept for one minute, so a new tag takes up to a minute to hide a photo.
 - A picture already saved in a browser stays there until that browser drops it.
+
+## Playback rules
+
+With [enforcement](README.md) on, a household member can play anything their role and
+content limits allow. An enrolled screen with the `media` area can too. Nothing needs
+to be set up for that.
+
+`auth/media` in the household's data can hold a stricter list. After the first rule for
+a person (`<personId>`), a screen (`station:<id>`) or the shared speakers and TVs
+(`household:<id>`), only what their rules list will play. Each rule names one exact item
+and its operations, so use content limits unless you want a short list of allowed items.
+A visitor from another household always needs a rule. A file that cannot be read stops
+playback.
