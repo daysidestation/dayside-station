@@ -12,16 +12,17 @@ import { LearnerWinsService } from "./application/LearnerWinsService.mjs";
 import { createWeeklyReviewRouter } from "./api/weekly-review.mjs";
 
 /** The photo source: Immich when it is configured, otherwise days without photos. */
-async function createPhotoSource({ configService, householdId, immichConfig, rootLogger }) {
+async function createPhotoSource({ configService, householdId, immichConfig, contentRegistry, rootLogger }) {
   if (!immichConfig) return new WeeklyReviewNoPhotosAdapter();
   const { ImmichClient } = await import("../../../../__capabilities/content-catalog/server/adapters/providers/gallery/immich/ImmichClient.mjs");
+  const photos = new ImmichClient(immichConfig, { httpClient: axios });
   return new WeeklyReviewImmichAdapter(
     {
       priorityPeople: [],
       proxyPath: '/api/v1/proxy/immich',
       hiddenTags: configService.getHouseholdAppConfig(householdId, 'weekly-review')?.hiddenTags,
     },
-    { client: new ImmichClient(immichConfig, { httpClient: axios }), logger: rootLogger.child({ module: 'weekly-review-immich' }) }
+    { client: contentRegistry?.limitPhotoReads?.(photos) ?? photos, logger: rootLogger.child({ module: 'weekly-review-immich' }) }
   );
 }
 
@@ -41,10 +42,10 @@ function createCalendarSource({ configService, dataService, householdId, rootLog
   );
 }
 
-export async function installWeeklyReview({ configService, dataService, immichConfig, sharedAiGateway, rootLogger, householdId, dataBasePath, mediaBasePath, fitnessServices, v1Routers, schoolLearnerWork = null, economyService = null, fitnessRings = null, learners = null }) {
+export async function installWeeklyReview({ configService, dataService, immichConfig, contentRegistry, sharedAiGateway, rootLogger, householdId, dataBasePath, mediaBasePath, fitnessServices, v1Routers, schoolLearnerWork = null, economyService = null, fitnessRings = null, learners = null }) {
 
     const weeklyReviewAi = scopedGateway(sharedAiGateway, { app: 'weekly-review' });
-    const weeklyReviewPhotos = await createPhotoSource({ configService, householdId, immichConfig, rootLogger });
+    const weeklyReviewPhotos = await createPhotoSource({ configService, householdId, immichConfig, contentRegistry, rootLogger });
     const weeklyReviewCalendarAdapter = createCalendarSource({ configService, dataService, householdId, rootLogger });
 
     // Weather history store for weekly review (reads daily snapshots)

@@ -1,11 +1,14 @@
-# Supervision registration for an installation with no supervision workflow configured.
-# The routes a configured workflow mounts are not in the captured inventory.
+# Only `bootstrap` exists until a household sets supervision up. A supervised
+# screen, app or phone reply brings its own proof, so those routes are public
+# here and refused by their handlers.
 version: 1
 owner: __app_modules/household/supervision
 components:
   schemas:
     SupervisionBootstrap: {"type":"object","properties":{"enabled":{"type":"boolean"}},"required":["enabled"],"additionalProperties":true}
-permissions: []
+permissions:
+- {"id": "supervision.parent.read", "serviceId": "supervision", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "supervision.parent.write", "serviceId": "supervision", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 operations:
 - surfaceId: http.platform
   channel: http
@@ -29,3 +32,372 @@ operations:
   http:
     description: "Tell a household screen whether supervision is turned on."
     responses: {"200":{"description":"Whether supervision is on; a configured workflow adds the screen's own details"}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/supervision/native-lease"
+  variant: ""
+  operationId: supervision.native-lease.post
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The caller sends its own token. The handler checks it."
+  http:
+    description: "Keep an app allowed on a supervised device."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"packageName": {"type": "string"}, "ack": {}}, "required": ["packageName"]}, "examples": {"sample": {"value": {"packageName": "com.example.app"}}}}}}
+    responses: {"200": {"description": "The time allowed.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "403": {"description": "The screen, parent or token is not accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "KIOSK_CONFIGURATION_REQUIRED"}}}}}}, "503": {"description": "This part of supervision is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_UNAVAILABLE"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "GET /api/v1/supervision/catalog"
+  variant: ""
+  operationId: supervision.catalog.get
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The screen's own supervision cookie is the proof. The handler checks it."
+  http:
+    description: "List what this screen can ask for."
+    parameters: [{"name": "path", "in": "query", "required": false, "schema": {"type": "string"}, "example": "/games"}]
+    responses: {"200": {"description": "The activities and learners.", "content": {"application/json": {"schema": {"type": "object", "properties": {"activities": {"type": "array", "items": {"type": "object"}}, "learners": {"type": "array", "items": {"type": "object"}}, "currentActivityId": {"type": ["string", "null"]}}, "required": ["activities", "learners", "currentActivityId"]}, "examples": {"sample": {"value": {"activities": [], "learners": [], "currentActivityId": null}}}}}}, "403": {"description": "The screen, parent or token is not accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "KIOSK_CONFIGURATION_REQUIRED"}}}}}}, "503": {"description": "This part of supervision is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_UNAVAILABLE"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "HEAD /api/v1/supervision/catalog"
+  variant: ""
+  operationId: supervision.catalog.head
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The screen's own supervision cookie is the proof. The handler checks it."
+  http:
+    description: "List what this screen can ask for."
+    parameters: [{"name": "path", "in": "query", "required": false, "schema": {"type": "string"}, "example": "/games"}]
+    responses: {"200": {"description": "The activities and learners."}, "403": {"description": "The screen, parent or token is not accepted."}, "503": {"description": "This part of supervision is not set up."}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/supervision/requests"
+  variant: ""
+  operationId: supervision.requests.post
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The screen's own supervision cookie is the proof. The handler checks it."
+  http:
+    description: "Ask a parent for permission."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"idempotencyKey": {"type": "string"}, "activityId": {"type": "string"}, "learnerId": {"type": "string"}, "sessionId": {"type": "string"}}, "required": ["activityId", "learnerId"]}, "examples": {"sample": {"value": {"activityId": "sample", "learnerId": "sample-learner"}}}}}}
+    responses: {"200": {"description": "The request.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not allowed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid parent command"}}}}}}, "403": {"description": "The screen, parent or token is not accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "KIOSK_CONFIGURATION_REQUIRED"}}}}}}, "409": {"description": "A request is already open.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_CONFLICT"}}}}}}, "503": {"description": "This part of supervision is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_UNAVAILABLE"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "GET /api/v1/supervision/requests/:id"
+  variant: ""
+  operationId: supervision.requests.id.get
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The screen's own supervision cookie is the proof. The handler checks it."
+  http:
+    description: "Show the answer to a request."
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-1"}, {"name": "activityId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "games"}, {"name": "learnerId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "sessionId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "session-1"}]
+    responses: {"200": {"description": "The request.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "403": {"description": "The screen, parent or token is not accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "KIOSK_CONFIGURATION_REQUIRED"}}}}}}, "503": {"description": "This part of supervision is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_UNAVAILABLE"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "HEAD /api/v1/supervision/requests/:id"
+  variant: ""
+  operationId: supervision.requests.id.head
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The screen's own supervision cookie is the proof. The handler checks it."
+  http:
+    description: "Show the answer to a request."
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-1"}, {"name": "activityId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "games"}, {"name": "learnerId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "sessionId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "session-1"}]
+    responses: {"200": {"description": "The request."}, "403": {"description": "The screen, parent or token is not accepted."}, "503": {"description": "This part of supervision is not set up."}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/supervision/requests/:id/cancel"
+  variant: ""
+  operationId: supervision.requests.id.cancel.post
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The screen's own supervision cookie is the proof. The handler checks it."
+  http:
+    description: "Withdraw a request."
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-1"}]
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"activityId": {"type": "string"}, "learnerId": {"type": "string"}, "sessionId": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {}}}}}}
+    responses: {"200": {"description": "The request.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "403": {"description": "The screen, parent or token is not accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "KIOSK_CONFIGURATION_REQUIRED"}}}}}}, "409": {"description": "The request has changed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_CONFLICT"}}}}}}, "503": {"description": "This part of supervision is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_UNAVAILABLE"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/supervision/requests/:id/end"
+  variant: ""
+  operationId: supervision.requests.id.end.post
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The screen's own supervision cookie is the proof. The handler checks it."
+  http:
+    description: "End time a parent allowed."
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-1"}]
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"activityId": {"type": "string"}, "learnerId": {"type": "string"}, "sessionId": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {}}}}}}
+    responses: {"200": {"description": "The request.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "403": {"description": "The screen, parent or token is not accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "KIOSK_CONFIGURATION_REQUIRED"}}}}}}, "409": {"description": "The request has changed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_CONFLICT"}}}}}}, "503": {"description": "This part of supervision is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_UNAVAILABLE"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/supervision/requests/:id/consume"
+  variant: ""
+  operationId: supervision.requests.id.consume.post
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The screen's own supervision cookie is the proof. The handler checks it."
+  http:
+    description: "Start time a parent allowed."
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-1"}]
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"activityId": {"type": "string"}, "learnerId": {"type": "string"}, "sessionId": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {}}}}}}
+    responses: {"200": {"description": "The request.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "403": {"description": "The screen, parent or token is not accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "KIOSK_CONFIGURATION_REQUIRED"}}}}}}, "409": {"description": "The request has changed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_CONFLICT"}}}}}}, "503": {"description": "This part of supervision is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_UNAVAILABLE"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/supervision/approval-callback"
+  variant: ""
+  operationId: supervision.approval-callback.post
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The caller sends its own token. The handler checks it."
+  http:
+    description: "Take a parent's answer from a phone notification."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"action": {"type": "string"}}, "required": ["action"]}, "examples": {"sample": {"value": {"action": "sample"}}}}}}
+    responses: {"200": {"description": "The decision.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "403": {"description": "The screen, parent or token is not accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "KIOSK_CONFIGURATION_REQUIRED"}}}}}}, "409": {"description": "The request was already answered.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_CONFLICT"}}}}}}, "503": {"description": "This part of supervision is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_UNAVAILABLE"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/supervision/enroll"
+  variant: ""
+  operationId: supervision.enroll.post
+  action: null
+  access: public
+  installed: when-configured
+  reason: "A parent types a name and password at the screen. The handler checks them."
+  http:
+    description: "Put this screen under supervision."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"deviceId": {"type": "string"}, "username": {"type": "string"}, "password": {"type": "string"}}, "required": ["username", "password"]}, "examples": {"sample": {"value": {"username": "sample", "password": "sample"}}}}}}
+    responses: {"200": {"description": "The screen is enrolled.", "content": {"application/json": {"schema": {"type": "object", "properties": {"enrolled": {"const": true}}, "required": ["enrolled"]}, "examples": {"sample": {"value": {"enrolled": true}}}}}}, "403": {"description": "The screen, parent or token is not accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "KIOSK_CONFIGURATION_REQUIRED"}}}}}}, "503": {"description": "This part of supervision is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_UNAVAILABLE"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/supervision/consumer-ack"
+  variant: ""
+  operationId: supervision.consumer-ack.post
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The screen's own supervision cookie is the proof. The handler checks it."
+  http:
+    description: "Confirm that the screen stopped or resumed."
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {}, "required": []}, "examples": {"sample": {"value": {}}}}}}
+    responses: {"200": {"description": "Whether it was recorded.", "content": {"application/json": {"schema": {"type": "object", "properties": {"acknowledged": {"type": "boolean"}}, "required": ["acknowledged"]}, "examples": {"sample": {"value": {"acknowledged": true}}}}}}, "403": {"description": "The screen, parent or token is not accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "KIOSK_CONFIGURATION_REQUIRED"}}}}}}, "503": {"description": "This part of supervision is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_UNAVAILABLE"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/supervision/parent-diagnostics"
+  variant: ""
+  operationId: supervision.parent-diagnostics.post
+  action: null
+  access: public
+  installed: when-configured
+  reason: "A parent types a name and password at the screen. The handler checks them."
+  http:
+    description: "Show supervision's details at the screen."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"username": {"type": "string"}, "password": {"type": "string"}}, "required": ["username", "password"]}, "examples": {"sample": {"value": {"username": "sample", "password": "sample"}}}}}}
+    responses: {"200": {"description": "The details.", "content": {"application/json": {"schema": {"type": ["object", "null"]}, "examples": {"sample": {"value": {}}}}}}, "403": {"description": "The screen, parent or token is not accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "KIOSK_CONFIGURATION_REQUIRED"}}}}}}, "503": {"description": "This part of supervision is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_UNAVAILABLE"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "GET /api/v1/supervision/access"
+  variant: ""
+  operationId: supervision.access.get
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The screen's own supervision cookie is the proof. The handler checks it."
+  http:
+    description: "Tell the screen whether an activity may run now."
+    parameters: [{"name": "activityId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "games"}, {"name": "deviceId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "den"}, {"name": "learnerId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "requestId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "request-1"}, {"name": "sessionId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "session-1"}]
+    responses: {"200": {"description": "Whether it may run.", "content": {"application/json": {"schema": {"type": "object", "properties": {"allowed": {"type": "boolean"}, "reason": {"type": "string"}, "epoch": {"type": "number"}, "issuedAt": {"type": "number"}}, "required": ["allowed"]}, "examples": {"sample": {"value": {"allowed": true, "issuedAt": 0}}}}}}, "403": {"description": "The screen, parent or token is not accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "KIOSK_CONFIGURATION_REQUIRED"}}}}}}, "503": {"description": "This part of supervision is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_UNAVAILABLE"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "HEAD /api/v1/supervision/access"
+  variant: ""
+  operationId: supervision.access.head
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The screen's own supervision cookie is the proof. The handler checks it."
+  http:
+    description: "Tell the screen whether an activity may run now."
+    parameters: [{"name": "activityId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "games"}, {"name": "deviceId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "den"}, {"name": "learnerId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "requestId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "request-1"}, {"name": "sessionId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "session-1"}]
+    responses: {"200": {"description": "Whether it may run."}, "403": {"description": "The screen, parent or token is not accepted."}, "503": {"description": "This part of supervision is not set up."}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/supervision/parent-command"
+  variant: ""
+  operationId: supervision.parent-command.post
+  action: null
+  access: public
+  installed: when-configured
+  reason: "A parent types a name and password at the screen. The handler checks them."
+  http:
+    description: "Stop or resume this household's screens from the screen."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["stop", "release"]}, "username": {"type": "string"}, "password": {"type": "string"}}, "required": ["username", "password", "action"]}, "examples": {"sample": {"value": {"username": "sample", "password": "sample", "action": "stop"}}}}}}
+    responses: {"200": {"description": "What happened.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not allowed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid parent command"}}}}}}, "403": {"description": "The screen, parent or token is not accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "KIOSK_CONFIGURATION_REQUIRED"}}}}}}, "503": {"description": "This part of supervision is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_UNAVAILABLE"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "GET /api/v1/supervision/status"
+  variant: ""
+  operationId: supervision.status.get
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The screen's own supervision cookie is the proof. The handler checks it."
+  http:
+    description: "Show whether this screen is stopped."
+    responses: {"200": {"description": "The screen's state.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "403": {"description": "The screen, parent or token is not accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "KIOSK_CONFIGURATION_REQUIRED"}}}}}}, "503": {"description": "This part of supervision is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_UNAVAILABLE"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "HEAD /api/v1/supervision/status"
+  variant: ""
+  operationId: supervision.status.head
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The screen's own supervision cookie is the proof. The handler checks it."
+  http:
+    description: "Show whether this screen is stopped."
+    responses: {"200": {"description": "The screen's state."}, "403": {"description": "The screen, parent or token is not accepted."}, "503": {"description": "This part of supervision is not set up."}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/supervision/identity-context"
+  variant: ""
+  operationId: supervision.identity-context.post
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The screen's own supervision cookie is the proof. The handler checks it."
+  http:
+    description: "Get ready to read a parent's tag."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"purpose": {"type": "string"}}, "required": ["purpose"]}, "examples": {"sample": {"value": {"purpose": "sample"}}}}}}
+    responses: {"200": {"description": "The reading window.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "403": {"description": "The screen, parent or token is not accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "KIOSK_CONFIGURATION_REQUIRED"}}}}}}, "503": {"description": "This part of supervision is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_UNAVAILABLE"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "DELETE /api/v1/supervision/identity-context/:id"
+  variant: ""
+  operationId: supervision.identity-context.id.delete
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The screen's own supervision cookie is the proof. The handler checks it."
+  http:
+    description: "Stop waiting for a parent's tag."
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-1"}]
+    responses: {"200": {"description": "Cleared.", "content": {"application/json": {"schema": {"type": "object", "properties": {"cleared": {"const": true}}, "required": ["cleared"]}, "examples": {"sample": {"value": {"cleared": true}}}}}}, "403": {"description": "The screen, parent or token is not accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "KIOSK_CONFIGURATION_REQUIRED"}}}}}}, "503": {"description": "This part of supervision is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_UNAVAILABLE"}}}}}}}
+operationGroups:
+- defaults:
+    surfaceId: "http.supervision"
+    channel: "http"
+    variant: ""
+    action: "supervision.parent.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "supervision", "kind": "data", "projectionId": "supervision.parent.read.response"}
+    http:
+      description: "Show supervision's details."
+      responses: {"200": {"description": "The details.", "content": {"application/json": {"schema": {"type": ["object", "null"]}, "examples": {"sample": {"value": {}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission or is not an adult.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "PARENT_AUTHENTICATION_REQUIRED"}}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/supervision/diagnostics", "id": "supervision.diagnostics"}
+- defaults:
+    surfaceId: "http.supervision"
+    channel: "http"
+    variant: ""
+    action: "supervision.parent.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "supervision", "kind": "data", "projectionId": "supervision.parent.read.response"}
+    http:
+      description: "Show supervision's details."
+      responses: {"200": {"description": "The details."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission or is not an adult."}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/supervision/diagnostics", "id": "supervision.diagnostics"}
+- defaults:
+    surfaceId: "http.supervision"
+    channel: "http"
+    variant: ""
+    action: "supervision.parent.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "supervision", "kind": "data", "projectionId": "supervision.parent.read.response"}
+    http:
+      description: "Show whether supervised screens are obeying."
+      responses: {"200": {"description": "The state of each screen.", "content": {"application/json": {"schema": {"type": ["object", "null"]}, "examples": {"sample": {"value": {}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission or is not an adult.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "PARENT_AUTHENTICATION_REQUIRED"}}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/supervision/health", "id": "supervision.health"}
+- defaults:
+    surfaceId: "http.supervision"
+    channel: "http"
+    variant: ""
+    action: "supervision.parent.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "supervision", "kind": "data", "projectionId": "supervision.parent.read.response"}
+    http:
+      description: "Show whether supervised screens are obeying."
+      responses: {"200": {"description": "The state of each screen."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission or is not an adult."}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/supervision/health", "id": "supervision.health"}
+- defaults:
+    surfaceId: "http.supervision"
+    channel: "http"
+    variant: ""
+    action: "supervision.parent.write"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "supervision", "kind": "command", "effectTarget": "supervision.parent.write"}
+    http:
+      description: "Stop the household's supervised screens."
+      responses: {"200": {"description": "What happened.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission or is not an adult.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "PARENT_AUTHENTICATION_REQUIRED"}}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths:
+  - {"path": "/api/v1/supervision/stop", "id": "supervision.stop"}
+- defaults:
+    surfaceId: "http.supervision"
+    channel: "http"
+    variant: ""
+    action: "supervision.parent.write"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "supervision", "kind": "command", "effectTarget": "supervision.parent.write"}
+    http:
+      description: "Let supervised screens run again."
+      responses: {"200": {"description": "What happened.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission or is not an adult.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "PARENT_AUTHENTICATION_REQUIRED"}}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths:
+  - {"path": "/api/v1/supervision/release", "id": "supervision.release"}
+- defaults:
+    surfaceId: "http.supervision"
+    channel: "http"
+    variant: ""
+    action: "supervision.parent.write"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "supervision", "kind": "command", "effectTarget": "supervision.parent.write"}
+    http:
+      description: "Allow or refuse a child's request."
+      responses: {"200": {"description": "The decision.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission or is not an adult.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "PARENT_AUTHENTICATION_REQUIRED"}}}}}}, "409": {"description": "The request was already answered.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_CONFLICT"}}}}}}, "503": {"description": "This part of supervision is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "APPROVAL_UNAVAILABLE"}}}}}}}
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-1"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"decision": {"type": "string"}}, "required": ["decision"]}, "examples": {"sample": {"value": {"decision": "sample"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths:
+  - {"path": "/api/v1/supervision/requests/:id/decision", "id": "supervision.requests.id.decision"}

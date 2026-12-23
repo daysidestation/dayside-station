@@ -24,6 +24,7 @@
     "defaultRoles": [],
     "operations": [
       {"surfaceId":"http.notes","channel":"http","operation":"POST /api/v1/notes","variant":"","operationId":"notes.create.post"},
+      {"surfaceId":"http.notes","channel":"http","operation":"POST /api/v1/notes/notebooks","variant":"","operationId":"notes.notebooks.create.post"},
       {"surfaceId":"http.notes","channel":"http","operation":"PUT /api/v1/notes/:id","variant":"","operationId":"notes.update.put"},
       {"surfaceId":"http.notes","channel":"http","operation":"DELETE /api/v1/notes/:id","variant":"","operationId":"notes.delete.delete"}
     ],

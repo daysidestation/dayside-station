@@ -70,14 +70,13 @@ function loggingStatus() {
  * @param {express.Router} [config.routers.screens] - Screens router (optional)
  * @param {express.Router} [config.routers.tts] - TTS router (optional)
  * @param {express.Router} [config.routers.device] - Device router (optional)
- * @param {Function} [config.plexProxyHandler] - Plex proxy handler function
  * @param {Object} [config.configReloadService] - Injected household app-config reloader.
  * @param {Object} [config.logger] - Logger instance
  * @returns {express.Router}
  */
 export function createApiRouter(config) {
   const router = express.Router();
-  const { safeConfig, routers, plexProxyHandler, configReloadService = null, logger = console } = config;
+  const { safeConfig, routers, configReloadService = null, logger = console } = config;
 
   // Route mapping: { mountPath: routerKey }
   // Change mountPath here to rename routes without touching frontend
@@ -151,7 +150,6 @@ export function createApiRouter(config) {
     '/admin': 'admin',
     '/starter-library': 'starterLibrary',  // Installed Starter Library items and files; absent without a library
     '/stream': 'stream',
-    '/queries': 'queries',
     '/test': 'test',  // Test infrastructure (dev/test only)
     '/launch': 'launch',
     '/sync': 'sync',
@@ -204,12 +202,6 @@ export function createApiRouter(config) {
       router.use(path, routers[key]);
       mounted.push(path);
     }
-  }
-
-  // Plex proxy is a handler function, not a router
-  if (plexProxyHandler) {
-    router.use('/plex_proxy', plexProxyHandler);
-    mounted.push('/plex_proxy');
   }
 
   // Health check endpoints at root of /api/v1

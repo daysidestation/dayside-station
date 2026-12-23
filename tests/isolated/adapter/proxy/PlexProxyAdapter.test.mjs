@@ -101,26 +101,6 @@ describe('PlexProxyAdapter', () => {
     });
   });
 
-  describe('transformPath', () => {
-    test('removes /plex_proxy prefix', () => {
-      const adapter = new PlexProxyAdapter({
-        host: 'http://plex.local',
-        token: 'token'
-      });
-
-      expect(adapter.transformPath('/plex_proxy/library/metadata/123')).toBe('/library/metadata/123');
-    });
-
-    test('preserves paths without prefix', () => {
-      const adapter = new PlexProxyAdapter({
-        host: 'http://plex.local',
-        token: 'token'
-      });
-
-      expect(adapter.transformPath('/library/metadata/123')).toBe('/library/metadata/123');
-    });
-  });
-
   describe('getRetryConfig', () => {
     test('returns plex-specific retry config', () => {
       const adapter = new PlexProxyAdapter({

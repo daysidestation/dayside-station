@@ -112,7 +112,7 @@ These components remained in the legacy tree at the time of the migration (the t
 | Cron router | `/cron/*` | Job scheduling |
 | Exe router | `/exe/*` | Remote execution |
 | Home router | `/home/*` | Simple delegation |
-| Plex proxy | `/plex_proxy/*` | Deprecated |
+| Plex proxy | `/plex_proxy/*` | Removed; use `/api/v1/proxy/plex/*` |
 
 **Tracking:** All legacy routes are monitored via `/admin/legacy` endpoint. When hit counts reach 0, they can be safely deleted.
 

@@ -19,7 +19,7 @@ describe('HTTP router policies', () => {
     ['POST', '/api/v1/camera/:id/event', { proof: ['service'], delegated: true }],
     ['POST', '/api/v1/device/station/session', { proof: ['open'], delegated: true }],
     ['POST', '/api/v1/auth/token', { proof: ['open'], delegated: true }],
-    ['DELETE', '/api/v1/auth/sessions/:id', { proof: ['session'], scope: 'person', delegated: true }],
+    ['DELETE', '/api/v1/auth/sessions/:id', { proof: ['open'], scope: 'system', delegated: true }],
     ['GET', '/api/v1/finance/data', { id: 'finance.full.read', delegated: true }],
     ['GET', '/api/v1/cost/spend/user', { id: 'finance.full.read', delegated: true }],
     ['GET', '/api/v1/school/print/*id', { id: 'school.teacher.read', authority: 'admin' }],
@@ -118,9 +118,13 @@ it('selects only documented commands on a captured parent', () => {
   }
 });
 
-it('opens only the supervision question every page asks before sign-in', () => {
-  expect(policyForHttp('GET', '/api/v1/supervision/bootstrap').proof).toContain('open');
-  for (const [method, path] of [['POST', 'bootstrap'], ['GET', 'access'], ['GET', 'catalog'], ['GET', 'health'], ['POST', 'parent-command']]) {
-    expect(policyForHttp(method, '/api/v1/supervision/' + path)?.proof ?? []).not.toContain('open');
+it('opens only the supervision routes that check their own cookie, token or password', () => {
+  const proof = (method, path) => policyForHttp(method, '/api/v1/supervision/' + path).proof;
+  for (const [method, path] of [['GET', 'bootstrap'], ['GET', 'access'], ['GET', 'catalog'], ['POST', 'parent-command'], ['POST', 'requests/:id/cancel']]) {
+    expect(proof(method, path), path).toContain('open');
+  }
+  for (const [method, path] of [['GET', 'health'], ['GET', 'diagnostics'], ['POST', 'stop'], ['POST', 'release'],
+    ['POST', 'requests/:id/decision'], ['POST', 'added-later'], ['GET', 'requests/:id/added-later']]) {
+    expect(proof(method, path), path).not.toContain('open');
   }
 });

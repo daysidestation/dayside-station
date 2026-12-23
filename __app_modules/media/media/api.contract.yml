@@ -2,15 +2,20 @@
 version: 1
 owner: __app_modules/media/media
 permissions:
-- {"id": "content-filter.read", "serviceId": "content-filter", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
-- {"id": "content-filter.write", "serviceId": "content-filter", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
-- {"id": "local.read", "serviceId": "local", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
-- {"id": "local.write", "serviceId": "local", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
-- {"id": "media-source.write", "serviceId": "media-source", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
-- {"id": "media.read", "serviceId": "media", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
-- {"id": "media.write", "serviceId": "media", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
-- {"id": "provenance.read", "serviceId": "provenance", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
-- {"id": "track.read", "serviceId": "track", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "content-filter.read", "serviceId": "content-filter", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "content-filter.write", "serviceId": "content-filter", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "local.read", "serviceId": "local", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "local.write", "serviceId": "local", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "media-source.write", "serviceId": "media-source", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "media.read", "serviceId": "media", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "media.write", "serviceId": "media", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "provenance.read", "serviceId": "provenance", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "track.read", "serviceId": "track", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "playback-hub.read", "serviceId": "playback-hub", "resourceType": "router", "scope": "household", "defaultRoles": ["admin", "owner"], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "playback-hub.control", "serviceId": "playback-hub", "resourceType": "router", "scope": "household", "defaultRoles": ["admin", "owner"], "sensitive": false, "resolver": "registered.dispatch", "effects": ["execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "playback-hub.manage", "serviceId": "playback-hub", "resourceType": "router", "scope": "household", "defaultRoles": ["admin", "owner"], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "intake.read", "serviceId": "intake", "resourceType": "router", "scope": "household", "defaultRoles": ["admin", "owner"], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "intake.control", "serviceId": "intake", "resourceType": "router", "scope": "household", "defaultRoles": ["admin", "owner"], "sensitive": false, "resolver": "registered.dispatch", "effects": ["execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
 operations: []
 operationGroups:
 - defaults: &route0
@@ -308,6 +313,29 @@ operationGroups:
       responses: {"200": {"description": "Successful response"}, "404": {"description": "no refined filter"}, "403": {"description": "Current grant or handler proof refused"}, "401": {"description": "Current authenticated caller required"}}
   methods: [HEAD]
   paths: *paths15
+- defaults: &routeArt
+    surfaceId: "http.content-filter"
+    channel: "http"
+    variant: ""
+    action: "content-filter.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "content-filter", "kind": "data", "projectionId": "content-filter.read.response"}
+    http: &httpArt
+      description: "Find a film's logo, background and poster for the review page."
+      responses: {"200": {"description": "Picture links; null when the film has none.", "content": {"application/json": {"schema": {"type": "object", "properties": {"logo": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "background": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "poster": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "source": {"type": "string"}}, "required": ["logo", "background", "poster", "source"]}, "examples": {"sample": {"value": {"logo": null, "background": "/api/v1/proxy/plex/library/metadata/42/art", "poster": "/api/v1/proxy/plex/library/metadata/42/thumb", "source": "none"}}}}}}, "400": {"description": "Invalid film key"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}}
+      parameters: [{"name": "ratingKey", "in": "path", "required": true, "schema": {"type": "string"}, "example": "42"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths: &pathsArt
+  - {"path": "/api/v1/content-filter/:ratingKey/art", "id": "media.content.filter.ratingKey.art"}
+- defaults:
+    <<: *routeArt
+    http:
+      <<: *httpArt
+      responses: {"200": {"description": "Picture links found"}, "400": {"description": "Invalid film key"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}}
+  methods: [HEAD]
+  paths: *pathsArt
 - defaults: &route16
     surfaceId: "http.content-filter"
     channel: "http"
@@ -1978,3 +2006,337 @@ operationGroups:
   methods: [PUT]
   paths: &paths151
   - {"path": "/api/v1/media/screens/rooms/adjacency", "id": "media.media.screens.rooms.adjacency"}
+- defaults:
+    surfaceId: "http.playback-hub"
+    channel: "http"
+    variant: ""
+    action: "playback-hub.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "playback-hub", "kind": "data", "projectionId": "playback-hub.read.response"}
+    http:
+      description: "Show what each hub speaker is doing."
+      responses: {"200": {"description": "Speaker states.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "slots": {"type": "array", "items": {"type": "object", "properties": {"position": {"type": ["integer", "null"]}, "color": {"type": "string"}, "bt_connected": {"type": ["boolean", "null"]}, "paused": {"type": ["boolean", "null"]}, "now_playing": {"type": ["object", "string", "null"]}, "volume": {"type": ["number", "null"]}, "playlist_pos": {"type": ["number", "null"]}, "playlist_count": {"type": ["number", "null"]}, "armed_source": {"type": ["object", "string", "null"]}, "status": {"type": ["string", "null"]}, "status_code": {"type": ["string", "null"]}, "status_detail": {"type": ["string", "null"]}}, "required": ["position", "color"]}}, "fetchedAt": {"type": ["string", "null"]}}, "required": ["ok", "slots", "fetchedAt"]}, "examples": {"sample": {"value": {"ok": true, "slots": [{"position": 1, "color": "red"}], "fetchedAt": "2026-01-04T00:00:00.000Z"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "502": {"description": "The hub did not accept the request.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "hub unreachable", "code": "HUB_UNREACHABLE"}}}}}}, "504": {"description": "The hub took too long.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "hub timed out", "code": "HUB_TIMEOUT"}}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/playback-hub/status", "id": "media.playback.hub.status"}
+- defaults:
+    surfaceId: "http.playback-hub"
+    channel: "http"
+    variant: ""
+    action: "playback-hub.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "playback-hub", "kind": "data", "projectionId": "playback-hub.read.response"}
+    http:
+      description: "Show what each hub speaker is doing."
+      responses: {"200": {"description": "Speaker states."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "502": {"description": "The hub did not accept the request."}, "504": {"description": "The hub took too long."}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/playback-hub/status", "id": "media.playback.hub.status"}
+- defaults:
+    surfaceId: "http.playback-hub"
+    channel: "http"
+    variant: ""
+    action: "playback-hub.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "playback-hub", "kind": "data", "projectionId": "playback-hub.read.response"}
+    http:
+      description: "Check that sound is reaching one speaker."
+      responses: {"200": {"description": "What the hub measured.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"ok": true}}}}}}, "400": {"description": "A value is missing or not allowed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "unknown action", "code": "INVALID_COMMAND"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "502": {"description": "The hub did not accept the request.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "hub unreachable", "code": "HUB_UNREACHABLE"}}}}}}, "504": {"description": "The hub took too long.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "hub timed out", "code": "HUB_TIMEOUT"}}}}}}}
+      parameters: [{"name": "color", "in": "path", "required": true, "schema": {"type": "string"}, "example": "red", "description": "Speaker colour"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/playback-hub/verify/:color", "id": "media.playback.hub.verify.color"}
+- defaults:
+    surfaceId: "http.playback-hub"
+    channel: "http"
+    variant: ""
+    action: "playback-hub.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "playback-hub", "kind": "data", "projectionId": "playback-hub.read.response"}
+    http:
+      description: "Check that sound is reaching one speaker."
+      responses: {"200": {"description": "What the hub measured."}, "400": {"description": "A value is missing or not allowed."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "502": {"description": "The hub did not accept the request."}, "504": {"description": "The hub took too long."}}
+      parameters: [{"name": "color", "in": "path", "required": true, "schema": {"type": "string"}, "example": "red", "description": "Speaker colour"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/playback-hub/verify/:color", "id": "media.playback.hub.verify.color"}
+- defaults:
+    surfaceId: "http.playback-hub"
+    channel: "http"
+    variant: ""
+    action: "playback-hub.control"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "playback-hub", "kind": "command", "effectTarget": "playback-hub.control"}
+    http:
+      description: "Play, pause, stop or change the volume on hub speakers."
+      responses: {"200": {"description": "Which speakers took the command.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "applied": {"type": "array", "items": {"type": "string"}}, "skipped": {"type": "array", "items": {"type": "object", "properties": {"color": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}}, "required": ["color", "reason"]}}}, "required": ["ok", "applied", "skipped"]}, "examples": {"sample": {"value": {"ok": true, "applied": ["red"], "skipped": []}}}}}}, "400": {"description": "A value is missing or not allowed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "unknown action", "code": "INVALID_COMMAND"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "409": {"description": "Every speaker declined.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "applied": {"type": "array", "items": {"type": "string"}}, "skipped": {"type": "array", "items": {"type": "object", "properties": {"color": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}}, "required": ["color", "reason"]}}}, "required": ["ok", "applied", "skipped"]}, "examples": {"sample": {"value": {"ok": true, "applied": [], "skipped": [{"color": "red", "reason": "not_playing"}]}}}}}}, "502": {"description": "The hub, or every speaker, could not be reached.", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"ok": {"const": true}, "applied": {"type": "array", "items": {"type": "string"}}, "skipped": {"type": "array", "items": {"type": "object", "properties": {"color": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}}, "required": ["color", "reason"]}}}, "required": ["ok", "applied", "skipped"]}, {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}]}, "examples": {"sample": {"value": {"ok": false, "error": "hub unreachable", "code": "HUB_UNREACHABLE"}}}}}}, "504": {"description": "The hub took too long.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "hub timed out", "code": "HUB_TIMEOUT"}}}}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"action": {"type": "string"}, "target": {"type": ["string", "array"]}, "contentId": {"type": "string"}, "volume": {"type": "number"}, "durationMin": {"type": "number"}, "resumePrevious": {"type": "boolean"}, "shuffle": {"type": "boolean"}, "start": {"type": ["string", "number"]}}, "required": ["action", "target"]}, "examples": {"sample": {"value": {"action": "pause", "target": "red"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [POST]
+  paths:
+  - {"path": "/api/v1/playback-hub/command", "id": "media.playback.hub.command"}
+- defaults:
+    surfaceId: "http.playback-hub"
+    channel: "http"
+    variant: ""
+    action: "playback-hub.control"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "playback-hub", "kind": "command", "effectTarget": "playback-hub.control"}
+    http:
+      description: "Reconnect one speaker, or start a two-minute pairing scan."
+      responses: {"200": {"description": "What the hub did, in one line.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "code": {"type": "string"}, "result": {"type": "string"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true, "code": "reconnected", "result": "Reconnected"}}}}}}, "400": {"description": "A value is missing or not allowed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "unknown action", "code": "INVALID_COMMAND"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "502": {"description": "The hub did not accept the request.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "hub unreachable", "code": "HUB_UNREACHABLE"}}}}}}, "504": {"description": "The hub took too long.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "hub timed out", "code": "HUB_TIMEOUT"}}}}}}}
+      parameters: [{"name": "color", "in": "path", "required": true, "schema": {"type": "string"}, "example": "red", "description": "Speaker colour"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [POST]
+  paths:
+  - {"path": "/api/v1/playback-hub/fix/:color", "id": "media.playback.hub.fix.color"}
+- defaults:
+    surfaceId: "http.playback-hub"
+    channel: "http"
+    variant: ""
+    action: "playback-hub.manage"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "playback-hub", "kind": "data", "projectionId": "playback-hub.manage.response"}
+    http:
+      description: "Show the hub settings, including Bluetooth addresses."
+      responses: {"200": {"description": "The hub settings.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "config": {"type": "object", "properties": {"devices": {"type": "array", "items": {"type": "object", "properties": {"slot": {"type": "integer"}, "color": {"type": "string"}, "mac": {"type": "string"}, "class": {"type": "string"}, "ha_entity_id": {"type": "string"}, "ha_turn_off_on_stop": {"type": "boolean"}, "volume": {"type": "object"}, "schedules": {"type": "array", "items": {"type": "object"}}}, "required": ["slot", "color", "mac", "class"]}}, "scheduled": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "time": {"type": "string"}, "target": {"type": "string"}, "queue": {"type": "string"}, "days": {"type": ["string", "array"]}, "duration_min": {"type": "number"}, "volume_override": {"type": "number"}}, "required": ["id", "time", "target", "queue", "days"]}}, "dayside_station": {"type": "object"}}, "required": ["devices"]}}, "required": ["ok", "config"]}, "examples": {"sample": {"value": {"ok": true, "config": {"devices": [{"slot": 1, "color": "red", "mac": "00:00:00:00:00:01", "class": "speaker"}]}}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "502": {"description": "The hub settings could not be read.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "read failed", "code": null}}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/playback-hub/config", "id": "media.playback.hub.config"}
+- defaults:
+    surfaceId: "http.playback-hub"
+    channel: "http"
+    variant: ""
+    action: "playback-hub.manage"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "playback-hub", "kind": "data", "projectionId": "playback-hub.manage.response"}
+    http:
+      description: "Show the hub settings, including Bluetooth addresses."
+      responses: {"200": {"description": "The hub settings."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "502": {"description": "The hub settings could not be read."}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/playback-hub/config", "id": "media.playback.hub.config"}
+- defaults:
+    surfaceId: "http.playback-hub"
+    channel: "http"
+    variant: ""
+    action: "playback-hub.manage"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "playback-hub", "kind": "command", "effectTarget": "playback-hub.manage"}
+    http:
+      description: "Change one speaker's settings."
+      responses: {"200": {"description": "The changed speaker.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "device": {"type": "object", "properties": {"slot": {"type": "integer"}, "color": {"type": "string"}, "mac": {"type": "string"}, "class": {"type": "string"}, "ha_entity_id": {"type": "string"}, "ha_turn_off_on_stop": {"type": "boolean"}, "volume": {"type": "object"}, "schedules": {"type": "array", "items": {"type": "object"}}}, "required": ["slot", "color", "mac", "class"]}}, "required": ["ok", "device"]}, "examples": {"sample": {"value": {"ok": true, "device": {"slot": 1, "color": "red", "mac": "00:00:00:00:00:01", "class": "speaker"}}}}}}}, "400": {"description": "A value is missing or not allowed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "unknown action", "code": "INVALID_COMMAND"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "No speaker has this colour.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "not found", "code": null}}}}}}, "422": {"description": "The change conflicts with the rest of the hub settings.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "duplicate color", "code": null}}}}}}, "502": {"description": "The hub settings could not be saved.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "write failed", "code": null}}}}}}}
+      parameters: [{"name": "color", "in": "path", "required": true, "schema": {"type": "string"}, "example": "red", "description": "Speaker colour"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"position": {"type": "number"}, "color": {"type": "string"}, "mac": {"type": "string"}, "class": {"type": "string"}, "volume": {"type": "object"}, "schedules": {"type": "array", "items": {"type": "object"}}, "ha_entity_id": {"type": ["string", "null"]}, "ha_turn_off_on_stop": {"type": "boolean"}}, "required": []}, "examples": {"sample": {"value": {"volume": {"max": 60}}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [PATCH]
+  paths:
+  - {"path": "/api/v1/playback-hub/devices/:color", "id": "media.playback.hub.devices.color"}
+- defaults:
+    surfaceId: "http.playback-hub"
+    channel: "http"
+    variant: ""
+    action: "playback-hub.manage"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "playback-hub", "kind": "command", "effectTarget": "playback-hub.manage"}
+    http:
+      description: "Add a scheduled play."
+      responses: {"201": {"description": "The saved schedule.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "fire": {"type": "object", "properties": {"id": {"type": "string"}, "time": {"type": "string"}, "target": {"type": "string"}, "queue": {"type": "string"}, "days": {"type": ["string", "array"]}, "duration_min": {"type": "number"}, "volume_override": {"type": "number"}}, "required": ["id", "time", "target", "queue", "days"]}}, "required": ["ok", "fire"]}, "examples": {"sample": {"value": {"ok": true, "fire": {"id": "morning", "time": "07:00", "target": "red", "queue": "plex:123", "days": "all"}}}}}}}, "400": {"description": "A value is missing or not allowed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "unknown action", "code": "INVALID_COMMAND"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "422": {"description": "The change conflicts with the rest of the hub settings.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "duplicate color", "code": null}}}}}}, "502": {"description": "The hub settings could not be saved.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "write failed", "code": null}}}}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "time": {"type": "string"}, "target": {"type": "string"}, "queue": {"type": "string"}, "days": {"type": ["string", "array"]}, "durationMin": {"type": "number"}, "volumeOverride": {"type": "number"}}, "required": ["time", "target", "queue"]}, "examples": {"sample": {"value": {"id": "morning", "time": "07:00", "target": "red", "queue": "plex:123", "days": "all"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths:
+  - {"path": "/api/v1/playback-hub/scheduled", "id": "media.playback.hub.scheduled"}
+- defaults:
+    surfaceId: "http.playback-hub"
+    channel: "http"
+    variant: ""
+    action: "playback-hub.manage"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "playback-hub", "kind": "command", "effectTarget": "playback-hub.manage"}
+    http:
+      description: "Add or replace a scheduled play."
+      responses: {"200": {"description": "The saved schedule.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "fire": {"type": "object", "properties": {"id": {"type": "string"}, "time": {"type": "string"}, "target": {"type": "string"}, "queue": {"type": "string"}, "days": {"type": ["string", "array"]}, "duration_min": {"type": "number"}, "volume_override": {"type": "number"}}, "required": ["id", "time", "target", "queue", "days"]}}, "required": ["ok", "fire"]}, "examples": {"sample": {"value": {"ok": true, "fire": {"id": "morning", "time": "07:00", "target": "red", "queue": "plex:123", "days": "all"}}}}}}}, "400": {"description": "A value is missing or not allowed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "unknown action", "code": "INVALID_COMMAND"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "422": {"description": "The change conflicts with the rest of the hub settings.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "duplicate color", "code": null}}}}}}, "502": {"description": "The hub settings could not be saved.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "write failed", "code": null}}}}}}}
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "morning", "description": "Schedule id"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "time": {"type": "string"}, "target": {"type": "string"}, "queue": {"type": "string"}, "days": {"type": ["string", "array"]}, "durationMin": {"type": "number"}, "volumeOverride": {"type": "number"}}, "required": ["time", "target", "queue"]}, "examples": {"sample": {"value": {"id": "morning", "time": "07:00", "target": "red", "queue": "plex:123", "days": "all"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [PUT]
+  paths:
+  - {"path": "/api/v1/playback-hub/scheduled/:id", "id": "media.playback.hub.scheduled.id"}
+- defaults:
+    surfaceId: "http.playback-hub"
+    channel: "http"
+    variant: ""
+    action: "playback-hub.manage"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "playback-hub", "kind": "command", "effectTarget": "playback-hub.manage"}
+    http:
+      description: "Remove a scheduled play."
+      responses: {"204": {"description": "Removed."}, "400": {"description": "A value is missing or not allowed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "unknown action", "code": "INVALID_COMMAND"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "No scheduled play has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "not found", "code": null}}}}}}, "502": {"description": "The hub settings could not be saved.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "write failed", "code": null}}}}}}}
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "morning", "description": "Schedule id"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [DELETE]
+  paths:
+  - {"path": "/api/v1/playback-hub/scheduled/:id", "id": "media.playback.hub.scheduled.id"}
+- defaults:
+    surfaceId: "http.intake"
+    channel: "http"
+    variant: ""
+    action: "intake.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "intake", "kind": "data", "projectionId": "intake.read.response"}
+    http:
+      description: "List phones streaming to the hub."
+      responses: {"200": {"description": "Streaming phones.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "sessions": {"type": "array", "items": {"type": "object", "properties": {"sourceId": {"type": "string"}, "sourceName": {"type": ["string", "null"]}, "transport": {"type": ["string", "null"]}, "track": {"type": ["object", "null"]}, "positionMs": {"type": "number"}, "sampledAt": {"type": "number"}, "screen": {"type": ["string", "null"]}}, "required": ["sourceId"]}}}, "required": ["ok", "sessions"]}, "examples": {"sample": {"value": {"ok": true, "sessions": [{"sourceId": "sample-phone", "sourceName": "Sample phone", "transport": "playing", "track": null, "positionMs": 0, "sampledAt": 0}]}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/intake", "id": "media.intake"}
+- defaults:
+    surfaceId: "http.intake"
+    channel: "http"
+    variant: ""
+    action: "intake.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "intake", "kind": "data", "projectionId": "intake.read.response"}
+    http:
+      description: "List phones streaming to the hub."
+      responses: {"200": {"description": "Streaming phones."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/intake", "id": "media.intake"}
+- defaults:
+    surfaceId: "http.intake"
+    channel: "http"
+    variant: ""
+    action: "intake.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "intake", "kind": "data", "projectionId": "intake.read.response"}
+    http:
+      description: "Show what one phone is playing and where."
+      responses: {"200": {"description": "The phone's session.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "session": {"type": "object", "properties": {"sourceId": {"type": "string"}, "sourceName": {"type": ["string", "null"]}, "transport": {"type": ["string", "null"]}, "track": {"type": ["object", "null"]}, "positionMs": {"type": "number"}, "sampledAt": {"type": "number"}, "screen": {"type": ["string", "null"]}}, "required": []}}, "required": ["ok", "session"]}, "examples": {"sample": {"value": {"ok": true, "session": {"sourceId": "sample-phone", "sourceName": "Sample phone", "transport": "playing", "track": null, "positionMs": 0, "sampledAt": 0, "screen": null}}}}}}}, "400": {"description": "The phone id or the request is not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "invalid intake id", "code": "INVALID_ID"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "This phone is not streaming.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "not found", "code": null}}}}}}}
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-phone", "description": "Phone id: lowercase letters, digits and dashes"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/intake/:id", "id": "media.intake.id"}
+- defaults:
+    surfaceId: "http.intake"
+    channel: "http"
+    variant: ""
+    action: "intake.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "intake", "kind": "data", "projectionId": "intake.read.response"}
+    http:
+      description: "Show what one phone is playing and where."
+      responses: {"200": {"description": "The phone's session."}, "400": {"description": "The phone id or the request is not valid."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "404": {"description": "This phone is not streaming."}}
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-phone", "description": "Phone id: lowercase letters, digits and dashes"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/intake/:id", "id": "media.intake.id"}
+- defaults:
+    surfaceId: "http.intake"
+    channel: "http"
+    variant: ""
+    action: "intake.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "intake", "kind": "data", "projectionId": "intake.read.response"}
+    http:
+      description: "Listen to one phone's live sound. It does not end by itself."
+      responses: {"200": {"description": "Live sound.", "content": {"audio/*": {"schema": {"type": "string", "format": "binary"}, "examples": {"sample": {"value": "audio bytes"}}}}}, "400": {"description": "The phone id or the request is not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "invalid intake id", "code": "INVALID_ID"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "This phone is not streaming.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "not found", "code": null}}}}}}, "502": {"description": "The hub did not accept the request.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "hub unreachable", "code": "HUB_UNREACHABLE"}}}}}}, "503": {"description": "The hub has no sound from this phone.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "no audio", "code": "INTAKE_NO_AUDIO"}}}}}}, "504": {"description": "The hub took too long.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "hub timed out", "code": "HUB_TIMEOUT"}}}}}}}
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-phone", "description": "Phone id: lowercase letters, digits and dashes"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/intake/:id/stream", "id": "media.intake.id.stream"}
+- defaults:
+    surfaceId: "http.intake"
+    channel: "http"
+    variant: ""
+    action: "intake.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "intake", "kind": "data", "projectionId": "intake.read.response"}
+    http:
+      description: "Listen to one phone's live sound. It does not end by itself."
+      responses: {"200": {"description": "Live sound."}, "400": {"description": "The phone id or the request is not valid."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "404": {"description": "This phone is not streaming."}, "502": {"description": "The hub did not accept the request."}, "503": {"description": "The hub has no sound from this phone."}, "504": {"description": "The hub took too long."}}
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-phone", "description": "Phone id: lowercase letters, digits and dashes"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/intake/:id/stream", "id": "media.intake.id.stream"}
+- defaults:
+    surfaceId: "http.intake"
+    channel: "http"
+    variant: ""
+    action: "intake.control"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "intake", "kind": "command", "effectTarget": "intake.control"}
+    http:
+      description: "Play, pause, stop or skip on the phone."
+      responses: {"200": {"description": "Done.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true}}}}}}, "400": {"description": "The phone id or the request is not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "invalid intake id", "code": "INVALID_ID"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "This phone is not streaming.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "not found", "code": null}}}}}}, "502": {"description": "The hub did not accept the request.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "hub unreachable", "code": "HUB_UNREACHABLE"}}}}}}, "504": {"description": "The hub took too long.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "hub timed out", "code": "HUB_TIMEOUT"}}}}}}}
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-phone", "description": "Phone id: lowercase letters, digits and dashes"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"command": {"type": "string", "enum": ["play", "pause", "stop", "next", "previous"]}}, "required": ["command"]}, "examples": {"sample": {"value": {"command": "pause"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [POST]
+  paths:
+  - {"path": "/api/v1/intake/:id/command", "id": "media.intake.id.command"}
+- defaults:
+    surfaceId: "http.intake"
+    channel: "http"
+    variant: ""
+    action: "intake.control"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "intake", "kind": "command", "effectTarget": "intake.control"}
+    http:
+      description: "Move a phone's sound to another screen. The new screen turns on."
+      responses: {"200": {"description": "Where the sound is now.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "screen": {"type": "string"}, "previous": {"type": ["string", "null"]}}, "required": ["ok", "screen"]}, "examples": {"sample": {"value": {"ok": true, "screen": "den", "previous": null}}}}}}, "400": {"description": "The phone id or the request is not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "invalid intake id", "code": "INVALID_ID"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "This phone is not streaming.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "not found", "code": null}}}}}}, "502": {"description": "The screen refused.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "screen": {"type": "string"}, "error": {"type": ["string", "null"]}, "code": {"type": "string"}}, "required": ["ok", "error", "code"]}, "examples": {"sample": {"value": {"ok": false, "screen": "den", "error": "offline", "code": "INTAKE_SCREEN_LOAD_FAILED"}}}}}}, "503": {"description": "No screens are set up for phone audio.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "intake screens are not configured", "code": "INTAKE_NO_SCREENS"}}}}}}}
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-phone", "description": "Phone id: lowercase letters, digits and dashes"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"screen": {"type": "string"}}, "required": ["screen"]}, "examples": {"sample": {"value": {"screen": "den"}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [POST]
+  paths:
+  - {"path": "/api/v1/intake/:id/move", "id": "media.intake.id.move"}
+- defaults:
+    surfaceId: "http.intake"
+    channel: "http"
+    variant: ""
+    action: "intake.control"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "intake", "kind": "command", "effectTarget": "intake.control"}
+    http:
+      description: "Pause the phone and stop its sound on the screen."
+      responses: {"200": {"description": "What stopped.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "paused": {"type": "boolean"}, "screen": {"type": ["string", "null"]}}, "required": ["ok", "paused", "screen"]}, "examples": {"sample": {"value": {"ok": true, "paused": true, "screen": "den"}}}}}}, "400": {"description": "The phone id or the request is not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "invalid intake id", "code": "INVALID_ID"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "This phone is not streaming.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "not found", "code": null}}}}}}, "503": {"description": "No screens are set up for phone audio.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "intake screens are not configured", "code": "INTAKE_NO_SCREENS"}}}}}}}
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-phone", "description": "Phone id: lowercase letters, digits and dashes"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [POST]
+  paths:
+  - {"path": "/api/v1/intake/:id/stop", "id": "media.intake.id.stop"}

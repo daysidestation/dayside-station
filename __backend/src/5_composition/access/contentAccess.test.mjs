@@ -10,6 +10,7 @@ const desk = '11111111-1111-4111-8111-111111111111', beach = '22222222-2222-4222
 const asset = id => ({ id, type: 'IMAGE', originalFileName: `${id}.jpg`, people: [] });
 const member = id => ({ householdId: 'home', actor: { kind: 'account', id },
   membership: { accountId: id, personId: `${id}-p`, active: true, householdId: 'home', roles: ['member'], ageClass: 'adult' } });
+const films = { 1: { rating: 'R', labels: [] }, 2: { rating: 'PG', labels: [] } };
 let app, policy, tagsUp, contacted;
 
 beforeEach(() => {
@@ -35,9 +36,10 @@ beforeEach(() => {
     next();
   });
   app.use(contentAccessMiddleware({ readPolicy: () => { if (!policy) throw new Error('unreadable'); return policy; },
-    enabledFor: () => true, catalog: { permissions: () => [] }, itemFor: (source, id) => registry.get(source)?.getItem(`${source}:${id}`) }));
+    enabledFor: () => true, catalog: { permissions: () => [] }, itemFor: (source, id) => registry.get(source)?.getItem(`${source}:${id}`),
+    films: { permits: async (key, access) => access.decide(films[key] ?? {}).effect === 'allow', itemForPart: id => (id === '77' ? '2' : null) } }));
   app.get('/search', async (_req, res) => { const found = await registry.get('immich').search({ text: '', mediaType: 'image' }); res.json(found.items.map(row => row.id)); });
-  app.get(/^\/proxy/, (req, res) => { contacted.push(req.path); res.send('bytes'); });
+  app.get(/^\/proxy/i, (req, res) => { contacted.push(req.path); res.send('bytes'); });
 });
 const search = (header, id) => request(app).get('/search').set(header, id).then(res => res.body);
 
@@ -67,4 +69,22 @@ it('applies a removed limit on the next request', async () => {
   expect(await search('x-person', 'ada')).toHaveLength(1);
   policy = { ...policy, assignments: [] };
   expect(await search('x-person', 'ada')).toHaveLength(2);
+});
+
+it('checks a film link by the film it opens, in every form the players use', async () => {
+  policy = { ...policy, roles: [{ id: 'no-work', name: 'Up to PG', direct: [], parents: [], content: { maxRating: 'PG' } }] };
+  const open = (path, person = 'ada') => request(app).get(path).set('x-person', person).then(res => res.status);
+  const start = '/proxy/plex/video/:/transcode/universal/start.m3u8?path=';
+  for (const path of ['/proxy/plex/library/metadata/1/thumb/9', `${start}%2Flibrary%2Fmetadata%2F1`,
+    '/proxy/plex/photo/:/transcode?url=%2Flibrary%2Fmetadata%2F1%2Fthumb%2F9', '/proxy/plex/library/parts/78/1/file.mp4',
+    '/Proxy/Plex/library/metadata/1/thumb/9', '/proxy/plex/library/metadata/2/%2e%2e/1/thumb/9',
+    `${start}%2Flibrary%2Fmetadata%2F2&url=%2Flibrary%2Fmetadata%2F1`, `${start}%2Flibrary%2Fmetadata%2F2%2F..%2F1`,
+    '/proxy/plex/library/sections/1/all', '/proxy/plex/subtitles/1/5.vtt', '/proxy/plex-live/library/parts/4.m3u8']) {
+    expect(await open(path), path).toBe(404);
+    expect(await open(path, 'pat'), path).toBe(200);
+  }
+  contacted = [];
+  for (const path of ['/proxy/plex/library/metadata/2/thumb/9', `${start}%2Flibrary%2Fmetadata%2F2`, '/proxy/plex/library/parts/77/1/file.mp4',
+    '/proxy/plex/video/:/transcode/universal/session/abc/base/index.m3u8']) expect(await open(path), path).toBe(200);
+  expect(contacted).toHaveLength(4);
 });

@@ -3,7 +3,7 @@
     "id": "static.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.static","channel":"http","operation":"GET /api/v1/static/art/*splat","variant":"","operationId":"static.art.get"},
       {"surfaceId":"http.static","channel":"http","operation":"HEAD /api/v1/static/art/*splat","variant":"","operationId":"static.art.head"},
@@ -16,7 +16,7 @@
       {"surfaceId":"http.static","channel":"http","operation":"GET /api/v1/static/img/*splat","variant":"","operationId":"static.img.get"},
       {"surfaceId":"http.static","channel":"http","operation":"HEAD /api/v1/static/img/*splat","variant":"","operationId":"static.img.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read"],
     "serviceId": "static",
     "authority": null

@@ -201,7 +201,26 @@ function baseDocument() {
   };
 }
 
-export function compileContracts({ catalog, manifests, rows, resolvers = {}, httpAdapters = {} }) {
+/**
+ * Leave out operations this installation does not mount, with the permissions
+ * only they use. A household without a playback hub has no hub routes to guard.
+ * `installed: when-configured` marks such an operation for CI; a running server
+ * passes `absent: 'skip'` for all of them, because a route that is not mounted
+ * cannot be called and must not stop the server.
+ */
+function mountedDeclaration(declarations, isObserved, absent) {
+  const left = declarations.flatMap(({ owner, operations }) => operations
+    .filter(row => (absent === 'skip' || row.installed) && !isObserved(row)).map(row => ({ ...row, owner })));
+  const out = new Set(left.map(key));
+  const actionsOf = row => [row.action, ...row.additionalActions ?? []].filter(Boolean);
+  const used = new Set(declarations.flatMap(({ operations }) => operations.filter(row => !out.has(key(row))).flatMap(actionsOf)));
+  const unused = new Set(left.flatMap(actionsOf).filter(id => !used.has(id)));
+  return { left, unused, declarations: declarations.map(row => ({ ...row,
+    operations: row.operations.filter(operation => !out.has(key(operation))),
+    permissions: row.permissions.filter(permission => !unused.has(permission.id)) })) };
+}
+
+export function compileContracts({ catalog, manifests, rows, resolvers = {}, httpAdapters = {}, absent = 'report' }) {
   const issues = [];
   const report = (code, row, detail) => issues.push({
     code, owner: row?.owner ?? null, operation: row?.operation ?? null, variant: row?.variant ?? null,
@@ -231,12 +250,13 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
       observedVariants.set(parentKey(row), variants);
     }
   }
-  for (const raw of manifests) {
+  const expanded = manifests.flatMap(raw => {
     const { declaration, errors } = expandContractManifest(raw);
-    if (errors.length) {
-      report('invalid_manifest', raw, errors);
-      continue;
-    }
+    if (errors.length) report('invalid_manifest', raw, errors);
+    return errors.length ? [] : [declaration];
+  });
+  const installed = mountedDeclaration(expanded, row => observed.has(key(row)), absent);
+  for (const declaration of installed.declarations) {
     const { owner } = declaration;
     if (!isContractOwnerPath(owner)) report('invalid_owner', declaration);
     if (owners.has(owner)) report('duplicate', declaration, 'owner');
@@ -499,5 +519,5 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
     openApi: documentation,
   }))).digest('hex');
   registerCatalogTelemetry(catalog, version, operations);
-  return result;
+  return { ...result, absent: installed.left.map(({ owner, channel, operation, variant }) => ({ owner, channel, operation, variant })) };
 }

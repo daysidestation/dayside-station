@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import AccessSettings from './AccessSettings.jsx';
@@ -51,4 +51,26 @@ it('invalidates a reviewed draft after edits and reloads summaries after publish
   await screen.findByText(/Policy published/);
   expect(reload).toHaveBeenCalledTimes(1);
   expect(call).toHaveBeenLastCalledWith('api/v1/admin/access/activate', { method: 'POST', data: { revision: 1, digest: 'role-digest' } });
+});
+
+it('shows inheritance as a tree and keeps content limits when a role is duplicated or edited', () => {
+  const limited = [roles[0], { ...roles[1], parents: [], inherited: [], content: { maxRating: 'PG', blockLabels: ['work pictures'] },
+    definition: { ...roles[1].definition, parents: [], content: { maxRating: 'PG', blockLabels: ['work pictures'] } } },
+  { id: 'helper', name: 'Helper', direct: [map], inherited: [], parents: ['teacher'], future: [], content: { maxRating: 'PG', blockLabels: ['work pictures'] },
+    canChange: true, definition: { id: 'helper', name: 'Helper', direct: [map], parents: ['teacher'] } }];
+  const onPreview = vi.fn();
+  render(<MantineProvider><RoleEditor roles={limited} permissions={permissions} roleActions={[map]} canChange onPreview={onPreview} onDraftChange={vi.fn()} /></MantineProvider>);
+  const tree = within(screen.getByRole('list', { name: 'Role inheritance' }));
+  const teacher = tree.getByText('Teacher').closest('li');
+  expect(within(teacher).getByText('Helper')).toBeTruthy();
+  expect(within(teacher).queryByText('admin')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Duplicate Helper' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Preview role' }));
+  expect(onPreview.mock.lastCall[0].role).toMatchObject({ parents: [], direct: [map], content: { maxRating: 'PG', blockLabels: ['work pictures'] } });
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Teacher' }));
+  const hidden = screen.getByRole('textbox', { name: 'Always hide items tagged' });
+  fireEvent.change(hidden, { target: { value: 'receipts' } });
+  fireEvent.keyDown(hidden, { key: 'Enter' });
+  fireEvent.click(screen.getByRole('button', { name: 'Preview role' }));
+  expect(onPreview.mock.lastCall[0].role.content).toEqual({ maxRating: 'PG', blockLabels: ['work pictures', 'receipts'] });
 });

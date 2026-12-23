@@ -1,5 +1,14 @@
 import request from 'supertest';
-import { expect, it } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import { expect, it, vi } from 'vitest';
+import { InfrastructureError } from '#system/utils/errors/InfrastructureError.mjs';
+import { routerFixture } from '../../../tests/_lib/api-contract/routerFixture.mjs';
+import { createIntakeRouter } from './server/api/intake.mjs';
+import { createPlaybackHubRouter } from './server/api/playbackHub.mjs';
+import { YamlHubConfigDatastore } from './server/adapters/playback-hub/YamlHubConfigDatastore.mjs';
 import { contentAgendaFixture } from '../../../tests/_lib/api-contract/contentAgendaFixture.mjs';
 import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
 
@@ -20,7 +29,12 @@ it('reconciles Media routes and checks mounted queue, filter worker, media sourc
   playbackDenied.clear();
   const writeIndex = grants.findIndex(grant => grant.action === 'media.write');
   const [writeGrant] = grants.splice(writeIndex, 1);
+  // Without its grant an administrator still has the reviewed default. An
+  // ordinary member has nothing left.
+  const roles = member.roles;
+  member.roles = ['member'];
   await auth(call.post(queuePath)).send(body).expect(403);
+  member.roles = roles;
   grants.push(writeGrant);
   expect(media.effects).toEqual(before);
   const announce = { id: 'browser:den', name: 'Den', room: 'Den' };
@@ -174,15 +188,111 @@ it('reconciles Media routes and checks mounted queue, filter worker, media sourc
   validate('post', 'local/reindex', null, reindex);
   expect(media.effects.rebuilds).toBe(1);
   grants.splice(grants.findIndex(g => g.action === 'local.write'), 1);
+  member.roles = ['member'];
   await auth(call.post('/api/v1/local/reindex')).expect(403);
+  member.roles = roles;
   expect(media.effects.rebuilds).toBe(1);
   const operation = compiled.openApi.paths[queuePath].post;
   expect(validateApiPayload(operation.requestBody.content['application/json'].schema, { items: 'bad' }, compiled.openApi)).not.toEqual([]);
   expect(validateApiPayload(operation.responses['200'].content['application/json'].schema, { added: [] }, compiled.openApi)).not.toEqual([]);
   const mediaPermissions = compiled.permissions.filter(p => p.operations.some(op => op.owner === '__app_modules/media/media' || op.operationId.startsWith('media.')));
   expect(mediaPermissions).toHaveLength(10);
-  expect(mediaPermissions.every(p => p.defaultRoles.length === 0)).toBe(true);
+  expect(mediaPermissions.filter(p => p.defaultRoles.length).map(p => p.id).sort()).toEqual(['content-filter.read', 'content-filter.write',
+    'local.read', 'local.write', 'media-source.write', 'media.read', 'media.write', 'provenance.read', 'track.read']);
   expect(compiled.permissions.find(p => p.id === 'stream.read').sharedWith).toEqual(['__app_modules/media/media']);
   expect(compiled.openApi.paths['/api/v1/stream/ambient/{id}'].get['x-dayside-iam'].variants[''].permissionRef)
     .toEqual({ owner: '__capabilities/content-catalog', action: 'stream.read' });
 }, 90000);
+
+const owner = '__app_modules/media/media';
+const quiet = { debug() {}, info() {}, warn() {}, error() {} };
+const port = answer => ({ execute: vi.fn(async () => answer) });
+
+/** Refuse each request to everyone but the holder of its permission, before any port runs. */
+async function refuses(f, requests, ports) {
+  const actions = [...new Set(requests.map(([action]) => action))];
+  const untouched = () => { for (const spy of ports) expect(spy.execute).not.toHaveBeenCalled(); };
+  for (const [action, method, path, body] of requests) {
+    const send = who => f.as(who)[method](path).send(body);
+    await send(null).expect(401);
+    await send('member').expect(403);
+    for (const other of actions.filter(id => id !== action)) f.grant(other);
+    await send('member').expect(403);
+    for (const other of actions) f.revoke(other);
+    f.grant(action); f.state.current = false;
+    await send('member').expect(403);
+    f.state.current = true; f.revoke(action);
+  }
+  untouched();
+}
+
+it('separates listening to, playing on and setting up the speaker hub', async ({ onTestFinished }) => {
+  const root = mkdtempSync(join(tmpdir(), 'playback-hub-contract-')), yamlPath = join(root, 'devices.yml');
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(yamlPath, `devices:
+  - {slot: 1, color: red, mac: "AA:BB:CC:00:00:01", class: private}
+scheduled:
+  - {id: morning, time: "07:00", target: red, queue: "plex:123", days: all}
+`);
+  const config = await new YamlHubConfigDatastore({ yamlPath }).getConfig();
+  const [device] = config.devices, [fire] = config.scheduledFires;
+  const operations = { getHubStatus: port({ slots: [{ position: 1, color: 'red', volume: 40 }], fetchedAt: new Date(0) }), getHubConfig: port(config),
+    sendHubCommand: port({ applied: ['red'], skipped: [] }), updateDeviceConfig: port(device), saveScheduledFire: port(fire), deleteScheduledFire: port(),
+    fixHubSlot: port({ ok: true, code: 'reconnected', result: 'Reconnected' }), verifyAudioFlowing: port({ ok: true }) };
+  const base = '/api/v1/playback-hub', play = { action: 'pause', target: 'red' }, plan = { time: '07:00', target: 'red', queue: 'plex:123' };
+  const f = await routerFixture({ owner, partial: true, count: 12, owned: row => row.operation.includes(' ' + base),
+    mount: app => app.use(base, createPlaybackHubRouter({ operations, logger: quiet })) });
+  const [read, control, manage] = ['read', 'control', 'manage'].map(name => 'playback-hub.' + name);
+  const requests = [[read, 'get', base + '/status'], [read, 'get', base + '/verify/red'], [control, 'post', base + '/command', play], [control, 'post', base + '/fix/red'],
+    [manage, 'get', base + '/config'], [manage, 'patch', base + '/devices/red', { volume: { max: 60 } }], [manage, 'post', base + '/scheduled', plan],
+    [manage, 'put', base + '/scheduled/morning', plan], [manage, 'delete', base + '/scheduled/morning']];
+  await refuses(f, requests, Object.values(operations));
+  const paths = Object.keys(f.compiled.openApi.paths);
+  for (const [action, method, path, body] of requests) {
+    f.grant(action);
+    const response = await f.as('member')[method](path).send(body);
+    const route = paths.find(name => new RegExp('^' + name.replace(/\{\w+\}/g, '[^/]+') + '$').test(path));
+    if (method === 'delete') expect(response.status).toBe(204);
+    else f.valid(method, route, response);
+  }
+  const answers = async (operation, [method, path, body], results) => {
+    const route = paths.find(name => new RegExp('^' + name.replace(/\{\w+\}/g, '[^/]+') + '$').test(path));
+    for (const [status, result] of results) {
+      operation.execute.mockImplementationOnce(async () => { if (result instanceof Error) throw result; return result; });
+      f.valid(method, route, await f.as('member')[method](path).send(body).expect(status));
+    }
+  };
+  const named = (name, code) => Object.assign(new Error(name), { name, code });
+  await answers(operations.sendHubCommand, ['post', base + '/command', play], [[409, { applied: [], skipped: [{ color: 'red', reason: 'not_playing' }] }],
+    [502, { applied: [], skipped: [{ color: 'red', reason: 'unreachable' }] }], [502, new InfrastructureError('down', { code: 'HUB_UNREACHABLE' })],
+    [504, new InfrastructureError('slow', { code: 'HUB_TIMEOUT' })], [400, named('ValidationError', 'INVALID_COMMAND')]]);
+  await answers(operations.updateDeviceConfig, ['patch', base + '/devices/red', {}], [[404, named('EntityNotFoundError')], [422, named('DomainInvariantError')]]);
+});
+
+it('lets a person follow a phone’s sound without letting them move or stop it', async () => {
+  const session = { sourceId: 'sample-phone', sourceName: 'Sample phone', transport: 'playing', track: null, positionMs: 0, sampledAt: 0 };
+  const sync = answer => ({ execute: vi.fn(() => answer) });
+  const operations = { listIntakeSessions: sync([session]), getIntakeSession: sync(session), sendIntakeCommand: port(),
+    openIntakeStream: { execute: vi.fn(async () => ({ stream: Readable.from([Buffer.from('sound')]), contentType: 'audio/mpeg' })) },
+    moveIntakeSession: port({ ok: true, screen: 'den', previous: null }), stopIntakeSession: port({ paused: true, screen: 'den' }) };
+  const base = '/api/v1/intake', one = base + '/sample-phone';
+  const f = await routerFixture({ owner, partial: true, count: 9, owned: row => row.operation.includes(' ' + base),
+    mount: app => app.use(base, createIntakeRouter({ operations, logger: quiet })) });
+  const requests = [['intake.read', 'get', base], ['intake.read', 'get', one], ['intake.read', 'get', one + '/stream'],
+    ['intake.control', 'post', one + '/command', { command: 'pause' }], ['intake.control', 'post', one + '/move', { screen: 'den' }], ['intake.control', 'post', one + '/stop']];
+  await refuses(f, requests, Object.values(operations));
+  const route = path => path.replace('sample-phone', '{id}');
+  for (const [action, method, path, body] of requests) {
+    f.grant(action);
+    const response = await f.as('member')[method](path).send(body).expect(200);
+    if (path.endsWith('/stream')) expect(response.type).toBe('audio/mpeg');
+    else f.valid(method, route(path), response);
+  }
+  f.valid('get', base + '/{id}', await f.as('member').get(base + '/Not_Valid').expect(400));
+  operations.getIntakeSession.execute.mockImplementationOnce(() => { throw Object.assign(new Error('gone'), { name: 'EntityNotFoundError' }); });
+  f.valid('get', base + '/{id}', await f.as('member').get(one).expect(404));
+  operations.moveIntakeSession.execute.mockResolvedValueOnce({ ok: false, screen: 'den', error: 'offline' });
+  f.valid('post', base + '/{id}/move', await f.as('member').post(one + '/move').send({ screen: 'den' }).expect(502));
+  delete operations.stopIntakeSession;
+  f.valid('post', base + '/{id}/stop', await f.as('member').post(one + '/stop').expect(503));
+});

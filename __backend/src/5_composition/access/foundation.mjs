@@ -22,7 +22,7 @@ const reviewedServerOwners = Object.freeze(['__backend', '__app_modules/learning
   '__app_modules/media/art', '__app_modules/media/feed', '__app_modules/media/livestream', '__app_modules/media/newsreporter',
   '__app_modules/personal/calendar', '__app_modules/personal/gratitude', '__app_modules/personal/journalist', '__app_modules/personal/triage', '__app_modules/personal/weekly-review', '__app_modules/wellness/nutribot',
   '__capabilities/agent-runtime', '__capabilities/approvals', '__capabilities/book-catalog', '__capabilities/device-trust', '__capabilities/home-assistant-bridge',
-  '__capabilities/household-identity', '__capabilities/location', '__capabilities/playback', '__capabilities/printable-sheets', '__capabilities/speech', '__capabilities/state-gates']);
+  '__capabilities/household-identity', '__capabilities/location', '__capabilities/playback', '__capabilities/printable-sheets', '__capabilities/speech', '__capabilities/starter-library', '__capabilities/state-gates']);
 const pilotContracts = Object.freeze({
   owners: Object.freeze([...iamContracts.owners, ...nfcContracts.owners]),
   resolvers: Object.freeze({ ...iamContracts.resolvers, ...nfcContracts.resolvers, ...meetingContracts.resolvers }),
@@ -156,8 +156,10 @@ export function createAccessFoundation({
       ready = true;
       return { permissions: catalog.permissions(), openApi: catalog.openApi(), issues: [] };
     }
-    const compiled = compileContracts({ catalog, manifests, rows, resolvers: contractRegistry.resolvers, httpAdapters: contractRegistry.httpAdapters });
+    const compiled = compileContracts({ catalog, manifests, rows, resolvers: contractRegistry.resolvers, httpAdapters: contractRegistry.httpAdapters, absent: 'skip' });
     if (compiled.issues.length) throw new Error('Invalid API contracts: ' + JSON.stringify(compiled.issues));
+    if (compiled.absent.length) logger?.info?.('access.contracts.not_installed', {
+      operations: compiled.absent.length, owners: [...new Set(compiled.absent.map(row => row.owner))].sort() });
     contractRegistry.onInstall?.({ catalog, directory: membershipRuntime.directory, policies });
     ready = true;
     return compiled;

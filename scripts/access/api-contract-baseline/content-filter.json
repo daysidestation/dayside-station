@@ -3,7 +3,7 @@
     "id": "content-filter.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.content-filter","channel":"http","operation":"GET /api/v1/content-filter/:ratingKey","variant":"","operationId":"media.content.filter.ratingKey.get"},
       {"surfaceId":"http.content-filter","channel":"http","operation":"HEAD /api/v1/content-filter/:ratingKey","variant":"","operationId":"media.content.filter.ratingKey.head"},
@@ -19,6 +19,8 @@
       {"surfaceId":"http.content-filter","channel":"http","operation":"HEAD /api/v1/content-filter/:ratingKey/review","variant":"","operationId":"media.content.filter.ratingKey.review.head"},
       {"surfaceId":"http.content-filter","channel":"http","operation":"GET /api/v1/content-filter/:ratingKey/scenes","variant":"","operationId":"media.content.filter.ratingKey.scenes.get"},
       {"surfaceId":"http.content-filter","channel":"http","operation":"HEAD /api/v1/content-filter/:ratingKey/scenes","variant":"","operationId":"media.content.filter.ratingKey.scenes.head"},
+      {"surfaceId":"http.content-filter","channel":"http","operation":"GET /api/v1/content-filter/:ratingKey/art","variant":"","operationId":"media.content.filter.ratingKey.art.get"},
+      {"surfaceId":"http.content-filter","channel":"http","operation":"HEAD /api/v1/content-filter/:ratingKey/art","variant":"","operationId":"media.content.filter.ratingKey.art.head"},
       {"surfaceId":"http.content-filter","channel":"http","operation":"GET /api/v1/content-filter/jobs","variant":"","operationId":"media.content.filter.jobs.get"},
       {"surfaceId":"http.content-filter","channel":"http","operation":"HEAD /api/v1/content-filter/jobs","variant":"","operationId":"media.content.filter.jobs.head"},
       {"surfaceId":"http.content-filter","channel":"http","operation":"GET /api/v1/content-filter/library","variant":"","operationId":"media.content.filter.library.get"},
@@ -26,7 +28,7 @@
       {"surfaceId":"http.content-filter","channel":"http","operation":"GET /api/v1/content-filter/library/plex-movies","variant":"","operationId":"media.content.filter.library.plex.movies.get"},
       {"surfaceId":"http.content-filter","channel":"http","operation":"HEAD /api/v1/content-filter/library/plex-movies","variant":"","operationId":"media.content.filter.library.plex.movies.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write","execute"],
     "serviceId": "content-filter",
     "authority": null
@@ -35,7 +37,7 @@
     "id": "content-filter.write",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.content-filter","channel":"http","operation":"DELETE /api/v1/content-filter/:ratingKey/parts/:id","variant":"","operationId":"media.content.filter.ratingKey.parts.id.delete"},
       {"surfaceId":"http.content-filter","channel":"http","operation":"DELETE /api/v1/content-filter/:ratingKey/review/:rowId","variant":"","operationId":"media.content.filter.ratingKey.review.rowId.delete"},
@@ -68,7 +70,7 @@
       {"surfaceId":"http.content-filter","channel":"http","operation":"PUT /api/v1/content-filter/:ratingKey/words/:word","variant":"","operationId":"media.content.filter.ratingKey.words.word.put"},
       {"surfaceId":"http.content-filter","channel":"http","operation":"PUT /api/v1/content-filter/profiles/:name/settings","variant":"","operationId":"media.content.filter.profiles.name.settings.put"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write","execute"],
     "serviceId": "content-filter",
     "authority": null

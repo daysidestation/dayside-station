@@ -1,0 +1,22 @@
+[
+  {
+    "id": "wikipedia.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": ["admin","owner"],
+    "operations": [
+      {"surfaceId":"http.wikipedia","channel":"http","operation":"GET /api/v1/wikipedia/search","variant":"","operationId":"wikipedia.search.get"},
+      {"surfaceId":"http.wikipedia","channel":"http","operation":"HEAD /api/v1/wikipedia/search","variant":"","operationId":"wikipedia.search.head"},
+      {"surfaceId":"http.wikipedia","channel":"http","operation":"GET /api/v1/wikipedia/article/:title","variant":"","operationId":"wikipedia.article.title.get"},
+      {"surfaceId":"http.wikipedia","channel":"http","operation":"HEAD /api/v1/wikipedia/article/:title","variant":"","operationId":"wikipedia.article.title.head"},
+      {"surfaceId":"http.wikipedia","channel":"http","operation":"GET /api/v1/wikipedia/random","variant":"","operationId":"wikipedia.random.get"},
+      {"surfaceId":"http.wikipedia","channel":"http","operation":"HEAD /api/v1/wikipedia/random","variant":"","operationId":"wikipedia.random.head"},
+      {"surfaceId":"http.wikipedia","channel":"http","operation":"GET /api/v1/wikipedia/health","variant":"","operationId":"wikipedia.health.get"},
+      {"surfaceId":"http.wikipedia","channel":"http","operation":"HEAD /api/v1/wikipedia/health","variant":"","operationId":"wikipedia.health.head"}
+    ],
+    "sensitive": false,
+    "effects": ["read"],
+    "serviceId": "wikipedia",
+    "authority": null
+  }
+]

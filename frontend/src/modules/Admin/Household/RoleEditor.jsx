@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Badge, Button, Fieldset, Group, MultiSelect, Paper, Select, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core';
 import PermissionBrowser from './PermissionBrowser.jsx';
+import ContentLimits, { describeContent } from './ContentLimits.jsx';
+import RoleTree from './RoleTree.jsx';
 
 const blank = (id, name = '') => ({ id, name, direct: [], parents: [], selectors: [] });
 export const futureLabel = entry => `${entry.defaultRole ?? `${entry.serviceId} · ${entry.effects === '*' ? 'All ordinary effects' : entry.effects.join(', ')}`} (${entry.path.join(' → ')})`;
@@ -20,6 +22,8 @@ export function RoleSummary({ role }) {
     {role.inherited.length ? role.inherited.map(entry => <Text key={`${entry.action}:${entry.path.join('/')}`} size="sm">{entry.action} · {entry.path.join(' → ')}</Text>) : <Text size="sm">None</Text>}
     <Text size="sm" fw={600}>Reviewed future defaults</Text>
     {role.future.length ? role.future.map((entry, index) => <Text key={index} size="sm">{futureLabel(entry)}</Text>) : <Text size="sm">None</Text>}
+    <Text size="sm" fw={600}>Content limits</Text>
+    {describeContent(role.content).map(line => <Text key={line} size="sm">{line}</Text>)}
   </Stack>;
 }
 
@@ -90,6 +94,10 @@ export default function RoleEditor({ roles, permissions, roleActions, canChange,
           </Group>)}
           <FutureDefaults key={draft.id} permissions={permitted} selectors={draft.selectors}
             onChange={selectors => update({ ...draft, selectors })} />
+          <ContentLimits content={draft.content} onChange={content => {
+            const { content: _previous, ...rest } = draft;
+            update(content ? { ...rest, content } : rest);
+          }} />
           <Group>
             <Button disabled={!draft.name.trim()} onClick={() => onPreview({ kind: 'saveRole', role: { ...draft, name: draft.name.trim() } })}>Preview role</Button>
             <Button variant="subtle" onClick={() => update(null)}>Cancel editing</Button>
@@ -97,6 +105,7 @@ export default function RoleEditor({ roles, permissions, roleActions, canChange,
         </Stack>
       </Fieldset>
     </Paper>}
+    {roles.length > 0 && <RoleTree roles={roles} />}
     <SimpleGrid cols={{ base: 1, lg: 2 }}>
       {roles.map(role => <Paper key={role.id} withBorder p="md">
         <Stack gap="sm">
@@ -111,6 +120,8 @@ export default function RoleEditor({ roles, permissions, roleActions, canChange,
             <Button variant="light" size="xs" disabled={busy} aria-label={`Duplicate ${role.name}`} onClick={() => begin({
               ...blank(nextId(roles, `${role.id}-copy`), `${role.name} copy`),
               direct: [...new Set([...role.direct, ...role.inherited.map(entry => entry.action)])].filter(action => roleActions.includes(action)),
+              // The copy has no parents, so it takes the limits they supplied.
+              ...(role.content ? { content: role.content } : {}),
             })}>Duplicate</Button>
             {role.canChange && <Button variant="subtle" color="red" size="xs" disabled={busy} aria-label={`Retire ${role.name}`} onClick={() => {
               update(null);

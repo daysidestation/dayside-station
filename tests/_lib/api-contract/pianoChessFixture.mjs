@@ -180,7 +180,8 @@ export async function pianoChessFixture() {
   const selector = ({ surfaceId, channel, operation, variant }) => JSON.stringify([surfaceId, channel, operation, variant]);
   expect(compiled.operations.map(selector).sort()).toEqual(rows.map(selector).sort());
   expect(validateApiDocument(compiled.openApi)).toEqual([]);
-  expect(compiled.permissions.every(permission => !permission.defaultRoles.length)).toBe(true);
+  expect(compiled.permissions.filter(p => p.defaultRoles.length).map(p => p.id).sort())
+    .toEqual(['piano.pool.read', 'piano.read', 'piano.shared.read']);
   const validate = (method, path, body, response) => {
     const document = compiled.openApi;
     const op = document.paths[path][method];

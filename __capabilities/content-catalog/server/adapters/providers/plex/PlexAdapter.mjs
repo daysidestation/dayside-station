@@ -1,4 +1,5 @@
 // __backend/src/2_adapters/content/media/plex/PlexAdapter.mjs
+import { PlexContentFacts } from './plexContentFacts.mjs';
 import imageSize from 'image-size';
 import { plexFileVersion } from './plexFileVersion.mjs';
 import { plexMediaFacts, plexDefaultKind } from './plexMediaFacts.mjs';
@@ -620,6 +621,18 @@ export class PlexAdapter {
       });
       return null;
     }
+  }
+
+  /** Facts for content limits. Throws when Plex cannot answer, so the caller hides the items. */
+  contentFactsFor(items) {
+    this.contentFacts ??= new PlexContentFacts({ read: keys => this.client.getMetadata(keys) });
+    return this.contentFacts.forItems(items);
+  }
+
+  /** The item a direct file link belongs to, once a caller has been shown that item. */
+  itemIdForPart(partId) {
+    const key = this.contentFacts?.itemForPart(partId);
+    return key ? `plex:${key}` : null;
   }
 
   /**

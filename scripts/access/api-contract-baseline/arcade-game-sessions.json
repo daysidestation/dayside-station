@@ -3,7 +3,7 @@
     "id": "arcade-game-sessions.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"GET /api/v1/arcade-game-sessions/devices/:deviceId","variant":"","operationId":"arcade-game-sessions.devices.deviceId.get"},
       {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"HEAD /api/v1/arcade-game-sessions/devices/:deviceId","variant":"","operationId":"arcade-game-sessions.devices.deviceId.head"},
@@ -20,7 +20,7 @@
       {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"GET /api/v1/arcade-game-sessions/usage","variant":"","operationId":"arcade-game-sessions.usage.get"},
       {"surfaceId":"http.arcade-game-sessions","channel":"http","operation":"HEAD /api/v1/arcade-game-sessions/usage","variant":"","operationId":"arcade-game-sessions.usage.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read"],
     "serviceId": "arcade-game-sessions",
     "authority": null

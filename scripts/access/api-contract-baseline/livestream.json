@@ -3,7 +3,7 @@
     "id": "livestream.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.livestream","channel":"http","operation":"GET /api/v1/livestream/channels","variant":"","operationId":"livestream.channels.get"},
       {"surfaceId":"http.livestream","channel":"http","operation":"HEAD /api/v1/livestream/channels","variant":"","operationId":"livestream.channels.head"},
@@ -12,7 +12,7 @@
       {"surfaceId":"http.livestream","channel":"http","operation":"GET /api/v1/livestream/:channel/listen","variant":"","operationId":"livestream.listen.get"},
       {"surfaceId":"http.livestream","channel":"http","operation":"HEAD /api/v1/livestream/:channel/listen","variant":"","operationId":"livestream.listen.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","execute"],
     "serviceId": "livestream",
     "authority": null
@@ -21,7 +21,7 @@
     "id": "livestream.write",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.livestream","channel":"http","operation":"POST /api/v1/livestream/channels","variant":"","operationId":"livestream.channel-create.post"},
       {"surfaceId":"http.livestream","channel":"http","operation":"PUT /api/v1/livestream/:channel","variant":"","operationId":"livestream.channel.put"},
@@ -35,7 +35,7 @@
       {"surfaceId":"http.livestream","channel":"http","operation":"POST /api/v1/livestream/:channel/program/stop","variant":"","operationId":"livestream.program-stop.post"},
       {"surfaceId":"http.livestream","channel":"http","operation":"POST /api/v1/livestream/:channel/input/:choice","variant":"","operationId":"livestream.input.post"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write","execute"],
     "serviceId": "livestream",
     "authority": null

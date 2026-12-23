@@ -1,5 +1,36 @@
 [
   {
+    "id": "supervision.parent.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.supervision","channel":"http","operation":"GET /api/v1/supervision/diagnostics","variant":"","operationId":"supervision.diagnostics.get"},
+      {"surfaceId":"http.supervision","channel":"http","operation":"HEAD /api/v1/supervision/diagnostics","variant":"","operationId":"supervision.diagnostics.head"},
+      {"surfaceId":"http.supervision","channel":"http","operation":"GET /api/v1/supervision/health","variant":"","operationId":"supervision.health.get"},
+      {"surfaceId":"http.supervision","channel":"http","operation":"HEAD /api/v1/supervision/health","variant":"","operationId":"supervision.health.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "supervision",
+    "authority": null
+  },
+  {
+    "id": "supervision.parent.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.supervision","channel":"http","operation":"POST /api/v1/supervision/stop","variant":"","operationId":"supervision.stop.post"},
+      {"surfaceId":"http.supervision","channel":"http","operation":"POST /api/v1/supervision/release","variant":"","operationId":"supervision.release.post"},
+      {"surfaceId":"http.supervision","channel":"http","operation":"POST /api/v1/supervision/requests/:id/decision","variant":"","operationId":"supervision.requests.id.decision.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "supervision",
+    "authority": null
+  },
+  {
     "id": "supervision.read",
     "resourceType": "router",
     "scope": "household",

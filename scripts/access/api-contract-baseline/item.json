@@ -3,12 +3,12 @@
     "id": "item.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.item","channel":"http","operation":"GET /api/v1/item/:source{/*splat}","variant":"","operationId":"item.read.get"},
       {"surfaceId":"http.item","channel":"http","operation":"HEAD /api/v1/item/:source{/*splat}","variant":"","operationId":"item.read.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read"],
     "serviceId": "item",
     "authority": null
@@ -17,11 +17,11 @@
     "id": "item.write",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.item","channel":"http","operation":"POST /api/v1/item/menu-log","variant":"","operationId":"item.menu_log.post"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write"],
     "serviceId": "item",
     "authority": null

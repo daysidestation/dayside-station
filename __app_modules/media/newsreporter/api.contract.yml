@@ -10,8 +10,8 @@ components:
     NewsreporterRun: {"type":"object","properties":{"status":{"enum":["ok","empty","error","composed"]},"sourceCounts":{"type":"object","additionalProperties":{"type":"integer"}},"sinkResults":{"type":"array","items":{"type":"object"}},"sections":{"type":"array","items":{}},"preview":{"type":"string"},"error":{"type":"string"},"dryRun":{"type":"boolean"},"edition":{"$ref":"#/components/schemas/NewsreporterEdition"},"png":{"type":"string"}},"required":["status"]}
     NewsreporterDelivery: {"type":"object","properties":{"status":{"enum":["printed","already_delivered","expired","composed_then_printed","print_failed","compose_failed"]},"edition":{"anyOf":[{"$ref":"#/components/schemas/NewsreporterSummary"},{"type":"null"}]},"printer":{"type":"string"},"error":{"type":"string"}},"required":["status","edition"]}
 permissions:
-- {"id":"newsreporter.read","serviceId":"newsreporter","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
-- {"id":"newsreporter.write","serviceId":"newsreporter","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"newsreporter.read","serviceId":"newsreporter","resourceType":"router","scope":"household","defaultRoles":["admin","owner"],"sensitive":false,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"newsreporter.write","serviceId":"newsreporter","resourceType":"router","scope":"household","defaultRoles":["admin","owner"],"sensitive":false,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
 operations:
 - surfaceId: http.newsreporter
   channel: http

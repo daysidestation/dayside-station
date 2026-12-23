@@ -3,14 +3,14 @@
     "id": "provenance.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.provenance","channel":"http","operation":"GET /api/v1/provenance/:ratingKey","variant":"","operationId":"media.provenance.ratingKey.get"},
       {"surfaceId":"http.provenance","channel":"http","operation":"HEAD /api/v1/provenance/:ratingKey","variant":"","operationId":"media.provenance.ratingKey.head"},
       {"surfaceId":"http.provenance","channel":"http","operation":"GET /api/v1/provenance/logo/:provider","variant":"","operationId":"media.provenance.logo.provider.get"},
       {"surfaceId":"http.provenance","channel":"http","operation":"HEAD /api/v1/provenance/logo/:provider","variant":"","operationId":"media.provenance.logo.provider.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write","execute"],
     "serviceId": "provenance",
     "authority": null

@@ -65,6 +65,7 @@ const specialized = new Map([
   ['siblings', room], ['queue', room], ['local-content', room], ['local', room],
   ['catalog', room], ['sheets', room], ['text', room], ['track', room], ['static', room],
   ['stream', room], ['media-source', room], ['livestream', room], ['gaming', room],
+  ['wikipedia', room], ['starter-library', room],
   ['presentation', room], ['content-filter', room], ['speech', room], ['automotive', room],
 ]);
 
@@ -77,6 +78,7 @@ const household = new Set([
 const installationAdmin = new Set(['config', 'integrations', 'scheduler', 'notifications']);
 const householdAdmin = new Set([
   'content', 'economy', 'people', 'household', 'apps', 'art', 'sheet-music', 'images', 'state-gates',
+  'starter-library',
 ]);
 const homeEffects = new Set(['tv', 'office_tv', 'vol', 'volume', 'audio', 'cmd', 'keyboard', 'ha/script']);
 const homeData = new Set(['entropy', 'weather', 'status', 'ha/state']);
@@ -84,8 +86,18 @@ const homePersonal = new Set(['events', 'calendar', 'todos', 'photo']);
 
 const schoolStaff = new Set([
   'teacher', 'teachers', 'teacher-notes', 'audit', 'pass-overrides', 'program-day-bypasses',
-  'reassign', 'reassign-session', 'retract',
+  'reassign', 'reassign-session', 'retract', 'devices',
 ]);
+// What a School screen or the piano reads about the learner in front of it, and
+// the code it types in. Everything else under /lifecycle is a grown-up's console.
+const lifecyclePanel = (read, route, path) => ['scan', 'practice-assessments'].includes(route)
+  || (read && /\/lifecycle\/learners\/:learnerId\/(completion|piano-lesson-gate|term|agenda(\/preview)?)$/.test(path));
+// A screen with its own supervision cookie, a native app or phone reply with its
+// own token, or a parent typing a password at the screen uses these. A signed-in
+// adult runs the rest, and any route added later.
+const supervisionProof = new Set(['native-lease', 'catalog', 'requests', 'requests/:id', 'requests/:id/cancel', 'requests/:id/end',
+  'requests/:id/consume', 'approval-callback', 'enroll', 'consumer-ack', 'parent-diagnostics', 'bootstrap', 'access',
+  'parent-command', 'status', 'identity-context', 'identity-context/:id']);
 const schoolRecords = new Set([
   'activity', 'attempt-days', 'attempts', 'attempts-summary', 'attestations', 'certificate', 'certification',
   'continuation-code', 'flags', 'learner', 'learning-probes', 'milestones', 'progress', 'progress-report',
@@ -141,6 +153,15 @@ export function policyForHttp(method, path) {
   if (method === 'POST' && ['piano', 'fitness', 'school'].includes(family) && path === '/api/v1/' + family + '/activity') {
     return policy(family, 'command', { action: family + '.station-activity', credential: device, delegated: true });
   }
+  // Signing in cannot need a permission. These routes check the password,
+  // session, invitation or proof themselves and answer only for that caller.
+  if (family === 'auth') return policy('platform', kind, { scope: 'system', credential: open, delegated: true });
+  // The calculator relay proves itself with its own token, and a supervised
+  // screen with its own cookie. Their handlers check both.
+  if ((family === 'school' && group === 'calc') || (family === 'supervision' && supervisionProof.has(path.replace('/api/v1/supervision/', '')))) {
+    return policy('platform', kind, { scope: 'system', credential: open, delegated: true });
+  }
+  if (family === 'supervision') return policy(family, kind, { action: 'supervision.parent' });
   if (family === 'admin') {
     if (group === 'health-coach') return policy(group, kind, { scope: 'person', authority: 'admin', delegated: true });
     if (group === 'api-explorer') {
@@ -157,6 +178,8 @@ export function policyForHttp(method, path) {
       return policy('access', kind, { action: route === 'workloads' ? 'installation.workloads' : 'access.policy',
         scope, authority: scope === 'system' ? null : 'admin', delegated: true });
     }
+    // Both steps of connecting an outside account save its tokens.
+    if (group === 'oauth') return policy('integrations', 'command', { id: 'admin.integrations.connect', authority: 'admin' });
     if (installationAdmin.has(group)) {
       return policy(group, kind, { action: `installation.${group}`, scope: 'system' });
     }
@@ -264,6 +287,8 @@ export function policyForHttp(method, path) {
   if (family === 'school') {
     const ladder = ['card-ladder', 'word-ladder'].includes(group);
     const staff = schoolStaff.has(group)
+      || (group === 'lifecycle' && !lifecyclePanel(read, route, path))
+      || (['debrief', 'gratitude'].includes(group) && route === 'teacher')
       || (group === 'guided-lesson' && route === 'exchange')
       || (ladder && ['admin', 'fold'].includes(route))
       || (group === 'quiz-requests' && (read || route === 'dismiss'))
@@ -482,6 +507,14 @@ export function policyForHttp(method, path) {
     const id = domain + (read ? '.history' : '.write');
     return policy(domain, kind, { id, scope: 'person', credential: foundation.action(id) ?? browser, delegated: true });
   }
+  // Playing on a speaker is a room action. Its settings hold Bluetooth
+  // addresses and schedules, so they are for a signed-in account.
+  if (family === 'playback-hub') {
+    const manages = ['config', 'devices', 'scheduled'].includes(group);
+    const id = family + (manages ? '.manage' : read ? '.read' : '.control');
+    return policy(family, kind, manages ? { id } : { id, credential: room, delegated: true });
+  }
+  if (family === 'intake') return policy(family, kind, { id: read ? 'intake.read' : 'intake.control', credential: room, delegated: true });
   if (specialized.has(family)) return policy(family, kind, { credential: specialized.get(family), delegated: true });
   if (system.has(family)) return policy(system.get(family), kind, { action: `installation.${system.get(family)}`, scope: 'system' });
   if (household.has(family)) return policy(family, kind);

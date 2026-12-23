@@ -3,11 +3,11 @@
     "id": "media-source.write",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.media-source","channel":"http","operation":"POST /api/v1/media-source/check","variant":"","operationId":"media.media.source.check.post"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write","execute"],
     "serviceId": "media-source",
     "authority": null

@@ -340,3 +340,23 @@ it('redacts credential-shaped example values without redacting unrelated bodies 
   expect(compiled.openApi.paths['/api/v1/device/{deviceId}/token/sessions'].post.requestBody.content['application/json'].schema.properties['/token'].example).toBe('[redacted]');
   expect(JSON.stringify(compiled.openApi)).not.toContain('canary-');
 });
+
+it('leaves out what an installation does not mount, and reports it unless the declaration expects that', () => {
+  const extra = { surfaceId: 'http.hub', channel: 'http', operation: 'GET /api/v1/hub/status', variant: '', action: 'hub.read',
+    operationId: 'hub.status', access: 'protected', http: { security: [{ session: [] }], responses: { 200: { description: 'OK' } } } };
+  const declare = fields => ({ ...manifest(), permissions: [...manifest().permissions, permission('hub.read', ['read'], 'hub')],
+    operations: [...manifest().operations, { ...extra, ...fields }] });
+  const compile = (fields, options) => compileContracts({ catalog: catalogWithParent(), manifests: [declare(fields)], rows, resolvers, ...options });
+  expect(compile({}).issues.map(row => row.code)).toContain('unobserved_operation');
+  for (const result of [compile({ installed: 'when-configured' }), compile({}, { absent: 'skip' })]) {
+    expect(result.issues).toEqual([]);
+    expect(result.absent).toEqual([{ owner, channel: 'http', operation: extra.operation, variant: '' }]);
+    expect(result.permissions.map(row => row.id).sort()).toEqual(['nfc.map', 'nfc.remove']);
+    expect(result.openApi.paths['/api/v1/hub/status']).toBeUndefined();
+  }
+  // A permission another mounted operation still uses stays.
+  const shared = compileContracts({ catalog: catalogWithParent(), rows, resolvers, manifests: [{ ...manifest(),
+    operations: [...manifest().operations, { ...extra, action: 'nfc.map', installed: 'when-configured' }] }] });
+  expect(shared.issues).toEqual([]);
+  expect(shared.permissions.map(row => row.id).sort()).toEqual(['nfc.map', 'nfc.remove']);
+});

@@ -3,7 +3,7 @@
     "id": "printer.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.printer","channel":"http","operation":"GET /api/v1/printer","variant":"","operationId":"printer.index.get"},
       {"surfaceId":"http.printer","channel":"http","operation":"HEAD /api/v1/printer","variant":"","operationId":"printer.index.head"},
@@ -12,7 +12,7 @@
       {"surfaceId":"http.printer","channel":"http","operation":"GET /api/v1/printer/status{/:location}","variant":"","operationId":"printer.status.get"},
       {"surfaceId":"http.printer","channel":"http","operation":"HEAD /api/v1/printer/status{/:location}","variant":"","operationId":"printer.status.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read"],
     "serviceId": "printer",
     "authority": null
@@ -21,7 +21,7 @@
     "id": "printer.write",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.printer","channel":"http","operation":"POST /api/v1/printer/text{/:location}","variant":"","operationId":"printer.text.post"},
       {"surfaceId":"http.printer","channel":"http","operation":"POST /api/v1/printer/image{/:location}","variant":"","operationId":"printer.image.post"},
@@ -35,7 +35,7 @@
       {"surfaceId":"http.printer","channel":"http","operation":"GET /api/v1/printer/feed-button/off{/:location}","variant":"","operationId":"printer.feed_button.off.get"},
       {"surfaceId":"http.printer","channel":"http","operation":"HEAD /api/v1/printer/feed-button/off{/:location}","variant":"","operationId":"printer.feed_button.off.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write","execute"],
     "serviceId": "printer",
     "authority": null

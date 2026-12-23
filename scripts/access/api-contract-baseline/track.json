@@ -3,7 +3,7 @@
     "id": "track.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.track","channel":"http","operation":"GET /api/v1/track/chapters/:source{/*splat}","variant":"","operationId":"media.track.chapters.source.splat.get"},
       {"surfaceId":"http.track","channel":"http","operation":"HEAD /api/v1/track/chapters/:source{/*splat}","variant":"","operationId":"media.track.chapters.source.splat.head"},
@@ -12,7 +12,7 @@
       {"surfaceId":"http.track","channel":"http","operation":"GET /api/v1/track/lyrics/:source{/*splat}","variant":"","operationId":"media.track.lyrics.source.splat.get"},
       {"surfaceId":"http.track","channel":"http","operation":"HEAD /api/v1/track/lyrics/:source{/*splat}","variant":"","operationId":"media.track.lyrics.source.splat.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write","execute"],
     "serviceId": "track",
     "authority": null

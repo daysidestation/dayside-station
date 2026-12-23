@@ -1,5 +1,42 @@
 [
   {
+    "id": "admin.starter-library.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.starter-library","channel":"http","operation":"GET /api/v1/admin/starter-library/packs","variant":"","operationId":"starter-library.admin.packs.get"},
+      {"surfaceId":"http.starter-library","channel":"http","operation":"HEAD /api/v1/admin/starter-library/packs","variant":"","operationId":"starter-library.admin.packs.head"},
+      {"surfaceId":"http.starter-library","channel":"http","operation":"GET /api/v1/admin/starter-library/packs/:packId","variant":"","operationId":"starter-library.admin.packs.packId.get"},
+      {"surfaceId":"http.starter-library","channel":"http","operation":"HEAD /api/v1/admin/starter-library/packs/:packId","variant":"","operationId":"starter-library.admin.packs.packId.head"},
+      {"surfaceId":"http.starter-library","channel":"http","operation":"GET /api/v1/admin/starter-library/packs/:packId/plan","variant":"","operationId":"starter-library.admin.packs.packId.plan.get"},
+      {"surfaceId":"http.starter-library","channel":"http","operation":"HEAD /api/v1/admin/starter-library/packs/:packId/plan","variant":"","operationId":"starter-library.admin.packs.packId.plan.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "starter-library",
+    "authority": "admin"
+  },
+  {
+    "id": "admin.starter-library.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.starter-library","channel":"http","operation":"POST /api/v1/admin/starter-library/packs/preview","variant":"","operationId":"starter-library.admin.packs.preview.post"},
+      {"surfaceId":"http.starter-library","channel":"http","operation":"POST /api/v1/admin/starter-library/packs/install","variant":"","operationId":"starter-library.admin.packs.install.post"},
+      {"surfaceId":"http.starter-library","channel":"http","operation":"POST /api/v1/admin/starter-library/packs/:packId/install","variant":"","operationId":"starter-library.admin.packs.packId.install.post"},
+      {"surfaceId":"http.starter-library","channel":"http","operation":"POST /api/v1/admin/starter-library/packs/:packId/disable","variant":"","operationId":"starter-library.admin.packs.packId.disable.post"},
+      {"surfaceId":"http.starter-library","channel":"http","operation":"POST /api/v1/admin/starter-library/packs/:packId/rollback","variant":"","operationId":"starter-library.admin.packs.packId.rollback.post"},
+      {"surfaceId":"http.starter-library","channel":"http","operation":"POST /api/v1/admin/starter-library/review/import","variant":"","operationId":"starter-library.admin.review.import.post"},
+      {"surfaceId":"http.starter-library","channel":"http","operation":"POST /api/v1/admin/starter-library/review/refresh","variant":"","operationId":"starter-library.admin.review.refresh.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "starter-library",
+    "authority": "admin"
+  },
+  {
     "id": "cli.packs.disable",
     "resourceType": "operator-command",
     "scope": "system",
@@ -73,6 +110,26 @@
       {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli packs status","variant":"","operationId":"cli.packs.status"}
     ],
     "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "starter-library",
+    "authority": null
+  },
+  {
+    "id": "starter-library.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": ["admin","owner"],
+    "operations": [
+      {"surfaceId":"http.starter-library","channel":"http","operation":"GET /api/v1/starter-library/items","variant":"","operationId":"starter-library.items.get"},
+      {"surfaceId":"http.starter-library","channel":"http","operation":"HEAD /api/v1/starter-library/items","variant":"","operationId":"starter-library.items.head"},
+      {"surfaceId":"http.starter-library","channel":"http","operation":"GET /api/v1/starter-library/items/*splat","variant":"","operationId":"starter-library.items.splat.get"},
+      {"surfaceId":"http.starter-library","channel":"http","operation":"HEAD /api/v1/starter-library/items/*splat","variant":"","operationId":"starter-library.items.splat.head"},
+      {"surfaceId":"http.starter-library","channel":"http","operation":"GET /api/v1/starter-library/books/:digest/*splat","variant":"","operationId":"starter-library.books.digest.splat.get"},
+      {"surfaceId":"http.starter-library","channel":"http","operation":"HEAD /api/v1/starter-library/books/:digest/*splat","variant":"","operationId":"starter-library.books.digest.splat.head"},
+      {"surfaceId":"http.starter-library","channel":"http","operation":"GET /api/v1/starter-library/assets/:assetId{/:digest}","variant":"","operationId":"starter-library.assets.assetId.digest.get"},
+      {"surfaceId":"http.starter-library","channel":"http","operation":"HEAD /api/v1/starter-library/assets/:assetId{/:digest}","variant":"","operationId":"starter-library.assets.assetId.digest.head"}
+    ],
+    "sensitive": false,
     "effects": ["read"],
     "serviceId": "starter-library",
     "authority": null

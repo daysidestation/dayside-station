@@ -3,7 +3,7 @@
     "id": "entropy.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.entropy","channel":"http","operation":"GET /api/v1/entropy","variant":"","operationId":"entropy.report.get"},
       {"surfaceId":"http.entropy","channel":"http","operation":"HEAD /api/v1/entropy","variant":"","operationId":"entropy.report.head"},
@@ -12,7 +12,7 @@
       {"surfaceId":"http.entropy","channel":"http","operation":"GET /api/v1/entropy/status","variant":"","operationId":"entropy.status.get"},
       {"surfaceId":"http.entropy","channel":"http","operation":"HEAD /api/v1/entropy/status","variant":"","operationId":"entropy.status.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read"],
     "serviceId": "entropy",
     "authority": null

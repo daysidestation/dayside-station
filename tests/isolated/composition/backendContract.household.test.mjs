@@ -24,6 +24,8 @@ import { GetPublicPresentationCatalog } from '#apps/presentation/GetPublicPresen
 import { createLocalFileResource } from '#system/http/streamFile.mjs';
 import { ItemService } from '../../../__capabilities/content-catalog/server/application/ItemService.mjs';
 import { LaunchService } from '../../../__capabilities/device-dispatch/server/application/LaunchService.mjs';
+import { WikipediaService } from '#apps/reference/WikipediaService.mjs';
+import { createWikipediaRouter } from '#api/v1/routers/wikipedia.mjs';
 import { backendArea, logger, serviceFixture } from './backendContractFixture.mjs';
 
 const send = value => request => request.send(value);
@@ -172,7 +174,7 @@ it('opens notes only to the person they belong to', async () => {
   });
   const adapter = new JoplinAdapter({ baseUrl: 'http://notes.example', token: 'sample', fetch });
   const base = '/api/v1/notes', one = base + '/{id}', at = `${base}/${id}`, value = { title: 'Sample note', body: 'Text', parent_id };
-  const { allowed, guard, complete, grant } = await backendArea({ paths: [base], count: 9, mount: app => app.use(base, createNotesRouter({ adapter, owner: 'member' })) });
+  const { allowed, guard, complete, grant } = await backendArea({ paths: [base], count: 10, mount: app => app.use(base, createNotesRouter({ adapter, owner: 'member' })) });
   await guard('notes.history', client => client.get(at), { spies: [fetch], without: ['notes.write'], signedOut });
   await allowed('member', 'get', base);
   await allowed('member', 'get', base, { build: request => request.query({ q: 'garden' }) });
@@ -184,6 +186,9 @@ it('opens notes only to the person they belong to', async () => {
   await allowed('member', 'post', base, { build: send(value), status: 201 });
   await allowed('member', 'post', base, { build: send({}), status: 400 });
   await allowed('member', 'put', one, { at, build: send(value) });
+  await allowed('member', 'post', base + '/notebooks', { build: send({ title: 'New' }), status: 201 });
+  await allowed('member', 'post', base + '/notebooks', { build: send({ title: 'Garden' }) });
+  await allowed('member', 'post', base + '/notebooks', { build: send({}), status: 400 });
   await allowed('member', 'delete', one, { at });
   // Another person's grant covers their own notes, never this account's.
   for (const action of ['notes.history', 'notes.write']) grant(action, 'other');
@@ -197,7 +202,7 @@ it('opens notes only to the person they belong to', async () => {
     await allowed('member', 'put', one, { at, build: send(value), status });
   }
   complete();
-  const unset = await backendArea({ paths: [base], count: 9, mount: app => app.use(base, createNotesRouter({})) });
+  const unset = await backendArea({ paths: [base], count: 10, mount: app => app.use(base, createNotesRouter({})) });
   unset.grant('notes.history');
   await unset.allowed('member', 'get', base, { status: 503 });
 });
@@ -313,5 +318,24 @@ it('redeems a prepared video code once and never through HEAD', async () => {
   // The code is the only proof: no session, service credential or grant is consulted.
   await allowed(null, 'get', route, { at });
   await allowed(null, 'get', route, { at, status: 404 });
+  complete();
+});
+
+it('opens the household encyclopedia with one read permission', async () => {
+  const article = { title: 'Kelp', text: 'Kelp is a large brown alga.' };
+  const encyclopedia = { search: vi.fn(async () => [{ title: 'Kelp', snippet: '', path: 'Kelp' }]), getArticle: vi.fn(async title => title === 'Kelp' ? article : null),
+    random: vi.fn(async () => article), health: vi.fn(async () => ({ status: 'ok', book_id: 'sample' })) };
+  const base = '/api/v1/wikipedia', q = request => request.query({ q: 'kelp' });
+  const { allowed, guard, complete } = await backendArea({ paths: [base], count: 8,
+    mount: app => app.use(base, createWikipediaRouter({ wikipediaService: new WikipediaService({ encyclopedia }), logger })) });
+  await guard('wikipedia.read', client => q(client.get(base + '/search')), { spies: Object.values(encyclopedia) });
+  await allowed('member', 'get', base + '/search', { build: q });
+  await allowed('member', 'get', base + '/search', { status: 400 });
+  await allowed('member', 'get', base + '/article/{title}', { at: base + '/article/Kelp' });
+  await allowed('member', 'get', base + '/article/{title}', { at: base + '/article/Missing', status: 404 });
+  await allowed('member', 'get', base + '/random');
+  await allowed('member', 'get', base + '/health');
+  encyclopedia.random.mockRejectedValue(new Error('service unreachable'));
+  await allowed('member', 'get', base + '/random', { status: 502 });
   complete();
 });

@@ -45,6 +45,20 @@ describe('contract drift', () => {
     expect(checkApiContracts({ ...input, mode: 'local' }).exitCode).toBe(0);
   });
 
+  it('reports a declaration that a fully configured installation never mounts', () => {
+    const manifest = validManifest();
+    manifest.operations.push({ ...manifest.operations[0], operation: 'fixture.gone', operationId: 'fixture.gone', installed: 'when-configured' });
+    const input = fixture();
+    input.compiled = compileContracts({ catalog: new ActionCatalog(), manifests: [manifest], rows: input.inventory.rows,
+      resolvers: { fixture: () => {} }, absent: 'skip' });
+    input.inventory.bindings = structuredClone(input.compiled.operations);
+    input.baseline.permissions = structuredClone(input.compiled.permissions);
+    const { issues, exitCode } = checkApiContracts(input);
+    expect(exitCode).toBe(1);
+    expect(issues.filter(issue => issue.severity === 'error').map(({ code, operation }) => [code, operation]))
+      .toEqual([['uncaptured-declaration', 'fixture.gone']]);
+  });
+
   it('separately detects absent runtime bindings and orphan declarations', () => {
     const input = fixture();
     input.inventory.bindings = [];

@@ -3,14 +3,14 @@
     "id": "canvas.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.canvas","channel":"http","operation":"GET /api/v1/canvas/current","variant":"","operationId":"canvas.current.get"},
       {"surfaceId":"http.canvas","channel":"http","operation":"HEAD /api/v1/canvas/current","variant":"","operationId":"canvas.current.head"},
       {"surfaceId":"http.canvas","channel":"http","operation":"GET /api/v1/canvas/image/*splat","variant":"","operationId":"canvas.image.get"},
       {"surfaceId":"http.canvas","channel":"http","operation":"HEAD /api/v1/canvas/image/*splat","variant":"","operationId":"canvas.image.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write"],
     "serviceId": "canvas",
     "authority": null
@@ -19,13 +19,13 @@
     "id": "canvas.write",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.canvas","channel":"http","operation":"POST /api/v1/canvas/next","variant":"","operationId":"canvas.next.post"},
       {"surfaceId":"http.canvas","channel":"http","operation":"POST /api/v1/canvas/rotation/start","variant":"","operationId":"canvas.rotation-start.post"},
       {"surfaceId":"http.canvas","channel":"http","operation":"POST /api/v1/canvas/rotation/stop","variant":"","operationId":"canvas.rotation-stop.post"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write","execute"],
     "serviceId": "canvas",
     "authority": null

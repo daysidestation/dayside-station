@@ -235,7 +235,7 @@ These endpoints remain in legacy and are not planned for DDD migration:
 |--------|----------|-------------|--------|
 | GET | `/api/status/nas` | NAS status check | Infrastructure-specific |
 | * | `/print/*` | Printer control | Hardware-specific |
-| * | `/plex_proxy/*` | Plex proxy passthrough | Direct proxy, no logic |
+
 
 ---
 

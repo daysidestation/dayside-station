@@ -14,7 +14,6 @@ import { createLocalContentRouter } from "../../../../__capabilities/content-cat
 import { createPlayRouter } from "../../../../__capabilities/playback/server/api/play.mjs";
 import { createPlaybackSettingsRouter } from "../../../../__capabilities/playback/server/api/playbackSettings.mjs";
 import { createProxyPassthroughHandlers, createProxyRouter } from "#api/v1/routers/proxy.mjs";
-import { createQueriesRouter } from "../../../../__capabilities/content-catalog/server/api/queries.mjs";
 
 import { createSiblingsRouter } from "../../../../__capabilities/content-catalog/server/api/siblings.mjs";
 import { createStreamRouter } from "../../../../__app_modules/media/media/server/api/stream.mjs";
@@ -157,7 +156,6 @@ export function createApiRouters(config) {
         createStreamRouter({ getContentMediaResource, logger }),
         createNeutralStreamRouter({ mintPlaybackStream, releaseStreamSession, logger: proxyLogger }),
       ],
-      ...(savedQueryService ? { queries: createQueriesRouter({ savedQueryService }) } : {}),
     },
     // Expose services for other routers that need them
     services: {

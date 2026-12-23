@@ -13,7 +13,7 @@ const any = 'x-dayside-any-method';
 
 function compile(edit = operations => operations) {
   const { declaration } = expandContractManifest(loadContractManifests(['__backend'])[0]);
-  const operations = edit(structuredClone(declaration.operations.filter(row => row.surfaceId === 'http.platform' || row.operation.includes('/api/v1/test/'))));
+  const operations = edit(structuredClone(declaration.operations.filter(row => (row.surfaceId === 'http.platform' && !row.operation.includes('/api/v1/auth/')) || row.operation.includes('/api/v1/test/'))));
   return compileContracts({ catalog: new ActionCatalog([]), manifests: [{ version: 1, owner: '__backend', permissions: [], operations }],
     rows: operations.map(row => ({ ...row, observed: true })) });
 }

@@ -168,8 +168,8 @@ permissions:
 - {"id": "device.offline.write","serviceId": "device","resourceType": "device","scope": "person","defaultRoles": [],"sensitive": true,"resolver": "registered.dispatch","effects": ["read","write"],"callerKinds": ["device"],"surfaces": ["kiosk","room","service"],"proof": ["device"],"authority": null,"relationship": null}
 - {"id": "device.enrollment.write","serviceId": "device","resourceType": "device","scope": "system","defaultRoles": [],"sensitive": true,"resolver": "registered.dispatch","effects": ["read","write","provision"],"callerKinds": ["anonymous"],"surfaces": ["browser"],"proof": ["open"],"authority": null,"relationship": null}
 - {"id": "installation.workloads.write", "serviceId": "iam", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "provision"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
-- {"id": "printer.read", "serviceId": "printer", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
-- {"id": "printer.write", "serviceId": "printer", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "printer.read", "serviceId": "printer", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "printer.write", "serviceId": "printer", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "installation.scheduler.read", "serviceId": "scheduler", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "installation.scheduler.write", "serviceId": "scheduler", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "installation.config.read", "serviceId": "config", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
@@ -186,7 +186,7 @@ permissions:
 - {"id": "installation.development.read", "serviceId": "development", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "installation.development.write", "serviceId": "development", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "installation.system.write", "serviceId": "system", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
-- {"id": "status.read", "serviceId": "status", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "status.read", "serviceId": "status", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "ai.status.read", "serviceId": "ai", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "ai.metrics.read", "serviceId": "ai", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "ai.metrics.write", "serviceId": "ai", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
@@ -195,32 +195,34 @@ permissions:
 - {"id": "ai.vision.write", "serviceId": "ai", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "ai.transcribe.write", "serviceId": "ai", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "ai.embed.write", "serviceId": "ai", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
-- {"id": "feedback.submit.write", "serviceId": "feedback", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "feedback.submit.write", "serviceId": "feedback", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "installation.feedback.read", "serviceId": "feedback", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "installation.feedback.write", "serviceId": "feedback", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "installation.harvest.read", "serviceId": "harvest", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "installation.harvest.write", "serviceId": "harvest", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
-- {"id": "entropy.read", "serviceId": "entropy", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "entropy.read", "serviceId": "entropy", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "installation.fleet.read", "serviceId": "fleet", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "installation.shutdown.read", "serviceId": "shutdown", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "installation.sync.read", "serviceId": "sync", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "installation.sync.write", "serviceId": "sync", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
-- {"id": "qrcode.read", "serviceId": "qrcode", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
-- {"id": "static.read", "serviceId": "static", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "qrcode.read", "serviceId": "qrcode", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "static.read", "serviceId": "static", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
 - {"id": "notes.history", "serviceId": "notes", "resourceType": "person", "scope": "person", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": "subject"}
 - {"id": "notes.write", "serviceId": "notes", "resourceType": "person", "scope": "person", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": "subject"}
-- {"id": "pressure-mats.read", "serviceId": "pressure-mats", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
-- {"id": "pressure-mats.write", "serviceId": "pressure-mats", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
-- {"id": "presentation.read", "serviceId": "presentation", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
-- {"id": "item.read", "serviceId": "item", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
-- {"id": "item.write", "serviceId": "item", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
-- {"id": "launch.read", "serviceId": "launch", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
-- {"id": "launch.write", "serviceId": "launch", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
-- {"id": "screens.read", "serviceId": "screens", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "pressure-mats.read", "serviceId": "pressure-mats", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "pressure-mats.write", "serviceId": "pressure-mats", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
+- {"id": "presentation.read", "serviceId": "presentation", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "item.read", "serviceId": "item", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "item.write", "serviceId": "item", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "launch.read", "serviceId": "launch", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "launch.write", "serviceId": "launch", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "screens.read", "serviceId": "screens", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "scan.history", "serviceId": "scan", "resourceType": "person", "scope": "person", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": "subject"}
 - {"id": "scan.write", "serviceId": "scan", "resourceType": "person", "scope": "person", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": "subject"}
 - {"id": "client-log.write", "serviceId": "client-log", "resourceType": "log-sink", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["write"], "callerKinds": ["service"], "surfaces": ["service"], "proof": ["service"], "authority": null, "relationship": null}
 - {"id": "prewarm.redeem", "serviceId": "prewarm", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["service"], "surfaces": ["service"], "proof": ["service"], "authority": null, "relationship": null}
+- {"id": "wikipedia.read", "serviceId": "wikipedia", "resourceType": "router", "scope": "household", "defaultRoles": ["admin", "owner"], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "admin.integrations.connect", "serviceId": "integrations", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 operations:
 - surfaceId: http.access
   channel: http
@@ -5354,6 +5356,19 @@ operations:
     responses: {"201": {"description": "The note was added.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NotebookNote"}, "examples": {"sample": {"value": {"id": "00000000000000000000000000000001", "parent_id": "00000000000000000000000000000002", "title": "Sample note", "body": "Text", "created_time": 1767225600000, "updated_time": 1767225600000}}}}}}, "400": {"description": "The note ID or content is invalid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "A title, Markdown body, and notebook are required"}}}}}}, "401": {"description": "Sign in to open notes.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Sign in to open Notes"}}}}}}, "403": {"description": "The caller lacks the grant for their own notes, or the notes account belongs to someone else.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "This Joplin account belongs to another user"}}}}}}, "404": {"description": "No note has that ID.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Note not found"}}}}}}, "502": {"description": "The notes service failed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Joplin could not complete the request"}}}}}}, "503": {"description": "Notes is not set up. missing names the settings.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "missing": {"type": "array", "items": {"type": "string"}}}, "required": ["error", "missing"]}, "examples": {"sample": {"value": {"error": "Notes is not configured: missing owner (household auth joplin.yml)", "missing": ["owner"]}}}}}}}
 - surfaceId: http.notes
   channel: http
+  operation: "POST /api/v1/notes/notebooks"
+  variant: ""
+  operationId: notes.notebooks.create.post
+  action: notes.write
+  access: protected
+  registeredDispatch: {"owner": "notes", "kind": "command", "effectTarget": "notes.write"}
+  http:
+    description: "Add a notebook, or return the top-level one that already has this title."
+    security: [{"session": []}, {"sessionCookie": []}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 200}}, "required": ["title"]}, "examples": {"sample": {"value": {"title": "Garden"}}}}}}
+    responses: {"200": {"description": "A notebook with this title already exists.", "content": {"application/json": {"schema": {"type": "object", "properties": {"notebook": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "parent_id": {"type": "string"}}, "required": ["id", "title"]}, "created": {"type": "boolean"}}, "required": ["notebook", "created"]}, "examples": {"sample": {"value": {"notebook": {"id": "00000000000000000000000000000002", "title": "Garden", "parent_id": ""}, "created": false}}}}}}, "201": {"description": "The notebook was added.", "content": {"application/json": {"schema": {"type": "object", "properties": {"notebook": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "parent_id": {"type": "string"}}, "required": ["id", "title"]}, "created": {"type": "boolean"}}, "required": ["notebook", "created"]}, "examples": {"sample": {"value": {"notebook": {"id": "00000000000000000000000000000002", "title": "Garden", "parent_id": ""}, "created": true}}}}}}, "400": {"description": "The title is missing or too long.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "A notebook title is required"}}}}}}, "401": {"description": "Sign in to open notes.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Sign in to open Notes"}}}}}}, "403": {"description": "The caller lacks the grant for their own notes, or the notes account belongs to someone else.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "This Joplin account belongs to another user"}}}}}}, "404": {"description": "No note has that ID.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Note not found"}}}}}}, "502": {"description": "The notes service failed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Joplin could not complete the request"}}}}}}, "503": {"description": "Notes is not set up. missing names the settings.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "missing": {"type": "array", "items": {"type": "string"}}}, "required": ["error", "missing"]}, "examples": {"sample": {"value": {"error": "Notes is not configured: missing owner (household auth joplin.yml)", "missing": ["owner"]}}}}}}}
+- surfaceId: http.notes
+  channel: http
   operation: "PUT /api/v1/notes/:id"
   variant: ""
   operationId: notes.update.put
@@ -5936,6 +5951,315 @@ operations:
     security: [{"session": []}, {"sessionCookie": []}]
     parameters: [{"name": "splat", "in": "path", "required": true, "description": "File path below the data folder.", "schema": {"type": "string"}, "example": "system/config/sample.yml"}]
     responses: {"200": {"description": "The file with the revision a later write must name."}, "400": {"description": "The path is invalid."}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "Installation access refused: the caller is not the installation owner or lacks the grant."}, "404": {"description": "There is no such file."}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/auth/session"
+  variant: ""
+  operationId: auth.session.post
+  action: null
+  access: public
+  reason: "Signing in cannot need a permission. The handler checks the name and password."
+  http:
+    description: "Sign in and keep the session in a cookie."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"username": {"type": "string", "minLength": 1, "maxLength": 128}, "password": {"type": "string", "minLength": 1, "maxLength": 1024}}, "required": ["username", "password"]}, "examples": {"sample": {"value": {"username": "sample", "password": "sample"}}}}}}
+    responses: {"204": {"description": "Signed in. The session cookie is set."}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "invalid_credentials"}}}}}}, "401": {"description": "The caller is not signed in, or the name or password is wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}, "503": {"description": "Sign-in is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "policy_adapter_unavailable"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/auth/token"
+  variant: ""
+  operationId: auth.token.post
+  action: null
+  access: public
+  reason: "Signing in cannot need a permission. The handler checks the name and password."
+  http:
+    description: "Sign in and receive a token for an app."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"username": {"type": "string", "minLength": 1, "maxLength": 128}, "password": {"type": "string", "minLength": 1, "maxLength": 1024}}, "required": ["username", "password"]}, "examples": {"sample": {"value": {"username": "sample", "password": "sample"}}}}}}
+    responses: {"200": {"description": "Signed in.", "content": {"application/json": {"schema": {"type": "object", "properties": {"token": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"token": "sample"}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "invalid_credentials"}}}}}}, "401": {"description": "The caller is not signed in, or the name or password is wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}, "503": {"description": "Sign-in is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "policy_adapter_unavailable"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "GET /api/v1/auth/context"
+  variant: ""
+  operationId: auth.context.get
+  action: null
+  access: public
+  reason: "The sign-in page asks this before anyone signs in. It carries no personal records."
+  http:
+    description: "Show what the sign-in page needs before anyone signs in."
+    responses: {"200": {"description": "The household's public details.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"needsSetup": false}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "HEAD /api/v1/auth/context"
+  variant: ""
+  operationId: auth.context.head
+  action: null
+  access: public
+  reason: "The sign-in page asks this before anyone signs in. It carries no personal records."
+  http:
+    description: "Show what the sign-in page needs before anyone signs in."
+    responses: {"200": {"description": "The household's public details."}, "404": {"description": "This address has no household."}}
+- surfaceId: http.platform
+  channel: http
+  operation: "GET /api/v1/auth/setup-status"
+  variant: ""
+  operationId: auth.setup-status.get
+  action: null
+  access: public
+  reason: "The sign-in page asks this before anyone signs in. It carries no personal records."
+  http:
+    description: "Tell the sign-in page whether the household still needs an owner."
+    responses: {"200": {"description": "Whether setup is needed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"needsSetup": {"type": "boolean"}}, "required": ["needsSetup"]}, "examples": {"sample": {"value": {"needsSetup": false}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "HEAD /api/v1/auth/setup-status"
+  variant: ""
+  operationId: auth.setup-status.head
+  action: null
+  access: public
+  reason: "The sign-in page asks this before anyone signs in. It carries no personal records."
+  http:
+    description: "Tell the sign-in page whether the household still needs an owner."
+    responses: {"200": {"description": "Whether setup is needed."}, "404": {"description": "This address has no household."}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/auth/setup"
+  variant: ""
+  operationId: auth.setup.post
+  action: null
+  access: public
+  reason: "The one-time secret in the request is the proof. The handler checks it."
+  http:
+    description: "Create the first owner of a new household."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"username": {"type": "string"}, "password": {"type": "string"}, "secret": {"type": "string"}}, "required": ["username", "password"]}, "examples": {"sample": {"value": {"username": "sample", "password": "sample", "secret": "sample"}}}}}}
+    responses: {"204": {"description": "Signed in. The session cookie is set."}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "invalid_credentials"}}}}}}, "401": {"description": "The caller is not signed in, or the name or password is wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "403": {"description": "The caller may not do this.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}, "409": {"description": "This code or invitation was already used, or the change is out of date.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "invite_consumed"}}}}}}, "503": {"description": "Sign-in is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "policy_adapter_unavailable"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/auth/claim"
+  variant: ""
+  operationId: auth.claim.post
+  action: null
+  access: public
+  reason: "The one-time secret in the request is the proof. The handler checks it."
+  http:
+    description: "Use a one-time code to become or repair the owner."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"username": {"type": "string"}, "password": {"type": "string"}, "secret": {"type": "string"}}, "required": ["username", "password"]}, "examples": {"sample": {"value": {"username": "sample", "password": "sample", "secret": "sample"}}}}}}
+    responses: {"204": {"description": "Signed in. The session cookie is set."}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "invalid_credentials"}}}}}}, "401": {"description": "The caller is not signed in, or the name or password is wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "403": {"description": "The caller may not do this.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}, "409": {"description": "This code or invitation was already used, or the change is out of date.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "invite_consumed"}}}}}}, "503": {"description": "Sign-in is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "policy_adapter_unavailable"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "GET /api/v1/auth/me"
+  variant: ""
+  operationId: auth.me.get
+  action: null
+  access: public
+  reason: "The handler checks the caller's own session and answers only for that session."
+  http:
+    description: "Show who is signed in and which apps they may open."
+    responses: {"200": {"description": "The signed-in account.", "content": {"application/json": {"schema": {"type": "object", "properties": {"householdId": {"type": "string"}, "accountId": {"type": "string"}, "personId": {"type": "string"}, "apps": {"type": "array", "items": {"type": "string"}}, "stepUpApps": {"type": "array", "items": {"type": "string"}}, "policyRevision": {"type": ["integer", "string", "null"]}, "offlineUntil": {"type": ["string", "null"]}, "sessionId": {"type": "string"}, "expiresInMs": {"type": "number"}}, "required": []}, "examples": {"sample": {"value": {"householdId": "home", "accountId": "sample", "personId": "sample", "apps": [], "stepUpApps": [], "policyRevision": 1, "offlineUntil": null, "expiresInMs": 1000}}}}}}, "401": {"description": "The caller is not signed in, or the name or password is wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}, "503": {"description": "Sign-in is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "policy_adapter_unavailable"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "HEAD /api/v1/auth/me"
+  variant: ""
+  operationId: auth.me.head
+  action: null
+  access: public
+  reason: "The handler checks the caller's own session and answers only for that session."
+  http:
+    description: "Show who is signed in and which apps they may open."
+    responses: {"200": {"description": "The signed-in account."}, "401": {"description": "The caller is not signed in, or the name or password is wrong."}, "404": {"description": "This address has no household."}, "503": {"description": "Sign-in is not set up."}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/auth/activity"
+  variant: ""
+  operationId: auth.activity.post
+  action: null
+  access: public
+  reason: "The handler checks the caller's own session and answers only for that session."
+  http:
+    description: "Keep the caller's own session active."
+    responses: {"204": {"description": "The session was renewed."}, "401": {"description": "The caller is not signed in, or the name or password is wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}, "503": {"description": "Sign-in is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "policy_adapter_unavailable"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/auth/logout"
+  variant: ""
+  operationId: auth.logout.post
+  action: null
+  access: public
+  reason: "The handler checks the caller's own session and answers only for that session."
+  http:
+    description: "End the caller's own session."
+    responses: {"200": {"description": "The cookie is cleared.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "revoked": {"type": "boolean"}}, "required": ["ok", "revoked"]}, "examples": {"sample": {"value": {"ok": true, "revoked": true}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "GET /api/v1/auth/sessions"
+  variant: ""
+  operationId: auth.sessions.get
+  action: null
+  access: public
+  reason: "The handler checks the caller's session and permission through the same decision service."
+  http:
+    description: "List the caller's own sessions, or the household's."
+    parameters: [{"name": "scope", "in": "query", "required": false, "schema": {"type": "string"}, "example": "household", "description": "Use household to manage everyone's sessions"}]
+    responses: {"200": {"description": "Active sessions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"sessions": {"type": "array", "items": {"type": "object"}}, "revocable": {"type": "boolean"}}, "required": ["revocable"]}, "examples": {"sample": {"value": {"sessions": [], "revocable": true}}}}}}, "400": {"description": "The scope is not known.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "invalid_scope"}}}}}}, "401": {"description": "The caller is not signed in, or the name or password is wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "403": {"description": "The caller may not do this.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "HEAD /api/v1/auth/sessions"
+  variant: ""
+  operationId: auth.sessions.head
+  action: null
+  access: public
+  reason: "The handler checks the caller's session and permission through the same decision service."
+  http:
+    description: "List the caller's own sessions, or the household's."
+    parameters: [{"name": "scope", "in": "query", "required": false, "schema": {"type": "string"}, "example": "household", "description": "Use household to manage everyone's sessions"}]
+    responses: {"200": {"description": "Active sessions."}, "400": {"description": "The scope is not known."}, "401": {"description": "The caller is not signed in, or the name or password is wrong."}, "403": {"description": "The caller may not do this."}, "404": {"description": "This address has no household."}}
+- surfaceId: http.platform
+  channel: http
+  operation: "DELETE /api/v1/auth/sessions/:id"
+  variant: ""
+  operationId: auth.sessions.id.delete
+  action: null
+  access: public
+  reason: "The handler checks the caller's session and permission through the same decision service."
+  http:
+    description: "End one session, or all others."
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "others", "description": "A session id, or others"}, {"name": "scope", "in": "query", "required": false, "schema": {"type": "string"}, "example": "household", "description": "Use household to manage everyone's sessions"}]
+    responses: {"200": {"description": "What ended.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"revoked": true}}}}}}, "400": {"description": "The scope is not known.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "invalid_scope"}}}}}}, "401": {"description": "The caller is not signed in, or the name or password is wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "403": {"description": "The caller may not do this.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}}}, "404": {"description": "No session has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_session"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/auth/invite"
+  variant: ""
+  operationId: auth.invite.post
+  action: null
+  access: public
+  reason: "The handler checks the caller's session and permission through the same decision service."
+  http:
+    description: "Invite a person to set their password."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"username": {"type": "string"}}, "required": ["username"]}, "examples": {"sample": {"value": {"username": "sample"}}}}}}
+    responses: {"200": {"description": "The invitation.", "content": {"application/json": {"schema": {"type": "object", "properties": {"inviteUrl": {"type": "string"}, "recipientCode": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"inviteUrl": "/invite/sample", "recipientCode": "sample"}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "invalid_credentials"}}}}}}, "401": {"description": "The caller is not signed in, or the name or password is wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "403": {"description": "The caller may not do this.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}, "409": {"description": "This code or invitation was already used, or the change is out of date.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "invite_consumed"}}}}}}, "503": {"description": "Sign-in is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "policy_adapter_unavailable"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "GET /api/v1/auth/invite/:token"
+  variant: ""
+  operationId: auth.invite.token.get
+  action: null
+  access: public
+  reason: "The one-time secret in the request is the proof. The handler checks it."
+  http:
+    description: "Show who an invitation is for."
+    parameters: [{"name": "token", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample", "description": "The invitation secret"}]
+    responses: {"200": {"description": "The invitation.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"username": "sample"}}}}}}, "403": {"description": "The caller may not do this.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}}}, "404": {"description": "The invitation is not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "invalid_invite"}}}}}}, "409": {"description": "This code or invitation was already used, or the change is out of date.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "invite_consumed"}}}}}}, "503": {"description": "Sign-in is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "policy_adapter_unavailable"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "HEAD /api/v1/auth/invite/:token"
+  variant: ""
+  operationId: auth.invite.token.head
+  action: null
+  access: public
+  reason: "The one-time secret in the request is the proof. The handler checks it."
+  http:
+    description: "Show who an invitation is for."
+    parameters: [{"name": "token", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample", "description": "The invitation secret"}]
+    responses: {"200": {"description": "The invitation."}, "403": {"description": "The caller may not do this."}, "404": {"description": "The invitation is not valid."}, "409": {"description": "This code or invitation was already used, or the change is out of date."}, "503": {"description": "Sign-in is not set up."}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/auth/invite/:token/accept"
+  variant: ""
+  operationId: auth.invite.token.accept.post
+  action: null
+  access: public
+  reason: "The one-time secret in the request is the proof. The handler checks it."
+  http:
+    description: "Accept an invitation, set a password and sign in."
+    parameters: [{"name": "token", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample", "description": "The invitation secret"}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"password": {"type": "string"}, "existingPassword": {"type": "string"}, "recipientCode": {"type": "string"}}, "required": ["password"]}, "examples": {"sample": {"value": {"password": "sample"}}}}}}
+    responses: {"204": {"description": "Signed in. The session cookie is set."}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "invalid_credentials"}}}}}}, "401": {"description": "The caller is not signed in, or the name or password is wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "403": {"description": "The caller may not do this.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}, "409": {"description": "This code or invitation was already used, or the change is out of date.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "invite_consumed"}}}}}}, "503": {"description": "Sign-in is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "policy_adapter_unavailable"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/auth/support/request"
+  variant: ""
+  operationId: auth.support.request.post
+  action: null
+  access: public
+  reason: "The handler checks the caller's session and permission through the same decision service."
+  http:
+    description: "Ask a household for temporary support access."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}
+    responses: {"200": {"description": "Done.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true}}}}}}, "401": {"description": "The caller is not signed in, or the name or password is wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "403": {"description": "The caller may not do this.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}, "503": {"description": "Sign-in is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "policy_adapter_unavailable"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/auth/support/approve"
+  variant: ""
+  operationId: auth.support.approve.post
+  action: null
+  access: public
+  reason: "The handler checks the caller's session and permission through the same decision service."
+  http:
+    description: "Approve temporary support access."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}
+    responses: {"200": {"description": "Done.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true}}}}}}, "401": {"description": "The caller is not signed in, or the name or password is wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "403": {"description": "The caller may not do this.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}, "503": {"description": "Sign-in is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "policy_adapter_unavailable"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/auth/support/count"
+  variant: ""
+  operationId: auth.support.count.post
+  action: null
+  access: public
+  reason: "The handler checks the caller's session and permission through the same decision service."
+  http:
+    description: "Count records with approved support access."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}
+    responses: {"200": {"description": "Done.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true}}}}}}, "401": {"description": "The caller is not signed in, or the name or password is wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "403": {"description": "The caller may not do this.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}, "503": {"description": "Sign-in is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "policy_adapter_unavailable"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/auth/factors/enroll/options"
+  variant: ""
+  operationId: auth.factors.enroll.options.post
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The passkey or code in the request is the proof. The handler checks it, the page's address and a limit on attempts."
+  http:
+    description: "Begin adding a passkey or code generator."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"method": "passkey"}}}}}}
+    responses: {"200": {"description": "What the browser needs.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "403": {"description": "The setup link, page address or passkey is not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "enrollment_denied"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/auth/factors/enroll/finish"
+  variant: ""
+  operationId: auth.factors.enroll.finish.post
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The passkey or code in the request is the proof. The handler checks it, the page's address and a limit on attempts."
+  http:
+    description: "Finish adding a passkey or code generator."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"ceremonyId": "sample"}}}}}}
+    responses: {"204": {"description": "Added."}, "403": {"description": "The setup link, page address or passkey is not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "enrollment_denied"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/auth/factors/session/options"
+  variant: ""
+  operationId: auth.factors.session.options.post
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The passkey or code in the request is the proof. The handler checks it, the page's address and a limit on attempts."
+  http:
+    description: "Begin signing in, or confirming it is still you."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"purpose": "sign-in", "method": "passkey", "username": "sample"}}}}}}
+    responses: {"200": {"description": "What the browser needs.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "401": {"description": "The caller is not signed in, or the name or password is wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}, "429": {"description": "Too many attempts. Wait a minute.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Too Many Requests"}}}}}}
+- surfaceId: http.platform
+  channel: http
+  operation: "POST /api/v1/auth/factors/session/finish"
+  variant: ""
+  operationId: auth.factors.session.finish.post
+  action: null
+  access: public
+  installed: when-configured
+  reason: "The passkey or code in the request is the proof. The handler checks it, the page's address and a limit on attempts."
+  http:
+    description: "Finish signing in with a passkey or code."
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"purpose": "sign-in", "ceremonyId": "sample"}}}}}}
+    responses: {"204": {"description": "Signed in. The session cookie is set."}, "401": {"description": "The caller is not signed in, or the name or password is wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}, "429": {"description": "Too many attempts. Wait a minute.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Too Many Requests"}}}}}, "503": {"description": "Sign-in is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "policy_adapter_unavailable"}}}}}}}
 operationGroups:
 - defaults:
     surfaceId: http.proxy
@@ -6592,6 +6916,194 @@ operationGroups:
   methods: [HEAD]
   paths:
   - {path: /api/v1/proxy/stream, id: proxy.stream}
+- defaults:
+    surfaceId: "http.wikipedia"
+    channel: "http"
+    variant: ""
+    action: "wikipedia.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "wikipedia", "kind": "data", "projectionId": "wikipedia.read.response"}
+    http:
+      description: "Search the household's own copy of Wikipedia."
+      responses: {"200": {"description": "Matching articles.", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"title": {"type": "string"}, "snippet": {"type": "string"}, "path": {"type": "string"}}, "required": ["title"]}}, "examples": {"sample": {"value": [{"title": "Kelp", "snippet": "", "path": "Kelp"}]}}}}}, "400": {"description": "Search words are required.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "q query parameter is required"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "502": {"description": "The encyclopedia did not answer.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "service unreachable"}}}}}}}
+      parameters: [{"name": "q", "in": "query", "required": true, "schema": {"type": "string"}, "example": "kelp"}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "string"}, "example": "5", "description": "1 to 100. Defaults to 10"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/wikipedia/search", "id": "wikipedia.search"}
+- defaults:
+    surfaceId: "http.wikipedia"
+    channel: "http"
+    variant: ""
+    action: "wikipedia.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "wikipedia", "kind": "data", "projectionId": "wikipedia.read.response"}
+    http:
+      description: "Search the household's own copy of Wikipedia."
+      responses: {"200": {"description": "Matching articles."}, "400": {"description": "Search words are required."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "502": {"description": "The encyclopedia did not answer."}}
+      parameters: [{"name": "q", "in": "query", "required": true, "schema": {"type": "string"}, "example": "kelp"}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "string"}, "example": "5", "description": "1 to 100. Defaults to 10"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/wikipedia/search", "id": "wikipedia.search"}
+- defaults:
+    surfaceId: "http.wikipedia"
+    channel: "http"
+    variant: ""
+    action: "wikipedia.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "wikipedia", "kind": "data", "projectionId": "wikipedia.read.response"}
+    http:
+      description: "Read one article as plain text."
+      responses: {"200": {"description": "The article.", "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string"}, "text": {"type": "string"}}, "required": ["title", "text"]}, "examples": {"sample": {"value": {"title": "Kelp", "text": "Kelp is a large brown alga."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "No article has this title.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "article not found"}}}}}}, "502": {"description": "The encyclopedia did not answer.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "service unreachable"}}}}}}}
+      parameters: [{"name": "title", "in": "path", "required": true, "schema": {"type": "string"}, "example": "Kelp"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/wikipedia/article/:title", "id": "wikipedia.article.title"}
+- defaults:
+    surfaceId: "http.wikipedia"
+    channel: "http"
+    variant: ""
+    action: "wikipedia.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "wikipedia", "kind": "data", "projectionId": "wikipedia.read.response"}
+    http:
+      description: "Read one article as plain text."
+      responses: {"200": {"description": "The article."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "404": {"description": "No article has this title."}, "502": {"description": "The encyclopedia did not answer."}}
+      parameters: [{"name": "title", "in": "path", "required": true, "schema": {"type": "string"}, "example": "Kelp"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/wikipedia/article/:title", "id": "wikipedia.article.title"}
+- defaults:
+    surfaceId: "http.wikipedia"
+    channel: "http"
+    variant: ""
+    action: "wikipedia.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "wikipedia", "kind": "data", "projectionId": "wikipedia.read.response"}
+    http:
+      description: "Read a random article."
+      responses: {"200": {"description": "An article.", "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string"}, "text": {"type": "string"}}, "required": ["title", "text"]}, "examples": {"sample": {"value": {"title": "Kelp", "text": "Kelp is a large brown alga."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "502": {"description": "The encyclopedia did not answer.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "service unreachable"}}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/wikipedia/random", "id": "wikipedia.random"}
+- defaults:
+    surfaceId: "http.wikipedia"
+    channel: "http"
+    variant: ""
+    action: "wikipedia.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "wikipedia", "kind": "data", "projectionId": "wikipedia.read.response"}
+    http:
+      description: "Read a random article."
+      responses: {"200": {"description": "An article."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "502": {"description": "The encyclopedia did not answer."}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/wikipedia/random", "id": "wikipedia.random"}
+- defaults:
+    surfaceId: "http.wikipedia"
+    channel: "http"
+    variant: ""
+    action: "wikipedia.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "wikipedia", "kind": "data", "projectionId": "wikipedia.read.response"}
+    http:
+      description: "Check that the encyclopedia is running."
+      responses: {"200": {"description": "Its state.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "book_id": {"type": "string"}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": "ok", "book_id": "sample"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "502": {"description": "The encyclopedia did not answer.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "service unreachable"}}}}}}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/wikipedia/health", "id": "wikipedia.health"}
+- defaults:
+    surfaceId: "http.wikipedia"
+    channel: "http"
+    variant: ""
+    action: "wikipedia.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "wikipedia", "kind": "data", "projectionId": "wikipedia.read.response"}
+    http:
+      description: "Check that the encyclopedia is running."
+      responses: {"200": {"description": "Its state."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "502": {"description": "The encyclopedia did not answer."}}
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/wikipedia/health", "id": "wikipedia.health"}
+- defaults:
+    surfaceId: "http.integrations"
+    channel: "http"
+    variant: ""
+    action: "admin.integrations.connect"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "integrations", "kind": "command", "effectTarget": "admin.integrations.connect"}
+    http:
+      description: "Send an adult to Withings to connect a scale."
+      responses: {"302": {"description": "Go to Withings to sign in."}, "400": {"description": "The person or link is not known.", "content": {"text/html": {"schema": {"type": "string"}, "examples": {"sample": {"value": "<!doctype html>"}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}}
+      parameters: [{"name": "user", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/admin/oauth/withings/connect", "id": "admin.oauth.withings.connect"}
+- defaults:
+    surfaceId: "http.integrations"
+    channel: "http"
+    variant: ""
+    action: "admin.integrations.connect"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "integrations", "kind": "command", "effectTarget": "admin.integrations.connect"}
+    http:
+      description: "Send an adult to Withings to connect a scale."
+      responses: {"302": {"description": "Go to Withings to sign in."}, "400": {"description": "The person or link is not known."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}}
+      parameters: [{"name": "user", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/admin/oauth/withings/connect", "id": "admin.oauth.withings.connect"}
+- defaults:
+    surfaceId: "http.integrations"
+    channel: "http"
+    variant: ""
+    action: "admin.integrations.connect"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "integrations", "kind": "command", "effectTarget": "admin.integrations.connect"}
+    http:
+      description: "Finish connecting a scale after signing in at Withings."
+      responses: {"200": {"description": "The scale is connected.", "content": {"text/html": {"schema": {"type": "string"}, "examples": {"sample": {"value": "<!doctype html>"}}}}}, "400": {"description": "The person or link is not known.", "content": {"text/html": {"schema": {"type": "string"}, "examples": {"sample": {"value": "<!doctype html>"}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "500": {"description": "The connection could not be saved.", "content": {"text/html": {"schema": {"type": "string"}, "examples": {"sample": {"value": "<!doctype html>"}}}}}, "502": {"description": "Withings did not accept the sign-in.", "content": {"text/html": {"schema": {"type": "string"}, "examples": {"sample": {"value": "<!doctype html>"}}}}}}
+      parameters: [{"name": "code", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample"}, {"name": "state", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample"}, {"name": "error", "in": "query", "required": false, "schema": {"type": "string"}, "example": "access_denied"}, {"name": "error_description", "in": "query", "required": false, "schema": {"type": "string"}, "example": "Refused"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/admin/oauth/withings/callback", "id": "admin.oauth.withings.callback"}
+- defaults:
+    surfaceId: "http.integrations"
+    channel: "http"
+    variant: ""
+    action: "admin.integrations.connect"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "integrations", "kind": "command", "effectTarget": "admin.integrations.connect"}
+    http:
+      description: "Finish connecting a scale after signing in at Withings."
+      responses: {"200": {"description": "The scale is connected."}, "400": {"description": "The person or link is not known."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "500": {"description": "The connection could not be saved."}, "502": {"description": "Withings did not accept the sign-in."}}
+      parameters: [{"name": "code", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample"}, {"name": "state", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample"}, {"name": "error", "in": "query", "required": false, "schema": {"type": "string"}, "example": "access_denied"}, {"name": "error_description", "in": "query", "required": false, "schema": {"type": "string"}, "example": "Refused"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/admin/oauth/withings/callback", "id": "admin.oauth.withings.callback"}
 components:
   schemas:
     DeviceWriteError: {"type": "object","properties": {"ok": {"const": false},"error": {"type": "string"},"code": {"type": "string"},"details": {"type": "array","items": {"type": "string"}},"retryable": {"type": "boolean"},"lastKnown": {"anyOf": [{"$ref": "#/components/schemas/DeviceSessionSnapshot"},{"type": "null"}]},"method": {"enum": ["power-cycle"]},"installs": {"type": "array","items": {"type": "object","properties": {"installId": {"type": "string","pattern": "^[A-Za-z0-9_-]{8,64}$"},"model": {"type": ["string","null"]}},"required": ["installId","model"]}}},"required": ["ok","error"]}

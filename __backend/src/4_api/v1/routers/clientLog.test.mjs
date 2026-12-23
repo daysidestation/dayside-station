@@ -13,7 +13,7 @@ async function serve(router, fn) {
   const app = express();
   app.use(express.json({ limit: '50mb' }));
   app.use('/api/v1', createApiRouter({
-    safeConfig: {}, routers: { clientLog: router }, plexProxyHandler: (_q, r) => r.status(501).end(), logger: quiet,
+    safeConfig: {}, routers: { clientLog: router }, logger: quiet,
   }));
   const server = app.listen(0, '127.0.0.1');
   try {

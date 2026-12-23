@@ -122,10 +122,12 @@ it('reconciles mounted School handlers and preserves registered subject and teac
       app.use('/api/v1/measures', createMeasuresRouter({ weeklyMeasures: { execute: () => ({ learners: [] }) } }));
       return app;
     } });
-  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, count: 401,
+  // The rest need a configured installation: see api.contract.installed.test.mjs.
+  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, count: 401, partial: true,
     owned: row => ['http.school', 'http.measures'].includes(row.surfaceId) });
   expect(compiled.permissions).toHaveLength(9);
-  expect(compiled.permissions.every(p => !p.defaultRoles.length)).toBe(true);
+  expect(compiled.permissions.filter(p => p.defaultRoles.length).map(p => p.id).sort())
+    .toEqual(['school.curriculum.read']);
   expect(catalog.action('school.teacher.write').authority).toBe('admin');
   expect(catalog.action('school.participant.write').relationship).toBe('subject');
   expect(catalog.action('school.station-activity.write').callerKinds).toEqual(['device']);

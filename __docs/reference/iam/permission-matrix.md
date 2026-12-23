@@ -6,7 +6,7 @@ A service administrator selects a **row** of eligible actions, such as `nfc.*`. 
 
 ## Installed declarations
 
-The [IAM](../../../__capabilities/iam/api.contract.yml) and [NFC](../../../__capabilities/device-dispatch/api.contract.yml) manifests declare these permissions. Availability depends on [startup selection](api-contracts.md#deployment-settings). A default role supplies only the grant portion of a decision.
+The [IAM](../../../__capabilities/iam/api.contract.yml) and [NFC](../../../__capabilities/device-dispatch/api.contract.yml) manifests declare these permissions. Availability depends on [startup selection](api-contracts.md#deployment-settings). A default role supplies only the grant portion of a decision. Other services declare their permissions in their own `api.contract.yml`; `/admin/household/access` lists them all with their default roles. Ordinary household actions default to admin and owner.
 
 | Service | Action | Effects | Default roles | Additional boundary |
 | --- | --- | --- | --- | --- |

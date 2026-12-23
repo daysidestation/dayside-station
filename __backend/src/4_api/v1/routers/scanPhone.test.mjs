@@ -19,7 +19,7 @@ async function serve({ user = null } = {}, fn) {
   const app = express();
   app.use((req, _res, next) => { if (user) req.user = user; next(); });
   app.use('/api/v1', createApiRouter({
-    safeConfig: {}, routers: { scanPhone: router }, plexProxyHandler: (_q, r) => r.status(501).end(), logger: quiet,
+    safeConfig: {}, routers: { scanPhone: router }, logger: quiet,
   }));
   const server = app.listen(0);
   try {

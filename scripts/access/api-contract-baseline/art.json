@@ -30,7 +30,7 @@
     "id": "art.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.art","channel":"http","operation":"GET /api/v1/art/featured","variant":"","operationId":"art.featured.get"},
       {"surfaceId":"http.art","channel":"http","operation":"HEAD /api/v1/art/featured","variant":"","operationId":"art.featured.head"},
@@ -41,7 +41,7 @@
       {"surfaceId":"http.art","channel":"http","operation":"GET /api/v1/art/ambiance/:profile/featured","variant":"","operationId":"art.ambiance-featured.get"},
       {"surfaceId":"http.art","channel":"http","operation":"HEAD /api/v1/art/ambiance/:profile/featured","variant":"","operationId":"art.ambiance-featured.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write"],
     "serviceId": "art",
     "authority": null
@@ -50,11 +50,11 @@
     "id": "art.write",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.art","channel":"http","operation":"POST /api/v1/art/ambiance/:profile/match","variant":"","operationId":"art.ambiance-match.post"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read","write"],
     "serviceId": "art",
     "authority": null

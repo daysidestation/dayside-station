@@ -13,7 +13,6 @@ describe('api router mounts the ai router', () => {
     const api = createApiRouter({
       safeConfig: {},
       routers: { ai },
-      plexProxyHandler: (_req, res) => res.status(501).end(),
       logger: { info() {}, warn() {}, error() {}, debug() {} },
     });
     const app = express();

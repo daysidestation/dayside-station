@@ -1,6 +1,7 @@
 // Infrastructure registry for content-source adapter instances.
 import { validateAdapter } from "../application/ports/IContentSource.mjs";
 import { guardContentSource } from "./guardContentSource.mjs";
+import { guardPhotoClient } from "./guardPhotoClient.mjs";
 
 /**
  * Registry for content source adapters.
@@ -34,6 +35,16 @@ export class ContentSourceRegistry {
   }
 
   /**
+   * For a feature that reads photos through its own client: the same client,
+   * keeping the current caller's content limits.
+   * @param {object} client an Immich client
+   * @param {string} [source] the registered photo source that decides
+   */
+  limitPhotoReads(client, source = 'immich') {
+    return this.#currentAccess ? guardPhotoClient(client, { registry: this, source, current: this.#currentAccess }) : client;
+  }
+
+  /**
    * Register an adapter with optional metadata
    * @param {import('../../../3_applications/content/ports/IContentSource.mjs').IContentSource} adapter
    * @param {Object} [metadata] - Optional metadata from manifest
@@ -42,7 +53,9 @@ export class ContentSourceRegistry {
    */
   register(adapter, metadata = {}) {
     validateAdapter(adapter);
-    if (this.#currentAccess) adapter = guardContentSource(adapter, { current: this.#currentAccess });
+    if (this.#currentAccess) adapter = guardContentSource(adapter, {
+      current: this.#currentAccess, category: metadata.category, sourceFor: source => this.#adapterEntries.get(source)?.adapter,
+    });
 
     const source = adapter.source;
     const { category, provider } = metadata;

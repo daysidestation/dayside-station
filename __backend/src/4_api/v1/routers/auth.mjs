@@ -4,6 +4,7 @@ import { signToken } from '#system/auth/jwt.mjs';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 import { expandRolesToApps } from '../../middleware/permissionGate.mjs';
 import { liveActionAllowed } from '../../middleware/liveBrowserAccess.mjs';
+import { markRouterChoice } from '#system/http/terminalHttpMount.mjs';
 import { createScopedSessionRouter } from './scopedSessions.mjs';
 
 const CLAIM_ERRORS = Object.freeze({
@@ -16,7 +17,7 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
     const scoped = createScopedSessionRouter({ authService: scopedAuth.authService ?? authService, sessionStore, scopedAuth, logger });
     if (!scopedAuth.enabledFor) return scoped;
     const legacy = createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles, sessionStore, logger });
-    return express.Router().use((req, res, next) => (scopedAuth.enabledFor(req) ? scoped : legacy)(req, res, next));
+    return express.Router().use(markRouterChoice((req, res, next) => (scopedAuth.enabledFor(req) ? scoped : legacy)(req, res, next), scoped));
   }
   const router = express.Router();
 
@@ -110,12 +111,21 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
     res.json({ ok: true, revoked });
   });
 
-  // GET /auth/sessions — every signed-in device, newest first.
+  // Signed-in accounts manage their own devices; an administrator manages everyone's.
+  // This reads the account's own roles: `req.roles` also holds the sysadmin
+  // role every home-network request gets.
+  const isAdministrator = req => {
+    const apps = expandRolesToApps(req.user.roles || [], roles);
+    return apps.includes('*') || apps.includes('admin');
+  };
+  const sessionsFor = req => sessionStore.list().filter(row => isAdministrator(req) || row.username === req.user.sub);
+
+  // GET /auth/sessions — signed-in devices, newest first.
   router.get('/sessions', (req, res) => {
     if (!req.user) return res.status(401).json({ error: 'Authentication required' });
     if (!sessionStore) return res.json({ sessions: [], revocable: false });
     res.json({
-      sessions: sessionStore.list().map(row => ({ ...row, current: row.id === req.user.sid })),
+      sessions: sessionsFor(req).map(row => ({ ...row, current: row.id === req.user.sid })),
       revocable: true,
     });
   });
@@ -127,9 +137,11 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
     if (!req.user) return res.status(401).json({ error: 'Authentication required' });
     if (!sessionStore) return res.status(503).json({ error: 'Sessions are not revocable on this deployment' });
     if (req.params.id === 'others') {
-      return res.json(sessionStore.revokeAllExcept(req.user.sid));
+      if (isAdministrator(req)) return res.json(sessionStore.revokeAllExcept(req.user.sid));
+      const removed = sessionsFor(req).filter(row => row.id !== req.user.sid && sessionStore.revoke(row.id)).length;
+      return res.json({ removed });
     }
-    const revoked = sessionStore.revoke(req.params.id);
+    const revoked = sessionsFor(req).some(row => row.id === req.params.id) && sessionStore.revoke(req.params.id);
     if (!revoked) return res.status(404).json({ error: 'No such session' });
     res.json({ revoked: true, id: req.params.id });
   });
@@ -182,13 +194,8 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
   });
 
   // An invite lets whoever holds the link set that account's password, so only
-  // an administrator may create one. This reads the signed-in account's own
-  // roles: `req.roles` also holds the sysadmin role every home-network request gets.
-  const mayInvite = req => {
-    if (liveActionAllowed(req, 'access.invite.manage')) return true;
-    const apps = expandRolesToApps(req.user.roles || [], roles);
-    return apps.includes('*') || apps.includes('admin');
-  };
+  // an administrator may create one.
+  const mayInvite = req => liveActionAllowed(req, 'access.invite.manage') || isAdministrator(req);
 
   // POST /auth/invite — generate invite link
   router.post('/invite', asyncHandler(async (req, res) => {

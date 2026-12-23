@@ -3,7 +3,7 @@
     "id": "queue.read",
     "resourceType": "router",
     "scope": "household",
-    "defaultRoles": [],
+    "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.queue","channel":"http","operation":"GET /api/v1/queue/catalog/audio-browse","variant":"","operationId":"queue.catalog.audio-browse.get"},
       {"surfaceId":"http.queue","channel":"http","operation":"HEAD /api/v1/queue/catalog/audio-browse","variant":"","operationId":"queue.catalog.audio-browse.head"},
@@ -20,7 +20,7 @@
       {"surfaceId":"http.queue","channel":"http","operation":"GET /api/v1/queue/:source/*splat","variant":"","operationId":"queue.item.path.get"},
       {"surfaceId":"http.queue","channel":"http","operation":"HEAD /api/v1/queue/:source/*splat","variant":"","operationId":"queue.item.path.head"}
     ],
-    "sensitive": true,
+    "sensitive": false,
     "effects": ["read"],
     "serviceId": "queue",
     "authority": null

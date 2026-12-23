@@ -8,6 +8,19 @@
  */
 const listReads = new Set(['getList', 'resolvePlayables', 'search', 'resolveSiblings']);
 const itemReads = new Set(['getItem', 'getMetadata']);
+
+/**
+ * Limits describe films, libraries and photos. A hymn, a menu or a family photo
+ * has no rating, so a rating limit says nothing about it. Outside video that
+ * carries no rating is a different case and stays hidden.
+ */
+const unlimited = Object.freeze({ rating: false, libraries: false, labels: false, people: false });
+const householdSources = new Set(['list', 'local-content', 'singalong', 'readalong', 'text', 'app', 'query', 'canvas-filesystem']);
+const appliesTo = (source, category) => {
+  if (householdSources.has(source)) return unlimited;
+  if (category === 'gallery') return { rating: false, libraries: false };
+  return { people: false };
+};
 const text = value => (value === undefined || value === null || value === '' ? null : String(value));
 
 export function contentFacts(item, source) {
@@ -26,17 +39,43 @@ export function contentFacts(item, source) {
   };
 }
 
-export function guardContentSource(adapter, { current }) {
+export function guardContentSource(adapter, { current, category, sourceFor = () => null }) {
   async function permitted(items, access) {
-    let labels = null;
+    // A menu row names a film or a photo that another source holds. Check it as
+    // that source would, so the menu does not offer what it cannot open.
+    const owners = new Map();
+    for (const item of items) {
+      const prefix = String(item?.id ?? '').split(':')[0];
+      const owner = prefix && prefix !== adapter.source ? sourceFor(prefix) : null;
+      if (owner?.permittedContent) owners.set(owner, [...owners.get(owner) ?? [], item]);
+    }
+    const elsewhere = new Set([...owners.values()].flat());
+    const kept = new Set(await ownPermitted(items.filter(item => !elsewhere.has(item)), access));
+    await Promise.all([...owners].map(async ([owner, rows]) => {
+      for (const item of await owner.permittedContent(rows, access)) kept.add(item);
+    }));
+    return items.filter(item => kept.has(item));
+  }
+  async function ownPermitted(items, access) {
+    if (!items.length) return items;
+    const applies = appliesTo(adapter.source, category);
+    let described = null;
+    if (typeof adapter.contentFactsFor === 'function') {
+      try { described = await adapter.contentFactsFor(items, access.labels); } catch { return []; }
+    }
+    // A source that cannot carry labels has none for a limit to match.
+    let labels = access.labels.length && typeof adapter.labelsForItems !== 'function' && !described
+      ? new Map(items.map(item => [item, contentFacts(item, adapter.source).labels ?? []])) : null;
     if (access.labels.length && typeof adapter.labelsForItems === 'function') {
       // An unreadable label leaves the item's labels unknown, which a blocked
       // label treats as a match.
       try { labels = await adapter.labelsForItems(items, access.labels); } catch { labels = new Map(items.map(item => [item, undefined])); }
     }
     return items.filter(item => {
-      const facts = contentFacts(item, adapter.source);
+      const facts = { ...contentFacts(item, adapter.source), applies };
       if (labels) facts.labels = labels.get(item);
+      const known = described?.get(item);
+      if (known) Object.assign(facts, known, { applies: { ...applies, ...known.applies } });
       return access.decide(facts).effect === 'allow';
     });
   }
@@ -61,6 +100,7 @@ export function guardContentSource(adapter, { current }) {
   const wrapped = new Map();
   return new Proxy(adapter, {
     get(target, key) {
+      if (key === 'permittedContent') return ownPermitted;
       const value = Reflect.get(target, key, target);
       if (typeof value !== 'function' || key === 'constructor') return value;
       if (wrapped.get(key)?.value === value) return wrapped.get(key).call;
