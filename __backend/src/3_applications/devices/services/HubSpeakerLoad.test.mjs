@@ -16,7 +16,8 @@ function setup(supports = {}) {
     device: DEVICE, dispatchId: 'd1', startTime: 900, emit: vi.fn(),
   });
   const startLog = () => logger.info.mock.calls.find(([name]) => name === 'wake-and-load.hub-speaker.start')?.[1];
-  return { sendHubCommand, run, startLog };
+  const notSent = () => logger.warn.mock.calls.filter(([name]) => name === 'wake-and-load.hub-speaker.intent-not-sent');
+  return { sendHubCommand, run, startLog, notSent };
 }
 
 describe('HubSpeakerLoad honors the cast intent', () => {
@@ -54,6 +55,32 @@ describe('HubSpeakerLoad honors the cast intent', () => {
     const { sendHubCommand, run } = setup({ start: true });
     await run({ queue: 'plex:617243', startItem: 'file:abc' });
     expect(sendHubCommand.execute.mock.calls[0][0]).not.toHaveProperty('start');
+  });
+
+  it('warns once when the hub cannot take the start, offset or repeat asked for', async () => {
+    const { run, notSent } = setup({});
+    await run({ ...CAST_QUERY, repeat: 'one' });
+    expect(notSent()).toHaveLength(1);
+    const [, fields] = notSent()[0];
+    expect(fields.dropped).toEqual(['start', 'startSeconds', 'repeat']);
+    // Which fields, never what they named.
+    expect(JSON.stringify(fields)).not.toMatch(/617794|617243/);
+  });
+
+  it('names only the field the hub cannot take', async () => {
+    const { run, notSent } = setup({ start: true });
+    await run({ ...CAST_QUERY, repeat: 'all' });
+    expect(notSent()).toHaveLength(1);
+    expect(notSent()[0][1].dropped).toEqual(['repeat']);
+  });
+
+  it('no warning when the hub takes everything asked, or nothing was asked', async () => {
+    const supported = setup({ start: true, repeat: true });
+    await supported.run({ ...CAST_QUERY, repeat: 'one' });
+    expect(supported.notSent()).toHaveLength(0);
+    const plain = setup({});
+    await plain.run({ queue: 'plex:617243' });
+    expect(plain.notSent()).toHaveLength(0);
   });
 
   it('keeps shuffle as asked', async () => {

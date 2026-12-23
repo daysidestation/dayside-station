@@ -14,7 +14,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { listenWith } from '../../_lib/memory-http/playback-hub-memory-transport.mjs';
 
-import { HttpPlaybackHubAdapter } from "../../../__app_modules/media/media/server/adapters/playback-hub/HttpPlaybackHubAdapter.mjs";
+import { HttpPlaybackHubAdapter, FEATURES_TTL_MS, FEATURES_RETRY_MS } from "../../../__app_modules/media/media/server/adapters/playback-hub/HttpPlaybackHubAdapter.mjs";
 import { SlotStatus } from "../../../__app_modules/media/media/server/domain/playback-hub/value-objects/SlotStatus.mjs";
 import { CommandResult } from "../../../__app_modules/media/media/server/domain/playback-hub/value-objects/CommandResult.mjs";
 import { PlayCommand } from "../../../__app_modules/media/media/server/domain/playback-hub/value-objects/PlayCommand.mjs";
@@ -660,6 +660,67 @@ describe('HttpPlaybackHubAdapter', () => {
       const slots = await adapter.getStatus();
       expect(slots).toHaveLength(1);
       expect(adapter.features).toEqual([]);
+    });
+
+    it('a failed features read is retried after FEATURES_RETRY_MS, not after 5 minutes', async () => {
+      const hits = [];
+      let now = 1_000_000;
+      let featuresAnswer = [503, { error: 'busy' }];
+      const listening = await listenWith((req, res) => {
+        hits.push(req.url);
+        const [status, payload] = req.url === '/api/status' ? [200, STATUS]
+          : req.url === '/api/features' ? featuresAnswer : [404, {}];
+        res.statusCode = status;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(payload));
+      });
+      server = listening.server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub', now: () => now });
+      await adapter.getStatus();
+      expect(adapter.features).toEqual([]);
+      featuresAnswer = [200, { features: ['shuffle', 'start', 'repeat'] }];
+      now += FEATURES_RETRY_MS - 1;
+      await adapter.getStatus();
+      expect(hits.filter(h => h === '/api/features')).toHaveLength(1);
+      now += 1;
+      await adapter.getStatus();
+      expect(hits.filter(h => h === '/api/features')).toHaveLength(2);
+      expect(adapter.features).toEqual(['shuffle', 'start', 'repeat']);
+      expect(FEATURES_RETRY_MS).toBeLessThan(FEATURES_TTL_MS);
+    });
+
+    it('an unreachable hub on the first read does not leave features empty for 5 minutes', async () => {
+      let now = 1_000_000;
+      let reachable = false;
+      const calls = [];
+      const httpClient = {
+        requestRaw: async (method, url) => {
+          calls.push(url);
+          if (!reachable) throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+          return { status: 200, data: JSON.stringify({ features: ['start'] }), headers: {} };
+        }
+      };
+      adapter = new HttpPlaybackHubAdapter({ httpClient, baseUrl: 'http://hub', now: () => now });
+      expect(await adapter.refreshFeatures()).toEqual([]);
+      reachable = true;
+      now += FEATURES_RETRY_MS;
+      expect(await adapter.refreshFeatures()).toEqual(['start']);
+      // An answered read stands for the full TTL.
+      now += FEATURES_RETRY_MS;
+      await adapter.refreshFeatures();
+      expect(calls).toHaveLength(2);
+    });
+
+    it('a hub without /api/features (404) is an answer: not asked again inside the TTL', async () => {
+      const hits = [];
+      let now = 1_000_000;
+      const listening = await routed({ '/api/status': [200, STATUS] }, hits);
+      server = listening.server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub', now: () => now });
+      await adapter.getStatus();
+      now += FEATURES_RETRY_MS;
+      await adapter.getStatus();
+      expect(hits.filter(h => h === '/api/features')).toHaveLength(1);
     });
 
     it('status body carrying features inline is read without /api/features', async () => {

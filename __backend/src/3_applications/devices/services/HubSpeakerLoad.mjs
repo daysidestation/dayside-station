@@ -56,10 +56,10 @@
  *
  * Shuffle and a start item ride the command as `shuffle: true` and
  * `start: <content id>`: a `shuffle` item action or `shuffle=1` on the load
- * query shuffles; `start=<id>` names the item to begin at. SendHubCommand
- * destructures its input, so it ignores both until the hub path carries them
- * (TODO(BULBCAST B9): optional shuffle/start through PlayCommand and the hub
- * adapter; nothing here changes when that lands).
+ * query shuffles; `start=<id>` names the item to begin at. `start`,
+ * `startSeconds` and `repeat` are sent only to a hub that lists them
+ * (`sendHubCommand.supports`); one asked for and not sent is logged
+ * (`intent-not-sent`).
  *
  * A move onto a speaker (an adopt dispatch with the session's snapshot) is a
  * hub play of that session's queue: the current item's container as the
@@ -338,6 +338,16 @@ export class HubSpeakerLoad {
     let baseline = null;
     if (typeof watch?.current === 'function') {
       try { baseline = watch.current() ?? null; } catch { baseline = null; }
+    }
+    // Asked for, and the hub cannot take it: the cast goes without it. Said once
+    // per load, so a silent drop shows. Which fields, never what they named.
+    const dropped = [
+      ...(request.start && !hubStarts ? ['start'] : []),
+      ...(request.startSeconds !== undefined && !hubStarts ? ['startSeconds'] : []),
+      ...(request.repeat && this.#sendHubCommand.supports?.repeat !== true ? ['repeat'] : []),
+    ];
+    if (dropped.length) {
+      this.#logger.warn?.('wake-and-load.hub-speaker.intent-not-sent', { dispatchId, dropped });
     }
     let commandResult;
     try {

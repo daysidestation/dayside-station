@@ -39,8 +39,9 @@
  * Features: `features` is what the hub last said it supports. Read from
  * /api/status when its body carries them (an object `{slots, features}`),
  * otherwise from /api/features, fetched by getStatus() at most every
- * FEATURES_TTL_MS. Empty until seen: the hub and the backend deploy
- * separately, so nothing is assumed.
+ * FEATURES_TTL_MS (a read that got no answer: again after FEATURES_RETRY_MS).
+ * Empty until seen: the hub and the backend deploy separately, so nothing is
+ * assumed.
  */
 
 import { CommandResult } from "../../domain/playback-hub/value-objects/CommandResult.mjs";
@@ -113,6 +114,13 @@ export const COMMAND_TIMEOUT_SEC_DEFAULT = 30;
 /** How long a /api/features answer (or its absence) stands before asking again. */
 export const FEATURES_TTL_MS = 5 * 60 * 1000;
 
+/**
+ * How soon a features read that got no answer (unreachable, timeout, 5xx) is
+ * tried again. A failed read is never cached as "no features" for the TTL:
+ * until it is read, every cast starts at track 1 with repeat locked.
+ */
+export const FEATURES_RETRY_MS = 15 * 1000;
+
 const skipEntry = (color, reason, message) => (message ? { color, reason, message } : { color, reason });
 
 export class HttpPlaybackHubAdapter extends IPlaybackHubGateway {
@@ -123,6 +131,7 @@ export class HttpPlaybackHubAdapter extends IPlaybackHubGateway {
   /** @type {import('../../0_system/services/HttpClient.mjs').HttpClient} */ #httpClient;
   /** @type {string[]} */ #features = [];
   /** @type {number} epoch ms of the last features read (0 = never) */ #featuresAt = 0;
+  /** @type {boolean} whether the last features read got an answer */ #featuresAnswered = false;
   /** @type {() => number} */ #now;
 
   /**
@@ -165,21 +174,33 @@ export class HttpPlaybackHubAdapter extends IPlaybackHubGateway {
 
   /**
    * Ask the hub what it supports (GET /api/features), at most once per
-   * FEATURES_TTL_MS unless forced. A hub without the route (404) or one that
-   * cannot be reached leaves an empty list until the next try. Never throws.
+   * FEATURES_TTL_MS unless forced. An answer stands for the TTL: a list, or a
+   * hub without the route (404, an older hub: no features). A read that got
+   * no answer (unreachable, timeout, any other status) keeps what was known
+   * and is tried again after FEATURES_RETRY_MS. Never throws.
    * @param {{force?: boolean}} [opts]
    * @returns {Promise<string[]>}
    */
   async refreshFeatures({ force = false } = {}) {
-    if (!force && this.#featuresAt > 0 && this.#now() - this.#featuresAt < FEATURES_TTL_MS) {
+    const ttl = this.#featuresAnswered ? FEATURES_TTL_MS : FEATURES_RETRY_MS;
+    if (!force && this.#featuresAt > 0 && this.#now() - this.#featuresAt < ttl) {
       return this.features;
     }
+    // Stamped before the request so concurrent callers do not all ask; an
+    // unanswered read then waits only FEATURES_RETRY_MS.
     this.#featuresAt = this.#now();
     try {
       const response = await this.#request('GET', '/api/features', null);
-      const list = response.status === 200 ? response.body?.features : null;
-      this.#setFeatures(Array.isArray(list) ? list : []);
+      if (response.status === 200 || response.status === 404) {
+        const list = response.status === 200 ? response.body?.features : null;
+        this.#setFeatures(Array.isArray(list) ? list : []);
+        this.#featuresAnswered = true;
+      } else {
+        this.#featuresAnswered = false;
+        this.#logger.warn?.('playback-hub.features.unreadable', { status: response.status });
+      }
     } catch (err) {
+      this.#featuresAnswered = false;
       this.#logger.warn?.('playback-hub.features.unreadable', { error: err?.message, code: err?.code });
     }
     return this.features;
@@ -217,6 +238,7 @@ export class HttpPlaybackHubAdapter extends IPlaybackHubGateway {
     if (!Array.isArray(body) && Array.isArray(body.features)) {
       this.#setFeatures(body.features);
       this.#featuresAt = this.#now();
+      this.#featuresAnswered = true;
     } else {
       await this.refreshFeatures();
     }
