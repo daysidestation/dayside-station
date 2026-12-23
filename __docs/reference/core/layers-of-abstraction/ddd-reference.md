@@ -134,6 +134,7 @@ failure is reaching for a forgiving reader in a place that needs a strict one:
 | Read YAML where a missing file means "empty" but unreadable or corrupt must not | `loadYaml` (throws on `EACCES` and on malformed YAML) | `loadYamlSafe` for ledgers, wallets, anything that is later rewritten |
 | Read YAML where malformed content may be treated as absent (caches, optional config) | `loadYamlSafe` (null for missing or malformed; still throws when unreadable) | — |
 | Create only if absent, preserving `EEXIST` | `writeFileExclusive` | `writeFile` |
+| Read a small owner-only control file that must not be a link, shared or swapped mid-read | `readOwnedPrivateFile` | `readFile` |
 
 A ledger read with `readFile` turns a permissions failure into silent data loss, and
 a ledger read with `loadYamlSafe` turns a corrupt file into an empty one that the
