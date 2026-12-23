@@ -1,0 +1,129 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import path from 'node:path';
+import { createReceiverAcquisitionClient, listenRecordingSampleSocket } from '../../fitness/server/composition-receiver-acquisition.mjs';
+import {
+  acquireRecordingRuntimeOwnership, publishRecordingEquipment, publishRecordingPrograms, provisionRecordingGrantFile, readRecordingInput,
+} from './adapters/RecordingGrantFile.mjs';
+import { createRecordingWorkspaceFile, provisionRecordingWorkspaceFile } from './adapters/RecordingWorkspaceFile.mjs';
+import { inspectRecordingSelection, parseRecordingEquipment } from './application/RecordingEquipment.mjs';
+import { createRecordingPrograms } from './application/RecordingPrograms.mjs';
+import { createRecordingWorkspace } from './application/RecordingWorkspace.mjs';
+import { createRecordingGrantRuntime, publishRecordingReceiverTopology } from './composition.mjs';
+
+const text = input => input.bytes.toString('utf8');
+const digest = value => createHash('sha256').update(value).digest('hex');
+
+// Simulated equipment only. Filming with household hardware needs a separate
+// authorization, so no other mode is accepted.
+function controlRoot(recording) {
+  if (recording?.mode !== 'synthetic' || !path.isAbsolute(recording.root ?? '')) throw new Error('Synthetic recording runtime required');
+  return recording.root;
+}
+
+function programsFor(root, workspace) {
+  return createRecordingPrograms({ workspace, digest, readCatalog: () => text(readRecordingInput(path.join(root, 'programs.json'))) });
+}
+
+/** Prepare one private directory. Run once per station; it never resets one. */
+export function provisionRecordingRuntime(recording, { instanceId, generation = randomUUID() }) {
+  const root = controlRoot(recording);
+  provisionRecordingWorkspaceFile(root, { instanceId, generation });
+  provisionRecordingGrantFile(root);
+}
+
+export async function publishRecordingRuntimeInputs(recording, { equipmentFile, programsFile, topologyFile }) {
+  const root = controlRoot(recording);
+  const read = file => {
+    if (path.dirname(file) === root) throw new Error('Separate recording input required');
+    return readRecordingInput(file);
+  };
+  const equipment = equipmentFile && read(equipmentFile);
+  const programs = programsFile && read(programsFile);
+  const topology = topologyFile && read(topologyFile);
+  if (equipment) parseRecordingEquipment(text(equipment));
+  if (programs) programsFor(root).validateCatalog(text(programs));
+  if (topology) await publishRecordingReceiverTopology(root, topology.bytes, createReceiverAcquisitionClient(root));
+  if (programs) await publishRecordingPrograms(root, programs.bytes);
+  if (equipment) await publishRecordingEquipment(root, equipment.bytes);
+}
+
+export function createRecordingRuntime({ recording, receiverPort, workspaceStorage, readRecordingMetrics, now, leaseMs }) {
+  const root = controlRoot(recording);
+  const workspace = createRecordingWorkspace({ storage: workspaceStorage ?? createRecordingWorkspaceFile(root), newId: randomUUID });
+  const programs = programsFor(root, workspace);
+  const equipmentFile = path.join(root, 'equipment.json');
+
+  const { acceptRecordingSample, ...operations } = createRecordingGrantRuntime({
+    controlRoot: root, workspace, now, leaseMs,
+    receiverPort: receiverPort ?? createReceiverAcquisitionClient(root),
+    display: { createToken: () => randomBytes(32).toString('hex'), readMetrics: readRecordingMetrics },
+    withSelectionReadiness(scope, selection, operation) {
+      let pinned;
+      return operation(options => {
+        const program = programs.readApproved(scope, selection);
+        const current = readRecordingInput(equipmentFile);
+        if (pinned && (current.identity !== pinned.identity || !current.bytes.equals(pinned.bytes))) {
+          throw Object.assign(new Error('Recording equipment changed'), { code: 'RECORDING_READINESS_CHANGED' });
+        }
+        pinned ??= current;
+        return { ...inspectRecordingSelection(parseRecordingEquipment(text(current)), scope, selection),
+          programApproved: Boolean(program), participantId: 'popeye', ...(options?.includeProgram && program && { program }) };
+      });
+    },
+  });
+
+  return Object.freeze({
+    ...operations,
+    openOperatorScope: workspace.openScope,
+    advanceGeneration: workspace.advanceGeneration,
+    reviewPresentation: programs.reviewPresentation,
+    listenRecordingSamples: () => listenRecordingSampleSocket(root, acceptRecordingSample),
+  });
+}
+
+/**
+ * Take ownership of the directory, interrupt whatever a previous process left
+ * running, then accept samples. Leases expire here even when nobody asks.
+ */
+export async function listenRecordingRuntime({ recording, runtime, instanceId, checkEveryMs = 1_000 }) {
+  const ownership = await acquireRecordingRuntimeOwnership(controlRoot(recording));
+  let samples;
+  let watchdog;
+  let checking;
+  let closing;
+
+  function close() {
+    closing ??= (async () => {
+      clearInterval(watchdog);
+      await checking;
+      try { await samples?.close(); } finally { await ownership.release(); }
+    })();
+    return closing;
+  }
+
+  async function check() {
+    try { ownership.assertCurrent(); } catch {
+      // Another process may own this directory now. Stop taking its samples.
+      clearInterval(watchdog);
+      const lost = samples;
+      samples = undefined;
+      await lost.close();
+      return;
+    }
+    await runtime.checkInterruptions(instanceId);
+  }
+
+  try {
+    await runtime.recoverAfterRestart(instanceId);
+    ownership.assertCurrent();
+    samples = await runtime.listenRecordingSamples();
+    watchdog = setInterval(() => {
+      checking ??= check().catch(() => {}).finally(() => { checking = undefined; });
+    }, checkEveryMs);
+    watchdog.unref();
+    return Object.freeze({ close });
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
