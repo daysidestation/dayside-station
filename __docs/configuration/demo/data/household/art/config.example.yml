@@ -3,4 +3,5 @@
 collections:
   all: {}
   by-the-sea: { works: [demo-harbor-before-breakfast, demo-moon-over-the-boat-shed, demo-portrait-of-a-lighthouse] }
+  lantern-camp: { works: [demo-moon-over-the-boat-shed] }
   out-of-doors: { works: [demo-twelve-hills-and-a-kite, demo-the-long-green-field, demo-a-very-tall-tree] }
