@@ -111,6 +111,14 @@ to replace or forget it. Use a separate emulator identity with `-PemulatorInbox`
 A regular phone build suppresses the credential on an emulator. Until provisioning,
 the shell supplies an empty token.
 
+**No pairing step:** with `phone.builtInCredential: true` under `defaults:` in
+`devices/phone.yml`, the build carries `phone.token` from the private file, and the
+app is signed in as soon as it is installed. The build fails if the token is missing.
+Anyone who gets the APK can read the credential, so keep the APK private; to revoke,
+change the token at home and rebuild. A paired credential wins over the built-in one.
+When scoped sign-in is turned on, this phone needs a build or pairing with its new
+credential. Composed builds (`device.cli.mjs`) refuse the setting.
+
 **Debugging a phone build is over adb.** `adb logcat` for the app's log lines
 (tags starting `Dayside`), and, because every build is debuggable,
 `adb shell run-as dev.daysidestation.dayside.phone` for its files: the shell log is
@@ -167,7 +175,8 @@ None of these is in the repo. All go in the private tokens file.
 | `placeholders:` | `phone_link_host` | The site's host name only (lower case, no scheme, port or path). Used for the https link filter (`appLinks.host`) and for `links.origins` |
 | `placeholders:` | `phone_user` | The household user the phone acts for: 1 to 64 letters, digits, `.`, `_` or `-`. `identity.user`. A quick input's upload sends it, and sends nothing without it |
 
-The phone needs no top-level entry and no control token in that file. Two more
+The phone has no control token. Its own `phone.token` is read only with
+`phone.builtInCredential`. Two more
 settings exist with defaults that normally fit, and are set under `defaults:` in
 `devices/phone.yml` only when they do not: `identity.device` (sent as
 `X-Dayside-Device`; default `fleet:phone`; on an Android emulator either becomes

@@ -167,6 +167,7 @@ public final class PayloadLoader {
             store.enroll();
         } catch (IOException e) {
             lastError = e.getMessage();
+            shell.note("PAYLOAD", "not started: " + lastError);
             fencedStores.add(store.dir());
             return;
         }

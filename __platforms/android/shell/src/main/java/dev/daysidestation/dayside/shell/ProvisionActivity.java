@@ -15,8 +15,10 @@ public final class ProvisionActivity extends Activity {
 
     private boolean tablet;
 
+    /** A paired credential wins over the one this build carries. */
     static String phoneToken(Context context) {
-        return PHONE ? context.getSharedPreferences("phone", MODE_PRIVATE).getString(BuildConfig.PHONE_ORIGIN, "") : "";
+        return PHONE ? context.getSharedPreferences("phone", MODE_PRIVATE)
+                .getString(BuildConfig.PHONE_ORIGIN, BuildConfig.PHONE_CREDENTIAL) : "";
     }
 
     @Override protected void onCreate(Bundle state) {

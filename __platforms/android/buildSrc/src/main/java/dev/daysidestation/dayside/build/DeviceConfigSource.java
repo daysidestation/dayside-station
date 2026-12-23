@@ -88,8 +88,8 @@ public final class DeviceConfigSource {
         StringBuilder s = new StringBuilder("{");
         boolean first = true;
         for (Map.Entry<String, Object> e : defaults.entrySet()) {
-            // The shell consumes this enrollment flag before any payload starts.
-            if ("phone.bindingRequired".equals(e.getKey())) continue;
+            // The shell consumes these enrollment flags before any payload starts.
+            if ("phone.bindingRequired".equals(e.getKey()) || "phone.builtInCredential".equals(e.getKey())) continue;
             if (!first) s.append(',');
             first = false;
             s.append(quote(e.getKey())).append(':');

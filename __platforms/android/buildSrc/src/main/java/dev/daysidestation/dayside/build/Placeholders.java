@@ -17,6 +17,9 @@ import java.util.regex.Pattern;
  * `placeholders:` map of the private tokens file and substituted into string
  * defaults as {name}. Error messages never include a value.
  *
+ * The same file's {@code <device-id>.token} is available to a build that asks for it
+ * ({@code phone.builtInCredential}).
+ *
  * {name?} is an optional placeholder: it resolves to "" when the private file does not
  * have it, for a value the build can go without until the owner adds it (a home Wi-Fi
  * name, say). {name} without the mark fails the build when it is missing.
@@ -24,12 +27,17 @@ import java.util.regex.Pattern;
 public final class Placeholders {
     private static final Pattern TOKEN = Pattern.compile("\\{([a-z][a-z0-9_]*)(\\?)?\\}");
     private final Map<String, String> values;
+    private final Map<String, String> tokens;
 
-    private Placeholders(Map<String, String> values) { this.values = values; }
+    private Placeholders(Map<String, String> values, Map<String, String> tokens) {
+        this.values = values;
+        this.tokens = tokens;
+    }
 
     public static Placeholders load(File file) {
         Map<String, String> out = new HashMap<>();
-        if (file == null || !file.isFile()) return new Placeholders(out);
+        Map<String, String> tokens = new HashMap<>();
+        if (file == null || !file.isFile()) return new Placeholders(out, tokens);
         Object doc;
         try {
             doc = new Yaml(new SafeConstructor()).load(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
@@ -37,6 +45,10 @@ public final class Placeholders {
             throw new CatalogException("cannot read the private file: " + e.getClass().getSimpleName());
         }
         if (doc instanceof Map) {
+            for (Map.Entry<?, ?> e : ((Map<?, ?>) doc).entrySet()) {
+                Object token = e.getValue() instanceof Map ? ((Map<?, ?>) e.getValue()).get("token") : null;
+                if (token != null) tokens.put(String.valueOf(e.getKey()), String.valueOf(token));
+            }
             Object map = ((Map<?, ?>) doc).get("placeholders");
             if (map instanceof Map) {
                 for (Map.Entry<?, ?> e : ((Map<?, ?>) map).entrySet()) {
@@ -44,7 +56,16 @@ public final class Placeholders {
                 }
             }
         }
-        return new Placeholders(out);
+        return new Placeholders(out, tokens);
+    }
+
+    /** One device's token from the private file. A missing or malformed one fails the build, without its value. */
+    public String tokenFor(String deviceId) {
+        String token = tokens.get(deviceId);
+        if (token == null || !token.matches("[A-Za-z0-9_-]{32,}")) {
+            throw new CatalogException("'" + deviceId + "' builds its credential in, but the private file has no valid token for it");
+        }
+        return token;
     }
 
     /** The value of one placeholder, or null when the private file does not have it. */
