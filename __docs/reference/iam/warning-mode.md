@@ -55,6 +55,10 @@ warnings within a few seconds, so roles can be corrected while warning mode runs
 | `no_permission_for_topic` | A live-update topic has no reviewed permission. Roles and enrollment cannot fix this: the topic needs one in code. |
 | `rules_unavailable` | The rules could not decide, and enforcement would answer 503. |
 
+`screenArea` names the [shared screen area](shared-screens.md) that would allow the
+request once the screen is enrolled. `any` means every enrolled screen has it. No
+value means enrollment does not help.
+
 Entries hold route patterns, permission and role names, a device label and the app.
 They never hold a person's name, an address with its values, a body or a credential.
 

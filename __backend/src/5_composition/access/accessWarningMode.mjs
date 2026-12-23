@@ -9,6 +9,7 @@ import { runWithRequestContext } from '#system/runtime/requestContext.mjs';
 import { personalAccess } from '#api/middleware/personalAccess.mjs';
 import { roomOperation } from '#api/middleware/screenIdentityResolver.mjs';
 import { isAdminPath } from '#api/middleware/sensitiveBrowserAccess.mjs';
+import { sharedScreenArea } from '#apps/auth/sharedScreen.mjs';
 import { starterPolicy } from '#apps/auth/starterPolicy.mjs';
 import { createAccessFoundation, installedContracts } from './foundation.mjs';
 import { matchingAction } from './contractCatalog.mjs';
@@ -194,7 +195,9 @@ export function createJudge({ runtime, rules, appRoutes }) {
       : !rule.policy.callerKinds.includes('account') ? 'needs_enrolled_device_or_service'
         : !copy.authIdentity ? rule.policy.callerKinds.includes('device') ? 'sign_in_or_enrolled_device_required' : 'sign_in_required'
           : 'not_permitted';
-    return { ...about, effect: 'refuse', reason };
+    // Enrolling the screen would open this one. No role needs to change for it.
+    const screenArea = copy.authIdentity ? null : sharedScreenArea(row.mountedOperation ?? row.operation);
+    return { ...about, effect: 'refuse', reason, screenArea };
   };
 }
 

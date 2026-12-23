@@ -7,7 +7,7 @@
  * Never an address with its values, a body, a credential or a person's name.
  */
 const label = value => typeof value === 'string' && /^[A-Za-z0-9][\w.:-]{0,63}$/.test(value) ? value : null;
-const fields = ['route', 'permission', 'reason', 'needs', 'caller', 'roles', 'device', 'app'];
+const fields = ['route', 'permission', 'reason', 'needs', 'caller', 'roles', 'device', 'app', 'screenArea'];
 
 export class AccessWarnings {
   #rows = new Map();
@@ -28,7 +28,7 @@ export class AccessWarnings {
       route: outcome.route, permission: outcome.permission ?? null, reason: outcome.reason,
       needs: [...(outcome.needs ?? [])].sort().join(' or ') || null,
       caller: outcome.caller, roles: [...(outcome.roles ?? [])].map(label).filter(Boolean).sort().join(',') || null,
-      device: label(outcome.device), app: label(outcome.app),
+      device: label(outcome.device), app: label(outcome.app), screenArea: label(outcome.screenArea),
     };
     const key = JSON.stringify(fields.map(field => row[field]));
     const known = this.#rows.get(key);
