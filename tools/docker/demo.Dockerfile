@@ -15,6 +15,7 @@ RUN apk add --no-cache bash
 
 COPY --chown=node:node tools/config/ ./tools/config/
 COPY --chown=node:node __docs/configuration/demo/data/ ./demo-household/
+COPY --chown=node:node __docs/configuration/demo/content/ ./__docs/configuration/demo/content/
 COPY tools/docker/demo-entrypoint.sh /usr/src/app/
 RUN chmod +x /usr/src/app/demo-entrypoint.sh
 
