@@ -6,6 +6,6 @@
 # The server reads only each reader's `topic` (default: omr). The other keys
 # (Wi-Fi, server address, serial pins, NFC, buzzer, OTA password) are read by
 # the relay firmware tools when flashing a board; see
-# _extensions/omr-relay/config.example.yml for the full shape. Wi-Fi and OTA
+# __platforms/esp32/targets/omr-relay/config.example.yml for the full shape. Wi-Fi and OTA
 # passwords in this file are secrets: keep the real file out of version control.
 scanners: {}

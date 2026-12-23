@@ -352,13 +352,13 @@ export const operations = new Map([
       '__app_modules/wellness/fitness/services/fitness-controller/simulation.mjs',
     ],
     callers: {
-      '__app_modules/wellness/fitness/server/composition/fitnessApi.mjs': 'e6243a090b5b49ce3689e594968858f5ee18069ac5733a751b6349f4f9807fa3',
+      '__app_modules/wellness/fitness/server/composition/fitnessApi.mjs': '13070d0ad1b3c9ba0d70cd36133f61fe6edbed2d20392124e881b1370e7550cd',
     },
   }],
   ['tools/config/seed-demo-activity.mjs', {
-    digest: '00d97c325bd61f9084f3bf8f9958eed9e96aba38e0ea2d76694fc9e512389191',
+    digest: 'ad3bf0f98dacb278c9e0d1a74051f56ae45b32702928e0e1081f631513b6f0b5',
     type: 'tool', purpose: 'Demo marker in the rendered data directory named on the command line',
-    sites: ['read:355'],
+    sites: ['read:327'],
   }],
   ['__backend/src/0_system/utils/exclusiveFileLock.test.mjs', {
     digest: '2cb6260bbc304e88a215041dc3f93befa51b1e4f2a6777bfa656e4c8b4e10eac',
