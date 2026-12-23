@@ -88,9 +88,10 @@ export const CONFIRM_TIMEOUT_MS = 30000;
  */
 export const LINK_CEILING_MS = 90000;
 
-/** A playlist's identity: its items' ids, in order. */
-const queueIdentity = (snapshot) => (Array.isArray(snapshot?.queue?.items)
-  ? snapshot.queue.items.map((item) => item?.contentId ?? '').join('|') : '');
+/** A snapshot's queue item ids, normalized (bare and `plex:` ids are one item). */
+const queueIds = (snapshot) => (Array.isArray(snapshot?.queue?.items)
+  ? snapshot.queue.items.map((item) => hubPlayableContentId(item?.contentId) ?? item?.contentId ?? null).filter(Boolean)
+  : []);
 
 /** The hub lane colour of a speaker device, or null for anything else. */
 export function hubSpeakerColor(deviceId, device) {
@@ -386,8 +387,9 @@ export class HubSpeakerLoad {
    * command): the hub answers a cast at once and keeps playing the old playlist
    * while it fetches the new one, and the queue the bridge publishes is
    * refreshed only every 15 s. So the first item counts only when the speaker
-   * was idle (or unknown) before, or the queue's identity changed, or the
-   * current item changed, or the same item restarted (its position went back).
+   * was idle (or unknown) before, or the queue's head changed, or the current
+   * item moved off a real track of the old queue, or the same item restarted
+   * (its position went back); see `fresh`.
    * The playlist ref (`container`) counts only for a speaker idle before: the
    * hub names the new playlist from the tap on, while the old one still plays.
    *
@@ -409,17 +411,37 @@ export class HubSpeakerLoad {
     let ended = false; let unsubscribe = null; let cancelTimer = null;
     let failed = false; // `not-sounding` was reported; still watched until the ceiling
     let last = null; // the last live snapshot
-    const before = baseline && baseline.state !== 'idle' ? {
-      current: hubPlayableContentId(baseline.currentItem?.contentId) ?? baseline.currentItem?.contentId ?? null,
-      queue: queueIdentity(baseline),
-      position: Number.isFinite(baseline.position) ? baseline.position : null,
-    } : null;
-    /** This snapshot shows the cast's own playlist, not the one already playing. */
+    const before = (() => {
+      if (!baseline || baseline.state === 'idle') return null;
+      const ids = queueIds(baseline);
+      const current = hubPlayableContentId(baseline.currentItem?.contentId) ?? baseline.currentItem?.contentId ?? null;
+      return {
+        head: ids[0] ?? null,
+        current,
+        // A real track of the old queue; a playlist ref or lane fallback is not one.
+        track: current && ids.includes(current) ? current : null,
+        position: Number.isFinite(baseline.position) ? baseline.position : null,
+      };
+    })();
+    /**
+     * This snapshot shows the cast's own playlist, not the one already playing.
+     * The queue HEAD is compared, not the whole queue: a playlist that is still
+     * downloading only grows at its end. With no head before (an empty or
+     * failed queue read), the old current item stands in for it. A change of
+     * current item counts only from a real track of the old queue. The same
+     * item restarting (its position went back) counts: the same album cast again.
+     */
     const fresh = (snapshot, current) => {
       if (!before) return true;
-      if (queueIdentity(snapshot) !== before.queue) return true;
-      if (current !== before.current) return true;
-      return before.position !== null && Number.isFinite(snapshot.position) && snapshot.position < before.position;
+      const head = queueIds(snapshot)[0] ?? null;
+      if (before.head !== null) {
+        if (head !== null && head !== before.head) return true;
+      } else if (head !== null && before.current && !before.current.startsWith('playback-hub:') && head !== before.current) {
+        return true;
+      }
+      if (before.track && current !== before.track) return true;
+      return current === before.current && before.position !== null
+        && Number.isFinite(snapshot.position) && snapshot.position < before.position;
     };
     const watch = {
       dispatchId,

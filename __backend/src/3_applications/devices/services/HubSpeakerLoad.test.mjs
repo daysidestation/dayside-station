@@ -448,6 +448,43 @@ describe('HubSpeakerLoad watches a delivered cast until the speaker sounds it', 
       expect(quiet.after().at(-1)).toMatchObject({ status: 'confirmed', matchedBy: 'container' });
     });
 
+    it('the old playlist growing while it downloads ([a1] then [a1, a2], a1 still playing) never confirms', async () => {
+      const w = watchSetup();
+      w.setBaseline(sounding('plex:700001', { queue: ['plex:700001'] }));
+      await w.cast({ queue: 'plex:617243' });
+      w.publish(sounding('plex:700001', { queue: OLD }));
+      w.publish(sounding('plex:700001', { queue: [...OLD, 'plex:700003'] }));
+      expect(steps(w.after())).not.toContain('playback:confirmed');
+      w.publish(sounding('plex:617793', { queue: NEW }));
+      expect(w.after().at(-1)).toMatchObject({ status: 'confirmed', matchedBy: 'first-item' });
+    });
+
+    it('a baseline caught before the hub named its track (the playlist ref) is no evidence when the track is named', async () => {
+      const w = watchSetup();
+      w.setBaseline(sounding('plex:700000', { queue: OLD }));
+      await w.cast({ queue: 'plex:617243' });
+      w.publish(sounding('plex:700001', { queue: OLD }));
+      expect(steps(w.after())).not.toContain('playback:confirmed');
+    });
+
+    it('a baseline playing with an empty queue read: the old track heading the queue once read never confirms', async () => {
+      const w = watchSetup();
+      w.setBaseline(sounding('plex:700001', { queue: [] }));
+      await w.cast({ queue: 'plex:617243' });
+      w.publish(sounding('plex:700001', { queue: OLD }));
+      expect(steps(w.after())).not.toContain('playback:confirmed');
+      w.publish(sounding('plex:617793', { queue: NEW }));
+      expect(w.after().at(-1)).toMatchObject({ status: 'confirmed', matchedBy: 'first-item' });
+    });
+
+    it('a speaker idle before the cast confirms on the first item at once', async () => {
+      const w = watchSetup();
+      w.setBaseline(idle());
+      await w.cast({ queue: 'plex:617243' });
+      w.publish(sounding('plex:617793', { queue: NEW }));
+      expect(w.after().at(-1)).toMatchObject({ status: 'confirmed', matchedBy: 'first-item' });
+    });
+
     it('a start-item cast is unchanged: the start item confirms whatever played before', async () => {
       const w = watchSetup();
       w.setBaseline(sounding('plex:617794', { queue: NEW }));

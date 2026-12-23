@@ -219,4 +219,25 @@ describe('a speaker cast narrates its stages and lands on started', () => {
     await settle();
     expect(w.startStatus.get(DEVICE_ID)).toMatchObject({ phase: 'started', contentId: 'plex:617793' });
   });
+  it('the old playlist still downloading (its queue grows, its first track plays) never confirms a no-start cast', async () => {
+    const w = makeWorld();
+    const settle = async () => { for (let i = 0; i < 10; i += 1) await Promise.resolve(); };
+    w.setHubQueue(['700001']);
+    w.lane({ ...playing('700001', 'Old first track', '700000'), playlist_pos: 0, playlist_count: 1 });
+    await settle();
+    w.advance(1000);
+    await w.svc.execute(DEVICE_ID, { queue: 'plex:617243' }, { dispatchId: 'd-1' });
+    // The old download adds its next tracks; the bridge reads the longer queue.
+    w.setHubQueue(['700001', '700002', '700003']);
+    w.advance(QUEUE_REFRESH_MS); w.lane({ ...playing('700001', 'Old first track', '617243'), playlist_pos: 0, playlist_count: 3 });
+    await settle();
+    const last = w.bus.published.filter((p) => p.topic === `device-state:${DEVICE_ID}`).at(-1).payload.snapshot;
+    expect(last.queue.items.map((i) => i.contentId)).toEqual(['plex:700001', 'plex:700002', 'plex:700003']);
+    expect(w.startStatus.get(DEVICE_ID).phase).toBe('delivered');
+    // The new playlist loads: a different head.
+    w.setHubQueue(['617793', '617794']);
+    w.advance(QUEUE_REFRESH_MS); w.lane({ ...playing('617793', 'New first track'), playlist_pos: 0, playlist_count: 2 });
+    await settle();
+    expect(w.startStatus.get(DEVICE_ID)).toMatchObject({ phase: 'started', contentId: 'plex:617793' });
+  });
 });
