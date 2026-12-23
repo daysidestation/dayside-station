@@ -2595,7 +2595,8 @@ export class FitnessSession {
       return false;
     }
     const nowDate = new Date();
-    const now = Number.isFinite(Number(requestedStartTime)) ? Number(requestedStartTime) : nowDate.getTime();
+    // null/'' coerce to 0 and used to pass isFinite: a caller with no start time got epoch 0.
+    const now = (requestedStartTime != null && requestedStartTime !== '' && Number.isFinite(Number(requestedStartTime))) ? Number(requestedStartTime) : nowDate.getTime();
     this.sessionTimestamp = requestedSessionId ? String(requestedSessionId).replace(/^fs_/, '') : formatSessionId(nowDate);
     this.sessionId = requestedSessionId || `fs_${this.sessionTimestamp}`;
     this._liveSessionRole = liveSessionRole;
@@ -3290,6 +3291,9 @@ export class FitnessSession {
       transportSilenceMs: this.deviceManager?.lastPacketAt ? now - this.deviceManager.lastPacketAt : null
     });
 
+    // Final state, while rings and series still exist (reset() below drops them).
+    this._logSessionCheckpoint('end', { reason });
+
     let sessionData = null;
     try {
       if (this.treasureBox) {
@@ -3896,6 +3900,11 @@ export class FitnessSession {
         });
       }
 
+      // Recovery record: who earned what, every ~minute (12 ticks at 5s).
+      if (this._tickTimerTickCount % 12 === 0) {
+        this._logSessionCheckpoint('periodic');
+      }
+
       // TELEMETRY: Health check every 60 ticks (~5 min at 5s interval)
       if (this._tickTimerTickCount % 60 === 0) {
         this._logTickTimerHealth();
@@ -3922,6 +3931,64 @@ export class FitnessSession {
 
       clearInterval(this._tickTimer);
       this._tickTimer = null;
+    }
+  }
+
+  /**
+   * DISASTER RECOVERY: ship the session's state to the log store.
+   * On 2026-12-22 a 25-minute session was reduced to a 60 s file because every
+   * save was refused, and nothing outside the browser knew who had earned what.
+   * One compact line per participant lets a lost session be rebuilt from logs:
+   * rings, last zone, and heart-rate stats (never the raw series).
+   * @param {'periodic'|'end'} kind
+   * @param {Object} [extra]
+   */
+  _logSessionCheckpoint(kind, extra = {}) {
+    try {
+      if (!this.sessionId) return;
+      const series = this.timeline?.series || {};
+      const live = new Map((this.treasureBox?.getLiveSnapshot?.() || []).map(row => [row.userId, row]));
+      const lastOf = (key) => {
+        const arr = series[key];
+        if (!Array.isArray(arr)) return null;
+        for (let i = arr.length - 1; i >= 0; i--) if (arr[i] != null) return arr[i];
+        return null;
+      };
+      // In memory, per-person series are keyed `user:<id>:<metric>`.
+      const ids = new Set(live.keys());
+      Object.keys(series).forEach(key => {
+        const m = /^user:(.+):heart_rate$/.exec(key);
+        if (m) ids.add(m[1]);
+      });
+      const participants = {};
+      ids.forEach(id => {
+        const hrs = (series[`user:${id}:heart_rate`] || []).filter(v => Number.isFinite(v));
+        const row = live.get(id);
+        participants[id] = {
+          rings: Math.max(row?.totalRings ?? 0, Number(lastOf(`user:${id}:rings_total`)) || 0),
+          zone: row?.zoneId ?? lastOf(`user:${id}:zone_id`),
+          hrLast: row?.lastHR ?? (hrs.length ? hrs[hrs.length - 1] : null),
+          hrSamples: hrs.length,
+          hrMin: hrs.length ? Math.min(...hrs) : null,
+          hrMax: hrs.length ? Math.max(...hrs) : null,
+          hrAvg: hrs.length ? Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length) : null,
+        };
+      });
+      getLogger().info('fitness.session.checkpoint', {
+        kind,
+        sessionId: this.sessionId,
+        startTime: this.startTime,
+        elapsedMs: Date.now() - (this.startTime || Date.now()),
+        tickCount: this._tickTimerTickCount ?? null,
+        totalRings: this.treasureBox?.totalRings ?? 0,
+        buckets: this.treasureBox?.summary?.buckets ?? null,
+        participants: JSON.stringify(participants),
+        lastSuccessfulSaveAt: this._persistenceManager?.lastSuccessfulSaveAt || 0,
+        writeForbidden: this._persistenceManager?.writeForbidden === true,
+        ...extra,
+      });
+    } catch (err) {
+      getLogger().warn('fitness.session.checkpoint_failed', { message: err?.message });
     }
   }
 
