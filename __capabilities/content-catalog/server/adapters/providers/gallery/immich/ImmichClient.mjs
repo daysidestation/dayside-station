@@ -256,6 +256,27 @@ export class ImmichClient {
   }
 
   /**
+   * Ids of every asset carrying a tag. Reads the metadata search page by page:
+   * the tag endpoint does not list assets on current Immich releases.
+   * @param {string} tagId
+   * @returns {Promise<Set<string>>}
+   */
+  async getTaggedAssetIds(tagId, { pageSize = 1000 } = {}) {
+    const ids = new Set();
+    for (let page = 1; page; ) {
+      const response = await this.#httpClient.post(`${this.#host}/api/search/metadata`,
+        { tagIds: [tagId], page, size: pageSize }, { headers: this.#getHeaders() });
+      const assets = response.data?.assets;
+      if (!Array.isArray(assets?.items)) throw new Error('Immich tag search returned no asset list');
+      for (const asset of assets.items) ids.add(asset.id);
+      const next = Number(assets.nextPage) || null;
+      if (next !== null && next <= page) throw new Error('Immich tag search did not advance');
+      page = next;
+    }
+    return ids;
+  }
+
+  /**
    * Get assets with a specific tag
    * @param {string} tagId - Tag ID
    * @returns {Promise<Array>}

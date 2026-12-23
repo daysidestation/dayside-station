@@ -1,5 +1,6 @@
 // Infrastructure registry for content-source adapter instances.
 import { validateAdapter } from "../application/ports/IContentSource.mjs";
+import { guardContentSource } from "./guardContentSource.mjs";
 
 /**
  * Registry for content source adapters.
@@ -18,7 +19,15 @@ export class ContentSourceRegistry {
   /** @type {Map<string, string[]>} provider → [sources] */
   #providerIndex = new Map();
 
-  constructor() {
+  #currentAccess;
+
+  /**
+   * @param {Object} [options]
+   * @param {() => object|null} [options.currentAccess] the current caller's content
+   *   limits. Every registered source is then read through them.
+   */
+  constructor({ currentAccess = null } = {}) {
+    this.#currentAccess = currentAccess;
     // Legacy public property for backward compatibility
     this.adapters = new Map();
     this.prefixMap = this.#prefixMap;
@@ -33,6 +42,7 @@ export class ContentSourceRegistry {
    */
   register(adapter, metadata = {}) {
     validateAdapter(adapter);
+    if (this.#currentAccess) adapter = guardContentSource(adapter, { current: this.#currentAccess });
 
     const source = adapter.source;
     const { category, provider } = metadata;

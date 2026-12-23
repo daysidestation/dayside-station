@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
 import { isResourceId } from '#domains/access/value-objects/ResourceRef.mjs';
 import { ValidationError } from '#domains/core/errors/index.mjs';
+import { effectiveContentRules, validateContentRules } from './contentRules.mjs';
 
 const builtIns = ['owner', 'admin', 'member'];
 const harnessRoles = ['oculusDei', 'spiritusDei', 'manusDei', 'incarnatioDei', 'angelusDei', 'tempusDei', 'verbumDei', 'opusDei'];
@@ -57,7 +58,7 @@ function roleModel(policy, permissions, validatePermissions) {
   const services = new Set(permissions.map(p => p.serviceId));
   const definitions = new Map(builtIns.map(id => [id, { id, name: id, direct: [], parents: [], selectors: [] }]));
   for (const role of roles) {
-    if (!only(role, ['id', 'name', 'direct', 'parents', 'selectors']) || !isAccessIdentifier(role.id)
+    if (!only(role, ['id', 'name', 'direct', 'parents', 'selectors', 'content']) || !isAccessIdentifier(role.id)
         || definitions.has(role.id) || harnessRoles.includes(role.id)
         || typeof role.name !== 'string' || !role.name.trim()
         || !uniqueIds(role.direct) || !uniqueIds(role.parents)
@@ -72,6 +73,7 @@ function roleModel(policy, permissions, validatePermissions) {
           || (entry.effects !== '*' && (!uniqueIds(entry.effects) || !entry.effects.length
             || entry.effects.some(effect => !ordinaryEffects.includes(effect))))) invalid('Invalid service selector');
     }
+    if (role.content !== undefined) validateContentRules(role.content);
     definitions.set(role.id, role);
   }
   const groupMap = new Map();
@@ -146,9 +148,11 @@ function roleModel(policy, permissions, validatePermissions) {
     assignments, groupMap, byAction, definitions,
     summaries: [...definitions.values()].map(role => {
       const { entries, future, futureActions } = walk(role.id);
+      const content = effectiveContentRules(role.id, [...definitions.values()]);
       return { id: role.id, name: role.name, parents: [...role.parents],
         direct: [...new Set(entries.filter(entry => entry.path.length === 1).map(entry => entry.action))],
-        inherited: entries.filter(entry => entry.path.length > 1), future, futureActions };
+        inherited: entries.filter(entry => entry.path.length > 1), future, futureActions,
+        ...(content ? { content } : {}) };
     }),
   };
 }
@@ -253,4 +257,17 @@ export function expandRoleGrants(policy, permissions, ctx, simulatedRole = null)
     expandFor({ kind: 'account', id: ctx.deviceOwner.accountId });
   }
   return grants;
+}
+
+/**
+ * The content limits on one caller: one set for each assigned role that has
+ * them. Roles without limits add nothing, so an ordinary extra role never lifts
+ * a limit. Only an explicit `unrestricted` does.
+ */
+export function contentRulesFor(policy, permissions, ctx) {
+  if (!ctx.actor?.id || !ctx.householdId || policy.householdId !== ctx.householdId) return [];
+  const { assignments, groupMap, summaries } = roleModel(policy, permissions, false);
+  const member = eligibleMembership(ctx, ctx.actor);
+  const held = new Set(assignments.filter(row => assignedTo(row.subject, ctx.actor, member, groupMap)).map(row => row.roleId));
+  return summaries.filter(role => role.content && held.has(role.id)).map(role => role.content);
 }

@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import { AppChrome, Button, EmptyState, ErrorState, LoadingState, Select } from '@/lib/ui';
+import { AppChrome, useCompactViewport } from '@/lib/ui';
+import { useHotkey } from '@/lib/hooks/useHotkey.js';
 import LoginScreen from '@/modules/Auth/LoginScreen.jsx';
 import getLogger from '@/lib/logging/Logger.js';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { DaysideAPI } from '@/lib/api.mjs';
+import NotebookRail, { NotebookSelect } from './NotebookRail.jsx';
+import NoteList from './NoteList.jsx';
+import NoteReader, { ReaderMessage } from './NoteReader.jsx';
 import './NotesApp.scss';
 
 const base = '/api/v1/notes';
@@ -16,6 +18,8 @@ let _logger;
 const logger = () => (_logger ??= getLogger().child({ component: 'notes' }));
 
 const RETRY_SECONDS = [2, 4, 8, 30];
+const INBOX = 'Inbox';
+const SEARCH_DEBOUNCE_MS = 250;
 const MISSING_WORDS = {
   data_api_url: 'the Joplin address',
   data_api_token: 'the Joplin access token',
@@ -44,6 +48,11 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
   const { key: locationKey } = useLocation();
   const handledCapture = useRef(null);
   const [notes, setNotes] = useState(null);
+  // The whole list, kept apart from search results so the rail counts never shrink during a search.
+  const [allNotes, setAllNotes] = useState(null);
+  const allNotesStale = useRef(false);
+  const [creatingInbox, setCreatingInbox] = useState(false);
+  const [inboxError, setInboxError] = useState(null);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [folder, setFolder] = useState('');
@@ -57,6 +66,29 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
   const [opening, setOpening] = useState(null);
   const readRequest = useRef(null);
   const originalDraft = useRef(null);
+  const searchRef = useRef(null);
+  // Below the tablet breakpoint one pane shows at a time: the list, or the reader/editor.
+  const compact = useCompactViewport();
+
+  // Search as you type: the list follows the field 250 ms after the last key.
+  // Enter commits at once; an emptied field restores the full list at once.
+  useEffect(() => {
+    const next = search.trim();
+    if (next === query) return undefined;
+    if (!next) { setQuery(''); return undefined; }
+    const timer = setTimeout(() => setQuery(next), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [search, query]);
+
+  useEffect(() => {
+    if (query) logger().debug('notes.search', { length: query.length });
+  }, [query]);
+
+  useHotkey('/', () => {
+    if (!searchRef.current) return false;
+    searchRef.current.focus();
+    return undefined;
+  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -64,15 +96,23 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
     let timer = null;
     let attempt = 0;
     setLoadIssue(null);
+    const sorted = list => list.notes.toSorted((a, b) => b.updated_time - a.updated_time);
     const load = () => {
+      // A search only refetches the whole list when a save or trash has changed it.
+      const refreshAll = query && allNotesStale.current;
       Promise.all([
         DaysideAPI(path, {}, 'GET', { signal: controller.signal }),
         DaysideAPI(`${base}/notebooks`, {}, 'GET', { signal: controller.signal }),
-      ]).then(([list, folders]) => {
+        refreshAll ? DaysideAPI(base, {}, 'GET', { signal: controller.signal }) : null,
+      ]).then(([list, folders, whole]) => {
         if (controller.signal.aborted) return;
         if (attempt) logger().info('notes.load.recovered', { attempts: attempt });
         setLoadIssue(null);
-        setNotes(list.notes.toSorted((a, b) => b.updated_time - a.updated_time));
+        setNotes(sorted(list));
+        if (!query || whole) {
+          setAllNotes(sorted(whole ?? list));
+          allNotesStale.current = false;
+        }
         setNotebooks(folders.notebooks);
       }).catch(error => {
         if (controller.signal.aborted || error?.name === 'AbortError') return;
@@ -156,6 +196,33 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
     }
   }
 
+  /**
+   * Make the Inbox notebook (the server answers an existing one rather than a
+   * second), then write in it: into the open draft when there is one, else a new note.
+   */
+  async function createInbox() {
+    if (creatingInbox) return;
+    setCreatingInbox(true);
+    setInboxError(null);
+    try {
+      const { notebook, created } = await DaysideAPI(`${base}/notebooks`, { title: INBOX }, 'POST');
+      logger().info('notes.notebook.created', { reused: !created });
+      setNotebooks(list => (list?.some(item => item.id === notebook.id) ? list : [...(list ?? []), notebook]));
+      if (draft) setDraft(current => ({ ...current, parent_id: notebook.id }));
+      else {
+        resetReader();
+        setNote(null);
+        editDraft({ title: '', body: '', parent_id: notebook.id });
+      }
+      setRevision(value => value + 1);
+    } catch (error) {
+      logger().warn('notes.notebook.create.failed', { status: error?.status ?? null });
+      setInboxError("Couldn't create the Inbox. Try again.");
+    } finally {
+      setCreatingInbox(false);
+    }
+  }
+
   function newNote() {
     if (!leaveEditor()) return;
     resetReader();
@@ -172,6 +239,7 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
       const saved = await DaysideAPI(note ? notePath(note.id) : base, draft, note ? 'PUT' : 'POST');
       setNote(saved);
       setDraft(null);
+      allNotesStale.current = true;
       setRevision(value => value + 1);
     } catch (error) {
       setActionError(error);
@@ -187,6 +255,7 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
     try {
       await DaysideAPI(notePath(note.id), {}, 'DELETE');
       setNote(null);
+      allNotesStale.current = true;
       setRevision(value => value + 1);
     } catch (error) {
       setActionError(error);
@@ -202,75 +271,94 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
   const visibleNotes = notes?.filter(item => !folder || item.parent_id === folder);
   const source = note?.source_url && URL.canParse(note.source_url) ? new URL(note.source_url) : null;
   const sourceHref = source && ['http:', 'https:'].includes(source.protocol) ? source.href : null;
+  const retry = () => setRevision(value => value + 1);
 
-  return <AppChrome title="Notes"><section className="notes-app" aria-label="Joplin notes">
-    <aside className="notes-app__list">
-      <form onSubmit={event => { event.preventDefault(); setQuery(search.trim()); }}>
-        <label>Search notes<input type="search" value={search} onChange={event => {
-          setSearch(event.target.value);
-          if (!event.target.value) setQuery('');
-        }} /></label>
-        <Button type="submit" density="compact">Search</Button>
-      </form>
-      <Select aria-label="Filter by notebook" value={folder} onChange={event => setFolder(event.target.value)}>
-        <option value="">All notebooks</option>
-        {notebookOptions}
-      </Select>
-      <Button onClick={newNote} disabled={!notebooks?.length || busy}>New note</Button>
-      {loadIssue?.kind === 'setup' ? <EmptyState title="Notes isn't connected yet"
-          hint={`Still needed: ${missingWords(loadIssue.missing)}.`}
-          action={{ label: 'Check again', onClick: () => setRevision(value => value + 1) }} />
-        : loadIssue?.kind === 'auth' ? <>
-          <EmptyState title="Sign in to open Notes" />
-          <LoginScreen onLogin={() => setRevision(value => value + 1)} />
-        </>
-        : <>
-          {loadIssue?.kind === 'reconnecting' && <p role="status" className="notes-app__reconnecting">Reconnecting…</p>}
-          {!visibleNotes ? (loadIssue ? null : <LoadingState label="notes" />)
-        : !visibleNotes.length ? (query || folder
-          ? <EmptyState title="No notes found" />
-          : <EmptyState title="No notes yet" hint="Press New note to write your first one." />)
-        : <ul>{visibleNotes.map(item => <li key={item.id}>
-          <Button bare disabled={busy} aria-current={note?.id === item.id ? 'true' : undefined} onClick={() => openNote(item.id)}>
-            <strong>{item.title || 'Untitled'}</strong>
-            <small>{[notebookName(item.parent_id), item.updated_time ? new Date(item.updated_time).toLocaleDateString() : ''].filter(Boolean).join(' · ')}</small>
-          </Button>
-        </li>)}</ul>}
-        </>}
-    </aside>
-    <div className="notes-app__reader">
-      {actionError && <p role="alert">{actionError.message}</p>}
-      {draft ? <form onSubmit={save}>
-        <label>Title<input required value={draft.title} disabled={busy}
-          onChange={event => setDraft({ ...draft, title: event.target.value })} /></label>
-        <label>Notebook<Select required value={draft.parent_id} disabled={busy}
-          onChange={event => setDraft({ ...draft, parent_id: event.target.value })}>
-          <option value="">Choose a notebook</option>
-          {notebookOptions}
-        </Select></label>
-        <label>Markdown<textarea rows={14} value={draft.body} disabled={busy}
-          onChange={event => setDraft({ ...draft, body: event.target.value })} /></label>
-        <div className="notes-app__actions">
-          <Button type="submit" busy={busy} disabled={!draft.title.trim() || !draft.parent_id}>Save</Button>
-          <Button variant="secondary" disabled={busy} onClick={() => {
-            if (leaveEditor()) { setDraft(null); setActionError(null); }
-          }}>Cancel</Button>
-        </div>
-      </form> : opening ? <LoadingState label="note" />
-        : detailError ? <ErrorState label="Note" error={detailError.error} onRetry={() => openNote(detailError.id)} />
-        : note ? <article>
-          <h2>{note.title || 'Untitled'}</h2>
-          {notebookName(note.parent_id) && <p>{notebookName(note.parent_id)}</p>}
-          {sourceHref && <p><a href={sourceHref} target="_blank" rel="noreferrer">Source</a></p>}
-          <div className="notes-app__actions">
-            <Button disabled={busy} onClick={() => {
-              setActionError(null);
-              editDraft({ title: note.title ?? '', body: note.body ?? '', parent_id: note.parent_id ?? '' });
-            }}>Edit</Button>
-            <Button variant="secondary" busy={busy} onClick={trash}>Move to Trash</Button>
-          </div>
-          <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml>{note.body}</ReactMarkdown>
-        </article> : <EmptyState title="Select a note" />}
-    </div>
+  if (loadIssue?.kind === 'setup' || loadIssue?.kind === 'auth') {
+    return <AppChrome title="Notes"><section className="notes-app notes-app--blocked" aria-label="Joplin notes">
+      {loadIssue.kind === 'setup'
+        ? <ReaderMessage title="Notes isn't connected yet" hint={`Still needed: ${missingWords(loadIssue.missing)}.`}
+          action={{ label: 'Check again', onClick: retry }} />
+        : <div className="notes-app__auth">
+          <ReaderMessage title="Sign in to open Notes" />
+          <LoginScreen onLogin={retry} />
+        </div>}
+    </section></AppChrome>;
+  }
+
+  if (notebooks?.length === 0 && !draft) {
+    return <AppChrome title="Notes"><section className="notes-app notes-app--blocked" aria-label="Joplin notes">
+      <ReaderMessage title="Start your notes" hint="Every note lives in a notebook, and there are none yet."
+        action={{ label: 'Create Inbox and write a note', onClick: createInbox, primary: true, icon: 'plus', busy: creatingInbox }}
+        error={inboxError} />
+    </section></AppChrome>;
+  }
+
+  const empty = !visibleNotes ? null
+    : !visibleNotes.length ? (query || folder
+      ? { title: 'No notes found', hint: query ? `Nothing matches “${query}”.` : 'This notebook is empty.' }
+      : { title: 'No notes yet', hint: 'Press New note to write your first one.' })
+    : { title: 'Select a note', hint: 'Choose a note from the list, or press / to search.' };
+
+  const selectFolder = id => {
+    logger().debug('notes.notebook.select', { all: !id });
+    setFolder(id);
+  };
+  const readerOpen = Boolean(draft || note || opening || detailError);
+  const showList = !compact || !readerOpen;
+  const showReader = !compact || readerOpen;
+  const backToList = () => {
+    if (draft) {
+      if (!leaveEditor()) return;
+      setDraft(null);
+    }
+    resetReader();
+    setNote(null);
+    logger().debug('notes.pane.back', {});
+  };
+
+  return <AppChrome title="Notes"><section className={`notes-app${compact ? ' notes-app--single' : ''}`} aria-label="Joplin notes">
+    {!compact && <NotebookRail notebooks={notebooks} notes={allNotes ?? notes} folder={folder} onSelect={selectFolder} />}
+    {showList && <NoteList ref={searchRef}
+      title={(folder && notebookName(folder)) || 'All notes'}
+      picker={compact ? <NotebookSelect notebooks={notebooks} notes={allNotes ?? notes} folder={folder} onSelect={selectFolder} /> : null}
+      empty={compact && visibleNotes?.length === 0 ? empty : null}
+      search={search}
+      onSearchChange={setSearch}
+      onSearchSubmit={() => setQuery(search.trim())}
+      onSearchClear={() => { setSearch(''); setQuery(''); }}
+      notes={visibleNotes}
+      loading={!visibleNotes && !loadIssue}
+      reconnecting={loadIssue?.kind === 'reconnecting'}
+      selectedId={note?.id ?? opening}
+      busy={busy}
+      notebookName={notebookName}
+      onOpen={openNote}
+      onNew={newNote}
+      newDisabled={busy}
+      newPrimary={!draft} />}
+    {showReader && <NoteReader
+      onBack={compact ? backToList : null}
+      draft={draft}
+      onDraftChange={setDraft}
+      onSave={save}
+      onCancel={() => { if (leaveEditor()) { setDraft(null); setActionError(null); } }}
+      busy={busy}
+      opening={opening}
+      detailError={detailError}
+      onRetry={() => openNote(detailError.id)}
+      note={note}
+      actionError={actionError}
+      notebookOptions={notebookOptions}
+      onCreateInbox={createInbox}
+      creatingInbox={creatingInbox}
+      inboxError={inboxError}
+      notebookName={notebookName}
+      sourceHref={sourceHref}
+      onEdit={() => {
+        setActionError(null);
+        editDraft({ title: note.title ?? '', body: note.body ?? '', parent_id: note.parent_id ?? '' });
+      }}
+      onTrash={trash}
+      empty={empty} />}
   </section></AppChrome>;
 }

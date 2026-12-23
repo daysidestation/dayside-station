@@ -5,8 +5,8 @@ import { UiIcon } from './UiIcon.jsx';
 it('provides the shared navigation and action icon names as decorative SVGs', () => {
   const names = [
     'back', 'brain', 'calendar', 'car', 'chart', 'close', 'coach', 'dashboard',
-    'diamond', 'expand', 'folder', 'fuel', 'heart', 'home', 'mosaic', 'pause', 'pin', 'play', 'plus', 'search',
-    'service', 'settings', 'shield', 'target', 'timeline', 'television', 'video',
+    'diamond', 'edit', 'expand', 'external', 'folder', 'fuel', 'heart', 'home', 'mosaic', 'notebook', 'notes', 'pause', 'pin', 'play', 'plus', 'search',
+    'service', 'settings', 'shield', 'target', 'timeline', 'television', 'trash', 'video',
   ];
   const { container } = render(<div>{names.map(name => <UiIcon key={name} name={name} />)}</div>);
   const icons = container.querySelectorAll('svg');

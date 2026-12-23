@@ -135,7 +135,7 @@ const GamesIndex = () => {
         <Card key={c.id} padding="sm" withBorder component={Link} to={`/admin/content/games/${encodeURIComponent(c.localId || c.id?.split(':')[1])}`}>
           <Group justify="space-between">
             <Text fw={500}>{c.title}</Text>
-            <Badge>{c.metadata?.gameCount || 0} games</Badge>
+            <Badge>{c.childCount || 0} games</Badge>
           </Group>
         </Card>
       ))}

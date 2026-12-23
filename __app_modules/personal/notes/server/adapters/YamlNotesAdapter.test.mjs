@@ -10,7 +10,7 @@ function setup(document = null) {
   const adapter = new YamlNotesAdapter({ dataService: { user }, username: 'sam', clock: () => 500, nextId: () => 'f'.repeat(32) });
   return { adapter, files };
 }
-const note = { id: 'a'.repeat(32), parent_id: 'b', title: 'Rope', body: 'Two knots', created_time: 1, updated_time: 1, seed: 'dayside-demo' };
+const note = { id: 'a'.repeat(32), parent_id: 'b', title: 'Rope', body: 'Two knots', created_time: 1, updated_time: 1, imported_from: 'elsewhere' };
 
 describe('YamlNotesAdapter', () => {
   it('knows whether a person keeps notes in files', () => {
@@ -25,7 +25,14 @@ describe('YamlNotesAdapter', () => {
     expect((await adapter.searchNotes('two rope')).map((row) => row.id)).toEqual([note.id]);
     await adapter.updateNote(note.id, { title: 'Rope', body: 'Three knots', parent_id: 'b' });
     expect((await adapter.getNote(note.id)).body).toBe('Three knots');
-    expect(files.sam.notes.find((row) => row.id === note.id)).not.toHaveProperty('seed');
+    expect(files.sam.notes.find((row) => row.id === note.id)).not.toHaveProperty('imported_from');
+  });
+
+  it('adds a notebook', async () => {
+    const { adapter } = setup({ notebooks: [], notes: [note] });
+    const made = await adapter.createNotebook({ title: 'Inbox' });
+    expect(await adapter.listNotebooks()).toEqual([{ id: made.id, parent_id: '', title: 'Inbox' }]);
+    expect(await adapter.listNotes()).toHaveLength(1);
   });
 
   it('moves a deleted note to the trash', async () => {

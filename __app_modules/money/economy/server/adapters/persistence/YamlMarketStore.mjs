@@ -14,7 +14,9 @@
  */
 import path from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { loadYaml, saveYamlToPathAtomic, fileExists, dirExists, listEntries } from '#system/utils/FileIO.mjs';
+import { loadYaml, saveYamlToPathAtomic, fileExists, fileSignature, dirExists, listEntries } from '#system/utils/FileIO.mjs';
+
+const SHARD = /^\d{4}-\d{2}-\d{2}\.yml$/;
 
 const queues = new Map();
 const held = new AsyncLocalStorage();
@@ -73,9 +75,14 @@ export class YamlMarketStore {
   #shard(day) { return path.join(this.#base, 'journal', `${day}.yml`); }
   #state(name) { return path.join(this.#base, 'state', `${name}.yml`); }
 
-  /** Append transactions (all to their date shards) atomically per shard. */
+  /**
+   * Append transactions (all to their date shards) atomically per shard.
+   * Returns the journal's version just before and just after: nothing else in
+   * this process runs in between.
+   */
   async appendTransactions(txns) {
     return this.withLock(() => {
+      const before = this.journalVersion();
       const byDay = new Map();
       for (const t of txns) {
         const day = String(t.at).slice(0, 10);
@@ -88,15 +95,25 @@ export class YamlMarketStore {
         if (existing != null && !Array.isArray(existing)) throw new MarketStoreError('CORRUPT_JOURNAL', `${day}.yml is not a list`, { file });
         writeAtomic(file, [...(existing || []), ...list]);
       }
-      return txns;
+      return { before, after: this.journalVersion() };
     });
+  }
+
+  /**
+   * Changes whenever any shard does, whoever wrote it: this process, a command
+   * line tool, a file sync or a hand edit, renamed into place or rewritten.
+   */
+  journalVersion() {
+    const dir = path.join(this.#base, 'journal');
+    if (!dirExists(dir)) return '';
+    return listEntries(dir).filter((f) => SHARD.test(f)).sort().map((f) => `${f}:${fileSignature(path.join(dir, f))}`).join('|');
   }
 
   /** Every transaction, oldest first. strict throws on a bad shard. */
   readJournal({ strict = false, fromDay = null } = {}) {
     const dir = path.join(this.#base, 'journal');
     if (!dirExists(dir)) return [];
-    const days = listEntries(dir).filter((f) => /^\d{4}-\d{2}-\d{2}\.yml$/.test(f)).sort();
+    const days = listEntries(dir).filter((f) => SHARD.test(f)).sort();
     const out = [];
     for (const f of days) {
       if (fromDay && f.slice(0, 10) < fromDay) continue;

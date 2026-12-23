@@ -6,6 +6,6 @@ it('tries the next person\'s portrait after one fails', () => {
   const { rerender, container } = render(<ProfileAvatar id="guest" name="Guest" />);
   fireEvent.error(screen.getByAltText('Guest'));
   expect(container.querySelector('img')).toBeNull();
-  rerender(<ProfileAvatar id="olive" name="Olive Oyl" />);
-  expect(screen.getByAltText('Olive Oyl').getAttribute('src')).toContain('/olive');
+  rerender(<ProfileAvatar id="sam" name="Sam Sample" />);
+  expect(screen.getByAltText('Sam Sample').getAttribute('src')).toContain('/sam');
 });

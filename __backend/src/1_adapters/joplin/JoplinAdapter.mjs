@@ -70,6 +70,11 @@ export class JoplinAdapter {
     return [...byId.values()]
   }
 
+  /** A notebook is a Joplin folder; only its title is sent, so it is created at the top level. */
+  createNotebook({ title }) {
+    return this.#request('folders', { body: { title } })
+  }
+
   listNotes({ summary = false } = {}) {
     return this.#list('notes', { fields: summary ? SUMMARY_FIELDS : NOTE_FIELDS, order_by: 'updated_time', order_dir: 'DESC' })
   }
