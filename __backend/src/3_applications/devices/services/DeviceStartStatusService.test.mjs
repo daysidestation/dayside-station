@@ -208,6 +208,17 @@ describe('DeviceStartStatusService', () => {
         lastFailure: { dispatchId: 'd1', step: 'playback', error: 'not-sounding', detail: 'hub: reconnecting' } });
     });
 
+    it('a corrective confirm after not-sounding (same dispatch) lands on started; the timeline stays the first outcome, once', () => {
+      const { bus, service, logger } = setup();
+      bus.emit('homeline:speaker-test', progress('d1', 'load', 'done'));
+      bus.emit('homeline:speaker-test', progress('d1', 'playback', 'failed', { error: 'not-sounding', detail: 'hub: idle' }));
+      bus.emit('homeline:speaker-test', progress('d1', 'playback', 'confirmed', { contentId: 'plex:2', corrective: true }));
+      expect(service.get('speaker-test')).toMatchObject({ phase: 'started', dispatchId: 'd1', error: null, lastFailure: null });
+      const timelines = logger.info.mock.calls.filter(([n]) => n === 'device-start-status.timeline').map(([, d]) => d);
+      expect(timelines).toHaveLength(1);
+      expect(timelines[0]).toMatchObject({ dispatchId: 'd1', outcome: 'failed' });
+    });
+
     it('a new dispatch starts again from starting', () => {
       const { bus, service } = setup();
       bus.emit('homeline:speaker-test', progress('d1', 'load', 'done'));

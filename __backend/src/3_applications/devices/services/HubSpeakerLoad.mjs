@@ -78,8 +78,19 @@ const PLAY_ITEM_KINDS = new Set(['playNow', 'shuffle']);
 const QUEUE_OPS = new Set(['add', 'play-next', 'playNext', 'playFirst']);
 const NOT_APPLICABLE = ['power', 'verify', 'volume', 'prepare', 'prewarm'];
 
-/** How long a delivered cast waits for the speaker to sound the requested item. */
+/** How long a delivered cast waits for a linked speaker to sound the requested item. */
 export const CONFIRM_TIMEOUT_MS = 30000;
+/**
+ * The longest a cast is watched, from delivery. A speaker still reconnecting at
+ * CONFIRM_TIMEOUT_MS is waited for until then (paging one that is off takes
+ * 12–60 s); a cast that failed at CONFIRM_TIMEOUT_MS is still confirmed if the
+ * requested item sounds before then.
+ */
+export const LINK_CEILING_MS = 90000;
+
+/** A playlist's identity: its items' ids, in order. */
+const queueIdentity = (snapshot) => (Array.isArray(snapshot?.queue?.items)
+  ? snapshot.queue.items.map((item) => item?.contentId ?? '').join('|') : '');
 
 /** The hub lane colour of a speaker device, or null for anything else. */
 export function hubSpeakerColor(deviceId, device) {
@@ -233,9 +244,11 @@ export class HubSpeakerLoad {
    * @param {Object|null} [ctx.adoptSnapshot]
    * @param {() => boolean} [ctx.isCancelled]
    * @param {{ observe(listener: (payload: object) => void): Function,
-   *           after(ms: number, task: Function): Function }|null} [ctx.watch]
-   *   the speaker's device-state and a timer: with them a delivered cast is
-   *   watched until it sounds (see #watch); without, `delivered` is the end.
+   *           after(ms: number, task: Function): Function,
+   *           current?: () => object|null }|null} [ctx.watch]
+   *   the speaker's device-state, a timer, and its last published snapshot:
+   *   with them a delivered cast is watched until it sounds (see #watch);
+   *   without, `delivered` is the end.
    * @returns {Promise<Object>} the wake-and-load result shape
    */
   async load(deviceId, query, { device, dispatchId, startTime, emit, adoptSnapshot = null, isCancelled = null, requirePlaybackConfirmation = false, watch = null }) {
@@ -299,6 +312,12 @@ export class HubSpeakerLoad {
     }
 
     const hubStarts = this.#sendHubCommand.supports?.start === true;
+    // What the speaker was doing before this cast: the watch tells the playlist
+    // it was already playing from the one this cast loads (#watch).
+    let baseline = null;
+    if (typeof watch?.current === 'function') {
+      try { baseline = watch.current() ?? null; } catch { baseline = null; }
+    }
     let commandResult;
     try {
       commandResult = await this.#sendHubCommand.execute({
@@ -337,7 +356,7 @@ export class HubSpeakerLoad {
       // Observation only, after delivery: the command above was never held for it.
       try {
         this.#watch(deviceId, {
-          dispatchId, emit, observe: watch.observe, after: watch.after,
+          dispatchId, emit, observe: watch.observe, after: watch.after, baseline,
           containerId: hubPlayableContentId(request.contentId),
           startItem: request.start && hubStarts ? hubPlayableContentId(request.start) : null,
         });
@@ -362,17 +381,46 @@ export class HubSpeakerLoad {
    * (`lane.sinkLive`), playing, the current item the requested start item (or,
    * with none, the first item of the speaker's queue, or the container itself
    * while the hub cannot name the track), and no other dispatch named by the lane.
-   * After CONFIRM_TIMEOUT_MS without that: `playback: failed`, `error:
-   * 'not-sounding'`, with the hub's last words and what plays instead.
+   * With no start item, the snapshot must also show THIS cast's playlist, not
+   * the one the speaker was already playing (`baseline`, read before the
+   * command): the hub answers a cast at once and keeps playing the old playlist
+   * while it fetches the new one, and the queue the bridge publishes is
+   * refreshed only every 15 s. So the first item counts only when the speaker
+   * was idle (or unknown) before, or the queue's identity changed, or the
+   * current item changed, or the same item restarted (its position went back).
+   * The playlist ref (`container`) counts only for a speaker idle before: the
+   * hub names the new playlist from the tap on, while the old one still plays.
+   *
+   * Timing, one watcher: at CONFIRM_TIMEOUT_MS a linked (or unknown) speaker
+   * not sounding the item gets `playback: failed`, `error: 'not-sounding'`, with
+   * the hub's last words and what plays instead; one still not linked is waited
+   * for until LINK_CEILING_MS and fails then. Until LINK_CEILING_MS (from
+   * delivery) a failed cast is still watched, and the item sounding then sends a
+   * corrective `playback: confirmed` for the same dispatch. At the ceiling the
+   * watch ends either way.
    *
    * Not evidence: an `unsure` replay or any snapshot carrying `ageMs` (a replay
-   * of an old one), a snapshot stamped before delivery, another device's.
+   * of an old one), a snapshot with no time or one stamped before delivery,
+   * another device's.
    */
-  #watch(deviceId, { dispatchId, emit, observe, after, containerId, startItem }) {
+  #watch(deviceId, { dispatchId, emit, observe, after, baseline, containerId, startItem }) {
     const deliveredAt = this.#clock.now();
     const steps = new Map(); // step -> { status, detail }
     let ended = false; let unsubscribe = null; let cancelTimer = null;
+    let failed = false; // `not-sounding` was reported; still watched until the ceiling
     let last = null; // the last live snapshot
+    const before = baseline && baseline.state !== 'idle' ? {
+      current: hubPlayableContentId(baseline.currentItem?.contentId) ?? baseline.currentItem?.contentId ?? null,
+      queue: queueIdentity(baseline),
+      position: Number.isFinite(baseline.position) ? baseline.position : null,
+    } : null;
+    /** This snapshot shows the cast's own playlist, not the one already playing. */
+    const fresh = (snapshot, current) => {
+      if (!before) return true;
+      if (queueIdentity(snapshot) !== before.queue) return true;
+      if (current !== before.current) return true;
+      return before.position !== null && Number.isFinite(snapshot.position) && snapshot.position < before.position;
+    };
     const watch = {
       dispatchId,
       end: () => {
@@ -386,6 +434,8 @@ export class HubSpeakerLoad {
     this.#watches.set(deviceId, watch);
 
     const step = (name, status, detail = null) => {
+      // After `not-sounding` the status is terminal: only a corrective confirm is sent.
+      if (failed) return;
       const prev = steps.get(name);
       if (prev && prev.status === status && prev.detail === detail) return;
       steps.set(name, { status, detail });
@@ -401,17 +451,19 @@ export class HubSpeakerLoad {
       if (!current) return null;
       if (startItem) return current === startItem ? 'start-item' : null;
       const first = hubPlayableContentId(snapshot.queue?.items?.[0]?.contentId);
-      if (first && current === first) return 'first-item';
-      // The hub names the playlist, not the track, until it knows the track.
-      return containerId && current === containerId && !snapshot.currentItem?.queueItemId ? 'container' : null;
+      if (first && current === first) return fresh(snapshot, current) ? 'first-item' : null;
+      // The hub names the playlist, not the track, until it knows the track. It
+      // names the new playlist from the tap on, so only a speaker idle before counts.
+      return containerId && current === containerId && !snapshot.currentItem?.queueItemId && !before ? 'container' : null;
     };
 
     const evaluate = (payload) => {
       if (ended || !payload || typeof payload !== 'object') return;
       if (payload.deviceId && payload.deviceId !== deviceId) return;
       if (payload.reason === 'unsure' || payload.reason === 'offline' || Number.isFinite(payload.ageMs)) return;
+      // A snapshot with no time cannot be shown to come after delivery.
       const at = typeof payload.ts === 'string' ? Date.parse(payload.ts) : NaN;
-      if (Number.isFinite(at) && at < deliveredAt) return;
+      if (!Number.isFinite(at) || at < deliveredAt) return;
       const snapshot = payload.snapshot;
       if (!snapshot || typeof snapshot !== 'object') return;
       last = snapshot;
@@ -428,13 +480,32 @@ export class HubSpeakerLoad {
       const contentId = snapshot.currentItem.contentId;
       this.#logger.info?.('wake-and-load.hub-speaker.confirmed', {
         deviceId, dispatchId, contentId, matchedBy: by, startItem, ms: this.#clock.now() - deliveredAt,
+        ...(failed ? { afterFailure: true } : {}),
       });
-      emit('playback', 'confirmed', { method: 'playback-hub', operation: 'play-now', contentId, matchedBy: by });
+      emit('playback', 'confirmed', {
+        method: 'playback-hub', operation: 'play-now', contentId, matchedBy: by, ...(failed ? { corrective: true } : {}),
+      });
+    };
+
+    const ceiling = () => {
+      if (ended) return;
+      if (!failed) notSounding();
+      watch.end();
+    };
+    const atConfirmTimeout = () => {
+      if (ended) return;
+      // Still paging the speaker: wait for it, up to the ceiling.
+      if (last?.lane?.linked === false) {
+        this.#logger.info?.('wake-and-load.hub-speaker.still-linking', { deviceId, dispatchId, detail: last.lane.detail ?? '' });
+      } else {
+        notSounding();
+      }
+      cancelTimer = after(LINK_CEILING_MS - CONFIRM_TIMEOUT_MS, ceiling);
     };
 
     const notSounding = () => {
-      if (ended) return;
-      watch.end();
+      if (ended || failed) return;
+      failed = true;
       const lane = last?.lane ?? null;
       const current = last?.state && last.state !== 'idle' ? last.currentItem ?? null : null;
       const playing = current?.contentId
@@ -451,12 +522,13 @@ export class HubSpeakerLoad {
         parts.push(`it is ${verb} ${playing.title ? `"${playing.title}" ` : ''}(${playing.contentId})${wanted ? `, not ${wanted}` : ''}`);
       }
       const detail = parts.join('; ') || 'the speaker never started sounding it';
+      const timeoutMs = this.#clock.now() - deliveredAt;
       this.#logger.warn?.('wake-and-load.hub-speaker.not-sounding', {
-        deviceId, dispatchId, startItem, containerId, timeoutMs: CONFIRM_TIMEOUT_MS, playing, hubStatus,
+        deviceId, dispatchId, startItem, containerId, timeoutMs, playing, hubStatus,
         lastState: last?.state ?? null, sinkLive: lane?.sinkLive ?? null,
       });
       emit('playback', 'failed', {
-        method: 'playback-hub', error: 'not-sounding', detail, timeoutMs: CONFIRM_TIMEOUT_MS,
+        method: 'playback-hub', error: 'not-sounding', detail, timeoutMs,
         ...(playing ? { playing } : {}), ...(hubStatus ? { hubStatus } : {}),
       });
     };
@@ -467,8 +539,11 @@ export class HubSpeakerLoad {
       }
     });
     if (ended) { try { unsubscribe?.(); } catch { /* best effort */ } return; }
-    cancelTimer = after(CONFIRM_TIMEOUT_MS, notSounding);
-    this.#logger.info?.('wake-and-load.hub-speaker.watching', { deviceId, dispatchId, startItem, containerId, timeoutMs: CONFIRM_TIMEOUT_MS });
+    cancelTimer = after(CONFIRM_TIMEOUT_MS, atConfirmTimeout);
+    this.#logger.info?.('wake-and-load.hub-speaker.watching', {
+      deviceId, dispatchId, startItem, containerId, timeoutMs: CONFIRM_TIMEOUT_MS, ceilingMs: LINK_CEILING_MS,
+      wasPlaying: before?.current ?? null,
+    });
   }
 }
 

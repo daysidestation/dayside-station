@@ -419,6 +419,11 @@ export class WakeAndLoadService {
       const watch = gateway?.canObserveDeviceState?.() ? {
         observe: (listener) => gateway.subscribeDeviceState(deviceId, listener),
         after: (ms, task) => this.#scheduler.after(ms, task),
+        // What the speaker was playing before the cast (read before the hub command).
+        current: () => {
+          const live = this.#deviceLivenessService?.getLastSnapshot?.(deviceId) ?? null;
+          return live && live.online !== false ? live.snapshot ?? null : null;
+        },
       } : null;
       return this.#hubSpeakerLoad.load(deviceId, query, {
         device, dispatchId, startTime, adoptSnapshot, watch,

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { HubSpeakerLoad, speakerHandoffRequest } from './HubSpeakerLoad.mjs';
+import { HubSpeakerLoad, speakerHandoffRequest, CONFIRM_TIMEOUT_MS, LINK_CEILING_MS } from './HubSpeakerLoad.mjs';
 
 const DEVICE = { type: 'speaker' };
 const DEVICE_ID = 'speaker-test';
@@ -142,8 +142,14 @@ describe('HubSpeakerLoad watches a delivered cast until the speaker sounds it', 
       return () => { timer.cancelled = true; };
     });
     const advance = (ms) => {
-      t += ms;
-      for (const timer of timers) if (!timer.cancelled && !timer.fired && timer.at <= t) { timer.fired = true; timer.fn(); }
+      // Timers fire in time order, each at its own time (a timer set while firing counts from then).
+      const until = t + ms;
+      for (;;) {
+        const due = timers.filter((x) => !x.cancelled && !x.fired && x.at <= until).sort((a, b) => a.at - b.at)[0];
+        if (!due) break;
+        t = Math.max(t, due.at); due.fired = true; due.fn();
+      }
+      t = until;
     };
     const listeners = new Set();
     const observe = vi.fn((listener) => { listeners.add(listener); return () => listeners.delete(listener); });
@@ -156,7 +162,11 @@ describe('HubSpeakerLoad watches a delivered cast until the speaker sounds it', 
     const logger = { info: vi.fn(), warn: vi.fn() };
     const load = new HubSpeakerLoad({ sendHubCommand, clock, logger });
     const events = [];
-    const cast = (query, { dispatchId = 'd1', requirePlaybackConfirmation = false, watch = { observe, after } } = {}) =>
+    // What the speaker last published before the cast (the liveness snapshot).
+    let baseline = null;
+    const current = vi.fn(() => baseline);
+    const setBaseline = (snapshot) => { baseline = snapshot; };
+    const cast = (query, { dispatchId = 'd1', requirePlaybackConfirmation = false, watch = { observe, after, current } } = {}) =>
       load.load(DEVICE_ID, query, {
         device: DEVICE, dispatchId, startTime: t, requirePlaybackConfirmation, watch,
         emit: (step, status, extra = {}) => events.push({ dispatchId, step, status, ...extra }),
@@ -166,7 +176,7 @@ describe('HubSpeakerLoad watches a delivered cast until the speaker sounds it', 
       return mine.slice(mine.findIndex((e) => e.step === 'load' && e.status === 'done') + 1);
     };
     const live = () => timers.filter((x) => !x.cancelled && !x.fired).length;
-    return { load, cast, publish, advance, events, after: after_, listeners, live, logger, sendHubCommand, observe };
+    return { load, cast, publish, advance, events, after: after_, listeners, live, logger, sendHubCommand, observe, setBaseline, current };
   }
   const steps = (events) => events.map((e) => `${e.step}:${e.status}`);
   const QUERY = { queue: 'plex:617243', startItem: '617794' };
@@ -204,6 +214,9 @@ describe('HubSpeakerLoad watches a delivered cast until the speaker sounds it', 
     expect(failed.detail).toMatch(/Another track/);
     expect(failed.detail).toMatch(/plex:617795/);
     expect(failed.playing).toEqual({ contentId: 'plex:617795', title: 'Another track' });
+    // Still watched for a late start until the ceiling, then gone.
+    expect(w.listeners.size).toBe(1);
+    w.advance(LINK_CEILING_MS);
     expect(w.listeners.size).toBe(0);
   });
 
@@ -211,7 +224,7 @@ describe('HubSpeakerLoad watches a delivered cast until the speaker sounds it', 
     const w = watchSetup();
     await w.cast(QUERY);
     w.publish(reconnecting('reconnecting — 3 tries failed, next in 4 s'));
-    w.advance(30_000);
+    w.advance(LINK_CEILING_MS);
     const failed = w.after().at(-1);
     expect(failed).toMatchObject({ step: 'playback', status: 'failed', error: 'not-sounding' });
     expect(failed.detail).toMatch(/reconnecting — 3 tries failed/);
@@ -233,6 +246,8 @@ describe('HubSpeakerLoad watches a delivered cast until the speaker sounds it', 
     w.publish(sounding('plex:617794'), { reason: 'unsure' });
     w.publish(sounding('plex:617794'), { reason: 'heartbeat', ageMs: 4000 });
     w.publish(sounding('plex:617794'), { ts: new Date(1_000_000 - 1).toISOString() });
+    w.publish(sounding('plex:617794'), { ts: undefined });
+    w.publish(sounding('plex:617794'), { ts: 'not a time' });
     w.publish(sounding('plex:617794', { lane: { sinkLive: false } }));
     w.publish({ ...sounding('plex:617794'), state: 'paused' });
     expect(steps(w.after())).not.toContain('playback:confirmed');
@@ -303,5 +318,142 @@ describe('HubSpeakerLoad watches a delivered cast until the speaker sounds it', 
     expect(result.ok).toBe(false);
     expect(w.observe).not.toHaveBeenCalled();
     expect(w.live()).toBe(0);
+  });
+  describe('a late-sounding cast and the 90 s ceiling', () => {
+    it('a speaker that reconnects at 40 s lands on confirmed, with no failure first', async () => {
+      const w = watchSetup();
+      await w.cast(QUERY);
+      for (let at = 0; at < 39_000; at += 3000) { w.publish(reconnecting(`reconnecting — try ${at}`)); w.advance(3000); }
+      expect(steps(w.after())).not.toContain('playback:failed');
+      w.advance(1000); w.publish(idle());
+      w.advance(2000); w.publish(sounding('plex:617794'));
+      expect(steps(w.after()).filter((x) => x.startsWith('playback'))).toEqual(['playback:confirmed']);
+      expect(w.live()).toBe(0);
+      expect(w.listeners.size).toBe(0);
+    });
+
+    it('a speaker still reconnecting at the ceiling fails then, with the hub words, and the watch is gone', async () => {
+      const w = watchSetup();
+      await w.cast(QUERY);
+      w.publish(reconnecting('reconnecting — 9 tries failed'));
+      w.advance(LINK_CEILING_MS - 1);
+      expect(steps(w.after())).not.toContain('playback:failed');
+      w.advance(1);
+      expect(w.after().at(-1)).toMatchObject({ step: 'playback', status: 'failed', error: 'not-sounding' });
+      expect(w.after().at(-1).detail).toMatch(/9 tries failed/);
+      expect(w.live()).toBe(0);
+      expect(w.listeners.size).toBe(0);
+    });
+
+    it('linked, another item playing: fails at exactly 30 s, never confirms after, and the watch ends at the ceiling', async () => {
+      const w = watchSetup();
+      await w.cast(QUERY);
+      w.publish(sounding('plex:617795', { title: 'Another track' }));
+      w.advance(CONFIRM_TIMEOUT_MS - 1);
+      expect(steps(w.after())).not.toContain('playback:failed');
+      w.advance(1);
+      expect(w.after().at(-1)).toMatchObject({ step: 'playback', status: 'failed', error: 'not-sounding' });
+      w.advance(20_000); w.publish(sounding('plex:617795', { title: 'Another track' }));
+      expect(w.listeners.size).toBe(1);
+      w.advance(LINK_CEILING_MS - CONFIRM_TIMEOUT_MS - 20_000);
+      expect(w.live()).toBe(0);
+      expect(w.listeners.size).toBe(0);
+      w.publish(sounding('plex:617794'));
+      expect(steps(w.after()).filter((x) => x.startsWith('playback'))).toEqual(['playback:failed']);
+    });
+
+    it('linked but not sounding at 30 s fails, then sounding at 50 s corrects it to confirmed, once', async () => {
+      const w = watchSetup();
+      await w.cast(QUERY);
+      w.publish(idle());
+      w.advance(CONFIRM_TIMEOUT_MS);
+      expect(w.after().at(-1)).toMatchObject({ step: 'playback', status: 'failed' });
+      w.advance(20_000); w.publish(sounding('plex:617794'));
+      w.publish(sounding('plex:617794'));
+      expect(steps(w.after()).filter((x) => x.startsWith('playback'))).toEqual(['playback:failed', 'playback:confirmed']);
+      expect(w.live()).toBe(0);
+      expect(w.listeners.size).toBe(0);
+    });
+
+    it('a newer cast during the grace silences the older one', async () => {
+      const w = watchSetup();
+      await w.cast(QUERY, { dispatchId: 'd1' });
+      w.publish(idle());
+      w.advance(CONFIRM_TIMEOUT_MS);
+      expect(steps(w.after('d1'))).toContain('playback:failed');
+      await w.cast(QUERY, { dispatchId: 'd2' });
+      w.advance(1000); w.publish(sounding('plex:617794'));
+      expect(steps(w.after('d1')).filter((x) => x.startsWith('playback'))).toEqual(['playback:failed']);
+      expect(w.after('d2').at(-1)).toMatchObject({ step: 'playback', status: 'confirmed' });
+      expect(w.live()).toBe(0);
+    });
+
+    it('stop() during the grace ends it', async () => {
+      const w = watchSetup();
+      await w.cast(QUERY);
+      w.publish(idle());
+      w.advance(CONFIRM_TIMEOUT_MS);
+      w.load.stop();
+      expect(w.live()).toBe(0);
+      expect(w.listeners.size).toBe(0);
+    });
+  });
+
+  describe('a cast with no start item is never confirmed by the playlist that was already playing', () => {
+    const OLD = ['plex:700001', 'plex:700002'];
+    const NEW = ['plex:617793', 'plex:617794'];
+
+    it('old album still on its first track: not confirmed until the new queue shows, then confirmed', async () => {
+      const w = watchSetup();
+      w.setBaseline(sounding('plex:700001', { queue: OLD }));
+      await w.cast({ queue: 'plex:617243' });
+      expect(w.current).toHaveBeenCalled();
+      w.advance(1000); w.publish(sounding('plex:700001', { queue: OLD }));
+      expect(steps(w.after())).not.toContain('playback:confirmed');
+      w.advance(3000); w.publish(sounding('plex:617793', { queue: NEW }));
+      expect(w.after().at(-1)).toMatchObject({ step: 'playback', status: 'confirmed', matchedBy: 'first-item' });
+    });
+
+    it('the same album cast again from track 3 confirms when it restarts at its first track', async () => {
+      const w = watchSetup();
+      w.setBaseline({ ...sounding('plex:617794', { queue: NEW }), currentItem: { contentId: 'plex:617794', format: 'audio' } });
+      await w.cast({ queue: 'plex:617243' });
+      w.publish(sounding('plex:617794', { queue: NEW }));
+      expect(steps(w.after())).not.toContain('playback:confirmed');
+      w.publish(sounding('plex:617793', { queue: NEW }));
+      expect(w.after().at(-1)).toMatchObject({ status: 'confirmed', matchedBy: 'first-item' });
+    });
+
+    it('the same first track restarted from its beginning confirms; one still running on does not', async () => {
+      const w = watchSetup();
+      w.setBaseline({ ...sounding('plex:617793', { queue: NEW }), position: 40 });
+      await w.cast({ queue: 'plex:617243' });
+      w.publish({ ...sounding('plex:617793', { queue: NEW }), position: 43 });
+      expect(steps(w.after())).not.toContain('playback:confirmed');
+      w.publish({ ...sounding('plex:617793', { queue: NEW }), position: 1 });
+      expect(w.after().at(-1)).toMatchObject({ status: 'confirmed', matchedBy: 'first-item' });
+    });
+
+    it('the playlist ref alone confirms only a speaker that was idle before the cast', async () => {
+      const busy = watchSetup();
+      busy.setBaseline(sounding('plex:700001', { queue: OLD }));
+      await busy.cast({ queue: 'plex:617243' });
+      busy.publish(sounding('plex:617243'));
+      expect(steps(busy.after())).not.toContain('playback:confirmed');
+
+      const quiet = watchSetup();
+      quiet.setBaseline(idle());
+      await quiet.cast({ queue: 'plex:617243' });
+      quiet.publish(sounding('plex:617243'));
+      expect(quiet.after().at(-1)).toMatchObject({ status: 'confirmed', matchedBy: 'container' });
+    });
+
+    it('a start-item cast is unchanged: the start item confirms whatever played before', async () => {
+      const w = watchSetup();
+      w.setBaseline(sounding('plex:617794', { queue: NEW }));
+      await w.cast(QUERY);
+      w.publish(sounding('plex:617794', { queue: NEW }));
+      expect(w.after().at(-1)).toMatchObject({ status: 'confirmed', matchedBy: 'start-item' });
+    });
   });
 });
