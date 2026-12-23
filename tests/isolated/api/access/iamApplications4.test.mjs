@@ -48,7 +48,7 @@ it('Separate rooms and private controls', async () => {
   grant('piano');
   await request(app).get('/piano/display-config').set(headers).expect(200, display);
   expect(registry.verifyStation).toHaveBeenCalledWith('synthetic', 'one');
-  for (const path of ['/camera/den/snap', '/home/tv/on', '/piano/users', '/screens/other/apps/piano']) {
+  for (const path of ['/camera/den/snap', '/home/tv/on', '/school/roster', '/screens/other/apps/piano']) {
     await request(app).get(path).set(headers).expect(403);
   }
   await request(app).post('/home-dashboard/toggle').set(headers).set('Origin', 'https://other.example').expect(403);

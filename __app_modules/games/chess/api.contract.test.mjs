@@ -100,7 +100,9 @@ it('documents replayed dialogue and guest history/progress through native Chess'
   await auth(call.put(root + '/config')).send({ default_rung: 'easy' }).expect(400);
   expect(nativeConfig.size).toBe(0);
   expect(compiled.openApi.paths[root + '/config'].put.parameters.find(p => p.name === 'user').required).toBe(true);
-  station.grants.push({ action: 'room.view', scope: 'resource', resource: { type: 'app', id: 'piano-games' } });
+  // A paired piano screen reads its games' settings. It cannot change them.
+  await call.put(root + '/config').set({ Host: 'station.example', Origin: origin,
+    'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=station-fixture' }).send({ default_rung: 'easy' }).expect(403);
   await call.get(root + '/config').set({ Host: 'station.example', Origin: origin,
-    'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=station-fixture' }).expect(403);
+    'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=station-fixture' }).expect(200);
 }, 90000);

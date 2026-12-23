@@ -416,12 +416,14 @@ import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
 import { roomAccess, stationIngress, screenIdentityResolver } from '#api/middleware/screenIdentityResolver.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
+import { currentService, serviceAccess, serviceOf } from '#api/middleware/serviceAccess.mjs';
 import { featureGate } from '#api/middleware/featureGate.mjs';
 import { createAuthRouter } from '#api/v1/routers/auth.mjs';
 import { householdResolver } from '#api/middleware/householdResolver.mjs';
 import { createRoomActivities } from './5_composition/access/roomActivities.mjs';
 import { installedDispatch } from './5_composition/access/verifiedDispatch.mjs';
-import { createWorkloads } from './5_composition/access/workloads.mjs';
+import { createWorkloads, serviceFacts } from './5_composition/access/workloads.mjs';
+import { createPairAhead } from './5_composition/access/pairAhead.mjs';
 import { phoneOfflineBinding, phoneProgress, stationRouter, workloadManagementRouter } from '#api/v1/routers/device.mjs';
 import { deviceResolver, workloadResolver } from '#api/middleware/deviceResolver.mjs';
 
@@ -885,6 +887,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     runtime: scopedAuthRuntime, dataService, householdIds: () => scopedHouseholds,
     logger: rootLogger.child({ module: 'workloads' }),
   });
+  const pairAhead = scopedAuthRuntime || rollout.required ? null : createPairAhead({
+    dataService, householdId: configService.getDefaultHouseholdId(), clock: installationClock.epoch,
+    roles: authConfig?.roles, logger: rootLogger.child({ module: 'workloads' }),
+  });
   const jobDispatch = createJobDispatch({
     registry: workloads, householdId: configService.getDefaultHouseholdId(), runtime: scopedAuthRuntime,
     bindings: configService.getSystemAuth('dayside', 'jobs'), legacyHousehold,
@@ -909,6 +915,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     app.use('/api/v1', markHttpMiddleware(workloadResolver(workloads, workloadScope)), markHttpMiddleware(installedDispatch({
       runtime: scopedAuthRuntime, dataService, householdId: configService.getDefaultHouseholdId(),
     })));
+  } else if (pairAhead) {
+    app.use('/api/v1/device/station', stationIngress(authConfig?.station_origin), stationRouter(pairAhead.registry));
   }
 
   // 2. networkTrustResolver assigns household roles for LAN requests
@@ -953,6 +961,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         runAuthorized: accessService.runAuthorized.bind(accessService),
         participationFor: delegation.participationFor.bind(delegation),
         current: identity => identity.stationId ? req.currentMediaStation() :
+          identity.serviceId ? currentService(req) :
           routes.isCurrent(identity) && !!authSessionStore.resolve({
             householdId: identity.householdId, accountId: identity.actor.id, sid: identity.session.id,
           }),
@@ -975,13 +984,19 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       const policy = playbackPolicy(req);
       req.authorizePlayback = (itemId, operation) => {
         const stationId = req.currentMediaStation && req.screen.id;
+        const serviceId = serviceOf(req);
         const actor = stationId ? { stationId, householdId: req.householdId }
-          : { ...req.authIdentity, surface: 'browser' };
-        if (actor.householdId !== req.householdId || (!stationId && !actor.session)) return { ok: false };
-        const audience = stationId ? 'station:' + stationId : actor.membership?.personId;
+          : serviceId ? { serviceId, householdId: req.householdId }
+            : { ...req.authIdentity, surface: 'browser' };
+        if (actor.householdId !== req.householdId || (!stationId && !serviceId && !actor.session)) return { ok: false };
+        const audience = stationId ? 'station:' + stationId : serviceId ? 'service:' + serviceId : actor.membership?.personId;
         return policy.authorizePlayback({ actor, itemId, operation, audience });
       };
       next();
+    }));
+    app.use('/api/v1', serviceAccess({
+      registry: workloads, scopedAuth: scopedAuthRuntime, installationHousehold: configService.getDefaultHouseholdId(),
+      facts: serviceFacts({ configService }), appRoutes: authConfig?.app_routes,
     }));
     app.use('/api/v1', roomAccess({
       activitySeats: createRoomActivities({ runtime: scopedAuthRuntime, dataService, dataDir: configService.getDataDir(), clock: installationClock.epoch }),
@@ -5876,9 +5891,17 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     logger: adminApiLogger
   });
 
+  if (workloads || pairAhead) {
+    v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads ?? pairAhead.registry, {
+      ...(pairAhead && { ahead: true, identify: pairAhead.identify }),
+      stationOrigin: authConfig?.station_origin ?? null,
+      screensFor: hid => Object.entries(configService.getHouseholdDevices(hid)?.devices ?? {})
+        .filter(([, row]) => (row?.content_control || row?.fleet === true) && !['phone', 'speaker'].includes(row.type))
+        .map(([id, row]) => ({ id, name: row.label ?? row.name ?? id })),
+    }));
+  }
   if (scopedAuthRuntime) {
     const administration = createPolicyAdministration({ runtime: scopedAuthRuntime, dataService, browserCutover });
-    v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads));
     const includeCatalog = selectedContracts?.owners.includes('__capabilities/iam') === true;
     mountAdministration(v1Routers.admin, administration, { path: '/access', includeCatalog });
     if (includeCatalog) mountInspectableRouter(v1Routers.admin, '/api-explorer', createApiExplorerRouter(administration.explorer));
@@ -6304,6 +6327,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   registerWarningMode?.({
     configService, dataService, eventBus, clock: installationClock.epoch, appRoutes: authConfig?.app_routes,
     releasePinned: rollout.required,
+    stations: pairAhead && { registry: pairAhead.registry, stationOrigin: authConfig?.station_origin },
     signedIn(headers) {
       const req = { headers, householdId: configService.getDefaultHouseholdId() };
       resolveToken(req, null, () => {});

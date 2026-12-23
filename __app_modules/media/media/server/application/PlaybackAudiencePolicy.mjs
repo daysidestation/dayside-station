@@ -10,11 +10,12 @@ export class PlaybackAudiencePolicy {
   async authorizePlayback({ actor, itemId, audience, operation }) {
     const { ownerId } = this;
     const person = actor?.membership?.personId;
-    const station = actor?.stationId;
+    // A paired screen or an enrolled service. Neither is a person.
+    const station = actor?.stationId ?? actor?.serviceId;
     const shared = actor?.householdId !== ownerId;
     const play = delivery.has(operation);
     if (!ownerId || !itemId || typeof itemId !== 'string' || !audience
-        || audience !== (station ? 'station:' + station : person)
+        || audience !== (actor?.stationId ? 'station:' + station : station ? 'service:' + station : person)
         || (!play && !['queue', 'history', 'progress'].includes(operation))
         || (shared && (!play || station)) || (station && !play)) return refused;
     const action = play ? 'media.play' : 'media.' + operation;
@@ -34,7 +35,7 @@ export class PlaybackAudiencePolicy {
       const expiresAt = Math.min(deadline, check.validUntil ?? deadline, receiver.validUntil ?? deadline);
       const revalidate = async () => await this.current(actor) && expiresAt > this.clock() && expires() >= expiresAt;
       const grant = () => Object.freeze({ ok: true, itemId, audience, operation, ownerId, expiresAt });
-      // Station credentials were admitted for this app at room ingress.
+      // Its credential was admitted for this app when the request came in.
       if (station) return await revalidate() ? grant() : refused;
       return await this.runAuthorized({ ctx: actor, action, resource, revalidate }, grant) || refused;
     } catch {

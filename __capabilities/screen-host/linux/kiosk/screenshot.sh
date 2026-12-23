@@ -17,5 +17,8 @@ find "$DIR" -name '*.jpg' -mtime +14 -delete
 BODY=$(mktemp); trap 'rm -f "$BODY"' EXIT
 { printf '{"deviceId":"%s","mimeType":"image/jpeg","timestamp":%s,"imageBase64":"' "$KIOSK_DEVICE" "$(date +%s%3N)"
   base64 -w0 "$FILE"; printf '"}'; } > "$BODY"
-curl -sS --fail-with-body --max-time 30 -H 'Content-Type: application/json' --data-binary @"$BODY" "$SCREENSHOT_URL" \
+# This box's own key for Station, when it was given one. Never over plain HTTP.
+KEY=/etc/dayside/garage-keypad.key; AUTH=()
+[[ "$SCREENSHOT_URL" == https://* && -r "$KEY" ]] && AUTH=(-H "@$KEY")
+curl -sS --fail-with-body --max-time 30 "${AUTH[@]}" -H 'Content-Type: application/json' --data-binary @"$BODY" "$SCREENSHOT_URL" \
   || echo "upload failed; kept the local copy"

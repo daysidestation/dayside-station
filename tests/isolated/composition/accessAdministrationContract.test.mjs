@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { generateKeyPairSync } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -63,7 +64,8 @@ it('keeps household policy and installation credentials behind their separate ad
         }
         next();
       });
-      app.use(workloads, workloadManagementRouter(registry));
+      app.use(workloads, workloadManagementRouter(registry, {
+        stationOrigin: 'https://station.example', screensFor: () => [{ id: 'den', name: 'Den screen' }, { id: 'hall' }] }));
       app.use(path, mountAdministration(express.Router(), administration, { includeCatalog: false }));
       return app;
     } });
@@ -73,7 +75,7 @@ it('keeps household policy and installation credentials behind their separate ad
   const manifests = loadContractManifests(['__capabilities/iam', '__backend']).map(manifest => ({ version: manifest.version, owner: manifest.owner,
     permissions: manifest.permissions.filter(row => actions.includes(row.id)),
     operations: manifest.operations.filter(row => actions.includes(row.action)) }));
-  expect(manifests.flatMap(row => row.operations)).toHaveLength(9);
+  expect(manifests.flatMap(row => row.operations)).toHaveLength(12);
   const compiled = compileContracts({ catalog: runtime.catalog, manifests, rows: observed.rows });
   expect(compiled.issues).toEqual([]);
   expect(validateApiDocument(compiled.openApi)).toEqual([]);
@@ -147,4 +149,32 @@ it('keeps household policy and installation credentials behind their separate ad
   const moved = await post('bindOwner', { ...same, personId: 'ada' });
   expect(moved.credential).toEqual(expect.any(String));
   await post('bindOwner', same, 409);
+
+  // Screens: paired by the code they show, changed without pairing again.
+  const key = () => generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+  const ask = async publicKey => (await registry.requestPairing({ householdId: 'home', publicKey })).code;
+  const look = [{ id: 'home', act: false }];
+  expect(await post('screens', {})).toEqual({ stationOrigin: 'https://station.example', areas: ['media', 'home', 'fitness', 'piano', 'school'], screens: [
+    { id: 'den', name: 'Den screen', paired: false, credentialId: null, version: null, areas: [] },
+    { id: 'hall', name: 'hall', paired: false, credentialId: null, version: null, areas: [] }] });
+  const code = await ask(key());
+  await post('pair', { screenId: 'attic', areas: look, code }, 400);
+  for (const areas of [[], [{ id: 'finance', act: false }], [{ id: 'home' }], [...look, ...look], [{ id: 'constructor', act: true }], 'home']) {
+    await post('pair', { screenId: 'den', areas, code }, 400);
+  }
+  await as('ada', 'post', workloads + '/pair', { screenId: 'den', areas: look, code }).expect(403);
+  proofAt = Date.now() - 86400000;
+  await post('pair', { screenId: 'den', areas: look, code }, 403);
+  proofAt = Date.now();
+  await post('pair', { screenId: 'den', areas: look, code: 'ZZZZZZZZ' }, 404);
+  expect(await post('pair', { screenId: 'den', areas: look, code })).toMatchObject({ paired: true, version: 1, areas: look });
+  await post('areas', { screenId: 'den', areas: look, expectedVersion: 7 }, 409);
+  const use = [{ id: 'media', act: true }, { id: 'home', act: false }];
+  expect(await post('areas', { screenId: 'den', areas: use, expectedVersion: 1 })).toMatchObject({ version: 2, areas: use });
+  expect((await post('screens', {})).screens[0]).toMatchObject({ paired: true, version: 2, areas: use });
+  // Pairing a replacement takes over the name. A revoked screen can be paired again.
+  expect(await post('pair', { screenId: 'den', areas: look, code: await ask(key()) })).toMatchObject({ credentialId: 'screen.den', version: 3 });
+  await post('revoke', { credentialId: 'screen.den', expectedVersion: 3 });
+  expect((await post('screens', {})).screens[0]).toMatchObject({ paired: false });
+  expect(await post('pair', { screenId: 'den', areas: look, code: await ask(key()) })).toMatchObject({ credentialId: 'screen.den.2', version: 1 });
 });

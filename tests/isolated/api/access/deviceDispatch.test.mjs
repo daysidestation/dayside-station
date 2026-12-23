@@ -260,6 +260,52 @@ it('keeps station projections narrow and rechecks exact targets and grants after
   expect(state).toHaveBeenCalledTimes(1);
 });
 
+it('takes a paired screen\'s own report with no household grant, and nobody else\'s', async () => {
+  const { captureExpressAssembly } = await import('#composition/access/httpSurfaceCapture.mjs');
+  const { sharedScreenGrants } = await import('#apps/auth/sharedScreen.mjs');
+  const catalog = createFoundationActionCatalog();
+  const paired = { kind: 'device', householdId: 'home', id: 'screen', credentialId: 'screen.screen', version: 1, bindingRevision: 0,
+    grants: sharedScreenGrants('screen', [{ id: 'home', act: false }]) };
+  let current = paired;
+  const household = { householdId: 'home', revision: 1, grants: [] };
+  const policies = { read: () => household, readForDecision: () => household };
+  const registry = { verifyStation: () => current, verifyWorkload: ({ operation, target }) => {
+    const grants = current?.grants.filter(g => g.action === operation && g.resource.type === target.type && g.resource.id === target.id);
+    return grants?.length ? { ...current, grants } : null;
+  } };
+  const runtime = { catalog, policies, routes: { enabledFor: () => true },
+    accessService: new AccessService({ catalog, clock: Date.now, memberships: {}, policies }) };
+  const activityService = { open: vi.fn(() => 'lease') };
+  const { result } = await captureExpressAssembly({
+    Router: express.Router, catalog, policyRuntime: () => ({ runtime, primary: 'home', enforce: true }),
+    assemble() {
+      const app = express();
+      app.set('trust proxy', 'loopback');
+      const appRoutes = { admin: ['device/*'] };
+      app.use('/api/v1', express.json(), (req, _res, next) => {
+        req.householdId = 'home';
+        req.activityRollout = { canPublish: () => true };
+        next();
+      }, roomAccess({ registry, stationOrigin: 'https://station.example', installationHousehold: 'home', scopedAuth: runtime, appRoutes }),
+      permissionGate({ requireAdmission: true, appRoutes, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }));
+      app.use('/api/v1/device', createDeviceRouter({ activityService }));
+      return app;
+    },
+  });
+  const report = id => request(result).post(`/api/v1/device/${id}/activities?version=1`).set({ Host: 'station.example',
+    Origin: 'https://station.example', 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=synthetic' })
+    .send({ protocol: 'device-activities.v1', action: 'open', slot: 'browser', instanceId: 'page' });
+  expect((await report('screen').expect(200)).body.lease).toBe('lease');
+  await report('other').expect(403);
+  household.grants = [{ id: 'no', action: 'device.write', scope: 'resource', effect: 'deny',
+    grantee: { kind: 'device', id: 'screen' }, resource: { type: 'device', id: 'screen' } }];
+  await report('screen').expect(403);
+  household.grants = [];
+  current = { ...paired, grants: [] };
+  await report('screen').expect(403);
+  expect(activityService.open).toHaveBeenCalledTimes(1);
+});
+
 it('binds the audio mix routes exactly as the volume routes they sit beside', () => {
   // The screen's mix is its volume: /mix answers as /volume (device control),
   // a phone's /session/mix as its /session/volume (delegated session control).

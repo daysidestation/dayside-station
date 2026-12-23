@@ -74,24 +74,196 @@ const fitness = {
   ],
 };
 
-/** Any enrolled screen, whatever its areas: its own controls and the pictures every page uses. */
-const own = {
-  view: ['GET /device/:self', 'GET /device/:self/mix', 'GET /device/:self/volume', 'GET /static/art/*splat', 'GET /static/entropy/:icon',
-    'GET /static/equipment/:id', 'GET /static/img/*splat', 'GET /static/users/:id'],
-  act: ['PUT /device/:self/mix/surface', 'GET /device/:self/volume/:level'],
+/**
+ * Rooms where a child picks their name and nobody signs in. A picked name must
+ * belong to this household (`picksPerson`). Teacher tools, settings, filed
+ * report cards and coins stay with a signed-in person.
+ */
+const piano = {
+  view: [
+    'GET /piano-games/:gameId/config', 'GET /piano-games/:gameId/ladder', 'GET /piano-games/:gameId/users/:userId/resumable',
+    'GET /piano-games/chess/config', 'GET /piano-games/chess/ladder', 'GET /piano-games/chess/live',
+    'GET /piano-games/chess/live/:id', 'GET /piano-games/chess/users/:userId/resumable', 'GET /piano-games/day/current',
+    'GET /piano/activity/desk', 'GET /piano/activity/desk/:userId', 'GET /piano/activity/recent', 'GET /piano/bank',
+    'GET /piano/bank/*splat', 'GET /piano/bank/catalog', 'GET /piano/bank/search', 'GET /piano/compositions/shared',
+    'GET /piano/courses/:courseId/playable', 'GET /piano/courses/progress', 'GET /piano/lessons/:collection',
+    'GET /piano/lessons/:collection/:id', 'GET /piano/loop-manifest', 'GET /piano/producer/crate',
+    'GET /piano/producer/crate/:id', 'GET /piano/producer/loops', 'GET /piano/producer/loops/:id', 'GET /piano/producer/songs',
+    'GET /piano/producer/songs/:id', 'GET /piano/programs', 'GET /piano/programs/:programId', 'GET /piano/sheet-music/learn',
+    'GET /piano/users', 'GET /piano/users/:userId/attempts', 'GET /piano/users/:userId/board-game-day',
+    'GET /piano/users/:userId/compositions', 'GET /piano/users/:userId/compositions/:id',
+    'GET /piano/users/:userId/game-budget', 'GET /piano/users/:userId/learning', 'GET /piano/users/:userId/lesson-sittings',
+    'GET /piano/users/:userId/piano-challenge-profile', 'GET /piano/users/:userId/practice/:scoreKey',
+    'GET /piano/users/:userId/practice/:scoreKey/coach', 'GET /piano/users/:userId/preferences',
+    'GET /piano/users/:userId/preset', 'GET /piano/users/:userId/program-assignments', 'GET /piano/users/:userId/progress',
+    'GET /piano/users/:userId/studio', 'GET /piano/users/:userId/studio/:id',
+    'GET /school/lifecycle/learners/:learnerId/completion', 'GET /school/lifecycle/learners/:learnerId/piano-lesson-gate',
+    'GET /school/self-service/learners/:learnerId/next', 'GET /earnings/gems', 'GET /approvals/requests/:requestId',
+    'GET /state-gates/parent-unlock', 'GET /state-gates/parent-unlock/phone/:requestId', 'GET /starter-library/items',
+    'GET /starter-library/items/*splat', 'GET /starter-library/assets/:assetId{/:digest}', 'GET /presentation/catalogs/:packId',
+    'GET /presentation/catalogs/:packId/assets/:assetId/image', 'GET /entitlements',
+  ],
+  act: [
+    'POST /piano-games/:gameId/dialogue', 'POST /piano-games/:gameId/games', 'POST /piano-games/:gameId/history',
+    'POST /piano-games/:gameId/move', 'POST /piano-games/:gameId/progress', 'POST /piano-games/chess/analyze',
+    'POST /piano-games/chess/games', 'POST /piano-games/chess/history', 'POST /piano-games/chess/live',
+    'POST /piano-games/chess/live/:id/end', 'POST /piano-games/chess/live/:id/join', 'POST /piano-games/chess/live/:id/leave',
+    'POST /piano-games/chess/live/:id/move', 'POST /piano-games/chess/live/:id/presence',
+    'POST /piano-games/chess/live/:id/resign', 'POST /piano-games/chess/move', 'POST /piano-games/chess/progress',
+    'POST /piano-games/chess/quip', 'POST /piano/mash-notify', 'POST /piano/producer/crate', 'DELETE /piano/producer/crate/:id',
+    'PATCH /piano/producer/crate/:id', 'POST /piano/producer/loops', 'DELETE /piano/producer/loops/:id',
+    'PATCH /piano/producer/loops/:id', 'POST /piano/producer/songs', 'DELETE /piano/producer/songs/:id',
+    'PATCH /piano/producer/songs/:id', 'GET /piano/speaker/repair', 'POST /piano/speaker/repair',
+    'POST /piano/users/:userId/attempts', 'POST /piano/users/:userId/challenges/prepare',
+    'POST /piano/users/:userId/compositions', 'DELETE /piano/users/:userId/compositions/:id',
+    'PUT /piano/users/:userId/compositions/:id', 'DELETE /piano/users/:userId/enrollments/:programId',
+    'PUT /piano/users/:userId/enrollments/:programId', 'POST /piano/users/:userId/game-budget/credits',
+    'POST /piano/users/:userId/game-budget/session', 'POST /piano/users/:userId/game-budget/session/:sessionId/close',
+    'POST /piano/users/:userId/game-budget/session/:sessionId/settle', 'PUT /piano/users/:userId/history/:date/:takeId',
+    'POST /piano/users/:userId/lesson-legit', 'PUT /piano/users/:userId/pending-checkpoints/:contentId',
+    'PUT /piano/users/:userId/piano-challenge-profile', 'PUT /piano/users/:userId/practice/:scoreKey',
+    'POST /piano/users/:userId/practice/:scoreKey/coach', 'PUT /piano/users/:userId/preferences',
+    'PUT /piano/users/:userId/preset', 'PUT /piano/users/:userId/progress/:collection/:drillId',
+    'POST /piano/users/:userId/school-piano-challenges/:descriptorId/completion', 'POST /piano/users/:userId/studio',
+    'DELETE /piano/users/:userId/studio/:id', 'PATCH /piano/users/:userId/studio/:id', 'POST /approvals/requests',
+    'POST /state-gates/parent-unlock', 'POST /state-gates/parent-unlock/lock', 'POST /state-gates/parent-unlock/phone',
+    'POST /state-gates/parent-unlock/renew',
+  ],
 };
 
-const areas = { media, home, fitness };
+const school = {
+  view: [
+    'GET /school/banks', 'GET /school/banks/:bankId', 'GET /school/book-scans/pending', 'GET /school/book-scans/pile',
+    'GET /school/books/:learnerId/shelf', 'GET /school/card-ladder/intro', 'GET /school/card-ladder/sittings/:sittingId',
+    'GET /school/card-ladder/stage', 'GET /school/card-ladder/test/intro', 'GET /school/card-ladder/test/sittings/:sittingId',
+    'GET /school/card-ladder/test/words', 'GET /school/card-ladder/words', 'GET /school/catalogs',
+    'GET /school/catalogs/:catalogId/subjects/:subjectId/courses/:courseId/units/:unitId/lessons/:lessonId',
+    'GET /school/certification', 'GET /school/continuation-code', 'GET /school/debrief/:learnerId/day/:day',
+    'GET /school/flashcards', 'GET /school/flashcards/:deckId', 'GET /school/flashcards/:deckId/summary',
+    'GET /school/flashcards/assets/*assetId', 'GET /school/flashcards/report', 'GET /school/geography/decks',
+    'GET /school/gratitude/:learnerId/day/:day', 'GET /school/guided-lesson/:learnerId/:courseId',
+    'GET /school/language-reels/media/:reelId', 'GET /school/language-reels/users/:userId/reels/:reelId',
+    'GET /school/language/audio/:corpusId/:seq/:lang', 'GET /school/language/courses', 'GET /school/language/cue/:name',
+    'GET /school/language/preview/:corpusId/day', 'GET /school/language/recordings/:userId/:corpusId/:seq',
+    'GET /school/language/users/:userId/day', 'GET /school/language/users/:userId/history',
+    'GET /school/learner/:learnerId/record', 'GET /school/lesson/:sessionId',
+    'GET /school/lifecycle/learners/:learnerId/agenda', 'GET /school/lifecycle/learners/:learnerId/agenda/preview',
+    'GET /school/lifecycle/learners/:learnerId/term', 'GET /school/lifecycle/practice-assessments', 'GET /school/materials',
+    'GET /school/materials/:materialId/units', 'GET /school/materials/:materialId/works', 'GET /school/periods',
+    'GET /school/print/printables', 'GET /school/print/printables/:printableId/preview', 'GET /school/print/quota',
+    'GET /school/print/requests', 'GET /school/progress', 'GET /school/progress/insights', 'GET /school/reading/events',
+    'GET /school/reading/read-status', 'GET /school/reading/session', 'GET /school/reading/summary', 'GET /school/remediation',
+    'GET /school/remediation/:sessionId', 'GET /school/report', 'GET /school/report-card',
+    'GET /school/review/learner/:learnerId', 'GET /school/roster', 'GET /school/rubiks-cube/preview',
+    'GET /school/rubiks-cube/users/:userId/courses/:courseId',
+    'GET /school/rubiks-cube/users/:userId/courses/:courseId/packets/:packetId',
+    'GET /school/self-service/curriculum/:courseId/poster.jpg', 'GET /school/self-service/learners/:learnerId/next',
+    'GET /school/self-service/preview/:link', 'GET /school/self-service/printer-status',
+    'GET /school/self-service/programs/:programId/:instanceId/poster.jpg',
+    'GET /school/self-service/programs/:programId/poster.jpg', 'GET /school/sentence-ladder/audio/:corpusId/:seq/:lang',
+    'GET /school/sentence-ladder/courses', 'GET /school/sentence-ladder/cue/:name',
+    'GET /school/sentence-ladder/preview/:corpusId/day', 'GET /school/sentence-ladder/recordings/:userId/:corpusId/:seq',
+    'GET /school/sentence-ladder/users/:userId/day', 'GET /school/sentence-ladder/users/:userId/history',
+    'GET /school/surfaces/profile', 'GET /school/users/:userId/material-progress', 'GET /school/users/:userId/results',
+    'GET /school/word-ladder/intro', 'GET /school/word-ladder/sittings/:sittingId', 'GET /school/word-ladder/stage',
+    'GET /school/word-ladder/test/intro', 'GET /school/word-ladder/test/sittings/:sittingId',
+    'GET /school/word-ladder/test/words', 'GET /school/word-ladder/words',
+    'GET /school/lifecycle/learners/:learnerId/completion', 'GET /school/lifecycle/learners/:learnerId/piano-lesson-gate',
+    'GET /earnings/gems', 'GET /earnings/preview', 'GET /earnings/preview/:learnerId', 'GET /earnings/rules',
+    'GET /state-gates', 'GET /books/resolve', 'GET /books/:isbn13/cover', 'GET /learning/images/:id',
+    'GET /learning/images/voice/:id', 'GET /donow/portal/pending-launch', 'GET /household/roster',
+  ],
+  act: [
+    'POST /school/book-scans/:id/claim', 'POST /school/book-scans/:id/dismiss', 'POST /school/book-scans/open',
+    'POST /school/book-scans/pile/:cardId/move', 'POST /school/book-scans/pile/:cardId/remove',
+    'POST /school/book-scans/pile/file', 'POST /school/books/:learnerId/shelf',
+    'POST /school/books/:learnerId/shelf/:itemId/mode', 'POST /school/books/:learnerId/shelf/:itemId/progress',
+    'POST /school/card-ladder/open', 'POST /school/card-ladder/sittings/:sittingId/close',
+    'POST /school/card-ladder/sittings/:sittingId/dictation', 'POST /school/card-ladder/sittings/:sittingId/items/:itemId',
+    'POST /school/card-ladder/sittings/:sittingId/learn-more', 'POST /school/card-ladder/sittings/:sittingId/menu',
+    'POST /school/card-ladder/sittings/:sittingId/practice', 'POST /school/card-ladder/sittings/:sittingId/recordings/:itemId',
+    'POST /school/card-ladder/test/open', 'POST /school/card-ladder/test/sittings/:sittingId/close',
+    'POST /school/card-ladder/test/sittings/:sittingId/dictation',
+    'POST /school/card-ladder/test/sittings/:sittingId/items/:itemId',
+    'POST /school/card-ladder/test/sittings/:sittingId/learn-more', 'POST /school/card-ladder/test/sittings/:sittingId/menu',
+    'POST /school/card-ladder/test/sittings/:sittingId/practice',
+    'POST /school/card-ladder/test/sittings/:sittingId/recordings/:itemId',
+    'POST /school/catalogs/:catalogId/subjects/:subjectId/courses/:courseId/units/:unitId/lessons/:lessonId/start',
+    'POST /school/debrief/:learnerId/day/:day/answer', 'POST /school/debrief/:learnerId/day/:day/clarify',
+    'POST /school/debrief/:learnerId/day/:day/complete', 'POST /school/debrief/:learnerId/day/:day/entry',
+    'POST /school/debrief/:learnerId/day/:day/open', 'POST /school/debrief/:learnerId/day/:day/submit',
+    'POST /school/debrief/:learnerId/day/:day/take', 'POST /school/flags', 'POST /school/flashcards/:deckId/assessment',
+    'POST /school/flashcards/:sessionId/heartbeat', 'POST /school/flashcards/:sessionId/preview',
+    'POST /school/flashcards/:sessionId/review', 'POST /school/flashcards/open',
+    'POST /school/gratitude/:learnerId/day/:day/draft', 'POST /school/gratitude/:learnerId/day/:day/open',
+    'POST /school/gratitude/:learnerId/day/:day/retry', 'POST /school/gratitude/:learnerId/day/:day/submit',
+    'POST /school/gratitude/:learnerId/day/:day/take', 'POST /school/guided-lesson/:learnerId/:courseId/actions',
+    'POST /school/guided-lesson/:learnerId/:courseId/answer', 'POST /school/guided-lesson/:learnerId/:courseId/close',
+    'POST /school/guided-lesson/:learnerId/:courseId/hint', 'POST /school/guided-lesson/:learnerId/:courseId/open',
+    'POST /school/language-reels/users/:userId/reels/:reelId/attempts',
+    'POST /school/language-reels/users/:userId/reels/:reelId/stages/:stage', 'POST /school/language/users/:userId/day-size',
+    'POST /school/language/users/:userId/log', 'PUT /school/language/users/:userId/pacing',
+    'POST /school/language/users/:userId/recording', 'POST /school/language/users/:userId/roll',
+    'POST /school/language/users/:userId/screen', 'POST /school/language/users/:userId/transcribe',
+    'POST /school/learning-probes/interactions', 'POST /school/lesson/:sessionId/answer',
+    'POST /school/lesson/:sessionId/ended', 'POST /school/lesson/:sessionId/position',
+    'POST /school/lifecycle/practice-assessments/:unitId/print', 'POST /school/lifecycle/practice-assessments/:unitId/review',
+    'PUT /school/materials/:materialId/units/:unitId/progress', 'POST /school/print/request',
+    'POST /school/progress/reflections', 'POST /school/quiz-requests', 'POST /school/reading/playing',
+    'POST /school/reading/progress', 'POST /school/reading/read', 'POST /school/reading/session/ack',
+    'POST /school/reading/session/adopt-decline', 'POST /school/reading/session/end',
+    'POST /school/remediation/:sessionId/actions', 'POST /school/retake-requests',
+    'POST /school/rubiks-cube/users/:userId/courses/:courseId/answer',
+    'POST /school/rubiks-cube/users/:userId/courses/:courseId/demo',
+    'POST /school/rubiks-cube/users/:userId/courses/:courseId/hint',
+    'POST /school/rubiks-cube/users/:userId/courses/:courseId/open',
+    'POST /school/rubiks-cube/users/:userId/courses/:courseId/packets',
+    'POST /school/rubiks-cube/users/:userId/courses/:courseId/packets/:packetId/verify',
+    'POST /school/rubiks-cube/users/:userId/courses/:courseId/physical/coach',
+    'POST /school/rubiks-cube/users/:userId/courses/:courseId/physical/coach/advance',
+    'POST /school/rubiks-cube/users/:userId/courses/:courseId/physical/import',
+    'POST /school/rubiks-cube/users/:userId/courses/:courseId/physical/verify',
+    'POST /school/rubiks-cube/users/:userId/courses/:courseId/restart',
+    'POST /school/rubiks-cube/users/:userId/courses/:courseId/turn', 'POST /school/self-service/act',
+    'POST /school/self-service/companions/:id/progress', 'POST /school/self-service/learners/:learnerId/print-next',
+    'POST /school/self-service/mount-ack', 'POST /school/self-service/resolve',
+    'POST /school/sentence-ladder/users/:userId/day-size', 'POST /school/sentence-ladder/users/:userId/log',
+    'PUT /school/sentence-ladder/users/:userId/pacing', 'POST /school/sentence-ladder/users/:userId/recording',
+    'POST /school/sentence-ladder/users/:userId/roll', 'POST /school/sentence-ladder/users/:userId/screen',
+    'POST /school/sentence-ladder/users/:userId/transcribe', 'POST /school/sessions', 'POST /school/sessions/:sessionId/answer',
+    'POST /school/sessions/:sessionId/remediation-offer', 'POST /school/word-ladder/open',
+    'POST /school/word-ladder/sittings/:sittingId/close', 'POST /school/word-ladder/sittings/:sittingId/dictation',
+    'POST /school/word-ladder/sittings/:sittingId/items/:itemId', 'POST /school/word-ladder/sittings/:sittingId/learn-more',
+    'POST /school/word-ladder/sittings/:sittingId/menu', 'POST /school/word-ladder/sittings/:sittingId/practice',
+    'POST /school/word-ladder/sittings/:sittingId/recordings/:itemId', 'POST /school/word-ladder/test/open',
+    'POST /school/word-ladder/test/sittings/:sittingId/close', 'POST /school/word-ladder/test/sittings/:sittingId/dictation',
+    'POST /school/word-ladder/test/sittings/:sittingId/items/:itemId',
+    'POST /school/word-ladder/test/sittings/:sittingId/learn-more', 'POST /school/word-ladder/test/sittings/:sittingId/menu',
+    'POST /school/word-ladder/test/sittings/:sittingId/practice',
+    'POST /school/word-ladder/test/sittings/:sittingId/recordings/:itemId', 'POST /donow/portal/launch-ack',
+  ],
+};
+
+/** Any enrolled screen, whatever its areas: its own controls and the pictures every page uses. */
+const own = {
+  view: ['GET /auth/context', 'GET /screens/:screenId', 'GET /device/:self', 'GET /device/:self/mix', 'GET /device/:self/volume', 'GET /static/art/*splat', 'GET /static/entropy/:icon',
+    'GET /static/equipment/:id', 'GET /static/img/*splat', 'GET /static/users/:id'],
+  act: ['POST /device/:self/friction-ping', 'PUT /device/:self/mix/surface', 'GET /device/:self/volume/:level'],
+};
+
+const areas = { media, home, fitness, piano, school };
+const picking = new Set(['piano', 'school']);
 const anyArea = null;
 
 const literal = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** The mounted route notation, as an expression over a request path. */
-function matcher(path, screenId) {
+export function matcher(path, screenId = '') {
   let source = '';
   for (const part of path.match(/\{[^}]*\}|:self|:\w+|\*\w+|[^:*{]+/g)) {
     if (part.startsWith('{')) source += part.startsWith('{/*') ? '(?:/.+)?' : '(?:/[^/]+)?';
     else if (part === ':self') source += literal(screenId);
+    else if (part === ':userId' || part === ':learnerId') source += '(?<person>[^/]+)';
     else if (part.startsWith(':')) source += '[^/]+';
     else if (part.startsWith('*')) source += '.+';
     else source += literal(part);
@@ -103,15 +275,33 @@ const rows = Object.entries({ ...areas, own }).flatMap(([area, kinds]) => ['view
   kinds[kind].map(entry => {
     const [method, path] = entry.split(' ');
     return Object.freeze({ area: area === 'own' ? anyArea : area, kind, method, path,
-      operation: `${method} /api/v1${path.replace(':self', ':deviceId')}` });
+      operation: `${method} /api/v1${path.replace(':self', ':deviceId')}`, picksPerson: picking.has(area) });
   })));
 
 /** Every reviewed operation, for the inventory, warning mode and tests. */
 export const sharedScreenOperations = () => rows;
-const areaByOperation = new Map(rows.map(row => [row.operation, row.area ?? 'any']));
+// Some operations serve two areas. The first area listed names it.
+const areaByOperation = new Map([...rows].reverse().map(row => [row.operation, row.area ?? 'any']));
 /** The area that would open this operation to an enrolled screen, `any` for every screen, or null. */
 export const sharedScreenArea = operation => areaByOperation.get(operation) ?? null;
 export const SHARED_SCREEN_AREAS = Object.freeze(Object.keys(areas));
+
+const AREA_ACTIONS = ['room.view', 'activity.record'];
+
+/** The grants for a screen's chosen areas, or null when the choice is not valid. */
+export function sharedScreenGrants(screenId, chosen) {
+  if (!Array.isArray(chosen) || !chosen.length || new Set(chosen.map(row => row?.id)).size !== chosen.length
+      || !chosen.every(row => Object.hasOwn(areas, row?.id ?? '') && typeof row.act === 'boolean')) return null;
+  const allow = (name, action, resource) => ({ id: `screen.${name}.${action}`, action, scope: 'resource', effect: 'allow',
+    grantee: { kind: 'device', id: screenId }, resource });
+  // Every screen reports what it is showing, and only for itself.
+  return [...['device.read', 'device.write'].map(action => allow('self', action, { type: 'device', id: screenId })),
+    ...chosen.flatMap(({ id, act }) => AREA_ACTIONS.slice(0, act ? 2 : 1).map(action => allow(id, action, { type: 'app', id })))];
+}
+
+/** The areas a screen holds, in the form an administrator chooses them. */
+export const sharedScreenAreas = grants => SHARED_SCREEN_AREAS.filter(id => holds(grants, 'room.view', id))
+  .map(id => ({ id, act: holds(grants, 'activity.record', id) }));
 
 const holds = (grants, action, area) => grants.some(grant => grant.action === action && grant.scope === 'resource'
   && grant.effect !== 'deny' && grant.resource?.type === 'app' && (area ? grant.resource.id === area : Object.hasOwn(areas, grant.resource.id)));
@@ -119,11 +309,27 @@ const holds = (grants, action, area) => grants.some(grant => grant.action === ac
 const permits = (grants, { area, kind }) => holds(grants, 'room.view', area)
   && (kind === 'view' || holds(grants, 'activity.record', area));
 
+const personFields = ['userId', 'user_id', 'learnerId', 'toLearnerId', 'learner', 'user', 'username'];
+
 /**
  * The reviewed operations this request may be, for this screen's current grants.
  * A path can fit more than one pattern. The dispatcher accepts only the one that
  * Express really selected, and only when it is in this list.
+ *
+ * Where a person is picked, every name in the path, query and body must pass `isPerson`.
  */
-export function sharedScreenMatches({ method, path, screenId, grants }) {
-  return rows.filter(row => row.method === method && permits(grants, row) && matcher(row.path, screenId).test(path));
+export function sharedScreenMatches({ method, path, screenId, grants, inputs = [], isPerson = () => false }) {
+  const given = inputs.flatMap(data => personFields.map(field => data?.[field]))
+    .filter(value => value !== undefined && value !== null && value !== '');
+  return rows.filter(row => {
+    if (row.method !== method || !permits(grants, row)) return false;
+    const match = matcher(row.path, screenId).exec(path);
+    if (!match || !row.picksPerson) return Boolean(match);
+    const inPath = match.groups?.person;
+    return [...given, ...(inPath === undefined ? [] : [decoded(inPath)])].every(isPerson);
+  });
+}
+
+function decoded(text) {
+  try { return decodeURIComponent(text); } catch { return null; }
 }

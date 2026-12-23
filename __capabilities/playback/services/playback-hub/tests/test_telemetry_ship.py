@@ -235,6 +235,16 @@ try:
     hdr = {k.lower(): v for k, v in captured["headers"].items()}
     check(hdr.get("x-dayside-device") == "playback-hub", f"device header {hdr}")
     check(captured["timeout"] == 5, "5 s timeout")
+    check("authorization" not in hdr, "no key file, no key")
+    with tempfile.TemporaryDirectory() as keys:
+        key = Path(keys) / "hub.key"
+        key.write_text("Authorization: Bearer synthetic\n")
+        os.environ["PLAYBACK_HUB_KEY_FILE"] = str(key)
+        for base, sent in (("https://h", "Bearer synthetic"), ("http://h", None)):
+            ts.http_send(base, [ev(1)])
+            hdr = {k.lower(): v for k, v in captured["headers"].items()}
+            check(hdr.get("authorization") == sent, f"key over {base}: {hdr.get('authorization')}")
+        del os.environ["PLAYBACK_HUB_KEY_FILE"]
     captured["mode"] = "413"
     check(ts.http_send("http://h", [ev(1)]) == 413, "413 returned, not raised")
     for mode, exc in (("503", ts.SendError), ("down", ts.ConnectError)):

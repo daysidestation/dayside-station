@@ -11,7 +11,7 @@ import { agendaPages } from '../../../../__app_modules/household/agenda/portable
 import {
   IconMenu2, IconPlayerRecord, IconCalendarEvent,
   IconRun, IconCoin, IconHeart, IconShoppingCart,
-  IconUsers, IconDevices,
+  IconUsers, IconDevices, IconDeviceTv,
   IconPlugConnected, IconClock, IconFileCode,
   IconRobot, IconDeviceGamepad2, IconBroadcast, IconPhoto, IconBell, IconPrinter,
   IconChecklist, IconHistory, IconBooks, IconShieldHalf, IconMusic,
@@ -95,6 +95,7 @@ export const navSections = [
       { label: 'Members', icon: IconUsers, to: '/admin/household/members' },
       { label: 'Devices', icon: IconDevices, to: '/admin/household/devices' },
       { label: 'NFC tags', icon: IconBroadcast, to: '/admin/household/nfc' },
+      { label: 'Screens', icon: IconDeviceTv, to: '/admin/household/screens' },
       { label: 'Identity & Access', icon: IconShieldHalf, to: '/admin/household/access' },
       { label: 'Sessions', icon: IconDevices, to: '/admin/household/sessions' },
     ]

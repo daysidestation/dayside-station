@@ -2,6 +2,19 @@ import { YamlServiceCredentialStore, NodeServiceCredentialSecrets } from '#adapt
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { requireRecentProof } from '../../../../__capabilities/iam/server/public.mjs';
 
+/** What the household configured for its services. Read each time, so an edit in Admin applies at once. */
+export function serviceFacts({ configService }) {
+  return () => {
+    let hub = null;
+    try { hub = configService.reloadHouseholdAppConfig?.(null, 'playback-hub'); } catch { /* With no readable list, the hub may switch nothing. */ }
+    const devices = Array.isArray(hub?.devices) ? hub.devices : [];
+    return {
+      switches: devices.map(row => row?.ha_entity_id).filter(id => typeof id === 'string' && id.startsWith('switch.')),
+      alertService: String(hub?.alerts?.channels?.ha_notify?.service ?? '').replace(/^notify\./, '') || null,
+    };
+  };
+}
+
 export function createWorkloads({ runtime, dataService, householdIds, logger }) {
   const enrollment = (householdId, credentialId) => {
     const entries = dataService.household.readStrictEntry('auth/workloads', householdId).value?.entries;

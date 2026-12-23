@@ -8,6 +8,7 @@ import { personalBinding, authorizePersonal, permitsPersonal } from './personalD
 import { Router } from 'express';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 import { admittedStationRequest, currentSharedScreen, currentStationRequest, isSharedScreenRequest } from '#api/middleware/screenIdentityResolver.mjs';
+import { currentService, isServiceRequest } from '#api/middleware/serviceAccess.mjs';
 import { contractBinding, contractParentKey, noteOperation } from './contractDispatch.mjs';
 import { learningAssetPolicy } from './registeredDispatch.mjs';
 import { stationBootstrapPolicy } from '#apps/auth/ActionCatalog.mjs';
@@ -105,7 +106,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
       && runtime.contractHttpAdapters?.[contractParentKey({ surfaceId: 'http.device', channel: 'http', operation })];
     const administration = owner === 'access' && (catalogDiscovery
       || /^\/api\/v1\/admin\/access(?:\/(?:preview|activate))?$/.test(path)
-      || /^\/api\/v1\/admin\/access\/workloads\/(?:issue|rotate|revoke|metadata|bindOwner)$/.test(path));
+      || /^\/api\/v1\/admin\/access\/workloads\/(?:issue|rotate|revoke|metadata|bindOwner|screens|pair|areas)$/.test(path));
     const isPublic = owner === 'platform' && policy.proof.includes('open');
     // Special-purpose callers must keep their own identity and resource checks.
     // A family declaration alone is insufficient evidence for release.
@@ -167,6 +168,12 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     // Before the bindings below: each of those asks for a person or a device token.
     if (isSharedScreenRequest(req)) {
       if (!await currentSharedScreen(req, rule.keys.map(key => key.operation))) return res.sendStatus(403);
+      res.set('Cache-Control', 'private, no-store');
+      // A lesson picture may still be a private draft. That check decides.
+      if (!rule.assetBinding) return invoke();
+    }
+    if (isServiceRequest(req)) {
+      if (!await currentService(req, rule.keys.map(key => key.operation))) return res.sendStatus(403);
       res.set('Cache-Control', 'private, no-store');
       return invoke();
     }

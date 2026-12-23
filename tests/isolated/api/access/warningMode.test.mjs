@@ -1,5 +1,8 @@
 // @vitest-environment node
-import { mkdtempSync, openSync, readFileSync, rmSync, readdirSync, statSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { mkdtempSync, openSync, readFileSync, rmSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,11 +16,15 @@ const firstPort = 23213;
 const port = firstPort + 1;
 const host = 'default.test:' + port;
 
-function call(path, { cookie, body } = {}) {
+const station = 'https://station.test';
+const atStation = { host: 'station.test', origin: station, 'x-forwarded-proto': 'https' };
+
+function call(path, { cookie, body, key, headers = {} } = {}) {
   return new Promise((resolve, reject) => {
     const req = request({ host: '127.0.0.1', port, path: '/api/v1' + path, method: body ? 'POST' : 'GET',
-      headers: { host, 'content-type': 'application/json', ...(cookie && { cookie }) } }, res => {
-      res.resume().on('end', () => resolve({ status: res.statusCode, cookie: res.headers['set-cookie']?.[0]?.split(';')[0] }));
+      headers: { host, 'content-type': 'application/json', ...(cookie && { cookie }), ...(key && { authorization: 'Bearer ' + key }), ...headers } }, res => {
+      let raw = '';
+      res.setEncoding('utf8').on('data', part => { raw += part; }).on('end', () => resolve({ status: res.statusCode, raw, cookie: res.headers['set-cookie']?.[0]?.split(';')[0] }));
     });
     req.on('error', reject);
     req.end(body && JSON.stringify(body));
@@ -41,6 +48,14 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
       expect(setBrowserPolicy('status', data)).toBe(policy);
     }
   }
+  // A key made before enforcement, with the command an operator runs.
+  const keyFile = join(root, 'worker.key');
+  await promisify(execFile)(process.execPath, ['tools/cli/service-key.cli.mjs', 'issue', 'content-filter-worker', '--out', keyFile], { env });
+  const key = readFileSync(keyFile, 'utf8').trim();
+  const auth = join(data, 'system/config/auth.yml');
+  writeFileSync(auth, JSON.stringify({ ...JSON.parse(readFileSync(auth, 'utf8')), station_origin: station }));
+  writeFileSync(join(data, 'system/config/domains.yml'), `domain_mapping:\n  ${host}: default\n  station.test: default\n`);
+  writeFileSync(join(data, 'household/hardware/devices.yml'), 'devices:\n  den: {type: screen, fleet: true}\n');
   const file = join(root, 'server.log');
   const out = openSync(file, 'w');
   const log = () => readFileSync(file, 'utf8').replace(/\x1b\[[0-9;]*m/g, '').split('\n')
@@ -58,16 +73,32 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
       expect((await call(path)).status, path).toBe(/admin|finance/.test(path) ? 401 : 200);
       expect((await call(path, { cookie })).status, path).toBe(200);
     }
+    expect((await call('/content-filter/jobs/claim', { key, body: { owner: 'worker' } })).status).toBeLessThan(400);
+    expect((await call('/calendar/events', { key })).status).toBe(200);
+    // A screen paired from Admin before enforcement, with the owner's ordinary sign-in.
+    const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    const ask = async (path, body) => JSON.parse((await call('/device/station/' + path, { body, headers: atStation })).raw);
+    const mine = { publicKey: publicKey.export({ type: 'spki', format: 'der' }).toString('base64') };
+    const { code } = await ask('pair', mine);
+    const pairing = { screenId: 'den', code, areas: [{ id: 'home', act: false }] };
+    expect((await call('/admin/access/workloads/pair', { body: pairing })).status).toBe(401);
+    expect((await call('/admin/access/workloads/pair', { cookie, body: pairing, headers: { origin: 'http://' + host } })).status).toBe(200);
+    const { challenge } = await ask('challenge', { credentialId: (await ask('pair', mine)).paired.credentialId });
+    const { credential } = await ask('session', { challenge, signature: sign('sha256', Buffer.from(challenge), privateKey).toString('base64') });
+    const { origin: _origin, ...page } = atStation;
+    const screen = { cookie: '__Host-dayside_station=' + credential, headers: page };
+    for (const path of ['/home/weather', '/health/day']) expect((await call(path, screen)).status, path).toBeLessThan(400);
+    expect((await call('/health/day', { headers: page })).status).toBe(200);
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { host } });
     await new Promise((resolve, reject) => socket.once('open', resolve).once('error', reject));
     socket.send(JSON.stringify({ type: 'bus_command', action: 'subscribe', topics: ['device-state:den', 'media:queue'] }));
     await delay(1000);
     socket.close();
-    // Judging leaves no policy, member list or audit entry behind. The one new record
-    // is the existing Admin check's own, for the owner who opened it.
+    // Judging leaves no policy, member list or audit entry behind. The new records
+    // are the existing Admin check's own, for the owner who opened it and paired a screen.
     const added = files(data).filter(path => /access|membership|iam|audit/.test(path) && !access.includes(path));
-    expect(added).toEqual([expect.stringContaining('/auth/audit/')]);
-    expect(readFileSync(added[0], 'utf8')).toContain('action: admin.enter');
+    expect(added).toEqual(Array(2).fill(expect.stringContaining('/auth/audit/')));
+    for (const path of added) expect(readFileSync(path, 'utf8')).toContain('action: admin.enter');
   }, undefined, { stdio: ['ignore', out, out] });
 
   const rows = log();
@@ -85,6 +116,13 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
   expect(about('GET /api/v1/device/config', 'member')).toBeUndefined();
   expect(about('GET /api/v1/device/config', 'nobody signed in')).toMatchObject({
     reason: 'sign_in_or_enrolled_device_required', screenArea: null });
+  // Its own calls are ready for enforcement, and anything else is named.
+  expect(refused.filter(entry => entry.caller === 'service')).toEqual([expect.objectContaining({
+    route: 'GET /api/v1/calendar/events', device: 'content-filter-worker', reason: 'not_on_the_service_list' })]);
+  // The paired screen has its own area and nothing more. The same page unpaired is named as such.
+  expect(refused.filter(entry => entry.caller === 'screen').map(({ route, reason, device }) => [route, reason, device ?? null])).toEqual([
+    ['GET /api/v1/health/day', 'not_open_to_this_screen', 'den'], ['GET /api/v1/health/day', 'screen_not_paired', null]]);
+  expect(JSON.stringify(rows)).not.toContain(key);
   expect(about('WS connect', 'nobody signed in')).toMatchObject({ reason: 'sign_in_required' });
   expect(refused.filter(entry => entry.route.startsWith('WS subscribe'))).toEqual([
     expect.objectContaining({ route: 'WS subscribe device-state', reason: 'no_permission_for_topic' })]);

@@ -99,6 +99,7 @@
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/devices/:deviceId/console","variant":"","operationId":"browser.admin.household.devices.deviceId.console"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/members","variant":"","operationId":"browser.admin.household.members"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/members/:username","variant":"","operationId":"browser.admin.household.members.username"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/screens","variant":"","operationId":"browser.admin.household.screens"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/sessions","variant":"","operationId":"browser.admin.household.sessions"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/setup","variant":"","operationId":"browser.admin.household.setup"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/household/starter-library","variant":"","operationId":"browser.admin.household.starter.library"},
@@ -179,6 +180,9 @@
       {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/access/workloads/rotate","variant":"","operationId":"installation.workloads.rotate"},
       {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/access/workloads/revoke","variant":"","operationId":"installation.workloads.revoke"},
       {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/access/workloads/metadata","variant":"","operationId":"installation.workloads.metadata"},
+      {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/access/workloads/screens","variant":"","operationId":"installation.workloads.screens"},
+      {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/access/workloads/pair","variant":"","operationId":"installation.workloads.pair"},
+      {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/access/workloads/areas","variant":"","operationId":"installation.workloads.areas"},
       {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/access/workloads/bindOwner","variant":"","operationId":"installation.workloads.bindOwner"}
     ],
     "sensitive": true,

@@ -19,7 +19,14 @@ import { SetupCheck } from './modules/Auth/PublicAuthContext.jsx';
 import { FeaturePages } from './modules/Features/FeatureOff.jsx';
 import AuthGate from './modules/Auth/AuthGate.jsx';
 import { BootSurface } from './lib/ui/BootSurface.jsx';
+import { isPairedScreen, startStation } from './modules/Station/stationSession.js';
+import { getLogger } from './lib/logging/Logger.js';
 import { prefetchScreenConfig, screenIdFromPath } from './composition/screens/screenConfigPrefetch.js';
+// A screen being set up shows only its code. It has no session yet, so nothing
+// else on this page could load.
+const pairing = /^\/pair\/*$/i.test(window.location.pathname);
+// A paired screen signs itself in before the page asks for anything.
+const station = !pairing && isPairedScreen() ? startStation({ logger: getLogger() }) : null;
 // Every route is its own chunk: a page downloads the app it shows, not all
 // of them (the single bundle had grown past 11 MB). A long-lived tab whose
 // chunk hashes rotate under it on a deploy is recovered by chunkReload.js.
@@ -71,6 +78,7 @@ const AppContainer = React.lazy(loadAppContainer);
 const Blank = React.lazy(() => import('./modules/Blank/Blank.jsx'));
 const NotFound = React.lazy(() => import('./modules/NotFound/NotFound.jsx'));
 const FilterPoc = React.lazy(() => import('../../__app_modules/media/media/browser/debug.mjs'));
+const PairPage = React.lazy(() => import('./modules/Station/PairPage.jsx'));
 const SetupPage = React.lazy(() => import('./modules/Auth/SetupPage.jsx'));
 const InviteAccept = React.lazy(() => import('./modules/Auth/InviteAccept.jsx'));
 const LessonPhone = React.lazy(() => import('./composition/participants/learning.jsx').then(m=>({default:m.LessonPhone})));
@@ -92,7 +100,7 @@ const ROUTE_CHUNKS = [
 ROUTE_CHUNKS.find(([pattern]) => pattern.test(window.location.pathname))?.[1]().catch(() => { /* the route's own lazy import surfaces the failure (chunkReload.js) */ });
 // A screen's config fetch starts here too, in parallel with the setup and
 // supervision checks; ScreenRenderer takes it (useScreenConfig.js).
-prefetchScreenConfig(window.location.pathname);
+if (!station) prefetchScreenConfig(window.location.pathname);
 // Lazy: the teacher console is a parent's phone surface — its module and
 // styles must not ride in the bundle every kiosk loads.
 const TeacherConsole = React.lazy(() => import("./composition/school/teacher.jsx"));
@@ -210,9 +218,9 @@ function BrowserAppViewport() {
   return <Outlet />;
 }
 
-ReactDOM.createRoot(document.getElementById('root')).render(
+const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
   <MantineProvider theme={createAppTheme(null)} defaultColorScheme="dark">
-  <BrowserRouter>
+  {pairing ? <React.Suspense fallback={null}><PairPage /></React.Suspense> : <BrowserRouter>
     <SetupCheck fallback={<RouteBootSurface />}>
       <React.Suspense fallback={<RouteBootSurface />}>
       <SupervisedRoutes>
@@ -289,6 +297,8 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       </SupervisedRoutes>
       </React.Suspense>
     </SetupCheck>
-  </BrowserRouter>
+  </BrowserRouter>}
   </MantineProvider>,
 );
+if (station) void station.then(mount);
+else mount();

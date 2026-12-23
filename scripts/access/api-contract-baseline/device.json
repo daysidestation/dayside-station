@@ -78,6 +78,7 @@
     "defaultRoles": [],
     "operations": [
       {"conditionalPolicy":"station-bootstrap-challenge","surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/station/challenge","variant":"","operationId":"device.station.challenge"},
+      {"conditionalPolicy":"station-bootstrap-pairing","surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/station/pair","variant":"","operationId":"device.station.pair"},
       {"conditionalPolicy":"station-bootstrap-claim","surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/station/redeem","variant":"","operationId":"device.station.redeem"},
       {"conditionalPolicy":"station-bootstrap-signature","surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/station/session","variant":"","operationId":"device.station.session"}
     ],

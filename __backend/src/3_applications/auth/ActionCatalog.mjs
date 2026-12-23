@@ -10,6 +10,7 @@ function allowedValues(values, options) {
 // Distinct descriptors bind each proof step to its sole HTTP selector.
 const stationBootstrapPolicies = Object.freeze({
   'POST /api/v1/device/station/challenge': 'station-bootstrap-challenge',
+  'POST /api/v1/device/station/pair': 'station-bootstrap-pairing',
   'POST /api/v1/device/station/redeem': 'station-bootstrap-claim',
   'POST /api/v1/device/station/session': 'station-bootstrap-signature',
 });

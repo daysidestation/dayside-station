@@ -9,6 +9,9 @@ API_BASE="https://daylightlocal.kckern.net"
 # LAN fallback when the public name fails: the app's LAN address, from the
 # environment (systemd drop-in PLAYBACK_HUB_API_FALLBACK=http://<host>:<port>). Empty = no fallback.
 API_FALLBACK_BASE="${PLAYBACK_HUB_API_FALLBACK:-}"
+# The hub's own key for the station, when it was given one: one curl header line,
+# "Authorization: Bearer <key>", readable only by the hub's user.
+KEY_FILE="${PLAYBACK_HUB_KEY_FILE:-/etc/dayside/playback-hub.key}"
 # Default prefix for bare queue ratingKeys when the config omits queue_base.
 # MUST stay in parity with web.py's DEFAULT_QUEUE_BASE — both resolve a bare
 # id like "674397" to <base>674397. Without this, queue_base() returned ""
@@ -316,15 +319,30 @@ dispatch_alert() {
     local payload
     payload=$(jq -n --arg msg "[$severity] $event: $message" \
         '{domain:"notify", service:"'"$svc_name"'", data:{message:$msg}}')
-    curl -sf --connect-timeout 5 --max-time 10 \
+    station_curl "${base_url}${ha_path}" -sf --connect-timeout 5 --max-time 10 \
         -X POST -H "Content-Type: application/json" \
-        -d "$payload" "${base_url}${ha_path}" >/dev/null 2>&1 || \
+        -d "$payload" >/dev/null 2>&1 || \
         log "alert" "HA notify failed (would have sent: $message)"
 }
 
 # =====================================================================
 # HA gateway + scheduled-fire support
 # =====================================================================
+
+# curl, with the hub's key for the station and for nothing else. The key goes only to
+# the station's own HTTPS address: never over plain HTTP, and curl drops it if the
+# station redirects to another host.
+station_curl() { # url curl-args...
+    local url="$1" base; shift
+    if [[ "$url" == https://* && -r "${KEY_FILE:-}" ]]; then
+        base=$(jq -r '.dayside_station.base_url // empty' "$CONFIG_FILE" 2>/dev/null) || base=""
+        if [[ "$url" == "$API_BASE"/* || ( -n "$base" && "$url" == "${base%/}"/* ) ]]; then
+            curl -H "@$KEY_FILE" "$@" "$url"
+            return
+        fi
+    fi
+    curl "$@" "$url"
+}
 
 # Call DaysideStation's /ha/call endpoint to invoke a Home Assistant
 # service. Retries with 2/4/8s exponential backoff on failure. Returns 0
@@ -343,9 +361,9 @@ ha_call_service() {
     local attempt sleeps=(2 4 8)
     [[ "$attempts" =~ ^[1-3]$ ]] || attempts=3
     for ((attempt=0; attempt<attempts; attempt++)); do
-        if curl -sf --connect-timeout 5 --max-time "$timeout" \
+        if station_curl "${base_url}${ha_path}" -sf --connect-timeout 5 --max-time "$timeout" \
             -X POST -H "Content-Type: application/json" \
-            -d "$payload" "${base_url}${ha_path}" >/dev/null 2>&1; then
+            -d "$payload" >/dev/null 2>&1; then
             return 0
         fi
         if (( attempt < attempts - 1 )); then
@@ -368,7 +386,7 @@ ha_get_state() {
     state_path=$(jq -r '.dayside_station.ha_state_path // "/api/v1/home-automation/ha/state"' "$CONFIG_FILE" 2>/dev/null)
     timeout=$(jq -r '.dayside_station.request_timeout_sec // 10' "$CONFIG_FILE" 2>/dev/null)
     [[ -z "$base_url" ]] && { echo ""; return 1; }
-    body=$(curl -sf --connect-timeout 5 --max-time "$timeout" "${base_url}${state_path}/${entity_id}") || { echo ""; return 1; }
+    body=$(station_curl "${base_url}${state_path}/${entity_id}" -sf --connect-timeout 5 --max-time "$timeout") || { echo ""; return 1; }
     jq -r '.state // empty' <<< "$body" 2>/dev/null || { echo ""; return 1; }
 }
 
@@ -1115,12 +1133,12 @@ curl_api() {
     # --max-time: Plex busy after a restart left this curl hanging with no
     # bound (2026-11-12), wedging the monitor's startup before it ever watched
     # BlueZ. Bounded, a dead API falls through to the cached playlist.
-    curl -sfL --connect-timeout 5 --max-time 20 "$url" && return 0
+    station_curl "$url" -sfL --connect-timeout 5 --max-time 20 && return 0
 
     local fallback_url
     fallback_url=$(with_api_fallback "$url")
     if [[ "$fallback_url" != "$url" ]]; then
-        curl -sfL --connect-timeout 5 --max-time 20 "$fallback_url"
+        station_curl "$fallback_url" -sfL --connect-timeout 5 --max-time 20
     else
         return 1
     fi
@@ -1129,10 +1147,10 @@ curl_api() {
 # Like curl_api but streams body to $2 and dumps response headers to $3.
 curl_api_dump() { # url body_dest header_dest
     local url="$1" body="$2" hdrs="$3"
-    if curl -fsSL --max-time 60 -D "$hdrs" -o "$body" "$url"; then return 0; fi
+    if station_curl "$url" -fsSL --max-time 60 -D "$hdrs" -o "$body"; then return 0; fi
     local fb
     fb=$(with_api_fallback "$url")
-    [[ "$fb" != "$url" ]] && curl -fsSL --max-time 60 -D "$hdrs" -o "$body" "$fb"
+    [[ "$fb" != "$url" ]] && station_curl "$fb" -fsSL --max-time 60 -D "$hdrs" -o "$body"
 }
 
 is_valid_queue_json() {

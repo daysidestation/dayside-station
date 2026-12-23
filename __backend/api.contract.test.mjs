@@ -818,10 +818,11 @@ import { requestContextTarget } from '#system/http/middleware/requestContext.mjs
 import { checkApiContracts } from '../scripts/access/check-api-contracts.mjs';
 
 const stationBase = '/api/v1/device/station';
-const stationPaths = ['challenge', 'redeem', 'session'];
+const stationPaths = ['challenge', 'pair', 'redeem', 'session'];
 const stationAction = 'device.enrollment.write';
 const stationPolicies = {
   challenge: 'station-bootstrap-challenge',
+  pair: 'station-bootstrap-pairing',
   redeem: 'station-bootstrap-claim',
   session: 'station-bootstrap-signature',
 };
@@ -868,7 +869,7 @@ async function stationContractFixture(registry, { replace, alias = stationBase, 
 
 it('attests exactly the mounted station body-proof commands, rejecting substituted registration and security metadata', async () => {
   const f = await stationContractFixture({});
-  expect(f.rows).toHaveLength(3);
+  expect(f.rows).toHaveLength(4);
   for (const name of stationPaths) {
     const selector = 'POST ' + stationBase + '/' + name;
     const observation = f.rows.find(row => row.operation === selector);
@@ -883,7 +884,7 @@ it('attests exactly the mounted station body-proof commands, rejecting substitut
   expect(compiled.permissions[0]).toMatchObject({ id: stationAction, scope: 'system', defaultRoles: [], sensitive: true,
     effects: ['read', 'write', 'provision'] });
   expect(f.catalog.action(stationAction)).toMatchObject({ scope: 'system', proof: ['open'], surfaces: ['browser'], callerKinds: ['anonymous'] });
-  expect(compiled.operations).toHaveLength(3);
+  expect(compiled.operations).toHaveLength(4);
   expect(validateApiDocument(compiled.openApi)).toEqual([]);
   for (const name of stationPaths) {
     const op = compiled.openApi.paths[stationBase + '/' + name].post;
@@ -1005,7 +1006,7 @@ it('keeps secure station ingress and one-use claim and key proof authoritative a
   const f = await stationContractFixture(registry);
   const compiled = f.compile();
   expect(compiled.issues).toEqual([]);
-  expect(compiled.operations).toHaveLength(3);
+  expect(compiled.operations).toHaveLength(4);
   const { openApi } = compiled;
   const send = (name, body, { origin, host = 'station.example', secure = true, household = 'home', server = f.result } = {}) => {
     const call = request(server).post(stationBase + '/' + name).set('Host', host).set('test-household', household);
@@ -1067,6 +1068,40 @@ it('keeps secure station ingress and one-use claim and key proof authoritative a
   expect(await registry.verifyStation(accepted.body.credential, 'home')).toMatchObject({ id: 'fixture-station', version: 2 });
   expect(await registry.verifyStation(accepted.body.credential, 'other')).toBeNull();
   await send('session', body).expect(401);
+  // A browser page gets the session as a cookie it cannot read.
+  const browserChallenge = await challengeFor();
+  const browserBody = { challenge: browserChallenge, signature: signature(browserChallenge), browser: true };
+  const browserSession = await send('session', browserBody).expect(200);
+  verify('session', browserSession, browserBody);
+  expect(browserSession.body).toEqual({ expiresAt: now + 300000 });
+  const [, cookie] = /^__Host-dayside_station=(dss1~[\w-]{43}); Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=300$/
+    .exec(browserSession.headers['set-cookie'][0]);
+  expect(await registry.verifyStation(cookie, 'home')).toMatchObject({ id: 'fixture-station' });
+  // Pairing by code: asking grants nothing until an administrator approves.
+  const screenKey = { publicKey: otherKey.publicKey.export({ type: 'spki', format: 'der' }).toString('base64') };
+  verify('pair', await send('pair', { publicKey: 'invalid' }).expect(401));
+  for (const options of [{ secure: false }, { host: 'wrong.example' }, { origin: 'https://foreign.example' }]) {
+    verify('pair', await send('pair', screenKey, options).expect(403));
+  }
+  const asked = await send('pair', screenKey).expect(200);
+  verify('pair', asked, screenKey);
+  expect((await send('pair', screenKey).expect(200)).body).toEqual(asked.body);
+  const approve = (code, householdId = 'home') => registry.pairStation({ ctx: { householdId }, householdId, id: 'hall', grants: [], code });
+  await expect(approve('ZZZZ-ZZZZ')).rejects.toMatchObject({ code: 'pairing_code_not_found' });
+  await expect(approve(asked.body.code, 'other')).rejects.toMatchObject({ code: 'pairing_code_not_found' });
+  await approve(asked.body.code.toLowerCase().replace(/^(.{4})/, '$1-'));
+  const approved = await send('pair', screenKey).expect(200);
+  verify('pair', approved);
+  expect(approved.body).toEqual({ paired: { householdId: 'home', credentialId: 'screen.hall', id: 'hall', version: 1 } });
+  await expect(approve(asked.body.code)).rejects.toMatchObject({ code: 'pairing_code_not_found' });
+  const hall = await challengeFor('screen.hall');
+  await send('session', { challenge: hall, signature: signature(hall) }).expect(401);
+  const hallAgain = await challengeFor('screen.hall');
+  await send('session', { challenge: hallAgain, signature: sign('sha256', Buffer.from(hallAgain), otherKey.privateKey).toString('base64') }).expect(200);
+  const late = { publicKey };
+  const lateCode = (await send('pair', late).expect(200)).body.code;
+  now += 600000;
+  await expect(approve(lateCode)).rejects.toMatchObject({ code: 'pairing_code_not_found' });
   const forged = await challengeFor();
   const wrongSignature = sign('sha256', Buffer.from(forged), otherKey.privateKey).toString('base64');
   const invalidProof = await send('session', { challenge: forged, signature: wrongSignature }).expect(401);

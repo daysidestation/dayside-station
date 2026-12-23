@@ -173,9 +173,9 @@ it('documents the mounted game and required-query variants', async () => {
   await auth(call.put('/api/v1/admin/sheet-music/learn')).send({ action: 'revert' }).expect(400);
   await auth(call.get('/api/v1/admin/sheet-music/learn').query({ id: scoreId })).expect(200);
   expect(learnFiles.size).toBe(0);
-  station.grants.push({ action: 'room.view', scope: 'resource', resource: { type: 'app', id: 'piano-games' } });
+  // A paired piano screen reads its games' settings.
   await call.get(gamesPrefix + '/connect-four/config').set({ Host: 'station.example', Origin: origin,
-    'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=station-fixture' }).expect(403);
+    'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=station-fixture' }).expect(200);
   for (const [url, entry] of Object.entries(document.paths)) {
     if (url.startsWith(gamesPrefix + '/')) {
       for (const operation of Object.values(entry)) expect(operation.security).toEqual([{ session: [] }, { sessionCookie: [] }]);

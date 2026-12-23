@@ -10,6 +10,8 @@ const PREFIX = 'dlsc1';
 const SECRET = /^[A-Za-z0-9_-]{43}$/;
 const MAX_ROTATION_OVERLAP_MS = 5 * 60_000;
 const MAX_BEARER_LENGTH = 324;
+// No 0, O, 1 or I: a person reads the code off a screen across the room.
+const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 function parseCredential(credential) {
   if (typeof credential !== 'string' || credential.length > MAX_BEARER_LENGTH) return null;
@@ -278,6 +280,80 @@ export class ServiceCredentialRegistry {
     }
     this.#log('paired', next);
     return { householdId, credentialId: next.credentialId, id: next.id, version: next.version };
+  }
+
+  // A screen shows a short code while an administrator approves it. The key it
+  // sent is public, so asking again with the same key reveals nothing secret.
+  #pairings = new Map();
+
+  #pairing(householdId, matches) {
+    const now = this.#time();
+    for (const [key, row] of this.#pairings) if (row.expiresAt <= now) this.#pairings.delete(key);
+    return [...this.#pairings.values()].find(row => row.householdId === householdId && matches(row)) ?? null;
+  }
+
+  /** The screen's half: a code to show, then the credential it was given. */
+  async requestPairing({ householdId, publicKey }) {
+    if (!isCredentialIdentifier(householdId) || !this.#secrets.validStationKey(publicKey)) return null;
+    const known = this.#pairing(householdId, row => row.publicKey === publicKey);
+    if (known?.paired) return { paired: known.paired };
+    if (known) return { code: known.code, expiresAt: known.expiresAt };
+    const digest = this.#secrets.digest(this.#secrets.generate());
+    const code = Array.from({ length: 8 }, (_, i) => CODE_LETTERS[parseInt(digest.slice(i * 2, i * 2 + 2), 16) % 32]).join('');
+    if (this.#pairing(householdId, row => row.code === code)) return null;
+    if (this.#pairings.size >= 64) this.#pairings.delete(this.#pairings.keys().next().value);
+    const expiresAt = this.#time() + 600_000;
+    this.#pairings.set(publicKey, { householdId, publicKey, code, expiresAt, paired: null });
+    return { code, expiresAt };
+  }
+
+  /** A revoked record is final, so a screen paired again takes the next name. */
+  async #stationRecord(householdId, id) {
+    for (let turn = 1; turn <= 100; turn += 1) {
+      const credentialId = 'screen.' + id + (turn > 1 ? '.' + turn : '');
+      const record = await this.#read(householdId, credentialId);
+      if (!record?.revoked) return { credentialId, record };
+    }
+    throw new ConflictError('This screen was paired too many times', { code: 'credential_revoked' });
+  }
+
+  /** The administrator's half. A screen that was already paired under this name loses access. */
+  pairStation({ ctx, householdId, id, grants, code }) {
+    return this.#manage({ ctx, householdId, credentialId: 'screen.' + id }, 'pair', async () => {
+      const wanted = typeof code === 'string' ? code.toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+      const pending = this.#pairing(householdId, row => row.code === wanted && !row.paired);
+      if (!pending) throw new NotFoundError('Pairing code', null, { code: 'pairing_code_not_found' });
+      const { credentialId, record: current } = await this.#stationRecord(householdId, id);
+      const next = normalizeServiceCredential({
+        householdId, credentialId, kind: 'device', id, usages: ['station'], grants, owner: null, bindingRevision: 0,
+        version: (current?.version ?? 0) + 1, revoked: false, previous: null,
+        verifierDigest: this.#secrets.digest(pending.publicKey), stationKey: pending.publicKey, claimExpiresAt: null,
+      });
+      await this.#publish(ctx, 'pair', next, current?.version ?? null);
+      pending.paired = Object.freeze({ householdId, credentialId, id, version: next.version });
+      this.#log('paired', next, ctx);
+      return metadata(next);
+    });
+  }
+
+  /** Change what a paired screen may show. It keeps its key and gets a new session by itself. */
+  changeStation({ ctx, householdId, id, grants, expectedVersion }) {
+    return this.#manage({ ctx, householdId, credentialId: 'screen.' + id }, 'change-station', async () => {
+      const { credentialId } = await this.#stationRecord(householdId, id);
+      const current = await this.#currentForChange(householdId, credentialId, expectedVersion);
+      const next = normalizeServiceCredential({ ...current, grants, version: current.version + 1 });
+      await this.#publish(ctx, 'change-station', next, expectedVersion);
+      this.#log('changed', next, ctx);
+      return metadata(next);
+    });
+  }
+
+  /** Which of these screens are paired. Holds no secret. */
+  async stations({ householdId, ids }) {
+    return Promise.all(ids.map(async id => {
+      const { record } = await this.#stationRecord(householdId, id);
+      return record?.stationKey ? { id, credentialId: record.credentialId, version: record.version, grants: record.grants } : { id };
+    }));
   }
 
   // Ephemeral proofs and sessions fail closed on restart. Only persist the public key.

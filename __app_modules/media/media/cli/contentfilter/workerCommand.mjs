@@ -202,11 +202,14 @@ export async function runWorker({ api, owner, runStep, stageRoot, realDataDir = 
   }
 }
 
+/** The worker's own key, when the station gave it one. */
+export const workerAuthorization = key => key ? { authorization: `Bearer ${key}` } : {};
+
 /** The app's worker API over HTTP. */
-export function httpWorkerApi(appUrl, { fetchImpl = fetch } = {}) {
+export function httpWorkerApi(appUrl, { fetchImpl = fetch, key = null } = {}) {
   const base = `${String(appUrl).replace(/\/$/, '')}/api/v1/content-filter`;
   const post = async (url, body) => {
-    const res = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const res = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json', ...workerAuthorization(key) }, body: JSON.stringify(body) });
     if (res.status === 204) return null;
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);

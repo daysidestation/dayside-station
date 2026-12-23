@@ -1,0 +1,68 @@
+# Background services
+
+A background service is a program that calls the station with nobody signed in. Each
+one has its own key, and a key opens only the calls listed for that service. The list
+is in [`backgroundService.mjs`](../../../__backend/src/3_applications/auth/backgroundService.mjs).
+
+| Service | What its key allows |
+|---|---|
+| `content-filter-worker` | Claim filter and clip jobs, report progress, deliver clips |
+| `playback-hub` | Read a queue, stream audio, send its logs, read and switch its own speakers' plugs, send its one alert |
+| `garage-keypad` | File a screenshot of the fitness kiosk |
+
+The hub's plugs are the `ha_entity_id` values in the household's playback hub
+configuration, and its alert is `alerts.channels.ha_notify.service`. A plug or alert
+that is not configured there is refused.
+
+A service key is not a person or a screen. It has no role, opens no app, and works only
+in its own household.
+
+## Give a service its key
+
+Run this where the server runs. It works before enforcement is on, so every service
+can be ready first.
+
+```sh
+node tools/cli/service-key.cli.mjs list
+node tools/cli/service-key.cli.mjs issue playback-hub --out /path/to/new-file --header
+```
+
+The key goes into a new file that only its owner can read. It is never printed, and the
+server keeps only a fingerprint, so a lost key is replaced, not recovered. Move the file
+to the service's machine over a private channel and delete the copy.
+
+| Service | Where the key goes | `--header` |
+|---|---|---|
+| `playback-hub` | `/etc/dayside/playback-hub.key`, or the file named by `PLAYBACK_HUB_KEY_FILE` | Yes |
+| `garage-keypad` | `/etc/dayside/garage-keypad.key` | Yes |
+| `content-filter-worker` | The `DAYSIDE_SERVICE_KEY` environment variable | No |
+
+`--header` writes the line `Authorization: Bearer <key>`, which `curl -H @file` reads
+without showing the key in the process list. The hub sends its key only to the
+station's own HTTPS address. Without a key, each service calls as it did before.
+
+## Replace or revoke
+
+```sh
+node tools/cli/service-key.cli.mjs replace playback-hub --out /path/to/new-file --header
+node tools/cli/service-key.cli.mjs revoke playback-hub
+```
+
+After `replace`, the old key works for five more minutes. After `revoke`, the next
+request with that key is refused, and `issue` can make a new one.
+
+## Check it
+
+While [warning mode](warning-mode.md) is on, a call with a working key is judged by the
+service's list. `iam.warning.would_refuse` with the reason `not_on_the_service_list`
+means the service made a call its list lacks. The reason
+`needs_enrolled_device_or_service` means the call came without a working key.
+
+With enforcement on, an unknown, expired or revoked key answers 401, and a call outside
+the list answers 403.
+
+## Add a service or a call
+
+Add it to the list in code, with a test in
+[`backgroundService.test.mjs`](../../../tests/isolated/api/access/backgroundService.test.mjs).
+List exact calls. When a call can do more than the service needs, limit it with `when`.

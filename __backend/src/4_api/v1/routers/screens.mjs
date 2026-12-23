@@ -71,6 +71,9 @@ export function createScreensRouter(config = {}) {
           message: 'Missing required "screen" field'
         });
       }
+      // A paired screen reads the layout made for it, and no other.
+      if (req.screen?.shared && screenId !== req.screen.id
+          && result.screen.websocket?.guardrails?.device !== req.screen.id) return res.sendStatus(403);
       if (req.screen?.sharedLayout) {
         const { layout, resolution, theme } = result.screen;
         return res.json({ screen: screenId, layout, resolution, theme, room: { stationId: screenId, householdId: req.householdId } });

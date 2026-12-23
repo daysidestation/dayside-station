@@ -256,8 +256,8 @@
       intake: intake.py
       network guard: network_guard.py
   baseline:
-    source: 941a1631a55ae70d47cf726aa101e24bd98366778a570008e17b9ab755914cca
-    commands: 26a1e25a0d7cc72d973a1f91a73bd8e66b267661a834e7d58458bc4ed5328c3e
+    source: 37d64a8861820e5112f5a3ef3a7f269d6aaf0d63b69467256292987f41052ac0
+    commands: c8469cf6748404175b1b736c0f45f3175e88ecaf28208e7a568e8b967776be9d
     recipe: 51ba60e0eb0d7cab808a9d6c8499bd2d58ea8becb2233d789c3aeedf1d4c2591
     registration:
       hub: 359040d472d7d0a79cdec3091935adb8cf187588df2a4e415aa08af62fcf944a

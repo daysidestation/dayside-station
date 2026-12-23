@@ -1,0 +1,145 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Badge, Button, Checkbox, Group, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { daysideApiResponse } from '../../../lib/api.mjs';
+import { useRefreshableRead } from '../../../lib/hooks/useRefreshableRead.js';
+import { ConfirmModal } from '../../../lib/ui/ConfirmModal.jsx';
+import { EmptyState, ErrorState, LoadingState, SectionCard, StateMessage, createAppLogger } from '@/lib/ui';
+
+const path = 'api/v1/admin/access/workloads/';
+const logger = createAppLogger('admin').child('screens');
+const AREAS = {
+  home: { label: 'Home', look: 'Weather, events, chores and the family list', act: 'Run scripts and the keypad' },
+  media: { label: 'Media', look: 'Videos, music, artwork and lyrics', act: 'Save what was played' },
+  piano: { label: 'Piano', look: 'Lessons, songs, games and each player\'s progress', act: 'Pick a name, practise and save progress' },
+  school: { label: 'School', look: 'Lessons, books and each learner\'s work', act: 'Pick a name, do school work and print' },
+  fitness: { label: 'Fitness', look: 'Workouts, sessions and standings', act: 'Run a workout, the fan and the lights' },
+};
+const post = (name, data) => daysideApiResponse(path + name, { method: 'POST', data });
+const failure = (status, ahead) => (ahead && status === 403 ? 'Only a signed-in administrator can do this. Sign in again, then retry.' : {
+  403: 'Only the installation owner can do this, with a sign-in from the last five minutes. Sign in again, then retry.',
+  404: 'No screen is showing that code. Codes last ten minutes. Check the screen and try again.',
+  409: 'This screen changed since the page loaded. Its current settings are shown now.',
+}[status]) ?? 'The change was not saved. Try again.';
+const areaText = areas => areas.map(({ id, act }) => `${AREAS[id]?.label ?? id}${act ? '' : ' (look only)'}`).join(', ');
+
+function AreaChoice({ areas, value, onChange, disabled }) {
+  return <Stack gap="md" component="fieldset" style={{ border: 0, padding: 0, margin: 0 }}>
+    <Text component="legend" fw={600} size="sm">What it may show with nobody signed in</Text>
+    {areas.map(id => {
+      const row = value.find(item => item.id === id);
+      const { label, look, act } = AREAS[id] ?? { label: id };
+      return <Group key={id} align="flex-start" style={{ gap: '4px var(--mantine-spacing-lg)' }}>
+        <Checkbox label={label} description={look} checked={Boolean(row)} disabled={disabled} w={280}
+          onChange={event => onChange(event.currentTarget.checked ? [...value, { id, act: true }] : value.filter(item => item.id !== id))} />
+        <Checkbox label={`People can use ${label}`} description={act} checked={Boolean(row?.act)} disabled={disabled || !row}
+          onChange={event => { const { checked } = event.currentTarget; onChange(value.map(item => item.id === id ? { id, act: checked } : item)); }} />
+      </Group>;
+    })}
+    <Text size="xs" c="dimmed">Money, health, life history and Admin always need a person to sign in.</Text>
+  </Stack>;
+}
+
+function ScreenForm({ screen, areas, stationOrigin, busy, onSubmit, onCancel }) {
+  const [chosen, setChosen] = useState(screen.areas);
+  const [code, setCode] = useState('');
+  const [pairing, setPairing] = useState(!screen.paired);
+  const letters = code.replace(/[^a-z0-9]/gi, '');
+  const ready = chosen.length > 0 && (!pairing || letters.length === 8);
+  return <Stack component="form" gap="md" aria-label={screen.name} onSubmit={event => {
+    event.preventDefault();
+    if (ready) onSubmit(pairing ? 'pair' : 'areas', { screenId: screen.id, areas: chosen, ...(pairing ? { code } : { expectedVersion: screen.version }) });
+  }}>
+    <Title order={4}>{screen.name}</Title>
+    {pairing && <>
+      <Text size="sm">On that screen, open <Text span ff="monospace" style={{ overflowWrap: 'anywhere' }}>{stationOrigin}/pair</Text></Text>
+      <TextInput label="Code on the screen" placeholder="ABCD-EFGH" value={code} maxLength={12} autoComplete="off" spellCheck={false}
+        disabled={busy} w={220} styles={{ input: { textTransform: 'uppercase', fontFamily: 'monospace' } }}
+        onChange={event => setCode(event.currentTarget.value)} />
+      {screen.paired && <Text size="sm">The screen paired now as {screen.name} will stop working.</Text>}
+    </>}
+    <AreaChoice areas={areas} value={chosen} onChange={setChosen} disabled={busy} />
+    <Group>
+      <Button type="submit" loading={busy} disabled={!ready}>{pairing ? 'Pair screen' : 'Save'}</Button>
+      {!pairing && <Button variant="light" disabled={busy} onClick={() => setPairing(true)}>Pair a replacement</Button>}
+      <Button variant="subtle" disabled={busy} onClick={onCancel}>Cancel</Button>
+    </Group>
+  </Stack>;
+}
+
+/** Screens that show the household with nobody signed in: pair, choose areas, remove. */
+export default function ScreensIndex() {
+  const [state, setState] = useState({ loading: true });
+  const [editing, setEditing] = useState(null);
+  const [removing, setRemoving] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const read = useCallback(async (isCurrent, signal) => {
+    try {
+      const response = await daysideApiResponse(path + 'screens', { method: 'POST', data: {}, signal });
+      if (!isCurrent()) return;
+      if (!response.ok) { setState({ status: response.status }); return; }
+      const data = await response.json();
+      if (isCurrent()) setState({ data });
+    } catch { if (isCurrent()) setState({ status: 503 }); }
+  }, []);
+  const { reload } = useRefreshableRead(read, { timeoutMs: 10000, onTimeout: useCallback(() => setState({ status: 503 }), []) });
+  useEffect(() => { void reload(); }, [reload]);
+
+  async function change(name, body, done) {
+    setBusy(true);
+    setNotice(null);
+    let status = 503;
+    try { ({ status } = await post(name, body)); } catch { /* Shown as a failure below. */ }
+    setBusy(false);
+    const ok = status === 200;
+    logger[ok ? 'info' : 'warn']('screens.' + name, { status, screen: body.screenId ?? body.credentialId });
+    setNotice(ok ? { text: done } : { text: failure(status, state.data?.ahead), failed: true });
+    if (ok) { setEditing(null); setRemoving(null); }
+    if (ok || status === 409) { if (!ok) setEditing(null); void reload(); }
+    else setRemoving(null);
+  }
+
+  if (state.loading) return <LoadingState label="screens" rows={4} />;
+  if (state.status === 403) return <StateMessage title="Only an administrator can pair screens"
+    detail="Sign in as the person who set up this station." />;
+  if (!state.data) return <ErrorState error={new Error('The screens could not be loaded.')} onRetry={() => { setState({ loading: true }); void reload(); }} label="Screens" />;
+  const { screens, areas, stationOrigin, ahead } = state.data;
+  const selected = screens.find(row => row.id === editing);
+  return <Stack>
+    <Title order={2}>Screens</Title>
+    <Text>A paired screen shows the household with nobody signed in. Choose what each one may show.</Text>
+    {ahead && <Alert title="Pairing is optional for now">
+      Every screen works without it until detailed access control is turned on. A screen paired before then keeps working on that day.
+    </Alert>}
+    {!stationOrigin && <Alert color="yellow" title="Screens need their own web address first">
+      Set <code>station_origin</code> in the station's sign-in settings. Pairing works once that address opens this station.
+    </Alert>}
+    {notice && <Alert role={notice.failed ? 'alert' : 'status'} color={notice.failed ? 'red' : 'green'}>{notice.text}</Alert>}
+    {selected && <SectionCard><ScreenForm key={selected.id + selected.version} screen={selected} areas={areas} stationOrigin={stationOrigin} busy={busy}
+      onCancel={() => setEditing(null)}
+      onSubmit={(name, body) => change(name, body, name === 'pair' ? `${selected.name} is paired.`
+        : `${selected.name} is updated. The screen follows within a minute.`)} /></SectionCard>}
+    <SectionCard>
+      {!screens.length ? <EmptyState title="No screens yet" hint="Add a TV, tablet or computer under Devices first." />
+        : <Table.ScrollContainer minWidth={560}><Table>
+          <Table.Thead><Table.Tr><Table.Th>Screen</Table.Th><Table.Th>Status</Table.Th><Table.Th>May show</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+          <Table.Tbody>{screens.map(screen => <Table.Tr key={screen.id}>
+            <Table.Td>{screen.name}</Table.Td>
+            <Table.Td><Badge variant="light" color={screen.paired ? 'green' : 'gray'}>{screen.paired ? 'Paired' : 'Not paired'}</Badge></Table.Td>
+            <Table.Td>{screen.paired ? areaText(screen.areas) : ''}</Table.Td>
+            <Table.Td><Group gap="xs" justify="flex-end">
+              <Button size="compact-sm" variant="light" disabled={busy || !stationOrigin} aria-label={`${screen.paired ? 'Change' : 'Pair'} ${screen.name}`}
+                onClick={() => { setNotice(null); setEditing(screen.id); }}>{screen.paired ? 'Change' : 'Pair'}</Button>
+              {screen.paired && <Button size="compact-sm" variant="subtle" color="red" disabled={busy} aria-label={`Remove ${screen.name}`}
+                onClick={() => setRemoving(screen)}>Remove</Button>}
+            </Group></Table.Td>
+          </Table.Tr>)}</Table.Tbody>
+        </Table></Table.ScrollContainer>}
+    </SectionCard>
+    <ConfirmModal opened={Boolean(removing)} title={`Remove ${removing?.name}?`} confirmLabel="Remove" loading={busy}
+      onClose={() => setRemoving(null)}
+      onConfirm={() => change('revoke', { credentialId: removing.credentialId, expectedVersion: removing.version }, `${removing.name} is removed. It can be paired again.`)}>
+      <Text>It stops showing household information at once. You can pair it again later.</Text>
+    </ConfirmModal>
+  </Stack>;
+}
