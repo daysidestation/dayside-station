@@ -193,6 +193,19 @@ describe('EventBusDeviceTransportGateway — wake-and-load screen slice (one top
     expect(eventBus.subscribe).toHaveBeenCalledWith('device-state:tv', listener);
   });
 
+  it('waitForStateChange ignores an unsure replay of a silent device\'s last snapshot', async () => {
+    let handler;
+    const eventBus = { subscribePattern: vi.fn((_p, h) => { handler = h; return () => {}; }) };
+    const gateway = new EventBusDeviceTransportGateway({ eventBus });
+    const waited = gateway.waitForStateChange('tv', (snap) => snap.state === 'stopped', 1000);
+    handler({ deviceId: 'tv', reason: 'unsure', snapshot: { state: 'stopped' } });
+    let settled = false; waited.then(() => { settled = true; }, () => { settled = true; });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    handler({ deviceId: 'tv', reason: 'change', snapshot: { state: 'stopped' } });
+    await expect(waited).resolves.toEqual({ state: 'stopped' });
+  });
+
   it('deliverQueue goes on screen:<id> and waits on the shared ack', async () => {
     const broadcastEvent = vi.fn(); let handler;
     const eventBus = { subscribePattern: vi.fn((_p, h) => { handler = h; return () => {}; }) };

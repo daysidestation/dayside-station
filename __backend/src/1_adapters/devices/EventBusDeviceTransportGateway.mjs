@@ -52,6 +52,8 @@ export class EventBusDeviceTransportGateway {
     if (!deviceId || typeof deviceId !== 'string') return Promise.reject(new Error('deviceId required'));
     if (typeof predicate !== 'function') return Promise.reject(new Error('predicate must be a function'));
     return this.#waitForTopic(DEVICE_STATE_TOPIC(deviceId), (payload) => {
+      // `unsure` replays a silent device's last snapshot; it cannot satisfy a wait.
+      if (payload?.reason === 'unsure') return undefined;
       const snapshot = payload?.snapshot; return snapshot && predicate(snapshot) ? snapshot : undefined;
     }, timeoutMs, `waitForStateChange timed out after ${timeoutMs}ms for ${deviceId}`, 'STATE_WAIT_TIMEOUT');
   }

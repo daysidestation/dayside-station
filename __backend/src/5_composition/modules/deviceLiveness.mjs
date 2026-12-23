@@ -46,11 +46,12 @@ const BOOT_GRACE_MAX_MS = 5 * 60 * 1000;
  * @param {Object} config.eventBus - WebSocketEventBus instance
  * @param {Object} [config.logger]
  * @param {Object} [config.clock] - { now(): number } (defaults to Date)
- * @param {number} [config.offlineTimeoutMs=15000]
+ * @param {number} [config.offlineTimeoutMs=45000]
+ * @param {number} [config.unsureAfterMs=25000]
  * @returns {{ livenessService: DeviceLivenessService }}
  */
 export function createDeviceLivenessService(config) {
-  const { eventBus, presenceGateway, logger = console, clock, offlineTimeoutMs } = config || {};
+  const { eventBus, presenceGateway, logger = console, clock, offlineTimeoutMs, unsureAfterMs } = config || {};
 
   if (!eventBus) {
     throw new Error('createDeviceLivenessService requires eventBus');
@@ -73,6 +74,7 @@ export function createDeviceLivenessService(config) {
     clock,
     scheduler: new NodeApplicationScheduler(),
     offlineTimeoutMs,
+    unsureAfterMs,
     bootGraceMaxMs: BOOT_GRACE_MAX_MS,
   });
 

@@ -13,8 +13,8 @@ function rig() {
     onStall,
   });
   detector.start();
-  const beat = (deviceId) => listener({
-    deviceId, reason: 'heartbeat', ts: new Date(now).toISOString(),
+  const beat = (deviceId, reason = 'heartbeat') => listener({
+    deviceId, reason, ts: new Date(now).toISOString(),
     snapshot: {
       sessionId: 's', state: 'playing', position: 42,
       currentItem: { contentId: 'plex:222', format: 'audio', title: 'Clair de Lune', duration: 300 },
@@ -38,5 +38,12 @@ describe('PlaybackStallDetector and playback-hub speakers', () => {
     const r = rig();
     for (let i = 0; i < 60; i += 1) { r.beat('office-tv'); r.advance(5000); }
     expect(r.onStall).toHaveBeenCalledTimes(1);
+  });
+
+  it('a replay of the last snapshot as unsure is not a fresh sample, so it never raises a stall', () => {
+    const r = rig();
+    for (let i = 0; i < 60; i += 1) { r.beat('office-tv', 'unsure'); r.advance(5000); }
+    expect(r.onStall).not.toHaveBeenCalled();
+    expect(r.detector.getStallState('office-tv')).toBeNull();
   });
 });

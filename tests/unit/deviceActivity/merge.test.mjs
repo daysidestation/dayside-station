@@ -340,7 +340,8 @@ it.each([[false,false],[false,true],[true,false],[true,true]])(
     const {DeviceSessionApiService} = await import('../../../__backend/src/3_applications/devices/services/DeviceSessionApiService.mjs');
     let publish;
     const offline = vi.fn();
-    const live = new DeviceLivenessService({scheduler,logger:{},acceptsPublisher:()=>enabled,
+    // The 15s window is this test's clock, not the production default.
+    const live = new DeviceLivenessService({scheduler,logger:{},offlineTimeoutMs:15000,acceptsPublisher:()=>enabled,
       canonicalize:id=>id==='browser:old1'?'tv':id,
       presenceGateway:{subscribeDeviceStates:fn=>{publish=fn;},publishDeviceState:offline}});
     live.start();

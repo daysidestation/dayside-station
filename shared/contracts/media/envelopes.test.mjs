@@ -574,6 +574,11 @@ describe('buildCommandAck / validateCommandAck', () => {
 });
 
 describe('buildDeviceStateBroadcast / validateDeviceStateBroadcast', () => {
+  it('accepts the unsure reason (a silent device\'s last snapshot, "as of" its ts)', () => {
+    const b = buildDeviceStateBroadcast({ deviceId: 'tv-1', snapshot: makeSnapshot(), reason: 'unsure' });
+    expect(validateDeviceStateBroadcast(b)).toEqual({ valid: true, errors: [] });
+  });
+
   it('builds a valid broadcast', () => {
     const b = buildDeviceStateBroadcast({
       deviceId: 'tv-1',
