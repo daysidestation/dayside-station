@@ -1,0 +1,25 @@
+# Where each song starts and ends in the music box recordings, for Admin > Content > Segments. The
+# times are worked out from the tunes themselves; this says which ones somebody has checked by ear.
+#
+# recording: the file, as in media/listening.yml.
+# saved_as: the name of the files the times are kept in.
+# rounds: what each time through the songs is called, and how sure its times are: verified
+#   (listened to and right), derived (worked out, nobody has listened yet) or unset (no times yet).
+
+- recording: audio/music-box/01-evening-music-box.wav
+  saved_as: evening-music-box
+  rounds:
+    - { title: First time through, times: verified }
+    - { title: Second time through, times: verified }
+
+- recording: audio/music-box/02-kitchen-waltz.wav
+  saved_as: kitchen-waltz
+  rounds:
+    - { title: First time through, times: verified }
+    - { title: Second time through, times: derived }
+
+- recording: audio/music-box/03-counting-stairs.wav
+  saved_as: counting-the-stairs
+  rounds:
+    - { title: First time through, times: derived }
+    - { title: Second time through, times: unset }

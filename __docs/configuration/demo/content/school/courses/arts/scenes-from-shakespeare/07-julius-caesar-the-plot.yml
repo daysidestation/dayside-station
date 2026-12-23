@@ -1,5 +1,5 @@
-# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
-schema: school.question-bank/v2
+# One lesson and its five-question quiz. It is answered on the screen, so each question lists its five choices in the order they are shown.
+schema: school.question-bank/v1
 id: arts/scenes-from-shakespeare/07-julius-caesar-the-plot/quiz
 title: 'Julius Caesar: the plot'
 lesson:
@@ -26,7 +26,8 @@ items:
     type: multiple_choice
     prompt: What day does the soothsayer warn of?
     answer: The ides of March
-    decoys:
+    choices:
+      - The ides of March
       - The kalends of May
       - The feast of Mars
       - The first of June
@@ -40,11 +41,12 @@ items:
     type: multiple_choice
     prompt: Who first works to win Brutus to the plot?
     answer: Cassius
-    decoys:
+    choices:
       - Antony
       - Cicero
       - Octavius
       - Lepidus
+      - Cassius
     source:
       page: Julius Caesar, Act 1, Scene 2
       zone: 'Julius Caesar: the plot'
@@ -54,9 +56,10 @@ items:
     type: multiple_choice
     prompt: Caesar distrusts Cassius for having what kind of look?
     answer: Lean and hungry
-    decoys:
+    choices:
       - Proud and angry
       - Pale and sickly
+      - Lean and hungry
       - Sly and smiling
       - Cold and weary
     source:
@@ -68,8 +71,9 @@ items:
     type: multiple_choice
     prompt: What is Caesar said to have refused three times?
     answer: A crown
-    decoys:
+    choices:
       - A sword
+      - A crown
       - A throne
       - A letter
       - A chariot
@@ -82,10 +86,11 @@ items:
     type: multiple_choice
     prompt: '"Et tu, Brute?" is in which language?'
     answer: Latin
-    decoys:
+    choices:
       - Greek
       - French
       - Italian
+      - Latin
       - Spanish
     source:
       page: Julius Caesar, Act 3, Scene 1

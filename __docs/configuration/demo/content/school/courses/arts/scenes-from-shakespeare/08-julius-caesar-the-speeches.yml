@@ -1,5 +1,5 @@
-# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
-schema: school.question-bank/v2
+# One lesson and its five-question quiz. It is answered on the screen, so each question lists its five choices in the order they are shown.
+schema: school.question-bank/v1
 id: arts/scenes-from-shakespeare/08-julius-caesar-the-speeches/quiz
 title: 'Julius Caesar: the speeches'
 lesson:
@@ -26,8 +26,9 @@ items:
     type: multiple_choice
     prompt: '"Friends, Romans, countrymen, lend me your ..." what?'
     answer: Ears
-    decoys:
+    choices:
       - Hands
+      - Ears
       - Swords
       - Hearts
       - Voices
@@ -40,10 +41,11 @@ items:
     type: multiple_choice
     prompt: Who gives that speech?
     answer: Antony
-    decoys:
+    choices:
       - Brutus
       - Cassius
       - Casca
+      - Antony
       - Cinna
     source:
       page: Julius Caesar, Act 3, Scene 2
@@ -54,7 +56,8 @@ items:
     type: multiple_choice
     prompt: What word does Antony keep using about Brutus?
     answer: Honourable
-    decoys:
+    choices:
+      - Honourable
       - Dangerous
       - Ungrateful
       - Ambitious
@@ -68,11 +71,12 @@ items:
     type: multiple_choice
     prompt: What fault did Brutus say Caesar had?
     answer: Ambition
-    decoys:
+    choices:
       - Cowardice
       - Idleness
       - Jealousy
       - Greed
+      - Ambition
     source:
       page: Julius Caesar, Act 3, Scene 2
       zone: 'Julius Caesar: the speeches'
@@ -82,9 +86,10 @@ items:
     type: multiple_choice
     prompt: What does Antony read to stir the crowd?
     answer: Caesar's will
-    decoys:
+    choices:
       - Caesar's diary
       - A new law
+      - Caesar's will
       - A battle map
       - A love letter
     source:

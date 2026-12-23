@@ -20,7 +20,7 @@ import { dDay, historyDates } from './script.mjs';
 import { demoNow, localStamp, localToIso } from './localTime.mjs';
 import { parseTune, renderTune, renderWash, toWav, tuneSeconds } from './tones.mjs';
 import { dateOf, readContent } from './content.mjs';
-import { makeFilms } from './filmClips.mjs';
+import { makeCoinSound, makeFilms } from './filmClips.mjs';
 import { CALM, CHIMES, LIBRARY, PLAYER, POEM_SETS, SONG_SETS, TRACKS, inGroup, poemSeconds, songNotes, trackNotes } from './mediaTexts.mjs';
 
 // Marks this seeder's own rows.
@@ -201,6 +201,7 @@ function occasionsFor(plays) {
  */
 export async function seedMedia({ dataDir, mediaDir, today, now, seed, timeZone, users = [], ffmpeg, dryRun = false }) {
   const films = makeFilms({ mediaDir, ffmpeg, dryRun });
+  makeCoinSound({ mediaDir, ffmpeg, dryRun });
   const withFilms = films.filmsSkipped === 0;
   const members = new Set(users.map((user) => user.id));
   const until = demoNow({ now, today, timeZone }).getTime();

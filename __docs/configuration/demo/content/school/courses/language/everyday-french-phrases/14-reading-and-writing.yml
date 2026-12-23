@@ -1,5 +1,5 @@
-# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
-schema: school.question-bank/v2
+# One lesson and its five-question quiz. It is answered on the screen, so each question lists its five choices in the order they are shown.
+schema: school.question-bank/v1
 id: language/everyday-french-phrases/14-reading-and-writing/quiz
 title: Reading and writing
 lesson:
@@ -26,11 +26,12 @@ items:
     type: multiple_choice
     prompt: What does "un livre" mean?
     answer: a book
-    decoys:
+    choices:
       - a letter
       - a pen
       - a newspaper
       - a story
+      - a book
     source:
       page: Phrase list, Reading and writing
       zone: Reading and writing
@@ -40,9 +41,10 @@ items:
     type: multiple_choice
     prompt: What does "une lettre" mean?
     answer: a letter
-    decoys:
+    choices:
       - a book
       - a pen
+      - a letter
       - a newspaper
       - a story
     source:
@@ -54,8 +56,9 @@ items:
     type: multiple_choice
     prompt: What does "un stylo" mean?
     answer: a pen
-    decoys:
+    choices:
       - a book
+      - a pen
       - a letter
       - a newspaper
       - a story
@@ -68,7 +71,8 @@ items:
     type: multiple_choice
     prompt: What does "un journal" mean?
     answer: a newspaper
-    decoys:
+    choices:
+      - a newspaper
       - a book
       - a letter
       - a pen
@@ -82,10 +86,11 @@ items:
     type: multiple_choice
     prompt: What does "une histoire" mean?
     answer: a story
-    decoys:
+    choices:
       - a book
       - a letter
       - a pen
+      - a story
       - a newspaper
     source:
       page: Phrase list, Reading and writing

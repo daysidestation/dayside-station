@@ -1,5 +1,5 @@
-# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
-schema: school.question-bank/v2
+# One lesson and its five-question quiz. It is answered on the screen, so each question lists its five choices in the order they are shown.
+schema: school.question-bank/v1
 id: arts/scenes-from-shakespeare/05-a-midsummer-nights-dream-the-wood/quiz
 title: 'A Midsummer Night''s Dream: the wood'
 lesson:
@@ -26,8 +26,9 @@ items:
     type: multiple_choice
     prompt: Which city lies beside the wood?
     answer: Athens
-    decoys:
+    choices:
       - Sparta
+      - Athens
       - Corinth
       - Thebes
       - Troy
@@ -40,11 +41,12 @@ items:
     type: multiple_choice
     prompt: Who is the king of the fairies?
     answer: Oberon
-    decoys:
+    choices:
       - Theseus
       - Lysander
       - Demetrius
       - Philostrate
+      - Oberon
     source:
       page: A Midsummer Night's Dream, Act 2
       zone: 'A Midsummer Night''s Dream: the wood'
@@ -54,9 +56,10 @@ items:
     type: multiple_choice
     prompt: What is Puck's other name?
     answer: Robin Goodfellow
-    decoys:
+    choices:
       - Peter Quince
       - Nick Bottom
+      - Robin Goodfellow
       - Tom Snout
       - Francis Flute
     source:
@@ -68,7 +71,8 @@ items:
     type: multiple_choice
     prompt: What is Bottom's trade?
     answer: Weaver
-    decoys:
+    choices:
+      - Weaver
       - Tailor
       - Joiner
       - Tinker
@@ -82,10 +86,11 @@ items:
     type: multiple_choice
     prompt: '"The course of true love never did run ..." what?'
     answer: Smooth
-    decoys:
+    choices:
       - Clear
       - Swift
       - Straight
+      - Smooth
       - Gently
     source:
       page: A Midsummer Night's Dream, Act 1, Scene 1

@@ -1,5 +1,5 @@
-# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
-schema: school.question-bank/v2
+# One lesson and its five-question quiz. It is answered on the screen, so each question lists its five choices in the order they are shown.
+schema: school.question-bank/v1
 id: arts/scenes-from-shakespeare/09-hamlet-the-ghost/quiz
 title: 'Hamlet: the ghost'
 lesson:
@@ -26,8 +26,9 @@ items:
     type: multiple_choice
     prompt: In which country is the play set?
     answer: Denmark
-    decoys:
+    choices:
       - Norway
+      - Denmark
       - Sweden
       - Poland
       - Scotland
@@ -40,7 +41,8 @@ items:
     type: multiple_choice
     prompt: Whose ghost walks the castle wall?
     answer: Hamlet's father
-    decoys:
+    choices:
+      - Hamlet's father
       - Hamlet's uncle
       - Ophelia's father
       - Horatio's brother
@@ -54,11 +56,12 @@ items:
     type: multiple_choice
     prompt: What is the castle called?
     answer: Elsinore
-    decoys:
+    choices:
       - Dunsinane
       - Inverness
       - Belmont
       - Kenilworth
+      - Elsinore
     source:
       page: Hamlet, Act 1, Scene 1
       zone: 'Hamlet: the ghost'
@@ -68,10 +71,11 @@ items:
     type: multiple_choice
     prompt: '"Something is ... in the state of Denmark." Which word is missing?'
     answer: Rotten
-    decoys:
+    choices:
       - Broken
       - Hidden
       - Missing
+      - Rotten
       - Wicked
     source:
       page: Hamlet, Act 1, Scene 4
@@ -82,9 +86,10 @@ items:
     type: multiple_choice
     prompt: Who is the new king?
     answer: Claudius
-    decoys:
+    choices:
       - Polonius
       - Laertes
+      - Claudius
       - Fortinbras
       - Osric
     source:

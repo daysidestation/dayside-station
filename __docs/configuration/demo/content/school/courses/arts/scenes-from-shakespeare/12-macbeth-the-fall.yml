@@ -1,5 +1,5 @@
-# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
-schema: school.question-bank/v2
+# One lesson and its five-question quiz. It is answered on the screen, so each question lists its five choices in the order they are shown.
+schema: school.question-bank/v1
 id: arts/scenes-from-shakespeare/12-macbeth-the-fall/quiz
 title: 'Macbeth: the fall'
 lesson:
@@ -26,7 +26,8 @@ items:
     type: multiple_choice
     prompt: What does Macbeth see in the air before the murder?
     answer: A dagger
-    decoys:
+    choices:
+      - A dagger
       - A crown
       - A raven
       - A candle
@@ -40,9 +41,10 @@ items:
     type: multiple_choice
     prompt: What does Lady Macbeth try to wash away?
     answer: A spot
-    decoys:
+    choices:
       - A tear
       - A name
+      - A spot
       - A stain of wine
       - A line of ink
     source:
@@ -54,11 +56,12 @@ items:
     type: multiple_choice
     prompt: Which wood seems to walk to the castle?
     answer: Birnam
-    decoys:
+    choices:
       - Arden
       - Windsor
       - Sherwood
       - Dean
+      - Birnam
     source:
       page: Macbeth, Act 5
       zone: 'Macbeth: the fall'
@@ -68,8 +71,9 @@ items:
     type: multiple_choice
     prompt: '"Out, out, brief ..." what?'
     answer: Candle
-    decoys:
+    choices:
       - Shadow
+      - Candle
       - Moment
       - Player
       - Dream
@@ -82,10 +86,11 @@ items:
     type: multiple_choice
     prompt: Who defeats Macbeth at the end?
     answer: Macduff
-    decoys:
+    choices:
       - Banquo
       - Malcolm
       - Siward
+      - Macduff
       - Fleance
     source:
       page: Macbeth, Act 5, Scene 8

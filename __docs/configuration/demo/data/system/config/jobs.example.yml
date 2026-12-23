@@ -1,4 +1,7 @@
-# Scheduled jobs (harvesters, media fetches). The demo household runs none:
-# every job reaches an outside service. An empty list tells the scheduler
-# that is deliberate.
-[]
+# Scheduled jobs. The demo household runs none by itself: every job here is off
+# (enabled: false). Most jobs reach an outside service, so list only one whose
+# Run button stays inside the station.
+- id: school-stale-sweep
+  name: Close old school sessions
+  schedule: '20 2 * * *'
+  enabled: false

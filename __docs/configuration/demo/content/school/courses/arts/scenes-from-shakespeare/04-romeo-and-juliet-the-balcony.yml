@@ -1,5 +1,5 @@
-# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
-schema: school.question-bank/v2
+# One lesson and its five-question quiz. It is answered on the screen, so each question lists its five choices in the order they are shown.
+schema: school.question-bank/v1
 id: arts/scenes-from-shakespeare/04-romeo-and-juliet-the-balcony/quiz
 title: 'Romeo and Juliet: the balcony'
 lesson:
@@ -26,8 +26,9 @@ items:
     type: multiple_choice
     prompt: '"But, soft! what light through yonder window breaks?" Who speaks?'
     answer: Romeo
-    decoys:
+    choices:
       - Tybalt
+      - Romeo
       - Mercutio
       - Paris
       - Benvolio
@@ -40,10 +41,11 @@ items:
     type: multiple_choice
     prompt: '"It is the east, and Juliet is the ..." what?'
     answer: Sun
-    decoys:
+    choices:
       - Moon
       - Star
       - Dawn
+      - Sun
       - Rose
     source:
       page: Romeo and Juliet, Act 2, Scene 2
@@ -54,7 +56,8 @@ items:
     type: multiple_choice
     prompt: In "wherefore art thou Romeo?", what does wherefore mean?
     answer: Why
-    decoys:
+    choices:
+      - Why
       - Who
       - When
       - How
@@ -68,9 +71,10 @@ items:
     type: multiple_choice
     prompt: Which flower does Juliet use to argue that names do not matter?
     answer: A rose
-    decoys:
+    choices:
       - A lily
       - A daisy
+      - A rose
       - A violet
       - A poppy
     source:
@@ -82,11 +86,12 @@ items:
     type: multiple_choice
     prompt: Which phrase describes "Parting is such sweet sorrow"?
     answer: An oxymoron
-    decoys:
+    choices:
       - A simile
       - A riddle
       - An allusion
       - A refrain
+      - An oxymoron
     source:
       page: Romeo and Juliet, Act 2, Scene 2
       zone: 'Romeo and Juliet: the balcony'

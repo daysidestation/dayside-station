@@ -1,5 +1,5 @@
-# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
-schema: school.question-bank/v2
+# One lesson and its five-question quiz. It is answered on the screen, so each question lists its five choices in the order they are shown.
+schema: school.question-bank/v1
 id: language/everyday-french-phrases/13-asking-questions/quiz
 title: Asking questions
 lesson:
@@ -26,9 +26,10 @@ items:
     type: multiple_choice
     prompt: What does "où est-ce ?" mean?
     answer: where is it?
-    decoys:
+    choices:
       - who is it?
       - when?
+      - where is it?
       - why?
       - how much?
     source:
@@ -40,10 +41,11 @@ items:
     type: multiple_choice
     prompt: What does "qui est-ce ?" mean?
     answer: who is it?
-    decoys:
+    choices:
       - where is it?
       - when?
       - why?
+      - who is it?
       - how much?
     source:
       page: Phrase list, Asking questions
@@ -54,8 +56,9 @@ items:
     type: multiple_choice
     prompt: What does "quand ?" mean?
     answer: when?
-    decoys:
+    choices:
       - where is it?
+      - when?
       - who is it?
       - why?
       - how much?
@@ -68,7 +71,8 @@ items:
     type: multiple_choice
     prompt: What does "pourquoi ?" mean?
     answer: why?
-    decoys:
+    choices:
+      - why?
       - where is it?
       - who is it?
       - when?
@@ -82,11 +86,12 @@ items:
     type: multiple_choice
     prompt: What does "combien ?" mean?
     answer: how much?
-    decoys:
+    choices:
       - where is it?
       - who is it?
       - when?
       - why?
+      - how much?
     source:
       page: Phrase list, Asking questions
       zone: Asking questions

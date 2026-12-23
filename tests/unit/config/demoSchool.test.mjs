@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -19,6 +19,12 @@ import { checkCourseBanks } from '../../../__app_modules/learning/school/cli/cou
 import { createSchoolLearnerDirectory } from '../../../__app_modules/learning/school/server/composition/learner-directory.mjs';
 import { createSchoolLifecycle } from '../../../__app_modules/learning/school/server/composition/schoolLifecycle.mjs';
 import { isSchoolConfigured } from '../../../__app_modules/learning/school/server/composition/schoolConfigured.mjs';
+import { createSchoolRouter } from '../../../__app_modules/learning/school/server/api/school.mjs';
+import { createSchoolApiServices } from '../../../__app_modules/learning/school/server/composition/schoolApi.mjs';
+import { createSchoolCatalog } from '../../../__app_modules/learning/school/server/composition/schoolCatalog.mjs';
+import { createSchoolSurfaces } from '../../../__app_modules/learning/school/server/composition/schoolSurfaces.mjs';
+import { createLearning } from '../../../__capabilities/learning/server/composition.mjs';
+import { validateLesson } from '../../../__capabilities/learning/portable/lesson.mjs';
 import { readContent } from '../../../tools/config/demo/content.mjs';
 import { seedSchool } from '../../../tools/config/demo/school.mjs';
 import { COURSES } from '../../../tools/config/demo/school-courses.mjs';
@@ -76,6 +82,7 @@ async function openSchool(home, now = `${TODAY}T17:00:00.000Z`, { warm = true } 
     clock, rng: () => 0.42, logger: noLogs,
   });
   expect(lifecycle.wired, lifecycle.reason).toBe(true);
+  await lifecycle.stores.tokens.prune(); // School reads its codes while it starts; wait for that.
   const app = express();
   app.use(express.json());
   app.use('/lifecycle', lifecycle.router);
@@ -86,6 +93,32 @@ async function openSchool(home, now = `${TODAY}T17:00:00.000Z`, { warm = true } 
   });
   return { config, configService, roster, datastore, schoolService, lifecycle, teacherDay, clock, api: request(app) };
 }
+
+/** School in a browser: the keypad, the quiz and the answers, over the real routes. */
+function visit(school) {
+  const { settleScreenQuiz } = school.lifecycle.useCases;
+  const app = express();
+  app.use(express.json());
+  app.use('/self-service', school.lifecycle.selfServiceRouter);
+  app.use(createSchoolRouter(createSchoolApiServices({ schoolService: school.schoolService, settleScreenQuiz, logger: noLogs })));
+  const api = request(app);
+  const post = async (url, body) => (await api.post(url).send(body)).body;
+  return {
+    type: code => post('/self-service/resolve', { code }),
+    press: (code, action) => post('/self-service/act', { code, action }),
+    /** Answer the quiz a card opened, giving a wrong answer to the named questions. */
+    async takeQuiz({ effect }, wrong = [], fresh = false) {
+      const opened = await post('/sessions', { userId: effect.learnerId, bankId: effect.bankId, mode: 'quiz', workSessionId: effect.sessionId, fresh });
+      let last;
+      for (const item of school.schoolService.getBank(effect.bankId).items) {
+        const given = wrong.includes(item.id) ? item.choices.find(choice => choice !== item.answer) : item.answer;
+        last = await post(`/sessions/${opened.sessionId}/answer`, { itemId: item.id, given });
+      }
+      return last;
+    },
+  };
+}
+const codesOf = role => readContent('school/codes').find(({ learner }) => learner === role).codes;
 
 const { teachers, learners, preschoolers } = readContent('school/people');
 const { learner1, learner2, preschooler1, teacher1, teacher2 } = Object.fromEntries([...teachers, ...learners, ...preschoolers].map(({ id, person }) => [id, person]));
@@ -157,6 +190,109 @@ describe('demo School', () => {
     expect(new YamlTeacherNotes(options).list({ learnerId: learner1 }).length).toBeGreaterThan(1);
     expect(new YamlMilestoneStore(options).list()).toHaveLength(2);
     expect(counts.sessions).toBeGreaterThan(30);
+  });
+
+  it('gives each learner codes that open their work', async () => {
+    const other = render();
+    await seed(other);
+    const open = await openSchool(other);
+    const visitor = visit(open);
+    const offered = {};
+    for (const role of ['learner1', 'learner2']) {
+      for (const [subject, code] of Object.entries(codesOf(role))) {
+        const card = await visitor.type(code);
+        expect(card, code).toMatchObject({ ok: true, subject });
+        offered[code] = card.actions.map(action => action.kind).filter(kind => kind !== 'exit');
+      }
+    }
+    // The returned quiz prints again, the waiting one waits, and today's science is done.
+    expect(offered).toEqual({
+      100001: ['print'], 100002: ['retry'], 100003: ['screen'], 100004: ['screen'], 100005: ['program'],
+      200001: [], 200002: [], 200004: ['screen'], 200005: ['program'],
+    });
+  });
+
+  it('shows the codes in the notes and on the agenda, every day', async () => {
+    const other = render();
+    await seed(other);
+    for (const [today, now] of [[TODAY, `${TODAY}T17:00:00.000Z`], ['2026-12-26', '2026-12-26T17:00:00.000Z']]) {
+      await seed(other, { today, now: new Date(now), serverRunning: true });
+      const open = await openSchool(other, now);
+      for (const [role, person] of [['learner1', learner1], ['learner2', learner2]]) {
+        const [note, ...more] = new YamlTeacherNotes({ configService: open.configService, logger: noLogs }).list({ learnerId: person }).filter(row => row.note.includes('Your School codes'));
+        expect(more).toEqual([]);
+        expect(note.note.length).toBeLessThanOrEqual(240);
+        for (const code of Object.values(codesOf(role))) expect(note.note).toContain(code);
+        const printed = await open.lifecycle.useCases.previewAgenda.execute({ learnerId: person });
+        expect(JSON.stringify(printed)).toContain(codesOf(role).language);
+      }
+    }
+  }, 60_000);
+
+  it('lets a visitor type a code, answer on the screen and see the result, day after day', async () => {
+    const other = render();
+    await seed(other);
+    const code = codesOf('learner2').language;
+    const first = await openSchool(other);
+    const visitor = visit(first);
+    const lesson = (await visitor.type(code)).title;
+    const opened = await visitor.press(code, 'screen');
+    expect(opened.outcome).toBe('mount');
+
+    // Two wrong: not passed. Trying again right away is the lesson's second try.
+    expect((await visitor.takeQuiz(opened, ['q1', 'q2'])).lesson).toMatchObject({ percent: 60, passingPercent: 80, passed: false });
+    const again = await visitor.takeQuiz(opened, [], true);
+    expect(again.lesson).toMatchObject({ percent: 100, passed: true });
+    expect(again.lesson.sessionId).not.toBe(opened.effect.sessionId);
+    await vi.waitFor(async () => expect((await visitor.type(code)).sentence).toBe('You already did this today.'));
+    const events = await first.lifecycle.stores.sessions.readEvents(again.lesson.sessionId);
+    expect(events.find(event => event.type === 'outcome_recorded')).toMatchObject({ result: 'passed' });
+
+    // The refresh keeps the work and the used code, and tomorrow the code opens the next lesson.
+    const tokens = path.join(other.dataDir, 'household/school/runtime/tokens');
+    const used = snapshot(tokens);
+    const tomorrow = '2026-12-23';
+    await seed(other, { serverRunning: true });
+    await seed(other, { today: tomorrow, now: new Date(`${tomorrow}T17:00:00.000Z`), serverRunning: true });
+    expect(snapshot(tokens)).toEqual(used);
+    const next = await openSchool(other, `${tomorrow}T17:00:00.000Z`);
+    const card = await visit(next).type(code);
+    expect(card.actions[0].kind).toBe('screen');
+    expect(card.title).not.toBe(lesson);
+  }, 60_000);
+
+  it('has prepared lessons in every state, and a parent and a student can take them on', async () => {
+    const other = render();
+    await seed(other);
+    const open = () => createLearning({
+      rootDir: path.join(other.dataDir, 'content/learning/default'), providers: {}, log() {}, reportFailure() {},
+      people: () => other.profiles.map(({ username, display_name: name }) => ({ active: true, person: { id: username, kind: 'member' }, display: { name } })),
+    }).lessons;
+    const lessons = open();
+    const rows = await lessons.list();
+    expect(Object.fromEntries(rows.map(row => [row.id, [row.student, row.status, row.due]]))).toEqual({
+      'tying-a-bowline': [undefined, undefined, undefined], 'how-an-arrow-flies': ['robin-hood', 'preparing', '2026-12-26'],
+      'how-to-whistle': ['mickey', 'waiting', '2026-12-23'], 'spinach-in-a-pot': ['olive', 'preparing', '2026-12-28'],
+    });
+    expect((await lessons.workflow.mine({ id: 'olive' })).map(row => row.id)).toEqual(['spinach-in-a-pot']);
+    for (const { id } of rows) expect(validateLesson(await lessons.getDraft(id)), id).toEqual([]);
+
+    await lessons.workflow.submit('spinach-in-a-pot', { id: 'olive' }, 1);
+    await lessons.publish('how-to-whistle', 2, { id: 'olive', roles: ['owner'] }, true);
+    await seed(other, { today: '2026-12-23', now: new Date('2026-12-23T17:00:00.000Z'), serverRunning: true });
+    const later = Object.fromEntries((await open().list()).map(row => [row.id, row]));
+    expect(later['spinach-in-a-pot']).toMatchObject({ status: 'waiting', due: '2026-12-28' });
+    expect(later['how-to-whistle'].status).toBe('approved');
+    expect(later['how-an-arrow-flies'].due).toBe('2026-12-27');
+  });
+
+  it('tells a browser what School can show in it', async () => {
+    const schoolCatalog = createSchoolCatalog({ configService: school.configService, logger: noLogs });
+    expect(schoolCatalog.wired, schoolCatalog.reason).toBe(true);
+    const { registry } = await createSchoolSurfaces({ schoolCatalog, dataDir: home.dataDir, logger: noLogs });
+    const app = express().use(createSchoolRouter(createSchoolApiServices({ schoolService: school.schoolService, surfaceRegistry: registry, logger: noLogs })));
+    const { status, body } = await request(app).get('/surfaces/profile?screen=browser');
+    expect([status, body.surfaceId]).toEqual([200, 'screen-browser']);
   });
 
   it('writes nothing on a dry run', async () => {
@@ -244,7 +380,8 @@ describe('demo School', () => {
     const now = `${TODAY}T14:50:00.000Z`;
     for (const folder of ['household/school/records', 'household/school/runtime', 'household/school/artifacts', `users/${learner2}/apps/school`]) {
       for (const text of Object.values(snapshot(path.join(other.dataDir, folder)))) {
-        for (const [stamp] of Buffer.from(text, 'base64').toString().matchAll(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g)) expect(stamp <= now, stamp).toBe(true);
+        const written = Buffer.from(text, 'base64').toString().replace(/^accessCodeExpiresAt: .*$/m, ''); // The one date that lies ahead.
+        for (const [stamp] of written.matchAll(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g)) expect(stamp <= now, stamp).toBe(true);
       }
     }
   });

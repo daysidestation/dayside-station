@@ -1,16 +1,27 @@
-# Harvester settings. The shopping harvester reads order receipts from a
-# Gmail inbox and uses an AI model to itemize them. It is off in the demo:
-# it needs a Google account and an AI provider, and it runs only when a
-# shopping job is listed in system/config/jobs.yml (the demo lists none).
+# Which shops' order emails count as receipts, shown on Admin > Shopping. The
+# shops are made up, and their addresses end in .example, which no real address
+# does.
 #
-# To turn it on: connect Gmail for the user, set enabled to true, and add a
-# shopping job. Leave retailers out to use the built-in list (Amazon, Target,
-# eBay), or list your own:
-#   retailers:
-#     - id: corner-store
-#       name: Corner Store
-#       senders: [...]          # the store's receipt addresses
-#       keywords: [order, receipt, shipped]
+# Nothing is collected in the demo: that needs a Google account, an AI provider
+# and a shopping job in system/config/jobs.yml, and the demo has none of them.
+# Leave retailers out to use the built-in list of shops.
 shopping:
-  enabled: false
+  enabled: true
   timezone: {{TIMEZONE}}
+  retailers:
+    - id: green-valley-market
+      name: Green Valley Market
+      senders: [green-valley-market.example]
+      keywords: [order, receipt, delivery]
+    - id: corner-bakery
+      name: Corner Bakery
+      senders: [corner-bakery.example]
+      keywords: [order, receipt]
+    - id: hardware-and-home
+      name: Hardware & Home
+      senders: [hardware-and-home.example]
+      keywords: [order, receipt, shipped]
+    - id: paper-lane
+      name: Paper Lane
+      senders: [paper-lane.example]
+      keywords: [order, receipt, shipped]

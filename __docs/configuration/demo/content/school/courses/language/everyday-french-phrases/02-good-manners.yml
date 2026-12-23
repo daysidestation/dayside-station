@@ -1,5 +1,5 @@
-# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
-schema: school.question-bank/v2
+# One lesson and its five-question quiz. It is answered on the screen, so each question lists its five choices in the order they are shown.
+schema: school.question-bank/v1
 id: language/everyday-french-phrases/02-good-manners/quiz
 title: Good manners
 lesson:
@@ -26,10 +26,11 @@ items:
     type: multiple_choice
     prompt: What does "merci" mean?
     answer: thank you
-    decoys:
+    choices:
       - please
       - excuse me
       - you're welcome
+      - thank you
       - I am sorry
     source:
       page: Phrase list, Good manners
@@ -40,8 +41,9 @@ items:
     type: multiple_choice
     prompt: What does "s'il vous plaît" mean?
     answer: please
-    decoys:
+    choices:
       - thank you
+      - please
       - excuse me
       - you're welcome
       - I am sorry
@@ -54,7 +56,8 @@ items:
     type: multiple_choice
     prompt: What does "pardon" mean?
     answer: excuse me
-    decoys:
+    choices:
+      - excuse me
       - thank you
       - please
       - you're welcome
@@ -68,11 +71,12 @@ items:
     type: multiple_choice
     prompt: What does "de rien" mean?
     answer: you're welcome
-    decoys:
+    choices:
       - thank you
       - please
       - excuse me
       - I am sorry
+      - you're welcome
     source:
       page: Phrase list, Good manners
       zone: Good manners
@@ -82,9 +86,10 @@ items:
     type: multiple_choice
     prompt: What does "je suis désolée" mean?
     answer: I am sorry
-    decoys:
+    choices:
       - thank you
       - please
+      - I am sorry
       - excuse me
       - you're welcome
     source:

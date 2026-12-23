@@ -1,5 +1,5 @@
-# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
-schema: school.question-bank/v2
+# One lesson and its five-question quiz. It is answered on the screen, so each question lists its five choices in the order they are shown.
+schema: school.question-bank/v1
 id: language/everyday-french-phrases/05-the-house/quiz
 title: The house
 lesson:
@@ -26,11 +26,12 @@ items:
     type: multiple_choice
     prompt: What does "la cuisine" mean?
     answer: the kitchen
-    decoys:
+    choices:
       - the garden
       - the door
       - the window
       - the stairs
+      - the kitchen
     source:
       page: Phrase list, The house
       zone: The house
@@ -40,10 +41,11 @@ items:
     type: multiple_choice
     prompt: What does "le jardin" mean?
     answer: the garden
-    decoys:
+    choices:
       - the kitchen
       - the door
       - the window
+      - the garden
       - the stairs
     source:
       page: Phrase list, The house
@@ -54,8 +56,9 @@ items:
     type: multiple_choice
     prompt: What does "la porte" mean?
     answer: the door
-    decoys:
+    choices:
       - the kitchen
+      - the door
       - the garden
       - the window
       - the stairs
@@ -68,9 +71,10 @@ items:
     type: multiple_choice
     prompt: What does "la fenêtre" mean?
     answer: the window
-    decoys:
+    choices:
       - the kitchen
       - the garden
+      - the window
       - the door
       - the stairs
     source:
@@ -82,7 +86,8 @@ items:
     type: multiple_choice
     prompt: What does "l'escalier" mean?
     answer: the stairs
-    decoys:
+    choices:
+      - the stairs
       - the kitchen
       - the garden
       - the door

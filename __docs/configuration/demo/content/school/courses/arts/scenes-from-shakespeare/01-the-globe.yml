@@ -1,5 +1,5 @@
-# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
-schema: school.question-bank/v2
+# One lesson and its five-question quiz. It is answered on the screen, so each question lists its five choices in the order they are shown.
+schema: school.question-bank/v1
 id: arts/scenes-from-shakespeare/01-the-globe/quiz
 title: The Globe
 lesson:
@@ -26,11 +26,12 @@ items:
     type: multiple_choice
     prompt: Which river did playgoers cross to reach the Globe?
     answer: The Thames
-    decoys:
+    choices:
       - The Severn
       - The Avon
       - The Mersey
       - The Trent
+      - The Thames
     source:
       page: Background, the playhouse
       zone: The Globe
@@ -40,10 +41,11 @@ items:
     type: multiple_choice
     prompt: What were the people who stood in the yard called?
     answer: Groundlings
-    decoys:
+    choices:
       - Gallants
       - Prompters
       - Apprentices
+      - Groundlings
       - Sharers
     source:
       page: Background, the audience
@@ -54,7 +56,8 @@ items:
     type: multiple_choice
     prompt: What lit an afternoon performance at the Globe?
     answer: Daylight
-    decoys:
+    choices:
+      - Daylight
       - Gas lamps
       - Torches
       - Candles
@@ -68,9 +71,10 @@ items:
     type: multiple_choice
     prompt: Who played the women's parts?
     answer: Boy actors
-    decoys:
+    choices:
       - Court ladies
       - Masked men
+      - Boy actors
       - Hired singers
       - Older players
     source:
@@ -82,8 +86,9 @@ items:
     type: multiple_choice
     prompt: In which town was Shakespeare born?
     answer: Stratford
-    decoys:
+    choices:
       - Coventry
+      - Stratford
       - Warwick
       - Oxford
       - Windsor

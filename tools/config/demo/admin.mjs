@@ -1,10 +1,11 @@
-/** What Admin shows that no single app owns: the household's record of notifications. */
+/** What Admin shows that no single app owns: the record of notifications, and the times in the music box recordings. */
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { readContent } from './content.mjs';
 import { dayName, isSeeded, readYaml, scriptWeek, writeYaml } from './household/files.mjs';
 import { demoNow, localToIso } from './localTime.mjs';
 import { historyDates } from './script.mjs';
+import { seedSegments } from './segments.mjs';
 
 const DAY_MS = 86_400_000;
 const KEPT = 200; // the ledger keeps this many itself
@@ -24,7 +25,7 @@ function notificationsFor({ today, until, timeZone, users }) {
 export async function seedAdmin({ dataDir, today, timeZone, now, users, dryRun = false }) {
   const until = demoNow({ now, today, timeZone }).getTime();
   const events = notificationsFor({ today, until, timeZone, users });
-  const counts = { notifications: events.length };
+  const counts = { notifications: events.length, segmentRecordings: seedSegments({ dataDir, dryRun }) };
   if (dryRun) return counts;
   const file = path.join(dataDir, 'household/notifications/ledger.yml');
   const saved = readYaml(file, {});

@@ -1,5 +1,5 @@
-# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
-schema: school.question-bank/v2
+# One lesson and its five-question quiz. It is answered on the screen, so each question lists its five choices in the order they are shown.
+schema: school.question-bank/v1
 id: language/everyday-french-phrases/10-in-town/quiz
 title: In town
 lesson:
@@ -26,10 +26,11 @@ items:
     type: multiple_choice
     prompt: What does "la boulangerie" mean?
     answer: the bakery
-    decoys:
+    choices:
       - the train station
       - the school
       - the library
+      - the bakery
       - the market
     source:
       page: Phrase list, In town
@@ -40,9 +41,10 @@ items:
     type: multiple_choice
     prompt: What does "la gare" mean?
     answer: the train station
-    decoys:
+    choices:
       - the bakery
       - the school
+      - the train station
       - the library
       - the market
     source:
@@ -54,8 +56,9 @@ items:
     type: multiple_choice
     prompt: What does "l'école" mean?
     answer: the school
-    decoys:
+    choices:
       - the bakery
+      - the school
       - the train station
       - the library
       - the market
@@ -68,7 +71,8 @@ items:
     type: multiple_choice
     prompt: What does "la bibliothèque" mean?
     answer: the library
-    decoys:
+    choices:
+      - the library
       - the bakery
       - the train station
       - the school
@@ -82,11 +86,12 @@ items:
     type: multiple_choice
     prompt: What does "le marché" mean?
     answer: the market
-    decoys:
+    choices:
       - the bakery
       - the train station
       - the school
       - the library
+      - the market
     source:
       page: Phrase list, In town
       zone: In town

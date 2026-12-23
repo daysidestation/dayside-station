@@ -1,5 +1,5 @@
-# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
-schema: school.question-bank/v2
+# One lesson and its five-question quiz. It is answered on the screen, so each question lists its five choices in the order they are shown.
+schema: school.question-bank/v1
 id: language/everyday-french-phrases/04-family/quiz
 title: Family
 lesson:
@@ -26,11 +26,12 @@ items:
     type: multiple_choice
     prompt: What does "la mère" mean?
     answer: the mother
-    decoys:
+    choices:
       - the father
       - the sister
       - the brother
       - the aunt
+      - the mother
     source:
       page: Phrase list, Family
       zone: Family
@@ -40,7 +41,8 @@ items:
     type: multiple_choice
     prompt: What does "le père" mean?
     answer: the father
-    decoys:
+    choices:
+      - the father
       - the mother
       - the sister
       - the brother
@@ -54,9 +56,10 @@ items:
     type: multiple_choice
     prompt: What does "la sœur" mean?
     answer: the sister
-    decoys:
+    choices:
       - the mother
       - the father
+      - the sister
       - the brother
       - the aunt
     source:
@@ -68,10 +71,11 @@ items:
     type: multiple_choice
     prompt: What does "le frère" mean?
     answer: the brother
-    decoys:
+    choices:
       - the mother
       - the father
       - the sister
+      - the brother
       - the aunt
     source:
       page: Phrase list, Family
@@ -82,8 +86,9 @@ items:
     type: multiple_choice
     prompt: What does "la tante" mean?
     answer: the aunt
-    decoys:
+    choices:
       - the mother
+      - the aunt
       - the father
       - the sister
       - the brother

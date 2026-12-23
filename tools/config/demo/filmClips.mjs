@@ -49,3 +49,18 @@ export function makeFilms({ mediaDir, ffmpeg = 'ffmpeg', dryRun = false }) {
   }
   return { films: FILMS.length - left.length, filmsSkipped: left.length };
 }
+
+/** The sound the bank, School and Piano play when somebody earns or spends a coin. */
+export function makeCoinSound({ mediaDir, ffmpeg = 'ffmpeg', dryRun = false }) {
+  const file = mediaDir && path.join(mediaDir, 'school/_ux/coin.mp3');
+  if (!file || dryRun || fs.existsSync(file)) return;
+  const partial = `${file.slice(0, -4)}.partial.mp3`;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  // Two short bell notes, B5 then E6.
+  const bell = "0.4*sin(2*PI*t*if(lt(t,0.08),988,1319))*exp(-6*max(t-0.08,0))";
+  const result = spawnSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
+    '-f', 'lavfi', '-i', `aevalsrc='${bell}':s=44100:d=0.7`,
+    '-c:a', 'libmp3lame', '-b:a', '96k', '-fflags', '+bitexact', '-flags:a', '+bitexact', partial], { encoding: 'utf8' });
+  if (!result.error && result.status === 0) fs.renameSync(partial, file);
+  else fs.rmSync(partial, { force: true });
+}

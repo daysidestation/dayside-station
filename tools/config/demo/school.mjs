@@ -1,8 +1,8 @@
 /**
  * School for the demo household: four short courses, who is enrolled in them,
  * four weeks of quizzes and reading, one quiz sent back for another try and
- * one answer waiting for a teacher. The courses, people, books, stories, notes
- * and timetable are written in __docs/configuration/demo/content/school.
+ * one answer waiting for a teacher. The courses, people, books, stories, notes,
+ * codes, prepared lessons and timetable are written in __docs/configuration/demo/content/school.
  *
  * It follows the clock. A date always gets the same lesson, answers and pages
  * (see `script.mjs`), and only what has happened by `now` is written, so
@@ -25,9 +25,10 @@ import { publishDocument } from '../../../__app_modules/learning/school/server/d
 import { createWorksheetInstance, worksheetInstanceDocument } from '../../../__app_modules/learning/school/server/domain/questionBankV2.mjs';
 import { evaluateOutcome, outcomeIdFor } from '../../../__app_modules/learning/school/server/domain/sessions/outcome.mjs';
 import { createEvent, reduceSession, transitionViolation } from '../../../__app_modules/learning/school/server/domain/sessions/sessionEvents.mjs';
+import { createTokenRecord } from '../../../__app_modules/learning/school/server/domain/sessions/tokens.mjs';
 import { validateStoryTimeEnrollment } from '../../../__app_modules/learning/school/server/domain/storyTime.mjs';
 import { MANUAL_SOURCE, createBookRecord } from '../../../__capabilities/book-catalog/server/domain/BookRecord.mjs';
-import { readContent } from './content.mjs';
+import { dateOf, readContent } from './content.mjs';
 import { localStamp, localToIso } from './localTime.mjs';
 import { makeRandom, shiftDate } from './random.mjs';
 import { COURSES } from './school-courses.mjs';
@@ -35,14 +36,20 @@ import { SCRIPT_DAYS, dDay, historyDates, scriptDay } from './script.mjs';
 
 const SETTINGS = readContent('school/settings');
 const NOTES = readContent('school/notes');
+const CODES = readContent('school/codes');
+const LESSONS = readContent('school/lessons');
 const { teachers: TEACHERS, learners: LEARNERS, preschoolers: PRESCHOOLERS } = readContent('school/people');
 const { lazyDays: LAZY_DAYS, books: BOOKS, storyTimes: STORY_TIMES, stories: STORIES } = readContent('school/reading');
 
 const HEAD_TEACHER = TEACHERS[0].person;
 const TERM_ID = 'demo-term';
+const CODES_LAST_UNTIL = '2099-12-31T00:00:00.000Z';
 const DEMO = 'demo-';
 
 const noLogs = { info() {}, warn() {}, error() {}, debug() {} };
+/** A course whose questions list their choices is answered on the screen; one with decoys is printed. */
+const onScreen = course => course.lessons[0].items.every(item => item.choices);
+const wrongAnswers = item => item.decoys ?? item.choices.filter(choice => choice !== item.answer);
 const weekday = day => new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
 const dump = value => yaml.dump(value, { indent: 2, lineWidth: -1, noRefs: true });
 const hash = value => createHash('sha256').update(typeof value === 'string' ? value : JSON.stringify(value)).digest('hex').slice(0, 16);
@@ -194,7 +201,7 @@ function planLearner({ learner, days, today, seed }) {
   // The returned quiz is from a course that meets today, if any, so its retry
   // is due today. The waiting answer is from a course that does not.
   const returned = returnedQuiz ? last(due.length ? due : courses) : null;
-  const waiting = unreadableAnswer ? last(courses.filter(course => !due.includes(course))) : null;
+  const waiting = unreadableAnswer ? last(courses.filter(course => !due.includes(course) && !onScreen(course))) : null;
   const work = [];
   for (const day of days) {
     for (const course of courses.filter(entry => meets(entry, day))) {
@@ -248,19 +255,20 @@ async function writeSheet({ entry, learnerId, name, artifactId, at, stores }) {
 function tellWork({ entry, learnerId, stamp, now }) {
   const { sessionId, course, lesson, day, minute, spent, retryOf, unclear } = entry;
   const at = offset => stamp(day, minute + offset);
+  const transport = onScreen(course) ? 'screen' : 'paper';
   const story = [
     {
       type: 'created', at: at(0), learnerId, unitId: lesson.unitId, studyDay: day,
       ...(retryOf ? { remediationOf: retryOf.sessionId, variant: entry.variant, remediationItemIds: retryOf.missed } : {}),
     },
-    { type: 'issued', at: at(1), artifactId: `${sessionId}-sheet` },
-    { type: 'submitted', at: at(spent), transport: 'paper' },
+    ...(transport === 'paper' ? [{ type: 'issued', at: at(1), artifactId: `${sessionId}-sheet` }] : []),
+    { type: 'submitted', at: at(spent), transport },
   ];
   const attempts = lesson.items.flatMap((item, index) => (item.id === unclear || (retryOf && !retryOf.missed.includes(item.id)) ? [] : [createAttempt({
     id: `${sessionId}-${item.id}`, at: at(spent), studyDay: day, sessionId, bankId: lesson.bankId, itemId: item.id,
     itemType: 'multiple_choice', mode: 'quiz', correct: !entry.missed.includes(item.id),
-    given: entry.missed.includes(item.id) ? item.decoys[Math.floor(entry.wrongPick[index] * item.decoys.length)] : item.answer,
-    attributedTo: learnerId, transport: 'paper',
+    given: entry.missed.includes(item.id) ? wrongAnswers(item)[Math.floor(entry.wrongPick[index] * wrongAnswers(item).length)] : item.answer,
+    attributedTo: learnerId, transport,
   })]));
   let review = null;
   if (unclear) {
@@ -436,6 +444,46 @@ function visitorUnits(folder) {
   return units;
 }
 
+/** The codes a learner types at School. The server counts their uses in the same file, so each is written once. */
+async function writeCodes({ learners, onceFile, tokens, at }) {
+  for (const { learner, codes } of CODES) {
+    const person = learners.find(({ id }) => id === learner);
+    if (!person) continue;
+    for (const [subject, accessCode] of Object.entries(codes)) {
+      const reading = subject === 'english';
+      const body = [...createHash('sha256').update(`${DEMO}code-${accessCode}`).digest()].slice(0, 16)
+        .map(byte => '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'[byte % 32]).join('');
+      const record = createTokenRecord({
+        token: `sch:${body}`, tokenClass: 'subject_next', at, accessCode, accessCodeExpiresAt: CODES_LAST_UNTIL,
+        subject: { learnerId: person.person, subject, ...(reading ? { continueToday: true, program: 'book-log' } : {}) },
+      });
+      await onceFile(path.join(tokens, `${body}.yml`), file => writeText(file, dump(record)));
+    }
+  }
+}
+
+/** Lessons people prepare. Editing one adds files beside the first, and from then on it is the visitor's. */
+function writeLessons({ dataDir, ledger, today, stamp, present }) {
+  for (const { id, submitted, assignment, ...lesson } of LESSONS) {
+    if (!present({ person: assignment?.student ?? lesson.authorId })) continue;
+    const relative = `content/learning/default/${id}/1.json`;
+    if (listFiles(path.join(dataDir, path.dirname(relative))).length > 1) { ledger.carry(`file:${relative}`); continue; }
+    const draft = {
+      id, ...lesson, revision: submitted ? 2 : 1,
+      ...(assignment ? {
+        author: 'student', authorId: assignment.student,
+        assignment: { ...assignment, due: dateOf(assignment.due, today), shared: true, sources: [], media: [] },
+        status: submitted ? 'waiting' : 'preparing',
+      } : {}),
+      ...(submitted ? {
+        submission: { by: assignment.student, at: Date.parse(stamp(dateOf(submitted.day, today), minuteOf(submitted.time))), revision: 1 },
+        feedback: null,
+      } : {}),
+    };
+    ledger.put(relative, JSON.stringify({ draft, publications: [] }));
+  }
+}
+
 export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo', timeZone = 'UTC', users = [], dryRun = false }) {
   const household = (...parts) => path.join(dataDir, 'household', ...parts);
   const names = new Map(users.map(user => [user.id, user.name]));
@@ -529,11 +577,13 @@ export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo',
         byDay.set(day, [...(byDay.get(day) ?? []), attempt]);
       }
       const sheet = `sheet:${sessionId}`;
+      const issued = events.find(step => step.type === 'issued');
+      if (!issued) continue;
       ledger.after[sheet] = 1;
-      if (events.length > 1 && ledger.before[sheet] === undefined) {
+      if (ledger.before[sheet] === undefined) {
         const artifactId = `${sessionId}-sheet`;
-        if (!await stores.artifacts.get(artifactId)) await writeSheet({ entry, learnerId, name: names.get(learnerId) ?? learnerId, artifactId, at: events[1].at, stores });
-      } else if (events.length < 2) delete ledger.after[sheet];
+        if (!await stores.artifacts.get(artifactId)) await writeSheet({ entry, learnerId, name: names.get(learnerId) ?? learnerId, artifactId, at: issued.at, stores });
+      }
     }
     writeDays({
       folder: path.join(dataDir, 'users', learnerId, 'apps', 'school', 'attempts'), planned: byDay, ledger, kind: `attempt-${role}`,
@@ -588,10 +638,20 @@ export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo',
     });
   }
 
+  await writeCodes({ learners, onceFile, tokens: household('school', 'runtime', 'tokens'), at: stamp(start, 5 * 60) });
+  ledger.put('household/school/surfaces/screen-browser.yml', dump(readContent('school/screen-profile')));
+  writeLessons({ dataDir, ledger, today, stamp, present });
+
   const notesFile = household('school', 'records', 'teacher-notes.yml');
   const notes = days.flatMap(day => NOTES.filter(entry => entry.scriptDay === scriptDay(day)).map(({ to, note }) => ({
     id: `${DEMO}note-${day}`, at: stamp(day, 15 * 60 + 30), from: HEAD_TEACHER, learnerId: learners.find(learner => learner.id === to)?.person, note,
-  }))).filter(note => note.learnerId && note.at <= until);
+  })))
+    // The codes go on every day's agenda, so their note is always this morning's.
+    .concat(CODES.map(({ learner, note }) => ({
+      id: `${DEMO}note-codes-${learner}`, at: days.map(day => stamp(day, 6 * 60)).filter(at => at <= until).at(-1),
+      from: HEAD_TEACHER, learnerId: learners.find(({ id }) => id === learner)?.person, note,
+    })))
+    .filter(note => note.learnerId && note.at <= until);
   const entries = ledger.rows('note', readYaml(notesFile)?.entries ?? [], notes);
   ledger.list(notesFile, entries, { entries });
 

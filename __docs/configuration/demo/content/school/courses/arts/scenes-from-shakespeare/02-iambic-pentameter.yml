@@ -1,5 +1,5 @@
-# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
-schema: school.question-bank/v2
+# One lesson and its five-question quiz. It is answered on the screen, so each question lists its five choices in the order they are shown.
+schema: school.question-bank/v1
 id: arts/scenes-from-shakespeare/02-iambic-pentameter/quiz
 title: Iambic pentameter
 lesson:
@@ -26,10 +26,11 @@ items:
     type: multiple_choice
     prompt: How many beats are in a line of iambic pentameter?
     answer: Five
-    decoys:
+    choices:
       - Three
       - Four
       - Six
+      - Five
       - Eight
     source:
       page: Background, verse
@@ -40,9 +41,10 @@ items:
     type: multiple_choice
     prompt: How many syllables does a regular line have?
     answer: Ten
-    decoys:
+    choices:
       - Six
       - Eight
+      - Ten
       - Nine
       - Twelve
     source:
@@ -54,11 +56,12 @@ items:
     type: multiple_choice
     prompt: What is the pattern of one iamb?
     answer: Weak, then strong
-    decoys:
+    choices:
       - Strong, then weak
       - Weak, weak, strong
       - Strong, weak, weak
       - Strong, then strong
+      - Weak, then strong
     source:
       page: Background, verse
       zone: Iambic pentameter
@@ -68,8 +71,9 @@ items:
     type: multiple_choice
     prompt: Blank verse has a steady beat but lacks what?
     answer: Rhyme
-    decoys:
+    choices:
       - Meter
+      - Rhyme
       - Images
       - Stress
       - Pauses
@@ -82,7 +86,8 @@ items:
     type: multiple_choice
     prompt: Which kind of character most often speaks in prose?
     answer: Servants and clowns
-    decoys:
+    choices:
+      - Servants and clowns
       - Kings and queens
       - Gods and spirits
       - Dukes and generals

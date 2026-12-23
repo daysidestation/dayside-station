@@ -1,0 +1,114 @@
+# Lessons people write themselves (Admin, Lessons, and My lessons in School).
+# `beats` are the slides, in the app's own format: text@1 is a page of text,
+# choice@1 a question whose `answerKey` counts from 0, reveal@1 a hidden answer.
+# `due` and `submitted` are written against today. Usernames as in the demo README.
+
+# A parent's draft that nobody has been given yet.
+- id: tying-a-bowline
+  objective: Tie a bowline, and say what it is good for
+  author: parent
+  authorId: popeye
+  beats:
+    - id: why
+      use: text@1
+      with:
+        text: >-
+          A bowline makes a loop that does not slip and does not jam. Sailors use
+          it to tie a boat to a post, because it comes undone easily afterwards.
+    - id: steps
+      use: text@1
+      with:
+        text: >-
+          Make a small loop. The end comes up through the loop, goes around behind
+          the rope, and goes back down through the loop. Pull it tight.
+    - id: check
+      use: choice@1
+      with:
+        prompt: What is special about the loop a bowline makes?
+        options: [It gets smaller when you pull, It does not slip, It only works on wet rope]
+      answerKey: 1
+    - id: practice
+      use: reveal@1
+      with:
+        text: Now tie one around the leg of a chair. If the chair moves, the knot is good.
+
+# A student is still working on this one.
+- id: how-an-arrow-flies
+  objective: Explain why an arrow has feathers
+  assignment:
+    student: robin-hood
+    preparer: olive
+    due: in 4 days
+    prompt: Teach us something you know better than we do. Three or four slides and one question.
+  beats:
+    - id: opening
+      use: text@1
+      with:
+        text: An arrow bends when it leaves the bow. It wobbles from side to side for the first few yards.
+    - id: feathers
+      use: text@1
+      with:
+        text: >-
+          The feathers at the back catch the air. If the tail drifts to one side,
+          the air pushes it straight again.
+    - id: question
+      use: choice@1
+      with:
+        prompt: What do the feathers do?
+        options: [Make the arrow heavier, Keep the tail straight behind the point, Make it quieter]
+      answerKey: 1
+
+# A student handed this one in, and a parent has not looked at it yet.
+- id: how-to-whistle
+  objective: Whistle one clear note
+  submitted: { day: yesterday, time: '16:20' }
+  assignment:
+    student: mickey
+    preparer: olive
+    due: tomorrow
+    prompt: Explain something you can do that a friend cannot do yet.
+  beats:
+    - id: lips
+      use: text@1
+      with:
+        text: Wet your lips and make a small round hole, as if you were saying "oo".
+    - id: tongue
+      use: text@1
+      with:
+        text: Rest the tip of your tongue behind your bottom teeth. Blow gently. Blowing hard only makes wind.
+    - id: question
+      use: choice@1
+      with:
+        prompt: How should you blow?
+        options: [As hard as you can, Gently, Through your nose]
+      answerKey: 1
+    - id: finish
+      use: reveal@1
+      with:
+        text: Move your tongue forward for a higher note and back for a lower one. Now try a tune.
+
+# Olive is learning too, so My lessons has something for the person signed in.
+- id: spinach-in-a-pot
+  objective: Grow spinach in a pot on the windowsill
+  assignment:
+    student: olive
+    preparer: popeye
+    due: in 6 days
+    prompt: You said it cannot be done indoors. Find out, and teach me.
+  beats:
+    - id: pot
+      use: text@1
+      with:
+        text: >-
+          Use a pot at least six inches deep with holes in the bottom. Sow the seeds
+          half an inch down and keep the soil damp.
+    - id: light
+      use: text@1
+      with:
+        text: Spinach likes it cool and bright. A sunny window away from the stove is best.
+    - id: question
+      use: choice@1
+      with:
+        prompt: Where should the pot stand?
+        options: [Next to the stove, In a cool and bright window, In a dark cupboard]
+      answerKey: 1

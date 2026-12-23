@@ -42,8 +42,8 @@ watchlists/poems-to-hear:
 programs/evening-wind-down:
   title: Evening Wind-Down
   items:
-    - { label: One song, input: 'singalong:nursery/1', action: Play, uid: demo-evening-song }
-    - { label: One poem, input: 'readalong:poetry/childhood/bed-in-summer', action: Play, uid: demo-evening-poem }
+    - { label: "Twinkle, Twinkle, Little Star", input: 'singalong:nursery/1', action: Play, uid: demo-evening-song }
+    - { label: Bed in Summer, input: 'readalong:poetry/childhood/bed-in-summer', action: Play, uid: demo-evening-poem }
     - { label: Slow surf, input: 'files:audio/calm/02-slow-surf.wav', action: Play, uid: demo-evening-surf }
 
 programs/music-box:

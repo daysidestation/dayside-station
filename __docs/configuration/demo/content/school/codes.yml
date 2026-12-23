@@ -1,0 +1,16 @@
+# The codes that open a learner's work at School (/app/school). Each one opens
+# whatever that learner has next in the subject, so it works every day.
+# The first digit is the learner and the last one the subject. Six digits each.
+# They are also listed in the demo README.
+- learner: learner1
+  codes: { math: '100001', science: '100002', arts: '100003', language: '100004', english: '100005' }
+  # A note from the first teacher, always dated today. Up to 240 characters.
+  note: >-
+    Your School codes. 100003 Shakespeare and 100004 French open on the screen.
+    100005 opens your books. 100001 Math and 100002 Science print a worksheet.
+
+- learner: learner2
+  codes: { math: '200001', science: '200002', language: '200004', english: '200005' }
+  note: >-
+    Your School codes. 200004 French opens on the screen. 200005 opens your
+    books. 200001 Math and 200002 Science print a worksheet.

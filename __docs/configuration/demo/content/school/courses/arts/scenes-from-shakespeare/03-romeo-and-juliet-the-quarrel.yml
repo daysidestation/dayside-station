@@ -1,5 +1,5 @@
-# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
-schema: school.question-bank/v2
+# One lesson and its five-question quiz. It is answered on the screen, so each question lists its five choices in the order they are shown.
+schema: school.question-bank/v1
 id: arts/scenes-from-shakespeare/03-romeo-and-juliet-the-quarrel/quiz
 title: 'Romeo and Juliet: the quarrel'
 lesson:
@@ -26,7 +26,8 @@ items:
     type: multiple_choice
     prompt: In which city is the play set?
     answer: Verona
-    decoys:
+    choices:
+      - Verona
       - Venice
       - Padua
       - Milan
@@ -40,9 +41,10 @@ items:
     type: multiple_choice
     prompt: Which family does Juliet belong to?
     answer: The Capulets
-    decoys:
+    choices:
       - The Montagues
       - The Escaluses
+      - The Capulets
       - The Lancasters
       - The Gonzagos
     source:
@@ -54,10 +56,11 @@ items:
     type: multiple_choice
     prompt: What does the Prologue call the lovers?
     answer: Star-cross'd
-    decoys:
+    choices:
       - Light-winged
       - True-hearted
       - Moon-struck
+      - Star-cross'd
       - Love-worn
     source:
       page: Romeo and Juliet, Prologue
@@ -68,11 +71,12 @@ items:
     type: multiple_choice
     prompt: What form does the Prologue take?
     answer: A sonnet
-    decoys:
+    choices:
       - A ballad
       - A riddle
       - A letter
       - A hymn
+      - A sonnet
     source:
       page: Romeo and Juliet, Prologue
       zone: 'Romeo and Juliet: the quarrel'
@@ -82,8 +86,9 @@ items:
     type: multiple_choice
     prompt: Where do the lovers first meet?
     answer: At a feast
-    decoys:
+    choices:
       - In a market
+      - At a feast
       - At a chapel
       - In a garden
       - On a bridge

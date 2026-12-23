@@ -65,6 +65,8 @@ suggestions:
 
 content:
   library: video/workouts
+  # A video watched for this long ends with an offer to record a voice memo.
+  voice_memo_prompt_threshold_seconds: 480
   nav_items:
     - { name: Home, type: screen, icon: home, order: 1, target: { screen_id: home } }
     - { name: Live session, type: view_direct, icon: heart, order: 2, target: { view: users } }

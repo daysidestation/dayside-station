@@ -1,5 +1,5 @@
-# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
-schema: school.question-bank/v2
+# One lesson and its five-question quiz. It is answered on the screen, so each question lists its five choices in the order they are shown.
+schema: school.question-bank/v1
 id: arts/scenes-from-shakespeare/11-macbeth-the-prophecy/quiz
 title: 'Macbeth: the prophecy'
 lesson:
@@ -26,11 +26,12 @@ items:
     type: multiple_choice
     prompt: How many witches meet Macbeth on the heath?
     answer: Three
-    decoys:
+    choices:
       - Two
       - Four
       - Five
       - Seven
+      - Three
     source:
       page: Macbeth, Act 1
       zone: 'Macbeth: the prophecy'
@@ -40,9 +41,10 @@ items:
     type: multiple_choice
     prompt: '"Double, double, toil and ..." what?'
     answer: Trouble
-    decoys:
+    choices:
       - Bubble
       - Thunder
+      - Trouble
       - Rubble
       - Sorrow
     source:
@@ -54,10 +56,11 @@ items:
     type: multiple_choice
     prompt: In which country is the play set?
     answer: Scotland
-    decoys:
+    choices:
       - Ireland
       - Denmark
       - Wales
+      - Scotland
       - France
     source:
       page: Macbeth, Act 1
@@ -68,8 +71,9 @@ items:
     type: multiple_choice
     prompt: What do the witches say Macbeth will become?
     answer: King
-    decoys:
+    choices:
       - Duke
+      - King
       - Priest
       - Bishop
       - Judge
@@ -82,7 +86,8 @@ items:
     type: multiple_choice
     prompt: Who hears the prophecy with Macbeth?
     answer: Banquo
-    decoys:
+    choices:
+      - Banquo
       - Macduff
       - Malcolm
       - Duncan

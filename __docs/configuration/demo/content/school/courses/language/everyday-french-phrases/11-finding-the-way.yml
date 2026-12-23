@@ -1,5 +1,5 @@
-# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
-schema: school.question-bank/v2
+# One lesson and its five-question quiz. It is answered on the screen, so each question lists its five choices in the order they are shown.
+schema: school.question-bank/v1
 id: language/everyday-french-phrases/11-finding-the-way/quiz
 title: Finding the way
 lesson:
@@ -26,10 +26,11 @@ items:
     type: multiple_choice
     prompt: What does "à gauche" mean?
     answer: to the left
-    decoys:
+    choices:
       - to the right
       - straight ahead
       - near here
+      - to the left
       - far from here
     source:
       page: Phrase list, Finding the way
@@ -40,11 +41,12 @@ items:
     type: multiple_choice
     prompt: What does "à droite" mean?
     answer: to the right
-    decoys:
+    choices:
       - to the left
       - straight ahead
       - near here
       - far from here
+      - to the right
     source:
       page: Phrase list, Finding the way
       zone: Finding the way
@@ -54,8 +56,9 @@ items:
     type: multiple_choice
     prompt: What does "tout droit" mean?
     answer: straight ahead
-    decoys:
+    choices:
       - to the left
+      - straight ahead
       - to the right
       - near here
       - far from here
@@ -68,7 +71,8 @@ items:
     type: multiple_choice
     prompt: What does "près d'ici" mean?
     answer: near here
-    decoys:
+    choices:
+      - near here
       - to the left
       - to the right
       - straight ahead
@@ -82,9 +86,10 @@ items:
     type: multiple_choice
     prompt: What does "loin d'ici" mean?
     answer: far from here
-    decoys:
+    choices:
       - to the left
       - to the right
+      - far from here
       - straight ahead
       - near here
     source:

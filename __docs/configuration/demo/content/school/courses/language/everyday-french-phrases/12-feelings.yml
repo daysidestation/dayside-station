@@ -1,5 +1,5 @@
-# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
-schema: school.question-bank/v2
+# One lesson and its five-question quiz. It is answered on the screen, so each question lists its five choices in the order they are shown.
+schema: school.question-bank/v1
 id: language/everyday-french-phrases/12-feelings/quiz
 title: Feelings
 lesson:
@@ -26,11 +26,12 @@ items:
     type: multiple_choice
     prompt: What does "j'ai faim" mean?
     answer: I am hungry
-    decoys:
+    choices:
       - I am thirsty
       - I am cold
       - I am afraid
       - I am sleepy
+      - I am hungry
     source:
       page: Phrase list, Feelings
       zone: Feelings
@@ -40,7 +41,8 @@ items:
     type: multiple_choice
     prompt: What does "j'ai soif" mean?
     answer: I am thirsty
-    decoys:
+    choices:
+      - I am thirsty
       - I am hungry
       - I am cold
       - I am afraid
@@ -54,10 +56,11 @@ items:
     type: multiple_choice
     prompt: What does "j'ai froid" mean?
     answer: I am cold
-    decoys:
+    choices:
       - I am hungry
       - I am thirsty
       - I am afraid
+      - I am cold
       - I am sleepy
     source:
       page: Phrase list, Feelings
@@ -68,8 +71,9 @@ items:
     type: multiple_choice
     prompt: What does "j'ai peur" mean?
     answer: I am afraid
-    decoys:
+    choices:
       - I am hungry
+      - I am afraid
       - I am thirsty
       - I am cold
       - I am sleepy
@@ -82,9 +86,10 @@ items:
     type: multiple_choice
     prompt: What does "j'ai sommeil" mean?
     answer: I am sleepy
-    decoys:
+    choices:
       - I am hungry
       - I am thirsty
+      - I am sleepy
       - I am cold
       - I am afraid
     source:

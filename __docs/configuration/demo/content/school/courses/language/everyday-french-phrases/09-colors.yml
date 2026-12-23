@@ -1,5 +1,5 @@
-# One lesson and its five-question quiz. Every question has one answer and four decoys, the shape the worksheet prints.
-schema: school.question-bank/v2
+# One lesson and its five-question quiz. It is answered on the screen, so each question lists its five choices in the order they are shown.
+schema: school.question-bank/v1
 id: language/everyday-french-phrases/09-colors/quiz
 title: Colors
 lesson:
@@ -26,8 +26,9 @@ items:
     type: multiple_choice
     prompt: What does "rouge" mean?
     answer: red
-    decoys:
+    choices:
       - blue
+      - red
       - green
       - yellow
       - black
@@ -40,9 +41,10 @@ items:
     type: multiple_choice
     prompt: What does "bleu" mean?
     answer: blue
-    decoys:
+    choices:
       - red
       - green
+      - blue
       - yellow
       - black
     source:
@@ -54,10 +56,11 @@ items:
     type: multiple_choice
     prompt: What does "vert" mean?
     answer: green
-    decoys:
+    choices:
       - red
       - blue
       - yellow
+      - green
       - black
     source:
       page: Phrase list, Colors
@@ -68,11 +71,12 @@ items:
     type: multiple_choice
     prompt: What does "jaune" mean?
     answer: yellow
-    decoys:
+    choices:
       - red
       - blue
       - green
       - black
+      - yellow
     source:
       page: Phrase list, Colors
       zone: Colors
@@ -82,7 +86,8 @@ items:
     type: multiple_choice
     prompt: What does "noir" mean?
     answer: black
-    decoys:
+    choices:
+      - black
       - red
       - blue
       - green
