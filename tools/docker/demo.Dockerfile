@@ -19,4 +19,9 @@ COPY --chown=node:node __docs/configuration/demo/content/ ./__docs/configuration
 COPY tools/docker/demo-entrypoint.sh /usr/src/app/
 RUN chmod +x /usr/src/app/demo-entrypoint.sh
 
+# The first start also draws the pictures and films and writes four weeks of
+# activity, which can take several minutes on a slow or busy machine.
+HEALTHCHECK --interval=30s --timeout=8s --start-period=1200s --retries=3 \
+  CMD curl -fsS http://localhost:3111/ || exit 1
+
 ENTRYPOINT ["/usr/src/app/demo-entrypoint.sh"]
