@@ -1,0 +1,11 @@
+# The games on the arcade device. A real household fills this in from the device
+# (Admin, Games, Sync from Device). These are invented, and there is no file
+# behind any of them; the demo's arcade play records use the same names.
+games:
+  homebrew:
+    - { id: barnacle-bounce, title: Barnacle Bounce }
+    - { id: whistle-stop-racer, title: Whistle Stop Racer }
+    - { id: turnip-tumble, title: Turnip Tumble }
+    - { id: lantern-cave, title: Lantern Cave }
+    - { id: honeycomb-hop, title: Honeycomb Hop }
+overrides: {}

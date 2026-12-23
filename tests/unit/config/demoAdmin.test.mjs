@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import { TIME_ZONE, TODAY, renderDemoHousehold, snapshotTree } from '../../_lib/demoHousehold.mjs';
+import { ARCADE_TITLES } from '../../../tools/config/demo/gamesTexts.mjs';
 import { seedAdmin } from '../../../tools/config/demo/admin.mjs';
 import { seedMedia } from '../../../tools/config/demo/media.mjs';
 import { seedScreens } from '../../../tools/config/demo/screens.mjs';
@@ -109,6 +110,21 @@ describe('Admin on the demo household', () => {
     expect(new Set(events.map((event) => event.username))).toEqual(new Set(['olive', 'popeye']));
     expect(new Set(events.map((event) => event.reason))).toEqual(new Set(['ok', 'cooldown', 'quiet_hours']));
     expect(events.map((event) => event.at)).toEqual(events.map((event) => event.at).sort((a, b) => b - a));
+  });
+});
+
+describe('the arcade games list', () => {
+  it('names one console and the games the demo has played, and offers none to start', async () => {
+    const { RetroArchAdapter } = await import('../../../__capabilities/content-catalog/server/adapters/providers/retroarch/RetroArchAdapter.mjs');
+    const configService = await home.config();
+    const catalog = yaml.load(fs.readFileSync(path.join(home.dataDir, 'household/gaming/retroarch/catalog.yml'), 'utf8'));
+    const adapter = new RetroArchAdapter({ config: configService.getHouseholdAppConfig(null, 'games'), catalog, logger });
+    const [arcade, ...others] = await adapter.getList('');
+    expect(others).toEqual([]);
+    expect(arcade).toMatchObject({ id: 'retroarch:homebrew', title: 'Homebrew', metadata: { gameCount: 5 } });
+    const games = await adapter.getList('retroarch:homebrew');
+    expect(games.map((game) => game.title).sort()).toEqual(Object.values(ARCADE_TITLES).map((game) => game.title).sort());
+    expect(await adapter.getItem(games[0].id)).toBeNull();
   });
 });
 

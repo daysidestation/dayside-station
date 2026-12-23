@@ -62,6 +62,16 @@ describe('useHubConfig', () => {
     expect(result.current.error).toBe('datastore failed');
   });
 
+  it.each([
+    [404, 'missing', null],
+    [502, 'failed', 'HTTP 502'],
+  ])('reads a plain-text %i answer as %s, never as a JSON parse error', async (status, _name, error) => {
+    global.fetch = vi.fn(async () => new Response('Not Found', { status }));
+    const { result } = renderHook(() => useHubConfig());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current).toMatchObject({ config: null, error, notConfigured: status === 404 });
+  });
+
   it('falls back to HTTP status when body has no error message', async () => {
     global.fetch = vi.fn(() =>
       Promise.resolve({

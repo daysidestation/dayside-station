@@ -23,6 +23,10 @@ import { formatRelativeTime } from '../utils/formatters.js';
 const rowIcons = { content: IconDisc, person: IconUser, action: IconBolt, unmapped: IconTag };
 
 const tabs = { content: 'Media', person: 'Person', action: 'Triggers' };
+const REFUSED = {
+  401: 'Sign in again to manage NFC tags.',
+  403: 'NFC tags are only for accounts with the owner or admin role in this household. Your account does not have either one.',
+};
 const compact = (value) => value.toLowerCase().replace(/[:_\s-]/g, '');
 
 export default function NfcTags() {
@@ -33,6 +37,7 @@ export default function NfcTags() {
   const [sheet, setSheet] = useState(false);
   const [detail, setDetail] = useState(null);
   const [error, setError] = useState('');
+  const [refused, setRefused] = useState(null);
   const [saving, setSaving] = useState(false);
   const [writeError, setWriteError] = useState('');
   const selected = useRef(null);
@@ -67,10 +72,13 @@ export default function NfcTags() {
         } else {
           if (!Array.isArray(result.tags)) throw Error();
           setTags(result.tags);
+          setRefused(null);
         }
       } catch (err) {
         if (controller.signal.aborted) return;
-        if ([401, 403].includes(err.status ?? err.statusCode)) clear();
+        const status = err.status ?? err.statusCode;
+        if (REFUSED[status]) clear();
+        if (!uid) setRefused(REFUSED[status] ?? null);
         if (uid && !poll) {
           selected.current = null;
           setDetail(null);
@@ -195,7 +203,7 @@ export default function NfcTags() {
               </UnstyledButton>
             ))
           ) : (
-            <Text c="dimmed">{tags ? 'No matching tags' : 'Loading tags…'}</Text>
+            <Text c="dimmed">{tags ? 'No matching tags' : error ? 'No tags to show.' : 'Loading tags…'}</Text>
           )}
         </Stack>
       </Card>
@@ -204,6 +212,14 @@ export default function NfcTags() {
   const search = (
     <TextInput label="Filter tags" value={filter} onChange={(event) => setFilter(event.currentTarget.value)} />
   );
+  if (refused) {
+    return (
+      <Stack gap="lg">
+        <span className="ds-page-title">NFC tags</span>
+        <Alert color="gray">{refused}</Alert>
+      </Stack>
+    );
+  }
   return (
     <Stack gap="lg">
       <Group justify="space-between" className="ds-page-header">

@@ -1,6 +1,7 @@
 # Game launcher and arcade play rules. Console games run in RetroArch on an
-# Android TV device, which the demo household does not have, so no launcher,
-# consoles or device folders are set here and the game list is empty.
+# Android TV device, which the demo household does not have. The one console
+# below only names the invented games in retroarch/catalog.yml, so the game list
+# has something to show; nothing can be started without `launch` and a core.
 # Play-session tracking only watches; it never ends a game.
 #
 # To add RetroArch on an Android device:
@@ -10,7 +11,11 @@
 #             configfile; device_targets limits which games each device may run.
 #   consoles: one entry per system: label, core (libretro .so), core_name,
 #             menuStyle, and optional bezel geometry for the play-time badge.
-# A console entry also needs launch: set both together.
+# To start a game, its console needs a core and `launch` must be set too.
+
+consoles:
+  homebrew:
+    label: Homebrew
 
 # When games may be played, per weekday, as local HH:MM windows. Leave this
 # out and games are always available. Example:
