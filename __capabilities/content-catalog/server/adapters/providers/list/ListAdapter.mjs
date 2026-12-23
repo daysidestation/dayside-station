@@ -770,14 +770,16 @@ export class ListAdapter {
       const allProgress = await this.mediaProgressMemory.listProgress(storagePath);
       const map = new Map(allProgress.map(p => [p.contentId, p]));
       // lastPlayed lets an exhausted `rotation` play the least recently heard
-      // item; duration (when the source item lacks one) lets the watched rule
-      // apply its short-item threshold.
+      // item (and keeps a recently started one out of the cycle); a stored
+      // skip counts as heard; duration (when the source item lacks one) lets
+      // the watched rule apply its short-item threshold.
       enriched = allItems.map(it => {
         const p = map.get(it.id);
         return {
           ...it,
           percent: p?.percent || 0,
           lastPlayed: p?.lastPlayed ?? null,
+          ...(p?.skipped ? { skipped: true, skippedAt: p.skippedAt ?? null } : {}),
           ...(it.duration == null && p?.duration ? { duration: p.duration } : {}),
         };
       });

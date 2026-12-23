@@ -4,6 +4,7 @@ import { isWatchComplete, DEFAULT_RULE } from "#shared/contracts/media/watchComp
 import { observeHeartbeat } from "../../domain/services/skipInference.mjs";
 import { accumulateListened } from "../../domain/services/listenedTime.mjs";
 import { isEphemeralContentId } from "../../ephemeral-content.mjs";
+import { QueueService as QueuePolicy } from "../../../../content-catalog/server/queue-policy.mjs";
 
 const TERMINAL_STATUSES = new Set(['completed', 'stopped', 'ended']);
 // Screens tracked for skip inference; unknown ids can arrive, so the map is capped.
@@ -85,7 +86,11 @@ export class RecordPlaybackProgress {
     for (const skip of skips) {
       try {
         const previous = await this.mediaProgressMemory.findProgress(skip.assetId, skip.storagePath);
-        if (!previous || previous.skipped || previous.completedAt) continue;
+        if (!previous || previous.skipped) continue;
+        // An item completed once can be skipped later (a rotation serves it
+        // again); it is only left alone while its stored state reads finished.
+        if (previous.completedAt
+          && QueuePolicy.isWatched({ percent: previous.percent, duration: previous.duration })) continue;
         await this.mediaProgressMemory.saveProgress(this.createMediaProgress({
           ...previous,
           percent: previous.percent,

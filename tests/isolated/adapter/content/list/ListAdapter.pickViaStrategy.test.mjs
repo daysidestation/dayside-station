@@ -46,3 +46,64 @@ describe('ListAdapter._pickViaStrategy (rotation)', () => {
     }
   });
 });
+
+describe('ListAdapter._pickViaStrategy (rotation): skip and served state reach the selection', () => {
+  const NOW = new Date('2026-12-23T12:00:00Z');
+  const items = ['item-a', 'item-b', 'item-c'].map((id) => ({ id, title: id }));
+
+  function adapterWith(rows) {
+    const resolved = {
+      adapter: { source: 'readalong', resolvePlayables: vi.fn(async () => items), getStoragePath: vi.fn(async () => 'ns') },
+      localId: 'list-test',
+    };
+    const adapter = new ListAdapter({
+      dataPath: '/fake/data',
+      registry: null,
+      now: () => NOW,
+      mediaProgressMemory: { listProgress: vi.fn(async () => rows) },
+    });
+    return { adapter, resolved };
+  }
+
+  it('a stored skip keeps an unfinished item out of the rotation', async () => {
+    const { adapter, resolved } = adapterWith([
+      { contentId: 'item-a', percent: 15, duration: 120, skipped: true, skippedAt: '2026-11-01T08:00:00.000Z', lastPlayed: '2026-11-01 08:00:00' },
+      { contentId: 'item-b', percent: 100, duration: 120, lastPlayed: '2026-10-01 08:00:00' },
+    ]);
+    for (let i = 0; i < 30; i++) {
+      const [picked] = await adapter._pickViaStrategy('rotation', resolved, { id: 'list-test', source: 'ns' });
+      expect(picked.id).toBe('item-c');
+    }
+  });
+
+  it('passes skipped and skippedAt onto the candidate', async () => {
+    const { adapter, resolved } = adapterWith([
+      { contentId: 'item-a', percent: 15, duration: 120, skipped: true, skippedAt: '2026-11-01T08:00:00.000Z', lastPlayed: '2026-11-01 08:00:00' },
+      { contentId: 'item-b', percent: 100, duration: 120, lastPlayed: '2026-10-01 08:00:00' },
+      { contentId: 'item-c', percent: 100, duration: 120, lastPlayed: '2026-10-02 08:00:00' },
+    ]);
+    // All heard (item-a by its skip): the exhausted cycle plays the least
+    // recently played, carrying its stored skip.
+    const [picked] = await adapter._pickViaStrategy('rotation', resolved, { id: 'list-test', source: 'ns' });
+    expect(picked.id).toBe('item-b');
+    const { ItemSelectionService } = await import('../../../../../__capabilities/content-catalog/server/domain/services/ItemSelectionService.mjs');
+    const spy = vi.spyOn(ItemSelectionService, 'select');
+    await adapter._pickViaStrategy('rotation', resolved, { id: 'list-test', source: 'ns' });
+    const candidates = spy.mock.calls[0][0];
+    spy.mockRestore();
+    expect(candidates.find((c) => c.id === 'item-a')).toMatchObject({ skipped: true, skippedAt: '2026-11-01T08:00:00.000Z' });
+    expect(candidates.find((c) => c.id === 'item-b').skipped).toBeFalsy();
+  });
+
+  it('an unfinished item started yesterday is not served again (uses the injected clock)', async () => {
+    const { adapter, resolved } = adapterWith([
+      { contentId: 'item-a', percent: 15, duration: 133, completedAt: '2026-05-19 08:15:15', lastPlayed: '2026-12-22 08:02:26' },
+      { contentId: 'item-b', percent: 100, duration: 60, lastPlayed: '2026-10-01 08:00:00' },
+      { contentId: 'item-c', percent: 100, duration: 60, lastPlayed: '2026-11-01 08:00:00' },
+    ]);
+    for (let i = 0; i < 30; i++) {
+      const [picked] = await adapter._pickViaStrategy('rotation', resolved, { id: 'list-test', source: 'ns' });
+      expect(picked.id).toBe('item-b');
+    }
+  });
+});

@@ -84,4 +84,59 @@ describe('RecordPlaybackProgress skip inference', () => {
     at(60_000); await useCase.execute(beat('plex:2', { spotDeviceId: null }));
     expect(memory.rows.get('plex:1').skipped).toBe(false);
   });
+
+  describe('an item completed once and now left unfinished', () => {
+    // Seeds a stored row as if completed in May, then partly replayed. The
+    // heartbeats carry the stored percent so the write keeps it.
+    const seed = (memory, id, percent, extra = {}) => memory.rows.set(id, new MediaProgress({
+      contentId: id, playhead: Math.round(133 * percent / 100), duration: 133, percent,
+      completedAt: '2026-05-19 08:15:15', ...extra,
+    }));
+    const moveOn = async (useCase, at, id, percent) => {
+      at(0); await useCase.execute(beat(id, { seconds: Math.round(133 * percent / 100), percent }));
+      at(10_000); await useCase.execute(beat('plex:next', { seconds: 15 }));
+      at(45_000); await useCase.execute(beat('plex:next', { seconds: 50 }));
+    };
+
+    it('records the inferred skip', async () => {
+      const memory = store();
+      seed(memory, 'plex:item-a', 15);
+      const { useCase, logger, at } = build(memory);
+      await moveOn(useCase, at, 'plex:item-a', 15);
+      const row = memory.rows.get('plex:item-a');
+      expect(row.skipped).toBe(true);
+      expect(row.skippedAt).toBe(new Date(45_000).toISOString());
+      expect(row.completedAt).toBe('2026-05-19 08:15:15');
+      expect(logger.info).toHaveBeenCalledWith('play.skip.inferred', expect.objectContaining({ assetId: 'plex:item-a' }));
+    });
+
+    it('records nothing when its stored state is finished', async () => {
+      // A 50s item at 76%: below the completion rule (90%), so the heartbeat
+      // is not complete and the reducer confirms a skip; by the watched rule
+      // (short items: 70%) the stored row is finished, so nothing is recorded.
+      const memory = store();
+      memory.rows.set('plex:item-a', new MediaProgress({
+        contentId: 'plex:item-a', playhead: 38, duration: 50, percent: 76, completedAt: '2026-05-19 08:15:15',
+      }));
+      const { useCase, logger, at } = build(memory);
+      at(0); await useCase.execute(beat('plex:item-a', { seconds: 38, percent: 76 }));
+      at(10_000); await useCase.execute(beat('plex:next', { seconds: 15 }));
+      at(45_000); await useCase.execute(beat('plex:next', { seconds: 50 }));
+      expect(memory.rows.get('plex:item-a').skipped).toBe(false);
+      expect(logger.info).not.toHaveBeenCalledWith('play.skip.inferred', expect.objectContaining({ assetId: 'plex:item-a' }));
+    });
+
+    it('records the skip once, not twice', async () => {
+      const memory = store();
+      seed(memory, 'plex:item-a', 15);
+      const { useCase, logger, at } = build(memory);
+      await moveOn(useCase, at, 'plex:item-a', 15);
+      at(60_000); await useCase.execute(beat('plex:next', { seconds: 65 }));
+      at(120_000); await useCase.execute(beat('plex:next', { seconds: 125 }));
+      const inferred = logger.info.mock.calls.filter(([msg, data]) => msg === 'play.skip.inferred' && data.assetId === 'plex:item-a');
+      expect(inferred).toHaveLength(1);
+      const saves = memory.saveProgress.mock.calls.filter(([state]) => state.contentId === 'plex:item-a' && state.skipped);
+      expect(saves).toHaveLength(1);
+    });
+  });
 });
