@@ -637,3 +637,16 @@ describe('summary wouldHave (dry run)', () => {
     expect(sum.open).toEqual({ unsure: 1, reply: 0, todo: 0 }); // the would-have cards are not counted again
   });
 });
+
+it('asks Work as of a time no earlier than the principal, or Work refuses the command', async () => {
+  let t = NOW;
+  const clock = () => ++t;
+  const work = fakeWork({ items: { t1: workItem('t1') } });
+  let receivedAt;
+  work.principal.web.mockImplementation(() => { receivedAt = clock(); return { platform: 'web', username: 'sample', receivedAt }; });
+  const store = memoryStore({ passId: 'pass.1', builtAt: NOW, cards: [todoCard('t1')] });
+  await make({ store, work, clock }).answer({ username: 'sample', cardId: 'card.t1', choice: 'drop', auth: AUTH });
+  for (const call of [work.commands.propose, work.decisions.confirmWeb, work.commands.execute]) {
+    expect(call.mock.calls[0][0].asOf).toBeGreaterThanOrEqual(receivedAt);
+  }
+});

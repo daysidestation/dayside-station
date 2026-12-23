@@ -29,7 +29,7 @@ const staleTask = (id) => task(id, {
 });
 const ALL_OPS = ['complete', 'update_task', 'create_task', 'reopen'];
 
-function setup({ mode = 'live', messages = [], todos = [], answers = {}, caps, workDisabled = false, evaluate } = {}) {
+function setup({ mode = 'live', messages = [], todos = [], answers = {}, caps, workDisabled = false, evaluate, clock = () => NOW } = {}) {
   const files = new Map();
   const dataService = { user: {
     readStrict: vi.fn(async (p, u) => structuredClone(files.get(`${u}/${p}`) ?? null)),
@@ -76,7 +76,7 @@ function setup({ mode = 'live', messages = [], todos = [], answers = {}, caps, w
   const pass = createRunTriagePass({
     mailbox, work, store, decisionGateway, aiGateway,
     resolvePolicy: (u) => (u === 'kc' ? policy : { enrolled: false, mode: 'off' }),
-    ownerName: () => 'K C', clock: () => NOW, logger,
+    ownerName: () => 'K C', clock, logger,
   });
   const queue = async () => (await store.readQueue('kc')).cards;
   const log = () => store.readLog('kc', { sinceMs: 0 });
@@ -239,6 +239,18 @@ describe('RunTriagePass', () => {
     const cards = await s.queue();
     expect(cards).toHaveLength(3);
     expect(cards.every((c) => c.why === 'decision unavailable')).toBe(true);
+  });
+
+  it('closes a todo as of a time no earlier than the principal, or Work refuses the command', async () => {
+    let t = NOW;
+    const clock = () => ++t;
+    const s = setup({ todos: [staleTask('t1')], clock });
+    let receivedAt;
+    s.work.principal.system.mockImplementation(({ username, job }) => { receivedAt = clock(); return { platform: 'system', job, username, receivedAt, authored: false }; });
+    await s.pass.run({ username: 'kc', trigger: 'schedule' });
+    for (const call of [s.work.commands.propose, s.work.decisions.confirmSystem, s.work.commands.execute]) {
+      expect(call.mock.calls[0][0].asOf).toBeGreaterThanOrEqual(receivedAt);
+    }
   });
 
   it('live todo pre-do: the system principal only ever proposes complete, logged with a reopen inverse', async () => {
